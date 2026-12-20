@@ -336,6 +336,16 @@ func (c *checker) keptBy(from types.Type, to types.Type) (int32, types.Type) {
 		if pkg, kept := c.foreignType(from); pkg >= 0 {
 			return pkg, kept
 		}
+		if a, b := c.stepped(from, to); a != from && T.Widens(from, to) {
+			// Optionals of two function types, the one of which stands for the other:
+			// the conversion makes or takes apart a value of what they hold.
+			if pkg, kept := c.foreignType(b); pkg >= 0 {
+				return pkg, kept
+			}
+			if pkg, kept := c.foreignType(a); pkg >= 0 {
+				return pkg, kept
+			}
+		}
 	}
 	return -1, types.Invalid
 }
@@ -401,7 +411,17 @@ func (c *checker) conversionElsewhere(node int32, from types.Type, to types.Type
 		Help:    []string{"use what package `" + path + "` exports to make " + c.a(with)},
 	}
 	toward, _ := c.foreignType(to)
-	if toward >= 0 && with != to {
+	into := to
+	if a, b := c.stepped(from, to); toward < 0 && a != from && T.Widens(from, to) {
+		// Optionals of two function types: the conversion makes or takes apart a
+		// value of what they hold.
+		toward, _ = c.foreignType(b)
+		into = b
+		if toward >= 0 {
+			d.Message = "`" + c.text(node) + "` makes " + c.a(to) + " out of " + given + ", which only package `" + path + "` does"
+		}
+	}
+	if toward >= 0 && with != into {
 		// The target is a type parameter that may stand for the type.
 		d.Notes = append(d.Notes, "`"+c.typeName(to)+"` may stand for `"+c.typeName(with)+"`, and the function is checked once, for every type its type parameters may stand for")
 		d.Help = []string{"use what package `" + path + "` exports to make " + c.a(with) + ", outside this function"}
@@ -410,6 +430,10 @@ func (c *checker) conversionElsewhere(node int32, from types.Type, to types.Type
 		// The type is named as the conversion writes it: `[]byte`, not `[]uint8`.
 		written := c.text(c.strip(n.A))
 		d.Message = "`" + c.text(node) + "` turns " + c.a(with) + " into `" + written + "`, which only package `" + path + "` does"
+		if into != to {
+			// Optionals of two function types: what the one holds is taken apart.
+			d.Message = "`" + c.text(node) + "` turns " + c.a(from) + " into `" + written + "`, which only package `" + path + "` does"
+		}
 		d.Primary.Text = "a conversion from `" + c.typeName(with) + "`, written outside the package that declares the type"
 		d.Notes = []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `" + written + "` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart"}
 		d.Help = []string{"use what package `" + path + "` exports to get at what `" + c.text(arg) + "` holds"}
@@ -514,14 +538,72 @@ func (c *checker) countsCleanup(over int32, v int32, t types.Type) {
 }
 
 // unsaid reports whether a value of type v, stored where the target type is needed,
-// would go between a type with a cleanup method and its underlying type with no
-// conversion written: the two have the same form, and one of them has no name.
+// would go between a type with a cleanup method and another type with no conversion
+// written: the two have the same form, and one of them has no name; or v is a function
+// type that would stand for target but for the cleanup method (see cleanupStep).
 func (c *checker) unsaid(v types.Type, target types.Type) bool {
 	T := &c.info.Types
 	if v == target || v == types.Invalid || target == types.Invalid || T.IsUntyped(v) {
 		return false
 	}
+	if with, _ := c.cleanupStep(v, target); with != types.Invalid {
+		return true
+	}
 	return T.Underlying(v) == T.Underlying(target) && (T.HasCleanup(v) || T.HasCleanup(target)) && (!T.IsDefined(v) || !T.IsDefined(target))
+}
+
+// stepped returns the two function types between which a value of type v takes the
+// step to target that Widens allows: v and target themselves, or what the two hold,
+// one optional deep.
+func (c *checker) stepped(v types.Type, target types.Type) (types.Type, types.Type) {
+	T := &c.info.Types
+	if a, b := T.Underlying(v), T.Underlying(target); T.Kind(a) == types.KindOptional && T.Kind(b) == types.KindOptional {
+		return T.Elem(a), T.Elem(b)
+	}
+	return v, target
+}
+
+// namedApart reports whether a function of type v would stand for one of type target
+// but for their names: the two are, or hold one optional deep, two types with names
+// of their own, and a value goes from one such type to another only where a
+// conversion says so.
+func (c *checker) namedApart(v types.Type, target types.Type) bool {
+	T := &c.info.Types
+	a, b := c.stepped(v, target)
+	return T.Widens(v, target) && (T.IsDefined(v) && T.IsDefined(target) || T.IsDefined(a) && T.IsDefined(b))
+}
+
+// cleanupStep returns the type with a cleanup method that keeps a function of type v
+// from the step to target that Widens allows, and the other type of the two, or the
+// invalid types when nothing does. A type with a cleanup method is told apart from
+// every other type (ruling of 2026-12-20): a function value goes into it or out of it
+// only where a conversion says so, also where its own type could stand for the other.
+// The two types may be the optionals, or what they hold.
+func (c *checker) cleanupStep(v types.Type, target types.Type) (types.Type, types.Type) {
+	T := &c.info.Types
+	if !T.Widens(v, target) || c.namedApart(v, target) {
+		return types.Invalid, types.Invalid
+	}
+	a, b := c.stepped(v, target)
+	switch {
+	case T.HasCleanup(target):
+		return target, v
+	case T.HasCleanup(v):
+		return v, target
+	case T.HasCleanup(b):
+		return b, a
+	case T.HasCleanup(a):
+		return a, b
+	}
+	return types.Invalid, types.Invalid
+}
+
+// stepAlone reports whether a function of type v takes the step to target that Widens
+// allows with no conversion written: neither two names nor a cleanup method keep it
+// from that step.
+func (c *checker) stepAlone(v types.Type, target types.Type) bool {
+	with, _ := c.cleanupStep(v, target)
+	return c.info.Types.Widens(v, target) && !c.namedApart(v, target) && with == types.Invalid
 }
 
 // cleanupUnsaid reports such a value (ruling of 2026-12-13). lead is the first half of
@@ -530,27 +612,58 @@ func (c *checker) unsaid(v types.Type, target types.Type) bool {
 // is not.
 func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target types.Type, context string, decl int32) {
 	T := &c.info.Types
+	if T.IsMutating(target) && c.markUnsaid(decl) && !T.IsMutating(v) {
+		// A parameter that has the word without having been written with it is named
+		// as written: a function of the one type stands for the other, and the
+		// cleanup method is what keeps the value out.
+		target = T.Promising(target)
+	}
 	with, other := v, target
 	if T.HasCleanup(target) {
 		with, other = target, v
+	}
+	note := "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone"
+	if w, o := c.cleanupStep(v, target); w != types.Invalid {
+		note = c.cleanupStepNote(w, o)
 	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
 		Message: lead + ", but " + context + " is `" + c.typeName(target) + "`",
 		Primary: diag.Label{Span: c.span(node), Text: "expected `" + c.typeName(target) + "`, found `" + c.typeName(v) + "`"},
-		Notes:   []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone"},
+		Notes:   []string{note},
 	}
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
 	if c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple {
-		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(v) + "`: `" + c.typeName(target) + "(...)`"}
+		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(v) + "`: `" + c.convName(target) + "(...)`"}
 	} else if c.notOurs(&d, v, target) {
 		// The conversion is another package's to write.
 	} else {
-		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + c.tree.Text(node) + ")", Text: "write the conversion"}}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: "write the conversion"}}
 	}
 	c.report(d)
+}
+
+// convName writes a type as a conversion to it is written: an unnamed function type or
+// a pointer type takes parentheses there, as in `(func() int)(f)`.
+func (c *checker) convName(t types.Type) string {
+	T := &c.info.Types
+	if !T.IsDefined(t) && (T.Kind(t) == types.KindFunc || T.Kind(t) == types.KindPointer) {
+		return "(" + c.typeName(t) + ")"
+	}
+	if e := T.Elem(t); !T.IsDefined(t) && T.Kind(t) == types.KindOptional && T.IsDefined(e) && strings.Contains(c.typeName(e), "[") {
+		// An optional of an instance: `Gen[int]?(f)` would read as an index.
+		return "(" + c.typeName(e) + ")?"
+	}
+	return c.typeName(t)
+}
+
+// cleanupStepNote says why a function of the one type does not stand for one of the
+// other with no conversion written, though it could but for a cleanup method: with is
+// the type that has the method, and other the type without it.
+func (c *checker) cleanupStepNote(with types.Type, other types.Type) string {
+	return "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other"
 }
 
 // receiverRenewed reports a cleanup method that gives its receiver a new value as a

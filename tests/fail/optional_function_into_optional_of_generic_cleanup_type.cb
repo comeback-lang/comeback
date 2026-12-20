@@ -1,0 +1,33 @@
+package main
+
+// An optional of an instance of a type with a cleanup method is written in parentheses
+// where a conversion makes one, so that the conversion reads as one and not as an index;
+// the help of the inference writes it so as well.
+
+type CG[T any] mutating func() T
+
+func (c inout CG[T]) cleanup() {
+	println("released")
+}
+
+func giveo[T any](g CG[T]?) int {
+	return 0
+}
+
+func takeo[T any](g inout CG[T]?) int {
+	return 0
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var x (func() int)? = one
+	var y CG[int]? = x
+	var f (func() int)? = one
+	println(giveo(f))
+	var e (func() int)? = one
+	println(takeo(&e))
+	_ = y
+}

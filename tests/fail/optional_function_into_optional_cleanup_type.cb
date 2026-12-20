@@ -1,0 +1,19 @@
+package main
+
+// One optional deep, as the function itself: the cleanup method keeps the value out.
+
+type Editor func(s inout var []int)
+
+func (e inout Editor) cleanup() {
+	println("released")
+}
+
+func fill(s inout []int) {
+	s[0] = 1
+}
+
+func main() {
+	var a (func(s inout []int))? = fill
+	var b Editor? = a
+	_ = b
+}

@@ -1,0 +1,22 @@
+package main
+
+// The form is the same, the names inside it are not: inside a type nothing is
+// converted, and the argument says nothing about `T`.
+
+type G[T any] mutating func() T
+
+func call[T any](g inout G[G[T]]) T {
+	h := g()
+	return h()
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var b mutating func() (mutating func() int) = func() (mutating func() int) {
+		return one
+	}
+	println(call(&b))
+}

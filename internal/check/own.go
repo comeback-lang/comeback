@@ -1281,6 +1281,29 @@ func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, co
 	c.report(d)
 }
 
+// lentAcrossCleanup reports a place of a function type lent with `&` where a function
+// type is asked for that its own could stand for, but for a cleanup method of one of
+// the two (ruling of 2026-12-20).
+func (c *checker) lentAcrossCleanup(node int32, found types.Type, asked types.Type, context string, decl int32) {
+	inner := c.operandOf(node)
+	with, other := c.cleanupStep(found, asked)
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(node) + "` lends " + c.a(found) + ", but " + context + " is `" + c.typeName(asked) + "`",
+		Primary: diag.Label{Span: c.span(node), Text: "`" + c.text(inner) + "` is " + c.a(found) + ", and it is lent as the place it is"},
+		Notes:   []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other, and a place of the one type is never lent as the other, also to a parameter that only calls it"},
+		Help:    []string{"declare a variable of type `" + c.typeName(asked) + "` that is given the function by a conversion, and lend that"},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	if !c.notOurs(&d, found, asked) && c.info.Types.IsDefined(asked) && c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent {
+		name := c.spare("lent", "given")
+		d.Help = []string{"declare a variable of type `" + c.typeName(asked) + "` that is given the function by a conversion, and lend that: `" + name + " := " + c.convName(asked) + "(" + c.text(inner) + ")`, then `&" + name + "`"}
+	}
+	c.report(d)
+}
+
 // lend checks an argument written with `&` against the `inout` parameter it is lent
 // to, param when the call names it. Under `&` the only conversion is from a type to an
 // interface it implements. A function value that is lent to be called is not
@@ -1311,6 +1334,12 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 			}
 		}
 		c.lentAsOther(node, x.typ, t, context, decl, more, T.CalledUnder(x.typ) && c.calledOnly(param))
+		x.mode = modeInvalid
+		return
+	case c.unsaid(x.typ, t) && T.Underlying(x.typ) != T.Underlying(t):
+		// A function that could stand for the other but for a cleanup method: a place
+		// of the one type is not lent as the other, also to be called.
+		c.lentAcrossCleanup(node, x.typ, t, context, decl)
 		x.mode = modeInvalid
 		return
 	case w.state == wayFound && len(w.steps) == 0:
@@ -1395,6 +1424,18 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 		y := *x
 		y.node = inner
 		c.doesNotImplement(y, x.typ, t, context, decl)
+		x.mode = modeInvalid
+		return
+	case c.promised(t, x.typ) != types.Invalid:
+		// A function that may change what it captured, lent where a type that
+		// promises otherwise is asked for.
+		y := *x
+		y.node = inner
+		// A place of a type with a cleanup method, or one lent to `inout var`, is lent
+		// only as the type it has: the word in the parameter's type is not enough.
+		whole := param != 0 && c.info.Objects[param].Whole
+		asIs := c.promised(t, x.typ) == t && (T.HasCleanup(x.typ) || whole) && x.typ != T.Mutating(T.Underlying(t))
+		c.brokenPromise(y, node, t, c.promised(t, x.typ), context, decl, asIs)
 		x.mode = modeInvalid
 		return
 	default:

@@ -1,0 +1,11 @@
+error[E0402]: `xs` is of type `[]func() int`, but variable `ys` is `[]mutating func() int`
+  at fail/slice_of_promising_functions_as_mutating.cb:11:33
+   |
+11 |     var ys []mutating func() int = xs
+   |            ~~~~~~~~~~~~~~~~~~~~~ variable `ys` is declared here
+   |                                    ^^ expected `[]mutating func() int`, found `[]func() int`
+   |
+note: a function that changes nothing it captured can stand where a `mutating func` is asked for, one function at a time: what holds such functions keeps its type, since through `[]mutating func() int` a function that changes what it captured could be stored, and through `[]func() int` it could then be called through a place that others read
+help: build the `[]mutating func() int` from the functions themselves
+
+cb: found 1 error; run `cb explain E0402` to read more about it

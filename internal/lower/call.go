@@ -315,9 +315,11 @@ func (l *lowerer) apart(list []pending, span source.Span) []pending {
 func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	p := pending{pass: pass, typ: want, late: true, span: l.span(node)}
 	for {
-		if pass == mir.PassLend && l.widerOnly(node) && l.isPlace(node) {
+		if pass == mir.PassLend && l.widerOnly(node) && l.placeUnder(node) {
 			// A function in a place, seen under a type that asks its callers for more:
-			// it is lent where it is, as it would be under its own type.
+			// it is lent where it is, as it would be under its own type. So is a place
+			// seen through conversions between names for one type on the way, as in
+			// `take((func() int)(p))`.
 			break
 		}
 		if l.info.Conv[node] != 0 || l.info.ValueOf[node].Kind != constant.Unknown {
@@ -449,7 +451,12 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 	}
 	for _, s := range from.steps {
 		if s.as != types.Invalid {
-			t = s.as // the same place under another name for its type
+			if T.Underlying(s.as) == T.Underlying(t) {
+				// The same place under another name for its type. An optional of a
+				// function seen as an optional of a function that asks more is held
+				// as what it is.
+				t = s.as
+			}
 			continue
 		}
 		if s.deref || (s.field >= 0 && T.Under(t) == types.KindPointer) {

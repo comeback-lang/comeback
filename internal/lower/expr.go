@@ -244,13 +244,18 @@ func (l *lowerer) placeUnder(node int32) bool {
 
 // sameValue reports whether the argument of a conversion goes into it as the value it
 // is: the checker recorded no conversion for it, or only conversions between names for
-// one interface type, as for the `s` of `MyShape(s)` with `type MyShape Shape`, which
-// change nothing of the value.
+// one interface type, as for the `s` of `MyShape(s)` with `type MyShape Shape`, and the
+// step of a function to a type that asks its callers for more, as for the `f` of
+// `(mutating func() int)?(f)`, which change nothing of the value.
 func (l *lowerer) sameValue(node int32) bool {
 	T := &l.info.Types
 	from := l.typeOf(node)
 	for at := l.info.Conv[node]; at != 0; at = l.conv(at).Next {
 		conv := l.conv(at)
+		if conv.Kind == check.ConvFunc && T.Widens(from, conv.To) {
+			from = conv.To
+			continue
+		}
 		if conv.Kind != check.ConvInterface || !T.IsDynamic(from) || T.Underlying(from) != T.Underlying(conv.To) {
 			return false
 		}

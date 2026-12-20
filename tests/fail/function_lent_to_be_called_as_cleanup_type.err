@@ -1,0 +1,25 @@
+error[E0402]: `&f` lends a `func() int`, but parameter `g` of `named` is `Gen`
+  at fail/function_lent_to_be_called_as_cleanup_type.cb:26:16
+   |
+12 | func named(g inout Gen) int {
+   |            ~ parameter `g` of `named` is declared here
+  ...
+26 |     println(named(&f))
+   |                   ^^ `f` is a `func() int`, and it is lent as the place it is
+   |
+note: `Gen` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other, and a place of the one type is never lent as the other, also to a parameter that only calls it
+help: declare a variable of type `Gen` that is given the function by a conversion, and lend that: `lent := Gen(f)`, then `&lent`
+
+error[E0402]: `&b.f` lends a `func() int`, but parameter `g` of `named` is `Gen`
+  at fail/function_lent_to_be_called_as_cleanup_type.cb:28:16
+   |
+12 | func named(g inout Gen) int {
+   |            ~ parameter `g` of `named` is declared here
+  ...
+28 |     println(named(&b.f))
+   |                   ^^^^ `b.f` is a `func() int`, and it is lent as the place it is
+   |
+note: `Gen` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other, and a place of the one type is never lent as the other, also to a parameter that only calls it
+help: declare a variable of type `Gen` that is given the function by a conversion, and lend that
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

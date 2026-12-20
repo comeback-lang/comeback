@@ -1,0 +1,25 @@
+error[E0402]: `&c` lends a function that may change what it captured, but parameter `g` of `call` is `func() int`, which promises that a call changes nothing
+  at fail/mutating_place_lent_as_itself_where_promise_asked.cb:29:15
+   |
+15 | func call(g inout func() int) int {
+   |           ~ parameter `g` of `call` is declared here
+  ...
+29 |     println(call(&c))
+   |                  ^^ `c` is a `CM`, and it is lent as the place it is
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: `CM` has a cleanup method, so a place of it is lent only as a `CM`: declare parameter `g` of `call` as `CM`
+
+error[E0402]: `&m` lends a function that may change what it captured, but parameter `g` of `callv` is `func() int`, which promises that a call changes nothing
+  at fail/mutating_place_lent_as_itself_where_promise_asked.cb:31:16
+   |
+19 | func callv(g inout var func() int) int {
+   |            ~ parameter `g` of `callv` is declared here
+  ...
+31 |     println(callv(&m))
+   |                   ^^ `m` is an `M`, and it is lent as the place it is
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: a parameter declared `inout var` is lent the caller's variable as it is, of type `M`: declare parameter `g` of `callv` as `M`, or without `var`, as `inout mutating func() int`, if it only calls the function
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

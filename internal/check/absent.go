@@ -106,7 +106,7 @@ func (c *checker) way(x operand, target types.Type) way {
 		// step leads into one, also where every type of its set would take the value.
 		return way{}
 	}
-	if x.mode != modeNone && !untyped && T.Widens(x.typ, target) && (!T.IsDefined(x.typ) || !T.IsDefined(target)) {
+	if x.mode != modeNone && !untyped && c.stepAlone(x.typ, target) {
 		// A function that takes `inout` where one that takes `inout var` is asked for.
 		return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvFunc, To: target}}}
 	}

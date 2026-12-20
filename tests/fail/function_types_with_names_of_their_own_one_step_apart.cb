@@ -1,0 +1,19 @@
+package main
+
+// Two function types with names of their own are told apart, also where a function of
+// the one could stand for a function of the other: a value goes from one such type to
+// another only where a conversion says so.
+
+type H func() int
+
+type HM mutating func() int
+
+func one() int {
+	return 1
+}
+
+func main() {
+	x := H(one)
+	var y HM = x
+	println(y())
+}

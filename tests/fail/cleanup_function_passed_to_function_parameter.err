@@ -1,0 +1,16 @@
+error[E0402]: `g` is of type `Gen`, but parameter `g` of `take` is `func() int`
+  at fail/cleanup_function_passed_to_function_parameter.cb:22:15
+   |
+12 | func take(g func() int) int {
+   |           ~ parameter `g` of `take` is declared here
+  ...
+22 |     println(take(g))
+   |                  ^ expected `func() int`, found `Gen`
+   |
+note: `Gen` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+22 |     println(take((func() int)(g)))
+   |                  +++++++++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

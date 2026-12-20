@@ -1,0 +1,13 @@
+package main
+
+// One function at a time: a slice of functions that promise keeps its type.
+
+func one() int {
+	return 1
+}
+
+func main() {
+	xs := []func() int{one}
+	var ys []mutating func() int = xs
+	println(len(ys))
+}

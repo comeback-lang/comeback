@@ -1,0 +1,26 @@
+package main
+
+// `Hook` has the form of `G[T]`, and the two are types with names of their own: the
+// argument says nothing about `T`, and a conversion is what is offered.
+
+type Hook mutating func() int
+
+type G[T any] mutating func() T
+
+func call[T any](g inout G[T]) T {
+	return g()
+}
+
+func give[T any](g G[T]) T {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var h Hook = one
+	println(call(&h))
+	println(give(h))
+}

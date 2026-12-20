@@ -826,27 +826,34 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 // and a `[]func(s inout var []T)`. A function goes that way as a value of its own, and
 // what holds functions does not.
 func (c *checker) holdsWider(found types.Type, target types.Type) bool {
+	a, _ := c.heldWider(found, target)
+	return a != types.Invalid
+}
+
+// heldWider returns the two function types of holdsWider: the one that the first type
+// holds and the one that the second holds in its place, or the invalid types.
+func (c *checker) heldWider(found types.Type, target types.Type) (types.Type, types.Type) {
 	T := &c.info.Types
 	for depth := 0; depth < 8; depth++ {
 		k := T.Under(found)
 		if k != T.Under(target) {
-			return false
+			return types.Invalid, types.Invalid
 		}
 		switch k {
 		case types.KindSlice, types.KindArray, types.KindPointer, types.KindOptional:
 		case types.KindMap:
 			if T.Key(T.Underlying(found)) != T.Key(T.Underlying(target)) {
-				return false
+				return types.Invalid, types.Invalid
 			}
 		default:
-			return false
+			return types.Invalid, types.Invalid
 		}
 		found, target = T.Elem(T.Underlying(found)), T.Elem(T.Underlying(target))
 		if T.Widens(found, target) {
-			return true
+			return found, target
 		}
 	}
-	return false
+	return types.Invalid, types.Invalid
 }
 
 // assign checks that an operand can be stored where a value of the target type is
@@ -888,10 +895,14 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
 	case T.IsDynamic(target):
 		c.doesNotImplement(*x, x.typ, target, context, decl)
+	case c.unsaid(x.typ, target):
+		c.cleanupUnsaid(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, context, decl)
 	case c.promised(target, x.typ) != types.Invalid:
 		c.wrongPromise(*x, target, c.promised(target, x.typ), context, decl)
 	case c.passedOtherwise(x.typ, target) >= 0:
 		c.wrongModes(*x, target, context, decl)
+	case c.namedApart(x.typ, target):
+		c.namedApartWrong(*x, target, context, decl)
 	case c.holdsWider(x.typ, target):
 		d := diag.Diagnostic{
 			Code:    diag.WrongType,
@@ -900,12 +911,22 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 			Notes:   []string{"a function that takes `inout` can stand where one that takes `inout var` is asked for, one function at a time: what holds such functions keeps its type, since through `" + c.typeName(target) + "` a function that grows its parameter could be stored, and through `" + c.typeName(x.typ) + "` it could then be called with a window"},
 			Help:    []string{"build the `" + c.typeName(target) + "` from the functions themselves"},
 		}
+		a, b := c.heldWider(x.typ, target)
+		if c.promisesLess(a, b) {
+			d.Notes = []string{"a function that changes nothing it captured can stand where a `mutating func` is asked for, one function at a time: what holds such functions keeps its type, since through `" + c.typeName(target) + "` a function that changes what it captured could be stored, and through `" + c.typeName(x.typ) + "` it could then be called through a place that others read"}
+		}
+		if with, other := c.cleanupStep(a, b); with != types.Invalid {
+			// Not even one function at a time: the cleanup method keeps them apart.
+			d.Notes = []string{c.cleanupStepNote(with, other) + ". What holds such functions keeps its type as well"}
+			d.Help = []string{"build the `" + c.typeName(target) + "` from the functions themselves, each with the conversion written: `" + c.convName(b) + "(...)`"}
+			if T.Kind(T.Underlying(target)) == types.KindOptional {
+				d.Help = []string{"build the `" + c.typeName(target) + "` from what `" + c.text(x.node) + "` holds, with the conversion written: `" + c.convName(b) + "(...)`"}
+			}
+		}
 		if decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 		}
 		c.report(d)
-	case c.unsaid(x.typ, target):
-		c.cleanupUnsaid(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, context, decl)
 	default:
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), target, context, decl, T.IsNumeric(x.typ) && T.IsNumeric(target) || c.isEnum(x.typ) && T.IsInteger(target))
 	}
@@ -1016,10 +1037,18 @@ func (c *checker) writtenFunc(node int32) int32 {
 // type without the word is asked for. inner is that type: target itself, or what the
 // optional or the result that is asked for holds.
 func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, context string, decl int32) {
-	T := &c.info.Types
 	if c.lentToBeCalled(x, context) {
 		return
 	}
+	c.brokenPromise(x, x.node, target, inner, context, decl, false)
+}
+
+// brokenPromise does the work of wrongPromise, also for a place that is lent with `&`
+// at the node lender: x is then the place, and lender the node that lends it. asIs
+// says that the place is lent only as the type it has, so that `mutating` in the
+// type of the parameter would not be enough.
+func (c *checker) brokenPromise(x operand, lender int32, target types.Type, inner types.Type, context string, decl int32, asIs bool) {
+	T := &c.info.Types
 	marked := c.typeName(T.Mutating(T.Underlying(inner)))
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
@@ -1028,8 +1057,12 @@ func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, c
 		Notes:   []string{"a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing"},
 		Help:    []string{"a place for a function that changes what it captured has the type `" + marked + "`"},
 	}
+	if lender != x.node {
+		d.Message = "`" + c.text(lender) + "` lends a function that may change what it captured, but " + context + " is `" + c.typeName(target) + "`, which promises that a call changes nothing"
+		d.Primary = diag.Label{Span: c.span(lender), Text: "`" + c.text(x.node) + "` is " + c.a(x.typ) + ", and it is lent as the place it is"}
+	}
 	if inner != target {
-		d.Message = "`" + c.text(x.node) + "` may change what it captured, but " + context + " is `" + c.typeName(target) + "`, and " + c.a(inner) + " promises that a call changes nothing"
+		d.Message = strings.TrimSuffix(d.Message, ", which promises that a call changes nothing") + ", and " + c.a(inner) + " promises that a call changes nothing"
 	}
 	node := c.bare(x.node)
 	d.Related = append(d.Related, c.firstChange(node)...)
@@ -1045,6 +1078,10 @@ func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, c
 		written = c.tree.Node(group).B
 	}
 	switch at := c.writtenFunc(written); {
+	case asIs && T.HasCleanup(x.typ):
+		d.Help = []string{"`" + c.typeName(x.typ) + "` has a cleanup method, so a place of it is lent only as " + c.a(x.typ) + ": declare " + context + " as `" + c.typeName(x.typ) + "`"}
+	case asIs:
+		d.Help = []string{"a parameter declared `inout var` is lent the caller's variable as it is, of type `" + c.typeName(x.typ) + "`: declare " + context + " as `" + c.typeName(x.typ) + "`, or without `var`, as `inout " + marked + "`, if it only calls the function"}
 	case T.Underlying(inner) != inner:
 		// The type has a name, and its declaration is where the word goes.
 		d.Help = []string{"`" + c.typeName(inner) + "` is declared without `mutating`. A type for functions that may change what they captured says so in its declaration: `type " + c.typeName(inner) + " " + marked + "`"}
@@ -1188,6 +1225,31 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 		if T.Count(a) == 1 && T.Count(T.Results(a)) == 0 && c.tree.Node(c.strip(x.node)).Kind == syntax.NodeIdent {
 			d.Help = []string{"a function literal of the type asked for can call it, since " + since + ": `func(s inout var " + c.typeName(T.At(a, i)) + ") { " + c.text(x.node) + "(&s) }`"}
 		}
+	}
+	c.report(d)
+}
+
+// namedApartWrong reports a function stored where a function that asks its callers for
+// more is asked for, or an optional of one where an optional of such a function is,
+// when the two functions are of types with names of their own: what Widens allows, but
+// for the names.
+func (c *checker) namedApartWrong(x operand, target types.Type, context string, decl int32) {
+	a, b := c.stepped(x.typ, target)
+	note := c.mayStandFor(a, b) + ", but `" + c.typeName(a) + "` and `" + c.typeName(b) + "` are two types with names of their own, and a value goes from one such type to another only where a conversion says so"
+	if a != x.typ {
+		note = "an optional of a function can stand where an optional of a function that asks its callers for more is asked for, one optional deep, as the function itself can; but `" + c.typeName(a) + "` and `" + c.typeName(b) + "` are two types with names of their own, and a value goes from one such type to another only where a conversion says so"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", but " + context + " is `" + c.typeName(target) + "`",
+		Primary: diag.Label{Span: c.span(x.node), Text: "expected `" + c.typeName(target) + "`, found `" + c.typeName(x.typ) + "`"},
+		Notes:   []string{note},
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	if !c.notOurs(&d, x.typ, target) {
+		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	}
 	c.report(d)
 }

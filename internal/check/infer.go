@@ -879,12 +879,42 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
 			r.Notes = append(r.Notes, "an argument says what a type parameter is when its type has the structure of the parameter's type: `"+c.typeName(have)+"` has not that of `"+c.typeName(want)+"`, so it says nothing about `"+name+"`")
-			if T.HasCleanup(want) && !T.IsDefined(have) && T.Under(want) == T.Kind(have) {
-				// The form may well be the same: what keeps the two apart is the
-				// cleanup method, and no list of type arguments changes that.
+			// The form may be the same, and the names what keeps the two apart: no
+			// list of type arguments changes that.
+			so := types.CopyOf(bound)
+			formed := c.sameForm(want, have, d.params, so, 0, marksStep)
+			// An optional of a type with a cleanup method is told apart from an
+			// optional of an unnamed type as the two types are.
+			kw, kh := want, have
+			if T.Kind(T.Underlying(want)) == types.KindOptional && T.Kind(T.Underlying(have)) == types.KindOptional {
+				kw, kh = T.Elem(T.Underlying(want)), T.Elem(T.Underlying(have))
+			}
+			switch {
+			case T.HasCleanup(kw) && !T.IsDefined(kh) && T.Under(kw) == T.Kind(kh):
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, an unnamed type, which is no `" + c.typeName(want) + "`"
-				r.Notes = []string{"`" + c.typeName(want) + "` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
-				r.Help = []string{"pass a value that is made as a `" + c.typeName(want) + "`: a literal of the type, or what a function of its package returns"}
+				r.Notes = []string{"`" + c.typeName(kw) + "` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, true)
+			case formed && !T.Mentions(T.Subst(want, d.params, so)) && c.stepAlone(have, T.Subst(want, d.params, so)):
+				// Both are unnamed, and the argument takes a step one optional deep: the
+				// type arguments are not worked out through it.
+				known := T.Subst(want, d.params, so)
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which is not `" + c.typeName(want) + "` with a type in place of `" + name + "`"
+				r.Notes = []string{"a function can stand where a function that asks its callers for more is asked for, one optional deep, as `" + c.typeName(have) + "` can where `" + c.typeName(known) + "` is asked for; but the type arguments of a call are worked out from the types of its arguments as they are, and one optional deep no step is taken for that: `" + c.typeName(have) + "` says nothing about `" + name + "`"}
+				r.Help = []string{"write the type arguments in brackets: `" + c.text(c.bareCallee(n.A)) + "[" + c.listWith(d, so, missing[len(missing)-1]) + "](...)`"}
+			case formed && T.IsDefined(have) && !T.IsParam(have):
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, a type with a name of its own, which is no `" + c.typeName(want) + "`"
+				r.Notes = []string{"`" + c.typeName(have) + "` has the form of `" + c.typeName(want) + "`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
+			case !formed && c.sameForm(want, have, d.params, types.CopyOf(bound), 0, marksAny):
+				// The form is the same but for what a function inside promises its
+				// callers or asks of them: a step is taken one function at a time.
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which holds functions that are not of the type `" + c.typeName(want) + "` asks for"
+				r.Notes = []string{"a function can stand where a function that asks its callers for more is asked for, such as a `mutating func`, one function at a time and one optional deep. What holds such functions keeps its type: `" + c.typeName(have) + "` is no `" + c.typeName(want) + "` with a type in place of each type parameter, and says nothing about `" + name + "`"}
+				r.Help = []string{"pass a value whose type is written as `" + c.typeName(want) + "` is, with a type in place of each type parameter, and that is given each function as it is stored"}
+			case formed:
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which has the form of `" + c.typeName(want) + "` but not its names"
+				r.Notes = []string{"an argument says what a type parameter is when its type is the parameter's type with a type in place of each type parameter. Inside a type, types are compared as they are written: a type with a name is neither the unnamed type it is declared as nor another type with a name. `" + c.typeName(have) + "` has the form of `" + c.typeName(want) + "`, but says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
 			}
 			if T.Under(want) == types.KindFunc && T.Under(have) == types.KindFunc {
 				// A function that returns nothing, or several values, where one that
@@ -913,6 +943,166 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 		}
 	}
 	c.report(r)
+}
+
+// What sameForm asks of the words a function type carries.
+const (
+	marksExact = iota
+	marksStep
+	marksAny
+)
+
+// sameForm reports whether the type of a parameter, want, and the type of an argument,
+// have, are of one form when every name in them is looked through. A type parameter of
+// params in want stands for the first type it meets, which bound then holds, and for
+// any type of that form after it. Unify compares a type inside another as it is
+// written, so an argument whose type is alike may still say nothing. marks says what
+// is asked of the words a function type carries: marksStep lets a step from have to
+// want be taken at the top and one optional deep, marksExact asks for the same words,
+// and marksAny looks through them.
+func (c *checker) sameForm(want types.Type, have types.Type, params []types.Type, bound []types.Type, depth int, marks int) bool {
+	T := &c.info.Types
+	if want == types.Invalid || have == types.Invalid || depth > 8 {
+		return false
+	}
+	below := marksExact
+	if marks == marksAny {
+		below = marksAny
+	}
+	for k, p := range params {
+		if p != want || k >= len(bound) {
+			continue
+		}
+		if bound[k] == types.Invalid {
+			bound[k] = have
+			return true
+		}
+		return c.sameForm(bound[k], have, []types.Type{}, []types.Type{}, depth+1, below)
+	}
+	if want == have {
+		return true
+	}
+	a, b := T.Underlying(want), T.Underlying(have)
+	if a == b && !T.Mentions(a) {
+		return true
+	}
+	if T.Kind(a) != T.Kind(b) {
+		return false
+	}
+	switch T.Kind(a) {
+	case types.KindOptional:
+		// A step goes one optional deep, as Widens says.
+		inner := marks
+		if depth > 0 && marks == marksStep {
+			inner = marksExact
+		}
+		return c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, inner)
+	case types.KindSlice, types.KindPointer:
+		return c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, below)
+	case types.KindArray:
+		return T.Len(a) == T.Len(b) && c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, below)
+	case types.KindMap:
+		return c.sameForm(T.Key(a), T.Key(b), params, bound, depth+1, below) && c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, below)
+	case types.KindTuple:
+		if T.Count(a) != T.Count(b) {
+			return false
+		}
+		for i := 0; i < T.Count(a); i++ {
+			if !c.sameForm(T.At(a, i), T.At(b, i), params, bound, depth+1, below) {
+				return false
+			}
+		}
+		return true
+	case types.KindFunc:
+		if T.Count(a) != T.Count(b) || T.Variadic(a) != T.Variadic(b) {
+			return false
+		}
+		// What a function promises its callers is part of its form, as it is of its
+		// type: only where a step is taken may the two differ in it, the way the step
+		// allows.
+		if marks != marksAny && !c.sameMarks(a, b, marks == marksStep) {
+			return false
+		}
+		for i := 0; i < T.Count(a); i++ {
+			if T.ParamMode(a, i) != T.ParamMode(b, i) || !c.sameForm(T.At(a, i), T.At(b, i), params, bound, depth+1, below) {
+				return false
+			}
+		}
+		return c.sameForm(T.Results(a), T.Results(b), params, bound, depth+1, below)
+	}
+	return false
+}
+
+// sameMarks reports whether two function types, want asked for and have given, say the
+// same of `mutating`, of a result that borrows and of each parameter that is `inout
+// var` or only read. With step, want may ask its callers for more than have, as Widens
+// allows.
+func (c *checker) sameMarks(want types.Type, have types.Type, step bool) bool {
+	T := &c.info.Types
+	if T.IsMutating(want) != T.IsMutating(have) && !(step && T.IsMutating(want)) {
+		return false
+	}
+	wb, wok := T.Borrows(want)
+	hb, hok := T.Borrows(have)
+	if wb != hb || wok != hok || T.Count(want) != T.Count(have) {
+		return false
+	}
+	for i := 0; i < T.Count(want); i++ {
+		if T.ParamWhole(want, i) != T.ParamWhole(have, i) && !(step && T.ParamWhole(want, i)) {
+			return false
+		}
+		if T.ParamReads(want, i) != T.ParamReads(have, i) && !(step && T.ParamReads(have, i)) {
+			return false
+		}
+	}
+	return true
+}
+
+// formHelp says what to pass for parameter p, of type want, where an argument of type
+// have is of its form but not of its type: a conversion to the type that bound makes
+// of want, where one is written in this package, or a value made as that type.
+// params are the type parameters of the function. many says that the argument is one
+// result of a call, which is converted only once it is stored. cleanup says that a
+// cleanup method keeps the two types apart.
+func (c *checker) formHelp(r *diag.Diagnostic, p Object, params []types.Type, want types.Type, have types.Type, where int32, bound []types.Type, many bool, cleanup bool) {
+	T := &c.info.Types
+	lent := p.Mode == types.ModeInout
+	what := "the value"
+	if T.Under(have) == types.KindFunc {
+		what = "the function"
+	}
+	known := T.Subst(want, params, bound)
+	if known != types.Invalid && !T.Mentions(known) && T.ConvertibleTo(have, known) {
+		pkg, _ := c.keptBy(have, known)
+		inner := c.operandOf(where)
+		switch {
+		case pkg >= 0:
+			r.Help = []string{"use what package `" + c.info.Packages[pkg].Path + "` exports to make " + c.a(known)}
+		case lent && c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent:
+			name := c.spare("lent", "given")
+			r.Help = []string{"declare a variable of type `" + c.typeName(known) + "` that is given " + what + " by a conversion, and lend that: `" + name + " := " + c.convName(known) + "(" + c.text(inner) + ")`, then `&" + name + "`"}
+		case lent:
+			r.Help = []string{"declare a variable of type `" + c.typeName(known) + "` that is given " + what + " by a conversion, and lend that"}
+		case many:
+			r.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(have) + "`: `" + c.convName(known) + "(...)`"}
+		default:
+			r.Help = []string{}
+			r.Fixes = []diag.Fix{{Span: c.span(where), Replacement: c.convName(known) + "(" + c.tree.Text(where) + ")", Text: "write the conversion"}}
+		}
+		return
+	}
+	switch {
+	case lent && cleanup:
+		r.Help = []string{"lend a variable whose type is written as `" + c.typeName(want) + "` is, with a type in place of each type parameter, and that holds a value made as one by the package of the type"}
+	case lent:
+		r.Help = []string{"lend a variable whose type is written as `" + c.typeName(want) + "` is, with a type in place of each type parameter"}
+	case cleanup && (T.Under(want) == types.KindStruct || T.Under(want) == types.KindArray || T.Under(want) == types.KindSlice || T.Under(want) == types.KindMap):
+		r.Help = []string{"pass a value that is made as a `" + c.typeName(want) + "`: a literal of the type, or what a function of its package returns"}
+	case cleanup:
+		r.Help = []string{"pass a value that is made as a `" + c.typeName(want) + "` by the package of the type"}
+	default:
+		r.Help = []string{"pass a value whose type is written as `" + c.typeName(want) + "` is, with a type in place of each type parameter"}
+	}
 }
 
 // bareCallee returns the name of a function as a call writes it, without a list of

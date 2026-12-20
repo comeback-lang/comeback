@@ -1,0 +1,21 @@
+package hooks
+
+type Editor func(s inout var []int)
+
+func (e inout Editor) cleanup() {
+	println("released")
+}
+
+func Wrap(f sink (func(s inout []int))?) Editor? {
+	return Editor?(f)
+}
+
+type Plain func(s inout []int)
+
+func (p inout Plain) cleanup() {
+	println("released")
+}
+
+func Hold(f sink func(s inout []int)) Plain? {
+	return Plain(f)
+}

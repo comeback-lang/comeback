@@ -1,0 +1,25 @@
+package main
+
+// An optional of a function stands where an optional of a function that asks its
+// callers for more is asked for, but no type argument is worked out through that step;
+// a slice of functions keeps its type, and says nothing either. Neither is a matter of
+// names.
+
+func apo[T any](f (mutating func() T)?) int {
+	return 1
+}
+
+func aps[T any](fs []mutating func() T) int {
+	return len(fs)
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var f (func() int)? = one
+	println(apo(f))
+	fs := []func() int{one}
+	println(aps(fs))
+}

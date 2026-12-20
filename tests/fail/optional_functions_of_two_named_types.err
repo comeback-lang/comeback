@@ -1,0 +1,14 @@
+error[E0402]: `a` is of type `Plain?`, but variable `b` is `Grows?`
+  at fail/optional_functions_of_two_named_types.cb:16:17
+   |
+16 |     var b Grows? = a
+   |           ~~~~~~ variable `b` is declared here
+   |                    ^ expected `Grows?`, found `Plain?`
+   |
+note: an optional of a function can stand where an optional of a function that asks its callers for more is asked for, one optional deep, as the function itself can; but `Plain` and `Grows` are two types with names of their own, and a value goes from one such type to another only where a conversion says so
+help: convert it
+   |
+16 |     var b Grows? = Grows?(a)
+   |                    +++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

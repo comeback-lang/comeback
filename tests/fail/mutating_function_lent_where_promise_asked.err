@@ -1,0 +1,19 @@
+error[E0402]: `&x` lends a function that may change what it captured, but parameter `g` of `take` is `func() int`, which promises that a call changes nothing
+  at fail/mutating_function_lent_where_promise_asked.cb:16:15
+   |
+ 6 | func take(g inout func() int) int {
+   |           ~ parameter `g` of `take` is declared here
+  ...
+13 |         n++
+   |         ~ the literal that `x` holds changes `n` here, a variable of the function around it
+  ...
+16 |     println(take(&x))
+   |                  ^^ `x` is a `mutating func() int`, and it is lent as the place it is
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: say in the type that the function may change what it captured
+   |
+ 6 | func take(g inout mutating func() int) int {
+   |                   ++++++++
+
+cb: found 1 error; run `cb explain E0402` to read more about it

@@ -1,0 +1,56 @@
+package main
+
+// A conversion one optional deep, to an optional of a function that asks its callers
+// for more, is written as an argument in the default mode and runs; the type arguments
+// written in brackets take the same step; and an optional of an instance of a type with
+// a cleanup method, written in parentheses, is made by a conversion and cleaned up once.
+
+type CG[T any] mutating func() T
+
+func (c inout CG[T]) cleanup() {
+	println("released")
+}
+
+type H func() int
+
+type G[T any] mutating func() T
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		return k()
+	}
+	return 0
+}
+
+func apg[T any](f (mutating func() T)?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func one() int {
+	return 1
+}
+
+func two() int {
+	return 2
+}
+
+func main() {
+	var f (func() int)? = one
+	println(apo((mutating func() int)?(f)))
+	var p (func() int)? = two
+	println(apg[int](p))
+	var x (func() int)? = two
+	var y CG[int]? = (CG[int])?(x)
+	if k := &y {
+		println(k())
+	}
+	var h H? = H(one)
+	var g G[int]? = (G[int])?(h)
+	if k := &g {
+		println(k())
+	}
+}

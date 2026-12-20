@@ -394,13 +394,13 @@ var inferenceRules = []bodyRule{
 	},
 	{
 		section: inference, rule: "A declared type meets the unnamed type it is declared as, whichever comes first, and the declared type is kept; inside a type nothing is converted",
-		accepts: []use{{"inference_declared_and_unnamed_types", "Two(2, c)"}, {"inference_declared_and_unnamed_types", "Same([]int{4}, ints)"}, {"inference_declared_and_unnamed_types", "Last(Bytes{7, 8})"}, {"inference_declared_and_unnamed_types", "Count(ints, even)"}},
-		fails:   []string{"inference_arguments_disagree"},
+		accepts: []use{{"inference_declared_and_unnamed_types", "Two(2, c)"}, {"inference_declared_and_unnamed_types", "Same([]int{4}, ints)"}, {"inference_declared_and_unnamed_types", "Last(Bytes{7, 8})"}, {"inference_declared_and_unnamed_types", "Count(ints, even)"}, {"inference_with_conversion_to_named_function_type", "other := G[int](h)"}},
+		fails:   []string{"inference_arguments_disagree", "inference_two_named_function_types_of_one_form", "inference_names_inside_a_function_type", "inference_through_a_step_one_optional_deep"},
 	},
 	{
 		section: inference, rule: "A declared type that is written with type parameters meets an unnamed type by what it is declared as, so a method to range over says what the `E` of an `iter.Seq[E]` is; a type with a cleanup method meets no unnamed type",
-		accepts: []use{{"inference_declared_type_with_parameters", "Count(s.All)"}, {"inference_declared_type_with_parameters", "Len([]string{\"a\", \"b\"})"}, {"container_set_sequences", "same := Collect(odd.All)"}},
-		fails:   []string{"inference_cleanup_type_meets_no_unnamed_type"},
+		accepts: []use{{"inference_declared_type_with_parameters", "Count(s.All)"}, {"inference_declared_type_with_parameters", "Len([]string{\"a\", \"b\"})"}, {"container_set_sequences", "same := Collect(odd.All)"}, {"inference_with_conversion_to_named_function_type", "lent := Gen[int](f)"}},
+		fails:   []string{"inference_cleanup_type_meets_no_unnamed_type", "inference_cleanup_function_type_meets_no_unnamed_function", "optional_function_into_optional_of_generic_cleanup_type"},
 	},
 	{
 		section: inference, rule: "A constant without a type decides last, as the type it has by itself, and of several numbers the widest kind decides",

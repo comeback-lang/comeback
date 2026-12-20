@@ -1,0 +1,29 @@
+package main
+
+// A type with a cleanup method meets no unnamed type: neither the place that is lent
+// nor the value that is passed says what `T` is, and the conversion is offered with
+// the type argument it needs.
+
+type Gen[T any] mutating func() T
+
+func (g inout Gen[T]) cleanup() {
+	println("released")
+}
+
+func take[T any](g inout Gen[T]) T {
+	return g()
+}
+
+func give[T any](g Gen[T]) T {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var f func() int = one
+	println(take(&f))
+	println(give(one))
+}

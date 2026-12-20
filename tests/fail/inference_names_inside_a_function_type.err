@@ -1,0 +1,14 @@
+error[E1409]: cb cannot work out the type argument `T` of `call` from this call
+  at fail/inference_names_inside_a_function_type.cb:21:15
+   |
+ 8 | func call[T any](g inout G[G[T]]) T {
+   |           ~ `T` is declared here
+   |                  ~ parameter `g` is declared as `G[G[T]]`
+  ...
+21 |     println(call(&b))
+   |                  ^^ of type `mutating func() mutating func() int`, which has the form of `G[G[T]]` but not its names
+   |
+note: an argument says what a type parameter is when its type is the parameter's type with a type in place of each type parameter. Inside a type, types are compared as they are written: a type with a name is neither the unnamed type it is declared as nor another type with a name. `mutating func() mutating func() int` has the form of `G[G[T]]`, but says nothing about `T`
+help: lend a variable whose type is written as `G[G[T]]` is, with a type in place of each type parameter
+
+cb: found 1 error; run `cb explain E1409` to read more about it

@@ -1,0 +1,32 @@
+package main
+
+// A place that holds a function that may change what it captured, lent where a type
+// that promises is asked for: where the place is lent only as the type it has, the
+// word `mutating` in the parameter's type is not enough, and the help names the type.
+
+type CM mutating func() int
+
+func (c inout CM) cleanup() {
+	println("released")
+}
+
+type M mutating func() int
+
+func call(g inout func() int) int {
+	return g()
+}
+
+func callv(g inout var func() int) int {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	c := CM(one)
+	println(call(&c))
+	var m M = one
+	println(callv(&m))
+}

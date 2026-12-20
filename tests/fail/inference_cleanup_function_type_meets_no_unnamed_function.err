@@ -1,0 +1,30 @@
+error[E1409]: cb cannot work out the type argument `T` of `take` from this call
+  at fail/inference_cleanup_function_type_meets_no_unnamed_function.cb:27:15
+   |
+13 | func take[T any](g inout Gen[T]) T {
+   |           ~ `T` is declared here
+   |                  ~ parameter `g` is declared as `Gen[T]`
+  ...
+27 |     println(take(&f))
+   |                  ^^ of type `func() int`, an unnamed type, which is no `Gen[T]`
+   |
+note: `Gen[T]` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `func() int` is no value of `Gen[T]`, and says nothing about `T`
+help: declare a variable of type `Gen[int]` that is given the function by a conversion, and lend that: `lent := Gen[int](f)`, then `&lent`
+
+error[E1409]: cb cannot work out the type argument `T` of `give` from this call
+  at fail/inference_cleanup_function_type_meets_no_unnamed_function.cb:28:15
+   |
+17 | func give[T any](g Gen[T]) T {
+   |           ~ `T` is declared here
+   |                  ~ parameter `g` is declared as `Gen[T]`
+  ...
+28 |     println(give(one))
+   |                  ^^^ of type `func() int`, an unnamed type, which is no `Gen[T]`
+   |
+note: `Gen[T]` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `func() int` is no value of `Gen[T]`, and says nothing about `T`
+help: write the conversion
+   |
+28 |     println(give(Gen[int](one)))
+   |                  +++++++++   +
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

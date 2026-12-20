@@ -367,6 +367,11 @@ func (c *checker) onlyTheWord(d *diag.Diagnostic, node int32, target types.Type)
 	if a == b || strings.ReplaceAll(a, "mutating ", "") != strings.ReplaceAll(b, "mutating ", "") {
 		return
 	}
+	if c.promised(target, found) != types.Invalid || c.info.Types.Widens(found, target) {
+		// The word differs at the top, where what the promise allows says what is
+		// wrong, and no type argument need have put the plain type there.
+		return
+	}
 	d.Notes = append(d.Notes, "the two types differ only in the word `mutating`: a function type that is written as the type of a parameter is a `mutating func`, and one that a type argument puts where a declaration wrote a type parameter is the plain function type, which promises that a call changes nothing")
 	lit := c.tree.Node(c.strip(node))
 	if lit.Kind == syntax.NodeCompositeLit && lit.A != 0 {

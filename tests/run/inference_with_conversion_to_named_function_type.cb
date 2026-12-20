@@ -1,0 +1,41 @@
+package main
+
+// What the messages of inference offer, written out: a conversion to the instance
+// that the type argument makes, lent or passed.
+
+type Gen[T any] mutating func() T
+
+func (g inout Gen[T]) cleanup() {
+	println("released")
+}
+
+type Hook mutating func() int
+
+type G[T any] mutating func() T
+
+func take[T any](g inout Gen[T]) T {
+	return g()
+}
+
+func give[T any](g Gen[T]) T {
+	return g()
+}
+
+func call[T any](g inout G[T]) T {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var f func() int = one
+	lent := Gen[int](f)
+	println(take(&lent))
+	given := Gen[int](one)
+	println(give(given))
+	var h Hook = one
+	other := G[int](h)
+	println(call(&other))
+}

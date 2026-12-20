@@ -1,0 +1,13 @@
+error[E0402]: `&g` lends a `Gen`, but parameter `p` of `calls` is `mutating func() int`
+  at fail/cleanup_function_lent_to_be_called_as_plain_type.cb:22:16
+   |
+12 | func calls(p inout mutating func() int) int {
+   |            ~ parameter `p` of `calls` is declared here
+  ...
+22 |     println(calls(&g))
+   |                   ^^ `g` is a `Gen`, and it is lent as the place it is
+   |
+note: `Gen` has a cleanup method, which runs once for every value of the type, where the value dies. `mutating func() int` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other, and a place of the one type is never lent as the other, also to a parameter that only calls it
+help: declare a variable of type `mutating func() int` that is given the function by a conversion, and lend that
+
+cb: found 1 error; run `cb explain E0402` to read more about it

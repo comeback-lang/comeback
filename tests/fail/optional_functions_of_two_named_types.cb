@@ -1,0 +1,18 @@
+package main
+
+// One optional deep, as the function itself: two types with names of their own are
+// told apart, and a value goes from one to the other only by a conversion.
+
+type Plain func(s inout []int)
+
+type Grows func(s inout var []int)
+
+func fill(s inout []int) {
+	s[0] = 1
+}
+
+func main() {
+	var a Plain? = Plain(fill)
+	var b Grows? = a
+	_ = b
+}

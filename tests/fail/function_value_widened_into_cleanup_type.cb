@@ -1,0 +1,24 @@
+package main
+
+// A function that takes `inout` would stand where one that takes `inout var` is
+// asked for, but `Editor` has a cleanup method.
+
+type Editor func(s inout var []int)
+
+func (e inout Editor) cleanup() {
+	println("released")
+}
+
+func fill(s inout []int) {
+	for i := range s {
+		s[i] = 1
+	}
+}
+
+func main() {
+	var w func(s inout []int) = fill
+	var e Editor = w
+	xs := []int{0}
+	e(&xs)
+	println(xs[0])
+}

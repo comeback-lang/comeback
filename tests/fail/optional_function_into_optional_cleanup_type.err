@@ -1,0 +1,14 @@
+error[E0402]: `a` is of type `(func(_ inout []int))?`, but variable `b` is `Editor?`
+  at fail/optional_function_into_optional_cleanup_type.cb:17:18
+   |
+17 |     var b Editor? = a
+   |           ~~~~~~~ variable `b` is declared here
+   |                     ^ expected `Editor?`, found `(func(_ inout []int))?`
+   |
+note: `Editor` has a cleanup method, which runs once for every value of the type, where the value dies. `func(_ inout []int)` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other
+help: write the conversion
+   |
+17 |     var b Editor? = Editor?(a)
+   |                     ++++++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

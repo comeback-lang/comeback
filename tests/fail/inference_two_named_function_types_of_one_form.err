@@ -1,0 +1,30 @@
+error[E1409]: cb cannot work out the type argument `T` of `call` from this call
+  at fail/inference_two_named_function_types_of_one_form.cb:24:15
+   |
+10 | func call[T any](g inout G[T]) T {
+   |           ~ `T` is declared here
+   |                  ~ parameter `g` is declared as `G[T]`
+  ...
+24 |     println(call(&h))
+   |                  ^^ of type `Hook`, a type with a name of its own, which is no `G[T]`
+   |
+note: `Hook` has the form of `G[T]`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `Hook` is no value of `G[T]`, and says nothing about `T`
+help: declare a variable of type `G[int]` that is given the function by a conversion, and lend that: `lent := G[int](h)`, then `&lent`
+
+error[E1409]: cb cannot work out the type argument `T` of `give` from this call
+  at fail/inference_two_named_function_types_of_one_form.cb:25:15
+   |
+14 | func give[T any](g G[T]) T {
+   |           ~ `T` is declared here
+   |                  ~ parameter `g` is declared as `G[T]`
+  ...
+25 |     println(give(h))
+   |                  ^ of type `Hook`, a type with a name of its own, which is no `G[T]`
+   |
+note: `Hook` has the form of `G[T]`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `Hook` is no value of `G[T]`, and says nothing about `T`
+help: write the conversion
+   |
+25 |     println(give(G[int](h)))
+   |                  +++++++ +
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

@@ -1,0 +1,23 @@
+package main
+
+// The parameter in the default mode is a `mutating func`, and a `Gen` would take the
+// step to it but for its cleanup method. The message names the type as written.
+
+type Gen func() int
+
+func (g inout Gen) cleanup() {
+	println("released")
+}
+
+func take(g func() int) int {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	g := Gen(one)
+	println(take(g))
+}

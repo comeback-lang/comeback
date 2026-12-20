@@ -1343,6 +1343,22 @@ an assignment, an argument or a result alone would lose its cleanup, or be hande
 cleanup that nothing of the type prepared it for, and no line of the program would
 show it. As an argument that is only read, []int(g) lends the value as it is.
 
+The same holds where a function of the one type could otherwise stand for one of the
+other: a func() int where a mutating func() int is asked for, or a function that takes
+inout where one that takes inout var is. With a cleanup method on either side, the
+conversion is written, one optional deep as well:
+
+    type Gen mutating func() int
+
+    func (g inout Gen) cleanup() { println("released") }
+
+    var f func() int = one
+    var g Gen = f            a Gen would be made, and no line says so
+    var g Gen = Gen(f)       says so
+
+and the place of the one is not lent as the other, also to a parameter that only calls
+what it is lent.
+
 A conversion does not make a place of the one type lendable as the other. A value of a
 move type has one owner, so []int(g) is no copy: it is g itself under another type, and
 
@@ -6991,6 +7007,34 @@ Write the type arguments that the call does not say, from the first one on; the 
 is still worked out:
 
     println(Convert[float64](3))
+
+Inside a type, and between two types with names, types are compared as they are
+written. A value of a type with a name of its own says nothing for a parameter of
+another named type of the same form, and an unnamed type says nothing for a type with a
+cleanup method:
+
+    type Hook mutating func() int
+
+    type G[T any] mutating func() T
+
+    func call[T any](g inout G[T]) T { return g() }
+
+    var h Hook = one
+    call(&h)                 h is a Hook, and no G[T]
+
+The type arguments in brackets would not change that: call[int](&h) lends a Hook where
+a G[int] is asked for. Write the conversion, G[int](h), and lend a variable that holds
+its value.
+
+A function stands where one that asks its callers for more is asked for, one optional
+deep as well, but one optional deep no type argument is worked out through that step.
+There the type arguments in brackets do help:
+
+    func apo[T any](f (mutating func() T)?) int { return 1 }
+
+    var f (func() int)? = one
+    apo(f)                   says nothing about T
+    apo[int](f)              T is int, and f stands for a (mutating func() int)?
 `},
 	{ReceiverTypeParams, "a receiver that does not name the type parameters of its type", `
 A method of a type with type parameters is declared for every instance of the type at

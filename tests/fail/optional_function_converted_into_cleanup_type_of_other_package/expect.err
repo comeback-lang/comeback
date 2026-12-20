@@ -1,0 +1,38 @@
+error[E0918]: `hooks.Editor?(a)` makes a `hooks.Editor?` out of a `(func(_ inout []int))?`, which only package `example.com/app/hooks` does
+  at fail/optional_function_converted_into_cleanup_type_of_other_package/main.cb:11:24
+   |
+11 |     var b hooks.Editor? = hooks.Editor?(a)
+   |                           ^^^^^^^^^^^^^^^^ a conversion to `hooks.Editor`, written outside the package that declares the type
+  at fail/optional_function_converted_into_cleanup_type_of_other_package/hooks/hooks.cb:5:23
+   |
+ 5 | func (e inout Editor) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `hooks.Editor` is declared here, in package `example.com/app/hooks`
+   |
+note: `hooks.Editor` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/hooks` exports to make a `hooks.Editor`
+
+error[E0402]: `c` is of type `(func(_ inout []int))?`, but variable `e` is `hooks.Editor?`
+  at fail/optional_function_converted_into_cleanup_type_of_other_package/main.cb:13:24
+   |
+13 |     var e hooks.Editor? = c
+   |           ~~~~~~~~~~~~~ variable `e` is declared here
+   |                           ^ expected `hooks.Editor?`, found `(func(_ inout []int))?`
+   |
+note: `hooks.Editor` has a cleanup method, which runs once for every value of the type, where the value dies. `func(_ inout []int)` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other
+note: a conversion between the two is written only in package `example.com/app/hooks`, which declares `hooks.Editor`: a type with a cleanup method has one place where its values are made and taken apart
+help: use what package `example.com/app/hooks` exports to go from one to the other
+
+error[E0918]: `(func(s inout var []int))?(p)` turns a `hooks.Plain?` into `(func(s inout var []int))?`, which only package `example.com/app/hooks` does
+  at fail/optional_function_converted_into_cleanup_type_of_other_package/main.cb:15:37
+   |
+15 |     var w (func(s inout var []int))? = (func(s inout var []int))?(p)
+   |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a conversion from `hooks.Plain`, written outside the package that declares the type
+  at fail/optional_function_converted_into_cleanup_type_of_other_package/hooks/hooks.cb:15:22
+   |
+15 | func (p inout Plain) cleanup() {
+   |                      ~~~~~~~ the cleanup method of `hooks.Plain` is declared here, in package `example.com/app/hooks`
+   |
+note: `hooks.Plain` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `(func(s inout var []int))?` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
+help: use what package `example.com/app/hooks` exports to get at what `p` holds
+
+cb: found 3 errors; run `cb explain E0918` to read more about the first

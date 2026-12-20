@@ -1,0 +1,17 @@
+package main
+
+// A function that may change what it captured is not lent where the type promises
+// otherwise; the message says so, and not that a type argument is to blame.
+
+func take(g inout func() int) int {
+	return g()
+}
+
+func main() {
+	n := 0
+	var x mutating func() int = func() int {
+		n++
+		return n
+	}
+	println(take(&x))
+}

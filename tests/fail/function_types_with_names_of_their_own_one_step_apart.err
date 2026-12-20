@@ -1,0 +1,14 @@
+error[E0402]: `x` is of type `H`, but variable `y` is `HM`
+  at fail/function_types_with_names_of_their_own_one_step_apart.cb:17:13
+   |
+17 |     var y HM = x
+   |           ~~ variable `y` is declared here
+   |                ^ expected `HM`, found `H`
+   |
+note: a function that changes nothing it captured can stand where a `mutating func` is asked for, but `H` and `HM` are two types with names of their own, and a value goes from one such type to another only where a conversion says so
+help: convert it
+   |
+17 |     var y HM = HM(x)
+   |                +++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

@@ -1,0 +1,33 @@
+package main
+
+// A place seen through a conversion between names for one function type, passed to a
+// function parameter in the default mode, is lent where it is: nothing is moved, and
+// a cleanup method runs once, where the variable dies.
+
+type Hook func() int
+
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+func take(g func() int) int {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func two() int {
+	return 2
+}
+
+func main() {
+	h := Hook(one)
+	println(take((func() int)(h)))
+	c := Closer(two)
+	println(take((func() int)(c)))
+	println(h() + c())
+}

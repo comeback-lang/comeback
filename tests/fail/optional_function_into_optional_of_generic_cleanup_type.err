@@ -1,0 +1,43 @@
+error[E0402]: `x` is of type `(func() int)?`, but variable `y` is `CG[int]?`
+  at fail/optional_function_into_optional_of_generic_cleanup_type.cb:27:19
+   |
+27 |     var y CG[int]? = x
+   |           ~~~~~~~~ variable `y` is declared here
+   |                      ^ expected `CG[int]?`, found `(func() int)?`
+   |
+note: `CG[int]` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other
+help: write the conversion
+   |
+27 |     var y CG[int]? = (CG[int])?(x)
+   |                      +++++++++++ +
+
+error[E1409]: cb cannot work out the type argument `T` of `giveo` from this call
+  at fail/optional_function_into_optional_of_generic_cleanup_type.cb:29:16
+   |
+13 | func giveo[T any](g CG[T]?) int {
+   |            ~ `T` is declared here
+   |                   ~ parameter `g` is declared as `CG[T]?`
+  ...
+29 |     println(giveo(f))
+   |                   ^ of type `(func() int)?`, an unnamed type, which is no `CG[T]?`
+   |
+note: `CG[T]` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `(func() int)?` is no value of `CG[T]?`, and says nothing about `T`
+help: write the conversion
+   |
+29 |     println(giveo((CG[int])?(f)))
+   |                   +++++++++++ +
+
+error[E1409]: cb cannot work out the type argument `T` of `takeo` from this call
+  at fail/optional_function_into_optional_of_generic_cleanup_type.cb:31:16
+   |
+17 | func takeo[T any](g inout CG[T]?) int {
+   |            ~ `T` is declared here
+   |                   ~ parameter `g` is declared as `CG[T]?`
+  ...
+31 |     println(takeo(&e))
+   |                   ^^ of type `(func() int)?`, an unnamed type, which is no `CG[T]?`
+   |
+note: `CG[T]` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `(func() int)?` is no value of `CG[T]?`, and says nothing about `T`
+help: declare a variable of type `CG[int]?` that is given the value by a conversion, and lend that: `lent := (CG[int])?(e)`, then `&lent`
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

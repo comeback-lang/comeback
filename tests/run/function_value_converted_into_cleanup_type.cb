@@ -1,0 +1,72 @@
+package main
+
+// A function value goes into a type with a cleanup method, or out of one, where a
+// conversion is written, also where its own type could stand for the other; the
+// cleanup method then runs once for each value of the type.
+
+type Gen mutating func() int
+
+func (g inout Gen) cleanup() {
+	println("released Gen")
+}
+
+type Editor func(s inout var []int)
+
+func (e inout Editor) cleanup() {
+	println("released Editor")
+}
+
+type Hook func() int
+
+type Plain func(s inout []int)
+
+type Grows func(s inout var []int)
+
+func named(g inout Gen) int {
+	return g()
+}
+
+func calls(p inout mutating func() int) int {
+	return p()
+}
+
+func take(g func() int) int {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func fill(s inout []int) {
+	for i := range s {
+		s[i] = 7
+	}
+}
+
+func main() {
+	var f func() int = one
+	g := Gen(f)
+	println(named(&g))
+	var w func(s inout []int) = fill
+	e := Editor(w)
+	xs := []int{0, 0}
+	e(&xs)
+	println(xs[1])
+	var a (func(s inout []int))? = fill
+	var b Editor? = Editor?(a)
+	if k := &b {
+		k(&xs)
+	}
+	h := Hook(one)
+	println(take((func() int)(h)))
+	made := Gen(one)
+	lent := (mutating func() int)(made)
+	println(calls(&lent))
+	var p Plain? = Plain(fill)
+	var q Grows? = Grows?(p)
+	if k := &q {
+		k(&xs)
+		println(len(xs))
+	}
+}

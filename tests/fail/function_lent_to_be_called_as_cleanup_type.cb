@@ -1,0 +1,29 @@
+package main
+
+// A parameter that only calls what it is lent takes a place of a narrower function
+// type, but not one of a type without the cleanup method of its own.
+
+type Gen mutating func() int
+
+func (g inout Gen) cleanup() {
+	println("released")
+}
+
+func named(g inout Gen) int {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+type Box struct {
+	f func() int
+}
+
+func main() {
+	var f func() int = one
+	println(named(&f))
+	b := Box{f: one}
+	println(named(&b.f))
+}

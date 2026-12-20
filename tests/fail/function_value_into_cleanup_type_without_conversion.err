@@ -1,0 +1,14 @@
+error[E0402]: `f` is of type `func() int`, but variable `g` is `Gen`
+  at fail/function_value_into_cleanup_type_without_conversion.cb:18:14
+   |
+18 |     var g Gen = f
+   |           ~~~ variable `g` is declared here
+   |                 ^ expected `Gen`, found `func() int`
+   |
+note: `Gen` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other
+help: write the conversion
+   |
+18 |     var g Gen = Gen(f)
+   |                 ++++ +
+
+cb: found 1 error; run `cb explain E0402` to read more about it

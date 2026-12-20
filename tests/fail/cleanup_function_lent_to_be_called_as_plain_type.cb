@@ -1,0 +1,23 @@
+package main
+
+// A place of a type with a cleanup method is lent as itself, also to a parameter that
+// only calls it, and also where its type could stand for the parameter's.
+
+type Gen func() int
+
+func (g inout Gen) cleanup() {
+	println("released")
+}
+
+func calls(p inout mutating func() int) int {
+	return p()
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	g := Gen(one)
+	println(calls(&g))
+}

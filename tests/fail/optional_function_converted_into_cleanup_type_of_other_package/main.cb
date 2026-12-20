@@ -1,0 +1,19 @@
+package main
+
+import "example.com/app/hooks"
+
+func fill(s inout []int) {
+	s[0] = 1
+}
+
+func main() {
+	var a (func(s inout []int))? = fill
+	var b hooks.Editor? = hooks.Editor?(a)
+	var c (func(s inout []int))? = fill
+	var e hooks.Editor? = c
+	p := hooks.Hold(fill)
+	var w (func(s inout var []int))? = (func(s inout var []int))?(p)
+	_ = b
+	_ = e
+	_ = w
+}
