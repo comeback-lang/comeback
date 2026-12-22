@@ -561,19 +561,21 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
     refine exists_bind_ok ?_
     rw [← Array.forIn_toList]
     refine forIn_sim_goal
-      (fun rest (bm : List (Nat × Option Target) × Nat) (ba : List (Key × Option ATarget) × Nat) s a =>
-        bm.2 = ba.2 ∧ ArgInv ρ K H n₀ rest bm.2 bm.1 ba.1 s a) ?step ?init h1 ?rest
+      (fun rest (bm : List (Nat × Option Target) × List Target × Nat)
+          (ba : List (Key × Option ATarget) × List ATarget × Nat) s a =>
+        bm.2.2 = ba.2.2 ∧ Pairs (TRel K H) bm.2.1 ba.2.1 ∧ ArgInv ρ K H n₀ rest bm.2.2 bm.1 ba.1 s a)
+      ?step ?init h1 ?rest
     case init =>
-      refine ⟨rfl, r0, rfl, fun j _ => rfl, fun j _ hj => by omega, .nil, ?_, rfl⟩
+      refine ⟨rfl, .nil, r0, rfl, fun j _ => rfl, fun j _ hj => absurd hj (Nat.not_lt_zero j), .nil, ?_, rfl⟩
       intro p hp _
       obtain ⟨L, hL, rfl⟩ := List.mem_map.mp hp
       exact r.fresh L hL
     case step =>
       intro x rest bm ba s a inv r a' h
-      obtain ⟨lm, i⟩ := bm
-      obtain ⟨la, i'⟩ := ba
-      obtain ⟨hii, inv⟩ := inv
-      simp only at hii inv
+      obtain ⟨lm, cm, i⟩ := bm
+      obtain ⟨la, ca, i'⟩ := ba
+      obtain ⟨hii, hcalled, inv⟩ := inv
+      simp only at hii hcalled inv
       subst hii
       cases hp : x.pass <;> simp only [hp] at h ⊢
       case copy | move =>
@@ -584,7 +586,8 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
           obtain ⟨s1, hm1, k1⟩ := give_sim inv.rel h1
           simp only [AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
-          exact ⟨(lm, i + 1), (la, i + 1), s1, rfl, by rw [M.run_bind, hm1]; rfl, rfl, inv.skip hc k1⟩
+          exact ⟨(lm, cm, i + 1), (la, ca, i + 1), s1, rfl, by rw [M.run_bind, hm1]; rfl, rfl, hcalled,
+            inv.skip hc k1⟩
         · cases h
       case lend =>
         by_cases hk : (x.value.kind == OperandKind.copy) = true
@@ -594,17 +597,50 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
           split at h
           · rename_i T a1 h1
             obtain ⟨rfl, t, hm1, ht⟩ := resolve_sim inv.rel h1
-            split at h
-            · rename_i v a2 h2
-              obtain ⟨hm2, r2⟩ := read_sim inv.rel ht h2
-              simp only [AM.run_modify, AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
-              obtain ⟨rfl, rfl⟩ := h
-              refine ⟨(lm ++ [(s.nextLoan, none)], i + 1), (la ++ [(.temp i, none)], i + 1),
-                { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
-                         nextLoan := s.nextLoan + 1 },
-                rfl, ?_, rfl, inv.make r2 hc ht (ot := none) (oT := none) trivial⟩
-              simp only [M.run_bind, hm1, hm2, M.run_get, M.run_modify, M.run_pure]
-            · cases h
+            by_cases hl : lentToBeCalled c.prog c.f callee i x.value = true
+            · -- The function value is lent to be called: the call writes the place that holds it.
+              simp only [hl, ite_true, AM.run_ite] at h
+              by_cases hall : (T.paths.all fun ap => mayCall c.prog c.f ap.path) = true
+              · simp only [hall, Bool.not_true, Bool.false_eq_true, ite_false, AM.run_bind] at h
+                split at h
+                · rename_i v a2 h2
+                  obtain ⟨rfl, hm2⟩ := mustHold_sim inv.rel ht h2
+                  simp only [AM.run_modify, AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
+                  obtain ⟨rfl, rfl⟩ := h
+                  have hmc : mayCall c.prog c.f t.path = true := by
+                    obtain ⟨⟨tw, htw, htwp, _⟩, _⟩ := ht
+                    simp only [Target.asLoan] at htwp
+                    exact mayCall_of_has htwp
+                      (List.all_eq_true.mp hall _ (List.mem_map.mpr ⟨tw, htw, rfl⟩))
+                  have hth := TRel.through (i := i) ht (inv.here hc)
+                  refine ⟨(lm ++ [(s.nextLoan, none)],
+                      cm ++ [{ path := t.path,
+                               via := some (Loan.make s.nextLoan none t.path false t.spared) }], i + 1),
+                    (la ++ [(.temp i, none)],
+                      ca ++ [{ ways := (T.ways.map fun w => { w with through := .temp i :: w.through }),
+                               via := some (.temp i) }], i + 1),
+                    { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
+                             nextLoan := s.nextLoan + 1 },
+                    rfl, ?_, rfl, hcalled.snoc (by rw [← inv.kid, ← inv.path]; exact hth),
+                    inv.make inv.rel hc ht (ot := none) (oT := none) trivial⟩
+                  simp only [M.run_bind, hm1, hm2, M.run_get, M.run_modify, M.run_pure, M.run_ite, hl, hmc,
+                    ite_true, Bool.not_true, Bool.false_eq_true, ite_false]
+                · cases h
+              · simp only [hall, Bool.not_false, ite_true, AM.run_bind, AM.run_throw] at h
+                cases h
+            · simp only [hl, Bool.false_eq_true, ite_false, AM.run_bind] at h
+              split at h
+              · rename_i v a2 h2
+                obtain ⟨hm2, r2⟩ := read_sim inv.rel ht h2
+                simp only [AM.run_modify, AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
+                obtain ⟨rfl, rfl⟩ := h
+                refine ⟨(lm ++ [(s.nextLoan, none)], cm, i + 1), (la ++ [(.temp i, none)], ca, i + 1),
+                  { s with loans := s.loans ++ [Loan.make s.nextLoan none t.path false t.spared],
+                           nextLoan := s.nextLoan + 1 },
+                  rfl, ?_, rfl, hcalled, inv.make r2 hc ht (ot := none) (oT := none) trivial⟩
+                simp only [M.run_bind, hm1, hm2, M.run_get, M.run_modify, M.run_pure, M.run_ite, hl,
+                  Bool.false_eq_true, ite_false]
+              · cases h
           · cases h
         · have hc : creates x = false := by
             unfold creates; rw [hp]; simp only [Bool.not_eq_true] at hk; rw [hk]; rfl
@@ -615,7 +651,8 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
             obtain ⟨s1, hm1, k1⟩ := use_sim inv.rel h1
             simp only [AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl⟩ := h
-            exact ⟨(lm, i + 1), (la, i + 1), s1, rfl, by rw [M.run_bind, hm1]; rfl, rfl, inv.skip hc k1⟩
+            exact ⟨(lm, cm, i + 1), (la, ca, i + 1), s1, rfl, by rw [M.run_bind, hm1]; rfl, rfl, hcalled,
+              inv.skip hc k1⟩
           · cases h
       case inout =>
         have hc : creates x = true := by unfold creates; rw [hp]; rfl
@@ -642,10 +679,12 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
               split
               · exact hth
               · exact hth.elem c.limit
-            refine ⟨(lm ++ [(s.nextLoan, some (if writesWhole c.prog callee i = true then th else th.elem))], i + 1),
-              (la ++ [(.temp i, some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit))], i + 1),
+            refine ⟨(lm ++ [(s.nextLoan, some (if writesWhole c.prog callee i = true then th else th.elem))],
+                cm, i + 1),
+              (la ++ [(.temp i, some (if writesWhole c.prog callee i = true then TH else TH.elem c.limit))],
+                ca, i + 1),
               { s with loans := s.loans ++ [L], nextLoan := s.nextLoan + 1 },
-              rfl, ?_, rfl, inv.make inv.rel hc ht ho⟩
+              rfl, ?_, rfl, hcalled, inv.make inv.rel hc ht ho⟩
             simp only [M.run_bind, hm1, hm2, M.run_get, M.run_modify, M.run_pure]
             rfl
           · cases h
@@ -655,10 +694,10 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
         cases h
     case rest =>
       intro rm s1 inv1
-      obtain ⟨hii, inv1⟩ := inv1
-      obtain ⟨lm, i⟩ := rm
-      obtain ⟨la, i'⟩ := ra
-      simp only at hii inv1 h ⊢
+      obtain ⟨hii, hcalled1, inv1⟩ := inv1
+      obtain ⟨lm, cm, i⟩ := rm
+      obtain ⟨la, ca, i'⟩ := ra
+      simp only at hii hcalled1 inv1 h ⊢
       subst hii
       split at h
       · rename_i v2 a2 h2
@@ -688,55 +727,76 @@ theorem callArgs_sim {c : Ctx} {callee : Int} {args : Array Arg} {s : State} {a 
         case rest2 =>
           intro _ s2 k2
           split at h
-          · rename_i v3 a3 h3
+          · -- Each function value that was lent to be called is called: a write of its place.
+            rename_i vc ac hcl
             refine exists_bind_ok ?_
-            refine forIn_sim2_goal (LentRel ρ K H) (fun (_ : PUnit) (_ : PUnit) s' a' => s' = s2 ∧ a' = a2)
-              ?step3 inv1.pairs ⟨rfl, rfl⟩ h3 ?rest3
-            case step3 =>
-              intro x y bm ba s' a' hxy ⟨hs', ha'⟩ r a'' h
-              subst hs' ha'
-              obtain ⟨j, hj1, hj2, _⟩ := hxy
-              simp only [AM.run_bind, AM.run_get, AM.run_ite] at h
+            refine forIn_sim2_goal (TRel K H) (fun (_ : PUnit) (_ : PUnit) s' a' => Kept ρ s1 s' a')
+              ?stepc hcalled1 k2 hcl ?restc
+            case stepc =>
+              intro x y bm ba s' a' hxy k r a'' h
+              simp only [AM.run_bind] at h
               split at h
-              · simp only [AM.run_bind, AM.run_throw] at h
-                cases h
-              · rename_i hcond
+              · rename_i v a3 h3
+                have hK : kidOf s' ρ = K := by rw [kidOf_eq k.skel]; exact inv1.kid
+                have hH : pathOf s' = H := by rw [pathOf_eq k.skel]; exact inv1.path
+                obtain ⟨s'', hm, k', -, -⟩ := makeStale_sim k.rel (by rw [hK, hH]; exact hxy) h3
                 simp only [AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
                 obtain ⟨rfl, rfl⟩ := h
-                have hm : (s'.loans.find? (·.id == x.fst)).any (·.stale) = false := by
-                  cases hf : s'.loans.find? (·.id == x.fst) with
-                  | none => rfl
-                  | some L =>
-                    have hL : keyLoan s' ρ (.temp j) = some L := by
-                      simp only [keyLoan, hj2]; exact hf
-                    obtain ⟨A, hA, hAk⟩ := k2.rel.entry _ L hL
-                    have hs := (List.find?_isSome (p := fun l : ALoan => l.key == y.fst)).mpr ⟨A, hA, by simp [hAk, hj1]⟩
-                    obtain ⟨A', hA'⟩ := Option.isSome_iff_exists.mp hs
-                    have hA'm := List.mem_of_find?_eq_some hA'
-                    have hA'k : A'.key = .temp j := by
-                      have := List.find?_some hA'
-                      simp only [beq_iff_eq] at this
-                      rw [this, hj1]
-                    have has := k2.rel.loans A' hA'm L (by rw [hA'k]; exact hL)
-                    rw [hA'] at hcond
-                    simp only [Option.any_some] at hcond ⊢
-                    cases e : L.stale
-                    · rfl
-                    · exact absurd (has.2.1 e) hcond
-                refine ⟨(), (), s', rfl, ?_, rfl, rfl⟩
-                simp only [M.run_bind, M.run_get, M.run_ite, hm, Bool.false_eq_true, ite_false, M.run_pure]
-            case rest3 =>
-              intro _ s3 ⟨hs3, ha3⟩
-              subst hs3 ha3
-              simp only [AM.run_modify, Except.ok.injEq, Prod.mk.injEq] at h
-              obtain ⟨-, rfl⟩ := h
-              refine ⟨_, rfl, ?_⟩
-              refine Rel.endCall k2.rel inv1.pairs ?_ hρ0 (by rw [k2.skel]; exact inv1.holders)
-              intro j id hj
-              by_cases hlt : j < i
-              · exact (inv1.behind j id hlt hj).2
-              · rw [inv1.ahead j (by omega)] at hj
-                simp [tempIds] at hj
+                exact ⟨(), (), s'', rfl, by simp only [M.run_bind, hm, M.run_pure], k.trans k'⟩
+              · cases h
+            case restc =>
+              intro _ sc kc
+              split at h
+              · rename_i v3 a3 h3
+                refine exists_bind_ok ?_
+                refine forIn_sim2_goal (LentRel ρ K H) (fun (_ : PUnit) (_ : PUnit) s' a' => s' = sc ∧ a' = ac)
+                  ?step3 inv1.pairs ⟨rfl, rfl⟩ h3 ?rest3
+                case step3 =>
+                  intro x y bm ba s' a' hxy ⟨hs', ha'⟩ r a'' h
+                  subst hs' ha'
+                  obtain ⟨j, hj1, hj2, _⟩ := hxy
+                  simp only [AM.run_bind, AM.run_get, AM.run_ite] at h
+                  split at h
+                  · simp only [AM.run_bind, AM.run_throw] at h
+                    cases h
+                  · rename_i hcond
+                    simp only [AM.run_pure, Except.ok.injEq, Prod.mk.injEq] at h
+                    obtain ⟨rfl, rfl⟩ := h
+                    have hm : (s'.loans.find? (·.id == x.fst)).any (·.stale) = false := by
+                      cases hf : s'.loans.find? (·.id == x.fst) with
+                      | none => rfl
+                      | some L =>
+                        have hL : keyLoan s' ρ (.temp j) = some L := by
+                          simp only [keyLoan, hj2]; exact hf
+                        obtain ⟨A, hA, hAk⟩ := kc.rel.entry _ L hL
+                        have hs := (List.find?_isSome (p := fun l : ALoan => l.key == y.fst)).mpr ⟨A, hA, by simp [hAk, hj1]⟩
+                        obtain ⟨A', hA'⟩ := Option.isSome_iff_exists.mp hs
+                        have hA'm := List.mem_of_find?_eq_some hA'
+                        have hA'k : A'.key = .temp j := by
+                          have := List.find?_some hA'
+                          simp only [beq_iff_eq] at this
+                          rw [this, hj1]
+                        have has := kc.rel.loans A' hA'm L (by rw [hA'k]; exact hL)
+                        rw [hA'] at hcond
+                        simp only [Option.any_some] at hcond ⊢
+                        cases e : L.stale
+                        · rfl
+                        · exact absurd (has.2.1 e) hcond
+                    refine ⟨(), (), s', rfl, ?_, rfl, rfl⟩
+                    simp only [M.run_bind, M.run_get, M.run_ite, hm, Bool.false_eq_true, ite_false, M.run_pure]
+                case rest3 =>
+                  intro _ s3 ⟨hs3, ha3⟩
+                  subst hs3 ha3
+                  simp only [AM.run_modify, Except.ok.injEq, Prod.mk.injEq] at h
+                  obtain ⟨-, rfl⟩ := h
+                  refine ⟨_, rfl, ?_⟩
+                  refine Rel.endCall kc.rel inv1.pairs ?_ hρ0 (by rw [kc.skel]; exact inv1.holders)
+                  intro j id hj
+                  by_cases hlt : j < i
+                  · exact (inv1.behind j id hlt hj).2
+                  · rw [inv1.ahead j (by omega)] at hj
+                    simp [tempIds] at hj
+              · cases h
           · cases h
       · cases h
   · cases h

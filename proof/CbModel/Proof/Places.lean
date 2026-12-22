@@ -429,6 +429,20 @@ theorem mayWrite_of_has {prog : Program} {f : Func} {ap : APath} {q : Path} (h :
     · simp only [hq, Bool.false_eq_true, Bool.and_false, ite_false] at ⊢
       split at m <;> simp_all
 
+/-- Where the function may call through a place the checker names, it may call through every
+place that stands behind it: what it may write it may write there too (`mayWrite_of_has`), and
+a parameter that it was lent to call is asked for by its local alone, which the two places
+share. -/
+theorem mayCall_of_has {prog : Program} {f : Func} {ap : APath} {q : Path} (h : ap.has q)
+    (m : mayCall prog f ap.path = true) : mayCall prog f q = true := by
+  unfold mayCall at *
+  rw [Bool.or_eq_true] at m ⊢
+  rcases m with m | m
+  · exact Or.inl (mayWrite_of_has h m)
+  · right
+    rw [APath.has_root h]
+    exact m
+
 theorem write_sim {ρ : Temps} {c : Ctx} {s : State} {a a' : AState} {t : Target} {T : ATarget}
     {u : Unit} (r : Rel ρ s a) (ht : TRel (kidOf s ρ) (pathOf s) t T)
     (h : (Checker.write c T).run a = .ok (u, a')) :

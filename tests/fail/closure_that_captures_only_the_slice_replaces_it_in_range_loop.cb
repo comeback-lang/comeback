@@ -1,0 +1,13 @@
+package main
+
+// The literal captures the slice and nothing else, and gives it another value while the
+// loop walks it.
+func main() {
+	xs := []int{1, 2, 3}
+	t := 0
+	for _, v := range xs {
+		func() { xs = []int{7} }()
+		t += v
+	}
+	println(t, len(xs))
+}

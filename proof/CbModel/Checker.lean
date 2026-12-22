@@ -41,6 +41,13 @@ refuses them too, since the oracle holds the two to the same verdicts:
   it"), which is E0812;
 * `swap` is not given one place twice, unless the two are written alike through an index
   (Places and borrows, `swap` on parts of two elements), which is E0814.
+
+A function value that is lent to be called is a rule of the machine, not one of these: the
+call writes the place that holds it (Escape hatches, The two function types), so the machine
+itself finds one `mutating func` that is lent twice to one call (E0814) and a borrow that is
+used after the function was called by another way (E0810, E0812). The first rule above only
+counts such a call as a write: a borrow through which a `mutating func` is lent to be called
+is a borrow that the function writes through (`termWrites`).
 -/
 
 namespace CbModel.Checker
@@ -141,7 +148,9 @@ inductive Rule
   place yields; Memory model, Cleanup methods). -/
   | leftEmpty
   /-- What the caller lent for reading is written, or a slice lent without `var` is given
-  another value (Memory model, Parameter modes; Places and borrows, Slices). -/
+  another value (Memory model, Parameter modes; Places and borrows, Slices), or a `mutating
+  func` that is reached through what the caller lent for reading is lent to be called (Escape
+  hatches, The two function types), which `cb` refuses before there is MIR (E0808). -/
   | writesLent
   /-- A result or an `inout` parameter may hold no value at a return. -/
   | emptyAtReturn
@@ -935,10 +944,20 @@ def dropTemps (a : AState) : AState :=
 is lent is lent by loans made for the call, what is lent for writing is written through its
 own loan, and every loan made for the call must still be good at the end (Places and
 borrows, Liveness and freezing: "What an argument lends stays lent while the arguments after
-it are computed"). -/
+it are computed"). Whether a place lent for writing is written whole or in its elements is
+the machine's own answer (`writesWhole`), so what is lent to a parameter that stands for
+what a function literal captured is written whole here too, a slice included: a `range`
+loop over the slice does not go on past such a call (E0809). A function value that is lent
+to be called (`lentToBeCalled`) is called, which is a write of the place that holds it
+(Escape hatches, The two function types): the function must be allowed to call through that
+place (`mayCall`), and the place is changed through the loan made for the argument, as what
+is lent for writing is. So one `mutating func` is not lent twice to one call, nor beside
+what the call reads or writes (E0814), and a borrow of it that is used afterwards has gone
+stale (E0810, E0812). -/
 def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
   modify dropTemps
   let mut lent : List (Key × Option ATarget) := []
+  let mut called : List ATarget := []
   let mut i := 0
   for arg in args do
     match arg.pass with
@@ -946,10 +965,19 @@ def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
     | .lend =>
       if arg.value.kind == .copy then
         let t ← resolve c arg.value.place
-        read c t
-        modify fun s => { s with loans := s.loans.filter (·.key != .temp i) ++
-          [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
-        lent := lent ++ [(.temp i, none)]
+        if lentToBeCalled c.prog c.f callee i arg.value then
+          if !(t.paths.all fun ap => mayCall c.prog c.f ap.path) then throw .writesLent
+          mustHold t
+          modify fun s => { s with loans := s.loans.filter (·.key != .temp i) ++
+            [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
+          lent := lent ++ [(.temp i, none)]
+          called := called ++
+            [{ ways := t.ways.map fun w => { w with through := .temp i :: w.through }, via := some (.temp i) }]
+        else
+          read c t
+          modify fun s => { s with loans := s.loans.filter (·.key != .temp i) ++
+            [{ key := .temp i, ways := t.ways, hold := false, stale := false, absent := false }] }
+          lent := lent ++ [(.temp i, none)]
       else use c arg.value
     | .inout =>
       let t ← resolve c arg.value.place
@@ -963,6 +991,7 @@ def callArgs (c : Ctx) (callee : Int) (args : Array Arg) : AM Unit := do
     i := i + 1
   for (_, written) in lent do
     if let some t := written then write c t
+  for t in called do makeStale t
   for (k, _) in lent do
     if ((← get).loans.find? (·.key == k)).any (·.stale) then throw .staleLoan
   modify fun s => { s with loans := s.loans.filter fun l => !lent.any (·.1 == l.key) }
@@ -1091,11 +1120,20 @@ def stmtWrites (f : Func) (s : Stmt) : List Nat :=
   | .swap => rootOf s.dest ++ rootOf s.base
   | _ => []
 
-/-- The locals that borrow and that a terminator writes through, directly. -/
-def termWrites (f : Func) (t : Term) : List Nat :=
+/-- The locals that borrow and that a terminator writes through, directly. A function value
+that is lent to be called through a borrow is written through it, since lending it counts as
+calling it and a call is a write of the place that holds it (Escape hatches, The two function
+types). -/
+def termWrites (prog : Program) (f : Func) (t : Term) : List Nat :=
   match t.kind with
   | .call =>
-    (t.args.toList.filter (·.pass == .inout)).flatMap (fun a => (borrowRoot f a.value.place).toList) ++
+    ((List.range t.args.size).flatMap fun i =>
+      match t.args[i]? with
+      | some a =>
+        if a.pass == .inout ||
+            (a.pass == .lend && a.value.kind == .copy && lentToBeCalled prog f t.func i a.value)
+        then (borrowRoot f a.value.place).toList else []
+      | none => []) ++
       t.dests.toList.flatMap fun d => storeWrites f d false
   | _ => []
 
@@ -1172,8 +1210,8 @@ def carryStmt (prog : Program) (f : Func) (m : Carried) (s : Stmt) : List Site �
 
 /-- A terminator run over what the locals carry: the sites it marks, and the blocks it leads
 to, each with what the locals carry there. -/
-def carryTerm (f : Func) (m : Carried) (t : Term) : List Site × List (Int × Carried) :=
-  let marks := (termWrites f t).foldl (fun acc d => union acc (m.get d)) []
+def carryTerm (prog : Program) (f : Func) (m : Carried) (t : Term) : List Site × List (Int × Carried) :=
+  let marks := (termWrites prog f t).foldl (fun acc d => union acc (m.get d)) []
   let whole (p : Place) : Option Nat :=
     if p.global || p.root < 0 || !p.proj.isEmpty then none else some p.root.toNat
   let dependentOf (d : Nat) : Bool := ((f.locals[d]?).map fun l => l.dependent && !l.ref).getD false
@@ -1221,7 +1259,7 @@ def marked (prog : Program) (f : Func) : List Site :=
         let (marks, m) := blk.stmts.foldl (fun (acc : List Site × Carried) st =>
           let (mk, m') := carryStmt prog f acc.2 st
           (union acc.1 mk, m')) (marks, m)
-        let (mk, succs) := carryTerm f m blk.term
+        let (mk, succs) := carryTerm prog f m blk.term
         let marks := union marks mk
         let (ann, work) := succs.foldl (fun (acc : Array (Option Carried) × List Nat) (b', m') =>
           let (ann, work) := acc
@@ -1258,7 +1296,7 @@ search for summaries tells paths apart by them (`AState.sameShape`). Nothing res
 the search finds is checked by `closed`. -/
 def liveAt (prog : Program) (f : Func) : Array (List Nat) :=
   let before (live : Array (List Nat)) (b : Block) : List Nat :=
-    let after := (carryTerm f [] b.term).2.foldl (fun acc (b', _) => union acc (live[b'.toNat]?.getD [])) (termUses f b.term)
+    let after := (carryTerm prog f [] b.term).2.foldl (fun acc (b', _) => union acc (live[b'.toNat]?.getD [])) (termUses f b.term)
     b.stmts.foldr (fun s acc =>
       let (used, given) := stmtUses prog f s
       union (acc.filter fun d => !given.contains d) used) after
@@ -1287,7 +1325,7 @@ named nowhere from a block on is asked for there or later only through a loan th
 it, so the search for summaries tells paths apart by the named locals and by what the loans
 that matter reach (`AState.sameShape`). Nothing rests on it: what the search finds is checked
 by `closed`. -/
-def namedAt (f : Func) : Array (List Nat) :=
+def namedAt (prog : Program) (f : Func) : Array (List Nat) :=
   let inBlock (b : Block) : List Nat :=
     let stmts := b.stmts.foldl (fun acc s =>
       union acc (placeLocals ([s.dest, s.base, s.a.place, s.b.place] ++ s.args.toList.map (·.place)))) []
@@ -1302,7 +1340,7 @@ def namedAt (f : Func) : Array (List Nat) :=
     | n + 1, named =>
       let next := (List.range f.blocks.size).foldr (fun i named =>
         match f.blocks[i]? with
-        | some b => named.set! i ((carryTerm f [] b.term).2.foldl
+        | some b => named.set! i ((carryTerm prog f [] b.term).2.foldl
             (fun acc (b', _) => union acc (named[b'.toNat]?.getD [])) (named[i]?.getD []))
         | none => named) named
       if (List.range f.blocks.size).all fun i => (next[i]?.getD []).length == (named[i]?.getD []).length then next
@@ -1369,7 +1407,7 @@ has none. -/
 def analyze (c : Ctx) (fuel : Nat) : Array (List AState) :=
   let n := c.f.blocks.size
   if n == 0 then #[] else
-  loop (liveAt c.prog c.f) (namedAt c.f) fuel ((Array.replicate n []).set! 0 [start c.f]) [0]
+  loop (liveAt c.prog c.f) (namedAt c.prog c.f) fuel ((Array.replicate n []).set! 0 [start c.f]) [0]
 where
   loop (live named : Array (List Nat)) : Nat → Array (List AState) → List Nat → Array (List AState)
     | 0, ann, _ => ann

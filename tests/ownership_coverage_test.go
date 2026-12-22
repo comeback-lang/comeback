@@ -361,7 +361,7 @@ var ownershipRules = []rule{
 	{
 		section: containers, rule: "A loop over a slice or a map holds it: `range x` fixes the variable, `range &x` lends each element and freezes it",
 		runs:  []use{{"range_borrows", "for i, u := range &users {"}, {"records", "for _, r := range &records {"}, {"map_loop_changes", "range"}, {"range_borrows_inline_window", "for _, v := range &xs[1:3] {"}, {"range_borrows_inline_window", "for i, v := range &w[1:] {"}},
-		fails: []string{"range_over_inline_window_changes_slice", "slice_grown_in_loop", "owner_assigned_in_loop", "map_assigned_in_loop", "range_held_through_call", "range_map_held_through_call", "closure_grows_ranged_slice", "range_lends_then_element_assigned", "range_map_lends_then_inserted", "range_lends_for_writing_then_read", "range_borrow_of_read_only_written"},
+		fails: []string{"range_over_inline_window_changes_slice", "slice_grown_in_loop", "owner_assigned_in_loop", "map_assigned_in_loop", "range_held_through_call", "range_map_held_through_call", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "range_lends_then_element_assigned", "range_map_lends_then_inserted", "range_lends_for_writing_then_read", "range_borrow_of_read_only_written"},
 	},
 	{
 		section: containers, rule: "`*T` is a unique owning pointer: `v := *p` moves the value out of an owning local, and a pointee that is lent stays where it is",
@@ -485,7 +485,7 @@ var ownershipRules = []rule{
 	{
 		section: functions, rule: "What a borrowing function value captured is lent to it while it is live, and a call through it writes what it writes",
 		runs:  []use{{"callbacks", "each(players, add)\n\tadd(0, players[0])"}, {"callbacks", "sort(&players, func(a Player, b Player) bool { return rank(a) > rank(b) })"}},
-		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing"},
+		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing"},
 	},
 	{
 		section: functions, rule: "An optional function parameter in the default mode is lent to be called, as a function parameter is",

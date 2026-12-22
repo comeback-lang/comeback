@@ -1,0 +1,12 @@
+error[E0809]: `xs` cannot be lent for writing inside a loop that ranges over it
+  at fail/closure_that_captures_only_the_slice_replaces_it_in_range_loop.cb:9:12
+  |
+8 |     for _, v := range xs {
+  |                       ~~ the loop holds `xs` until it ends
+9 |         func() { xs = []int{7} }()
+  |                  ^^ the call could replace the slice that the loop is walking
+  |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+cb: found 1 error; run `cb explain E0809` to read more about it
