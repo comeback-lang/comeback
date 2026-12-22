@@ -313,26 +313,43 @@ def AState.join (a b : AState) : AState :=
 /-- Whether two lists hold the same items, as sets. -/
 def sameItems [BEq α] (xs ys : List α) : Bool := xs.all ys.contains && ys.all xs.contains
 
-/-- The keys whose loans matter where only the locals `live` may still use theirs: the loans of
-those, and the loans that those were made through, which tell where they are apart. -/
-def AState.matters (live : List Nat) (s : AState) : List Key :=
+/-- Whether the loan of a key can still play a part where only the locals `named` are named
+again (`namedAt`): the loan of a local that no statement names any more is neither used nor
+given again, so nothing that is decided later depends on it. -/
+def Key.counts (named : List Nat) : Key → Bool
+  | .holder d => named.contains d
+  | .temp _ => true
+
+/-- The keys whose loans matter where only the locals `live` may still use theirs and only the
+locals `named` are named again: the loans of the first, and of the loans that those were made
+through, which tell where they are apart, those that still count (`Key.counts`). -/
+def AState.matters (live named : List Nat) (s : AState) : List Key :=
   let used := live.map Key.holder
   (s.loans.filter fun l => used.contains l.key).foldl
-    (fun acc l => l.ways.foldl (fun acc w => union acc w.through) acc) used
+    (fun acc l => l.ways.foldl (fun acc w => union acc (w.through.filter (·.counts named))) acc) used
 
 /-- Whether two summaries have one shape: the same places that may hold no value, the same
 keys, each as surely there and as surely not stale in both, with ways made through the same
 sets of loans. A join of two summaries of different shapes is where a summary of one block
 forgets which path a run took: whether a local still holds the loan another was made through,
 or whether a place was moved out of on the way where a loan does not reach it. Only the loans
-that matter count (`AState.matters`): what a path left in the borrows of a loop that is over
-tells no two paths apart. -/
-def AState.sameShape (live : List Nat) (a b : AState) : Bool :=
-  let loans (s : AState) := let keys := s.matters live; s.loans.filter fun l => keys.contains l.key
-  let throughs (l : ALoan) := l.ways.map (·.through)
+that matter count (`AState.matters`), and of the places that may hold no value only those of
+locals that are named again or that one of those loans may reach in either summary, since a
+place moved out of is still asked for by a use through a loan that reaches it, and joined
+with a summary where a loan reaches it the place would be taken for one that a loan reaches
+and that may hold no value: what a path left in the borrows and in the temporaries of a loop
+that is over tells no two paths apart, and a function with several loops in a row would
+otherwise keep apart every way through each of them, times every way through the others. -/
+def AState.sameShape (live named : List Nat) (a b : AState) : Bool :=
+  let loans (s : AState) := let keys := s.matters live named; s.loans.filter fun l => keys.contains l.key
+  let throughs (l : ALoan) := l.ways.map fun w => w.through.filter (·.counts named)
+  let reached (acc : List Nat) (s : AState) : List Nat := (loans s).foldl (fun acc l =>
+    l.ways.foldl (fun acc w => if acc.contains w.path.path.root then acc else w.path.path.root :: acc) acc) acc
+  let roots := reached (reached [] a) b
+  let empties (s : AState) := s.empty.filter fun p => named.contains p.root || roots.contains p.root
   let same (xs ys : List (List Key)) :=
     xs.all (fun x => ys.any (sameItems x)) && ys.all (fun y => xs.any (sameItems y))
-  sameItems a.empty b.empty && (loans a).length == (loans b).length &&
+  sameItems (empties a) (empties b) && (loans a).length == (loans b).length &&
     (loans a).all fun la => (loans b).any fun lb =>
       la.key == lb.key && la.absent == lb.absent && la.stale == lb.stale && same (throughs la) (throughs lb)
 
@@ -349,12 +366,12 @@ def AState.affinity (a b : AState) : Nat :=
 
 /-- A summary added to the summaries of a block, and whether they changed: left out where
 one of them stands for it already, joined with the one of its shape (`AState.sameShape`, with
-the locals that are `live` at the block), kept apart from the
+the locals that are `live` at the block and those that are `named` from it on), kept apart from the
 others up to `maxSummaries`, and past that joined with the one it has most in common with
 (`AState.affinity`), the last of those where several are alike. -/
-def addSummary (live : List Nat) (as : List AState) (s : AState) : List AState × Bool :=
+def addSummary (live named : List Nat) (as : List AState) (s : AState) : List AState × Bool :=
   if as.any (s.le ·) then (as, false)
-  else match as.findIdx? (·.sameShape live s) with
+  else match as.findIdx? (·.sameShape live named s) with
     | some i => (as.set i ((as[i]?.getD s).join s), true)
     | none =>
       if as.length < maxSummaries then (as ++ [s], true)
@@ -1257,6 +1274,41 @@ def liveAt (prog : Program) (f : Func) : Array (List Nat) :=
       else rounds n next
   rounds (f.blocks.size + 1) (Array.replicate f.blocks.size [])
 
+/-- The locals the places of a list start at, with the locals that index them. -/
+def placeLocals (ps : List Place) : List Nat :=
+  ps.foldl (fun acc p =>
+    let steps := (p.proj.toList.filter fun step => step.kind == .index && step.loc ≥ 0).map (·.loc.toNat)
+    union acc (if p.global || p.root < 0 then steps else p.root.toNat :: steps)) []
+
+/-- For each block, the locals that the block or a block it leads to names, other than to end
+their scope: a place a statement or a terminator reads, writes, borrows or lends, an index,
+and at a return the parameters and the results, which `returns` asks for. A local that is
+named nowhere from a block on is asked for there or later only through a loan that reaches
+it, so the search for summaries tells paths apart by the named locals and by what the loans
+that matter reach (`AState.sameShape`). Nothing rests on it: what the search finds is checked
+by `closed`. -/
+def namedAt (f : Func) : Array (List Nat) :=
+  let inBlock (b : Block) : List Nat :=
+    let stmts := b.stmts.foldl (fun acc s =>
+      union acc (placeLocals ([s.dest, s.base, s.a.place, s.b.place] ++ s.args.toList.map (·.place)))) []
+    let t := b.term
+    let term := placeLocals ([t.a.place, t.x.place, t.y.place] ++ t.args.toList.map (·.value.place) ++ t.dests.toList)
+    union (union stmts term)
+      (if t.kind == .«return» then (f.params.toList ++ f.results.toList).filterMap fun d =>
+        if d < 0 then none else some d.toNat else [])
+  let own := f.blocks.map inBlock
+  let rec rounds : Nat → Array (List Nat) → Array (List Nat)
+    | 0, named => named
+    | n + 1, named =>
+      let next := (List.range f.blocks.size).foldr (fun i named =>
+        match f.blocks[i]? with
+        | some b => named.set! i ((carryTerm f [] b.term).2.foldl
+            (fun acc (b', _) => union acc (named[b'.toNat]?.getD [])) (named[i]?.getD []))
+        | none => named) named
+      if (List.range f.blocks.size).all fun i => (next[i]?.getD []).length == (named[i]?.getD []).length then next
+      else rounds n next
+  rounds (f.blocks.size + 1) own
+
 /-! ## What part 1 leaves out -/
 
 /-- What a place uses that part 1 leaves out. -/
@@ -1317,14 +1369,14 @@ has none. -/
 def analyze (c : Ctx) (fuel : Nat) : Array (List AState) :=
   let n := c.f.blocks.size
   if n == 0 then #[] else
-  loop (liveAt c.prog c.f) fuel ((Array.replicate n []).set! 0 [start c.f]) [0]
+  loop (liveAt c.prog c.f) (namedAt c.f) fuel ((Array.replicate n []).set! 0 [start c.f]) [0]
 where
-  loop (live : Array (List Nat)) : Nat → Array (List AState) → List Nat → Array (List AState)
+  loop (live named : Array (List Nat)) : Nat → Array (List AState) → List Nat → Array (List AState)
     | 0, ann, _ => ann
     | _, ann, [] => ann
     | fuel + 1, ann, b :: rest =>
       match c.f.blocks[b]? with
-      | none => loop live fuel ann rest
+      | none => loop live named fuel ann rest
       | some blk =>
         let succs := (ann[b]?.getD []).foldl (fun acc s =>
           match runBlock c blk s with
@@ -1334,11 +1386,11 @@ where
           let (ann, work) := acc
           match ann[b']? with
           | some as =>
-            let (as', changed) := addSummary (live[b']?.getD []) as s'
+            let (as', changed) := addSummary (live[b']?.getD []) (named[b']?.getD []) as s'
             if changed then (ann.set! b' as', if work.contains b' then work else work ++ [b'])
             else (ann, work)
           | none => (ann, work)) (ann, rest)
-        loop live fuel ann work
+        loop live named fuel ann work
 
 /-- Whether every block a summary leads to exists and has a summary that stands for it. -/
 def within (c : Ctx) (ann : Array (List AState)) (succs : Succs) : Bool :=
