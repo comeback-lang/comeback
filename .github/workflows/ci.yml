@@ -38,28 +38,20 @@ jobs:
   check:
     name: ${{ matrix.os }}, LLVM ${{ matrix.llvm }}, ${{ matrix.suite }}
     runs-on: ${{ matrix.os }}
-    # GitHub often has no macOS arm64 runner to give, and cancels the job after fifteen
-    # minutes in the queue. A macOS job that fails therefore does not fail the run: the
-    # result of a run is decided by the other jobs, and that of macOS is read on the job.
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     strategy:
       fail-fast: false
       matrix:
-        # The tier 1 targets: Linux x86-64, Linux arm64, macOS arm64.
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-26]
+        # The tier 1 targets on Linux: x86-64 and arm64. The third, macOS arm64, is
+        # checked by the workflow in macos.yml.
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
         # Must equal MinLLVM to MaxLLVM in internal/toolchain/llvm.go; a test enforces it.
         llvm: [22, 23]
         # Each suite is a job of its own, so that they run side by side: a run takes as
         # long as its longest suite, not as long as all of them one after the other.
         suite: [check, sanitize, wasi]
         exclude:
-          # The sanitizer suites run on Linux only.
-          - os: macos-26
-            suite: sanitize
           # The target wasm32-wasip1 (step 5d) is tested on Linux x86-64 only: every run
           # case built for it and run under Node's WASI, which the runner already has.
-          - os: macos-26
-            suite: wasi
           - os: ubuntu-24.04-arm
             suite: wasi
     steps:
@@ -71,8 +63,7 @@ jobs:
           # The module has no dependencies, so there is no go.sum to key a cache on.
           cache: false
 
-      - name: Install just and LLVM (Linux)
-        if: runner.os == 'Linux'
+      - name: Install just and LLVM
         run: |
           sudo apt-get update
           sudo apt-get install -y just
@@ -80,15 +71,6 @@ jobs:
           sudo bash llvm.sh ${{ matrix.llvm }}
           rm llvm.sh
           echo "CB_CLANG=clang-${{ matrix.llvm }}" >> "$GITHUB_ENV"
-
-      - name: Install just and LLVM (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install just
-          # The newest LLVM is the plain `llvm` formula; older ones are versioned.
-          brew install "llvm@${{ matrix.llvm }}" || brew install llvm
-          prefix="$(brew --prefix "llvm@${{ matrix.llvm }}" 2>/dev/null || brew --prefix llvm)"
-          echo "CB_CLANG=$prefix/bin/clang" >> "$GITHUB_ENV"
 
       - name: Show the toolchain
         run: |
