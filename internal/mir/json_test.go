@@ -138,8 +138,8 @@ func typeKinds() map[string]*shape {
 		"tuple":    {what: "tuple type", fields: []string{"elems"}},
 		"struct": {what: "struct type", fields: []string{"cell", "fields"},
 			inner: map[string]*shape{"fields": {what: "field of a struct", fields: []string{"name", "type", "embedded", "pkg"}}}},
-		"func": {what: "function type", fields: []string{"params", "variadic", "results"},
-			inner: map[string]*shape{"params": {what: "parameter of a function type", fields: []string{"type", "mode", "whole"}}}},
+		"func": {what: "function type", fields: []string{"params", "variadic", "results", "mutating", "borrows"},
+			inner: map[string]*shape{"params": {what: "parameter of a function type", fields: []string{"type", "mode", "whole", "reads"}}}},
 		"interface": {what: "interface type", fields: []string{"methods", "members"},
 			inner: map[string]*shape{"methods": {what: "method of an interface", fields: []string{"name", "sig", "mode", "whole", "pkg"}}}},
 		"enum": {what: "enum type", fields: []string{"base", "members"},
@@ -421,6 +421,43 @@ func TestJSONIsValidAndComplete(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestJSONWritesTheMarksOfAFunctionType holds the three marks that make two function
+// types of one signature two types: without them the reader of the form takes
+// `func() int` and `mutating func() int` for one type.
+func TestJSONWritesTheMarksOfAFunctionType(t *testing.T) {
+	table := types.New()
+	ints := table.Slice(types.Int)
+	plain := table.Func(nil, nil, nil, false, table.Tuple([]types.Type{types.Int}))
+	marked := table.Mutating(plain)
+	taking := table.Func([]types.Type{marked, types.Int}, nil, nil, false, table.Tuple(nil))
+	first := table.Func([]types.Type{types.Int, ints}, nil, nil, false, table.Tuple([]types.Type{types.Int}))
+	cases := []struct {
+		what string
+		typ  types.Type
+		want string
+	}{
+		{"a function that promises", plain, `"mutating":false,"borrows":0}`},
+		{"a function that may change what it captured", marked, `"mutating":true,"borrows":0}`},
+		{"a parameter that is lent to be called", taking, `"whole":false,"reads":false},`},
+		{"a parameter that is lent for reading only", table.Reading(taking, []bool{true, false}), `"whole":false,"reads":true},`},
+		{"a result that borrows from the receiver", table.Borrowing(first, -1), `"mutating":false,"borrows":1}`},
+		{"a result that borrows from the second parameter", table.Borrowing(first, 1), `"mutating":false,"borrows":3}`},
+	}
+	for _, c := range cases {
+		var b strings.Builder
+		writeTypeJSON(&b, table, c.typ)
+		if got := b.String(); !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %s, which has no %s", c.what, got, c.want)
+		}
+	}
+	var a, b strings.Builder
+	writeTypeJSON(&a, table, plain)
+	writeTypeJSON(&b, table, marked)
+	if a.String() == b.String() {
+		t.Errorf("`func() int` and `mutating func() int` are written alike: %s", a.String())
 	}
 }
 

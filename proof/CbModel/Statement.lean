@@ -107,7 +107,7 @@ def isMoveWithin : Nat → Array TypeEntry → Int → Bool
     | some (.slice _) => true
     | some (.map _ _) => true
     | some (.pointer _) => true
-    | some (.func _ _ _) => true
+    | some (.func _ _ _ _ _) => true
     | some (.raw _) => false
     | some (.enum _ _) => false
     | some (.struct _ fields) => fields.any fun fd => isMoveWithin depth types fd.type
@@ -182,7 +182,7 @@ def sameKind (types : Array TypeEntry) (a b : Int) : Bool :=
   | some (.map _ _), some (.map _ _) => true
   | some (.struct _ _), some (.struct _ _) => true
   | some (.tuple _), some (.tuple _) => true
-  | some (.func _ _ _), some (.func _ _ _) => true
+  | some (.func _ _ _ _ _), some (.func _ _ _ _ _) => true
   | some (.optional _), some (.optional _) => true
   | some (.result _ _), some (.result _ _) => true
   | some (.interface _ _), some (.interface _ _) => true
@@ -196,6 +196,21 @@ def isString (types : Array TypeEntry) (t : Int) : Bool :=
   match typeAt types (underlyingOf types t) with
   | some (.basic .string) => true
   | _ => false
+
+/-- Whether a type is a `mutating func` type, or a type made of one. -/
+def isMutating (types : Array TypeEntry) (t : Int) : Bool :=
+  match typeAt types (underlyingOf types t) with
+  | some (.func _ _ _ mutating _) => mutating
+  | _ => false
+
+/-- Whether a type is a `mutating func` type or an optional of one: the types whose values
+a call is lent in order to call the function, which may change what it captured (Escape
+hatches, The two function types). -/
+def holdsMutating (types : Array TypeEntry) (t : Int) : Bool :=
+  isMutating types t ||
+    match typeAt types (underlyingOf types t) with
+    | some (.optional elem) => isMutating types elem
+    | _ => false
 
 /-! ## Where values live -/
 
@@ -765,6 +780,17 @@ def terminator (prog : Program) (f : Func) (t : Term) (s : State) : List Next :=
 
 /-! ## Runs -/
 
+/-- Whether a call is lent, by this argument, a function value that it may call and that may
+change what it captured: the place the argument reads, or the type it is read as, is a
+`mutating func` or an optional of one. Lending such a value counts as calling it, which is a
+write of the place that holds it (Escape hatches, The two function types); the machine has
+no rule for that write yet. -/
+def lendsToBeCalled (prog : Program) (f : Func) (a : Arg) : Bool :=
+  (a.pass == .lend || a.pass == .inout) &&
+    (holdsMutating prog.types a.value.type ||
+      ((a.value.kind == .copy || a.value.kind == .move) &&
+        holdsMutating prog.types (placeType prog f a.value.place)))
+
 /-- What part 1 leaves out of a whole function (decision 3). -/
 def outsideFunc (prog : Program) (f : Func) : Option String :=
   if f.captures > 0 || f.bound then some "a function literal or a method value"
@@ -775,6 +801,8 @@ def outsideFunc (prog : Program) (f : Func) : Option String :=
       | some (.interface _ _) => true
       | _ => false
   then some "an interface value lent for writing"
+  else if f.blocks.any fun b => b.term.args.any (lendsToBeCalled prog f)
+  then some "a function value lent to be called"
   else none
 
 /-- The state a run starts in: at the entry block, with a value in every parameter that

@@ -41,11 +41,14 @@ structure Field where
   pkg : Int
   deriving Repr, BEq, Inhabited
 
-/-- One parameter of a function type. `whole` marks one declared `inout var`. -/
+/-- One parameter of a function type. `whole` marks one declared `inout var`, and `reads` one
+that is lent for reading only: a function of the type never calls what such a parameter
+holds. -/
 structure Param where
   type : Int
   mode : Mode
   whole : Bool
+  reads : Bool
   deriving Repr, BEq, Inhabited
 
 /-- One method that an interface type asks for. -/
@@ -72,7 +75,9 @@ structure EnumMember where
   value : Int
   deriving Repr, BEq, Inhabited
 
-/-- One entry of the table of types, by its structure. -/
+/-- One entry of the table of types, by its structure. A function type is `mutating` where it
+is written `mutating func`, and `borrows` says what its result borrows from: `0` is nothing,
+`1` the receiver of the method, and `i + 2` parameter `i`. -/
 inductive TypeEntry
   | basic (kind : BasicKind)
   | array (elem : Int) (len : Int)
@@ -81,7 +86,7 @@ inductive TypeEntry
   | struct (cell : Bool) (fields : Array Field)
   | named (name : String) (pkg : Int) (underlying : Int) (ofC : Int) (methods : Array Method)
   | tuple (elems : Array Int)
-  | func (params : Array Param) (variadic : Bool) (results : Int)
+  | func (params : Array Param) (variadic : Bool) (results : Int) (mutating : Bool) (borrows : Int)
   | optional (elem : Int)
   | result (value : Int) (err : Int)
   | interface (methods : Array IMethod) (members : Array Int)

@@ -16,7 +16,7 @@ import (
 // change to the form changes the version and the reader together.
 const (
 	JSONFormat  = "comeback-mir"
-	JSONVersion = 2
+	JSONVersion = 3
 )
 
 // JSON returns a program in the JSON form of MIR, which the model of the ownership rules
@@ -110,12 +110,22 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 		}
 		b.WriteString("]")
 	case types.KindFunc:
+		// The marks that make two function types of one signature two types are
+		// written with it: `mutating` for a type written `mutating func`, `reads`
+		// for a parameter that is lent for reading only (types.Reading), and
+		// `borrows` for a result that borrows (types.Borrowing): 0 where it borrows
+		// nothing, 1 for the receiver of the method, and i+2 for parameter i.
 		b.WriteString(",\"params\":[")
 		for i := 0; i < t.Count(x); i++ {
 			comma(b, i)
-			b.WriteString("{\"type\":" + typeJSON(t.At(x, i)) + ",\"mode\":" + quoteJSON(modeJSON(t.ParamMode(x, i))) + ",\"whole\":" + boolJSON(t.ParamWhole(x, i)) + "}")
+			b.WriteString("{\"type\":" + typeJSON(t.At(x, i)) + ",\"mode\":" + quoteJSON(modeJSON(t.ParamMode(x, i))) + ",\"whole\":" + boolJSON(t.ParamWhole(x, i)) + ",\"reads\":" + boolJSON(t.ParamReads(x, i)) + "}")
+		}
+		borrows := 0
+		if from, ok := t.Borrows(x); ok {
+			borrows = from + 2
 		}
 		b.WriteString("],\"variadic\":" + boolJSON(t.Variadic(x)) + ",\"results\":" + typeJSON(t.Results(x)))
+		b.WriteString(",\"mutating\":" + boolJSON(t.IsMutating(x)) + ",\"borrows\":" + strconv.Itoa(borrows))
 	case types.KindInterface:
 		b.WriteString(",\"methods\":[")
 		for i := 0; i < t.NumIMethods(x); i++ {

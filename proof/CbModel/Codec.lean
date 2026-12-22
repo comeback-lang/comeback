@@ -309,10 +309,12 @@ def readParam (j : Json) : Read Param := do
   return {
     type := ← get j "type" readInt
     mode := ← get j "mode" (readName Mode.ofName? "mode")
-    whole := ← get j "whole" readBool }
+    whole := ← get j "whole" readBool
+    reads := ← get j "reads" readBool }
 
 def writeParam (p : Param) : Json :=
-  Json.mkObj [("type", int p.type), ("mode", .str p.mode.name), ("whole", .bool p.whole)]
+  Json.mkObj [("type", int p.type), ("mode", .str p.mode.name), ("whole", .bool p.whole),
+    ("reads", .bool p.reads)]
 
 def readIMethod (j : Json) : Read IMethod := do
   return {
@@ -358,7 +360,7 @@ def readTypeEntry (j : Json) : Read TypeEntry := do
   | "struct" => return .struct (← get j "cell" readBool) (← get j "fields" (readArray readField))
   | "func" =>
     return .func (← get j "params" (readArray readParam)) (← get j "variadic" readBool)
-      (← get j "results" readInt)
+      (← get j "results" readInt) (← get j "mutating" readBool) (← get j "borrows" readInt)
   | "interface" =>
     return .interface (← get j "methods" (readArray readIMethod))
       (← get j "members" (readArray readInt))
@@ -384,9 +386,10 @@ def writeTypeEntry : TypeEntry → Json
   | .tuple elems => Json.mkObj [("kind", .str "tuple"), ("elems", ints elems)]
   | .struct cell fields =>
     Json.mkObj [("kind", .str "struct"), ("cell", .bool cell), ("fields", .arr (fields.map writeField))]
-  | .func params variadic results =>
+  | .func params variadic results mutating borrows =>
     Json.mkObj [("kind", .str "func"), ("params", .arr (params.map writeParam)),
-      ("variadic", .bool variadic), ("results", int results)]
+      ("variadic", .bool variadic), ("results", int results), ("mutating", .bool mutating),
+      ("borrows", int borrows)]
   | .interface methods members =>
     Json.mkObj [("kind", .str "interface"), ("methods", .arr (methods.map writeIMethod)),
       ("members", ints members)]
