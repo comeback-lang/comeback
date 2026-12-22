@@ -38,6 +38,10 @@ jobs:
   check:
     name: ${{ matrix.os }}, LLVM ${{ matrix.llvm }}
     runs-on: ${{ matrix.os }}
+    # GitHub often has no macOS arm64 runner to give, and cancels the job after fifteen
+    # minutes in the queue. A macOS job that fails therefore does not fail the run: the
+    # result of a run is decided by the other jobs, and that of macOS is read on the job.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     strategy:
       fail-fast: false
       matrix:
