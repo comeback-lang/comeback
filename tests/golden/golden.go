@@ -27,17 +27,33 @@
 // It pins what the compiler understood of a program, apart from the code it then
 // generates for it.
 //
+// A case may also be a directory, for a program of several files or packages, with its
+// expectations in files named `expect`. A name that git does not keep the same on every
+// system is not kept in the repository as it is: a letter written with a combining mark,
+// which git on macOS reads back as the one code point. What lies under such a name is kept
+// in the folder `made` of the case, where `{U+0308}` in a name stands for the code point
+// U+0308, and is written into the case when the cases are discovered:
+//
+//	tests/fail/<name>/made/u{U+0308}ber/far.cb   the file as the repository keeps it
+//	tests/fail/<name>/u\u0308ber/far.cb           the file as the case is given to cb
+//
+// The `.gitignore` of such a case keeps what is made out of git.
+//
 // The file formats are language neutral on purpose: this harness is Go test code and will be
 // rewritten in comeback when the compiler hosts itself.
 package golden
 
 import (
+	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Case is one test program: a file, or a directory that holds a program of several
@@ -91,6 +107,79 @@ func (c Case) Flags() []string {
 	return strings.Fields(string(data))
 }
 
+// MadeDir is the folder of a directory case that holds the files which are written into
+// the case when it is discovered, each under the name it has there.
+const MadeDir = "made"
+
+// codePoint is how a name below the folder `made` writes a code point.
+var codePoint = regexp.MustCompile(`\{U\+([0-9A-F]{4,6})\}`)
+
+// madeName returns the name that a path below the folder `made` stands for: the path
+// with every `{U+XXXX}` replaced by that code point.
+func madeName(path string) (string, error) {
+	var bad error
+	name := codePoint.ReplaceAllStringFunc(path, func(written string) string {
+		n, err := strconv.ParseUint(written[3:len(written)-1], 16, 32)
+		if err != nil || !utf8.ValidRune(rune(n)) {
+			bad = fmt.Errorf("%s names no code point", written)
+			return written
+		}
+		return string(rune(n))
+	})
+	return name, bad
+}
+
+// make writes into a directory case every file that its folder `made` holds, at the
+// name the path of the file stands for. A file that is there already with the same
+// bytes is left alone, so that a case is written once and then only read.
+func (c Case) make() error {
+	if !c.Dir {
+		return nil
+	}
+	root := filepath.Join(c.Source, MadeDir)
+	if _, err := os.Stat(root); err != nil {
+		return nil
+	}
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		name, err := madeName(rel)
+		if err != nil {
+			return fmt.Errorf("%s: %v", path, err)
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(c.Source, name)
+		if have, err := os.ReadFile(target); err == nil && bytes.Equal(have, want) {
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		// The file is written beside its place and then moved there, so that a cb which
+		// another run of the tests gives the case meanwhile never reads half of it.
+		tmp, err := os.CreateTemp(filepath.Dir(target), ".made-*")
+		if err != nil {
+			return err
+		}
+		if _, err := tmp.Write(want); err != nil {
+			tmp.Close()
+			return err
+		}
+		if err := tmp.Close(); err != nil {
+			return err
+		}
+		return os.Rename(tmp.Name(), target)
+	})
+}
+
 // Result is what running the cb command produced.
 type Result struct {
 	Stdout string
@@ -101,7 +190,8 @@ type Result struct {
 // Runner runs the cb command with the given arguments.
 type Runner func(args []string) (Result, error)
 
-// Discover lists the cases in a directory, sorted by name. A missing directory holds none.
+// Discover lists the cases in a directory, sorted by name, and writes into each directory
+// case what its folder `made` holds. A missing directory holds none.
 func Discover(dir string) ([]Case, error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -113,7 +203,11 @@ func Discover(dir string) ([]Case, error) {
 	var cases []Case
 	for _, e := range entries {
 		if e.IsDir() {
-			cases = append(cases, Case{Name: e.Name(), Source: filepath.Join(dir, e.Name()), Dir: true})
+			c := Case{Name: e.Name(), Source: filepath.Join(dir, e.Name()), Dir: true}
+			if err := c.make(); err != nil {
+				return nil, err
+			}
+			cases = append(cases, c)
 			continue
 		}
 		if !strings.HasSuffix(e.Name(), ".cb") {

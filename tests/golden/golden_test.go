@@ -35,6 +35,43 @@ func TestDiscover(t *testing.T) {
 	}
 }
 
+// TestDiscoverMakesWhatTheFolderMadeHolds: a file below `made` is written into its case
+// under the name its path stands for, a second discovery finds it there, and a name that
+// writes no code point is an error.
+func TestDiscoverMakesWhatTheFolderMadeHolds(t *testing.T) {
+	dir := t.TempDir()
+	kept := filepath.Join(dir, "form", MadeDir, "u{U+0308}ber")
+	if err := os.MkdirAll(kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, kept, "far.cb", "package far\n")
+	made := filepath.Join(dir, "form", "u\u0308ber", "far.cb")
+	for range 2 {
+		cases, err := Discover(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cases) != 1 || !cases[0].Dir || cases[0].Name != "form" {
+			t.Fatalf("got %+v, want the one directory case", cases)
+		}
+		if text, err := os.ReadFile(made); err != nil || string(text) != "package far\n" {
+			t.Fatalf("the file was not made: %q, %v", text, err)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Dir(made))
+	if err != nil || len(entries) != 1 {
+		t.Errorf("the folder that was made holds %d entries, want the one file: %v", len(entries), err)
+	}
+
+	if err := os.MkdirAll(filepath.Join(dir, "bad", MadeDir, "{U+FFFFFF}"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "bad", MadeDir, "{U+FFFFFF}"), "far.cb", "")
+	if _, err := Discover(dir); err == nil || !strings.Contains(err.Error(), "names no code point") {
+		t.Errorf("a name that writes no code point: got %v, want an error that says so", err)
+	}
+}
+
 func TestDiscoverMissingDirectoryIsEmpty(t *testing.T) {
 	cases, err := Discover(filepath.Join(t.TempDir(), "absent"))
 	if err != nil || len(cases) != 0 {
