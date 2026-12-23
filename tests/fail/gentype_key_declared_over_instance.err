@@ -1,0 +1,25 @@
+error[E0425]: `At` cannot be the key type of a map
+  at fail/gentype_key_declared_over_instance.cb:6:12
+  |
+6 |     at    map[At]int
+  |               ^^ values of this type cannot be compared with `==`
+  |
+note: a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one
+
+error[E0425]: `Cursor[Values]` cannot be the key type of a map
+  at fail/gentype_key_declared_over_instance.cb:7:12
+  |
+7 |     plain map[Cursor[Values]]int
+  |               ^^^^^^^^^^^^^^ values of this type cannot be compared with `==`
+  |
+note: a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one
+
+error[E0425]: `Holder` cannot be the key type of a map
+  at fail/gentype_key_declared_over_instance.cb:8:12
+  |
+8 |     whole map[Holder]int
+  |               ^^^^^^ values of this type cannot be compared with `==`
+  |
+note: a map finds an entry by comparing keys, so its key type must be comparable: slices and maps are not, and neither is a struct or array that holds one
+
+cb: found 3 errors; run `cb explain E0425` to read more about the first

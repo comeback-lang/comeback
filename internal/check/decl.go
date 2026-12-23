@@ -511,6 +511,11 @@ func (c *checker) resolveAll() {
 	for obj := int32(1); obj < last; obj++ {
 		c.holdsItself(obj)
 	}
+	c.typesDone = true
+	for _, k := range c.keysWait {
+		c.enterFile(k.file)
+		c.mapKey(k.node, k.key)
+	}
 	for obj := int32(1); obj < last; obj++ {
 		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func == -1) {
 			c.resolve(obj)
@@ -691,7 +696,7 @@ func (c *checker) overCleanup(obj int32) {
 	d := diag.Diagnostic{
 		Code:    diag.OverCleanupType,
 		Message: "`" + o.Name + "` is declared over `" + c.typeName(over) + "`, which has a cleanup method",
-		Primary: diag.Label{Span: c.span(spec.B), Text: "`" + o.Name + "` would hold what a `" + c.typeName(over) + "` holds, without its cleanup method"},
+		Primary: diag.Label{Span: c.span(spec.B), Text: "`" + o.Name + "` would hold what " + article(c.typeName(over)) + " holds, without its cleanup method"},
 		Notes:   []string{"a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `" + o.Name + "` holds when it dies"},
 		Help:    []string{"to keep the cleanup method, embed the type: `type " + o.Name + list + " struct { " + written + " }`"},
 	}
@@ -1804,7 +1809,7 @@ func (c *checker) typeOf(node int32) types.Type {
 		}
 		if c.inList > 0 && c.info.Types.Mentions(key) {
 			// The constraints of the list that is being read are not all known yet.
-			c.keysLater = append(c.keysLater, keyLater{node: n.A, key: key})
+			c.keysLater = append(c.keysLater, keyLater{node: n.A, key: key, file: c.file})
 		} else if !c.mapKey(n.A, key) {
 			return types.Invalid
 		}

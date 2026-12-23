@@ -74,6 +74,23 @@ func TestInstanceWaits(t *testing.T) {
 		t.Errorf("an instance whose type argument is an instance still waits when that one is made")
 	}
 
+	// A type that is declared over an instance that waits has its shape with it, and
+	// what waits for that type is made then as well.
+	arg := T.NewNamed("Arg", 0)
+	over, again := T.NewNamed("Over", 0), T.NewNamed("Again", 0)
+	T.SetUnderlying(over, T.Instance(user, []Type{arg}))
+	T.SetUnderlying(again, T.Instance(user, []Type{over}))
+	if T.Kind(T.Underlying(over)) == KindStruct || T.Expanded(T.Instance(user, []Type{over})) {
+		t.Fatalf("a type has the shape of an instance that is not made yet")
+	}
+	T.SetUnderlying(arg, T.Struct([]Field{}))
+	if T.Underlying(over) != T.Underlying(T.Instance(user, []Type{arg})) {
+		t.Errorf("a type that is declared over an instance does not have its shape")
+	}
+	if T.Underlying(again) != T.Underlying(T.Instance(user, []Type{over})) {
+		t.Errorf("a type that is declared over an instance of such a type does not have its shape")
+	}
+
 	// A type argument behind a slice is not asked what it is.
 	far := T.NewNamed("Far", 0)
 	if x := T.Instance(user, []Type{T.Slice(far)}); !T.Expanded(x) {

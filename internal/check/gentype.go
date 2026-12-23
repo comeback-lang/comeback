@@ -672,7 +672,8 @@ func (c *checker) declaredAsParam(obj int32, node int32, p types.Type) {
 // G[T any] struct { x Box[G[int]] }` does. A type that names itself where it is
 // declared is reported there (see recursive); what an instance holds is known when
 // the instance is made. A type of the circle is then made of nothing, so that no
-// later pass follows it without end.
+// later pass follows it without end. A type that is declared over an instance which
+// waits for that type is reported here as well (see overItself).
 func (c *checker) holdsItself(obj int32) {
 	T := &c.info.Types
 	o := c.info.Objects[obj]
@@ -680,6 +681,12 @@ func (c *checker) holdsItself(obj int32) {
 		return
 	}
 	if spec := c.tree.Node(o.spec); spec.Kind != syntax.NodeTypeSpec || spec.Flag&syntax.FlagAlias != 0 {
+		return
+	}
+	if over := c.declaredOver[obj]; over != types.Invalid && !T.Expanded(over) {
+		if c.waitsFor(over, o.Type, map[types.Type]bool{}) {
+			c.overItself(obj)
+		}
 		return
 	}
 	chain := c.heldIn(o.Type, map[types.Type]bool{}, []types.Type{})
@@ -722,6 +729,57 @@ func (c *checker) holdsItself(obj int32) {
 		T.SetUnderlying(o.Type, T.Struct([]types.Field{}))
 		c.info.Objects[obj].Type = types.Invalid
 	}
+}
+
+// waitsFor reports whether an instance that is not made waits for the type t, itself or
+// through what its type arguments are declared over. One that waits for a type whose
+// declaration is wrong does not: that was reported where it stands.
+func (c *checker) waitsFor(x types.Type, t types.Type, seen map[types.Type]bool) bool {
+	T := &c.info.Types
+	if seen[x] {
+		return false
+	}
+	seen[x] = true
+	for _, arg := range T.TypeArgs(x) {
+		for T.Kind(arg) == types.KindOptional {
+			arg = T.Elem(arg)
+		}
+		if arg == t {
+			return true
+		}
+		if T.Kind(arg) != types.KindNamed {
+			continue
+		}
+		over := arg
+		if T.Origin(arg) == types.Invalid {
+			over = c.declaredOver[c.info.Ref[c.tree.Node(T.Decl(arg)).A]]
+		}
+		if over != types.Invalid && !T.Expanded(over) && c.waitsFor(over, t, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// overItself reports a type that is declared over an instance which cannot be made
+// before the type is known, as `type List Chain[List]` is. The type is then made of
+// nothing, and what waited for it is made.
+func (c *checker) overItself(obj int32) {
+	T := &c.info.Types
+	o := c.info.Objects[obj]
+	over := c.tree.Node(o.spec).B
+	written := c.tree.File.Slice(c.span(over))
+	c.from(o.Ident)
+	c.report(diag.Diagnostic{
+		Code:    diag.RecursiveType,
+		Message: "type `" + o.Name + "` is declared over `" + written + "`, and what " + article(written) + " is depends on `" + o.Name + "`",
+		Primary: diag.Label{Span: c.span(over), Text: "this is not known before `" + o.Name + "` is"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
+		Notes:   []string{"a type that is declared over another has the shape of that type, and an instance of a type with type parameters has its shape once each of its type arguments has one"},
+		Help:    []string{"declare a struct, which has a shape of its own, and embed the instance: `type " + o.Name + " struct { " + written + " }`"},
+	})
+	T.SetUnderlying(o.Type, T.Struct([]types.Field{}))
+	c.info.Objects[obj].Type = types.Invalid
 }
 
 // heldIn looks, among what a value of the type t holds in place, for a type that

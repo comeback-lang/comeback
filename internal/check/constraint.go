@@ -60,10 +60,12 @@ type termLine struct {
 }
 
 // keyLater is a map type whose key mentions a type parameter of a list that is still
-// being read: whether the key can be compared is known when the list is.
+// being read, or holds an instance that is not made yet: whether the key can be compared
+// is known when the list is, or when every type is declared. file is where it is written.
 type keyLater struct {
 	node int32
 	key  types.Type
+	file int32
 }
 
 // resultLater is a result type that mentions a type parameter of a list that is being
@@ -1079,11 +1081,17 @@ func (c *checker) allTypeParams() {
 }
 
 // mapKey checks that the key type of a map can be compared, and reports one that
-// cannot.
+// cannot. A key that holds an instance which is not made yet is asked again once every
+// type is declared: whether it can be compared does not depend on the order of the
+// declarations.
 func (c *checker) mapKey(node int32, key types.Type) bool {
 	T := &c.info.Types
 	c.resolveNamed(key)
 	if T.Comparable(key) {
+		return true
+	}
+	if !c.typesDone && T.HoldsUnmade(key) {
+		c.keysWait = append(c.keysWait, keyLater{node: node, key: key, file: c.file})
 		return true
 	}
 	d := diag.Diagnostic{

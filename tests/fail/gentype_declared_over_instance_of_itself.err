@@ -1,0 +1,31 @@
+error[E0215]: type `List` is declared over `Chain[List]`, and what a `Chain[List]` is depends on `List`
+  at fail/gentype_declared_over_instance_of_itself.cb:9:11
+  |
+9 | type List Chain[List]
+  |      ~~~~ `List` is declared here
+  |           ^^^^^^^^^^^ this is not known before `List` is
+  |
+note: a type that is declared over another has the shape of that type, and an instance of a type with type parameters has its shape once each of its type arguments has one
+help: declare a struct, which has a shape of its own, and embed the instance: `type List struct { Chain[List] }`
+
+error[E0215]: type `A` is declared over `Chain[B]`, and what a `Chain[B]` is depends on `A`
+  at fail/gentype_declared_over_instance_of_itself.cb:11:8
+   |
+11 | type A Chain[B]
+   |      ~ `A` is declared here
+   |        ^^^^^^^^ this is not known before `A` is
+   |
+note: a type that is declared over another has the shape of that type, and an instance of a type with type parameters has its shape once each of its type arguments has one
+help: declare a struct, which has a shape of its own, and embed the instance: `type A struct { Chain[B] }`
+
+error[E0215]: type `Local` is declared over `Chain[Local]`, and what a `Chain[Local]` is depends on `Local`
+  at fail/gentype_declared_over_instance_of_itself.cb:19:13
+   |
+19 |     type Local Chain[Local]
+   |          ~~~~~ `Local` is declared here
+   |                ^^^^^^^^^^^^ this is not known before `Local` is
+   |
+note: a type that is declared over another has the shape of that type, and an instance of a type with type parameters has its shape once each of its type arguments has one
+help: declare a struct, which has a shape of its own, and embed the instance: `type Local struct { Chain[Local] }`
+
+cb: found 3 errors; run `cb explain E0215` to read more about the first

@@ -1,0 +1,21 @@
+// Whether a type can be the key of a map is asked once every type is declared, and what
+// a key cannot be is reported in any order of the declarations.
+package main
+
+type Index struct {
+	at    map[At]int
+	plain map[Cursor[Values]]int
+	whole map[Holder]int
+}
+
+type Holder struct{ at At }
+
+type At Cursor[Values]
+
+type Cursor[T any] struct{ item T }
+
+type Values []int
+
+func main() {
+	println(len(Index{}.at))
+}

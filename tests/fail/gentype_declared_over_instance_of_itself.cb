@@ -1,0 +1,26 @@
+// A type that is declared over an instance has the shape of the instance, which waits for
+// its type arguments to have theirs: the type cannot be one of them.
+package main
+
+type Chain[T any] struct {
+	next []T
+}
+
+type List Chain[List]
+
+type A Chain[B]
+
+type B Chain[A]
+
+// The form that the message offers.
+type Tree struct{ Chain[Tree] }
+
+func main() {
+	type Local Chain[Local]
+
+	l := List{}
+	a := A{}
+	b := B{next: []A{a}}
+	t := Tree{}
+	println(len(l.next), len(b.next), len(t.next))
+}

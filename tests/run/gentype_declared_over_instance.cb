@@ -1,0 +1,107 @@
+// A type may be declared over an instance of a type with type parameters, in any order
+// of the declarations: it has the shape of the instance, and methods of its own.
+package main
+
+// Every type is used here before what it is declared over is known.
+type Holder struct {
+	At
+	name string
+}
+
+// A key is compared, and whether a type can be is known when it is.
+type Index struct {
+	at     map[At]int
+	plain  map[Cursor[Name]]int
+	inside map[Holder]int
+}
+
+type At Cursor[Node]
+
+func (a At) Kind() int { return a.item.kind }
+
+type Again At
+
+type Nodes List[Node]
+
+func (ns Nodes) Sum() int {
+	sum := 0
+	for i := range ns {
+		sum += ns[i].kind
+	}
+	return sum
+}
+
+type Same Equal[Node]
+
+type Change Func[Node]
+
+func (f Change) Twice(n Node) Node { return f(f(n)) }
+
+type Many Cursor[[]Node]
+
+type Names Cursor[Name]
+
+type Deep Cursor[Nodes]
+
+type Cursor[T any] struct {
+	at   int
+	item T
+}
+
+type List[T any] []T
+
+type Equal[T any] interface {
+	Equal(other T) bool
+}
+
+type Func[T any] func(v T) T
+
+type Name string
+
+// A pointer to the type is known before the type is.
+type Ring Cursor[*Ring?]
+
+type Node struct{ kind int }
+
+func (n Node) Equal(other Node) bool { return n.kind == other.kind }
+
+func same(a Same, n Node) bool { return a.Equal(n) }
+
+func main() {
+	h := Holder{At: At{at: 1, item: Node{7}}, name: "h"}
+	println(h.name, h.at, h.item.kind, h.Kind())
+
+	again := Again{at: 2, item: Node{8}}
+	println(again.at, again.item.kind, At(again).Kind())
+
+	ns := Nodes{Node{1}, Node{2}, Node{3}}
+	println(len(ns), ns.Sum())
+
+	println(same(Node{4}, Node{4}), same(Node{4}, Node{5}))
+
+	next := Change(func(n Node) Node { return Node{n.kind + 1} })
+	println(next.Twice(Node{10}).kind)
+
+	many := Many{item: []Node{{5}, {6}}}
+	println(many.at, len(many.item), many.item[1].kind)
+
+	println(Names{item: "name"}.item)
+
+	deep := Deep{at: 3, item: Nodes{Node{20}, Node{22}}}
+	println(deep.at, deep.item.Sum())
+
+	ring := Ring{at: 4, item: new(Ring{at: 5})}
+	if inner := ring.item {
+		println(ring.at, inner.at, inner.item == none)
+	}
+
+	index := Index{at: map[At]int{}, plain: map[Cursor[Name]]int{}, inside: map[Holder]int{}}
+	index.at[h.At] = 11
+	index.plain[Cursor[Name]{item: "a"}] = 12
+	index.inside[h] = 13
+	println(index.at[h.At] or { 0 }, index.plain[Cursor[Name]{item: "a"}] or { 0 }, index.inside[h] or { 0 })
+
+	type Local Cursor[Node]
+	l := Local{at: 9}
+	println(l.at, l.item.kind)
+}

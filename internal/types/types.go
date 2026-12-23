@@ -274,6 +274,9 @@ type Table struct {
 	insts   []Type
 	deep    []Type
 	endless bool
+	// over holds the types that are declared over an instance which had no underlying
+	// type yet: they get theirs when the instance does (see SetUnderlying).
+	over []declaredOver
 	// backend is set for the table of the passes after the checker, in which an
 	// instance has the methods that were written into it (see BindMethod).
 	backend bool
@@ -976,15 +979,31 @@ func (t *Table) NewNamed(name string, decl int32) Type {
 	return t.add(info{kind: KindNamed, name: name, decl: decl}, "")
 }
 
+// declaredOver is a type that is declared over an instance.
+type declaredOver struct {
+	named    Type
+	instance Type
+}
+
 // SetUnderlying completes a named type. The underlying type of a named type is never
 // itself a named type.
 func (t *Table) SetUnderlying(named Type, underlying Type) {
 	t.types[named].elem = t.Underlying(underlying)
+	if t.types[named].elem == Invalid && t.types[underlying].unexpanded {
+		t.over = append(t.over, declaredOver{named: named, instance: underlying})
+	}
 	// The instances that waited for this declaration: those of it, and those that have
 	// it among their type arguments. One that is made now may be what another waited
-	// for, so the list is read until nothing more is made.
+	// for, or what a type is declared over, so the lists are read until nothing more is
+	// made.
 	for again := true; again; {
 		again = false
+		for _, o := range t.over {
+			if t.types[o.named].elem == Invalid && !t.types[o.instance].unexpanded {
+				t.types[o.named].elem = t.types[o.instance].elem
+				again = true
+			}
+		}
 		for i := 0; i < len(t.insts); i++ {
 			if x := t.insts[i]; t.types[x].unexpanded {
 				t.expand(x)
@@ -1619,6 +1638,36 @@ func (t Table) Comparable(x Type) bool {
 		}
 	}
 	return true
+}
+
+// HoldsUnmade reports whether a value of x holds, itself or in place, a type whose
+// underlying type is not known yet: an instance that waits for a declaration (see
+// expand), or a type that is declared over one.
+func (t Table) HoldsUnmade(x Type) bool {
+	if x == Invalid {
+		return false
+	}
+	u := t.Underlying(x)
+	n := t.types[u]
+	switch n.kind {
+	case KindInvalid:
+		return true
+	case KindArray, KindOptional:
+		return t.HoldsUnmade(n.elem)
+	case KindInterface:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsUnmade(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	case KindStruct:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsUnmade(t.fields[int(n.first)+i].Type) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // HoldsDynamic reports whether a value of x holds, itself or in a field, an element or
