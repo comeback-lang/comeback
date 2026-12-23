@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/check"
+	"github.com/comeback-lang/comeback/internal/cuts"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -81,7 +82,27 @@ func everyCutOf(dir string) (bool, int) {
 		if part.Held {
 			continue // a package that comes with cb is never cut
 		}
+		open := cuts.Open(part.Text)
+		last := cuts.Program{}
 		for cut := 0; cut <= len(part.Text); cut++ {
+			// The file is tried by itself first, and of one that leaves a bracket open only
+			// the declaration that does: neither is a program, and most of the time went to
+			// the package `runtime`, read again with each.
+			alone := part.Text[:cut]
+			if open[cut] != cuts.Closed {
+				alone = "package cut\n" + part.Text[open[cut]:cut]
+			}
+			aloneFile := source.New(part.Path, alone)
+			aloneToks, wrong := syntax.Lex(aloneFile)
+			if _, found := syntax.Parse(aloneFile, aloneToks); len(wrong)+len(found) != 0 && cut%64 != 0 {
+				continue
+			}
+			// A cut inside a comment or a space is the program of the cut before it.
+			program := cuts.ProgramOf(open[cut], aloneToks)
+			if program == last {
+				continue
+			}
+			last = program
 			cutParts := []source.File{}
 			for k, other := range parts {
 				if k == i {

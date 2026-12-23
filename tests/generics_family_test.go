@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +26,12 @@ import (
 // an optional, a closed enum, a closed union, interface types, function types with and
 // without `mutating`, arrays, and types made of those. A list that the constraints do
 // not admit is refused where it is written, and is no finding; every other report is.
+//
+// The instances of one function are asked for in one program, each by a function of its
+// own, and those that are refused are taken out until cb accepts the program: starting cb
+// once for each of more than 16000 instances took two thirds of the golden suite. An
+// instance that a report may be a finding about is asked for once more, alone, and that
+// answer counts.
 
 // familyDecls declares the types of the family that have a name.
 const familyDecls = `
@@ -78,6 +86,162 @@ func genericFuncs(text string) ([]string, []int) {
 	return names, counts
 }
 
+// instance is a function of a run case with a list of type arguments.
+type instance struct {
+	asked string // as a program writes it: `Map[int, string]`
+	what  string // with the file of the function in front, as a failure names it
+}
+
+// relatives are the instances of one function that a part of the suite asks for.
+type relatives struct {
+	source string // the file of the function, with the types of the family
+	list   []instance
+}
+
+// familyLines is how many lines the function takes that asks for one instance.
+const familyLines = 5
+
+// program returns the program that asks for each instance of the list, and the line
+// that the function which asks for the first one starts on. The others follow it.
+func (r relatives) program(list []instance) (string, int) {
+	var b strings.Builder
+	b.WriteString(r.source)
+	for i, in := range list {
+		fmt.Fprintf(&b, "\nfunc famUse%d() {\n\tf := %s\n\t_ = f\n}\n", i, in.asked)
+	}
+	// The line after the empty one that stands in front of the first function.
+	return b.String(), strings.Count(r.source, "\n") + 2
+}
+
+// verdicts counts what the instances of the family came to.
+type verdicts struct {
+	accepted int
+	refused  int
+	findings []string
+}
+
+// familyReport is what the test reads of a diagnostic: its code, and the lines it shows.
+type familyReport struct {
+	Code    string
+	Primary familySpan
+	Related []familySpan
+}
+
+type familySpan struct {
+	File  string
+	Start struct{ Line int }
+}
+
+// familyCheck asks cb about instances, in a file of its own.
+type familyCheck struct {
+	bin  string
+	file string
+	verdicts
+}
+
+var (
+	familyFinding = regexp.MustCompile(`^(E0305|E07\d\d|E08\d\d|E13\d\d)$`)
+	familyCode    = regexp.MustCompile(`(?m)^error\[(E\d+)\]`)
+)
+
+// onlyRefused reports whether an instance that cb reports these codes for is refused where
+// it is written: the constraints do not admit the list, or the type it would make is none
+// the language has. A function with a `from` clause is called, and is no value (E0828):
+// its instances are those that the run cases call, with copy types and with move types.
+func onlyRefused(codes []string) bool {
+	values := 0
+	for _, code := range codes {
+		if code == "E0828" {
+			values++
+		} else if familyFinding.MatchString(code) {
+			return false
+		}
+	}
+	return len(codes) > 0 && (values == 0 || values == len(codes))
+}
+
+// together judges the instances of a function, all in one program.
+func (c *familyCheck) together(r relatives) error {
+	left := r.list
+	for len(left) > 0 {
+		text, first := r.program(left)
+		if err := os.WriteFile(c.file, []byte(text), 0o644); err != nil {
+			return err
+		}
+		out, err := exec.Command(c.bin, "check", "--diagnostics=json", c.file).CombinedOutput()
+		if err == nil {
+			c.accepted += len(left)
+			return nil
+		}
+		// The codes reported for each instance: a report belongs to the instance whose
+		// function it points into, first or beside something else.
+		codes := make([][]string, len(left))
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			var d familyReport
+			if json.Unmarshal([]byte(line), &d) != nil {
+				// No report at all: cb ended in another way.
+				return c.alone(r, left)
+			}
+			at := -1
+			for _, span := range append([]familySpan{d.Primary}, d.Related...) {
+				if i := (span.Start.Line - first) / familyLines; span.File == c.file && span.Start.Line >= first && i < len(left) {
+					at = i
+					break
+				}
+			}
+			if at < 0 {
+				// It speaks of the function itself, or of several instances.
+				return c.alone(r, left)
+			}
+			codes[at] = append(codes[at], d.Code)
+		}
+		rest, doubtful := []instance{}, []instance{}
+		for i, in := range left {
+			switch {
+			case len(codes[i]) == 0:
+				rest = append(rest, in)
+			case onlyRefused(codes[i]):
+				c.refused++
+			default:
+				doubtful = append(doubtful, in)
+			}
+		}
+		if err := c.alone(r, doubtful); err != nil {
+			return err
+		}
+		left = rest
+	}
+	return nil
+}
+
+// alone judges each instance of the list in a program of its own.
+func (c *familyCheck) alone(r relatives, list []instance) error {
+	for _, in := range list {
+		text, _ := r.program([]instance{in})
+		if err := os.WriteFile(c.file, []byte(text), 0o644); err != nil {
+			return err
+		}
+		out, err := exec.Command(c.bin, "check", c.file).CombinedOutput()
+		codes := []string{}
+		for _, m := range familyCode.FindAllSubmatch(out, -1) {
+			codes = append(codes, string(m[1]))
+		}
+		switch {
+		case err == nil:
+			c.accepted++
+		case onlyRefused(codes):
+			c.refused++
+		default:
+			first := string(out)
+			if at := strings.Index(first, "\n\n"); at > 0 {
+				first = first[:at]
+			}
+			c.findings = append(c.findings, in.what+"\n"+first)
+		}
+	}
+	return nil
+}
+
 func TestFamilyOfTypes(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("set CB_GOLDEN=1 and CB_BIN to run the test over the family of types")
@@ -88,11 +252,8 @@ func TestFamilyOfTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type job struct {
-		source string
-		what   string
-	}
-	jobs := []job{}
+	jobs := []relatives{}
+	asked := 0
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -108,6 +269,7 @@ func TestFamilyOfTypes(t *testing.T) {
 		}
 		text += familyDecls
 		for i, name := range names {
+			r := relatives{source: text}
 			for _, member := range family {
 				lists := [][]string{}
 				same := []string{}
@@ -129,86 +291,62 @@ func TestFamilyOfTypes(t *testing.T) {
 					}
 				}
 				for _, list := range lists {
-					asked := name + "[" + strings.Join(list, ", ") + "]"
-					what := filepath.Base(path) + ": " + asked
+					in := instance{asked: name + "[" + strings.Join(list, ", ") + "]"}
+					in.what = filepath.Base(path) + ": " + in.asked
 					// An instance is in the part that its own name picks, so the
 					// instances of one function are spread over the parts.
-					if !shard.Has(what) {
-						continue
+					if shard.Has(in.what) {
+						r.list = append(r.list, in)
 					}
-					jobs = append(jobs, job{source: text + "\nfunc famUse() {\n\tf := " + asked + "\n\t_ = f\n}\n", what: what})
 				}
+			}
+			if len(r.list) > 0 {
+				jobs = append(jobs, r)
+				asked += len(r.list)
 			}
 		}
 	}
 	dir := t.TempDir()
 	var lock sync.Mutex
-	accepted, refused := 0, 0
-	findings := []string{}
+	total := verdicts{}
 	var wait sync.WaitGroup
-	next := make(chan int)
-	finding := regexp.MustCompile(`(?m)^error\[(E0305|E07\d\d|E08\d\d|E13\d\d)\]`)
-	code := regexp.MustCompile(`(?m)^error\[(E\d+)\]`)
-	onlyValue := func(out []byte) bool {
-		all := code.FindAllSubmatch(out, -1)
-		for _, m := range all {
-			if string(m[1]) != "E0828" {
-				return false
-			}
-		}
-		return len(all) > 0
-	}
+	next := make(chan relatives)
 	for w := 0; w < runtime.NumCPU(); w++ {
 		wait.Add(1)
 		go func(w int) {
 			defer wait.Done()
-			file := filepath.Join(dir, "family"+strconv.Itoa(w)+".cb")
-			for i := range next {
-				if err := os.WriteFile(file, []byte(jobs[i].source), 0o644); err != nil {
+			c := familyCheck{bin: bin, file: filepath.Join(dir, "family"+strconv.Itoa(w)+".cb")}
+			for r := range next {
+				if err := c.together(r); err != nil {
 					t.Error(err)
-					continue
 				}
-				out, err := exec.Command(bin, "check", file).CombinedOutput()
-				lock.Lock()
-				switch {
-				case err == nil:
-					accepted++
-				case onlyValue(out):
-					// A function with a `from` clause is called, and is no value: its
-					// instances are those that the run cases call, with copy types
-					// and with move types.
-					refused++
-				case finding.Match(out) || !strings.Contains(string(out), "error[E"):
-					first := string(out)
-					if at := strings.Index(first, "\n\n"); at > 0 {
-						first = first[:at]
-					}
-					findings = append(findings, jobs[i].what+"\n"+first)
-				default:
-					// The constraints do not admit the list, or the type it would
-					// make is none the language has.
-					refused++
-				}
-				lock.Unlock()
 			}
+			lock.Lock()
+			defer lock.Unlock()
+			total.accepted += c.accepted
+			total.refused += c.refused
+			total.findings = append(total.findings, c.findings...)
 		}(w)
 	}
-	for i := range jobs {
-		next <- i
+	for _, r := range jobs {
+		next <- r
 	}
 	close(next)
 	wait.Wait()
-	for i, f := range findings {
+	for i, f := range total.findings {
 		if i == 10 {
-			t.Errorf("%d more findings are left out", len(findings)-i)
+			t.Errorf("%d more findings are left out", len(total.findings)-i)
 			break
 		}
 		t.Errorf("an instance shows what the body did not:\n%s", f)
 	}
+	if judged := total.accepted + total.refused + len(total.findings); judged != asked {
+		t.Errorf("%d instances were asked for and %d were judged", asked, judged)
+	}
 	// The whole family has more than 5000 instances that are accepted; a part of it
 	// has its share of them.
-	if accepted < 5000/max(shard.Count, 1) {
-		t.Errorf("only %d instances were accepted of %d that were asked for: the test does not test what it should", accepted, len(jobs))
+	if total.accepted < 5000/max(shard.Count, 1) {
+		t.Errorf("only %d instances were accepted of %d that were asked for: the test does not test what it should", total.accepted, asked)
 	}
-	t.Logf("%d instances asked for: %d accepted, %d refused where they are written, %d findings", len(jobs), accepted, refused, len(findings))
+	t.Logf("%d instances of %d functions asked for: %d accepted, %d refused where they are written, %d findings", asked, len(jobs), total.accepted, total.refused, len(total.findings))
 }

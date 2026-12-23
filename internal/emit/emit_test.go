@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/build"
+	"github.com/comeback-lang/comeback/internal/cuts"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/mir"
@@ -288,32 +289,33 @@ func everyCut(t *testing.T, path string) int {
 		return 0
 	}
 	text := string(data)
-	built, tokens, ends := 0, 0, 0
-	last := ""
+	built := 0
+	open := cuts.Open(text)
+	last := cuts.Program{}
+	message := ""
+	main := strings.Index(text, "func main(")
 	for cut := 0; cut <= len(text); cut++ {
+		// A cut that leaves a bracket open is no program, and one that ends before `main`
+		// is refused by the checker, whose own tests are given every cut. The loader reads
+		// the package `runtime` each time, so only one in a thousand of these goes there.
+		if (open[cut] != cuts.Closed || main < 0 || cut < main) && cut%1024 != 0 {
+			continue
+		}
 		src := source.New(path, text[:cut])
-		// Every cut is parsed. One that is no program gets no further, so only some of
-		// those go through the loader, which reads the package `runtime` each time.
 		toks, wrong := syntax.Lex(src)
-		_, found := syntax.Parse(src, toks)
-		if len(wrong)+len(found) > 0 && cut%64 != 0 {
+		if _, found := syntax.Parse(src, toks); len(wrong)+len(found) > 0 && cut%1024 != 0 {
 			continue
 		}
 		// A cut inside a comment or a space is the program of the cut before it.
-		end := 0
-		for _, tok := range toks {
-			if tok.Span.End > end && tok.Span.End > tok.Span.Start && tok.Kind != syntax.EOF {
-				end = tok.Span.End
-			}
-		}
-		if len(toks) == tokens && end == ends {
+		tokens := cuts.ProgramOf(cuts.Closed, toks)
+		if tokens == last {
 			continue
 		}
-		tokens, ends = len(toks), end
+		last = tokens
 		program, diags := build.Middle(src)
 		if len(diags) != 0 {
-			if diags[0].Code == "E0305" && diags[0].Message != last {
-				last = diags[0].Message
+			if diags[0].Code == "E0305" && diags[0].Message != message {
+				message = diags[0].Message
 				t.Errorf("%s cut at byte %d: %s\n  %s", path, cut, diags[0].Message, strings.Join(diags[0].Notes, "\n  "))
 			}
 			continue

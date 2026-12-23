@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/cuts"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -851,12 +852,32 @@ func everyCut(t *testing.T, path string) (checked int) {
 			t.Errorf("%s cut at byte %d: the front end panics: %v\n%s", path, cut, r, debug.Stack())
 		}
 	}()
+	open := cuts.Open(text)
+	last := cuts.Program{}
 	for cut = 0; cut <= len(text); cut++ {
-		file := source.New(path, text[:cut])
+		// The declaration that a cut leaves open is parsed by itself: what comes before it
+		// was parsed with the cuts before. One in sixteen has it all the same.
+		left, from := text[:cut], cuts.Closed
+		if open[cut] != cuts.Closed && cut%16 != 0 {
+			from = open[cut]
+			left = "package cut\n" + text[from:cut]
+		}
+		file := source.New(path, left)
 		toks, lexDiags := syntax.Lex(file)
+		if len(lexDiags) == 0 {
+			// A cut inside a comment or a space is the program of the cut before it.
+			program := cuts.ProgramOf(from, toks)
+			if program == last {
+				continue
+			}
+			last = program
+		}
 		tree, parseDiags := syntax.Parse(file, toks)
 		if len(lexDiags)+len(parseDiags) != 0 {
 			continue
+		}
+		if open[cut] != cuts.Closed {
+			t.Errorf("%s cut at byte %d leaves a bracket open and is a program", path, cut)
 		}
 		Check(tree)
 		checked++
