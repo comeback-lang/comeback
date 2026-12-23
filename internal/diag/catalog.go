@@ -1372,8 +1372,14 @@ move type has one owner, so []int(g) is no copy: it is g itself under another ty
     grow(&[]int(g))          would put a []int where a Guard lives
 
 is refused like grow(&g): the value that grow puts there would be cleaned up as a Guard
-that nothing made one, and the Guard it replaces would die as a []int. Move the value
-into a variable of the other type with the conversion, and lend that variable.
+that nothing made one, and the Guard it replaces would die as a []int. A place that can
+give its value away, as a local variable can, has another way: move the value into a
+variable of the other type with the conversion, and lend that variable.
+
+A value that an expression made is no different where it is converted out of such a type:
+grow(&[]int(mk())), for a mk that returns a Guard, would lend a value that still dies as a
+Guard, whatever grow put in its place. Converted into such a type, the value is held as
+that type from the conversion on, and is lent.
 `},
 	{InvalidOperation, "an operator used on a type it is not defined for", `
 Each operator works on some types only: the arithmetic operators on numbers, + also on
@@ -1486,6 +1492,12 @@ for H ~func() int, (mutating func() int)(g) is refused for a g H. The value is s
 the form that every type of H is built as, and that form takes the step:
 
     m := (mutating func() int)((func() int)(g))
+
+A type parameter whose set lists several types, as F Hook? | Gate?, has no form of its
+own, and none of its types takes the step. The value is shown first as the type that each
+of them is under another name, here (func() int)?:
+
+    m := (mutating func() int)?((func() int)?(x))
 `},
 	{NotAssignable, "an assignment to something that is not a place", `
 The left side of an assignment must be a place that holds a value: a variable, a field
@@ -3831,6 +3843,19 @@ it, and s() is refused. To call the steps, write the loop for the type itself:
             steps[i]()
         }
     }
+
+A type parameter whose types have no one underlying type says of none of them what it
+holds, so a value of its type is lent for reading wherever it is passed, also where
+every type of the set holds a mutating func. With two declared types Tock and Tick and
+
+    func run[F Tock? | Tick?](x F) int {
+        return apo((mutating func() int)?(x))
+    }
+
+the conversion shows x as the function it may be, and does not change how x was lent:
+the call is refused, and so it is for a field of type F in a value that is only read.
+Declared x inout F, the parameter is lent for writing, and the function it holds is
+lent to be called through it.
 `},
 	{HeldByLoop, "a slice or a map assigned inside a loop that ranges over it", `
 A range loop holds the slice or the map it ranges over until it ends. The body may
@@ -5344,6 +5369,12 @@ it a value that the package never saw, or take a value out of its reach.
 Use what the package exports: a function that makes a value, a method that gives what the
 value holds. Inside the package that declares the type, the conversion is written as
 usual.
+
+The rule reaches what an optional holds, at any depth, and what a type parameter may stand
+for: (func() int)?(c) for a c files.Closer?, and F(w) where F may stand for an optional of
+the type, take a value apart or make one as the conversion of the value itself would. A
+type with a cleanup method on the other side changes nothing. Two names for one optional
+of the type convert into each other anywhere: no value of the type is made or taken apart.
 
 The same holds for the other ways a number or a string of such a type could be made
 without its package. Outside the package that declares the type, an untyped constant is

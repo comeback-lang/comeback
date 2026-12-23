@@ -48,7 +48,7 @@ var genericBodies = []bodyRule{
 	},
 	{
 		section: operations, rule: "A conversion is allowed when every pair of types converts, also between two type parameters",
-		accepts: []use{{"generic_body_operators", "return U(a) + U(float64(a))"}, {"generic_body_operators", "return n + int(a)"}},
+		accepts: []use{{"generic_body_operators", "return U(a) + U(float64(a))"}, {"generic_body_operators", "return n + int(a)"}, {"conversion_between_optionals_relabels", "return (func() int)?(x)"}, {"conversion_between_optionals_relabels", "return ([]int)?(x)"}},
 		fails:   []string{"generic_conversion_not_for_every_type", "generic_conversion_same_value_or_copy"},
 	},
 	{
@@ -236,9 +236,9 @@ var genericBodies = []bodyRule{
 		onlyFails: "what is accepted is the rule on values with a cleanup method, which has its cases",
 	},
 	{
-		section: reading, rule: "A place is not lent with `&` through a conversion to a type parameter that may stand for a type with a cleanup method, or out of one, as that type is not; a value is converted",
+		section: reading, rule: "A place is not lent with `&` through a conversion to a type parameter that may stand for a type with a cleanup method, or out of one, as that type is not, nor out of one that may stand for an optional of such a type; a value is converted",
 		accepts: []use{{"conversion_between_optionals_relabels", "cc := closing[Closer](w3)"}},
-		fails:   []string{"generic_place_lent_as_cleanup_type_by_conversion"},
+		fails:   []string{"generic_place_lent_as_cleanup_type_by_conversion", "optional_in_type_parameter_set_lent_across_cleanup"},
 	},
 	{
 		section: reading, rule: "A type with a cleanup method of another package is not made or taken apart through a type parameter",
@@ -344,9 +344,9 @@ var instanceRules = []bodyRule{
 		fails:   []string{"instance_window_for_inout_slice", "instance_window_passed_on_to_instance"},
 	},
 	{
-		section: instances, rule: "A value of a type parameter is lent for reading in an instance, also when it is a function that may be called (decision 29)",
-		accepts: []use{{"instance_reads_function_value", "Each[Step](steps, Look[Step])"}, {"instance_reads_function_value", "Pass[Step](steps[1], Look[Step])"}, {"instance_deferred_call_only_reads", "defer Look2[A](x, x)"}, {"instance_deferred_call_only_reads", "defer g(x, x)"}},
-		fails:   []string{"instance_function_would_call", "instance_optional_function_would_be_called", "instance_asked_with_function_parameter"},
+		section: instances, rule: "A value of a type parameter is lent for reading in an instance, also when it is a function that may be called (decision 29); a conversion that shows a value of a set of several types as the function it is does not change how its place was lent",
+		accepts: []use{{"function_of_type_parameter_set_lent_to_be_called", "return apo((mutating func() int)?(h.f))"}, {"function_of_type_parameter_set_lent_to_be_called", "return apo((mutating func() int)?(x)) + apo((mutating func() int)?(x))"}, {"instance_reads_function_value", "Each[Step](steps, Look[Step])"}, {"instance_reads_function_value", "Pass[Step](steps[1], Look[Step])"}, {"instance_deferred_call_only_reads", "defer Look2[A](x, x)"}, {"instance_deferred_call_only_reads", "defer g(x, x)"}},
+		fails:   []string{"instance_function_would_call", "instance_optional_function_would_be_called", "instance_asked_with_function_parameter", "function_of_type_parameter_set_called_where_only_read"},
 	},
 	{
 		section: instances, rule: "A parameter of a function type that an instance only reads is lent freely, and a function that only reads stands where one that may call is asked for",

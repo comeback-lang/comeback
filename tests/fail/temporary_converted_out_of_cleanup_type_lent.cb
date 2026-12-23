@@ -1,0 +1,137 @@
+package main
+
+// A value that an expression made, converted out of a type with a cleanup method and
+// lent with `&`, is still the value it was made as, and dies as that: what is put in
+// its place through the borrow would be cleaned up as a type it never was. So it is
+// not lent, at the top, in an optional, through a type parameter or as a receiver that
+// is changed, also where it was converted into the type first. A part of such a value,
+// what a pointer owns and a window are looked at as a place is, in both directions.
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("cleanup of", c())
+}
+
+type Gate func() int
+
+type OG (func() int)?
+
+func (o inout OG) wipe() {
+	o = none
+}
+
+type Box struct {
+	f Ck?
+	g (func() int)?
+}
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup of a guard of", len(g))
+}
+
+func one() int {
+	return 1
+}
+
+func two() int {
+	return 2
+}
+
+func mk() Ck? {
+	return Ck(one)
+}
+
+func mkTop() Ck {
+	return Ck(one)
+}
+
+func mkBox() Box {
+	return Box{f: Ck(one), g: one}
+}
+
+func set(f inout (func() int)?) {
+	f = two
+}
+
+func setTop(f inout var func() int) {
+	f = two
+}
+
+func setc(c inout Ck?) {
+	c = Ck(two)
+}
+
+func held() {
+	set(&(func() int)?(mk()))
+}
+
+func top() {
+	setTop(&(func() int)(mkTop()))
+}
+
+func through[F Ck? | Gate?](make func() F) {
+	set(&(func() int)?(make()))
+}
+
+func received() {
+	OG(mk()).wipe()
+}
+
+func partOut() {
+	set(&(func() int)?(mkBox().f))
+}
+
+func partInto() {
+	setc(&Ck?(mkBox().g))
+}
+
+func made() ((func() int)?) {
+	return one
+}
+
+func intoAndOut() {
+	set(&(func() int)?(Ck?(made())))
+}
+
+func mkPtr() *((func() int)?) {
+	return new((func() int)?(one))
+}
+
+func mkPtrCk() *(Ck?) {
+	return new(Ck?(Ck(one)))
+}
+
+func owned() {
+	setc(&Ck?(*mkPtr()))
+	set(&(func() int)?(*mkPtrCk()))
+}
+
+func poke(g inout Guard) {
+	g[0] = 9
+}
+
+func pokeInts(xs inout []int) {
+	xs[0] = 9
+}
+
+func windows() {
+	xs := []int{1, 2, 3}
+	poke(&Guard(xs[0:2]))
+	g := Guard([]int{1, 2, 3})
+	pokeInts(&[]int(g[0:2]))
+}
+
+func main() {
+	held()
+	top()
+	through[Ck?](mk)
+	received()
+	partOut()
+	partInto()
+	intoAndOut()
+	owned()
+	windows()
+}

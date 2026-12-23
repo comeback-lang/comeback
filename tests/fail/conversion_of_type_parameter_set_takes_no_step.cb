@@ -1,0 +1,64 @@
+package main
+
+// A type parameter takes no step to another function type, also where it has no one
+// underlying type and its types are looked at in turn: no type of the set takes the
+// step, at the top or in an optional. Where every type of the set is shown as one type
+// with nothing but a name changed, that type takes the step, and the message says so.
+
+type Hook func() int
+
+type Gate func() int
+
+type Tock mutating func() int
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("cleanup of", c())
+}
+
+type MF mutating func() int
+
+func (m inout MF) call() int {
+	return m()
+}
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		return k()
+	}
+	return 0
+}
+
+func held[F Hook? | Gate?](x F) int {
+	return apo((mutating func() int)?(x))
+}
+
+func top[F Ck | Gate](x sink F) MF {
+	return MF(x)
+}
+
+func forms[F (func() int) | (mutating func() int)](x sink F) int {
+	y := (mutating func() int)(x)
+	return y()
+}
+
+func into[F (mutating func() int)? | Tock?](g sink (func() int)?) F {
+	return F(g)
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var h Hook? = Hook(one)
+	println(held(h))
+	m := top(Gate(one))
+	println(m.call())
+	println(forms(one))
+	var g (func() int)? = one
+	if k := into[Tock?](g) {
+		println(k())
+	}
+}

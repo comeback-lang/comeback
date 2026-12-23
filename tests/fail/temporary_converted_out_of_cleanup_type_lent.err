@@ -1,0 +1,111 @@
+error[E0402]: `&(func() int)?(mk())` would lend a `Ck?` as a `(func() int)?`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:68:6
+   |
+68 |     set(&(func() int)?(mk()))
+   |         ^^^^^^^^^^^^^^^^^^^^ `mk()` gives a `Ck?`, and the conversion is that same value under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(mk())` is no copy: it is the value that `mk()` gives, seen as a `(func() int)?`, and whatever is done through the borrow is done to that value
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. The value that `mk()` gives dies as a `Ck?` when the statement ends, so the method would run for whatever was put in its place through a borrow as `(func() int)?`: a value that was never made as a `Ck`
+help: move the value into a variable of type `(func() int)?` with the conversion, and lend that variable: `lent := (func() int)?(mk())`, then `&lent`; there the value is a `(func() int)?`, and dies as one
+
+error[E0402]: `&(func() int)(mkTop())` would lend a `Ck` as a `func() int`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:72:9
+   |
+72 |     setTop(&(func() int)(mkTop()))
+   |            ^^^^^^^^^^^^^^^^^^^^^^ `mkTop()` gives a `Ck`, and the conversion is that same value under another type
+   |
+note: a value of a move type has one owner, so `(func() int)(mkTop())` is no copy: it is the value that `mkTop()` gives, seen as a `func() int`, and whatever is done through the borrow is done to that value
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. The value that `mkTop()` gives dies as a `Ck` when the statement ends, so the method would run for whatever was put in its place through a borrow as `func() int`: a value that was never made as a `Ck`
+help: move the value into a variable of type `func() int` with the conversion, and lend that variable: `lent := (func() int)(mkTop())`, then `&lent`; there the value is a `func() int`, and dies as one
+
+error[E0402]: `&(func() int)?(make())` would lend an `F` as a `(func() int)?`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:76:6
+   |
+76 |     set(&(func() int)?(make()))
+   |         ^^^^^^^^^^^^^^^^^^^^^^ `make()` gives an `F`, and the conversion is that same value under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(make())` is no copy: it is the value that `make()` gives, seen as a `(func() int)?`, and whatever is done through the borrow is done to that value
+note: `F` may stand for `Ck?`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. The value that `make()` gives dies as an `F` when the statement ends, so the method would run for whatever was put in its place through a borrow as `(func() int)?`: a value that was never made as a `Ck`
+help: move the value into a variable of type `(func() int)?` with the conversion, and lend that variable: `lent := (func() int)?(make())`, then `&lent`; there the value is a `(func() int)?`, and dies as one
+
+error[E0402]: `wipe` changes its receiver, and `OG(mk())` would lend a `Ck?` as an `OG`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:80:2
+   |
+80 |     OG(mk()).wipe()
+   |     ^^^^^^^^ `mk()` gives a `Ck?`, and the conversion is that same value under another type
+   |
+note: a value of a move type has one owner, so `OG(mk())` is no copy: it is the value that `mk()` gives, seen as an `OG`, and whatever is done through the borrow is done to that value
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. The value that `mk()` gives dies as a `Ck?` when the statement ends, so the method would run for whatever was put in its place through a borrow as `OG`: a value that was never made as a `Ck`
+help: move the value into a variable of type `OG` with the conversion, and call the method on that variable: `given := OG(mk())`; there the value is an `OG`, and dies as one
+
+error[E0402]: `&(func() int)?(mkBox().f)` would lend a `Ck?` as a `(func() int)?`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:84:6
+   |
+84 |     set(&(func() int)?(mkBox().f))
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^ `mkBox().f` is a `Ck?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(mkBox().f)` is no copy: it is `mkBox().f` itself, seen as a `(func() int)?`, and whatever is done through the borrow is done to `mkBox().f`
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `Ck?`; or move the value into a variable of type `(func() int)?` with the conversion, and lend that variable
+
+error[E0402]: `&Ck?(mkBox().g)` would lend a `(func() int)?` as a `Ck?`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:88:7
+   |
+88 |     setc(&Ck?(mkBox().g))
+   |          ^^^^^^^^^^^^^^^ `mkBox().g` is a `(func() int)?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `Ck?(mkBox().g)` is no copy: it is `mkBox().g` itself, seen as a `Ck?`, and whatever is done through the borrow is done to `mkBox().g`
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Ck?` dies as what `mkBox().g` is, a `(func() int)?`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `(func() int)?`; or move the value into a variable of type `Ck?` with the conversion, and lend that variable
+
+error[E0402]: `&(func() int)?(Ck?(made()))` would lend a `Ck?` as a `(func() int)?`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:96:6
+   |
+96 |     set(&(func() int)?(Ck?(made())))
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Ck?(made())` gives a `Ck?`, and the conversion is that same value under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(Ck?(made()))` is no copy: it is the value that `Ck?(made())` gives, seen as a `(func() int)?`, and whatever is done through the borrow is done to that value
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. The value that `Ck?(made())` gives dies as a `Ck?` when the statement ends, so the method would run for whatever was put in its place through a borrow as `(func() int)?`: a value that was never made as a `Ck`
+help: move the value into a variable of type `(func() int)?` with the conversion, and lend that variable: `lent := (func() int)?(Ck?(made()))`, then `&lent`; there the value is a `(func() int)?`, and dies as one
+
+error[E0402]: `&Ck?(*mkPtr())` would lend a `(func() int)?` as a `Ck?`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:108:7
+    |
+108 |     setc(&Ck?(*mkPtr()))
+    |          ^^^^^^^^^^^^^^ `*mkPtr()` is a `(func() int)?`, and the conversion is that same place under another type
+    |
+note: a value of a move type has one owner, so `Ck?(*mkPtr())` is no copy: it is `*mkPtr()` itself, seen as a `Ck?`, and whatever is done through the borrow is done to `*mkPtr()`
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Ck?` dies as what `*mkPtr()` is, a `(func() int)?`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `(func() int)?`; or move the value into a variable of type `Ck?` with the conversion, and lend that variable
+
+error[E0402]: `&(func() int)?(*mkPtrCk())` would lend a `Ck?` as a `(func() int)?`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:109:6
+    |
+109 |     set(&(func() int)?(*mkPtrCk()))
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ `*mkPtrCk()` is a `Ck?`, and the conversion is that same place under another type
+    |
+note: a value of a move type has one owner, so `(func() int)?(*mkPtrCk())` is no copy: it is `*mkPtrCk()` itself, seen as a `(func() int)?`, and whatever is done through the borrow is done to `*mkPtrCk()`
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `Ck?`; or move the value into a variable of type `(func() int)?` with the conversion, and lend that variable
+
+error[E0402]: `&Guard(xs[0:2])` would lend a `[]int` as a `Guard`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:122:7
+    |
+122 |     poke(&Guard(xs[0:2]))
+    |          ^^^^^^^^^^^^^^^ `xs[0:2]` is a `[]int`, and the conversion is that same place under another type
+    |
+note: a value of a move type has one owner, so `Guard(xs[0:2])` is no copy: it is `xs[0:2]` itself, seen as a `Guard`, and whatever is done through the borrow is done to `xs[0:2]`
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Guard` dies as what `xs[0:2]` is, a `[]int`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `[]int`
+
+error[E0402]: `&[]int(g[0:2])` would lend a `Guard` as a `[]int`
+  at fail/temporary_converted_out_of_cleanup_type_lent.cb:124:11
+    |
+124 |     pokeInts(&[]int(g[0:2]))
+    |              ^^^^^^^^^^^^^^ `g[0:2]` is a `Guard`, and the conversion is that same place under another type
+    |
+note: a value of a move type has one owner, so `[]int(g[0:2])` is no copy: it is `g[0:2]` itself, seen as a `[]int`, and whatever is done through the borrow is done to `g[0:2]`
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `[]int`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `Guard`
+
+cb: found 11 errors; run `cb explain E0402` to read more about the first

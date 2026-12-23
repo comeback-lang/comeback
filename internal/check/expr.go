@@ -829,9 +829,12 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 			// shows the value under it.
 			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: "convert it"}}
 		}
-		if m, p, _ := c.paramStep(found, target); len(d.Fixes) == 0 && len(d.Help) == 0 && m != types.Invalid && !(c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple) {
+		if m, p, into := c.paramStep(found, target); len(d.Fixes) == 0 && len(d.Help) == 0 && m != types.Invalid && !(c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple) {
 			// The step is taken from the form that every type of the set is built as.
 			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.convName(m) + "(" + c.tree.Text(node) + "))", Text: "convert it to `" + c.typeName(m) + "`, the form that every type of `" + c.typeName(p) + "` is built as, and take the step from there"}}
+			if T.IsParam(T.Underlying(p)) {
+				d.Fixes[0].Text = "convert it to `" + c.typeName(m) + "`, which " + c.everyType(p, found, target, into) + " is shown as with nothing but a name changed, and take the step from there"
+			}
 		}
 		for i, p := range []types.Type{target, found} {
 			if label, ok := c.declaredParam(p); ok && T.IsParam(p) && (i == 0 || p != target) {
@@ -1352,6 +1355,8 @@ func (c *checker) optionalsApartWrong(x operand, target types.Type, context stri
 	a, b := c.heldApart(x.typ, target)
 	note := "`" + c.typeName(x.typ) + "` and `" + c.typeName(target) + "` are optionals of two types. An optional is given where one of another type is asked for only one optional deep, and only for a declared function type and the unnamed type it is declared as, or a function that can stand for the other; a conversion shows what the optional holds under the other type, and gives `none` for `none`"
 	switch {
+	case c.cleanedAs(a) != types.Invalid && c.cleanedAs(b) != types.Invalid:
+		note = "`" + c.typeName(a) + "` and `" + c.typeName(b) + "` are two types, each with a cleanup method of its own, which runs once for every value of the type, where the value dies. So the two are told apart everywhere, and so are optionals of them: a value goes from one to the other only where a conversion says so"
 	case c.cleanedAs(a) != types.Invalid || c.cleanedAs(b) != types.Invalid:
 		with, other := a, b
 		if c.cleanedAs(a) == types.Invalid {
@@ -1418,6 +1423,10 @@ func (c *checker) paramRelabels(node int32, found types.Type, target types.Type)
 // `F?`, where `F ~mutating func() int`. param is the type parameter, and into tells
 // whether it is on the side of target. It returns Invalid where there is no such way,
 // or where a conversion on it is one that only another package writes.
+//
+// A type parameter without one underlying type, as `F Hook? | Gate?` or
+// `F ~func() int | Ck`, has no form of its own; the way then goes through the type that
+// each type of its set is shown as with nothing but a name changed (see stepForm).
 func (c *checker) paramStep(v types.Type, target types.Type) (middle types.Type, param types.Type, into bool) {
 	T := &c.info.Types
 	none := types.Invalid
@@ -1437,8 +1446,16 @@ func (c *checker) paramStep(v types.Type, target types.Type) (middle types.Type,
 		param, into = b, true
 	}
 	middle = T.Underlying(param)
-	if T.IsParam(middle) || T.Kind(middle) != types.KindFunc {
-		// No one underlying type, or one that is no function type.
+	if T.IsParam(middle) {
+		// No one underlying type: what every type of the set is shown as.
+		other := b
+		if into {
+			other = a
+		}
+		middle = c.stepForm(param, other)
+	}
+	if middle == types.Invalid || T.IsParam(middle) || T.Kind(middle) != types.KindFunc && T.Kind(middle) != types.KindOptional {
+		// No form that every type of the set has, or one that is no function type.
 		return none, none, false
 	}
 	for i := 0; i < depth; i++ {
@@ -1454,6 +1471,54 @@ func (c *checker) paramStep(v types.Type, target types.Type) (middle types.Type,
 		return none, none, false
 	}
 	return middle, param, into
+}
+
+// everyType names the types that a type parameter stands for, where the parameter is
+// one side of a step or what the optionals of that side hold: "every type that `F` may
+// stand for", and "every type that `F?` may be" for an optional of it.
+func (c *checker) everyType(param types.Type, found types.Type, target types.Type, into bool) string {
+	side := found
+	if into {
+		side = target
+	}
+	if side == param || side == types.Invalid {
+		return "every type that `" + c.typeName(param) + "` may stand for"
+	}
+	return "every type that `" + c.typeName(side) + "` may be"
+}
+
+// stepForm returns, for a type parameter without one underlying type, the type that
+// every type of its set is shown as by a conversion that changes a name alone, when
+// that is one type for all of them and a function type under the optionals that other,
+// the type on the far side of a step, has too: `(func() int)?` for `F Hook? | Gate?`
+// and a `(mutating func() int)?`, and `func() int` for `F ~func() int | Ck` and a
+// `mutating func() int`. It returns Invalid where the set has no such type.
+func (c *checker) stepForm(param types.Type, other types.Type) types.Type {
+	T := &c.info.Types
+	set, known := T.StandsFor(param)
+	if !known {
+		return types.Invalid
+	}
+	form := types.Invalid
+	for _, each := range set {
+		a, b, depth := each, other, 0
+		for T.Under(a) == types.KindOptional && T.Under(b) == types.KindOptional {
+			a, b = T.Elem(T.Underlying(a)), T.Elem(T.Underlying(b))
+			depth++
+		}
+		shown := T.Underlying(a)
+		if T.IsParam(a) || T.Kind(shown) != types.KindFunc {
+			return types.Invalid
+		}
+		for i := 0; i < depth; i++ {
+			shown = T.Optional(shown)
+		}
+		if form != types.Invalid && shown != form {
+			return types.Invalid
+		}
+		form = shown
+	}
+	return form
 }
 
 // renamedApart reports whether a value of type v is one of target under another name,
@@ -2730,6 +2795,11 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		if m, p, into := c.paramStep(x.typ, target); m != types.Invalid {
 			// The step of a function, through a type parameter.
 			note := "a type parameter takes no step to another function type or from one, in a conversion either: `" + c.typeName(p) + "` stands for types that are built as `" + c.typeName(T.Underlying(p)) + "`, and that form takes the step. "
+			if T.IsParam(T.Underlying(p)) {
+				// No one underlying type: the types of the set are named by what
+				// each of them is shown as.
+				note = "a type parameter takes no step to another function type or from one, in a conversion either: " + c.everyType(p, x.typ, target, into) + " is shown as `" + c.typeName(m) + "` with nothing but a name changed, and that type takes the step. "
+			}
 			if into {
 				note += "The value is taken to `" + c.typeName(m) + "` by the step, and then shown as `" + c.typeName(target) + "`"
 			} else {
@@ -2738,7 +2808,14 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			d.Notes = []string{note}
 			d.Help = []string{"convert it to `" + c.typeName(m) + "` first: `" + c.text(n.A) + "(" + c.convName(m) + "(" + c.text(arg) + "))`"}
 			if label, ok := c.declaredParam(p); ok {
-				d.Related = append(d.Related, label)
+				// Once: the message on each type of the set may have shown it.
+				shown := false
+				for _, r := range d.Related {
+					shown = shown || r == label
+				}
+				if !shown {
+					d.Related = append(d.Related, label)
+				}
 			}
 		}
 		c.report(d)
@@ -2822,17 +2899,21 @@ func (c *checker) converted(node int32, target types.Type) operand {
 	}
 	y := operand{mode: modeValue, typ: target}
 	if T.Under(x.typ) == types.KindParam || T.Under(target) == types.KindParam {
-		// One conversion for each type that the parameter may stand for. Between two
-		// types that are built alike it shows the same value, which stays in its
-		// place; between two kinds it makes a value of its own. What the function may
-		// do with the result differs, so it has to be one or the other for all.
+		// One conversion for each type that the parameter may stand for. Where a
+		// value of a move type is only seen under another name, the conversion shows
+		// the same value, which stays in its place; anywhere else it makes a value of
+		// its own. What the function may do with the result differs, so it has to be
+		// one or the other for all. No pair takes the step of a function: a type
+		// parameter takes none, and such a pair does not convert (see
+		// types.Table.ConvertibleTo), so the line drawn here is the one that
+		// types.Table.Relabels draws for the parameter itself.
 		from, _ := T.StandsFor(x.typ)
 		to, _ := T.StandsFor(target)
 		same, other := types.Invalid, types.Invalid
 		sameTo, otherTo := types.Invalid, types.Invalid
 		for _, a := range from {
 			for _, b := range to {
-				if !T.IsCopy(a) && T.Underlying(a) == T.Underlying(b) {
+				if !T.IsCopy(a) && T.Renames(a, b) {
 					same, sameTo = a, b
 				} else {
 					other, otherTo = a, b

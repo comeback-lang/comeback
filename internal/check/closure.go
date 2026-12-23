@@ -1113,9 +1113,25 @@ func (c *checker) givenAfterCall(obj int32, r int32) bool {
 	return true
 }
 
+// setParam returns the type parameter that a type is, or is an optional of; otherwise
+// the type itself.
+func (c *checker) setParam(t types.Type) types.Type {
+	T := &c.info.Types
+	for T.Under(t) == types.KindOptional {
+		t = T.Elem(T.Underlying(t))
+	}
+	return t
+}
+
 // alone checks a function value that is called, or lent to a function that may call
 // it: the place that holds it is reached for writing, since the call may change what
 // the function captured. doing is "called" or "lent to be called".
+//
+// A place whose type is a type parameter with no one underlying type is held to the
+// rule too, where a conversion shows it as a `mutating func` (see
+// types.Table.MayHoldMutating): a field of a receiver that is only read is not lent to
+// be called through `(mutating func() int)?(h.f)`, whatever `F` the field is declared
+// with.
 func (c *checker) alone(node int32, f operand, doing string) bool {
 	if (f.mode != modeVar && !f.place) || f.root == 0 {
 		// A value that no place holds. A place seen through a conversion between two
@@ -1129,10 +1145,18 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		// a function that changes nothing it captured.
 		held = c.info.TypeOf[inner]
 	}
+	unsaid := false
 	if !c.info.Types.HoldsMutating(held) {
-		// The type promises that a call changes nothing the function captured: the
-		// place is only read.
-		return true
+		if !c.info.Types.MayHoldMutating(held) {
+			// The type promises that a call changes nothing the function captured:
+			// the place is only read.
+			return true
+		}
+		// A type parameter with no one underlying type that may stand for a type
+		// which holds a `mutating func`, shown as one by a conversion. Its own type
+		// promises nothing, and it did not say to whoever lent the value that the
+		// value would be called.
+		unsaid = true
 	}
 	o := c.info.Objects[f.root]
 	o.Name = c.asWritten(f.root)
@@ -1173,6 +1197,21 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a receiver in the default mode"}}
 		d.Notes = append(d.Notes, "a call of `"+method+"` does not say that it writes: it is accepted on a value that can only be read, through an interface value too. A method that calls its receiver therefore takes it `inout`, and its callers then need the place that holds the function for writing")
 		d.Help = []string{"to call the receiver, declare it `inout`: `" + o.Name + " inout " + c.typeName(o.Type) + "`; a call of the method is written as before"}
+		c.report(d)
+		return false
+	case unsaid && o.Param && o.Mode == types.ModeDefault && direct:
+		// A parameter whose type is such a type parameter: a caller lends it to be
+		// called only where the type says that it holds a function, so here it is
+		// lent for reading, as a value of any other type is.
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": `" + o.Name + "` is a parameter of type `" + c.typeName(o.Type) + "`, which is lent for reading"
+		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a " + c.what(f.root) + " in the default mode"}}
+		if label, ok := c.declaredParam(c.setParam(held)); ok {
+			d.Related = append(d.Related, label)
+		}
+		// No constraint is named as an example: for a set of optionals there is none
+		// with one underlying type under which the conversion would stand.
+		d.Notes = append(d.Notes, "a parameter in the default mode is lent to be called only where its type says that it holds a function: a function type, an optional of one, or a type parameter whose one underlying type is a function type. The types of `"+c.typeName(c.setParam(held))+"` have no one underlying type, so whoever calls this function lends `"+o.Name+"` for reading, and the conversion does not change how it was lent")
+		d.Help = []string{"to call the function that `" + o.Name + "` holds, declare the " + c.what(f.root) + " `inout`: `" + o.Name + " inout " + c.typeName(o.Type) + "`; the caller then passes it with `&`"}
 		c.report(d)
 		return false
 	case o.Param && o.Mode == types.ModeDefault && direct:

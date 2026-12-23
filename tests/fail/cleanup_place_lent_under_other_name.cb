@@ -1,0 +1,53 @@
+package main
+
+// Two types with names of their own that a cleanup method keeps apart are not lent as
+// each other with `&`, and a conversion under `&` is refused too: the message says
+// why, and names the two ways that are left. It is so in both directions, for
+// optionals of the two types, and for slices as for functions.
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("cleanup of", c())
+}
+
+type Gate func() int
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup of a guard")
+}
+
+type Nums []int
+
+func one() int {
+	return 1
+}
+
+func set(f inout Gate?) {
+	f = none
+}
+
+func setTop(f inout var Gate) {
+	f = Gate(one)
+}
+
+func setc(c inout Ck?) {
+	c = none
+}
+
+func grow(n inout var Nums) {
+	n = append(n, 7)
+}
+
+func main() {
+	var c Ck? = none
+	set(&c)
+	d := Ck(one)
+	setTop(&d)
+	var g Gate? = none
+	setc(&g)
+	gd := Guard([]int{1})
+	grow(&gd)
+}

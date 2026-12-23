@@ -1,0 +1,46 @@
+error[E0408]: `x`, which is of type `F`, cannot be converted to `(mutating func() int)?`
+  at fail/conversion_of_type_parameter_set_takes_no_step.cb:34:13
+   |
+33 | func held[F Hook? | Gate?](x F) int {
+   |           ~ `F` is declared here, with the constraint `Hook? | Gate?`
+34 |     return apo((mutating func() int)?(x))
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `F` to `(mutating func() int)?`
+   |
+note: a type parameter takes no step to another function type or from one, in a conversion either: every type that `F` may stand for is shown as `(func() int)?` with nothing but a name changed, and that type takes the step. The value is shown as `(func() int)?`, and then taken to `(mutating func() int)?` by the step
+help: convert it to `(func() int)?` first: `(mutating func() int)?((func() int)?(x))`
+
+error[E0408]: `x`, which is of type `F`, cannot be converted to `MF`
+  at fail/conversion_of_type_parameter_set_takes_no_step.cb:38:9
+   |
+37 | func top[F Ck | Gate](x sink F) MF {
+   |          ~ `F` is declared here, with the constraint `Ck | Gate`
+38 |     return MF(x)
+   |            ^^^^^ no conversion from `F` to `MF`
+   |
+note: a type parameter takes no step to another function type or from one, in a conversion either: every type that `F` may stand for is shown as `func() int` with nothing but a name changed, and that type takes the step. The value is shown as `func() int`, and then taken to `MF` by the step
+help: convert it to `func() int` first: `MF((func() int)(x))`
+
+error[E0408]: `x`, which is of type `F`, cannot be converted to `mutating func() int`
+  at fail/conversion_of_type_parameter_set_takes_no_step.cb:42:7
+   |
+41 | func forms[F (func() int) | (mutating func() int)](x sink F) int {
+   |            ~ `F` is declared here, with the constraint `func() int | mutating func() int`
+42 |     y := (mutating func() int)(x)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `F` to `mutating func() int`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `F` may stand for a `func() int`, which becomes a `mutating func() int` only by the step of a function to a type that asks its callers for more: a type parameter takes no such step, at the top or in what an optional holds
+note: a conversion that involves a type parameter is allowed when every type it may stand for converts: the function is checked once, for all of them
+
+error[E0408]: `g`, which is of type `(func() int)?`, cannot be converted to `F`
+  at fail/conversion_of_type_parameter_set_takes_no_step.cb:47:9
+   |
+46 | func into[F (mutating func() int)? | Tock?](g sink (func() int)?) F {
+   |           ~ `F` is declared here, with the constraint `(mutating func() int)? | Tock?`
+47 |     return F(g)
+   |            ^^^^ no conversion from `(func() int)?` to `F`
+   |
+note: a type parameter takes no step to another function type or from one, in a conversion either: every type that `F` may stand for is shown as `(mutating func() int)?` with nothing but a name changed, and that type takes the step. The value is taken to `(mutating func() int)?` by the step, and then shown as `F`
+help: convert it to `(mutating func() int)?` first: `F((mutating func() int)?(g))`
+
+cb: found 4 errors; run `cb explain E0408` to read more about the first

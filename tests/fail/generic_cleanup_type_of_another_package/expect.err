@@ -65,6 +65,7 @@ error[E0918]: `int(e)` turns a `files.Fd` into `int`, which only package `exampl
    |                   ~~~~~~~ the cleanup method of `files.Fd` is declared here, in package `example.com/app/files`
    |
 note: `files.Fd` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `int` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
+note: `E` may stand for `files.Fd`, and the function is checked once, for every type its type parameters may stand for
 help: use what package `example.com/app/files` exports to get at what `e` holds
 
 error[E0918]: `f + "x"` computes an `F`, which only package `example.com/app/files` does

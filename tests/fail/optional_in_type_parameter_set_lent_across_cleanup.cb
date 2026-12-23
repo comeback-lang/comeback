@@ -1,0 +1,86 @@
+package main
+
+// A type parameter whose set holds an optional of a type with a cleanup method is told
+// apart from an optional of the unnamed type under `&`, one optional deep, two or
+// seventeen, and for a type declared as such an optional: through the borrow a function
+// that is no `Ck` could be put where a `Ck` is cleaned up, or a `Ck` taken out of it. It
+// is so with the conversion written and without it, and where the type with the cleanup
+// method is the one that the place is lent as.
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("cleanup of", c())
+}
+
+type Gate func() int
+
+type OC Ck?
+
+func two() int {
+	return 2
+}
+
+func set(f inout (func() int)?) {
+	f = two
+}
+
+func set2(f inout (func() int)??) {
+	f = (func() int)?(two)
+}
+
+func put[F Ck? | Gate?](x inout F) {
+	set(&(func() int)?(x))
+}
+
+func putNamed[F OC | Gate?](x inout F) {
+	set(&(func() int)?(x))
+}
+
+func putDeep[F Ck? | Gate?](x inout F?) {
+	set2(&(func() int)??(x))
+}
+
+func takeOut[F Ck? | Gate?](x inout F) {
+	_ = take(&(func() int)?(x))
+}
+
+func putPlain[F Ck? | Gate?](x inout F) {
+	set(&x)
+}
+
+func putDeepPlain[F Ck? | Gate?](x inout F?) {
+	set2(&x)
+}
+
+func setCk(f inout Ck?) {
+	f = Ck(two)
+}
+
+func putInto[F (func() int)? | Gate?](x inout F) {
+	setCk(&Ck?(x))
+}
+
+func setFar(f inout (func() int)?????????????????) {
+	f = none
+}
+
+func putFar[F Ck? | Gate?](x inout F????????????????) {
+	setFar(&(func() int)?????????????????(x))
+}
+
+func main() {
+	var c Ck? = none
+	put(&c)
+	var o OC = none
+	putNamed(&o)
+	var cc Ck?? = none
+	putDeep(&cc)
+	takeOut(&c)
+	putPlain(&c)
+	putDeepPlain(&cc)
+	var g Gate? = none
+	putInto(&g)
+	var far Ck????????????????? = none
+	putFar(&far)
+}

@@ -711,6 +711,50 @@ func (t Table) HoldsMutating(x Type) bool {
 	return t.types[u].kind == KindOptional && t.IsMutating(t.Elem(u))
 }
 
+// MayHoldMutating reports whether a value of a type may be a `mutating func` or an
+// optional of one: a type that holds one (see HoldsMutating), or a type parameter with
+// no one underlying type that may stand for such a type, as `F Tock? | Tick?` does for
+// two declared `mutating func` types, or an optional of a type parameter that may stand
+// for a `mutating func`. A type of the set is looked at the same way, so the answer
+// holds where the set names type parameters again, as `F G? | H?` does for
+// `G Tock | CkM`. Nothing lends a value of such a type parameter to be called, since
+// its type does not say what it holds; a conversion that shows it as a `mutating func`
+// is therefore held to the rule on the place that holds it.
+func (t Table) MayHoldMutating(x Type) bool {
+	return t.mayBeMutating(x, true, map[[2]Type]bool{})
+}
+
+// mayBeMutating reports whether a value of type x may be a `mutating func`, or, with
+// optional set, an optional of one: one optional and no more, as in HoldsMutating. A
+// type parameter with no one underlying type is every type of its set in turn. seen
+// holds what was asked already, since two type parameters may name each other.
+func (t Table) mayBeMutating(x Type, optional bool, seen map[[2]Type]bool) bool {
+	if t.IsMutating(x) {
+		return true
+	}
+	key := [2]Type{x, 0}
+	if optional {
+		key[1] = 1
+	}
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	u := t.Underlying(x)
+	switch t.types[u].kind {
+	case KindParam:
+		set, _ := t.StandsFor(u)
+		for _, each := range set {
+			if t.mayBeMutating(each, optional, seen) {
+				return true
+			}
+		}
+	case KindOptional:
+		return optional && t.mayBeMutating(t.Elem(u), false, seen)
+	}
+	return false
+}
+
 // Promising returns a function type without the word `mutating`: the type itself when
 // it has none. For any other type it returns the type.
 func (t Table) Promising(x Type) Type {
@@ -1800,6 +1844,13 @@ func (t Table) Relabels(v Type, target Type) bool {
 	return t.relabels(v, target, true)
 }
 
+// Renames reports whether a value of type v is a value of type target under another
+// name alone: Relabels without the step of a function, at any depth. It is what a type
+// parameter is asked for each type of its set, since a parameter takes no step.
+func (t Table) Renames(v Type, target Type) bool {
+	return t.relabels(v, target, false)
+}
+
 // relabels is Relabels, with the step of Widens taken only where step is true.
 func (t Table) relabels(v Type, target Type, step bool) bool {
 	if v == target || t.Underlying(v) == t.Underlying(target) || step && t.Widens(v, target) {
@@ -1819,8 +1870,9 @@ func (t Table) relabels(v Type, target Type, step bool) bool {
 // another type, as `Ck?` does for a `(func() int)?`. A type with a cleanup method at the
 // top is not looked at here.
 func (t Table) CleanedHeld(v Type, target Type) bool {
+	// A type is finite, so the walk ends: it has no bound that a deep type could pass.
 	a, b := v, target
-	for depth := 0; depth < 64 && a != b; depth++ {
+	for a != b {
 		ua, ub := t.Underlying(a), t.Underlying(b)
 		if t.Kind(ua) != KindOptional || t.Kind(ub) != KindOptional {
 			return false
@@ -1986,7 +2038,23 @@ func (t Table) isBytesOrRunes(x Type) bool {
 // A conversion that names a type parameter is one conversion for each type the
 // parameter may stand for, so every pair must convert, also between two type
 // parameters. A parameter whose constraint lists no types converts with itself alone.
+// No pair takes the step of a function (see Widens), at the top or in what optionals
+// hold: a value takes no step into a type parameter or out of one, also where the
+// parameter has no one underlying type and its types are looked at in turn.
 func (t Table) ConvertibleTo(v Type, target Type) bool {
+	return t.convertible(v, target, true)
+}
+
+// ConvertsUnderName reports whether a value of type v converts to target with no step
+// of a function taken anywhere: what ConvertibleTo asks of each type that a type
+// parameter may stand for. A pair that converts and does not convert this way is kept
+// apart by the step alone.
+func (t Table) ConvertsUnderName(v Type, target Type) bool {
+	return t.convertible(v, target, false)
+}
+
+// convertible is ConvertibleTo, with the step of Widens taken only where step is true.
+func (t Table) convertible(v Type, target Type, step bool) bool {
 	if v != target && (t.Under(v) == KindParam || t.Under(target) == KindParam) {
 		from, known := t.StandsFor(v)
 		to, also := t.StandsFor(target)
@@ -1995,7 +2063,7 @@ func (t Table) ConvertibleTo(v Type, target Type) bool {
 		}
 		for _, a := range from {
 			for _, b := range to {
-				if !t.ConvertibleTo(a, b) {
+				if !t.convertible(a, b, false) {
 					return false
 				}
 			}
@@ -2007,9 +2075,9 @@ func (t Table) ConvertibleTo(v Type, target Type) bool {
 		return true
 	case t.Underlying(v) == t.Underlying(target):
 		return true
-	case t.Widens(v, target):
+	case step && t.Widens(v, target):
 		return true
-	case t.Under(v) == KindOptional && t.Under(target) == KindOptional && t.Relabels(v, target):
+	case t.Under(v) == KindOptional && t.Under(target) == KindOptional && t.relabels(v, target, step):
 		// An optional converts where what it holds is only seen under another type
 		// (ruling of 2026-12-20): `Nums?(a)` for an `Ints?`, and `none` stays `none`.
 		// A conversion that makes a new value, as `float64?(n)`, is no such step.

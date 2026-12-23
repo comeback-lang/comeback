@@ -1,0 +1,79 @@
+package main
+
+// A value whose type is a type parameter with a set of several `mutating func` types
+// is called through a conversion where its place is reached for writing: an `inout`
+// parameter, an `inout` receiver, an element of a slice that is lent for writing, and
+// a variable of the function itself, also where the types of the set are type
+// parameters again. Each call changes what the function captured.
+
+type Tock mutating func() int
+
+type Tick mutating func() int
+
+type Holder[F Tock? | Tick?] struct {
+	f F
+}
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		return k()
+	}
+	return 0
+}
+
+func (h inout Holder[F]) run() int {
+	return apo((mutating func() int)?(h.f))
+}
+
+func each[F Tock? | (mutating func() int)?](xs inout []F) int {
+	return apo((mutating func() int)?(xs[0]))
+}
+
+func held[F Tock? | Tick?](x inout F) int {
+	return apo((mutating func() int)?(x))
+}
+
+func owned[F Tock? | Tick?](x sink F) int {
+	return apo((mutating func() int)?(x)) + apo((mutating func() int)?(x))
+}
+
+type CkM mutating func() int
+
+func (c inout CkM) cleanup() {
+	println("cleanup of CkM")
+}
+
+type CkN mutating func() int
+
+func (c inout CkN) cleanup() {
+	println("cleanup of CkN")
+}
+
+type Deep[G Tock | CkM, H Tick | CkN, F G? | H?] struct {
+	f F
+}
+
+func (d inout Deep[G, H, F]) run() int {
+	return apo((mutating func() int)?(d.f))
+}
+
+func counter() Tock {
+	n := 0
+	return Tock(func() int {
+		n++
+		return n
+	})
+}
+
+func main() {
+	h := Holder[Tock?]{f: counter()}
+	println(h.run(), h.run())
+	xs := [](Tock?){counter()}
+	println(each(&xs), each(&xs))
+	var x Tock? = counter()
+	println(held(&x), held(&x))
+	var y Tick? = Tick(counter())
+	println(owned(y))
+	d := Deep[Tock, Tick, Tock?]{f: counter()}
+	println(d.run(), d.run())
+}

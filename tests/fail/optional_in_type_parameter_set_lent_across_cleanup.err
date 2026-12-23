@@ -1,0 +1,87 @@
+error[E0402]: `&(func() int)?(x)` would lend an `F` as a `(func() int)?`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:33:6
+   |
+33 |     set(&(func() int)?(x))
+   |         ^^^^^^^^^^^^^^^^^ `x` is an `F`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(x)` is no copy: it is `x` itself, seen as a `(func() int)?`, and whatever is done through the borrow is done to `x`
+note: `F` may stand for `Ck?`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `F`
+
+error[E0402]: `&(func() int)?(x)` would lend an `F` as a `(func() int)?`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:37:6
+   |
+37 |     set(&(func() int)?(x))
+   |         ^^^^^^^^^^^^^^^^^ `x` is an `F`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(x)` is no copy: it is `x` itself, seen as a `(func() int)?`, and whatever is done through the borrow is done to `x`
+note: `F` may stand for `OC`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `F`
+
+error[E0402]: `&(func() int)??(x)` would lend an `F?` as a `(func() int)??`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:41:7
+   |
+41 |     set2(&(func() int)??(x))
+   |          ^^^^^^^^^^^^^^^^^^ `x` is an `F?`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `(func() int)??(x)` is no copy: it is `x` itself, seen as a `(func() int)??`, and whatever is done through the borrow is done to `x`
+note: `F` may stand for `Ck?`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)??`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `F?`
+
+error[E0402]: `&(func() int)?(x)` would lend an `F` as a `(func() int)?`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:45:11
+   |
+45 |     _ = take(&(func() int)?(x))
+   |              ^^^^^^^^^^^^^^^^^ `x` is an `F`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?(x)` is no copy: it is `x` itself, seen as a `(func() int)?`, and whatever is done through the borrow is done to `x`
+note: `F` may stand for `Ck?`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `F`
+
+error[E0402]: `&x` lends an `F`, but parameter `f` of `set` is `(func() int)?`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:49:6
+   |
+24 | func set(f inout (func() int)?) {
+   |          ~ parameter `f` of `set` is declared here
+  ...
+48 | func putPlain[F Ck? | Gate?](x inout F) {
+   |               ~ `F` is declared here, with the constraint `Ck? | Gate?`
+49 |     set(&x)
+   |         ^^ `x` is an `F`, and it is lent as the place it is
+   |
+note: `F` may stand for `Ck?`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?`, a value could be put in the place or taken from it without that method knowing. A conversion under `&` would lend the same place, so it is no way round
+help: lend the place as what it is, to a parameter or a variable of type `F`
+
+error[E0402]: `&x` lends an `F?`, but parameter `f` of `set2` is `(func() int)??`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:53:7
+   |
+28 | func set2(f inout (func() int)??) {
+   |           ~ parameter `f` of `set2` is declared here
+  ...
+53 |     set2(&x)
+   |          ^^ `x` is an `F?`, and it is lent as the place it is
+   |
+note: `F` may stand for `Ck?`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)??`, a value could be put in the place or taken from it without that method knowing. A conversion under `&` would lend the same place, so it is no way round
+help: lend the place as what it is, to a parameter or a variable of type `F?`
+
+error[E0402]: `&Ck?(x)` would lend an `F` as a `Ck?`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:61:8
+   |
+61 |     setCk(&Ck?(x))
+   |           ^^^^^^^ `x` is an `F`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `Ck?(x)` is no copy: it is `x` itself, seen as a `Ck?`, and whatever is done through the borrow is done to `x`
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Ck?` dies as what `x` is, an `F`, and the method never runs for it
+help: lend the place as what it is, to a parameter or a variable of type `F`
+
+error[E0402]: `&(func() int)?????????????????(x)` would lend an `F????????????????` as a `(func() int)?????????????????`
+  at fail/optional_in_type_parameter_set_lent_across_cleanup.cb:69:9
+   |
+69 |     setFar(&(func() int)?????????????????(x))
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x` is an `F????????????????`, and the conversion is that same place under another type
+   |
+note: a value of a move type has one owner, so `(func() int)?????????????????(x)` is no copy: it is `x` itself, seen as a `(func() int)?????????????????`, and whatever is done through the borrow is done to `x`
+note: `F` may stand for `Ck?`, which holds a `Ck`, and the function is checked once, for every type its type parameters may stand for. `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `(func() int)?????????????????`, a value could be put in the place or taken from it without that method knowing
+help: lend the place as what it is, to a parameter or a variable of type `F????????????????`
+
+cb: found 8 errors; run `cb explain E0402` to read more about the first

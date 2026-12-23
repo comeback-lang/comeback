@@ -467,7 +467,7 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 		c.setType(node, types.Invalid)
 		return invalid()
 	}
-	if x.place && c.lendsUnderOther(amp, n.A, "`"+c.text(amp)+"` would lend") {
+	if c.lendsUnderOther(amp, n.A, "`"+c.text(amp)+"` would lend", x) {
 		c.setType(node, types.Invalid)
 		return invalid()
 	}
@@ -1317,6 +1317,45 @@ func (c *checker) lentAcrossCleanup(node int32, found types.Type, asked types.Ty
 	c.report(d)
 }
 
+// lentAcrossSet reports a place lent with `&` where a type is asked for that a
+// conversion would show it as, but for a cleanup method that keeps the two apart: two
+// types with names of their own, as `Ck?` and `Gate?`, or a type parameter that may
+// stand for a type that has one, or that holds one, as `F Ck? | Gate?` does where a
+// `(func() int)?` is asked for, at any depth and in either direction. A conversion
+// under `&` would lend the same place and is refused for the same reason (see
+// lendsUnderOther), so none is offered. gives says whether the place can give its value
+// away: only then does the help name the move into a variable of the other type.
+func (c *checker) lentAcrossSet(node int32, found types.Type, asked types.Type, side cleanupSide, context string, decl int32, gives bool) {
+	inner := c.operandOf(node)
+	why := "`" + c.typeName(side.with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `" + c.typeName(asked) + "`, a value could be put in the place or taken from it without that method knowing"
+	if !side.onFrom {
+		why = "`" + c.typeName(side.with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `" + c.typeName(asked) + "` dies as what `" + c.text(inner) + "` is, " + c.a(found) + ", and the method never runs for it"
+	}
+	if stand := c.standsNote(side); stand != "" {
+		why = stand + ". " + why
+	}
+	d := diag.Diagnostic{
+		Code:    diag.WrongType,
+		Message: "`" + c.text(node) + "` lends " + c.a(found) + ", but " + context + " is `" + c.typeName(asked) + "`",
+		Primary: diag.Label{Span: c.span(node), Text: "`" + c.text(inner) + "` is " + c.a(found) + ", and it is lent as the place it is"},
+		Notes:   []string{why + ". A conversion under `&` would lend the same place, so it is no way round"},
+		Help:    []string{"lend the place as what it is, to a parameter or a variable of type `" + c.typeName(found) + "`"},
+	}
+	if gives {
+		d.Help[0] += "; or move the value into a variable of type `" + c.typeName(asked) + "` with a conversion, and lend that variable"
+	}
+	if decl != 0 {
+		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
+	}
+	for _, p := range []types.Type{found, asked} {
+		if label, ok := c.declaredParam(p); ok && c.info.Types.IsParam(p) {
+			d.Related = append(d.Related, label)
+		}
+	}
+	c.notOurs(&d, found, asked)
+	c.report(d)
+}
+
 // lend checks an argument written with `&` against the `inout` parameter it is lent
 // to, param when the call names it. Under `&` the only conversion is from a type to an
 // interface it implements. A function value that is lent to be called is not
@@ -1353,6 +1392,16 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 		// A function that could stand for the other but for a cleanup method: a place
 		// of the one type is not lent as the other, also to be called.
 		c.lentAcrossCleanup(node, x.typ, t, context, decl)
+		x.mode = modeInvalid
+		return
+	case w.state != wayFound && !T.IsCopy(x.typ) && T.Renames(x.typ, t) && len(c.cleanupsBetween(x.typ, t)) > 0:
+		// Two types that a conversion would show as each other, kept apart by a
+		// cleanup method: two types with names of their own, or a type parameter
+		// that may stand for a type with a cleanup method, or for one that holds
+		// it, at any depth. The conversion under `&` is refused too.
+		place := *x
+		place.node, place.amp = inner, false
+		c.lentAcrossSet(node, x.typ, t, c.cleanupsBetween(x.typ, t)[0], context, decl, c.givesAway(place))
 		x.mode = modeInvalid
 		return
 	case w.state == wayFound && len(w.steps) == 0:
@@ -2025,6 +2074,26 @@ func mayHaveCleanup(name string) string {
 // hasCleanup is how movable names a value whose fields stay together.
 func hasCleanup(name string) string {
 	return "whose type `" + name + "` has a cleanup method"
+}
+
+// givesAway reports whether the value of an operand could be moved into a variable,
+// which is what consume asks, and reports nothing. It is asked where a help is worded,
+// so that the move is named only where it compiles. A window owns no value to give.
+func (c *checker) givesAway(x operand) bool {
+	if x.mode == modeInvalid || x.typ == types.Invalid || x.window {
+		return false
+	}
+	if x.mode != modeVar && !x.place {
+		return true
+	}
+	if x.root != 0 {
+		// movable notes where a parameter whose mode is not decided yet is taken
+		// over; a question asked for a help decides nothing.
+		was := c.info.Objects[x.root].consumedAt
+		defer func() { c.info.Objects[x.root].consumedAt = was }()
+	}
+	ok, _ := c.movable(x)
+	return ok
 }
 
 // consume checks a value that is stored, given away or returned. A value of a copy

@@ -1,0 +1,60 @@
+package main
+
+// A type with a cleanup method of this package does not hide one of another package:
+// a conversion between optionals of the two makes a value of the other package's type,
+// or takes one apart, and is written only there. A declared optional with a cleanup
+// method of its own does not hide what it holds either, also where a type parameter
+// may stand for it, and no depth is too deep for the check.
+
+import "example.com/app/fns"
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("cleanup of Ck")
+}
+
+type OCk (func() int)?
+
+func (c inout OCk) cleanup() {
+	println("cleanup of OCk")
+}
+
+func both(k sink Ck?) fns.Closer? {
+	return fns.Closer?(k)
+}
+
+func named() OCk {
+	return OCk(fns.Make())
+}
+
+func back(p sink OCk) fns.Closer? {
+	return fns.Closer?(p)
+}
+
+func setOf[F OCk | fns.Closer?](x sink F) OCk {
+	return OCk(x)
+}
+
+func deep(x sink fns.Closer?????????????????) ((func() int)?????????????????) {
+	return (func() int)?????????????????(x)
+}
+
+func two() int {
+	return 2
+}
+
+func main() {
+	var k Ck? = Ck(two)
+	c := both(k)
+	println(c != none)
+	o := named()
+	println(o != none)
+	var p OCk = OCk(two)
+	b := back(p)
+	println(b != none)
+	s := setOf(fns.Make())
+	println(s != none)
+	var far fns.Closer????????????????? = none
+	println(deep(far) == none)
+}

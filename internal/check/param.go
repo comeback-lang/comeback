@@ -179,7 +179,7 @@ func (c *checker) eachConverts(d *diag.Diagnostic, from types.Type, to types.Typ
 	}
 	for _, x := range a {
 		for _, y := range b {
-			if said || !knownA || !knownB || T.ConvertibleTo(x, y) {
+			if said || !knownA || !knownB || T.ConvertsUnderName(x, y) {
 				continue
 			}
 			left, right := c.a(x), c.a(y)
@@ -189,7 +189,17 @@ func (c *checker) eachConverts(d *diag.Diagnostic, from types.Type, to types.Typ
 			if T.Under(to) == types.KindParam {
 				right = c.a(y) + ", which `" + c.typeName(to) + "` may stand for"
 			}
-			d.Notes = append(d.Notes, left+", which does not convert to "+right)
+			if T.ConvertibleTo(x, y) {
+				// The two convert, by the step of a function, which is taken by no type
+				// parameter: each type of the set is only seen under another name.
+				step := left + ", which becomes " + c.a(y) + " only by the step of a function to a type that asks its callers for more"
+				if T.Under(to) == types.KindParam {
+					step += ", and `" + c.typeName(to) + "` may stand for " + c.a(y)
+				}
+				d.Notes = append(d.Notes, step+": a type parameter takes no such step, at the top or in what an optional holds")
+			} else {
+				d.Notes = append(d.Notes, left+", which does not convert to "+right)
+			}
 			said = true
 		}
 	}

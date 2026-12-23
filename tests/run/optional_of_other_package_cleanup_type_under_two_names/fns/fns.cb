@@ -1,0 +1,22 @@
+package fns
+
+// Closer is a function with a cleanup method that prints.
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+// Make returns a Closer, in an optional.
+func Make() Closer? {
+	return Closer(one)
+}
+
+// Make2 returns a Closer, two optionals deep.
+func Make2() Closer?? {
+	return Closer?(Closer(one))
+}
+
+func one() int {
+	return 1
+}

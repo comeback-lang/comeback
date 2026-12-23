@@ -1,0 +1,44 @@
+package main
+
+// A conversion between a type parameter whose set holds an optional of a type with a
+// cleanup method of another package and an optional of the unnamed type is written only
+// in that package: in the instance for `fns.Closer?` it takes a `fns.Closer` apart, or
+// makes one. It is so where the type parameter is what the conversion starts from and
+// the type of the other package is what it makes, and a type of this package with a
+// cleanup method of its own, in the same set, changes nothing.
+
+import "example.com/app/fns"
+
+type Gate func() int
+
+func out[F fns.Closer? | Gate?](x sink F) ((func() int)?) {
+	return (func() int)?(x)
+}
+
+func into[F fns.Closer? | Gate?](w sink (func() int)?) F {
+	return F(w)
+}
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("cleanup of", c())
+}
+
+func made[F Gate | Ck](x sink F) fns.Closer {
+	return fns.Closer(x)
+}
+
+func two() int {
+	return 2
+}
+
+func main() {
+	w := out(fns.Make())
+	println(w != none)
+	var w2 (func() int)? = two
+	c := into[fns.Closer?](w2)
+	println(c != none)
+	m := made(Gate(two))
+	println(m())
+}

@@ -702,6 +702,81 @@ func TestWidens(t *testing.T) {
 	}
 }
 
+// TestMayHoldMutating checks what may be a function that changes what it captured: a
+// type that holds one, and a type parameter with no one underlying type, or an optional
+// of one, that may stand for such a type, also where the types of its set are type
+// parameters again. A type parameter whose types all promise, and a type two optionals
+// deep, are none, and two type parameters that name each other end the walk.
+func TestMayHoldMutating(t *testing.T) {
+	T := New()
+	fn := T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{Int}))
+	mfn := T.Mutating(fn)
+	tock := named(&T, "Tock", mfn)
+	tick := named(&T, "Tick", mfn)
+	hook := named(&T, "Hook", fn)
+	gate := named(&T, "Gate", fn)
+	opt := T.Optional
+	param := func(name string, terms ...Type) Type {
+		p := T.NewParam(name, 0)
+		list := []Term{}
+		for _, each := range terms {
+			list = append(list, Term{Type: each})
+		}
+		T.SetConstraint(p, T.Constraint([]IMethod{}, list, ConsOnly))
+		return p
+	}
+	ckm := named(&T, "CkM", mfn)
+	T.AddMethod(ckm, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
+	held := param("F", opt(tock), opt(tick))  // F Tock? | Tick?
+	top := param("G", tock, tick)             // G Tock | Tick: one underlying type
+	apart := param("K", tock, ckm)            // K Tock | CkM: a cleanup method, so none
+	mixed := param("H", opt(tock), opt(mfn))  // H Tock? | (mutating func() int)?
+	plain := param("P", opt(hook), opt(gate)) // P Hook? | Gate?
+	ckn := named(&T, "CkN", mfn)
+	T.AddMethod(ckn, Method{Name: Cleanup, Mode: ModeInout, Func: 1})
+	g2 := param("G2", tock, ckm)                  // G2 Tock | CkM
+	h2 := param("H2", tick, ckn)                  // H2 Tick | CkN
+	deep := param("D", opt(g2), opt(h2))          // D G2? | H2?: optionals of type parameters
+	far := param("E", opt(opt(g2)), opt(opt(h2))) // E G2?? | H2??: two optionals deep
+	// Two type parameters that name each other, and a type that promises beside each.
+	a := T.NewParam("A", 0)
+	b := T.NewParam("B", 0)
+	T.SetConstraint(a, T.Constraint([]IMethod{}, []Term{{Type: b}, {Type: hook}}, ConsOnly))
+	T.SetConstraint(b, T.Constraint([]IMethod{}, []Term{{Type: a}, {Type: gate}}, ConsOnly))
+	for _, c := range []struct {
+		x     Type
+		holds bool
+		may   bool
+	}{
+		{mfn, true, true},
+		{opt(tock), true, true},
+		{fn, false, false},
+		{opt(hook), false, false},
+		{held, false, true},
+		{top, true, true}, // its one underlying type says so
+		{opt(top), true, true},
+		{apart, false, true},
+		{opt(apart), false, true}, // K?: an optional of a `mutating func`
+		{mixed, false, true},
+		{plain, false, false},
+		{deep, false, true},
+		{opt(deep), false, false},
+		{far, false, false},
+		{a, false, false},
+		{opt(b), false, false},
+		{opt(held), false, false},      // two optionals deep: nothing is lent to be called
+		{opt(opt(tock)), false, false}, // the same, with no type parameter
+		{Int, false, false},
+	} {
+		if got := T.HoldsMutating(c.x); got != c.holds {
+			t.Errorf("HoldsMutating(%s) = %v, want %v", T.String(c.x), got, c.holds)
+		}
+		if got := T.MayHoldMutating(c.x); got != c.may {
+			t.Errorf("MayHoldMutating(%s) = %v, want %v", T.String(c.x), got, c.may)
+		}
+	}
+}
+
 // TestOptionalsUnderName checks optionals of two types of one form (rulings of
 // 2026-12-20). One optional deep a declared function type and the unnamed type it is
 // declared as are assignable to each other, as at the top; two declared types, a type
@@ -733,6 +808,12 @@ func TestOptionalsUnderName(t *testing.T) {
 	opt := T.Optional
 	of := named(&T, "OF", opt(fn)) // type OF (func() int)?
 	oh := named(&T, "OH", opt(hk)) // type OH Hook?
+	// J Hk? | G?: no one underlying type, and each type of the set is an optional.
+	j := T.NewParam("J", 0)
+	T.SetConstraint(j, T.Constraint([]IMethod{}, []Term{{Type: opt(hk)}, {Type: opt(g)}}, ConsOnly))
+	// W func() int | mutating func() int: two forms, one step apart.
+	w := T.NewParam("W", 0)
+	T.SetConstraint(w, T.Constraint([]IMethod{}, []Term{{Type: fn}, {Type: mfn}}, ConsOnly))
 	for _, c := range []struct {
 		from, to    Type
 		assignable  bool
@@ -770,6 +851,13 @@ func TestOptionalsUnderName(t *testing.T) {
 		{opt(fn), of, true, true, true}, // a name and its unnamed form, as at the top
 		{oh, opt(fn), false, true, true},
 		{oh, opt(hk), true, true, true},
+		{j, opt(fn), false, true, true}, // each type J stands for, under another name
+		{opt(fn), j, false, true, true},
+		{j, opt(mfn), false, false, false}, // no step out of a type parameter, each type in turn
+		{k, mfn, false, false, false},
+		{w, mfn, false, false, false},
+		{fn, w, false, false, false}, // nor into one
+		{opt(j), opt(opt(mfn)), false, false, false},
 	} {
 		if got := T.AssignableTo(c.from, c.to); got != c.assignable {
 			t.Errorf("AssignableTo(%s, %s) = %v", T.String(c.from), T.String(c.to), got)
@@ -795,6 +883,17 @@ func TestOptionalsUnderName(t *testing.T) {
 		if got := T.CleanedHeld(c.from, c.to); got != c.want {
 			t.Errorf("CleanedHeld(%s, %s) = %v", T.String(c.from), T.String(c.to), got)
 		}
+	}
+	// Renames is Relabels without the step, and no depth is too deep for either walk.
+	if !T.Renames(opt(hk), opt(fn)) || T.Renames(opt(hk), opt(mfn)) || T.Renames(hk, mfn) {
+		t.Error("Renames takes a name and never the step")
+	}
+	deepFn, deepCk := fn, ck
+	for i := 0; i < 100; i++ {
+		deepFn, deepCk = opt(deepFn), opt(deepCk)
+	}
+	if !T.CleanedHeld(deepFn, deepCk) || T.CleanedHeld(deepCk, deepFn) || !T.Relabels(deepCk, deepFn) {
+		t.Error("a type with a cleanup method is found a hundred optionals deep")
 	}
 }
 

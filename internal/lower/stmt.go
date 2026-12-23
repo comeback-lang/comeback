@@ -344,7 +344,9 @@ func (l *lowerer) discard(v mir.Operand, span source.Span) {
 	}
 }
 
-// isPlace reports whether an expression names a variable or a part of one.
+// isPlace reports whether an expression names a variable or a part of one. A method
+// that is used as a value, as `b.m`, is none: it is a function value that the
+// expression makes, held in a temporary, also where `b` is a variable.
 func (l *lowerer) isPlace(node int32) bool {
 	T := &l.info.Types
 	node = l.strip(node)
@@ -354,6 +356,9 @@ func (l *lowerer) isPlace(node int32) bool {
 		obj := l.info.Ref[node]
 		return obj != 0 && l.obj(obj).Kind == check.ObjVar
 	case syntax.NodeSelector:
+		if l.isMethodValue(node) {
+			return false
+		}
 		return l.isPlace(n.A)
 	case syntax.NodeIndex:
 		if k := T.Under(l.typeOf(n.A)); k == types.KindSlice || k == types.KindMap {

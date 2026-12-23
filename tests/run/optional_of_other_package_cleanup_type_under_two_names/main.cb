@@ -1,0 +1,23 @@
+package main
+
+// Two names for an optional of a type with a cleanup method of another package convert
+// into each other outside that package: no value of the type is made or taken apart,
+// and each value is cleaned up once.
+
+import "example.com/app/fns"
+
+type OC fns.Closer?
+
+type OC2 fns.Closer?
+
+func main() {
+	var c fns.Closer? = fns.Make()
+	o := OC(c)
+	println(o != none)
+	o2 := OC2(o)
+	println(o2 != none)
+	var cc fns.Closer?? = fns.Make2()
+	x := OC?(cc)
+	println(x != none)
+	println("end")
+}

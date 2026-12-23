@@ -1,0 +1,49 @@
+error[E0402]: `&c` lends a `Ck?`, but parameter `f` of `set` is `Gate?`
+  at fail/cleanup_place_lent_under_other_name.cb:46:6
+   |
+28 | func set(f inout Gate?) {
+   |          ~ parameter `f` of `set` is declared here
+  ...
+46 |     set(&c)
+   |         ^^ `c` is a `Ck?`, and it is lent as the place it is
+   |
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `Gate?`, a value could be put in the place or taken from it without that method knowing. A conversion under `&` would lend the same place, so it is no way round
+help: lend the place as what it is, to a parameter or a variable of type `Ck?`; or move the value into a variable of type `Gate?` with a conversion, and lend that variable
+
+error[E0402]: `&d` lends a `Ck`, but parameter `f` of `setTop` is `Gate`
+  at fail/cleanup_place_lent_under_other_name.cb:48:9
+   |
+32 | func setTop(f inout var Gate) {
+   |             ~ parameter `f` of `setTop` is declared here
+  ...
+48 |     setTop(&d)
+   |            ^^ `d` is a `Ck`, and it is lent as the place it is
+   |
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `Gate`, a value could be put in the place or taken from it without that method knowing. A conversion under `&` would lend the same place, so it is no way round
+help: lend the place as what it is, to a parameter or a variable of type `Ck`; or move the value into a variable of type `Gate` with a conversion, and lend that variable
+
+error[E0402]: `&g` lends a `Gate?`, but parameter `c` of `setc` is `Ck?`
+  at fail/cleanup_place_lent_under_other_name.cb:50:7
+   |
+36 | func setc(c inout Ck?) {
+   |           ~ parameter `c` of `setc` is declared here
+  ...
+50 |     setc(&g)
+   |          ^^ `g` is a `Gate?`, and it is lent as the place it is
+   |
+note: `Ck` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `Ck?` dies as what `g` is, a `Gate?`, and the method never runs for it. A conversion under `&` would lend the same place, so it is no way round
+help: lend the place as what it is, to a parameter or a variable of type `Gate?`; or move the value into a variable of type `Ck?` with a conversion, and lend that variable
+
+error[E0402]: `&gd` lends a `Guard`, but parameter `n` of `grow` is `Nums`
+  at fail/cleanup_place_lent_under_other_name.cb:52:7
+   |
+40 | func grow(n inout var Nums) {
+   |           ~ parameter `n` of `grow` is declared here
+  ...
+52 |     grow(&gd)
+   |          ^^^ `gd` is a `Guard`, and it is lent as the place it is
+   |
+note: `Guard` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `Nums`, a value could be put in the place or taken from it without that method knowing. A conversion under `&` would lend the same place, so it is no way round
+help: lend the place as what it is, to a parameter or a variable of type `Guard`; or move the value into a variable of type `Nums` with a conversion, and lend that variable
+
+cb: found 4 errors; run `cb explain E0402` to read more about the first

@@ -133,16 +133,28 @@ func (c *checker) noCopyHere(node int32) {
 }
 
 // lendsUnderOther reports a conversion under `&`, or as the receiver of a method that
-// changes its receiver, which would lend a place as a type that differs from its own
+// changes its receiver, which would lend a value as a type that differs from its own
 // in having a cleanup method, also in what two optionals hold, at any depth. A
-// conversion of a place of a move type is the place itself, so what is done through the
-// borrow is done to the place: a value could be put there, or taken from there, behind
+// conversion of a value of a move type is that value itself, so what is done through
+// the borrow is done to it: a value could be put there, or taken from there, behind
 // the back of the cleanup method. whole is the expression that lends, operand the
 // conversion, and does says what lends: "`&H(x)` would lend", "`Push` changes its
 // receiver, and `Stack(g)` would lend".
-func (c *checker) lendsUnderOther(whole int32, operand int32, does string) bool {
+//
+// x is the operand that is converted, and x.place says that it is a place of the
+// program; the help names the move into a variable only where x can give its value
+// away (see givesAway). Whatever is no whole value
+// that the expression made (see wholeMade) is looked at as a place is: a part of such a
+// value, what a pointer owns, a window. A whole value that an expression made, as the
+// result of a call, is refused only where the type with the cleanup method is the one
+// it had: it dies as that type, whatever was put in it through the borrow. One that is
+// converted into such a type is moved to a temporary of the new type by the lowering
+// (see conversion there), and is cleaned up as it; what the conversions inside that one
+// made of the value no longer matters, so `&Ck?((func() int)?(mk()))` lends a `Ck?`.
+func (c *checker) lendsUnderOther(whole int32, operand int32, does string, x operand) bool {
 	T := &c.info.Types
 	node := c.strip(operand)
+	made := !x.place && c.wholeMade(operand)
 	for {
 		n := c.tree.Node(node)
 		if n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallConversion || c.tree.ListLen(n.B) != 1 {
@@ -151,46 +163,115 @@ func (c *checker) lendsUnderOther(whole int32, operand int32, does string) bool 
 		arg := c.strip(c.tree.ListAt(n.B, 0))
 		from, to := c.info.TypeOf[arg], c.info.TypeOf[node]
 		if from == types.Invalid || to == types.Invalid || T.IsCopy(from) || !T.Relabels(from, to) {
-			return false // the conversion makes a value of its own
+			return false // a copy, or a value of its own: nothing is seen as another type
 		}
-		// The type with the cleanup method, and whether it is on the side of the place:
-		// the two types themselves, or what two optionals hold where they stop being
-		// one type.
-		with, onFrom, param := types.Invalid, false, types.Invalid
-		switch a, b := c.heldApart(from, to); {
-		case from == to:
-		case c.cleanedAs(from) != types.Invalid:
-			with, onFrom, param = c.cleanedAs(from), true, from
-		case c.cleanedAs(to) != types.Invalid:
-			with, param = c.cleanedAs(to), to
-		case a != b && c.cleanedAs(a) != types.Invalid:
-			with, onFrom, param = c.cleanedAs(a), true, a
-		case a != b && c.cleanedAs(b) != types.Invalid:
-			with, param = c.cleanedAs(b), b
+		if made && !T.Mentions(from) && !T.Mentions(to) && (T.CleanedHeld(from, to) || T.HasCleanup(to) && from != to) {
+			// The lowering moves a whole temporary to a temporary of the type it is
+			// converted to where the two types are such, and made says that the value
+			// is a whole temporary: from here on the value is of that type, and dies
+			// as it. Through a type parameter the move is made in some instances
+			// only, so there every conversion is looked at.
+			return false
+		}
+		// The type with the cleanup method, and whether it is on the side of the value:
+		// the two types themselves, or what two optionals hold where they are two
+		// types, also through every type a type parameter may stand for.
+		with, onFrom, stand := types.Invalid, false, ""
+		for _, side := range c.cleanupsBetween(from, to) {
+			if made && !side.onFrom {
+				continue
+			}
+			with, onFrom, stand = side.with, side.onFrom, c.standsNote(side)
+			break
 		}
 		if with != types.Invalid {
 			why := "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. Through a borrow as `" + c.typeName(to) + "`, a value could be put in the place or taken from it without that method knowing"
 			if !onFrom {
 				why = "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is put in the place through a borrow as `" + c.typeName(to) + "` dies as what `" + c.text(arg) + "` is, " + c.a(from) + ", and the method never runs for it"
 			}
-			if param != with {
-				// A type parameter that may stand for the type.
-				why = "`" + c.typeName(param) + "` may stand for `" + c.typeName(with) + "`, and the function is checked once, for every type its type parameters may stand for. " + why
-			}
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.WrongType,
 				Message: does + " " + c.a(from) + " as " + c.a(to),
 				Primary: diag.Label{Span: c.span(whole), Text: "`" + c.text(arg) + "` is " + c.a(from) + ", and the conversion is that same place under another type"},
 				Notes: []string{
 					"a value of a move type has one owner, so `" + c.text(node) + "` is no copy: it is `" + c.text(arg) + "` itself, seen as " + c.a(to) + ", and whatever is done through the borrow is done to `" + c.text(arg) + "`",
-					why,
 				},
-				Help: []string{"lend the place as what it is, to a parameter or a variable of type `" + c.typeName(from) + "`; or move the value into a variable of type `" + c.typeName(to) + "` with the conversion, and lend that variable"},
-			})
+				Help: []string{"lend the place as what it is, to a parameter or a variable of type `" + c.typeName(from) + "`"},
+			}
+			if c.givesAway(x) {
+				// Only a place that may be left without a value: not a parameter that
+				// the caller lent, an element or a window.
+				d.Help[0] += "; or move the value into a variable of type `" + c.typeName(to) + "` with the conversion, and lend that variable"
+			}
+			if made {
+				// A value that the expression made: it has no place of its own to lend
+				// as what it is, and a variable takes it over as what it becomes.
+				why = "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. The value that `" + c.text(arg) + "` gives dies as " + c.a(from) + " when the statement ends, so the method would run for whatever was put in its place through a borrow as `" + c.typeName(to) + "`: a value that was never made as " + c.a(with)
+				d.Primary.Text = "`" + c.text(arg) + "` gives " + c.a(from) + ", and the conversion is that same value under another type"
+				d.Notes = []string{"a value of a move type has one owner, so `" + c.text(node) + "` is no copy: it is the value that `" + c.text(arg) + "` gives, seen as " + c.a(to) + ", and whatever is done through the borrow is done to that value"}
+				d.Help = []string{"move the value into a variable of type `" + c.typeName(to) + "` with the conversion, and lend that variable: there the value is " + c.a(to) + ", and dies as one"}
+				switch {
+				case node != c.strip(operand):
+					// A conversion inside another: the words above say what to do.
+				case c.tree.Node(c.strip(whole)).Kind == syntax.NodeUnary:
+					name := c.spare("lent", "given")
+					d.Help = []string{"move the value into a variable of type `" + c.typeName(to) + "` with the conversion, and lend that variable: `" + name + " := " + c.text(node) + "`, then `&" + name + "`; there the value is " + c.a(to) + ", and dies as one"}
+				default:
+					// The receiver of a method that changes it.
+					name := c.spare("made", "given")
+					d.Help = []string{"move the value into a variable of type `" + c.typeName(to) + "` with the conversion, and call the method on that variable: `" + name + " := " + c.text(node) + "`; there the value is " + c.a(to) + ", and dies as one"}
+				}
+			}
+			if stand != "" {
+				// A type parameter that may stand for the type, or for one that holds it.
+				why = stand + ". " + why
+			}
+			d.Notes = append(d.Notes, why)
+			c.report(d)
 			return true
 		}
 		node = arg
 	}
+}
+
+// wholeMade reports whether what the conversions of an operand show is a whole value
+// that the expression made: the result of a call or of an operator, a literal, a
+// function that is named, with its type arguments or without, a method that is used as
+// a value, what an `or` gives, and what a conversion builds where it is no other name
+// for the value it is given, as `[]byte(s)` builds a slice. The lowering holds such a
+// value in a temporary of its own. Everything else is reached in a value that stands
+// somewhere, and is no whole value of its own: a field, an element, what a pointer
+// owns, a window, what an assertion reaches.
+//
+// It is asked only of an operand that is no place of the program (see
+// lendsUnderOther), so a name alone is a function or a constant here, and never a
+// variable: for a variable the answer would be wrong.
+func (c *checker) wholeMade(operand int32) bool {
+	T := &c.info.Types
+	node := c.strip(operand)
+	for {
+		n := c.tree.Node(node)
+		if n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallConversion || c.tree.ListLen(n.B) != 1 {
+			break
+		}
+		arg := c.strip(c.tree.ListAt(n.B, 0))
+		from, to := c.info.TypeOf[arg], c.info.TypeOf[node]
+		if from == types.Invalid || to == types.Invalid || T.IsCopy(from) || !T.Relabels(from, to) {
+			return true // a value of its own, whatever it was built from
+		}
+		node = arg
+	}
+	switch n := c.tree.Node(node); n.Kind {
+	case syntax.NodeCall, syntax.NodeCompositeLit, syntax.NodeFuncLit, syntax.NodeIdent, syntax.NodeInstance, syntax.NodeBinary, syntax.NodeOr:
+		return true
+	case syntax.NodeIndex:
+		// A function with one type argument is written as an element is.
+		return c.info.Inst[node] != 0
+	case syntax.NodeSelector:
+		// A function of another package or a method, and not a field.
+		return c.info.Sel[node] == 0 || c.info.Selections[c.info.Sel[node]].Kind != types.FieldSel
+	}
+	return false
 }
 
 // cleanedAs returns the type with a cleanup method that t is, or the first such type
@@ -209,6 +290,87 @@ func (c *checker) cleanedAs(t types.Type) types.Type {
 		}
 	}
 	return types.Invalid
+}
+
+// cleanupSide is a type with a cleanup method that keeps two types apart where a value
+// of the one is seen as the other (see cleanupsBetween).
+type cleanupSide struct {
+	with   types.Type // the type with the cleanup method
+	onFrom bool       // whether it is on the side of the value that is seen as the other
+	param  types.Type // the type parameter of that side it was found through, or the invalid type
+	member types.Type // the type of that parameter's set which is the type or holds it
+}
+
+// cleanupsBetween returns the types with a cleanup method that keep from and to apart,
+// where a value of from is seen as one of to (see types.Table.Relabels): from or to
+// itself, and what two optionals hold at every depth at which they are two types, on
+// either side. A type with a cleanup method does not hide what it holds: for
+// `type OCk (func() int)?` with one and a `fns.Closer?`, both `OCk` and `fns.Closer`
+// are returned. A type parameter is looked at as every type it may stand for, in turn,
+// so that `F Ck? | Gate?` is kept apart from a `(func() int)?` by the `Ck` that one of
+// its types holds.
+//
+// The walk has no bound on its depth, since a type is finite; a pair of types that it
+// meets again, as two type parameters that name each other do, adds nothing new.
+func (c *checker) cleanupsBetween(from types.Type, to types.Type) []cleanupSide {
+	found := []cleanupSide{}
+	none := [2]types.Type{types.Invalid, types.Invalid}
+	c.cleanupsAt(from, to, none, none, map[[2]types.Type]bool{}, &found)
+	return found
+}
+
+// cleanupsAt is cleanupsBetween for a and b, which are from and to or what they hold.
+// params holds, for each side, the type parameter that the walk went through first on
+// that side, or the invalid type, and members the type of its set that was taken.
+func (c *checker) cleanupsAt(a types.Type, b types.Type, params [2]types.Type, members [2]types.Type, seen map[[2]types.Type]bool, found *[]cleanupSide) {
+	T := &c.info.Types
+	pair := [2]types.Type{a, b}
+	if a == b || a == types.Invalid || b == types.Invalid || seen[pair] {
+		return
+	}
+	seen[pair] = true
+	for i, side := range pair {
+		if T.Under(side) != types.KindParam {
+			continue
+		}
+		set, _ := T.StandsFor(side)
+		for _, each := range set {
+			p, m := params, members
+			if p[i] == types.Invalid {
+				p[i], m[i] = side, each
+			}
+			if i == 0 {
+				c.cleanupsAt(each, b, p, m, seen, found)
+			} else {
+				c.cleanupsAt(a, each, p, m, seen, found)
+			}
+		}
+		return
+	}
+	if T.HasCleanup(a) {
+		*found = append(*found, cleanupSide{with: a, onFrom: true, param: params[0], member: members[0]})
+	}
+	if T.HasCleanup(b) {
+		*found = append(*found, cleanupSide{with: b, onFrom: false, param: params[1], member: members[1]})
+	}
+	ua, ub := T.Underlying(a), T.Underlying(b)
+	if T.Kind(ua) == types.KindOptional && T.Kind(ub) == types.KindOptional {
+		c.cleanupsAt(T.Elem(ua), T.Elem(ub), params, members, seen, found)
+	}
+}
+
+// standsNote says, of a type with a cleanup method that was found through a type
+// parameter, that the parameter may stand for it, or for a type that holds it; it is
+// empty where no type parameter was gone through.
+func (c *checker) standsNote(s cleanupSide) string {
+	if s.param == types.Invalid {
+		return ""
+	}
+	note := "`" + c.typeName(s.param) + "` may stand for `" + c.typeName(s.member) + "`"
+	if s.member != s.with {
+		note += ", which holds a `" + c.typeName(s.with) + "`"
+	}
+	return note + ", and the function is checked once, for every type its type parameters may stand for"
 }
 
 // copyReceiver returns the receiver of a method when the method gets a copy of the
@@ -363,29 +525,36 @@ func (c *checker) throughCleanups() {
 // declares the type with a cleanup method, when the conversion is written in another.
 // The second result is that type.
 func (c *checker) keptBy(from types.Type, to types.Type) (int32, types.Type) {
+	pkg, kept, _ := c.keptSide(from, to)
+	return pkg, kept
+}
+
+// keptSide is keptBy, and tells too whether the type with the cleanup method is on the
+// side of to, so that the conversion makes a value of it.
+func (c *checker) keptSide(from types.Type, to types.Type) (int32, types.Type, bool) {
 	T := &c.info.Types
 	if from == to {
-		return -1, types.Invalid
+		return -1, types.Invalid, false
 	}
 	if pkg, kept := c.foreignType(to); pkg >= 0 {
-		return pkg, kept
+		return pkg, kept, true
 	}
 	if from != types.Invalid && !T.IsUntyped(from) {
 		if pkg, kept := c.foreignType(from); pkg >= 0 {
-			return pkg, kept
+			return pkg, kept, false
 		}
-		if a, b := c.heldApart(from, to); a != from {
+		if T.Relabels(from, to) {
 			// Optionals whose values are seen under another type: the conversion
-			// makes or takes apart a value of what they hold.
-			if pkg, kept := c.foreignType(b); pkg >= 0 {
-				return pkg, kept
-			}
-			if pkg, kept := c.foreignType(a); pkg >= 0 {
-				return pkg, kept
+			// makes or takes apart a value of what they hold, also of what a type
+			// that a type parameter may stand for holds.
+			for _, s := range c.cleanupsBetween(from, to) {
+				if pkg, _ := c.foreignType(s.with); pkg >= 0 {
+					return pkg, s.with, !s.onFrom
+				}
 			}
 		}
 	}
-	return -1, types.Invalid
+	return -1, types.Invalid, false
 }
 
 // heldApart returns what two optionals hold where a conversion between them relabels
@@ -398,7 +567,7 @@ func (c *checker) heldApart(from types.Type, to types.Type) (types.Type, types.T
 		return from, to
 	}
 	a, b := from, to
-	for depth := 0; depth < 64 && a != b; depth++ {
+	for a != b {
 		ua, ub := T.Underlying(a), T.Underlying(b)
 		if T.Kind(ua) != types.KindOptional || T.Kind(ub) != types.KindOptional || T.HasCleanup(a) || T.HasCleanup(b) {
 			break
@@ -450,7 +619,7 @@ func (c *checker) notOurs(d *diag.Diagnostic, from types.Type, to types.Type) bo
 // type has one place where its values are made and taken apart.
 func (c *checker) conversionElsewhere(node int32, from types.Type, to types.Type) bool {
 	T := &c.info.Types
-	pkg, with := c.keptBy(from, to)
+	pkg, with, makes := c.keptSide(from, to)
 	if pkg < 0 {
 		return false
 	}
@@ -468,32 +637,40 @@ func (c *checker) conversionElsewhere(node int32, from types.Type, to types.Type
 		Notes:   []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else"},
 		Help:    []string{"use what package `" + path + "` exports to make " + c.a(with)},
 	}
-	toward, _ := c.foreignType(to)
-	into := to
-	if a, b := c.heldApart(from, to); toward < 0 && a != from {
-		// Optionals of two types: the conversion makes or takes apart a value of
-		// what they hold.
-		toward, _ = c.foreignType(b)
-		into = b
-		if toward >= 0 {
-			d.Message = "`" + c.text(node) + "` makes " + c.a(to) + " out of " + given + ", which only package `" + path + "` does"
+	// A type parameter that may stand for the type, or for an optional that holds it.
+	stand := ""
+	if _, kept := c.foreignType(to); makes && kept == with && with != to {
+		stand = c.standsNote(cleanupSide{with: with, param: to, member: with})
+	} else if _, kept := c.foreignType(from); !makes && kept == with && with != from {
+		stand = c.standsNote(cleanupSide{with: with, param: from, member: with})
+	} else {
+		for _, s := range c.cleanupsBetween(from, to) {
+			if s.with == with && s.onFrom != makes && stand == "" {
+				stand = c.standsNote(s)
+			}
 		}
 	}
-	if toward >= 0 && with != into {
-		// The target is a type parameter that may stand for the type.
-		d.Notes = append(d.Notes, "`"+c.typeName(to)+"` may stand for `"+c.typeName(with)+"`, and the function is checked once, for every type its type parameters may stand for")
+	if makes && with != to && stand == "" {
+		// Optionals of two types: the conversion makes a value of what they hold.
+		d.Message = "`" + c.text(node) + "` makes " + c.a(to) + " out of " + given + ", which only package `" + path + "` does"
+	}
+	if makes && stand != "" {
+		d.Notes = append(d.Notes, stand)
 		d.Help = []string{"use what package `" + path + "` exports to make " + c.a(with) + ", outside this function"}
 	}
-	if toward < 0 {
+	if !makes {
 		// The type is named as the conversion writes it: `[]byte`, not `[]uint8`.
 		written := c.text(c.strip(n.A))
 		d.Message = "`" + c.text(node) + "` turns " + c.a(with) + " into `" + written + "`, which only package `" + path + "` does"
-		if into != to {
+		if with != from && T.Under(from) != types.KindParam {
 			// Optionals of two types: what the one holds is taken apart.
 			d.Message = "`" + c.text(node) + "` turns " + c.a(from) + " into `" + written + "`, which only package `" + path + "` does"
 		}
 		d.Primary.Text = "a conversion from `" + c.typeName(with) + "`, written outside the package that declares the type"
 		d.Notes = []string{"`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `" + written + "` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart"}
+		if stand != "" {
+			d.Notes = append(d.Notes, stand)
+		}
 		d.Help = []string{"use what package `" + path + "` exports to get at what `" + c.text(arg) + "` holds"}
 	} else if with == to && T.Under(to) == types.KindStruct {
 		d.Help = append(d.Help, "where the type exports its fields, a literal builds a value from them: `"+c.typeName(to)+"{...}`")

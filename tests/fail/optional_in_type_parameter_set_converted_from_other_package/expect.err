@@ -1,0 +1,42 @@
+error[E0918]: `(func() int)?(x)` turns a `fns.Closer` into `(func() int)?`, which only package `example.com/app/fns` does
+  at fail/optional_in_type_parameter_set_converted_from_other_package/main.cb:15:9
+   |
+15 |     return (func() int)?(x)
+   |            ^^^^^^^^^^^^^^^^ a conversion from `fns.Closer`, written outside the package that declares the type
+  at fail/optional_in_type_parameter_set_converted_from_other_package/fns/fns.cb:6:23
+   |
+ 6 | func (c inout Closer) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `fns.Closer` is declared here, in package `example.com/app/fns`
+   |
+note: `fns.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. A value that is turned into `(func() int)?` dies as that, and the method never runs for it; so the package that declares the type is the one place where a value of it is taken apart
+note: `F` may stand for `fns.Closer?`, which holds a `fns.Closer`, and the function is checked once, for every type its type parameters may stand for
+help: use what package `example.com/app/fns` exports to get at what `x` holds
+
+error[E0918]: `F(w)` makes a `fns.Closer` out of a `(func() int)?`, which only package `example.com/app/fns` does
+  at fail/optional_in_type_parameter_set_converted_from_other_package/main.cb:19:9
+   |
+19 |     return F(w)
+   |            ^^^^ a conversion to `fns.Closer`, written outside the package that declares the type
+  at fail/optional_in_type_parameter_set_converted_from_other_package/fns/fns.cb:6:23
+   |
+ 6 | func (c inout Closer) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `fns.Closer` is declared here, in package `example.com/app/fns`
+   |
+note: `fns.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+note: `F` may stand for `fns.Closer?`, which holds a `fns.Closer`, and the function is checked once, for every type its type parameters may stand for
+help: use what package `example.com/app/fns` exports to make a `fns.Closer`, outside this function
+
+error[E0918]: `fns.Closer(x)` makes a `fns.Closer` out of an `F`, which only package `example.com/app/fns` does
+  at fail/optional_in_type_parameter_set_converted_from_other_package/main.cb:29:9
+   |
+29 |     return fns.Closer(x)
+   |            ^^^^^^^^^^^^^ a conversion to `fns.Closer`, written outside the package that declares the type
+  at fail/optional_in_type_parameter_set_converted_from_other_package/fns/fns.cb:6:23
+   |
+ 6 | func (c inout Closer) cleanup() {
+   |                       ~~~~~~~ the cleanup method of `fns.Closer` is declared here, in package `example.com/app/fns`
+   |
+note: `fns.Closer` has a cleanup method, which runs once for every value of the type, where the value dies. The method counts on what its package put in the value, so the package that declares the type is the one place where a value of it is made out of something else
+help: use what package `example.com/app/fns` exports to make a `fns.Closer`
+
+cb: found 3 errors; run `cb explain E0918` to read more about the first

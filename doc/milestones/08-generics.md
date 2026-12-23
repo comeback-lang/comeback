@@ -370,7 +370,10 @@ an `s Step?`: it shows the function under the other type, and gives `none` for `
 A value of a type parameter takes no step to another function type, in a conversion
 either. For `H ~func() int`, the value is first shown as the form that every type of `H`
 is built as, and that form takes the step: `(mutating func() int)((func() int)(g))` for a
-`g H`, and `(mutating func() int)?((func() int)?(h))` for an `h H?`.
+`g H`, and `(mutating func() int)?((func() int)?(h))` for an `h H?`. A type parameter
+whose set lists several types, as `F Hook? | Gate?`, has no form of its own: the value is
+first shown as the type that each type of the set is under another name, `(func() int)?`
+here, and that type takes the step.
 
 ## Lending a variable of an interface type
 

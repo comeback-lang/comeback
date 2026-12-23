@@ -1,0 +1,162 @@
+package main
+
+// A value that an expression made and that is converted into a type with a cleanup
+// method, at the top or in an optional, is held as that type from the conversion on:
+// lent with `&`, what is put in its place is cleaned up as the type, and so is what was
+// there; it is so for a receiver that is changed, for a value that nothing takes, for
+// what an `or` gives, for a value that was converted out of the type first, for what a
+// conversion builds, for a function with a type argument and for a method that is used
+// as a value. Out of
+// such a type the value is moved into a variable with the conversion, and lent as what
+// it became. A part of such a value is lent as what it is. Every type of a type
+// parameter's set is shown as one type by a conversion that changes a name alone, and
+// the step of a function is taken from there.
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("cleanup of", c())
+}
+
+type Gate func() int
+
+type Box struct {
+	f Ck?
+}
+
+type Guard []int
+
+func (g inout Guard) cleanup() {
+	println("cleanup of a guard of", len(g))
+}
+
+func (g inout var Guard) grow() {
+	g = append(g, 7)
+}
+
+func mkInts() []int {
+	return []int{1}
+}
+
+func fill(g inout var Guard) {
+	g = Guard([]int{1, 2})
+}
+
+func look(g Guard) int {
+	return len(g)
+}
+
+func one() int {
+	return 1
+}
+
+func two() int {
+	return 2
+}
+
+func three() int {
+	return 3
+}
+
+func made() ((func() int)?) {
+	return one
+}
+
+func mk() Ck? {
+	return Ck(one)
+}
+
+func mkBox() Box {
+	return Box{f: Ck(one)}
+}
+
+func setc(c inout Ck?) {
+	c = Ck(two)
+}
+
+func set(f inout (func() int)?) {
+	f = three
+}
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		return k()
+	}
+	return 0
+}
+
+func stepped[F Ck? | Gate?](x F) int {
+	return apo((mutating func() int)?((func() int)?(x)))
+}
+
+type Bytes []byte
+
+func (b inout Bytes) cleanup() {
+	println("cleanup of bytes of", len(b))
+}
+
+func fillBytes(b inout var Bytes) {
+	b = Bytes([]byte("abc"))
+}
+
+type Meter struct {
+	n  int
+	xs []int
+}
+
+func (m Meter) read() int {
+	return m.n
+}
+
+func pick[T any]() int {
+	return 4
+}
+
+func setTop(c inout var Ck) {
+	c = Ck(two)
+}
+
+func lookTop(c Ck) int {
+	return c()
+}
+
+func main() {
+	setc(&Ck?(made()))
+	println("into, lent")
+	lent := (func() int)?(mk())
+	set(&lent)
+	if k := &lent {
+		println(k())
+	}
+	println("out of, moved and lent")
+	setc(&mkBox().f)
+	println("a part, lent as what it is")
+	var c Ck? = Ck(one)
+	println(stepped(c))
+	var g Gate? = Gate(two)
+	println(stepped(g))
+	fill(&Guard(mkInts()))
+	println("at the top, lent")
+	Guard(mkInts()).grow()
+	println("at the top, a receiver that is changed")
+	_ = Guard(mkInts())
+	println("at the top, taken by nothing")
+	println(look(Guard(mkInts())))
+	println("at the top, read")
+	setc(&Ck?((func() int)?(mk())))
+	println("out of the type and into it again")
+	var held (func() int)?? = (func() int)?(one)
+	setc(&Ck?(held or { none }))
+	println("what an or gives")
+	fillBytes(&Bytes([]byte("ab")))
+	println("what a conversion builds")
+	setTop(&Ck(pick[int]))
+	println("a function with one type argument")
+	m := Meter{n: 5, xs: []int{1}}
+	setTop(&Ck(m.read))
+	println("a method used as a value, lent")
+	m2 := Meter{n: 6, xs: []int{1}}
+	println(lookTop(Ck(m2.read)))
+	println("a method used as a value, read")
+	println("end")
+}
