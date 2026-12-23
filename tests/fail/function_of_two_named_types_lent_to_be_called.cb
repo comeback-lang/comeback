@@ -1,5 +1,6 @@
 // Two types with a name stay two types, also for a parameter that only calls what it is
-// lent: the conversion between them is written, and a place is not converted.
+// lent: the conversion between them is written, under `&` as well, where it lends the
+// place itself, seen as the other type.
 package main
 
 type Gen mutating func() int

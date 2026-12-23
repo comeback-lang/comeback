@@ -2,13 +2,26 @@ package main
 
 // A conversion between optionals shows what they hold under another type. Where the
 // conversion of the value makes a new one, as from an int to a float64, the optional
-// does not convert.
+// does not convert. The value is converted where there is one: a place of a move type
+// is looked at where it is, with `&`, since taking what it holds would move it out,
+// and a value that no place holds is taken.
+
+func text(raw ([]byte)?) string? {
+	return string?(raw)
+}
+
+func made() (([]byte)?) {
+	return []byte("cd")
+}
 
 func main() {
 	var n int? = 3
 	f := float64?(n)
 	var bs []byte? = []byte("ab")
 	s := string?(bs)
+	t := string?(made())
 	_ = f
 	_ = s
+	_ = t
+	_ = text(none)
 }

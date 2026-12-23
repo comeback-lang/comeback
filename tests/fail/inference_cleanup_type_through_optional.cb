@@ -1,0 +1,42 @@
+package main
+
+// A function goes into a type with a cleanup method only by a conversion, also where
+// the parameter is an optional of that type: `one` says nothing about `T` for a
+// `CG[T]?`, and `apc[int](one)` is refused too. The conversion `CG[int](one)` says it.
+// A place that is lent with `&` is wrapped by nothing: a variable of a function type is
+// no place of the optional type, and no list of type arguments makes it one.
+
+type CG[T any] mutating func() T
+
+func (g inout CG[T]) cleanup() {
+	println("released")
+}
+
+func apc[T any](f CG[T]?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func apl[T any](f inout CG[T]?) int {
+	if k := &f {
+		k()
+		return 1
+	}
+	return 0
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	println(apc(one))
+	println(apc[int](one))
+	var f (func() int)? = one
+	println(apl(&f))
+	var g func() int = one
+	println(apl(&g))
+}

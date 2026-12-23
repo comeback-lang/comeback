@@ -1,0 +1,58 @@
+error[E1409]: cb cannot work out the type argument `T` of `apc` from this call
+  at fail/inference_cleanup_type_through_optional.cb:36:14
+   |
+15 | func apc[T any](f CG[T]?) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `f` is declared as `CG[T]?`
+  ...
+36 |     println(apc(one))
+   |                 ^^^ of type `func() int`, an unnamed type, which is no `CG[T]`
+   |
+note: `CG[T]` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `func() int` is no value of `CG[T]`, and says nothing about `T`. A value given for `CG[T]?` is the value the optional holds, so it has to be a `CG[T]` itself
+help: write the conversion
+   |
+36 |     println(apc(CG[int](one)))
+   |                 ++++++++   +
+
+error[E0402]: `one` is of type `func() int`, but parameter `f` of `apc[int]` is `CG[int]?`
+  at fail/inference_cleanup_type_through_optional.cb:37:19
+   |
+15 | func apc[T any](f CG[T]?) int {
+   |                 ~ parameter `f` of `apc[int]` is declared here
+  ...
+37 |     println(apc[int](one))
+   |                      ^^^ expected `CG[int]?`, found `func() int`
+   |
+note: `CG[int]` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, also where a function of the one type could otherwise stand for one of the other. An optional is given a value of the type it holds, `CG[int]`, and `func() int` is not that type
+help: write the conversion
+   |
+37 |     println(apc[int](CG[int](one)))
+   |                      ++++++++   +
+
+error[E1409]: cb cannot work out the type argument `T` of `apl` from this call
+  at fail/inference_cleanup_type_through_optional.cb:39:14
+   |
+23 | func apl[T any](f inout CG[T]?) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `f` is declared as `CG[T]?`
+  ...
+39 |     println(apl(&f))
+   |                 ^^ of type `(func() int)?`, an unnamed type, which is no `CG[T]?`
+   |
+note: `CG[T]` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `(func() int)?` is no value of `CG[T]?`, and says nothing about `T`
+help: declare a variable of type `CG[int]?` that is given the value by a conversion, and lend that: `lent := (CG[int])?(f)`, then `&lent`
+
+error[E1409]: cb cannot work out the type argument `T` of `apl` from this call
+  at fail/inference_cleanup_type_through_optional.cb:41:14
+   |
+23 | func apl[T any](f inout CG[T]?) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `f` is declared as `CG[T]?`
+  ...
+41 |     println(apl(&g))
+   |                 ^^ of type `func() int`, which is not built as `CG[T]?` is
+   |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `func() int` has not that of `CG[T]?`, so it says nothing about `T`
+help: lend a variable whose type is written as `CG[T]?` is, with a type in place of each type parameter; the type arguments in brackets would not change what `&g` lends
+
+cb: found 4 errors; run `cb explain E1409` to read more about the first

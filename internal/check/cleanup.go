@@ -870,17 +870,53 @@ func (c *checker) stepAlone(v types.Type, target types.Type) bool {
 	return c.info.Types.Widens(v, target) && !c.namedApart(v, target) && with == types.Invalid
 }
 
+// wrappedUnsaid returns the type that an optional target holds, at some depth, where a
+// value of type v would be wrapped into the optional but for a cleanup method that
+// keeps the two apart (see unsaid): `Cl` for a `func() int` given where a `Cl??` is
+// asked for. Otherwise it returns the invalid type.
+func (c *checker) wrappedUnsaid(v types.Type, target types.Type) types.Type {
+	T := &c.info.Types
+	if v == types.Invalid || target == types.Invalid || T.IsUntyped(v) {
+		return types.Invalid
+	}
+	t := target
+	for depth := 0; depth < 64 && T.Under(t) == types.KindOptional; depth++ {
+		t = T.Elem(T.Underlying(t))
+		if c.unsaid(v, t) {
+			return t
+		}
+	}
+	return types.Invalid
+}
+
 // cleanupUnsaid reports such a value (ruling of 2026-12-13). lead is the first half of
 // the message, which says what the value is. The conversion is offered as a fix where
 // the value is one expression of the program, which a call that returns several values
 // is not.
 func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target types.Type, context string, decl int32) {
+	c.cleanupUnsaidIn(node, lead, v, target, target, context, decl, true, false)
+}
+
+// cleanupUnsaidIn is cleanupUnsaid for a value that would be wrapped into an optional
+// of asked, which holds target at some depth (see wrappedUnsaid); asked is target where
+// nothing is wrapped. The fix converts the value to target, and the optional is then
+// given it as it is given any value of the type it holds: it takes the value over. So
+// gives says whether the value can be given to it where it is wrapped, as the caller
+// knows it: a value of a copy type is copied, and a window or a borrow gives nothing
+// away. Where it cannot, the conversion is named and no fix is offered, since the wrap
+// would be refused. moved says that the value stands in a place that is left without
+// it: the label of the fix says so.
+func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target types.Type, asked types.Type, context string, decl int32, gives bool, moved bool) {
 	T := &c.info.Types
-	if T.IsMutating(target) && c.markUnsaid(decl) && !T.IsMutating(v) {
-		// A parameter that has the word without having been written with it is named
-		// as written: a function of the one type stands for the other, and the
-		// cleanup method is what keeps the value out.
-		target = T.Promising(target)
+	wrapped := asked != target
+	// A parameter that has the word without having been written with it is named as
+	// written, at the top and one optional deep: a function of the one type stands
+	// for the other, and the cleanup method is what keeps the value out.
+	if !wrapped {
+		target = c.namedAsWritten(target, decl, v)
+		asked = target
+	} else if shown := c.namedAsWritten(asked, decl, v); shown != asked && T.Elem(asked) == target {
+		asked, target = shown, T.Elem(shown)
 	}
 	with, other := v, target
 	if T.HasCleanup(target) {
@@ -898,10 +934,13 @@ func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target ty
 	if w, o := c.cleanupStep(v, target); w != types.Invalid {
 		note = c.cleanupStepNote(w, o)
 	}
+	if wrapped {
+		note += ". An optional is given a value of the type it holds, `" + c.typeName(target) + "`, and `" + c.typeName(v) + "` is not that type"
+	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
-		Message: lead + ", but " + context + " is `" + c.typeName(target) + "`",
-		Primary: diag.Label{Span: c.span(node), Text: "expected `" + c.typeName(target) + "`, found `" + c.typeName(v) + "`"},
+		Message: lead + ", but " + context + " is `" + c.typeName(asked) + "`",
+		Primary: diag.Label{Span: c.span(node), Text: "expected `" + c.typeName(asked) + "`, found `" + c.typeName(v) + "`"},
 		Notes:   []string{note},
 	}
 	if decl != 0 {
@@ -911,8 +950,24 @@ func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target ty
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(v) + "`: `" + c.convName(target) + "(...)`"}
 	} else if c.notOurs(&d, v, target) {
 		// The conversion is another package's to write.
+	} else if wrapped && !gives {
+		why := "`" + c.text(node) + "` cannot give its value away here"
+		if c.isBorrow(node) {
+			why = "`" + c.text(node) + "` lends a place, which gives no value away"
+		}
+		from := "a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it"
+		if c.inLoopBody() {
+			// The body of a loop over a function borrows what the function around it
+			// declares.
+			from = "a variable that is declared in the body of this loop and owns its value, or a value that is made for it"
+		}
+		d.Help = []string{"an optional takes over the value it is given, and " + why + ". Give the optional a value that can be given away, as " + from + ", converted to `" + c.typeName(target) + "`: `" + c.convName(target) + "(...)`"}
 	} else {
-		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: "write the conversion"}}
+		label := "write the conversion"
+		if wrapped && moved {
+			label += ": the optional takes the value over, so `" + c.text(node) + "` is moved into it"
+		}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: label}}
 	}
 	c.report(d)
 }
@@ -924,9 +979,18 @@ func (c *checker) convName(t types.Type) string {
 	if !T.IsDefined(t) && (T.Kind(t) == types.KindFunc || T.Kind(t) == types.KindPointer) {
 		return "(" + c.typeName(t) + ")"
 	}
-	if e := T.Elem(t); !T.IsDefined(t) && T.Kind(t) == types.KindOptional && T.IsDefined(e) && strings.Contains(c.typeName(e), "[") {
-		// An optional of an instance: `Gen[int]?(f)` would read as an index.
-		return "(" + c.typeName(e) + ")?"
+	e, depth := t, 0
+	for ; depth < 64 && !T.IsDefined(e) && T.Kind(e) == types.KindOptional; depth++ {
+		e = T.Elem(e)
+	}
+	if depth > 0 && T.IsDefined(e) && strings.Contains(c.typeName(e), "[") {
+		// An optional of an instance, at any depth: `Gen[int]?(f)` would read as an
+		// index, and `Gen[int]??(f)` as an error that is passed on.
+		s := "(" + c.typeName(e) + ")?"
+		for ; depth > 1; depth-- {
+			s = "(" + s + ")?"
+		}
+		return s
 	}
 	return c.typeName(t)
 }

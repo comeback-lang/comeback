@@ -1,0 +1,76 @@
+package main
+
+// One optional deep a declared function type says the type arguments through the
+// unnamed type it is declared as, and one with a cleanup method does not: the two are
+// told apart there as at the top, and so are a slice type with such a method and its
+// unnamed form. The message says so, and the conversion is what goes between them.
+
+type Closer func() int
+
+func (c inout Closer) cleanup() {
+	println("closed")
+}
+
+type Row []int
+
+func (r inout Row) cleanup() {
+	println("row")
+}
+
+func one() int {
+	return 1
+}
+
+func held[T any](g sink (func() T)?) int {
+	if f := g {
+		_ = f()
+	}
+	return 0
+}
+
+func lentHeld[T any](g (func() T)?) int {
+	if f := &g {
+		_ = f()
+	}
+	return 0
+}
+
+func rows[T any](x sink ([]T)?) int {
+	if v := x {
+		return len(v)
+	}
+	return 0
+}
+
+func kept[T any](g sink (func() T)?) int {
+	if f := g {
+		_ = f()
+	}
+	return 0
+}
+
+func counted[T any](g sink (func() T)?, n int) int {
+	if f := g {
+		_ = f()
+	}
+	return n
+}
+
+func mk() Closer? {
+	return Closer(one)
+}
+
+func pair() (Closer?, int) {
+	return Closer(one), 2
+}
+
+func main() {
+	var c Closer? = Closer(one)
+	println(held(c))
+	var d Closer? = Closer(one)
+	println(lentHeld(d))
+	var r Row? = Row([]int{1})
+	println(rows(r))
+	println(kept(mk()))
+	println(counted(pair()))
+}

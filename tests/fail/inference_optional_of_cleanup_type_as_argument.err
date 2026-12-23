@@ -1,0 +1,78 @@
+error[E1409]: cb cannot work out the type argument `T` of `held` from this call
+  at fail/inference_optional_of_cleanup_type_as_argument.cb:69:15
+   |
+24 | func held[T any](g sink (func() T)?) int {
+   |           ~ `T` is declared here
+   |                  ~ parameter `g` is declared as `(func() T)?`
+  ...
+69 |     println(held(c))
+   |                  ^ of type `Closer?`, which holds a `Closer`, a type with a cleanup method, and is no `(func() T)?`
+   |
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() T` has the same form and no such method, so the two are told apart everywhere, one optional deep as well: a value of `Closer?` is no value of `(func() T)?`, and says nothing about `T`
+help: write the conversion
+   |
+69 |     println(held((func() int)?(c)))
+   |                  ++++++++++++++ +
+
+error[E1409]: cb cannot work out the type argument `T` of `lentHeld` from this call
+  at fail/inference_optional_of_cleanup_type_as_argument.cb:71:19
+   |
+31 | func lentHeld[T any](g (func() T)?) int {
+   |               ~ `T` is declared here
+   |                      ~ parameter `g` is declared as `(func() T)?`
+  ...
+71 |     println(lentHeld(d))
+   |                      ^ of type `Closer?`, which holds a `Closer`, a type with a cleanup method, and is no `(func() T)?`
+   |
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() T` has the same form and no such method, so the two are told apart everywhere, one optional deep as well: a value of `Closer?` is no value of `(func() T)?`, and says nothing about `T`
+help: write the conversion
+   |
+71 |     println(lentHeld((func() int)?(d)))
+   |                      ++++++++++++++ +
+
+error[E1409]: cb cannot work out the type argument `T` of `rows` from this call
+  at fail/inference_optional_of_cleanup_type_as_argument.cb:73:15
+   |
+38 | func rows[T any](x sink ([]T)?) int {
+   |           ~ `T` is declared here
+   |                  ~ parameter `x` is declared as `[]T?`
+  ...
+73 |     println(rows(r))
+   |                  ^ of type `Row?`, which holds a `Row`, a type with a cleanup method, and is no `[]T?`
+   |
+note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]T` has the same form and no such method, so the two are told apart everywhere, one optional deep as well: a value of `Row?` is no value of `[]T?`, and says nothing about `T`
+help: write the conversion
+   |
+73 |     println(rows([]int?(r)))
+   |                  +++++++ +
+
+error[E1409]: cb cannot work out the type argument `T` of `kept` from this call
+  at fail/inference_optional_of_cleanup_type_as_argument.cb:74:15
+   |
+45 | func kept[T any](g sink (func() T)?) int {
+   |           ~ `T` is declared here
+   |                  ~ parameter `g` is declared as `(func() T)?`
+  ...
+74 |     println(kept(mk()))
+   |                  ^^^^ of type `Closer?`, which holds a `Closer`, a type with a cleanup method, and is no `(func() T)?`
+   |
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() T` has the same form and no such method, so the two are told apart everywhere, one optional deep as well: a value of `Closer?` is no value of `(func() T)?`, and says nothing about `T`
+help: write the conversion
+   |
+74 |     println(kept((func() int)?(mk())))
+   |                  ++++++++++++++    +
+
+error[E1409]: cb cannot work out the type argument `T` of `counted` from this call
+  at fail/inference_optional_of_cleanup_type_as_argument.cb:75:18
+   |
+52 | func counted[T any](g sink (func() T)?, n int) int {
+   |              ~ `T` is declared here
+   |                     ~ parameter `g` is declared as `(func() T)?`
+  ...
+75 |     println(counted(pair()))
+   |                     ^^^^^^ result 1 is of type `Closer?`, which holds a `Closer`, a type with a cleanup method, and is no `(func() T)?`
+   |
+note: `Closer` has a cleanup method, which runs once for every value of the type, where the value dies. `func() T` has the same form and no such method, so the two are told apart everywhere, one optional deep as well: a value of `Closer?` is no value of `(func() T)?`, and says nothing about `T`
+help: store the values of the call in variables, and convert the one that is `Closer?`: `(func() int)?(...)`
+
+cb: found 5 errors; run `cb explain E1409` to read more about the first

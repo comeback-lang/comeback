@@ -1184,6 +1184,10 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 							c.noWindow(x, "stored in "+c.a(declared))
 						} else if c.unsaid(x.typ, declared) {
 							c.cleanupUnsaid(value, "`"+c.text(value)+"` is "+c.describe(x), x.typ, declared, "variable `"+name+"`", typeNode)
+						} else if in := c.wrappedUnsaid(x.typ, declared); in != types.Invalid {
+							// A window or a borrow gives no value away, so the
+							// conversion is named and not offered as a fix.
+							c.cleanupUnsaidIn(value, "`"+c.text(value)+"` is "+c.describe(x), x.typ, in, declared, "variable `"+name+"`", typeNode, false, false)
 						} else {
 							c.wrongType(value, c.kindOf(x), c.describe(x), declared, "variable `"+name+"`", typeNode, false)
 						}

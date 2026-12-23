@@ -433,9 +433,9 @@ var inferenceRules = []bodyRule{
 		fails:   []string{"inference_function_kept_where_type_is_no_function"},
 	},
 	{
-		section: inference, rule: "For a parameter `T?` an optional says what it holds and any other value says its own type; `none` says nothing",
+		section: inference, rule: "For a parameter `T?` an optional says what it holds and any other value says its own type; `none` says nothing. An optional is not taken as the value of a parameter `T??`, and a function is not taken as a value of an optional of a type with a cleanup method: the messages offer the type arguments or the conversion",
 		accepts: []use{{"inference_optional_parameters", "Or(o, 1)"}, {"inference_optional_parameters", "Or(none, 3)"}, {"inference_optional_parameters", "Has(7)"}, {"inference_optional_parameters", "OrElse(held, Res{name: \"second\"})"}, {"inference_optional_parameters", "Has(g)"}},
-		fails:   []string{"inference_argument_says_nothing"},
+		fails:   []string{"inference_argument_says_nothing", "inference_optional_argument_says_what_it_holds", "inference_cleanup_type_through_optional"},
 	},
 	{
 		section: inference, rule: "`&v` for an `inout` parameter says the type of `v` with no conversion, and the call moves and lends as the call of any function. For a parameter of a function type that only calls what it is lent, `&v` says what a value would: through the step a function value may take, and under the other name of its form",
@@ -443,9 +443,9 @@ var inferenceRules = []bodyRule{
 		fails:   []string{"inference_inout_lends_the_place_as_it_is", "inference_ownership_holds_in_inferred_calls", "inference_functions_lent_to_be_called_disagree"},
 	},
 	{
-		section: inference, rule: "An optional of a function says what the type parameters are through the step a function takes one optional deep, as the function itself does at the top, also where one of the two function types has a name of its own; two types with names of their own take no step, and what holds functions keeps its type and says nothing through it",
+		section: inference, rule: "An optional of a function says what the type parameters are through the step a function takes one optional deep, as the function itself does at the top, also where one of the two function types has a name of its own; two types with names of their own take no step, what holds functions keeps its type and says nothing through it, and a type with a cleanup method is told apart from its unnamed form there as at the top",
 		accepts: []use{{"inference_through_step_one_optional_deep", "println(apo(f), apo(g), apo(h), apo[int](f))"}, {"inference_through_step_one_optional_deep", "println(apv(e, &xs), xs[0])"}, {"inference_through_step_one_optional_deep", "println(apo(k), apo(n), aps(k), apg(f))"}, {"inference_through_step_one_optional_deep", "println(apv(p, &ys), ys[0])"}, {"inference_through_step_one_optional_deep", "println(rev(Hook(one), a))"}},
-		fails:   []string{"inference_functions_in_slice_differ_in_words", "inference_two_declared_function_types_one_optional_deep", "inference_type_parameter_of_caller_holds_function"},
+		fails:   []string{"inference_functions_in_slice_differ_in_words", "inference_two_declared_function_types_one_optional_deep", "inference_type_parameter_of_caller_holds_function", "inference_optional_of_cleanup_type_as_argument"},
 	},
 	{
 		section: inference, rule: "A function that is passed says the type parameters of a function type, with the same modes",

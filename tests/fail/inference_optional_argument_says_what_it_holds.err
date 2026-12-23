@@ -1,0 +1,221 @@
+error[E1409]: cb cannot work out the type argument `T` of `apv` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:83:13
+   |
+66 | func apv[T any](g sink T??) int {
+   |          ~ `T` is declared here
+   |                 ~ parameter `g` is declared as `T??`
+  ...
+83 |     return apv(d)
+   |                ^ of type `U?`, an optional, which says what it holds, `U`, and that is not built as `T?` is
+   |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `U?` says `U` for `T?`, and so says nothing about `T`
+help: write the type arguments in brackets, `apv[U](...)`, and pass an optional that can be given away: it is moved into the optional of the parameter, and `d` cannot give its value away here
+
+error[E1409]: cb cannot work out the type argument `T` of `apv` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:123:14
+    |
+ 66 | func apv[T any](g sink T??) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `T??`
+   ...
+123 |     println(apv(xs))
+    |                 ^^ of type `[]int?`, an optional, which says what it holds, `[]int`, and that is not built as `T?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `[]int?` says `[]int` for `T?`, and so says nothing about `T`
+help: write the type arguments in brackets, `apv[[]int](...)`, and pass an optional that can be given away: it is moved into the optional of the parameter, and `xs` cannot give its value away here
+
+error[E1409]: cb cannot work out the type argument `T` of `apk` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:124:14
+    |
+ 55 | func apk[T any](g sink ((func() T)?)?) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `(func() T)??`
+   ...
+124 |     println(apk(kp))
+    |                 ^^ of type `Ck?`, an optional, which says what it holds, `Ck`, and that is not built as `(func() T)?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `Ck?` says `Ck` for `(func() T)?`, and so says nothing about `T`
+help: write the type arguments in brackets, `apk[int](...)`, and pass an optional that can be given away, converted to the type that the parameter's optional holds, `(func() int)?(...)`: it is moved into the optional of the parameter, and `kp` cannot give its value away here
+
+error[E1409]: cb cannot work out the type argument `T` of `app` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:133:14
+    |
+ 22 | func app[T any](g sink ((mutating func() T)?)?) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `(mutating func() T)??`
+   ...
+133 |     println(app(f))
+    |                 ^ of type `(func() int)?`, an optional, which says what it holds, `func() int`, and that is not built as `(mutating func() T)?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `(func() int)?` says `func() int` for `(mutating func() T)?`, and so says nothing about `T`
+help: write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds: `f` is moved into it
+    |
+133 |     println(app[int](f))
+    |                +++++
+
+error[E1409]: cb cannot work out the type argument `T` of `apw` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:135:14
+    |
+ 44 | func apw[T any](g sink T??) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `T??`
+   ...
+135 |     println(apw(x))
+    |                 ^ of type `int?`, an optional, which says what it holds, `int`, and that is not built as `T?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `int?` says `int` for `T?`, and so says nothing about `T`
+help: write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds
+    |
+135 |     println(apw[int](x))
+    |                +++++
+
+error[E1409]: cb cannot work out the type argument `T` of `apd` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:137:14
+    |
+ 33 | func apd[T any](g sink ((mutating func() T)?)?) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `(mutating func() T)??`
+   ...
+137 |     println(apd(ff))
+    |                 ^^ of type `(func() int)??`, which holds functions that are not of the type `(mutating func() T)??` asks for
+    |
+note: a function can stand where a function that asks its callers for more is asked for, such as a `mutating func`, one function at a time and one optional deep. What holds such functions keeps its type: `(func() int)??` is no `(mutating func() T)??` with a type in place of each type parameter, and says nothing about `T`; a conversion shows what an optional holds under the other type
+help: write the conversion
+    |
+137 |     println(apd((mutating func() int)??(ff)))
+    |                 ++++++++++++++++++++++++  +
+
+error[E1409]: cb cannot work out the type argument `T` of `apk` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:139:14
+    |
+ 55 | func apk[T any](g sink ((func() T)?)?) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `(func() T)??`
+   ...
+139 |     println(apk(k))
+    |                 ^ of type `Ck?`, an optional, which says what it holds, `Ck`, and that is not built as `(func() T)?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `Ck?` says `Ck` for `(func() T)?`, and so says nothing about `T`
+help: write the type arguments in brackets, and convert the optional to the type that the parameter's optional holds, since `Ck?` is not given for `(func() int)?` by itself: `apk[int]((func() int)?(k))`
+
+error[E1409]: cb cannot work out the type argument `T` of `apwi` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:140:15
+    |
+ 70 | func apwi[T any](g inout T??) int {
+    |           ~ `T` is declared here
+    |                  ~ parameter `g` is declared as `T??`
+   ...
+140 |     println(apwi(&x))
+    |                  ^^ of type `int?`, which is not built as `T??` is
+    |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `int?` has not that of `T??`, so it says nothing about `T`
+help: lend a variable whose type is written as `T??` is, with a type in place of each type parameter; the type arguments in brackets would not change what `&x` lends
+
+error[E1409]: cb cannot work out the type argument `T` of `apk2` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:141:15
+    |
+ 86 | func apk2[T any](g sink ((func() T)?)?, n int) int {
+    |           ~ `T` is declared here
+    |                  ~ parameter `g` is declared as `(func() T)??`
+   ...
+141 |     println(apk2(pairK()))
+    |                  ^^^^^^^ result 1 is of type `Ck?`, an optional, which says what it holds, `Ck`, and that is not built as `(func() T)?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `Ck?` says `Ck` for `(func() T)?`, and so says nothing about `T`
+help: store the values of the call in variables, write the type arguments in brackets, `apk2[int](...)`, and convert the one that is `Ck?` to the type that the parameter's optional holds: `(func() int)?(...)`
+
+error[E1409]: cb cannot work out the type argument `T` of `apwi` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:142:15
+    |
+ 70 | func apwi[T any](g inout T??) int {
+    |           ~ `T` is declared here
+    |                  ~ parameter `g` is declared as `T??`
+   ...
+142 |     println(apwi(x))
+    |                  ^ of type `int?`, which is not built as `T??` is
+    |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `int?` has not that of `T??`, so it says nothing about `T`
+help: lend a variable whose type is written as `T??` is, with a type in place of each type parameter; the type arguments in brackets would not change what is lent
+
+error[E1409]: cb cannot work out the type argument `T` of `useG` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:144:15
+    |
+106 | func useG[T any](g inout Getter[T]) T {
+    |           ~ `T` is declared here
+    |                  ~ parameter `g` is declared as `Getter[T]`
+   ...
+144 |     println(useG(&bx))
+    |                  ^^^ of type `Box`, which is not built as `Getter[T]` is
+    |
+note: an argument says what a type parameter is when its type has the structure of the parameter's type: `Box` has not that of `Getter[T]`, so it says nothing about `T`
+help: write the type arguments in brackets: `useG[T](...)`, with a type for `T`
+
+error[E1409]: cb cannot work out the type argument `T` of `apk2` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:146:15
+    |
+ 86 | func apk2[T any](g sink ((func() T)?)?, n int) int {
+    |           ~ `T` is declared here
+    |                  ~ parameter `g` is declared as `(func() T)??`
+   ...
+146 |     println(apk2(kl, 3))
+    |                  ^^ of type `Ck?`, an optional, which says what it holds, `Ck`, and that is not built as `(func() T)?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `Ck?` says `Ck` for `(func() T)?`, and so says nothing about `T`
+help: write the type arguments in brackets, `apk2[int](...)`, and convert the optional to the type that the parameter's optional holds, since `Ck?` is not given for `(func() int)?` by itself: `(func() int)?(kl)`
+
+error[E1409]: cb cannot work out the type argument `T` of `apo` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:148:14
+    |
+ 74 | func apo[T any](g inout T?) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `inout T?`
+   ...
+148 |     println(apo(n))
+    |                 ^ of type `int`, and an `inout` parameter is lent a place as the place it is
+    |
+note: `&` lends the place itself, and a place has one type: the function writes a `T?` back into it. So for an `inout` parameter nothing is converted, and `int` says what `T` is only where it is written as `T?` is
+help: lend a variable whose type is written as `T?` is; the type arguments in brackets would not change what is lent
+
+error[E1409]: cb cannot work out the type argument `T` of `apb` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:150:14
+    |
+ 78 | func apb[T any](g sink T??) int {
+    |          ~ `T` is declared here
+    |                 ~ parameter `g` is declared as `T??`
+   ...
+150 |     println(apb(&ys))
+    |                 ^^^ of type `[]int?`, an optional, which says what it holds, `[]int`, and that is not built as `T?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `[]int?` says `[]int` for `T?`, and so says nothing about `T`
+help: write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds
+    |
+150 |     println(apb[[]int](&ys))
+    |                +++++++
+
+error[E1409]: cb cannot work out the type argument `T` of `apkl` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:151:15
+    |
+118 | func apkl[T any](g sink ((func() T)?)?) int {
+    |           ~ `T` is declared here
+    |                  ~ parameter `g` is declared as `(func() T)??`
+   ...
+151 |     println(apkl(&kl))
+    |                  ^^^ of type `Ck?`, an optional, which says what it holds, `Ck`, and that is not built as `(func() T)?` is
+    |
+note: for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `Ck?` says `Ck` for `(func() T)?`, and so says nothing about `T`
+help: write the type arguments in brackets, and convert the optional to the type that the parameter's optional holds, since `Ck?` is not given for `(func() int)?` by itself: `apkl[int]((func() int)?(kl))`
+
+error[E1409]: cb cannot work out the type argument `T` of `apoi` from this call
+  at fail/inference_optional_argument_says_what_it_holds.cb:152:15
+    |
+110 | func apoi[T any](g inout T?, n int) int {
+    |           ~ `T` is declared here
+    |                  ~ parameter `g` is declared as `inout T?`
+   ...
+152 |     println(apoi(pairI()))
+    |                  ^^^^^^^ result 1 is of type `int`, and an `inout` parameter is lent a place as the place it is
+    |
+note: `&` lends the place itself, and a place has one type: the function writes a `T?` back into it. So for an `inout` parameter nothing is converted, and `int` says what `T` is only where it is written as `T?` is
+help: lend a variable whose type is written as `T?` is; the type arguments in brackets would not change what is lent
+
+cb: found 16 errors; run `cb explain E1409` to read more about the first

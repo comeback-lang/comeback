@@ -871,45 +871,91 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 		case have != types.Invalid && p.Mode == types.ModeInout && T.Unify(p.Type, have, d.params, loosely, flags, true):
 			// The argument would say it where a value is passed: `&` lends the
 			// place, and nothing is converted on the way.
-			r.Primary = diag.Label{Span: c.span(where), Text: "this lends a place of type `" + c.typeName(have) + "`, as the place it is"}
+			amp := parts == types.Invalid && at < len(args) && args[at].amp
+			r.Primary = diag.Label{Span: c.span(where), Text: pick(amp, "this lends a place of type `"+c.typeName(have)+"`, as the place it is", lead+" `"+c.typeName(have)+"`, and an `inout` parameter is lent a place as the place it is")}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + pick(p.Whole, "inout var ", "inout ") + ptype + "`"})
 			r.Notes = append(r.Notes, "`&` lends the place itself, and a place has one type: the function writes a `"+ptype+"` back into it. So for an `inout` parameter nothing is converted, and `"+c.typeName(have)+"` says what `"+name+"` is only where it is written as `"+ptype+"` is")
-			r.Help = []string{"lend a variable whose type is written as `" + ptype + "` is; the type arguments in brackets would not change what `" + c.text(where) + "` lends"}
+			r.Help = []string{"lend a variable whose type is written as `" + ptype + "` is; the type arguments in brackets would not change " + pick(amp, "what `"+c.text(where)+"` lends", "what is lent")}
 		case have != types.Invalid:
 			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
 			r.Notes = append(r.Notes, "an argument says what a type parameter is when its type has the structure of the parameter's type: `"+c.typeName(have)+"` has not that of `"+c.typeName(want)+"`, so it says nothing about `"+name+"`")
+			// A value that is no optional, given for an optional parameter, says what a
+			// type parameter is as the value the optional holds. A place that is lent
+			// with `&` is never wrapped: it says it as the place it is, or not at all.
+			lent := p.Mode == types.ModeInout
+			wrapped := want
+			if !lent && T.Under(want) == types.KindOptional && T.Under(have) != types.KindOptional && !T.IsParam(have) {
+				wrapped = T.Elem(T.Underlying(want))
+			}
 			// The form may be the same, and the names what keeps the two apart: no
 			// list of type arguments changes that.
 			so := types.CopyOf(bound)
-			formed := c.sameForm(want, have, d.params, so, 0, marksStep)
+			formed := c.sameForm(wrapped, have, d.params, so, 0, marksStep)
+			// An optional given for an optional of an optional says what it holds, and is
+			// not taken as the value the outer optional holds, which it would be once
+			// the type arguments are written. A place that is lent is wrapped by no
+			// list of type arguments.
+			outer := types.CopyOf(bound)
+			held := !lent && !formed && T.Under(want) == types.KindOptional && T.Under(have) == types.KindOptional && T.Under(T.Elem(T.Underlying(want))) == types.KindOptional && c.sameForm(T.Elem(T.Underlying(want)), have, d.params, outer, 0, marksStep)
 			// An optional of a type with a cleanup method is told apart from an
 			// optional of an unnamed type as the two types are.
-			kw, kh := want, have
-			if T.Kind(T.Underlying(want)) == types.KindOptional && T.Kind(T.Underlying(have)) == types.KindOptional {
-				kw, kh = T.Elem(T.Underlying(want)), T.Elem(T.Underlying(have))
+			kw, kh := wrapped, have
+			if T.Kind(T.Underlying(wrapped)) == types.KindOptional && T.Kind(T.Underlying(have)) == types.KindOptional {
+				kw, kh = T.Elem(T.Underlying(wrapped)), T.Elem(T.Underlying(have))
 			}
+			// What a value given for the optional is said to be, where it is wrapped.
+			into := ""
+			if wrapped != want {
+				into = ". A value given for `" + c.typeName(want) + "` is the value the optional holds, so it has to be a `" + c.typeName(wrapped) + "` itself"
+			}
+			brackets := r.Help[0]
 			switch {
+			case held:
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, an optional, which says what it holds, `" + c.typeName(T.Elem(T.Underlying(have))) + "`, and that is not built as `" + c.typeName(T.Elem(T.Underlying(want))) + "` is"
+				r.Notes = []string{"for a parameter of an optional type, an optional argument says what it holds, and is not taken as the value that the parameter's optional would hold: `" + c.typeName(have) + "` says `" + c.typeName(T.Elem(T.Underlying(have))) + "` for `" + c.typeName(T.Elem(T.Underlying(want))) + "`, and so says nothing about `" + name + "`"}
+				// The argument, where it is one expression of the call and not one
+				// result among several of the call that gives the arguments.
+				arg, alone := operand{}, parts == types.Invalid && at < len(args)
+				if alone {
+					arg = args[at]
+				}
+				c.wrappedHelp(&r, n, d, outer, given, have, want, where, arg, alone)
 			case T.HasCleanup(kw) && !T.IsDefined(kh) && T.Under(kw) == T.Kind(kh):
-				r.Primary.Text = lead + " `" + c.typeName(have) + "`, an unnamed type, which is no `" + c.typeName(want) + "`"
-				r.Notes = []string{"`" + c.typeName(kw) + "` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
-				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, true)
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, an unnamed type, which is no `" + c.typeName(wrapped) + "`"
+				r.Notes = []string{"`" + c.typeName(kw) + "` has a cleanup method, which runs once for every value of the type, where the value dies. An unnamed type has no such method, so the two are told apart everywhere: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(wrapped) + "`, and says nothing about `" + name + "`" + into}
+				c.formHelp(&r, p, d.params, wrapped, have, where, so, parts != types.Invalid, true)
+			case formed && kh != have && T.HasCleanup(kh) && !T.IsDefined(kw) && T.Under(kh) == T.Kind(kw):
+				// The cleanup method is on the side of the argument. One optional deep a
+				// declared type says the type arguments through the unnamed type it is
+				// declared as, a function type as `Ck` and any other, as a slice type
+				// `Row`; one with a cleanup method does not: the two are told apart
+				// there as they are at the top. The word `mutating` plays no part in
+				// that, so a parameter that has it without having been written with it
+				// is named as written, and the conversion goes to that type.
+				shown := c.namedAsWritten(wrapped, p.Ident, have)
+				if shown != wrapped {
+					r.Related[len(r.Related)-1].Text = "parameter `" + p.Name + "` is declared as `" + c.typeName(shown) + "`"
+				}
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which holds a `" + c.typeName(kh) + "`, a type with a cleanup method, and is no `" + c.typeName(shown) + "`"
+				r.Notes = []string{"`" + c.typeName(kh) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(T.Elem(T.Underlying(shown))) + "` has the same form and no such method, so the two are told apart everywhere, one optional deep as well: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(shown) + "`, and says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, shown, have, where, so, parts != types.Invalid, true)
 			case formed && T.IsDefined(have) && !T.IsParam(have):
-				r.Primary.Text = lead + " `" + c.typeName(have) + "`, a type with a name of its own, which is no `" + c.typeName(want) + "`"
-				r.Notes = []string{"`" + c.typeName(have) + "` has the form of `" + c.typeName(want) + "`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
-				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
-			case formed && kw != want && T.Under(kw) == types.KindFunc && T.IsDefined(kw) && T.IsDefined(kh) && !T.IsParam(kh):
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, a type with a name of its own, which is no `" + c.typeName(wrapped) + "`"
+				r.Notes = []string{"`" + c.typeName(have) + "` has the form of `" + c.typeName(wrapped) + "`, but the two are types with names of their own, and a value goes from one such type to another only where a conversion says so: a value of `" + c.typeName(have) + "` is no value of `" + c.typeName(wrapped) + "`, and says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, wrapped, have, where, so, parts != types.Invalid, false)
+			case formed && kw != wrapped && T.Under(kw) == types.KindFunc && T.IsDefined(kw) && T.IsDefined(kh) && !T.IsParam(kh):
 				// Two function types with names of their own, one optional deep: the
 				// step looks through one name, never through two. Where the two promise
 				// the same, no conversion goes between the optionals either.
-				known := T.Subst(want, d.params, so)
+				known := T.Subst(wrapped, d.params, so)
 				goes := "a value goes from one such optional to the other only where a conversion says so"
 				if known == types.Invalid || T.Mentions(known) || !T.ConvertibleTo(have, known) {
 					goes = "no value goes from an optional of one such type to an optional of the other, by an assignment or by a conversion"
 				}
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which holds a `" + c.typeName(kh) + "`, a type with a name of its own, and no `" + c.typeName(kw) + "`"
-				r.Notes = []string{"one optional deep, an argument says what the type parameters are through the function it holds where at most one of the two function types has a name of its own. `" + c.typeName(kh) + "` and `" + c.typeName(kw) + "` both have one, and " + goes + ": `" + c.typeName(have) + "` is no `" + c.typeName(want) + "`, and says nothing about `" + name + "`"}
-				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
+				r.Notes = []string{"one optional deep, an argument says what the type parameters are through the function it holds where at most one of the two function types has a name of its own. `" + c.typeName(kh) + "` and `" + c.typeName(kw) + "` both have one, and " + goes + ": `" + c.typeName(have) + "` is no `" + c.typeName(wrapped) + "`, and says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, wrapped, have, where, so, parts != types.Invalid, false)
 			case formed && T.IsParam(kh) && !T.IsParam(kw):
 				// A type parameter of the function that makes the call is a type of
 				// its own there, compared as itself, whatever form its constraint
@@ -918,17 +964,37 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 				held := pick(kh != have, "which holds a value of the type parameter `"+c.typeName(kh)+"`", "a type parameter of the function that makes this call")
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, " + held
 				r.Notes = []string{"`" + c.typeName(kh) + "` is a type parameter of the function that makes this call, and an argument of its type is compared as the type it is: the form that its constraint gives its types, `" + c.typeName(T.Underlying(kh)) + "`, says nothing about `" + name + "`"}
-				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
-			case !formed && c.sameForm(want, have, d.params, types.CopyOf(bound), 0, marksAny):
+				c.formHelp(&r, p, d.params, wrapped, have, where, so, parts != types.Invalid, false)
+			case !formed && c.sameForm(wrapped, have, d.params, types.CopyOf(bound), 0, marksAny):
 				// The form is the same but for what a function inside promises its
 				// callers or asks of them: a step is taken one function at a time.
-				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which holds functions that are not of the type `" + c.typeName(want) + "` asks for"
-				r.Notes = []string{"a function can stand where a function that asks its callers for more is asked for, such as a `mutating func`, one function at a time and one optional deep. What holds such functions keeps its type: `" + c.typeName(have) + "` is no `" + c.typeName(want) + "` with a type in place of each type parameter, and says nothing about `" + name + "`"}
-				r.Help = []string{"pass a value whose type is written as `" + c.typeName(want) + "` is, with a type in place of each type parameter, and that is given each function as it is stored"}
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which holds functions that are not of the type `" + c.typeName(wrapped) + "` asks for"
+				r.Notes = []string{"a function can stand where a function that asks its callers for more is asked for, such as a `mutating func`, one function at a time and one optional deep. What holds such functions keeps its type: `" + c.typeName(have) + "` is no `" + c.typeName(wrapped) + "` with a type in place of each type parameter, and says nothing about `" + name + "`"}
+				r.Help = []string{"pass a value whose type is written as `" + c.typeName(wrapped) + "` is, with a type in place of each type parameter, and that is given each function as it is stored"}
+				// Optionals convert where what they hold is only seen under the other
+				// type: the conversion says the type arguments as it is written.
+				loose := types.CopyOf(bound)
+				c.sameForm(wrapped, have, d.params, loose, 0, marksAny)
+				if known := T.Subst(wrapped, d.params, loose); known != types.Invalid && !T.Mentions(known) && T.Under(have) == types.KindOptional && T.ConvertibleTo(have, known) {
+					r.Notes[0] += "; a conversion shows what an optional holds under the other type"
+					c.formHelp(&r, p, d.params, wrapped, have, where, loose, parts != types.Invalid, false)
+				}
 			case formed:
-				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which has the form of `" + c.typeName(want) + "` but not its names"
-				r.Notes = []string{"an argument says what a type parameter is when its type is the parameter's type with a type in place of each type parameter. Inside a type, types are compared as they are written: a type with a name is neither the unnamed type it is declared as nor another type with a name. `" + c.typeName(have) + "` has the form of `" + c.typeName(want) + "`, but says nothing about `" + name + "`"}
-				c.formHelp(&r, p, d.params, want, have, where, so, parts != types.Invalid, false)
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which has the form of `" + c.typeName(wrapped) + "` but not its names"
+				r.Notes = []string{"an argument says what a type parameter is when its type is the parameter's type with a type in place of each type parameter. Inside a type, types are compared as they are written: a type with a name is neither the unnamed type it is declared as nor another type with a name. `" + c.typeName(have) + "` has the form of `" + c.typeName(wrapped) + "`, but says nothing about `" + name + "`"}
+				c.formHelp(&r, p, d.params, wrapped, have, where, so, parts != types.Invalid, false)
+			}
+			if lent && len(r.Fixes) == 0 && len(r.Help) == 1 && r.Help[0] == brackets && (p.Whole || T.Under(want) != types.KindInterface) {
+				// `&` lends the place as the type it has: a list of type arguments
+				// changes nothing in that. A parameter of an interface type that is
+				// `inout` without `var` is the one that keeps the brackets: there a
+				// place is lent as an interface that its type implements, once the
+				// type arguments say which interface that is.
+				what := "what is lent"
+				if at < len(args) && parts == types.Invalid && args[at].amp {
+					what = "what `" + c.text(where) + "` lends"
+				}
+				r.Help = []string{"lend a variable whose type is written as `" + ptype + "` is, with a type in place of each type parameter; the type arguments in brackets would not change " + what}
 			}
 			if T.Under(want) == types.KindFunc && T.Under(have) == types.KindFunc {
 				// A function that returns nothing, or several values, where one that
@@ -957,6 +1023,81 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 		}
 	}
 	c.report(r)
+}
+
+// wrappedHelp offers the type arguments of a call written in brackets, where an optional
+// argument of type have would be wrapped into the optional parameter of type want once
+// they are written: outer holds the types that the argument says in that reading. The
+// fix is offered where every type argument is known, the call writes no list of its
+// own, the argument is then given for the parameter as a value is, and it can be given
+// away where the wrap moves it; else the help names what to write. A place that cannot
+// give its value away is told so where the help would name the brackets or a conversion
+// for it, and is written into no call.
+// arg is the argument where alone says that it is one expression of the call, and not
+// one result of a call that gives several. The caller keeps the argument for an `inout`
+// parameter away from here: no list of type arguments wraps a place that is lent.
+func (c *checker) wrappedHelp(r *diag.Diagnostic, n syntax.Node, d genericDecl, outer []types.Type, given int, have types.Type, want types.Type, where int32, arg operand, alone bool) {
+	T := &c.info.Types
+	callee := c.bareCallee(n.A)
+	all := true
+	for k := range outer {
+		all = all && outer[k] != types.Invalid
+	}
+	list := c.listWith(d, outer, len(d.params)-1)
+	r.Help = []string{"write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds: `" + c.text(callee) + "[" + list + "](...)`"}
+	// The wrap moves the optional into the one that the parameter holds: a place
+	// that cannot give its value away is refused there (E0701), with the brackets
+	// and with a conversion around it alike.
+	stuck := alone && !T.IsCopy(have) && (arg.mode == modeVar || arg.place) && !c.givesAway(arg)
+	if stuck {
+		r.Help = []string{"write the type arguments in brackets, `" + c.text(callee) + "[" + list + "](...)`, and pass an optional that can be given away: it is moved into the optional of the parameter, and `" + c.text(where) + "` cannot give its value away here"}
+	}
+	if !all {
+		return
+	}
+	known := T.Subst(want, d.params, outer)
+	if known == types.Invalid || T.Mentions(known) {
+		return
+	}
+	if c.way(typed(have), known).state != wayFound || c.unsaid(have, known) {
+		// The optional is not given for what the parameter's optional holds by
+		// itself: a conversion has to say so too.
+		in := T.Elem(T.Underlying(known))
+		pkg, _ := c.keptBy(have, in)
+		// An argument written with `&` has a mistake of its own: the conversion is
+		// shown around the place, and not around a borrow.
+		shown := c.text(where)
+		if alone && arg.amp {
+			shown = c.text(c.operandOf(where))
+		}
+		switch {
+		case !T.ConvertibleTo(have, in) || pkg >= 0:
+			r.Help = []string{"write the type arguments in brackets, `" + c.text(callee) + "[" + list + "](...)`, with a value that is given for `" + c.typeName(in) + "`: `" + c.typeName(have) + "` is not one"}
+		case !alone:
+			// One result of a call that gives several: there is no one expression
+			// to write the conversion around.
+			r.Help = []string{"store the values of the call in variables, write the type arguments in brackets, `" + c.text(callee) + "[" + list + "](...)`, and convert the one that is `" + c.typeName(have) + "` to the type that the parameter's optional holds: `" + c.convName(in) + "(...)`"}
+		case stuck:
+			r.Help = []string{"write the type arguments in brackets, `" + c.text(callee) + "[" + list + "](...)`, and pass an optional that can be given away, converted to the type that the parameter's optional holds, `" + c.convName(in) + "(...)`: it is moved into the optional of the parameter, and `" + c.text(where) + "` cannot give its value away here"}
+		case c.tree.ListLen(n.B) != 1:
+			// The call has other arguments, which stay as they are.
+			r.Help = []string{"write the type arguments in brackets, `" + c.text(callee) + "[" + list + "](...)`, and convert the optional to the type that the parameter's optional holds, since `" + c.typeName(have) + "` is not given for `" + c.typeName(in) + "` by itself: `" + c.convName(in) + "(" + shown + ")`"}
+		default:
+			r.Help = []string{"write the type arguments in brackets, and convert the optional to the type that the parameter's optional holds, since `" + c.typeName(have) + "` is not given for `" + c.typeName(in) + "` by itself: `" + c.text(callee) + "[" + list + "](" + c.convName(in) + "(" + shown + "))`"}
+		}
+		return
+	}
+	if stuck || given > 0 || c.lead(d) > 0 {
+		return
+	}
+	label := "write the type arguments in brackets, and the optional is given as the value that the parameter's optional holds"
+	if alone && !T.IsCopy(have) && (arg.mode == modeVar || arg.place) && !arg.amp {
+		// A wrap takes the value over, as an assignment does. An argument written
+		// with `&` has a mistake of its own, which says what becomes of it.
+		label += ": `" + c.text(where) + "` is moved into it"
+	}
+	r.Help = []string{}
+	r.Fixes = []diag.Fix{{Span: c.span(callee), Replacement: c.tree.Text(callee) + "[" + list + "]", Text: label}}
 }
 
 // What sameForm asks of the words a function type carries.

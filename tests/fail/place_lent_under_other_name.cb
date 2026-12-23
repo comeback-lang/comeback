@@ -1,0 +1,245 @@
+package main
+
+// Two types with names of their own and one form are two types, and `&` lends a place
+// as the type it has. A conversion written under `&` lends that same place, seen as
+// the other type, also in what optionals hold, for a parameter that may grow the slice
+// and for a function that is lent to be called. A value of a copy type is copied by a
+// conversion, so there a variable of the other type is what to lend. For a window the
+// conversion goes around the slice that the window is taken of, also where an expression
+// made that slice. A part of a value that an expression made is put in a variable first,
+// and so is the value that the slice of a window is a part of. A field of a place that a
+// conversion already shows as another type is taken from the place itself, and so is
+// what a pointer in it owns; an element of a slice that is shown so is a place of its
+// own. Where `&` stands before an `or` that unwraps an optional, the conversion goes
+// around the optional, under the `or`: written around the `or`, it would unwrap the
+// value and move it. An entry of a map is no optional that stands in a place: its
+// borrow is bound to a variable first. A parameter that is `inout var` is lent such an
+// entry only as what it is, or by a function of its own that takes it so and lends its
+// parameter on under the conversion. A variable that stands for the slice it borrows is
+// lent to such a parameter only without a conversion around it, so the conversion is
+// written where the variable is declared, around the place or around the optional that
+// the declaration unwraps; a part of a place that a conversion shows is taken from the
+// place itself. The variable can also stay what it is and be lent on by such a
+// function, which is the one way that is named where no conversion reaches what the
+// variable is declared from (an entry of a map, an optional that holds a result, a
+// field of a value of a type parameter), for the element of a loop, which has no
+// declaration, and for a variable that is given another place. A type parameter whose
+// types are structs gives a field only through a conversion, so what is reached through
+// such a field is lent on by such a function where it is lent directly, too, also under
+// an `or`, and of a window the slice itself where the parameter is `inout var`. A type
+// parameter whose types are arrays gives an element without the conversion, and it is
+// taken from the place itself. Where a type of the set has a cleanup method, the set is
+// not looked into: a value of such a parameter gives no place without the conversion,
+// an element no more than a field, and what is reached through the conversion is lent
+// on by such a function, where it is of a move type.
+
+type Ints []int
+
+type Nums []int
+
+type Hook func() int
+
+type Gate func() int
+
+type Point struct {
+	x int
+}
+
+type Spot struct {
+	x int
+}
+
+type Holder struct {
+	xs Ints
+}
+
+type Holder2 Holder
+
+type Boxed struct {
+	p *Ints
+}
+
+type Boxed2 Boxed
+
+type Rows []Ints
+
+type Lines []Ints
+
+type Pile[T any] []T
+
+type Heap[T any] []T
+
+type Pair [2]Ints
+
+type Held struct {
+	o Ints?
+}
+
+type HolderC Holder
+
+func (c inout HolderC) cleanup() {
+	println("holder gone")
+}
+
+type PairC Pair
+
+func (c inout PairC) cleanup() {
+	println("pair gone")
+}
+
+type Fail struct {
+	msg string
+}
+
+func (f Fail) Error() string {
+	return f.msg
+}
+
+func grow(n inout Nums) {
+	n[0] = 7
+}
+
+func growHeld(n inout Nums?) {
+	if v := &n {
+		v[0] = 8
+	}
+}
+
+func growDeep(n inout Nums??) {
+	if v := &n {
+		if w := &v {
+			w[0] = 9
+		}
+	}
+}
+
+func growPile(n inout Heap[int]??) {
+	if v := &n {
+		if w := &v {
+			w[0] = 6
+		}
+	}
+}
+
+func mkHolder() Holder {
+	return Holder{xs: Ints([]int{1})}
+}
+
+func mkInts() Ints {
+	return Ints([]int{1, 2})
+}
+
+func mkRes() Ints ! Fail {
+	return Ints([]int{1, 2})
+}
+
+func more(n inout var Nums) {
+	n = append(n, 5)
+}
+
+func viaParam[H ~struct {
+	xs Ints
+}](h inout H) {
+	grow(&Holder(h).xs)
+	more(&Holder(h).xs)
+	ws := &Holder(h).xs
+	more(&ws)
+	more(&Holder(h).xs[0:1])
+	grow(&Holder(h).xs[0:1])
+}
+
+func viaHeld[H ~struct {
+	o Ints?
+}](ho inout H) {
+	grow(&Held(ho).o or { return })
+}
+
+func viaElement[A ~[2]Ints](a inout A) {
+	grow(&Pair(a)[0])
+	we := &Pair(a)[0]
+	more(&we)
+}
+
+func viaSet[H Holder | HolderC](hc inout H) {
+	grow(&Holder(hc).xs)
+}
+
+func viaSetElement[A Pair | PairC](ac inout A) {
+	grow(&Pair(ac)[0])
+}
+
+func call(g inout Gate) int {
+	return g()
+}
+
+func one() int {
+	return 1
+}
+
+func move(s inout Spot) {
+	s.x = 3
+}
+
+func main() {
+	var a Ints = Ints([]int{1})
+	grow(&a)
+	var b Ints? = Ints([]int{1})
+	growHeld(&b)
+	var c Ints?? = Ints?(Ints([]int{1}))
+	growDeep(&c)
+	h := Holder{xs: Ints([]int{1})}
+	grow(&h.xs)
+	more(&a)
+	var k Hook = one
+	println(call(&k))
+	p := Point{x: 1}
+	move(&p)
+	grow(&a[0:1])
+	grow(&h.xs[0:1])
+	grow(&mkHolder().xs)
+	var q Pile[int]?? = (Pile[int])?(Pile[int]([]int{1}))
+	growPile(&q)
+	grow(&mkInts()[0:1])
+	grow(&mkHolder().xs[0:1])
+	h2 := Holder2(mkHolder())
+	grow(&Holder(h2).xs)
+	grow(&Holder(h2).xs[0:1])
+	l2 := Lines([]Ints{Ints([]int{1})})
+	grow(&Rows(l2)[0])
+	bx := Boxed2(Boxed{p: new(Ints([]int{1}))})
+	grow(&*Boxed(bx).p)
+	var o Ints? = Ints([]int{1})
+	grow(&o or { return })
+	more(&o or { return })
+	m := map[string]Ints{"a": Ints([]int{1})}
+	grow(&m["a"] or { return })
+	more(&m["a"] or { return })
+	w := &h.xs
+	more(&w)
+	wo := &o or { return }
+	more(&wo)
+	if v := &o {
+		more(&v)
+	}
+	wm := &m["a"] or { return }
+	more(&wm)
+	wc := &Holder(h2).xs
+	more(&wc)
+	for _, e := range &l2 {
+		more(&e)
+	}
+	for _, em := range &m {
+		more(&em)
+	}
+	wg := &h.xs
+	wg = &a
+	more(&wg)
+	var rx (Ints ! Fail)? = mkRes()
+	if vr := &rx or { return } {
+		more(&vr)
+	} else {
+		println("failed")
+	}
+	viaParam(&h)
+	println(a[0], h.xs[0], p.x)
+}

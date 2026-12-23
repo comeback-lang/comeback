@@ -1,0 +1,153 @@
+package main
+
+// For a parameter of an optional type an optional argument says what it holds, and is
+// not taken as the value the parameter's optional would hold: `(func() int)?` says
+// nothing about `T` for `((mutating func() T)?)?`, while `app[int](f)` gives it as that
+// value. An optional two deep says the type arguments once it is converted. The value
+// is moved into the optional of the parameter, so the brackets, or a call with the
+// conversion, are offered where it can be given away; and a place that is lent with `&`
+// is wrapped by nothing. A parameter of an interface type that is `inout` without `var`
+// keeps the brackets: there they say which interface the place is lent as. A place that
+// cannot give its value away is told so in a generic function too, and a call with other
+// arguments is not written out. Where the argument is written with `&`, the call that
+// is offered converts the place alone; and of a call that gives several results the
+// message names the one that the parameter is given.
+
+type Ck func() int
+
+func (c inout Ck) cleanup() {
+	println("released")
+}
+
+func app[T any](g sink ((mutating func() T)?)?) int {
+	if a := &g {
+		if b := &a {
+			b()
+			return 2
+		}
+		return 1
+	}
+	return 0
+}
+
+func apd[T any](g sink ((mutating func() T)?)?) int {
+	if a := &g {
+		if b := &a {
+			b()
+			return 2
+		}
+		return 1
+	}
+	return 0
+}
+
+func apw[T any](g sink T??) int {
+	if a := &g {
+		if b := &a {
+			_ = b
+			return 2
+		}
+		return 1
+	}
+	return 0
+}
+
+func apk[T any](g sink ((func() T)?)?) int {
+	if a := &g {
+		if b := &a {
+			b()
+			return 2
+		}
+		return 1
+	}
+	return 0
+}
+
+func apv[T any](g sink T??) int {
+	return 0
+}
+
+func apwi[T any](g inout T??) int {
+	return 0
+}
+
+func apo[T any](g inout T?) int {
+	return 0
+}
+
+func apb[T any](g sink T??) int {
+	return 0
+}
+
+func viaGeneric[U any](d U?) int {
+	return apv(d)
+}
+
+func apk2[T any](g sink ((func() T)?)?, n int) int {
+	return n
+}
+
+func pairK() (Ck?, int) {
+	return Ck(one), 2
+}
+
+type Getter[T any] interface {
+	Get() T
+}
+
+type Box struct {
+	v int
+}
+
+func (b Box) Get() int {
+	return b.v
+}
+
+func useG[T any](g inout Getter[T]) T {
+	return g.Get()
+}
+
+func apoi[T any](g inout T?, n int) int {
+	return n
+}
+
+func pairI() (int, int) {
+	return 1, 2
+}
+
+func apkl[T any](g sink ((func() T)?)?) int {
+	return 0
+}
+
+func viaParam(xs inout ([]int)?, kp Ck?) {
+	println(apv(xs))
+	println(apk(kp))
+}
+
+func one() int {
+	return 1
+}
+
+func main() {
+	var f (func() int)? = one
+	println(app(f))
+	var x int? = 3
+	println(apw(x))
+	var ff ((func() int)?)? = (func() int)?(one)
+	println(apd(ff))
+	var k Ck? = Ck(one)
+	println(apk(k))
+	println(apwi(&x))
+	println(apk2(pairK()))
+	println(apwi(x))
+	bx := Box{v: 1}
+	println(useG(&bx))
+	var kl Ck? = Ck(one)
+	println(apk2(kl, 3))
+	n := 3
+	println(apo(n))
+	var ys ([]int)? = []int{1}
+	println(apb(&ys))
+	println(apkl(&kl))
+	println(apoi(pairI()))
+}

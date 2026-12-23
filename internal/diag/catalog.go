@@ -1322,6 +1322,47 @@ Two things are stricter. A place that is lent with & is lent as the type it has:
 Whatever is done through the borrow is done to the place, so the two types are the
 same type, as Go asks of two pointers. Declare the parameter as Row, or lend a []int.
 
+A conversion written under the & lends that same place, seen as the other type, where
+the value is of a move type and neither type has a cleanup method. Between two types
+with names of their own, and optionals of them, it is what the message offers:
+
+    type Ints []int
+    type Nums []int
+
+    func fill(n inout Nums) { n[0] = 7 }
+
+    var a Ints = Ints([]int{1})
+    fill(&a)                 a is an Ints, and n asks for a Nums
+    fill(&Nums(a))           a itself is lent, and a[0] is 7 afterwards
+
+A value of a copy type is copied by a conversion, so there a variable of the other type
+is given the value and lent. Of a window, the slice that it is taken of is converted,
+and the window of that is lent: fill(&Nums(a)[0:1]). Where an or block unwraps an
+optional that stands in a place, the conversion is written around the optional, under
+the or block, as in fill(&Nums?(o) or { return }): written around the or block, it
+would unwrap the value and move it out of its place. An entry of a map, what an
+assertion finds and what a result holds are no such optional: there the borrow is bound
+to a variable first, lent := &m["a"] or { return }, and that variable is lent under the
+conversion, fill(&Nums(lent)).
+
+A parameter that is inout var and takes a slice is lent the variable that owns the
+slice, and a conversion around a variable that holds a borrow of a slice is lent as a
+window, which it refuses. Such a variable is declared under the conversion,
+w := &Nums(a), so that it is a Nums itself, where every use of it takes a Nums. An
+entry of a map, what an assertion finds, what a result holds and the element of a loop
+are lent to such a parameter only as the type they have. For these, and for a variable
+that has to stay what it is, a function of its own that takes the place as
+inout var Ints lends its parameter n on under the conversion, &Nums(n).
+
+In a function with type parameters, a value h of a type parameter whose types are
+structs gives a field only through a conversion to one of them, as in Holder(h).xs.
+Where a type of the set has a cleanup method, a value of the type parameter gives no
+place at all without such a conversion, an element of an array no more than a field. A
+second conversion, to the type that is asked for, cannot be written around what is
+reached so, where it stands. Such a place is lent as it is to a function of its own as
+well, also where the parameter that asks is inout without var: the function takes it as
+inout Ints, and lends its parameter on under the conversion.
+
 A parameter of a function type that is declared inout without var only calls what it is
 lent, and stores nothing in the place. There the place of a function is lent under the
 other name of its form as well, where neither type has a cleanup method:
@@ -1486,6 +1527,10 @@ not convert. Convert the value where there is one:
     if v := n {
         f = float64(v)
     }
+
+Where the optional holds a value of a move type, as a []byte? does, look at the value in
+its place with if v := &bs: taking it would move it out, and a conversion leaves its
+operand where it is.
 
 A type parameter takes no step to another function type, at the top or in an optional:
 for H ~func() int, (mutating func() int)(g) is refused for a g H. The value is shown as
@@ -7084,13 +7129,35 @@ A function stands where one that asks its callers for more is asked for, one fun
 at a time and one optional deep, and it says what the type parameters are through that
 step, also where one of the two function types has a name. Two types with names of
 their own take no step and say nothing through it, and a type parameter of the function
-that makes the call is compared as the type it is. What holds functions keeps its
+that makes the call is compared as the type it is. A type with a cleanup method is told
+apart from its unnamed form there as at the top: an optional of it says nothing for an
+optional of that form, and the conversion is written. What holds functions keeps its
 type, and says nothing through it:
 
     func aps[T any](fs []mutating func() T) int { return len(fs) }
 
     fs := []func() int{one}
     aps(fs)                  a []func() int is no []mutating func() T
+
+For a parameter of an optional type, an optional says what it holds, and is not taken
+as the value that the parameter's optional would hold. An optional two deep says the
+type arguments through the step once it is converted:
+
+    func app[T any](g sink ((mutating func() T)?)?) int { return 0 }
+
+    var f (func() int)? = one
+    app(f)                   f says func() int, which is no (mutating func() T)?
+    app[int](f)              f is given as the value the parameter's optional holds
+
+    var ff ((func() int)?)? = (func() int)?(one)
+    app((mutating func() int)??(ff))
+
+None of this holds for an inout parameter: & lends a place as the type it has, and a
+place is wrapped by nothing. Where the place does not say the type arguments, a
+conversion written under the & says them and lends the place itself, as under E0402, or
+a variable is lent whose type is the parameter's, with a type in place of each type
+parameter. A parameter of an interface type that is inout without var takes the type
+arguments in brackets instead: a place is lent as an interface that its type implements.
 `},
 	{ReceiverTypeParams, "a receiver that does not name the type parameters of its type", `
 A method of a type with type parameters is declared for every instance of the type at

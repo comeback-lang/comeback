@@ -2,7 +2,8 @@ package main
 
 // One optional deep, as at the top, a function value takes no step into a type
 // parameter or out of one: `H?` is no `(mutating func() int)?`, and a
-// `(func() int)?` is no `F?`, though each type of the sets would take the step.
+// `(func() int)?` is no `F?`, though each type of the sets would take the step. The
+// same is said two optionals deep, where the conversions go through the form too.
 
 func apo(f (mutating func() int)?) int {
 	if k := &f {
@@ -21,6 +22,16 @@ func into[F ~mutating func() int](f F?) int {
 	var h F? = g
 	if k := &h {
 		k()
+	}
+	return 0
+}
+
+func deep[H ~func() int](h sink H??) int {
+	var m (mutating func() int)?? = h
+	if a := &m {
+		if b := &a {
+			return b()
+		}
 	}
 	return 0
 }

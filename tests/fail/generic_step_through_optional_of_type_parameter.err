@@ -1,34 +1,49 @@
 error[E0402]: `h` is of type `H?`, but parameter `f` of `apo` is `(mutating func() int)?`
-  at fail/generic_step_through_optional_of_type_parameter.cb:16:13
+  at fail/generic_step_through_optional_of_type_parameter.cb:17:13
    |
- 7 | func apo(f (mutating func() int)?) int {
+ 8 | func apo(f (mutating func() int)?) int {
    |          ~ parameter `f` of `apo` is declared here
   ...
-15 | func out[H ~func() int](h H?) int {
+16 | func out[H ~func() int](h H?) int {
    |          ~ `H` is declared here, with the constraint `~func() int`
-16 |     return apo(h)
+17 |     return apo(h)
    |                ^ expected `(mutating func() int)?`, found `H?`
    |
 note: one optional deep, as at the top, a type parameter meets no other type, under another name or by a step: `H` may stand for a type other than `mutating func() int`
 help: convert it to `(func() int)?`, the form that every type of `H` is built as, and take the step from there
    |
-16 |     return apo((mutating func() int)?((func() int)?(h)))
+17 |     return apo((mutating func() int)?((func() int)?(h)))
    |                +++++++++++++++++++++++++++++++++++++ ++
 
 error[E0402]: `g` is of type `(func() int)?`, but variable `h` is `F?`
-  at fail/generic_step_through_optional_of_type_parameter.cb:21:13
+  at fail/generic_step_through_optional_of_type_parameter.cb:22:13
    |
-19 | func into[F ~mutating func() int](f F?) int {
+20 | func into[F ~mutating func() int](f F?) int {
    |           ~ `F` is declared here, with the constraint `~mutating func() int`
-20 |     var g (func() int)? = one
-21 |     var h F? = g
+21 |     var g (func() int)? = one
+22 |     var h F? = g
    |           ~~ variable `h` is declared here
    |                ^ expected `F?`, found `(func() int)?`
    |
 note: one optional deep, as at the top, a type parameter meets no other type, under another name or by a step: `F` may stand for a type other than `func() int`
 help: convert it to `(mutating func() int)?`, the form that every type of `F` is built as, and take the step from there
    |
-21 |     var h F? = F?((mutating func() int)?(g))
+22 |     var h F? = F?((mutating func() int)?(g))
    |                ++++++++++++++++++++++++++ ++
 
-cb: found 2 errors; run `cb explain E0402` to read more about the first
+error[E0402]: `h` is of type `H??`, but variable `m` is `(mutating func() int)??`
+  at fail/generic_step_through_optional_of_type_parameter.cb:30:34
+   |
+29 | func deep[H ~func() int](h sink H??) int {
+   |           ~ `H` is declared here, with the constraint `~func() int`
+30 |     var m (mutating func() int)?? = h
+   |           ~~~~~~~~~~~~~~~~~~~~~~~ variable `m` is declared here
+   |                                     ^ expected `(mutating func() int)??`, found `H??`
+   |
+note: in what optionals hold, however deep, as at the top, a type parameter meets no other type, under another name or by a step: `H` may stand for a type other than `mutating func() int`
+help: convert it to `(func() int)??`, the form that every type of `H` is built as, and take the step from there
+   |
+30 |     var m (mutating func() int)?? = (mutating func() int)??((func() int)??(h))
+   |                                     +++++++++++++++++++++++++++++++++++++++ ++
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

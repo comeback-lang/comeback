@@ -747,12 +747,10 @@ func (c *checker) defaultType(x *operand) {
 
 // wrongType reports a value that does not have the type its place needs.
 func (c *checker) wrongType(node int32, found string, is string, target types.Type, context string, decl int32, fix bool) {
-	if T := &c.info.Types; T.IsMutating(target) && c.markUnsaid(decl) && !T.IsMutating(c.info.TypeOf[c.strip(node)]) {
-		// A function that promises can stand where a `mutating func` is asked for, so
-		// the word plays no part in what is wrong with this value, and this parameter
-		// has it without having been written with it: the type is named as written.
-		target = T.Promising(target)
-	}
+	// A function that promises can stand where a `mutating func` is asked for, so the
+	// word plays no part in what is wrong with this value, and this parameter has it
+	// without having been written with it: the type is named as written.
+	target = c.namedAsWritten(target, decl, c.info.TypeOf[c.strip(node)])
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
 		Message: "`" + c.text(node) + "` is " + is + ", but " + context + " is `" + c.typeName(target) + "`",
@@ -811,17 +809,22 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 			d.Notes = append(d.Notes, "a value is assignable to a type parameter only when it has that very type: `"+c.typeName(target)+"` may stand for a type other than `"+c.typeName(found)+"`")
 		case T.IsParam(found):
 			d.Notes = append(d.Notes, "a value of a type parameter is assignable only where that very type is expected: `"+c.typeName(found)+"` may stand for a type other than `"+c.typeName(target)+"`")
-		case T.Under(found) == types.KindOptional && T.Under(target) == types.KindOptional && T.IsParam(T.Elem(T.Underlying(found))) != T.IsParam(T.Elem(T.Underlying(target))):
+		default:
 			// One optional deep a function takes the step it takes at the top, and a
 			// declared function type meets its unnamed form; a type parameter meets
-			// no other type there either.
-			p, o := T.Elem(T.Underlying(found)), T.Elem(T.Underlying(target))
-			if T.IsParam(o) {
-				p, o = o, p
+			// no other type there either, nor deeper, where nothing meets.
+			p, o, depth := found, target, 0
+			for ; depth < 64 && T.Under(p) == types.KindOptional && T.Under(o) == types.KindOptional; depth++ {
+				p, o = T.Elem(T.Underlying(p)), T.Elem(T.Underlying(o))
 			}
-			d.Notes = append(d.Notes, "one optional deep, as at the top, a type parameter meets no other type, under another name or by a step: `"+c.typeName(p)+"` may stand for a type other than `"+c.typeName(o)+"`")
-			if label, ok := c.declaredParam(p); ok {
-				d.Related = append(d.Related, label)
+			if depth > 0 && T.IsParam(p) != T.IsParam(o) {
+				if T.IsParam(o) {
+					p, o = o, p
+				}
+				d.Notes = append(d.Notes, pick(depth == 1, "one optional deep", "in what optionals hold, however deep")+", as at the top, a type parameter meets no other type, under another name or by a step: `"+c.typeName(p)+"` may stand for a type other than `"+c.typeName(o)+"`")
+				if label, ok := c.declaredParam(p); ok {
+					d.Related = append(d.Related, label)
+				}
 			}
 		}
 		if len(d.Fixes) == 0 && len(d.Help) == 0 && c.paramRelabels(node, found, target) {
@@ -923,6 +926,10 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.doesNotImplement(*x, x.typ, target, context, decl)
 	case c.unsaid(x.typ, target):
 		c.cleanupUnsaid(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, context, decl)
+	case c.wrappedUnsaid(x.typ, target) != types.Invalid:
+		// A value that an optional would hold, but for a cleanup method.
+		held := !T.IsCopy(x.typ) && (x.mode == modeVar || x.place)
+		c.cleanupUnsaidIn(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, c.wrappedUnsaid(x.typ, target), target, context, decl, T.IsCopy(x.typ) || c.givesAway(*x), held)
 	case c.promised(target, x.typ) != types.Invalid:
 		c.wrongPromise(*x, target, c.promised(target, x.typ), context, decl)
 	case c.modesDiffer(x.typ, target):
@@ -1039,6 +1046,46 @@ func (c *checker) markUnsaid(decl int32) bool {
 	g := c.tree.Node(group)
 	t := c.tree.Node(c.strip(g.B))
 	return g.Flag&(syntax.FlagInout|syntax.FlagSink|syntax.FlagVariadic) == 0 && t.Kind == syntax.NodeFuncType && t.Flag&syntax.FlagMutating == 0
+}
+
+// heldMarkUnsaid reports whether decl is the name of a parameter in the default mode
+// whose type is an optional of an unnamed function type written without `mutating`,
+// as `g (func() int)?`: the function it holds is a `mutating func` (rulings of
+// 2026-12-17), and a message names the type as it is written.
+func (c *checker) heldMarkUnsaid(decl int32) bool {
+	group, known := c.paramGroup[decl]
+	if !known {
+		return false
+	}
+	g := c.tree.Node(group)
+	t := c.tree.Node(c.strip(g.B))
+	if g.Flag&(syntax.FlagInout|syntax.FlagSink|syntax.FlagVariadic) != 0 || t.Kind != syntax.NodeOptionalType {
+		return false
+	}
+	in := c.tree.Node(c.strip(t.A))
+	return in.Kind == syntax.NodeFuncType && in.Flag&syntax.FlagMutating == 0
+}
+
+// namedAsWritten returns the type of the parameter decl as the program writes it, where it
+// is a `mutating func`, or an optional of one, only by the rule on parameters in the
+// default mode, and v, the type of the value given for it, does not have the word: a
+// message about another mistake then names the type without it. One optional deep the
+// value has the word where it is a `mutating func`, an optional of one, or a type
+// parameter whose types are built as one of the two: the type keeps the word then,
+// since the conversion that the value needs is written with it. It keeps it too where
+// the type of the value is not known.
+func (c *checker) namedAsWritten(t types.Type, decl int32, v types.Type) types.Type {
+	T := &c.info.Types
+	switch {
+	case T.IsMutating(t) && c.markUnsaid(decl) && !T.IsMutating(v):
+		return T.Promising(t)
+	case T.Kind(t) == types.KindOptional && T.IsMutating(T.Elem(t)) && c.heldMarkUnsaid(decl):
+		if v == types.Invalid || T.HoldsMutating(v) || T.IsMutating(T.Underlying(v)) {
+			return t
+		}
+		return T.Optional(T.Promising(T.Elem(t)))
+	}
+	return t
 }
 
 // promised returns the function type in target whose promise a value of type v would
@@ -1362,7 +1409,12 @@ func (c *checker) optionalsApartWrong(x operand, target types.Type, context stri
 		if c.cleanedAs(a) == types.Invalid {
 			with, other = b, a
 		}
-		note = "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` is no such type, so the two are told apart everywhere, and so are optionals of them: a value goes from one to the other only where a conversion says so"
+		note = "`" + c.typeName(with) + "` has a cleanup method, which runs once for every value of the type, where the value dies. `" + c.typeName(other) + "` is no such type, so the two are told apart everywhere"
+		if a != x.typ {
+			// The two are held by the optionals, not the optionals themselves.
+			note += ", and so are optionals of them"
+		}
+		note += ": a value goes from one to the other only where a conversion says so"
 	case T.Widens(a, b):
 		note = c.mayStandFor(a, b) + ", one optional deep as well, and no deeper: `" + c.typeName(x.typ) + "` and `" + c.typeName(target) + "` are two types. A conversion shows what the optional holds under the other type, and gives `none` for `none`"
 	case T.IsDefined(x.typ) != T.IsDefined(target):
@@ -1591,6 +1643,11 @@ func (c *checker) assignable(v types.Type, target types.Type, at int32, index in
 	}
 	if c.unsaid(v, target) {
 		c.cleanupUnsaid(at, what+" is of type `"+c.typeName(v)+"`", v, target, context, decl)
+		return false
+	}
+	if in := c.wrappedUnsaid(v, target); in != types.Invalid {
+		// One result of a call: a value that the call made, which is given away.
+		c.cleanupUnsaidIn(at, what+" is of type `"+c.typeName(v)+"`", v, in, target, context, decl, true, false)
 		return false
 	}
 	d := diag.Diagnostic{
@@ -2791,7 +2848,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		}
 		c.rawConversion(&d, arg, x.typ, target)
 		c.eachConverts(&d, x.typ, target)
-		c.heldConverts(&d, arg, c.text(c.strip(n.A)), x.typ, target)
+		c.heldConverts(&d, x, arg, c.text(c.strip(n.A)), target)
 		if m, p, into := c.paramStep(x.typ, target); m != types.Invalid {
 			// The step of a function, through a type parameter.
 			note := "a type parameter takes no step to another function type or from one, in a conversion either: `" + c.typeName(p) + "` stands for types that are built as `" + c.typeName(T.Underlying(p)) + "`, and that form takes the step. "
@@ -2962,9 +3019,13 @@ func (c *checker) converted(node int32, target types.Type) operand {
 // heldConverts says, of two optionals that do not convert, that what they hold does,
 // where it does: `float64?(n)` for an `int?`. A conversion between optionals sees the
 // value they hold under another type and makes no new one, and `float64(v)` makes one.
-// written is the type of the conversion as the program writes it.
-func (c *checker) heldConverts(d *diag.Diagnostic, arg int32, written string, from types.Type, to types.Type) {
+// written is the type of the conversion as the program writes it. x is the operand that
+// is converted: a place of a move type is looked at where it is, with `&`, since taking
+// what it holds would move it out of the place, which a conversion never does and a
+// place that is lent does not allow.
+func (c *checker) heldConverts(d *diag.Diagnostic, x operand, arg int32, written string, to types.Type) {
 	T := &c.info.Types
+	from := x.typ
 	a, b := T.Underlying(from), T.Underlying(to)
 	if T.IsUntyped(from) || T.Kind(a) != types.KindOptional || T.Kind(b) != types.KindOptional {
 		return
@@ -2980,7 +3041,11 @@ func (c *checker) heldConverts(d *diag.Diagnostic, arg int32, written string, fr
 		conv = strings.TrimSuffix(written, "?")
 	}
 	d.Notes = []string{"an optional converts only where the value it holds is seen under another type, with nothing made: `" + conv + "(v)` makes a new value out of " + c.a(ea) + ", so `" + c.typeName(from) + "` does not convert to `" + c.typeName(to) + "`"}
-	d.Help = []string{"convert the value where there is one: `if v := " + c.text(arg) + " { ... " + conv + "(v) ... }`"}
+	looked := c.text(arg)
+	if !T.IsCopy(ea) && (x.mode == modeVar || x.place) {
+		looked = "&" + looked
+	}
+	d.Help = []string{"convert the value where there is one: `if v := " + looked + " { ... " + conv + "(v) ... }`"}
 }
 
 // staysPut reports whether a conversion of x to the target shows the value where it

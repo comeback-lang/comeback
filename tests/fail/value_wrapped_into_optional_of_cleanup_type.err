@@ -1,0 +1,209 @@
+error[E0402]: `xs` is of type `[]int`, but parameter `r` of `lookRow` is `Row?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:77:18
+   |
+62 | func lookRow(r Row?) int {
+   |              ~ parameter `r` of `lookRow` is declared here
+  ...
+77 |     println(lookRow(xs))
+   |                     ^^ expected `Row?`, found `[]int`
+   |
+note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
+help: an optional takes over the value it is given, and `xs` cannot give its value away here. Give the optional a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `Row`: `Row(...)`
+
+error[E0402]: `held` is of type `Cl`, but parameter `g` of `look` is `(func() int)?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:78:15
+   |
+55 | func look(g (func() int)?) int {
+   |           ~ parameter `g` of `look` is declared here
+  ...
+78 |     println(look(held))
+   |                  ^^^^ expected `(func() int)?`, found `Cl`
+   |
+note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `func() int`, and `Cl` is not that type
+help: an optional takes over the value it is given, and `held` cannot give its value away here. Give the optional a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `func() int`: `(func() int)(...)`
+
+error[E0402]: `two` is of type `[2]int`, but parameter `p` of `lookPair` is `Pair?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:79:19
+   |
+69 | func lookPair(p Pair?) int {
+   |               ~ parameter `p` of `lookPair` is declared here
+  ...
+79 |     println(lookPair(two))
+   |                      ^^^ expected `Pair?`, found `[2]int`
+   |
+note: `Pair` has a cleanup method, which runs once for every value of the type, where the value dies. `[2]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Pair`, and `[2]int` is not that type
+help: write the conversion
+   |
+79 |     println(lookPair(Pair(two)))
+   |                      +++++   +
+
+error[E0402]: `xs` is of type `[]int`, but variable `kept` is `Row?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:80:18
+   |
+80 |     var kept Row? = xs
+   |              ~~~~ variable `kept` is declared here
+   |                     ^^ expected `Row?`, found `[]int`
+   |
+note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
+help: an optional takes over the value it is given, and `xs` cannot give its value away here. Give the optional a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `Row`: `Row(...)`
+
+error[E0402]: `g` is of type `F`, but parameter `g` of `look` is `(mutating func() int)?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:85:14
+   |
+55 | func look(g (func() int)?) int {
+   |           ~ parameter `g` of `look` is declared here
+  ...
+84 | func viaSet[F ~mutating func() int](g F) int {
+   |             ~ `F` is declared here, with the constraint `~mutating func() int`
+85 |     return look(g)
+   |                 ^ expected `(mutating func() int)?`, found `F`
+   |
+note: a value of a type parameter is assignable only where that very type is expected: `F` may stand for a type other than `(mutating func() int)?`
+
+error[E0402]: `one` is of type `func() int`, but variable `c` is `Cl?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:105:14
+    |
+105 |     var c Cl? = one
+    |           ~~~ variable `c` is declared here
+    |                 ^^^ expected `Cl?`, found `func() int`
+    |
+note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Cl`, and `func() int` is not that type
+help: write the conversion
+    |
+105 |     var c Cl? = Cl(one)
+    |                 +++   +
+
+error[E0402]: `one` is of type `func() int`, but variable `d` is `Cl??`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:106:15
+    |
+106 |     var d Cl?? = one
+    |           ~~~~ variable `d` is declared here
+    |                  ^^^ expected `Cl??`, found `func() int`
+    |
+note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Cl`, and `func() int` is not that type
+help: write the conversion
+    |
+106 |     var d Cl?? = Cl(one)
+    |                  +++   +
+
+error[E0402]: `[]int{1}` is of type `[]int`, but variable `r` is `Row?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:107:15
+    |
+107 |     var r Row? = []int{1}
+    |           ~~~~ variable `r` is declared here
+    |                  ^^^^^^^^ expected `Row?`, found `[]int`
+    |
+note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
+help: write the conversion
+    |
+107 |     var r Row? = Row([]int{1})
+    |                  ++++        +
+
+error[E0402]: `one` is of type `func() int`, but parameter `c` of `take` is `Cl?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:108:15
+    |
+ 48 | func take(c sink Cl?) int {
+    |           ~ parameter `c` of `take` is declared here
+   ...
+108 |     println(take(one))
+    |                  ^^^ expected `Cl?`, found `func() int`
+    |
+note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Cl`, and `func() int` is not that type
+help: write the conversion
+    |
+108 |     println(take(Cl(one)))
+    |                  +++   +
+
+error[E0402]: result 1 of `pair()` is of type `func() int`, but variable `a` is `Cl?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:109:17
+    |
+109 |     var a, b Cl? = pair()
+    |              ~~~ variable `a` is declared here
+    |                    ^^^^^^ expected `Cl?`, found `func() int`
+    |
+note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Cl`, and `func() int` is not that type
+help: store the values of the call in variables, and convert the one that is `func() int`: `Cl(...)`
+
+error[E0402]: result 2 of `pair()` is of type `func() int`, but variable `b` is `Cl?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:109:17
+    |
+109 |     var a, b Cl? = pair()
+    |              ~~~ variable `b` is declared here
+    |                    ^^^^^^ expected `Cl?`, found `func() int`
+    |
+note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Cl`, and `func() int` is not that type
+help: store the values of the call in variables, and convert the one that is `func() int`: `Cl(...)`
+
+error[E0402]: `m` is of type `MaybeC`, but parameter `g` of `look` is `(func() int)?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:111:15
+    |
+ 55 | func look(g (func() int)?) int {
+    |           ~ parameter `g` of `look` is declared here
+   ...
+111 |     println(look(m))
+    |                  ^ expected `(func() int)?`, found `MaybeC`
+    |
+note: `MaybeC` has a cleanup method, which runs once for every value of the type, where the value dies. `(func() int)?` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+    |
+111 |     println(look((func() int)?(m)))
+    |                  ++++++++++++++ +
+
+error[E0402]: `m` is of type `MaybeC`, but parameter `g` of `useW` is `G[int]?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:112:15
+    |
+ 41 | func useW(g G[int]?) int {
+    |           ~ parameter `g` of `useW` is declared here
+   ...
+112 |     println(useW(m))
+    |                  ^ expected `G[int]?`, found `MaybeC`
+    |
+note: `MaybeC` has a cleanup method, which runs once for every value of the type, where the value dies. `G[int]?` is no such type, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so
+help: convert it
+    |
+112 |     println(useW((G[int])?(m)))
+    |                  ++++++++++ +
+
+error[E0402]: `cl` is of type `Cl`, but parameter `g` of `look` is `(func() int)?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:114:15
+    |
+ 55 | func look(g (func() int)?) int {
+    |           ~ parameter `g` of `look` is declared here
+   ...
+114 |     println(look(cl))
+    |                  ^^ expected `(func() int)?`, found `Cl`
+    |
+note: `Cl` has a cleanup method, which runs once for every value of the type, where the value dies. `func() int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `func() int`, and `Cl` is not that type
+help: write the conversion: the optional takes the value over, so `cl` is moved into it
+    |
+114 |     println(look((func() int)(cl)))
+    |                  +++++++++++++  +
+
+error[E0402]: `ys` is of type `[]int`, but parameter `r` of `lookRow` is `Row?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:116:18
+    |
+ 62 | func lookRow(r Row?) int {
+    |              ~ parameter `r` of `lookRow` is declared here
+   ...
+116 |     println(lookRow(ys))
+    |                     ^^ expected `Row?`, found `[]int`
+    |
+note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
+help: write the conversion: the optional takes the value over, so `ys` is moved into it
+    |
+116 |     println(lookRow(Row(ys)))
+    |                     ++++  +
+
+error[E0402]: `zs` is of type `[]int`, but parameter `r` of `lookRow` is `Row?`
+  at fail/value_wrapped_into_optional_of_cleanup_type.cb:119:19
+    |
+ 62 | func lookRow(r Row?) int {
+    |              ~ parameter `r` of `lookRow` is declared here
+   ...
+119 |         println(lookRow(zs), i)
+    |                         ^^ expected `Row?`, found `[]int`
+    |
+note: `Row` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Row`, and `[]int` is not that type
+help: an optional takes over the value it is given, and `zs` cannot give its value away here. Give the optional a value that can be given away, as a variable that is declared in the body of this loop and owns its value, or a value that is made for it, converted to `Row`: `Row(...)`
+
+cb: found 16 errors; run `cb explain E0402` to read more about the first

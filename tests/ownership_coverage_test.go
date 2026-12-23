@@ -398,7 +398,7 @@ var ownershipRules = []rule{
 	{
 		section: values, rule: "A type with a cleanup method and its underlying type are told apart: a value goes from one to the other only where a conversion is written, and a place of the one is never lent as the other, with a conversion or without; nor as another type of the same form with a name of its own. A value that a conversion makes into the type is cleaned up as one, also as a temporary",
 		runs:  []use{{"cleanup_type_converted_where_written", "show([]int(g))"}, {"cleanup_type_converted_where_written", "plain[0] = []int(h)"}, {"conversion_of_copy_to_cleanup_type", "println(look(H(raw)))"}, {"conversion_of_copy_to_cleanup_type", "hs := []H{H(raw), H(mk())}"}, {"conversion_of_copy_to_cleanup_type", "set(&H(mk()))"}, {"cleanup_of_number_and_string_types", "b := Name(s)"}, {"conversion_temporary_of_cleanup_type", "println(rw(Row(mk(3))))"}, {"conversion_temporary_of_cleanup_type", "println(give(Gen(one)))"}},
-		fails: []string{"cleanup_type_passed_as_underlying_type", "cleanup_type_returned_as_underlying_type", "cleanup_type_stored_as_underlying_type", "cleanup_place_lent_as_underlying_type", "place_lent_as_cleanup_type", "cleanup_place_lent_as_underlying_type_by_conversion", "place_lent_as_cleanup_type_by_conversion", "cleanup_place_borrowed_as_underlying_type_by_conversion", "cleanup_receiver_lent_as_underlying_type_by_conversion", "cleanup_place_lent_under_other_name"},
+		fails: []string{"cleanup_type_passed_as_underlying_type", "cleanup_type_returned_as_underlying_type", "cleanup_type_stored_as_underlying_type", "cleanup_place_lent_as_underlying_type", "place_lent_as_cleanup_type", "cleanup_place_lent_as_underlying_type_by_conversion", "place_lent_as_cleanup_type_by_conversion", "cleanup_place_borrowed_as_underlying_type_by_conversion", "cleanup_receiver_lent_as_underlying_type_by_conversion", "value_wrapped_into_optional_of_cleanup_type", "cleanup_place_lent_under_other_name"},
 	},
 	{
 		section: values, rule: "A function value goes into a type with a cleanup method or out of it only where a conversion is written, also where its own type could stand for the other, one optional deep as well; a place of the one is not lent as the other, also to a parameter that only calls it; a value that an expression made is lent converted into such a type, and not converted out of one",
@@ -421,9 +421,9 @@ var ownershipRules = []rule{
 		fails: []string{"borrow_of_conversion_that_copies_variable", "borrow_of_conversion_that_copies_element", "borrow_of_conversion_between_kinds", "borrow_kept_of_conversion_that_copies", "borrow_of_conversion_of_conversion_that_copies", "conversion_to_interface_lent_copies_variable", "conversion_to_optional_lent_copies_variable", "part_of_conversion_that_copies_lent"},
 	},
 	{
-		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is",
+		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is. Without the conversion a place of the one type is not lent as the other, and the message offers it where the value is of a move type",
 		runs:  []use{{"converted_places", "bump(&Ref(h.ref).v)"}, {"converted_places", "fill(&Pair(h.pair)[1])"}, {"converted_places", "drop(&Maybe(h.some))"}, {"converted_places", "more := append(Names(names), \"c\")"}},
-		fails: []string{"converted_place_lent_for_writing", "converted_place_moved", "function_value_under_conversion_called"},
+		fails: []string{"converted_place_lent_for_writing", "converted_place_moved", "function_value_under_conversion_called", "place_lent_under_other_name"},
 	},
 	{
 		section: values, rule: "A value is out of the place it is freed from before its cleanup method runs: the method cannot come to it by the name of a package variable",

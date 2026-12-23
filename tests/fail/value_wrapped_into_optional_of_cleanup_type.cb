@@ -1,0 +1,126 @@
+package main
+
+// A value is given for an optional of a type with a cleanup method only where it would
+// be given for that type: a `func() int` or a `[]int` goes into a `Cl?`, a `Cl??` or a
+// `Row?` once it is converted, at the top as one optional or two deep. An optional type
+// with a cleanup method of its own is told apart from an optional of another type. The
+// optional takes over the value it is given, so no conversion is offered for a place
+// that cannot give its value away, in a call or in a declaration, and the fix says where
+// a variable is moved. The body of a loop over a function borrows the variables of the
+// function around it, so there such a variable gives nothing away. A value of a copy
+// type is copied, and gets the conversion everywhere. A parameter `g (func() int)?` is
+// named as written where the value has no `mutating`, and with the word where the value
+// has it.
+
+type Cl func() int
+
+func (c inout Cl) cleanup() {
+	println("released")
+}
+
+type Row []int
+
+func (r inout Row) cleanup() {
+	println("row")
+}
+
+type Pair [2]int
+
+func (p inout Pair) cleanup() {
+	println("pair")
+}
+
+type MaybeC (func() int)?
+
+func (m inout MaybeC) cleanup() {
+	println("maybe")
+}
+
+type G[T any] func() T
+
+func useW(g G[int]?) int {
+	if k := &g {
+		return k()
+	}
+	return 0
+}
+
+func take(c sink Cl?) int {
+	if k := &c {
+		return k()
+	}
+	return 0
+}
+
+func look(g (func() int)?) int {
+	if k := &g {
+		return k()
+	}
+	return 0
+}
+
+func lookRow(r Row?) int {
+	if v := &r {
+		return len(v)
+	}
+	return 0
+}
+
+func lookPair(p Pair?) int {
+	if v := &p {
+		return v[0]
+	}
+	return 0
+}
+
+func viaParam(xs inout []int, held Cl, two [2]int) {
+	println(lookRow(xs))
+	println(look(held))
+	println(lookPair(two))
+	var kept Row? = xs
+	_ = kept
+}
+
+func viaSet[F ~mutating func() int](g F) int {
+	return look(g)
+}
+
+func one() int {
+	return 1
+}
+
+func upTo(yield func(int) bool) {
+	for i := range 2 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func pair() (func() int, func() int) {
+	return one, one
+}
+
+func main() {
+	var c Cl? = one
+	var d Cl?? = one
+	var r Row? = []int{1}
+	println(take(one))
+	var a, b Cl? = pair()
+	var m MaybeC = one
+	println(look(m))
+	println(useW(m))
+	var cl Cl = Cl(one)
+	println(look(cl))
+	ys := []int{2}
+	println(lookRow(ys))
+	zs := []int{3}
+	for i := range upTo {
+		println(lookRow(zs), i)
+	}
+	_ = c
+	_ = d
+	_ = r
+	_ = a
+	_ = b
+}
