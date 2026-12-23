@@ -95,8 +95,8 @@ func (e NotRegularError) Error() string {
 	return "it is " + e.Kind + ", not a regular file"
 }
 
-// TooLargeError says that a file the compiler was to read as a source is larger than
-// MaxSource.
+// TooLargeError says that a file the compiler was to read is larger than it may be: a
+// source larger than MaxSource.
 type TooLargeError struct {
 	Size int64
 }
@@ -112,11 +112,17 @@ func (e TooLargeError) Error() string {
 // it is refused before it is opened, with a NotRegularError; a file that is too large
 // is refused with a TooLargeError. What the file is, is checked again once it is open.
 func ReadSource(path string) (string, error) {
+	return ReadRegular(path, MaxSource)
+}
+
+// ReadRegular returns the contents of a regular file, or of a link to one, that has at
+// most the given number of bytes, and refuses any other as ReadSource does.
+func ReadRegular(path string, most int64) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", err
 	}
-	if err := regularSource(info); err != nil {
+	if err := regular(info, most); err != nil {
 		return "", err
 	}
 	f, err := os.Open(path)
@@ -128,25 +134,25 @@ func ReadSource(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := regularSource(info); err != nil {
+	if err := regular(info, most); err != nil {
 		return "", err
 	}
-	data, err := io.ReadAll(io.LimitReader(f, MaxSource+1))
+	data, err := io.ReadAll(io.LimitReader(f, most+1))
 	if err != nil {
 		return "", err
 	}
-	if len(data) > MaxSource {
+	if int64(len(data)) > most {
 		return "", TooLargeError{Size: int64(len(data))}
 	}
 	return string(data), nil
 }
 
-// regularSource checks that what a path names may be read as a source.
-func regularSource(info os.FileInfo) error {
+// regular checks that what a path names is a regular file of at most that many bytes.
+func regular(info os.FileInfo, most int64) error {
 	mode := info.Mode()
 	switch {
 	case mode.IsRegular():
-		if info.Size() > MaxSource {
+		if info.Size() > most {
 			return TooLargeError{Size: info.Size()}
 		}
 		return nil
@@ -165,6 +171,94 @@ func regularSource(info os.FileInfo) error {
 // WriteFile creates or replaces a file with the given contents.
 func WriteFile(path string, text string) error {
 	return os.WriteFile(path, []byte(text), 0o644)
+}
+
+// ReplaceFile creates or replaces a file of the directory dir in one step: the text goes
+// into a new file beside it, whose name starts with TemporaryPrefix, and that file takes
+// the name. Whoever reads the name finds the old file or the whole new one, also when
+// this process is stopped halfway or another one writes the same file.
+func ReplaceFile(dir string, name string, text string) error {
+	f, err := os.CreateTemp(dir, TemporaryPrefix)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	if closed := f.Close(); err == nil {
+		err = closed
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), filepath.Join(dir, name))
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
+// TemporaryPrefix starts the name of a file that ReplaceFile has not finished.
+const TemporaryPrefix = "cb-unfinished-"
+
+// CacheDir returns the directory in which programs keep what they can make again, for
+// the user who runs cb. There is none when the environment does not say where it is.
+func CacheDir() (string, bool) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", false
+	}
+	return dir, true
+}
+
+// PrivateDir makes sure that a directory belongs to the user who runs cb and that no one
+// else can write in it, and reports whether it is so. It creates the directory, and those
+// above it, when they are missing. A link in its place is no such directory, and neither
+// is one that others could write in until now, whose contents may be theirs.
+func PrivateDir(path string) bool {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return false
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o022 != 0 {
+		return false
+	}
+	// The system lets only its owner, and the administrator, set who may use a directory.
+	// Setting what is set already changes nothing. For the administrator this says
+	// nothing about whose the directory is.
+	return os.Chmod(path, info.Mode().Perm()) == nil
+}
+
+// File is one regular file in a directory.
+type File struct {
+	Name    string
+	Size    int64
+	Changed int64 // when it was last changed, in nanoseconds since 1970
+}
+
+// FileAt returns what is known of the file a path names, or of the one a link there leads
+// to.
+func FileAt(path string) (File, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return File{}, err
+	}
+	return File{Name: filepath.Base(path), Size: info.Size(), Changed: info.ModTime().UnixNano()}, nil
+}
+
+// ListFiles returns the regular files of a directory, sorted by name. A file that is
+// removed while the directory is read is left out.
+func ListFiles(path string) ([]File, error) {
+	found, err := os.ReadDir(path)
+	if err != nil {
+		return []File{}, err
+	}
+	files := []File{}
+	for _, e := range found {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		files = append(files, File{Name: e.Name(), Size: info.Size(), Changed: info.ModTime().UnixNano()})
+	}
+	return files, nil
 }
 
 // IsDirectory reports whether a path exists and is a directory.

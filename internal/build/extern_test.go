@@ -59,7 +59,7 @@ func TestUndefinedReadsEveryLinker(t *testing.T) {
 // `extern` declaration: the declaration, and the linker's own words.
 func TestExternNotFound(t *testing.T) {
 	version := `if [ "$1" = "--version" ]; then echo 'clang version 22.1.0'; exit 0; fi
-`
+` + compiles
 	fakeClang(t, version+"echo \"/usr/bin/ld: /tmp/calling-1.o: in function \\`main.main':\" >&2\n"+
 		"echo \"calling.cb:(.text+0x2e0): undefined reference to \\`get_pid'\" >&2\n"+
 		"echo 'clang: error: linker command failed with exit code 1 (use -v to see invocation)' >&2\nexit 1\n")

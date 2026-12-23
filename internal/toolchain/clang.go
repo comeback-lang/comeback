@@ -13,8 +13,9 @@ const ClangVariable = "CB_CLANG"
 
 // Clang is a clang that cb can drive.
 type Clang struct {
-	Path  string
-	Major int
+	Path   string
+	Major  int
+	Report string // all that `clang --version` says
 }
 
 // SupportedText returns the supported LLVM versions in words, as "LLVM 22 and 23".
@@ -145,5 +146,32 @@ func FindClang() (Clang, []diag.Diagnostic) {
 			Help: []string{install},
 		}}
 	}
-	return Clang{Path: path, Major: version.Major}, []diag.Diagnostic{}
+	return Clang{Path: path, Major: version.Major, Report: out.Stdout}, []diag.Diagnostic{}
+}
+
+// Identity returns a text that is the same for two runs only when clang makes the same
+// object file of the same LLVM IR with the given arguments in both: which file clang is,
+// and the command that it says it would run, which it is asked for and does not run. The
+// command names the version, the processor and the system the object is for, and every
+// option, also one that comes from a configuration file, from the environment or from a
+// script that stands before clang. The second result is false when clang does not say.
+//
+// What no command shows is not in it: a clang whose libraries alone were built again
+// under the same version, and the contents of a file that an option names.
+func (c Clang) Identity(args []string) (string, bool) {
+	program, err := host.FileAt(c.Path)
+	if err != nil {
+		return "", false
+	}
+	// The command holds the current directory unless it is given another, and LLVM IR
+	// has no use for it.
+	asked := []string{"-###"}
+	asked = append(asked, args...)
+	asked = append(asked, "-ffile-compilation-dir=.", "-x", "ir", "-", "-o", "-")
+	out, err := host.Run(c.Path, asked)
+	if err != nil || out.Code != 0 || !strings.Contains(out.Stderr, "\"-cc1\"") {
+		return "", false
+	}
+	return strconv.Quote(c.Path) + " " + strconv.FormatInt(program.Size, 10) + " " + strconv.FormatInt(program.Changed, 10) + "\n" +
+		strconv.Quote(c.Report) + "\n" + strconv.Quote(out.Stderr) + "\n", true
 }

@@ -205,6 +205,13 @@ for a mistake in the program.
 
 The other subcommands answer `not implemented yet`.
 
+Every build checks the whole program, and has clang compile only code it has not compiled
+before: cb keeps the object files clang made, and takes one again when the LLVM IR, the
+flags, cb and clang are the same. They are in the folder `comeback` of your cache directory (`~/.cache`
+on Linux, `~/Library/Caches` on macOS), take 1 GiB at most, and can be deleted at any time.
+The environment variable `CB_CACHE` names another folder for them by its full path, one in
+which nobody else can write, and `CB_CACHE=off` keeps none.
+
 ## Building
 
 Requirements:

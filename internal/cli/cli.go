@@ -139,6 +139,10 @@ Flags:
     --sanitize=address    build with AddressSanitizer, which stops the program at the
                           first memory error and says where; for work on cb itself
     --diagnostics=json    report errors as JSON, one object a line (default: text)
+
+The object files that clang makes are kept in the user's cache directory, and one is
+used again when the code it was made from has not changed. The environment variable
+CB_CACHE names another directory for them, and CB_CACHE=off keeps none.
 `
 
 const runUsage = `usage: cb run [flags] package [arguments]

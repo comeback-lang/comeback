@@ -1,6 +1,11 @@
 package toolchain
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
 
 func TestParseVersion(t *testing.T) {
 	cases := []struct {
@@ -33,5 +38,70 @@ func TestSupportedText(t *testing.T) {
 	}
 	if got := AnySupportedText(); got != "LLVM 22 or 23" {
 		t.Errorf("AnySupportedText() = %q; update this test together with the supported range", got)
+	}
+}
+
+// TestIdentity checks, with the clang of this machine, that what it makes its objects by
+// is in its identity, wherever clang has it from, and that nothing else is.
+func TestIdentity(t *testing.T) {
+	clang, diags := FindClang()
+	if len(diags) > 0 {
+		t.Skip("no clang that cb supports")
+	}
+	t.Setenv("CCC_OVERRIDE_OPTIONS", "")
+	args := []string{"-Wno-override-module", "-c"}
+	seen := map[string]string{}
+	add := func(what string, clang Clang, args []string) string {
+		t.Helper()
+		text, known := clang.Identity(args)
+		if !known {
+			t.Errorf("%s: no identity", what)
+		}
+		if other, taken := seen[text]; taken {
+			t.Errorf("%s has the identity of %s", what, other)
+		}
+		seen[text] = what
+		return text
+	}
+	first := add("the clang of this machine", clang, args)
+	add("-O2", clang, []string{"-Wno-override-module", "-O2", "-c"})
+	add("another target", clang, []string{"-Wno-override-module", "--target=wasm32-wasip1", "-c"})
+	t.Setenv("CCC_OVERRIDE_OPTIONS", "+-O3")
+	add("options from the environment", clang, args)
+	t.Setenv("CCC_OVERRIDE_OPTIONS", "")
+	t.Chdir(t.TempDir())
+	if again, _ := clang.Identity(args); again != first {
+		t.Errorf("in another directory the identity is\n%s\nand was\n%s", again, first)
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// A script that stands before clang, with options of its own and some from outside.
+	wrapper := clang
+	wrapper.Path = filepath.Join(t.TempDir(), "clang")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(wrapper.Path, []byte("#!/bin/sh\n"+text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("exec '" + clang.Path + "' $CB_TEST_OPTIONS \"$@\"\n")
+	t.Setenv("CB_TEST_OPTIONS", "")
+	add("a script", wrapper, args)
+	t.Setenv("CB_TEST_OPTIONS", "-O1")
+	add("a script told more", wrapper, args)
+	write("exec '" + clang.Path + "' $CB_TEST_OPTIONS \"$@\" # changed\n")
+	add("another script under the same path", wrapper, args)
+
+	for _, text := range []string{"exit 1\n", "echo 'something else' >&2\n"} {
+		write(text)
+		if _, known := wrapper.Identity(args); known {
+			t.Errorf("a clang that does not say what it would run has an identity: %q", text)
+		}
+	}
+	wrapper.Path = filepath.Join(t.TempDir(), "clang")
+	if _, known := wrapper.Identity(args); known {
+		t.Errorf("a clang that is not there has an identity")
 	}
 }

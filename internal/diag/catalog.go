@@ -1101,6 +1101,12 @@ one, while cb check runs on every folder an editor opens. And it reads no such f
 larger than 64 MiB, so that no folder can make it run out of memory. Remove the file, or
 give it a name that does not end in .cb; a source that large is most likely made by a
 program, and can be split over several files of its package.
+
+The code is also given when the environment variable CB_CACHE does not say where to keep
+the object files that clang makes. It takes the full path of a directory, or off:
+
+    CB_CACHE=/var/tmp/my-cache cb build hello.cb
+    CB_CACHE=off cb build hello.cb
 `},
 	{InternalError, "cb made a mistake of its own", `
 The program passed every check, and cb then found that what it had produced from it was

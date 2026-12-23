@@ -376,15 +376,15 @@ func Build(opts Options) (string, bool) {
 			return Report(file, fileError("cannot write `"+output+".mir`", err), opts), false
 		}
 	}
-	if opts.EmitLL || opts.Manifest != "" {
-		diags = link(opts, program, ir, output+".ll", output, true)
+	if opts.Manifest != "" {
+		diags = manifest(opts, ir, output)
 		return Report(file, diags, opts), len(diags) == 0
 	}
 	dir, err := host.MakeTempDir("cb-build-")
 	if err != nil {
 		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
 	}
-	diags = link(opts, program, ir, filepath.Join(dir, DefaultOutput(opts.Source)+".ll"), output, false)
+	diags = link(opts, program, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
 	if err := host.RemoveAll(dir); err != nil && len(diags) == 0 {
 		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
@@ -410,78 +410,184 @@ func dropped(said string) string {
 	return ""
 }
 
-// link writes the LLVM IR and has clang turn it into the executable. A function of C
-// that the program declares and the linker does not find is reported where the program
-// declares it.
-func link(opts Options, program mir.Program, ir string, llPath string, output string, kept bool) []diag.Diagnostic {
-	if err := host.WriteFile(llPath, ir); err != nil {
-		return fileError("cannot write `"+llPath+"`", err)
-	}
-	args := []string{"-Wno-override-module"}
-	sysroot := toolchain.Sysroot{}
+// irFlags are the arguments for clang that only LLVM IR needs.
+var irFlags = [1]string{"-Wno-override-module"}
+
+// clangFlags returns the arguments that clang is given whatever it makes, and those for
+// the linker alone.
+func clangFlags(opts Options) (both []string, linker []string, diags []diag.Diagnostic) {
+	both, linker = []string{}, []string{}
 	if opts.Target.WASI {
-		found, diags := toolchain.FindWASISysroot()
+		sysroot, diags := toolchain.FindWASISysroot()
 		if len(diags) > 0 {
-			return diags
+			return []string{}, []string{}, diags
 		}
-		sysroot = found
-		args = append(args, "--target="+sysroot.Triple, "--sysroot="+sysroot.Path)
+		both = append(both, "--target="+sysroot.Triple, "--sysroot="+sysroot.Path)
 	}
 	if opts.Optimize {
-		args = append(args, "-O2")
+		both = append(both, "-O2")
 	}
 	if opts.Sanitize {
-		args = append(args, "-fsanitize=address")
+		both = append(both, "-fsanitize=address")
 	}
 	if opts.Target.WASI {
 		// The stack first in memory, with the size it has on other systems, and
 		// memory capped: a stack pointer that runs past the low end of the stack then
 		// wraps to an address no memory reaches, and the module traps (see
 		// target.Wasm32).
-		args = append(args, "-Wl,--stack-first", "-Wl,-z,stack-size="+strconv.FormatInt(opts.Target.Stack, 10), "-Wl,--max-memory="+strconv.FormatInt(opts.Target.Memory, 10))
+		linker = append(linker, "-Wl,--stack-first", "-Wl,-z,stack-size="+strconv.FormatInt(opts.Target.Stack, 10), "-Wl,--max-memory="+strconv.FormatInt(opts.Target.Memory, 10))
 	}
-	// The math library last: on some targets LLVM turns an operation on floating
-	// point numbers into a call of it.
-	args = append(args, "-o", output, llPath, "-lm")
-	if opts.Manifest != "" {
-		name, _ := toolchain.ClangName()
-		if err := host.WriteFile(opts.Manifest, CommandLine(name, args)+"\n"); err != nil {
-			return fileError("cannot write `"+opts.Manifest+"`", err)
+	return both, linker, []diag.Diagnostic{}
+}
+
+// joined returns the arguments of several lists as one list.
+func joined(lists ...[]string) []string {
+	out := []string{}
+	for _, list := range lists {
+		out = append(out, list...)
+	}
+	return out
+}
+
+// oneStep returns the arguments with which clang builds an executable from the LLVM IR
+// beside it, both and linker being what clangFlags returns.
+func oneStep(both []string, linker []string, output string) []string {
+	return joined(irFlags[:], both, linker, []string{"-o", output, output + ".ll", "-lm"})
+}
+
+// manifest writes the LLVM IR beside the executable to be, and the clang command that
+// builds the executable from it.
+func manifest(opts Options, ir string, output string) []diag.Diagnostic {
+	llPath := output + ".ll"
+	if err := host.WriteFile(llPath, ir); err != nil {
+		return fileError("cannot write `"+llPath+"`", err)
+	}
+	both, linker, diags := clangFlags(opts)
+	if len(diags) > 0 {
+		return diags
+	}
+	args := oneStep(both, linker, output)
+	name, _ := toolchain.ClangName()
+	if err := host.WriteFile(opts.Manifest, CommandLine(name, args)+"\n"); err != nil {
+		return fileError("cannot write `"+opts.Manifest+"`", err)
+	}
+	return []diag.Diagnostic{}
+}
+
+// link has clang turn LLVM IR into the executable: into an object file first, unless one
+// is kept that clang made of the same IR, and the object file into the executable.
+// temporary is the path of the files that go between, without an extension. A function
+// of C that the program declares and the linker does not find is reported where the
+// program declares it.
+func link(opts Options, program mir.Program, ir string, temporary string, output string) []diag.Diagnostic {
+	if opts.EmitLL {
+		// A copy for the user. clang reads one of its own, which nothing else can change
+		// before it does.
+		if err := host.WriteFile(output+".ll", ir); err != nil {
+			return fileError("cannot write `"+output+".ll`", err)
 		}
-		return []diag.Diagnostic{}
+	}
+	both, linker, diags := clangFlags(opts)
+	if len(diags) > 0 {
+		return diags
 	}
 	clang, diags := toolchain.FindClang()
 	if len(diags) > 0 {
 		return diags
 	}
-	out, err := host.Run(clang.Path, args)
-	if err == nil && out.Code == 0 {
-		if lost := dropped(out.Stderr); lost != "" {
-			if err := host.RemoveAll(output); err != nil {
-				return fileError("cannot remove `"+output+"`", err)
-			}
-			return mistake([]string{"clang left the debug line information out: " + lost})
-		}
-		// The linker of WebAssembly links a call that cannot work, and says so in a
-		// warning. That is an error of the program, and no module is left behind.
-		if wrong := mismatched(program, out.Stderr, opts.Target); len(wrong) > 0 {
-			if err := host.RemoveAll(output); err != nil {
-				return fileError("cannot remove `"+output+"`", err)
-			}
-			return wrong
-		}
+	objectPath := temporary + ".o"
+	if diags := compile(opts, clang, joined(irFlags[:], both, []string{"-c"}), ir, temporary+".ll", objectPath, output); len(diags) > 0 {
 		return diags
 	}
-	if opts.Target.WASI {
-		// A part of the toolchain for WebAssembly that is missing is said in words
-		// of its own, with its package.
-		if missing := toolchain.WASIProblem(clang, sysroot.Triple); len(missing) > 0 {
+
+	// The math library last: on some targets LLVM turns an operation on floating
+	// point numbers into a call of it.
+	args := joined(both, linker, []string{"-o", output, objectPath, "-lm"})
+	out, err := host.Run(clang.Path, args)
+	if err != nil || out.Code != 0 {
+		if missing := missingForWASI(opts, clang); len(missing) > 0 {
 			return missing
 		}
+		if missing := notFound(program, out.Stderr, opts.Target); len(missing) > 0 {
+			return missing
+		}
+		return clangFailed(opts, clang, args, out, err, output)
 	}
-	if missing := notFound(program, out.Stderr, opts.Target); len(missing) > 0 {
-		return missing
+	// The linker of WebAssembly links a call that cannot work, and says so in a
+	// warning. That is an error of the program, and no module is left behind.
+	if wrong := mismatched(program, out.Stderr, opts.Target); len(wrong) > 0 {
+		if err := host.RemoveAll(output); err != nil {
+			return fileError("cannot remove `"+output+"`", err)
+		}
+		return wrong
 	}
+	return []diag.Diagnostic{}
+}
+
+// compile writes the object file that clang makes of LLVM IR with the given arguments.
+// An object that is kept for the same IR and the same arguments is taken as it is, and
+// one that clang made without a word is kept. output is the executable to be, which a
+// message names.
+func compile(opts Options, clang toolchain.Clang, args []string, ir string, llPath string, objectPath string, output string) []diag.Diagnostic {
+	kept, diags := keptObjects()
+	if len(diags) > 0 {
+		return diags
+	}
+	// With AddressSanitizer an object holds the path of the file its IR came from, which
+	// is another one in every build.
+	key := ""
+	if kept.dir != "" && !opts.Sanitize {
+		if found, known := objectKey(clang, args, ir); known {
+			key = found
+		}
+	}
+	if key == "" {
+		kept = objects{}
+	}
+	if object, found := kept.find(key); found {
+		if err := host.WriteFile(objectPath, object); err != nil {
+			return fileError("cannot write `"+objectPath+"`", err)
+		}
+		return []diag.Diagnostic{}
+	}
+	if err := host.WriteFile(llPath, ir); err != nil {
+		return fileError("cannot write `"+llPath+"`", err)
+	}
+	args = joined(args, []string{"-o", objectPath, llPath})
+	out, err := host.Run(clang.Path, args)
+	if err != nil || out.Code != 0 {
+		if missing := missingForWASI(opts, clang); len(missing) > 0 {
+			return missing
+		}
+		return clangFailed(opts, clang, args, out, err, output)
+	}
+	if lost := dropped(out.Stderr); lost != "" {
+		return mistake([]string{"clang left the debug line information out: " + lost})
+	}
+	if out.Stderr == "" {
+		if object, err := host.ReadFile(objectPath); err == nil {
+			kept.keep(key, object, maxObjects)
+		}
+	}
+	return []diag.Diagnostic{}
+}
+
+// missingForWASI says which part of the toolchain for WebAssembly is missing, in words of
+// its own and with its package, after clang failed on a module.
+func missingForWASI(opts Options, clang toolchain.Clang) []diag.Diagnostic {
+	if !opts.Target.WASI {
+		return []diag.Diagnostic{}
+	}
+	sysroot, diags := toolchain.FindWASISysroot()
+	if len(diags) > 0 {
+		return diags
+	}
+	return toolchain.WASIProblem(clang, sysroot.Triple)
+}
+
+// clangFailed returns the diagnostic for a run of clang that failed for a reason that is
+// not in the program. err is set when clang did not start.
+func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Output, err error, output string) []diag.Diagnostic {
 	d := diag.Diagnostic{
 		Code:      diag.ClangFailed,
 		Message:   "clang could not build the program",
@@ -503,8 +609,11 @@ func link(opts Options, program mir.Program, ir string, llPath string, output st
 		}
 	}
 	d.Notes = append(d.Notes, "cb found nothing wrong with the program, so the cause is a defect in cb, or the installation of clang or of the system linker")
-	if !kept {
-		d.Help = append(d.Help, "build again with --emit-ll to keep the LLVM IR that clang was given")
+	if both, linker, diags := clangFlags(opts); opts.EmitLL && len(diags) == 0 {
+		d.Help = append(d.Help, "the LLVM IR is kept in `"+output+".ll`; to build from it by hand, run: "+CommandLine(clang.Path, oneStep(both, linker, output)))
+	}
+	if !opts.EmitLL {
+		d.Help = append(d.Help, "build again with `cb build --emit-ll` to keep the LLVM IR that clang was given")
 	}
 	d.Help = append(d.Help, "if clang builds C programs on this machine, please report this as a defect in cb, with the program")
 	return []diag.Diagnostic{d}
@@ -539,7 +648,7 @@ func Run(opts Options, args []string) (int, string) {
 		return 1, Report(source.New(opts.Source, ""), diags, opts)
 	}
 	opts.Output = filepath.Join(dir, DefaultOutput(opts.Source))
-	opts.EmitLL = true // the LLVM IR goes into the same directory and is removed with it
+	opts.EmitLL = false
 	opts.Manifest = ""
 	stderr, ok := Build(opts)
 	if !ok {

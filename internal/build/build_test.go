@@ -235,6 +235,20 @@ func fakeClang(t *testing.T, script string) string {
 	return path
 }
 
+// compiles is what a stand in for clang does when it is asked for an object file, and
+// not for the executable: it succeeds, and writes nothing.
+const compiles = "for arg; do if [ \"$arg\" = \"-c\" ]; then exit 0; fi; done\n"
+
+// TestMain runs the tests of this package with no object files kept, so that they start
+// clang when they mean to and leave nothing in the cache of the user. The tests of the
+// kept object files name a directory of their own.
+func TestMain(m *testing.M) {
+	if err := os.Setenv(CacheVariable, "off"); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
+
 func buildHello(t *testing.T, opts Options) (string, bool, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -301,13 +315,13 @@ echo '' >&2
 echo '1 error generated.' >&2
 exit 1
 `)
-	text, ok, out := buildHello(t, Options{})
-	if ok || !strings.HasPrefix(text, "error[E0303]: clang could not build the program\nnote: the command was: "+clang+" -Wno-override-module -o "+out+" ") {
+	text, ok, _ := buildHello(t, Options{})
+	if ok || !strings.HasPrefix(text, "error[E0303]: clang could not build the program\nnote: the command was: "+clang+" -Wno-override-module -c -o ") {
 		t.Fatalf("got ok=%v and\n%s", ok, text)
 	}
 	for _, want := range []string{
 		"note: clang said: hello.ll:3:1: error: expected top-level entity\nnote: clang said: 1 error generated.\n",
-		"help: build again with --emit-ll to keep the LLVM IR that clang was given\n",
+		"help: build again with `cb build --emit-ll` to keep the LLVM IR that clang was given\n",
 		"please report this as a defect in cb",
 	} {
 		if !strings.Contains(text, want) {
@@ -317,13 +331,27 @@ exit 1
 	if text, _, _ := buildHello(t, Options{EmitLL: true}); strings.Contains(text, "--emit-ll") {
 		t.Errorf("with --emit-ll the message must not suggest it:\n%s", text)
 	}
+	text, _, out := buildHello(t, Options{EmitLL: true, Optimize: true})
+	if want := "help: the LLVM IR is kept in `" + out + ".ll`; to build from it by hand, run: " + clang + " -Wno-override-module -O2 -o " + out + " " + out + ".ll -lm\n"; !strings.Contains(text, want) {
+		t.Errorf("the message lacks %q:\n%s", want, text)
+	}
+
+	// The command that failed is the one the message shows, also when it is the link.
+	clang = fakeClang(t, `if [ "$1" = "--version" ]; then echo 'clang version 22.1.0'; exit 0; fi
+`+compiles+`echo 'clang: error: unable to execute command: posix_spawn failed' >&2
+exit 1
+`)
+	text, ok, out = buildHello(t, Options{})
+	if ok || !strings.HasPrefix(text, "error[E0303]: clang could not build the program\nnote: the command was: "+clang+" -o "+out+" ") {
+		t.Errorf("the link failed: got ok=%v and\n%s", ok, text)
+	}
 }
 
 // TestBuildDrivesClang uses a stand in that records how it was called.
 func TestBuildDrivesClang(t *testing.T) {
 	record := filepath.Join(t.TempDir(), "args")
 	fakeClang(t, `if [ "$1" = "--version" ]; then echo 'Ubuntu clang version 23.1.0 (1ubuntu1)'; exit 0; fi
-echo "$@" > '`+record+`'
+echo "$@" >> '`+record+`'
 for arg; do case "$arg" in *.ll) cp "$arg" '`+record+`.ll';; esac; done
 echo 'warning: something harmless' >&2
 `)
@@ -335,15 +363,18 @@ echo 'warning: something harmless' >&2
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An object file first, in a directory of its own, and then the executable from it.
 	fields := strings.Fields(string(args))
-	if len(fields) != 5 || fields[0] != "-Wno-override-module" || fields[1] != "-o" || fields[2] != out || !strings.HasSuffix(fields[3], "hello.ll") || fields[4] != "-lm" {
+	if len(fields) != 9 || !strings.HasSuffix(fields[4], "hello.ll") {
 		t.Fatalf("clang was called with %q", args)
 	}
-	if _, err := os.Stat(fields[3]); err == nil {
-		t.Errorf("the temporary LLVM IR %s was left behind", fields[3])
+	temporary := filepath.Dir(fields[4])
+	object := filepath.Join(temporary, "hello.o")
+	if want := "-Wno-override-module -c -o " + object + " " + fields[4] + "\n-o " + out + " " + object + " -lm\n"; string(args) != want {
+		t.Fatalf("clang was called with %q, want %q", args, want)
 	}
-	if _, err := os.Stat(filepath.Dir(fields[3])); err == nil {
-		t.Errorf("the temporary directory %s was left behind", filepath.Dir(fields[3]))
+	if _, err := os.Stat(temporary); err == nil {
+		t.Errorf("the temporary directory %s was left behind", temporary)
 	}
 	ir, err := os.ReadFile(record + ".ll")
 	if err != nil || !strings.Contains(string(ir), "define i32 @main()") {
@@ -358,7 +389,10 @@ echo 'warning: something harmless' >&2
 		t.Errorf("--emit-ll did not keep the LLVM IR beside the executable: %v", err)
 	}
 
-	// -O and the sanitizer reach clang, and the sanitizer marks every function.
+	// -O and the sanitizer reach clang in both runs, and the sanitizer marks every function.
+	if err := os.Remove(record); err != nil {
+		t.Fatal(err)
+	}
 	text, ok, out = buildHello(t, Options{Optimize: true, Sanitize: true, EmitLL: true, EmitMIR: true})
 	if !ok || text != "" {
 		t.Fatalf("-O: got ok=%v and %q", ok, text)
@@ -367,7 +401,14 @@ echo 'warning: something harmless' >&2
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "-Wno-override-module -O2 -fsanitize=address -o " + out + " " + out + ".ll -lm\n"; string(args) != want {
+	fields = strings.Fields(string(args))
+	if len(fields) != 13 {
+		t.Fatalf("clang was called with %q", args)
+	}
+	if fields[6] == out+".ll" {
+		t.Errorf("clang reads the LLVM IR beside the executable, which another program can change before it does")
+	}
+	if want := "-Wno-override-module -O2 -fsanitize=address -c -o " + fields[5] + " " + fields[6] + "\n-O2 -fsanitize=address -o " + out + " " + fields[5] + " -lm\n"; string(args) != want {
 		t.Errorf("clang was called with %q, want %q", args, want)
 	}
 	marked, err := os.ReadFile(out + ".ll")

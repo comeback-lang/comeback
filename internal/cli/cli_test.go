@@ -359,3 +359,12 @@ func TestUnknownCommand(t *testing.T) {
 		t.Errorf("got code %d, stderr %q", res.Code, res.Stderr)
 	}
 }
+
+// TestMain runs the tests of this package with no object files kept: every build starts
+// clang, and nothing is left in the cache of the user.
+func TestMain(m *testing.M) {
+	if err := os.Setenv("CB_CACHE", "off"); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
