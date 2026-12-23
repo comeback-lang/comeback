@@ -1,0 +1,41 @@
+error[E0410]: the parameter `a` can be given a window of itself and of nothing else, and `mine[:]` is not one
+  at fail/from_parameter_given_own_value.cb:10:7
+   |
+ 7 | func ofLocal(a []string) iter.Seq[string] from a {
+   |              ~ `a` is declared in the default mode: a read only window of what the caller lent
+   |                                           ~~~~~~ what `ofLocal` returns borrows from `a`
+ 8 |     mine := []string{"m"}
+   |     ~~~~ `mine` is declared here: a variable of the function's own
+ 9 |     if len(a) == 0 {
+10 |         a = mine[:]
+   |             ^^^^^^^ a window of `mine`
+   |
+note: `a` is a read only view of a slice the caller lent, and the callers keep that one lent for as long as they use the result, since the `from` clause names it. So `a` may move its ends, as in `a = a[1:]`. Anything else could change or go away while the result still refers to it
+help: to look at other elements, declare a variable for the window: `rest := mine[:]`
+
+error[E0410]: the parameter `a` can be given a window of itself and of nothing else, and `spare[:]` is not one
+  at fail/from_parameter_given_own_value.cb:22:6
+   |
+21 | func ofPackage(a []string) (func() int) from a {
+   |                ~ `a` is declared in the default mode: a read only window of what the caller lent
+   |                                         ~~~~~~ what `ofPackage` returns borrows from `a`
+22 |     a = spare[:]
+   |         ^^^^^^^^ a window of `spare`
+   |
+note: `a` is a read only view of a slice the caller lent, and the callers keep that one lent for as long as they use the result, since the `from` clause names it. So `a` may move its ends, as in `a = a[1:]`. Anything else could change or go away while the result still refers to it
+help: to look at other elements, declare a variable for the window: `rest := spare[:]`
+
+error[E0410]: the parameter `a` can be given a window of itself and of nothing else, and `b[:]` is not one
+  at fail/from_parameter_given_own_value.cb:29:6
+   |
+28 | func ofInout(a []string, b inout []string) (func() int) from a {
+   |              ~ `a` is declared in the default mode: a read only window of what the caller lent
+   |                          ~ `b` is declared `inout`: the function may change what it holds
+   |                                                         ~~~~~~ what `ofInout` returns borrows from `a`
+29 |     a = b[:]
+   |         ^^^^ a window of `b`
+   |
+note: `a` is a read only view of a slice the caller lent, and the callers keep that one lent for as long as they use the result, since the `from` clause names it. So `a` may move its ends, as in `a = a[1:]`. Anything else could change or go away while the result still refers to it
+help: to look at other elements, declare a variable for the window: `rest := b[:]`
+
+cb: found 3 errors; run `cb explain E0410` to read more about the first

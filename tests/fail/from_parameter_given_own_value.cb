@@ -1,0 +1,42 @@
+package main
+
+import "iter"
+
+var spare []string = []string{"spare"}
+
+func ofLocal(a []string) iter.Seq[string] from a {
+	mine := []string{"m"}
+	if len(a) == 0 {
+		a = mine[:]
+	}
+	return func(yield func(string) bool) {
+		for _, x := range a {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func ofPackage(a []string) (func() int) from a {
+	a = spare[:]
+	return func() int {
+		return len(a)
+	}
+}
+
+func ofInout(a []string, b inout []string) (func() int) from a {
+	a = b[:]
+	return func() int {
+		return len(a)
+	}
+}
+
+func main() {
+	xs := []string{"x"}
+	println(ofPackage(xs)())
+	println(ofInout(xs, &xs)())
+	for x := range ofLocal(xs) {
+		println(x)
+	}
+}

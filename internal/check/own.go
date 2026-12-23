@@ -3561,8 +3561,31 @@ type selfWindow struct {
 // parameter of a copy type is not lent: it is a copy of the function's own, which the
 // function may change. Neither is one of a type that is a copy type for some of the
 // types its type parameters admit: the body is right for each of them.
+//
+// Nothing is lent beside the parameter that a `from` clause names: the caller keeps the
+// argument of that one lent for as long as it uses the result, and every other argument
+// for the call alone (see besideSource).
 func (c *checker) lentBeside(other int32, param int32) bool {
-	if other == 0 {
+	return !c.besideSource(other, param) && c.lentForCall(other, param)
+}
+
+// besideSource reports whether a slice parameter is the one that the `from` clause of
+// its function names, and other is another variable that the caller lent for the call.
+func (c *checker) besideSource(other int32, param int32) bool {
+	return other != param && c.isSource(param) && c.lentForCall(other, param)
+}
+
+// isSource reports whether a variable is the parameter that the `from` clause of its
+// function names.
+func (c *checker) isSource(param int32) bool {
+	o := c.info.Objects[param]
+	return o.Func != -1 && c.info.Source(c.info.Funcs[o.Func]) == param
+}
+
+// lentForCall is the first half of lentBeside: what the caller keeps unchanged for as
+// long as the function runs.
+func (c *checker) lentForCall(other int32, param int32) bool {
+	if other == 0 || other == noVariable {
 		return false
 	}
 	o := c.info.Objects[other]
@@ -3622,6 +3645,10 @@ func (c *checker) rebindParameter(l int32, r int32, obj int32) bool {
 // window or borrow that the value went through, when there is one, and at is where
 // that local was given it by an assignment: 0 when it was declared with it.
 func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32, via int32) {
+	if c.besideSource(other, obj) {
+		c.notOfSource(r, obj, other, at, via)
+		return
+	}
 	o := c.info.Objects[obj]
 	what := c.what(obj)
 	value := c.strip(r)
@@ -3632,6 +3659,13 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 		Primary: diag.Label{Span: c.span(r), Text: "not a window of `" + o.Name + "`, nor of a slice that is reached through a parameter in the default mode"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode: a read only window of what the caller lent"}},
 		Notes:   []string{"`" + o.Name + "` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `" + o.Name + "` still refers to it"},
+	}
+	ofSource := c.isSource(obj)
+	if ofSource {
+		d.Message = "the " + what + " `" + o.Name + "` can be given a window of itself and of nothing else, and `" + written + "` is not one"
+		d.Primary.Text = "not a window of `" + o.Name + "`"
+		d.Related = append(d.Related, c.declaredWithFrom(o.Func)...)
+		d.Notes[0] = "`" + o.Name + "` is a read only view of a slice the caller lent, and the callers keep that one lent for as long as they use the result, since the `from` clause names it. So `" + o.Name + "` may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`. Anything else could change or go away while the result still refers to it"
 	}
 	named := c.tree.Node(value).Kind == syntax.NodeIdent
 	if other != 0 {
@@ -3689,6 +3723,9 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is a copy of the function's own: the function may change it"})
 			case s.Mode == types.ModeDefault && s.Type != types.Invalid && c.info.Types.MayCopy(s.Type):
 				d.Related = append(d.Related, diag.Label{Span: c.span(s.Ident), Text: name + " is " + c.a(s.Type) + ", a copy type for some type arguments: " + name + " is then a copy of the function's own, which goes away when the function returns"})
+				if ofSource {
+					break
+				}
 				d.Notes = append(d.Notes, "a parameter in the default mode is lent by the caller only when its type is moved. The body of a function with type parameters is checked once, for every type they admit, so "+name+" counts as lent only if "+c.a(s.Type)+" is moved for every type argument")
 			}
 		}
@@ -3702,6 +3739,34 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 		d.Help = []string{"to look at other elements, give the value a name first, and declare a variable for a window of that one; leave `" + o.Name + "` as it is"}
 	default:
 		d.Help = []string{"to look at other elements, declare a variable for the window: `rest := " + written + "`"}
+	}
+	c.report(d)
+}
+
+// notOfSource reports a slice parameter that the `from` clause of its function names,
+// and that is given a window of something else which the caller lent. The arguments are
+// those of notOfItself.
+func (c *checker) notOfSource(r int32, obj int32, other int32, at int32, via int32) {
+	o, s := c.info.Objects[obj], c.info.Objects[other]
+	f := c.info.Funcs[o.Func]
+	name, source := "`"+o.Name+"`", "`"+s.Name+"`"
+	d := diag.Diagnostic{
+		Code:    diag.DependentEscapes,
+		Message: name + " is given a window of " + source + ", and `" + f.Name + "` may return only what borrows from " + name,
+		Primary: diag.Label{Span: c.span(r), Text: "this comes from " + source + ", which the `from` clause does not name"},
+		Related: c.declaredWithFrom(o.Func),
+		Notes:   []string{"the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of " + source + " is lent for the call alone: it may change or go away while the result is still used. So " + name + " may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and stands for a window of nothing else"},
+		Help:    []string{"where only this function reads the elements, declare a variable for the window: `" + c.spare("rest", "part", "window") + " := " + c.text(r) + "`", "where the result is to read them, let the caller choose what it passes as " + name},
+	}
+	if c.tree.Node(c.strip(r)).Kind == syntax.NodeIdent {
+		d.Help[0] = "where only this function reads the elements, use `" + c.text(r) + "` itself, and leave " + name + " as it is"
+	}
+	if via != 0 {
+		where := c.span(c.info.Objects[via].Ident)
+		if at != 0 {
+			where = c.span(at)
+		}
+		d.Related = append(d.Related, diag.Label{Span: where, Text: "`" + c.info.Objects[via].Name + "` refers to " + source + " from here on"})
 	}
 	c.report(d)
 }

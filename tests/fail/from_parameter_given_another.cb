@@ -1,0 +1,85 @@
+package main
+
+import "iter"
+
+type Names []string
+
+type Shelf struct {
+	items []string
+	rows  [][]string
+}
+
+// each walks what it is given: every function below returns the same kind of value.
+func each(xs []string) iter.Seq[string] from xs {
+	return func(yield func(string) bool) {
+		for _, x := range xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func assigned(a []string, b []string) iter.Seq[string] from a {
+	a = b
+	return each(a)
+}
+
+func swapped(a []string, b []string) iter.Seq[string] from a {
+	a, b = b, a
+	return each(a)
+}
+
+func ofField(a []string, s Shelf) iter.Seq[string] from a {
+	if len(a) == 0 {
+		a = s.items[1:]
+	}
+	return each(a)
+}
+
+func ofElement(a []string, s Shelf) iter.Seq[string] from a {
+	for len(a) > 1 {
+		a = s.rows[0][:]
+	}
+	return each(a)
+}
+
+func throughLocal(a []string, b []string) iter.Seq[string] from a {
+	w := a[:]
+	if len(b) > 1 {
+		w = b[:]
+	}
+	a = w
+	return each(a)
+}
+
+func (a Names) Values(b Names) iter.Seq[string] from a {
+	a = b[:]
+	return func(yield func(string) bool) {
+		for _, x := range a {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func Of[E any](a []E, b []E) (func() int) from a {
+	a = b
+	return func() int {
+		return len(a)
+	}
+}
+
+func rest(b []string, a ...string) iter.Seq[string] from a {
+	a = b
+	return each(a)
+}
+
+func main() {
+	xs := []string{"kept"}
+	seq := swapped(xs, []string{"gone"})
+	for s := range seq {
+		println(s)
+	}
+}

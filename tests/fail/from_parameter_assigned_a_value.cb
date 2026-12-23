@@ -1,0 +1,20 @@
+package main
+
+func own(a []string) (func() int) from a {
+	a = clone(a)
+	return func() int {
+		return len(a)
+	}
+}
+
+func empty(a []string) (func() int) from a {
+	a = []string{}
+	return func() int {
+		return len(a)
+	}
+}
+
+func main() {
+	xs := []string{"x"}
+	println(own(xs)(), empty(xs)())
+}

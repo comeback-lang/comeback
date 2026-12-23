@@ -1662,7 +1662,9 @@ pointer owns.
     }
 
 A parameter of a copy type is not such a parameter: the function has a copy of its own,
-which it may change.
+which it may change. And in a function that is declared with from, the parameter that the
+clause names stands for windows of itself and of nothing else (E0804): the callers keep
+that argument lent while they use the result, and the others for the call alone.
 
 The parameter cannot be made to stand for anything else: a slice of the function's own,
 which is freed while the parameter could still be used, or a slice that was lent for
@@ -3589,6 +3591,16 @@ sequence on says what it borrows from, and may then return it:
 
     func (r Registry) Names() iter.Seq[string] from r {
         return r.names.All()
+    }
+
+The parameter that the clause names keeps standing for what the caller lent there. A
+slice may move its ends, a = a[1:], and is given a window of nothing else:
+
+    func either(a []string, b []string) iter.Seq[string] from a {
+        if len(a) == 0 {
+            a = b[:]                    refused: the caller does not keep b lent
+        }
+        return values(a)
     }
 
 A function that returns a window of what it was lent will say so with from as well;

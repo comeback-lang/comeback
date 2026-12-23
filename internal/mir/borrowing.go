@@ -29,7 +29,9 @@ import (
 //   - the carrier is made where the owner gets its value, before anything else can
 //     run, and it holds every temporary that stands for what the owner borrows from;
 //   - a function returns a marked value only where it has From, and only one that
-//     borrows from places of the parameter that From names;
+//     borrows from places of the parameter that From names. That such a parameter, where
+//     it is a slice, is given a window of itself and of nothing else is held by
+//     VerifyBorrows, which knows what each local refers to (see ofCaller);
 //   - a function value that owns its environment borrows a place in it only in a
 //     function with From, and only a place of that parameter.
 

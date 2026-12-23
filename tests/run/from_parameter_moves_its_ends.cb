@@ -1,0 +1,155 @@
+package main
+
+import "iter"
+
+type Names []string
+
+func each(xs []string) iter.Seq[string] from xs {
+	return func(yield func(string) bool) {
+		for _, x := range xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+// after skips the names that are empty: the parameter moves its first end.
+func after(a []string) iter.Seq[string] from a {
+	for len(a) > 0 && a[0] == "" {
+		a = a[1:]
+	}
+	return each(a)
+}
+
+// middle leaves out both ends, the second time through a window with a name.
+func middle(a []string) iter.Seq[string] from a {
+	a = a[1:]
+	w := a[:len(a)-1]
+	a = w
+	return each(a)
+}
+
+// longer reads another slice and moves its ends too: only the parameter that the
+// clause names is held to its own elements.
+func longer(a []string, b []string) iter.Seq[string] from a {
+	n := 0
+	for len(b) > 0 {
+		b = b[1:]
+		n++
+	}
+	b = a[:]
+	println(n, len(b))
+	a = a[min(n, len(a)):]
+	return each(a)
+}
+
+// either stands for one of two slices: without a clause, nothing outlives the call.
+func either(a []string, b []string) int {
+	if len(a) < len(b) {
+		a, b = b, a
+	}
+	n := 0
+	for _, x := range a {
+		n += len(x)
+	}
+	return n
+}
+
+func (a Names) From(i int) iter.Seq[string] from a {
+	a = a[i:]
+	return func(yield func(string) bool) {
+		for _, x := range a {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func Count[E any](a []E) (func() int) from a {
+	a = a[1:]
+	return func() int {
+		return len(a)
+	}
+}
+
+// found gives a window its elements after it was declared, on some ways only.
+func found(a []string, name string) iter.Seq[string] from a {
+	var best []string
+	for i := range len(a) {
+		if a[i] == name {
+			best = a[i:]
+		}
+	}
+	a = best
+	return each(a)
+}
+
+type Node struct {
+	name string
+	kids []Node
+	byID map[int]Node
+}
+
+// under goes down through an entry of a map, which is a part of what the parameter
+// holds.
+func under(a []Node, id int) (func() int) from a {
+	if n := &a[0].byID[id] {
+		a = n.kids[:]
+	}
+	return func() int {
+		return len(a)
+	}
+}
+
+// last goes down through every entry of the map.
+func last(a []Node) (func() string) from a {
+	for _, n := range &a[0].byID {
+		a = n.kids[1:]
+	}
+	return func() string {
+		return a[0].name
+	}
+}
+
+// held lends the parameter to an interface value and takes a window from there.
+func held(a []string) (func() int) from a {
+	var i interface{} = &a
+	if v := &i.([]string) {
+		a = v[1:]
+	}
+	return func() int {
+		return len(a)
+	}
+}
+
+func main() {
+	xs := []string{"", "", "one", "two", "three"}
+	for x := range after(xs) {
+		println(x)
+	}
+	for x := range middle(xs[1:]) {
+		println(x)
+	}
+	for x := range longer(xs, []string{"a", "b", "c"}) {
+		println(x)
+	}
+	println(either(xs, []string{"four"}))
+	names := Names{"p", "q", "r"}
+	for x := range names.From(2) {
+		println(x)
+	}
+	println(Count([]int{1, 2, 3})())
+	ys := []int{1, 2, 3}
+	println(Count(ys)())
+	for x := range found(xs, "two") {
+		println(x)
+	}
+	for x := range found(xs, "none") {
+		println("not reached", x)
+	}
+	kids := []Node{Node{name: "k", kids: []Node{}, byID: map[int]Node{}}, Node{name: "l", kids: []Node{}, byID: map[int]Node{}}}
+	nodes := []Node{Node{name: "n", kids: []Node{}, byID: map[int]Node{7: Node{name: "m", kids: kids, byID: map[int]Node{}}}}}
+	println(under(nodes, 7)(), under(nodes, 8)(), last(nodes)(), held(xs)())
+}

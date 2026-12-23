@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/comeback-lang/comeback/internal/drop"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -89,7 +90,13 @@ func main() {
 // borrowing returns the MIR of borrowingText as lowering wrote it.
 func borrowing(t *testing.T) mir.Program {
 	t.Helper()
-	prog, found := load.Single(source.New("borrowing.cb", borrowingText), target.Native)
+	return loweredText(t, borrowingText)
+}
+
+// loweredText returns the MIR of a program as lowering wrote it.
+func loweredText(t *testing.T, text string) mir.Program {
+	t.Helper()
+	prog, found := load.Single(source.New("borrowing.cb", text), target.Native)
 	program, _, diags := front(prog, found, target.Native, true, false, []string{})
 	if len(diags) > 0 {
 		t.Fatalf("the front end rejects the program: %s", diags[0].Message)
@@ -306,6 +313,127 @@ func TestSecondNetHoldsLoweringToTheRulesOfFrom(t *testing.T) {
 				}
 			}
 			t.Errorf("the verifier does not say %q; it says %q", c.wants, problems)
+		})
+	}
+}
+
+// namedText has the ways in which the parameter that a `from` clause names is given a
+// window of itself: through a local, through an entry of a map, and through a borrow
+// that a loop gives a place and an assignment another.
+const namedText = `package main
+
+type Node struct {
+	kids []Node
+	byID map[int]Node
+}
+
+func Rest(a []Node, b []Node) (func() int) from a {
+	w := a[len(b):]
+	a = w
+	a = a[1:]
+	return func() int {
+		return len(a)
+	}
+}
+
+func Under(a []Node, b []Node) (func() int) from a {
+	if q := &a[0].byID[len(b)] {
+		a = q.kids[:]
+	}
+	return func() int {
+		return len(a)
+	}
+}
+
+func Last(a []Node, b []Node) (func() int) from a {
+	for _, q := range &a[0].byID {
+		if len(b) > 5 {
+			q = &a[0]
+		}
+		a = q.kids[:]
+	}
+	return func() int {
+		return len(a)
+	}
+}
+
+func main() {
+	nodes := []Node{Node{kids: []Node{}, byID: map[int]Node{}}}
+	println(Rest(nodes, nodes[1:])())
+}
+`
+
+// TestSecondNetHoldsTheParameterOfTheClauseToItself plants the mistakes by which the
+// parameter that a `from` clause names could come to stand for a slice that the callers
+// do not keep lent while they use the result, and checks that the pass that follows
+// every borrow on MIR says so. The checker refuses such programs; this is what stands
+// behind it.
+func TestSecondNetHoldsTheParameterOfTheClauseToItself(t *testing.T) {
+	if problems := mir.VerifyBorrows(drop.Elaborate(loweredText(t, namedText))); len(problems) != 0 {
+		t.Fatalf("the program as it is: %q", problems)
+	}
+	fromOther := func(fn string, what string, accept func(s mir.Stmt) bool) func(t *testing.T, p *mir.Program) {
+		return func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, fn)]
+			b, i := stmtWhere(t, f, what, accept)
+			s := f.Blocks[b].Stmts[i]
+			// An operand and a base are each read by some kinds of statement only: both
+			// lead to the other parameter where they led to this one.
+			if s.A.Kind == mir.OperandCopy {
+				s.A.Place.Root = f.Params[1]
+			}
+			s.Base.Root = f.Params[1]
+			f.Blocks[b].Stmts[i] = s
+		}
+	}
+	window := func(s mir.Stmt) bool {
+		return s.Kind == mir.StmtAssign && s.Rv == mir.RvWindow
+	}
+	const wants = "a slice parameter that was lent for reading is given"
+	cases := []struct {
+		name  string
+		harm  func(t *testing.T, p *mir.Program)
+		wants string
+	}{
+		{"the bits of another", func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.Rest")]
+			fromOther("main.Rest", "an assignment to the parameter", func(s mir.Stmt) bool {
+				return s.Kind == mir.StmtAssign && s.Rv == mir.RvUse && s.Dest.Root == f.Params[0]
+			})(t, p)
+		}, wants},
+		{"a window of another, through a local", fromOther("main.Rest", "a window", window), wants},
+		{"an entry of a map of another", func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.Under")]
+			for b := range f.Blocks {
+				if f.Blocks[b].Term.Kind == mir.TermFind {
+					f.Blocks[b].Term.A.Place.Root = f.Params[1]
+					return
+				}
+			}
+			t.Fatalf("main.Under looks for no entry of a map")
+		}, wants},
+		{"a borrow that is given a place of another on one way", fromOther("main.Last", "the borrow of an element", func(s mir.Stmt) bool {
+			return s.Kind == mir.StmtBorrow && len(s.Base.Proj) == 1
+		}), wants},
+		{"the slice of another in exchange", func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.Rest")]
+			b, i := stmtWhere(t, f, "an assignment to the parameter", func(s mir.Stmt) bool {
+				return s.Kind == mir.StmtAssign && s.Rv == mir.RvUse && s.Dest.Root == f.Params[0]
+			})
+			f.Blocks[b].Stmts[i] = mir.Stmt{Kind: mir.StmtSwap, Dest: mir.LocalPlace(f.Params[0]), Base: mir.LocalPlace(f.Params[1]), Span: f.Blocks[b].Stmts[i].Span}
+		}, "what a local refers to is exchanged with what another place holds"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := loweredText(t, namedText)
+			c.harm(t, &p)
+			problems := mir.VerifyBorrows(drop.Elaborate(p))
+			for _, problem := range problems {
+				if strings.Contains(problem, c.wants) {
+					return
+				}
+			}
+			t.Errorf("the pass does not say %q; it says %q", c.wants, problems)
 		})
 	}
 }

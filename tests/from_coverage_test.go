@@ -78,6 +78,15 @@ var fromRules = []bodyRule{
 		fails: []string{"from_literal_captures_other_parameter", "from_writer_of_a_type_without_mutating"},
 	},
 	{
+		section: fromInside, rule: "The parameter that the clause names stands for what the caller lent there, from the first statement to the last, since that argument alone stays lent while the result is used. A slice may move its ends, and is given no window of another parameter, of a local or of a package variable, whether it is written there or held by a local. The other parameters are free to",
+		accepts: []use{
+			{"from_parameter_moves_its_ends", "a = a[1:]"}, {"from_parameter_moves_its_ends", "a = w"}, {"from_parameter_moves_its_ends", "b = a[:]"},
+			{"from_parameter_moves_its_ends", "a, b = b, a"},
+			{"from_parameter_moves_its_ends", "a = best"}, {"from_parameter_moves_its_ends", "a = n.kids[:]"}, {"from_parameter_moves_its_ends", "a = v[1:]"},
+		},
+		fails: []string{"from_parameter_given_another", "from_parameter_given_own_value", "from_parameter_assigned_a_value"},
+	},
+	{
 		section: fromInside, rule: "A function value that holds `p` is called, lent and returned, and nothing else: it is not stored, given away, or captured by another literal that escapes, in a constructor and in an adapter alike",
 		accepts: []use{{"from_constructors_and_adapters", "println(\"  made, and counted before it is returned:\", Count(seq))"}, {"from_constructors_and_adapters", "return Map(Filter(seq, long), size)"}},
 		fails: []string{

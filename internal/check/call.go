@@ -686,7 +686,11 @@ func (c *checker) frozen(node int32, root int32, action string) {
 	if c.lentSlice(root) && c.tree.Node(c.strip(node)).Kind == syntax.NodeIdent {
 		// The whole parameter is assigned: the one thing it can be given is another
 		// window of itself.
-		d.Help = append(d.Help, "a slice "+what+" can be given another window of itself, as in `"+o.Name+" = "+o.Name+"[1:]`, or of any slice that is reached through a parameter in the default mode, as in `"+o.Name+" = t.rows[i][:]` with a parameter `t`; for a slice that the function owns, declare a variable: `mine := clone("+o.Name+")`")
+		other := ", or of any slice that is reached through a parameter in the default mode, as in `" + o.Name + " = t.rows[i][:]` with a parameter `t`"
+		if c.isSource(root) {
+			other = ", and of nothing else, since the `from` clause names it"
+		}
+		d.Help = append(d.Help, "a slice "+what+" can be given another window of itself, as in `"+o.Name+" = "+o.Name+"[1:]`"+other+"; for a slice that the function owns, declare a variable: `mine := clone("+o.Name+")`")
 	}
 	c.report(d)
 }

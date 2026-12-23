@@ -1,0 +1,103 @@
+error[E0804]: `a` is given a window of `b`, and `assigned` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:24:6
+   |
+23 | func assigned(a []string, b []string) iter.Seq[string] from a {
+   |                                                        ~~~~~~ what `assigned` returns borrows from `a`
+24 |     a = b
+   |         ^ this comes from `b`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `b` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, use `b` itself, and leave `a` as it is
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+error[E0804]: `a` is given a window of `b`, and `swapped` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:29:9
+   |
+28 | func swapped(a []string, b []string) iter.Seq[string] from a {
+   |                                                       ~~~~~~ what `swapped` returns borrows from `a`
+29 |     a, b = b, a
+   |            ^ this comes from `b`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `b` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, use `b` itself, and leave `a` as it is
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+error[E0804]: `a` is given a window of `s`, and `ofField` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:35:7
+   |
+33 | func ofField(a []string, s Shelf) iter.Seq[string] from a {
+   |                                                    ~~~~~~ what `ofField` returns borrows from `a`
+34 |     if len(a) == 0 {
+35 |         a = s.items[1:]
+   |             ^^^^^^^^^^^ this comes from `s`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `s` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, declare a variable for the window: `part := s.items[1:]`
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+error[E0804]: `a` is given a window of `s`, and `ofElement` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:42:7
+   |
+40 | func ofElement(a []string, s Shelf) iter.Seq[string] from a {
+   |                                                      ~~~~~~ what `ofElement` returns borrows from `a`
+41 |     for len(a) > 1 {
+42 |         a = s.rows[0][:]
+   |             ^^^^^^^^^^^^ this comes from `s`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `s` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, declare a variable for the window: `part := s.rows[0][:]`
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+error[E0804]: `a` is given a window of `b`, and `throughLocal` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:52:6
+   |
+47 | func throughLocal(a []string, b []string) iter.Seq[string] from a {
+   |                                                            ~~~~~~ what `throughLocal` returns borrows from `a`
+  ...
+50 |         w = b[:]
+   |             ~~~~ `w` refers to `b` from here on
+51 |     }
+52 |     a = w
+   |         ^ this comes from `b`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `b` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, use `w` itself, and leave `a` as it is
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+error[E0804]: `a` is given a window of `b`, and `Values` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:57:6
+   |
+56 | func (a Names) Values(b Names) iter.Seq[string] from a {
+   |                                                 ~~~~~~ what `Values` returns borrows from `a`
+57 |     a = b[:]
+   |         ^^^^ this comes from `b`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `b` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, declare a variable for the window: `part := b[:]`
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+error[E0804]: `a` is given a window of `b`, and `Of` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:68:6
+   |
+67 | func Of[E any](a []E, b []E) (func() int) from a {
+   |                                           ~~~~~~ what `Of` returns borrows from `a`
+68 |     a = b
+   |         ^ this comes from `b`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `b` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, use `b` itself, and leave `a` as it is
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+error[E0804]: `a` is given a window of `b`, and `rest` may return only what borrows from `a`
+  at fail/from_parameter_given_another.cb:75:6
+   |
+74 | func rest(b []string, a ...string) iter.Seq[string] from a {
+   |                                                     ~~~~~~ what `rest` returns borrows from `a`
+75 |     a = b
+   |         ^ this comes from `b`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `b` is lent for the call alone: it may change or go away while the result is still used. So `a` may move its ends, as in `a = a[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, use `b` itself, and leave `a` as it is
+help: where the result is to read them, let the caller choose what it passes as `a`
+
+cb: found 8 errors; run `cb explain E0804` to read more about the first

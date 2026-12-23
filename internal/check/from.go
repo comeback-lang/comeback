@@ -283,7 +283,9 @@ func (c *checker) declaredWithFrom(fi int32) []diag.Label {
 	if of := f.Of; of != 0 {
 		f = c.info.Funcs[of-1]
 	}
-	if f.Decl == 0 || c.tree.Node(f.Decl).Kind != syntax.NodeFuncDecl {
+	// The declaration of a template is left out of the tree that the other passes read
+	// (see leaveOut), and has its parts all the same.
+	if f.Decl == 0 || (f.generic == 0 && c.tree.Node(f.Decl).Kind != syntax.NodeFuncDecl) {
 		return []diag.Label{}
 	}
 	sig := c.tree.Node(c.tree.Node(f.Decl).B)

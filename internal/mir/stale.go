@@ -2559,12 +2559,17 @@ func (c *staleCheck) callersValue(place Place) bool {
 // and the function can change none of it, under whichever parameter it reaches it. A
 // slice that was lent for writing is not among them: the function may change its
 // elements, and replace it when it was lent whole.
+//
+// The parameter that From names is given elements of its own slice and of no other: the
+// callers keep that argument lent for as long as they use the result, and every other one
+// until the function returns.
 func (c *staleCheck) ofCaller(s Stmt) bool {
 	if s.Kind != StmtAssign || s.Rv != RvUse || s.A.Kind != OperandCopy {
 		return false
 	}
+	named := c.f.From != 0 && int(c.f.From) <= len(c.f.Params) && c.f.Params[c.f.From-1] == s.Dest.Root
 	if c.callersWindow(s.A.Place) {
-		return true
+		return !named || s.A.Place.Root == s.Dest.Root
 	}
 	d := c.wholeDep(s.A.Place)
 	if d < 0 || c.st[d].lost || c.st[d].stale != 0 {
@@ -2576,7 +2581,7 @@ func (c *staleCheck) ofCaller(s Stmt) bool {
 		return false
 	}
 	for _, r := range c.st[d].reach {
-		if r.place.Global || !c.callersValue(LocalPlace(r.place.Root)) {
+		if r.place.Global || !c.callersValue(LocalPlace(r.place.Root)) || (named && r.place.Root != s.Dest.Root) {
 			return false
 		}
 	}
@@ -2749,6 +2754,9 @@ func (c *staleCheck) result(place Place) {
 		c.unmade(d, true)
 		return
 	}
+	if c.callersWindow(place) {
+		c.say("parameter", "a slice parameter that was lent for reading is given the result of a call")
+	}
 	c.use(place)
 	c.change(place, []Proj{}, -1)
 }
@@ -2787,6 +2795,14 @@ func (c *staleCheck) stmtStep(s Stmt) {
 	case StmtSwap:
 		c.use(s.Dest)
 		c.use(s.Base)
+		for _, place := range []Place{s.Dest, s.Base} {
+			// The bits that a window or a borrow holds are given to another by an
+			// assignment, which this pass follows. An exchange stores what two places
+			// own.
+			if d := c.wholeDep(place); c.callersWindow(place) || (d >= 0 && !c.f.Locals[place.Root].Ref) {
+				c.say("swap window", "what a local refers to is exchanged with what another place holds")
+			}
+		}
 		if pair, found := c.overlap(s.Dest, []Proj{}, s.Base); found {
 			// Two elements of one slice, or the same part of two, are one place or
 			// apart. The checker allows the first only: this pass asks what is safe.
@@ -2934,7 +2950,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// anything else could outlive what it refers to, and nothing here would
 			// follow it. The checker saw to that; this pass does not take its word.
 			if !c.ofCaller(s) {
-				c.say("parameter", "a slice parameter that was lent for reading is given something else than a window of a slice the caller lent for reading")
+				c.say("parameter", "a slice parameter that was lent for reading is given something else than a window of a slice the caller lent for reading, or, where `from` names it, of itself")
 			}
 			return
 		}
