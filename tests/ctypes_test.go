@@ -42,6 +42,7 @@ var cNames = map[string]string{
 // assertions without making code, and writes the calls as IR, so it needs no library
 // of the target.
 func TestCTypesAgreeWithClang(t *testing.T) {
+	whole(t)
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("the golden suite is off; run `just golden`")
 	}

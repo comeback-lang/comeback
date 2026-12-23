@@ -34,6 +34,7 @@ func TestLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cases = inPart(part(t), cases)
 	named := regexp.MustCompile(`(?m)^  (?:at|called from) ([^ ]+\.cb):([0-9]+):[0-9]+`)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
@@ -130,6 +131,7 @@ func lineTable(path string) (map[string]map[int]bool, []string) {
 // TestSymbolizer asks llvm-symbolizer, which comes with the LLVM that cb needs, where a
 // function of a built program starts.
 func TestSymbolizer(t *testing.T) {
+	whole(t)
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
 	}

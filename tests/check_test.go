@@ -29,17 +29,21 @@ func TestCheck(t *testing.T) {
 	if bin == "" {
 		t.Fatal("CB_GOLDEN is set but CB_BIN is not")
 	}
-	t.Setenv("CB_CLANG", filepath.Join(t.TempDir(), "no-such-clang"))
-	run := runner(bin)
+	// The variable is set for the cb of this test alone: the cases run side by side,
+	// and the tests after this one need the clang of the machine.
+	run := runnerWith(bin, "CB_CLANG="+filepath.Join(t.TempDir(), "no-such-clang"))
+	shard := part(t)
 	total := 0
 	for _, kind := range []string{"fail", "run", "mir", "check"} {
 		cases, err := golden.Discover(kind)
 		if err != nil {
 			t.Fatal(err)
 		}
+		cases = inPart(shard, cases)
 		total += len(cases)
 		for _, c := range cases {
 			t.Run(kind+"/"+c.Name, func(t *testing.T) {
+				t.Parallel()
 				args := append([]string{"check"}, c.Flags()...)
 				res, err := run(append(args, c.Target()...))
 				if err != nil {
@@ -82,5 +86,5 @@ func TestCheck(t *testing.T) {
 			})
 		}
 	}
-	fmt.Printf("check: %d cases, without clang\n", total)
+	fmt.Printf("check%s: %d cases, without clang\n", ofPart(shard), total)
 }

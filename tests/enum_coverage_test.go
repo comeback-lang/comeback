@@ -333,6 +333,7 @@ func TestTheEnumExitProgramKeepsItsShape(t *testing.T) {
 // the function has to: the message says which member is missing, and the case is
 // written here by hand, as a programmer would.
 func TestAddingAMemberBreaksEverySwitch(t *testing.T) {
+	whole(t)
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
 	}

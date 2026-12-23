@@ -65,13 +65,18 @@ func wasiTools(t *testing.T) (golden.Runner, golden.Runner) {
 // gives on this machine. Use `just wasi`.
 func TestWasi(t *testing.T) {
 	run, module := wasiTools(t)
+	shard := part(t)
 	cases, err := golden.Discover("run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	cases = inPart(shard, cases)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			// The module is built in a folder of the case alone: a file and a
+			// directory may have the same name, and the cases run side by side.
+			dir := t.TempDir()
 			for _, flags := range [][]string{{}, {"-O"}} {
 				for _, problem := range golden.CheckRunWASI(c, run, module, flags, filepath.Join(dir, c.Name+".wasm")) {
 					t.Error(strings.Join(flags, " ") + " " + problem)
@@ -79,7 +84,7 @@ func TestWasi(t *testing.T) {
 			}
 		})
 	}
-	fmt.Printf("wasi: %d run cases\n", len(cases))
+	fmt.Printf("wasi%s: %d run cases\n", ofPart(shard), len(cases))
 }
 
 // TestWasiLimits runs what only wasm32 bounds. An allocation of more than 1 GiB gets no
@@ -89,6 +94,7 @@ func TestWasi(t *testing.T) {
 // A smaller frame that runs past the low end of the stack wraps the stack pointer to an
 // address that the capped memory never reaches, and the module traps.
 func TestWasiLimits(t *testing.T) {
+	whole(t)
 	run, module := wasiTools(t)
 	cases := []struct {
 		name, text, stderr string
@@ -132,6 +138,7 @@ func TestWasiLimits(t *testing.T) {
 // an error at the declaration, with both signatures, and leave no module behind. A
 // declaration that says what the library says, in the types of package `c`, builds.
 func TestWasiExternMismatch(t *testing.T) {
+	whole(t)
 	run, module := wasiTools(t)
 	dir := t.TempDir()
 	build := func(name string, text string) (golden.Result, string) {
@@ -185,6 +192,7 @@ func TestWasiExternMismatch(t *testing.T) {
 // and the stack comes first, so that every segment of data lies above it. Together they
 // are what makes a stack pointer that runs past the low end of the stack trap.
 func TestWasiModule(t *testing.T) {
+	whole(t)
 	run, _ := wasiTools(t)
 	dir := t.TempDir()
 	source := filepath.Join(dir, "hello.cb")

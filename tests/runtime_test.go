@@ -49,6 +49,7 @@ runtime error: a value of the type []int, which cannot be compared, is used as t
 // TestRuntimeTexts runs the source of the package `runtime` as a program of its own, with
 // a function main that prints the text of each value a run time panic has.
 func TestRuntimeTexts(t *testing.T) {
+	whole(t)
 	asProgram(t, "error.cb", runtimeMain, runtimeTexts)
 }
 
@@ -262,6 +263,7 @@ func main() {
 
 // TestRuntimeReadsTables holds the reader of the exception tables to tables of every form.
 func TestRuntimeReadsTables(t *testing.T) {
+	whole(t)
 	want := "0\n"
 	for _, types := range []int{0x00, 0x1c, 0x9b, 0x9c, 0xff} {
 		for _, calls := range []int{0x01, 0x03, 0x0b, 0x04} {

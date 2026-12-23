@@ -83,6 +83,7 @@ func TestFamilyOfTypes(t *testing.T) {
 		t.Skip("set CB_GOLDEN=1 and CB_BIN to run the test over the family of types")
 	}
 	bin := os.Getenv("CB_BIN")
+	shard := part(t)
 	paths, err := filepath.Glob(filepath.Join("run", "*.cb"))
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +130,13 @@ func TestFamilyOfTypes(t *testing.T) {
 				}
 				for _, list := range lists {
 					asked := name + "[" + strings.Join(list, ", ") + "]"
-					jobs = append(jobs, job{source: text + "\nfunc famUse() {\n\tf := " + asked + "\n\t_ = f\n}\n", what: filepath.Base(path) + ": " + asked})
+					what := filepath.Base(path) + ": " + asked
+					// An instance is in the part that its own name picks, so the
+					// instances of one function are spread over the parts.
+					if !shard.Has(what) {
+						continue
+					}
+					jobs = append(jobs, job{source: text + "\nfunc famUse() {\n\tf := " + asked + "\n\t_ = f\n}\n", what: what})
 				}
 			}
 		}
@@ -198,7 +205,9 @@ func TestFamilyOfTypes(t *testing.T) {
 		}
 		t.Errorf("an instance shows what the body did not:\n%s", f)
 	}
-	if accepted < 5000 {
+	// The whole family has more than 5000 instances that are accepted; a part of it
+	// has its share of them.
+	if accepted < 5000/max(shard.Count, 1) {
 		t.Errorf("only %d instances were accepted of %d that were asked for: the test does not test what it should", accepted, len(jobs))
 	}
 	t.Logf("%d instances asked for: %d accepted, %d refused where they are written, %d findings", len(jobs), accepted, refused, len(findings))

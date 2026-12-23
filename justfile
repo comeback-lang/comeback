@@ -45,12 +45,17 @@ test:
 # enums is given one more member. Then clang is asked for the widths of the types of
 # package `c` on every target. Last, the debug line information of every run case is read
 # back.
-golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes)$' -count=1 -timeout 30m -v
+#
+# The cases run side by side, as many at a time as the machine has processors. A suite
+# that is still too long for one job is run in parts, by jobs side by side: `just golden
+# 2/3` runs the second part of three, and the parts of one count run every case exactly
+# once between them. sanitize, panics and wasi take a part in the same way.
+golden shard="": build
+    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes)$' -count=1 -timeout 30m -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestGolden$' -count=1 -timeout 30m -v -args -update
+    CB_SHARD="" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestGolden$' -count=1 -timeout 30m -v -args -update
 
 # Go as the oracle: every run case that is also a Go program must print the same in Go.
 compat:
@@ -59,21 +64,21 @@ compat:
 # The run suite built with AddressSanitizer and its leak checker, which find memory
 # errors in the support routines and in generated code, and memory that is never freed.
 # Needs the sanitizer runtime of clang.
-sanitize: build
-    CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestSanitize|TestRuntimeReadsTables)$' -count=1 -timeout 30m -v
+sanitize shard="": build
+    CB_SHARD="{{shard}}" CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestSanitize|TestRuntimeReadsTables)$' -count=1 -timeout 30m -v
 
 # Every run case built so that its checks fail in turn, and run once for each: what a
 # panic leaves behind on every way through a program, under AddressSanitizer and its leak
 # checker, without and with -O. Needs the sanitizer runtime of clang.
-panics: build
-    CB_PANICS=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestPanicsInTurn$' -count=1 -timeout 30m -v
+panics shard="": build
+    CB_SHARD="{{shard}}" CB_PANICS=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestPanicsInTurn$' -count=1 -timeout 30m -v
 
 # Every run case built for wasm32-wasip1 and run under Node's WASI, without and with -O,
 # against the expected files of the native run; then the limits of the target and the
 # layout of its module. Needs wasi-libc, lld and clang's compiler runtime for wasm32,
 # and Node; skipped with a message where they are missing (CB_WASI=required fails then).
-wasi: build
-    CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -timeout 30m -v
+wasi shard="": build
+    CB_SHARD="{{shard}}" CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -timeout 30m -v
 
 # The model of the ownership rules in Lean, under proof/: builds it, which checks every
 # proof, then fails on any axiom beyond Lean's own three, which a sorry, an axiom the

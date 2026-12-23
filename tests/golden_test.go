@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -40,6 +41,10 @@ func TestGolden(t *testing.T) {
 		t.Fatalf("CB_BIN: %v", err)
 	}
 
+	shard := part(t)
+	if *update && shard.Count > 1 {
+		t.Fatalf("the expectation files are rewritten for every case or for none: unset %s, which is %q", golden.ShardVar, os.Getenv(golden.ShardVar))
+	}
 	runCases, err := golden.Discover("run")
 	if err != nil {
 		t.Fatal(err)
@@ -52,11 +57,15 @@ func TestGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Printf("golden: %d run cases, %d fail cases, %d MIR cases\n", len(runCases), len(failCases), len(mirCases))
+	runCases, failCases, mirCases = inPart(shard, runCases), inPart(shard, failCases), inPart(shard, mirCases)
+	fmt.Printf("golden%s: %d run cases, %d fail cases, %d MIR cases\n", ofPart(shard), len(runCases), len(failCases), len(mirCases))
 
+	// The cases run side by side, as many at a time as the machine has processors:
+	// each is a cb of its own, and nothing is shared between two of them.
 	run := runner(bin)
 	for _, c := range runCases {
 		t.Run("run/"+c.Name, func(t *testing.T) {
+			t.Parallel()
 			for _, problem := range golden.CheckRun(c, run, *update) {
 				t.Error(problem)
 			}
@@ -64,6 +73,7 @@ func TestGolden(t *testing.T) {
 	}
 	for _, c := range failCases {
 		t.Run("fail/"+c.Name, func(t *testing.T) {
+			t.Parallel()
 			binPath := filepath.Join(t.TempDir(), "out")
 			for _, problem := range golden.CheckFail(c, run, binPath, *update) {
 				t.Error(problem)
@@ -72,6 +82,7 @@ func TestGolden(t *testing.T) {
 	}
 	for _, c := range mirCases {
 		t.Run("mir/"+c.Name, func(t *testing.T) {
+			t.Parallel()
 			for _, problem := range golden.CheckMIR(c, run, t.TempDir(), *update) {
 				t.Error(problem)
 			}
@@ -85,11 +96,20 @@ func TestGolden(t *testing.T) {
 const caseLimit = 2 * time.Minute
 
 func runner(bin string) golden.Runner {
+	return runnerWith(bin)
+}
+
+// runnerWith returns a runner of the program that sets the variables given, each as
+// NAME=value, for the program alone: the tests that run beside it see none of them.
+func runnerWith(bin string, variables ...string) golden.Runner {
 	return func(args []string) (golden.Result, error) {
 		var stdout, stderr bytes.Buffer
 		ctx, cancel := context.WithTimeout(context.Background(), caseLimit)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, args...)
+		if len(variables) > 0 {
+			cmd.Env = append(os.Environ(), variables...)
+		}
 		// cb and the program it runs are one process group, so that both can be
 		// stopped together.
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -258,13 +278,23 @@ func TestFixes(t *testing.T) {
 		t.Skip("golden suite is off; run `just golden`")
 	}
 	run := runner(os.Getenv("CB_BIN"))
+	shard := part(t)
 	cases, err := golden.Discover("fail")
 	if err != nil {
 		t.Fatal(err)
 	}
-	applied, compiled := 0, 0
+	cases = inPart(shard, cases)
+	// The cases run side by side, and the counts are read once the last has ended.
+	var applied, compiled atomic.Int64
+	t.Cleanup(func() {
+		fmt.Printf("fixes%s: %d applied, %d of them had to make the program compile\n", ofPart(shard), applied.Load(), compiled.Load())
+		if applied.Load() == 0 {
+			t.Errorf("no must-fail case offers a fix; the test checks nothing")
+		}
+	})
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			// A case of another target is built for it, before and after each fix.
 			flags := c.Flags()
@@ -330,14 +360,14 @@ func TestFixes(t *testing.T) {
 						t.Fatal(err)
 					}
 					after, exit := jsonDiagnosticsOf(t, run, append(flags, targets...), filepath.Join(dir, "fixed"))
-					applied++
+					applied.Add(1)
 					for _, rest := range after {
 						if rest.Code == d.Code && rest.Message == d.Message {
 							t.Errorf("%s: the fix %q (%q) did not remove the diagnostic; the result was\n%s", d.Code, fix.Label, fix.Replacement, fixed)
 						}
 					}
 					if len(diags) == 1 {
-						compiled++
+						compiled.Add(1)
 						if exit != 0 || len(after) != 0 {
 							t.Errorf("%s: after the fix %q (%q) the program still does not compile (%+v):\n%s", d.Code, fix.Label, fix.Replacement, after, fixed)
 						}
@@ -345,10 +375,6 @@ func TestFixes(t *testing.T) {
 				}
 			}
 		})
-	}
-	fmt.Printf("fixes: %d applied, %d of them had to make the program compile\n", applied, compiled)
-	if applied == 0 {
-		t.Errorf("no must-fail case offers a fix; the test checks nothing")
 	}
 }
 
@@ -470,13 +496,16 @@ func TestSanitize(t *testing.T) {
 	if bin == "" {
 		t.Fatal("CB_SANITIZE is set but CB_BIN is not")
 	}
+	shard := part(t)
 	cases, err := golden.Discover("run")
 	if err != nil {
 		t.Fatal(err)
 	}
+	cases = inPart(shard, cases)
 	run := runner(bin)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
 			for _, problem := range golden.CheckRunWith(c, run, []string{"--sanitize=address"}) {
 				t.Error(problem)
 			}
@@ -485,7 +514,7 @@ func TestSanitize(t *testing.T) {
 			}
 		})
 	}
-	fmt.Printf("sanitize: %d run cases\n", len(cases))
+	fmt.Printf("sanitize%s: %d run cases\n", ofPart(shard), len(cases))
 }
 
 // TestDocs runs what the README and the documentation in doc/ show. Every program in a
@@ -494,6 +523,7 @@ func TestSanitize(t *testing.T) {
 // messages with which the compiler rejects it. So an example that stops compiling, or a
 // message that is quoted wrong, is caught here.
 func TestDocs(t *testing.T) {
+	whole(t)
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
 	}
@@ -642,6 +672,7 @@ func main() {
 // name for the same map, and this program ran. A map has one owner now: `b := a` moves
 // it, and the first use of `a` afterwards is refused, with the place of the move.
 func TestTwoNamesForAMap(t *testing.T) {
+	whole(t)
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
 	}
@@ -720,6 +751,7 @@ func main() {
 // memory. The size of the stack is set here, so that the answer does not depend on
 // the machine: with 1 MB the frame does not fit, and with 32 MB it does.
 func TestLargeFrameIsReported(t *testing.T) {
+	whole(t)
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
 	}

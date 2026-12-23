@@ -51,10 +51,12 @@ func TestPanicsInTurn(t *testing.T) {
 	if bin == "" {
 		t.Fatal("CB_PANICS is set but CB_BIN is not")
 	}
+	shard := part(t)
 	cases, err := golden.Discover("run")
 	if err != nil {
 		t.Fatal(err)
 	}
+	cases = inPart(shard, cases)
 	build := runner(bin)
 	runs := make([]int, len(cases))
 	t.Run("cases", func(t *testing.T) {
@@ -74,7 +76,7 @@ func TestPanicsInTurn(t *testing.T) {
 	for _, n := range runs {
 		total += n
 	}
-	fmt.Printf("panics: %d run cases, %d panics\n", len(cases), total)
+	fmt.Printf("panics%s: %d run cases, %d panics\n", ofPart(shard), len(cases), total)
 }
 
 // inTurn builds a case with the flags given, runs it once for each turn, and returns how
