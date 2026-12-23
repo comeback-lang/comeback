@@ -119,16 +119,32 @@ func TestIRKeepsToDefinedBehavior(t *testing.T) {
 }
 
 func TestEmitIsDeterministic(t *testing.T) {
-	for path, text := range programs(t) {
-		first := emitText(t, path, text, emit.Options{})
-		for i := 0; i < 3; i++ {
-			// The passes before the emitter run again too.
-			program, _ := build.Middle(source.New(path, text))
-			if again := emit.Emit(program, emit.Options{}); again != first {
-				t.Fatalf("%s: two runs of the emitter give different IR", path)
-			}
-		}
+	texts := programs(t)
+	paths := make([]string, 0, len(texts))
+	first := map[string]string{}
+	for path, text := range texts {
+		paths = append(paths, path)
+		first[path] = emitText(t, path, text, emit.Options{})
 	}
+	// The runs that are held against the first are shared out among the processors.
+	// Each makes its program anew: the passes before the emitter run again too.
+	var left atomic.Int64
+	var workers sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		workers.Go(func() {
+			for at := int(left.Add(1)) - 1; at < len(paths); at = int(left.Add(1)) - 1 {
+				path := paths[at]
+				for range 3 {
+					program, _ := build.Middle(source.New(path, texts[path]))
+					if again := emit.Emit(program, emit.Options{}); again != first[path] {
+						t.Errorf("%s: two runs of the emitter give different IR", path)
+						break
+					}
+				}
+			}
+		})
+	}
+	workers.Wait()
 }
 
 // TestOnlyWhatIsUsed checks that a program carries the support routines it calls

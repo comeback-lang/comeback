@@ -3,8 +3,11 @@ package check
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/constant"
@@ -806,25 +809,57 @@ func TestNeverPanics(t *testing.T) {
 	if len(paths) < 100 {
 		t.Fatalf("found only %d test programs", len(paths))
 	}
-	checked := 0
+	// The programs are shared out among the processors: there are hundreds of thousands
+	// of cuts, and the check of one shares nothing with the check of another.
+	queue := make(chan string, len(paths))
 	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text := string(data)
-		for cut := 0; cut <= len(text); cut++ {
-			file := source.New(path, text[:cut])
-			toks, lexDiags := syntax.Lex(file)
-			tree, parseDiags := syntax.Parse(file, toks)
-			if len(lexDiags)+len(parseDiags) != 0 {
-				continue
-			}
-			Check(tree)
-			checked++
-		}
+		queue <- path
 	}
+	close(queue)
+	var count sync.Mutex
+	checked := 0
+	var workers sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		workers.Go(func() {
+			for path := range queue {
+				n := everyCut(t, path)
+				count.Lock()
+				checked += n
+				count.Unlock()
+			}
+		})
+	}
+	workers.Wait()
 	if checked < len(paths) {
 		t.Errorf("only %d cuts of %d programs reached the checker", checked, len(paths))
 	}
+}
+
+// everyCut hands the checker one test program cut at every byte, and returns how many
+// of the cuts reached it. A panic of the front end fails the test with the program and
+// the cut that caused it; the cuts after it are not tried.
+func everyCut(t *testing.T, path string) (checked int) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Error(err)
+		return 0
+	}
+	text := string(data)
+	cut := 0
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("%s cut at byte %d: the front end panics: %v\n%s", path, cut, r, debug.Stack())
+		}
+	}()
+	for cut = 0; cut <= len(text); cut++ {
+		file := source.New(path, text[:cut])
+		toks, lexDiags := syntax.Lex(file)
+		tree, parseDiags := syntax.Parse(file, toks)
+		if len(lexDiags)+len(parseDiags) != 0 {
+			continue
+		}
+		Check(tree)
+		checked++
+	}
+	return checked
 }
