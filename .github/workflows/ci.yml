@@ -36,24 +36,41 @@ jobs:
         run: just signoff-check "$BASE"
 
   check:
-    name: ${{ matrix.os }}, LLVM ${{ matrix.llvm }}, ${{ matrix.suite }}
+    name: ${{ matrix.os }}, LLVM ${{ matrix.llvm }}, ${{ (matrix.suite == 'golden' || matrix.suite == 'sanitize') && format('{0} {1}', matrix.suite, matrix.part) || matrix.suite }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # The tier 1 targets on Linux: x86-64 and arm64. The third, macOS arm64, is
-        # checked by the workflow in macos.yml.
+        # The tier 1 targets on Linux: x86-64 and arm64. The third, macOS arm64, has no
+        # runner here: a machine of the project checks every commit of main.
         os: [ubuntu-24.04, ubuntu-24.04-arm]
         # Must equal MinLLVM to MaxLLVM in internal/toolchain/llvm.go; a test enforces it.
         llvm: [22, 23]
-        # Each suite is a job of its own, so that they run side by side: a run takes as
-        # long as its longest suite, not as long as all of them one after the other.
-        suite: [check, sanitize, wasi]
+        # Each suite is a job of its own, and the two long ones are cut into parts, each
+        # a job again (`just golden 2/3`), so that all of them run side by side: a run
+        # takes as long as its longest job. The parts of a suite run every case exactly
+        # once between them. To change their number, change every entry of the list and
+        # of the entries below that name a part.
+        suite: [unit, golden, sanitize, wasi]
+        part: ['1/3', '2/3', '3/3']
         exclude:
+          # What depends on the LLVM version shows on x86-64, and what depends on arm64
+          # shows with one version: arm64 is tested with the newest LLVM.
+          - os: ubuntu-24.04-arm
+            llvm: 22
           # The target wasm32-wasip1 (step 5d) is tested on Linux x86-64 only: every run
           # case built for it and run under Node's WASI, which the runner already has.
           - os: ubuntu-24.04-arm
             suite: wasi
+          # The unit tests and the WASI suite are one job each.
+          - suite: unit
+            part: '2/3'
+          - suite: unit
+            part: '3/3'
+          - suite: wasi
+            part: '2/3'
+          - suite: wasi
+            part: '3/3'
     steps:
       - uses: actions/checkout@v5
 
@@ -83,13 +100,18 @@ jobs:
           # An install step that fell back to another version must fail the job, not pass it.
           "$CB_CLANG" --version | grep -q "clang version ${{ matrix.llvm }}\."
 
-      - name: Check
-        if: matrix.suite == 'check'
-        run: just check
+      # `just check` is these recipes and `just golden`, which the jobs of its parts run.
+      - name: Unit tests
+        if: matrix.suite == 'unit'
+        run: just fmt-check vet test
 
       - name: Compare with Go
-        if: matrix.suite == 'check'
+        if: matrix.suite == 'unit'
         run: just compat
+
+      - name: Golden suite
+        if: matrix.suite == 'golden'
+        run: just golden ${{ matrix.part }}
 
       - name: Sanitizer suite
         if: matrix.suite == 'sanitize'
@@ -97,8 +119,8 @@ jobs:
           # AddressSanitizer needs its runtime library, which a clang package may lack.
           printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/probe.c"
           if "$CB_CLANG" -fsanitize=address -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"; then
-            just sanitize
-            just panics
+            just sanitize ${{ matrix.part }}
+            just panics ${{ matrix.part }}
           else
             echo "::warning::this clang has no AddressSanitizer runtime; the sanitizer suites did not run"
           fi
