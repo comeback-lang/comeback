@@ -32,9 +32,12 @@ build:
 ucd dir="/usr/share/unicode":
     go run ./tools/ucdgen -ucd "{{dir}}" -o internal/nfc/tables.go
 
+# The recipes that run tests state their limit: the suites run every case and grow with
+# the language, and on a machine with few cores they take longer than the ten minutes
+# that go test gives a package by default.
 # Unit tests: the compiler, the Convertible Go analyzer and the golden harness itself.
 test:
-    go test ./...
+    go test ./... -timeout 30m
 
 # Golden, must-fail and MIR suites, run through the freshly built cb. After the cases,
 # every fix the compiler offers in a must-fail case is applied and the result compiled,
@@ -43,11 +46,11 @@ test:
 # package `c` on every target. Last, the debug line information of every run case is read
 # back.
 golden: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes)$' -count=1 -v
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes)$' -count=1 -timeout 30m -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build
-    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestGolden$' -count=1 -v -args -update
+    CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestGolden$' -count=1 -timeout 30m -v -args -update
 
 # Go as the oracle: every run case that is also a Go program must print the same in Go.
 compat:
@@ -57,7 +60,7 @@ compat:
 # errors in the support routines and in generated code, and memory that is never freed.
 # Needs the sanitizer runtime of clang.
 sanitize: build
-    CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestSanitize|TestRuntimeReadsTables)$' -count=1 -v
+    CB_SANITIZE=1 CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestSanitize|TestRuntimeReadsTables)$' -count=1 -timeout 30m -v
 
 # Every run case built so that its checks fail in turn, and run once for each: what a
 # panic leaves behind on every way through a program, under AddressSanitizer and its leak
@@ -70,7 +73,7 @@ panics: build
 # layout of its module. Needs wasi-libc, lld and clang's compiler runtime for wasm32,
 # and Node; skipped with a message where they are missing (CB_WASI=required fails then).
 wasi: build
-    CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -v
+    CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -timeout 30m -v
 
 # The model of the ownership rules in Lean, under proof/: builds it, which checks every
 # proof, then fails on any axiom beyond Lean's own three, which a sorry, an axiom the
