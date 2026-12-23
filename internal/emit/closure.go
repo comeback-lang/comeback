@@ -381,14 +381,20 @@ func (e *emitter) runDefers(s mir.Stmt) {
 // replacing emits the call of a record while the function unwinds. A panic that leaves
 // the call takes the place of the one on its way, and the loop, which starts at head, goes
 // on with the next record.
+//
+// The call stands at the end of the function, where its record says it is made: the line
+// that a debugger shows for this frame is then the one that the trace of a panic names.
 func (e *emitter) replacing(call string, head string) {
 	end := source.Span{Start: e.f.Span.End - 1, End: e.f.Span.End}
+	here := e.lines.here
+	e.at(end)
 	e.invoke("", call, e.site(end, markDeferred), func(panicked string) {
 		slot := e.slotOfPanic()
 		e.line("call void " + e.runtime("replaced") + "(ptr " + e.def("load ptr, ptr "+slot) + ", ptr " + panicked + ")")
 		e.line("store ptr " + panicked + ", ptr " + slot)
 		e.line("br label %" + head)
 	})
+	e.lines.here = here
 }
 
 // runs emits the loop that runs the records of deferred calls. unwinds emits the call of

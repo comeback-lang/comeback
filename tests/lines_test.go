@@ -17,11 +17,15 @@ import (
 	"github.com/comeback-lang/comeback/tests/golden"
 )
 
-// TestLines builds every run case with -O and reads its debug line information back, which
-// clang leaves out without failing when something is wrong with it. The table names the
-// files of the program as a panic names them, and no folder of this machine, and it knows
-// every line that the trace of a panic names: the two come from the compiler on separate
-// ways.
+// TestLines builds every run case without and with -O and reads its debug line
+// information back, which clang leaves out without failing when something is wrong with
+// it. The table names the files of the program as a panic names them, and no folder of
+// this machine, and the debug information knows every line that the trace of a panic
+// names: the two come from the compiler on separate ways.
+//
+// Without -O an address of the program stands at each such line. With -O a call may be
+// inlined: no address stands at its line then, which is kept with the inlined function
+// as the line of its call, where a debugger reads it for the frame. That counts as well.
 func TestLines(t *testing.T) {
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
@@ -34,48 +38,91 @@ func TestLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases = inPart(part(t), cases)
 	named := regexp.MustCompile(`(?m)^  (?:at|called from) ([^ ]+\.cb):([0-9]+):[0-9]+`)
+	// placesOf returns the places that the trace of a case names. A case that writes
+	// nothing to its error output has no such file, and no trace.
+	placesOf := func(c golden.Case) [][]string {
+		trace, _ := os.ReadFile(c.Expect(".stderr"))
+		return named.FindAllStringSubmatch(string(trace), -1)
+	}
+	// The test holds nothing to anything when it finds no place at all, whatever the
+	// reason. That is asked of all the cases, since a part may hold none with a trace.
+	found := 0
+	for _, c := range cases {
+		found += len(placesOf(c))
+	}
+	if found == 0 {
+		t.Fatal("no trace of a run case names a line, so no line would be checked")
+	}
+	cases = inPart(part(t), cases)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			t.Parallel()
-			bin := filepath.Join(t.TempDir(), "out")
-			res, err := run(append([]string{"build", "-O", "-o", bin}, c.Target()...))
-			if err != nil || res.Exit != 0 {
-				t.Fatalf("the build: %v, exit code %d\n%s", err, res.Exit, res.Stderr)
-			}
-			table, problems := lineTable(bin)
-			for _, problem := range problems {
-				t.Error(problem)
-			}
-			for _, m := range named.FindAllStringSubmatch(c.Expect(".stderr"), -1) {
-				if line, _ := strconv.Atoi(m[2]); !table[m[1]][line] {
-					t.Errorf("the trace names %s:%s, which no address of the program is at", m[1], m[2])
+			places := placesOf(c)
+			for _, optimized := range []bool{false, true} {
+				args, built := []string{"build"}, "without -O"
+				if optimized {
+					args, built = append(args, "-O"), "with -O"
+				}
+				bin := filepath.Join(t.TempDir(), "out")
+				res, err := run(append(append(args, "-o", bin), c.Target()...))
+				if err != nil || res.Exit != 0 {
+					t.Fatalf("the build %s: %v, exit code %d\n%s", built, err, res.Exit, res.Stderr)
+				}
+				table, calls, problems := lineTable(bin)
+				for _, problem := range problems {
+					t.Errorf("built %s: %s", built, problem)
+				}
+				for _, m := range places {
+					line, _ := strconv.Atoi(m[2])
+					switch {
+					case table[m[1]][line]:
+					case !optimized:
+						t.Errorf("the trace names %s:%s, which no address of the program built %s is at", m[1], m[2], built)
+					case !calls[m[1]][line]:
+						t.Errorf("the trace names %s:%s, which no address of the program built %s is at, and no inlined call is made at", m[1], m[2], built)
+					}
 				}
 			}
 		})
 	}
 }
 
-// lineTable returns the lines that the addresses of a program stand at, by file, and what
-// is wrong with its debug information.
-func lineTable(path string) (map[string]map[int]bool, []string) {
-	table, problems := map[string]map[int]bool{}, []string{}
+// lineTable returns the lines that the addresses of a program stand at, by file, the
+// lines at which a call was inlined, by file, and what is wrong with its debug
+// information.
+func lineTable(path string) (map[string]map[int]bool, map[string]map[int]bool, []string) {
+	table, calls, problems := map[string]map[int]bool{}, map[string]map[int]bool{}, []string{}
 	file, err := elf.Open(path)
 	if err != nil {
-		return table, []string{err.Error()}
+		return table, calls, []string{err.Error()}
 	}
 	defer file.Close()
 	data, err := file.DWARF()
 	if err != nil {
-		return table, []string{"the debug information cannot be read: " + err.Error()}
+		return table, calls, []string{"the debug information cannot be read: " + err.Error()}
+	}
+	// shown returns the name of a file as a panic writes it.
+	shown := func(name string) string {
+		name = strings.TrimPrefix(name, "./")
+		if filepath.IsAbs(name) || strings.HasPrefix(name, "..") {
+			problems = append(problems, "a file is named "+strconv.Quote(name))
+		}
+		return name
+	}
+	add := func(to map[string]map[int]bool, name string, line int) {
+		if to[name] == nil {
+			to[name] = map[int]bool{}
+		}
+		to[name][line] = true
 	}
 	units, hasMain := 0, false
+	var files []*dwarf.LineFile // of the compile unit being read
 	reader := data.Reader()
 	for {
 		entry, err := reader.Next()
 		if err != nil {
-			return table, append(problems, err.Error())
+			return table, calls, append(problems, err.Error())
 		}
 		if entry == nil {
 			break
@@ -85,11 +132,23 @@ func lineTable(path string) (map[string]map[int]bool, []string) {
 		case dwarf.TagSubprogram:
 			hasMain = hasMain || name == "main"
 			continue
+		case dwarf.TagInlinedSubroutine:
+			// A call that was inlined: its line stands here. A row of the table has the
+			// line only where other instructions of it are left.
+			at, _ := entry.Val(dwarf.AttrCallFile).(int64)
+			line, _ := entry.Val(dwarf.AttrCallLine).(int64)
+			if at < 0 || int(at) >= len(files) || files[at] == nil {
+				problems = append(problems, "an inlined call names the file "+strconv.FormatInt(at, 10)+", which the line table does not list")
+			} else if line > 0 {
+				add(calls, shown(files[at].Name), int(line))
+			}
+			continue
 		case dwarf.TagCompileUnit:
 		default:
 			continue
 		}
 		units++
+		files = nil
 		if dir, _ := entry.Val(dwarf.AttrCompDir).(string); dir != "." {
 			problems = append(problems, "the folder of the build is written as "+strconv.Quote(dir))
 		}
@@ -109,15 +168,9 @@ func lineTable(path string) (map[string]map[int]bool, []string) {
 			if at.EndSequence || at.File == nil {
 				continue
 			}
-			shown := strings.TrimPrefix(at.File.Name, "./")
-			if filepath.IsAbs(shown) || strings.HasPrefix(shown, "..") {
-				problems = append(problems, "a file is named "+strconv.Quote(shown))
-			}
-			if table[shown] == nil {
-				table[shown] = map[int]bool{}
-			}
-			table[shown][at.Line] = true
+			add(table, shown(at.File.Name), at.Line)
 		}
+		files = lines.Files()
 	}
 	if units != 1 {
 		problems = append(problems, "the program has "+strconv.Itoa(units)+" compile units, not one")
@@ -125,7 +178,7 @@ func lineTable(path string) (map[string]map[int]bool, []string) {
 	if !hasMain {
 		problems = append(problems, "no subprogram is named main")
 	}
-	return table, problems
+	return table, calls, problems
 }
 
 // TestSymbolizer asks llvm-symbolizer, which comes with the LLVM that cb needs, where a
