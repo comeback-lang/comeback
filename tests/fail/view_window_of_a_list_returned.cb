@@ -1,0 +1,31 @@
+// A function that returns a window of a list of views borrows the list, which the clause says
+// with `&`: the offer reads what is returned.
+package main
+
+type Line view struct {
+	Text []byte
+}
+
+func rest(a []Line, b []Line) []Line {
+	return a[len(b):]
+}
+
+func longest(a []Line, b []Line) []Line {
+	if len(a) < len(b) {
+		return b
+	}
+	return a
+}
+
+func common(a []Line, b []Line) []Line {
+	if len(a) < len(b) {
+		return a
+	}
+	return a[:len(b)]
+}
+
+func main() {
+	b := []byte("abc")
+	lines := []Line{Line{Text: b}}
+	println(len(common(lines, lines)), len(rest(lines, lines)), len(longest(lines, lines)))
+}

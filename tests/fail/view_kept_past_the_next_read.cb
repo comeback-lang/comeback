@@ -1,0 +1,84 @@
+// A view that is kept while the reader reads on is told of the method that makes a value which
+// owns the data.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Owned struct {
+	Key []byte
+}
+
+func (r Row) Own() Owned {
+	return Owned{Key: clone(r.Key)}
+}
+
+type Bare view struct {
+	Key []byte
+}
+
+type Reader struct {
+	buf []byte
+	at  int
+}
+
+func (r inout Reader) Next() Row? from r {
+	if r.at+1 > len(r.buf) {
+		return none
+	}
+	r.at++
+	return Row{Key: r.buf[r.at-1 : r.at]}
+}
+
+func (r inout Reader) One() Bare? from r {
+	if r.at+1 > len(r.buf) {
+		return none
+	}
+	r.at++
+	return Bare{Key: r.buf[r.at-1 : r.at]}
+}
+
+func (r inout Reader) Line() []byte from r {
+	r.at++
+	return r.buf[r.at-1 : r.at]
+}
+
+func gather(r inout Reader) int {
+	var rows []Row
+	for row := r.Next() {
+		rows = append(rows, row)
+	}
+	return len(rows)
+}
+
+func bare(r inout Reader) int {
+	var rows []Bare
+	for row := r.One() {
+		rows = append(rows, row)
+	}
+	return len(rows)
+}
+
+func two(r inout Reader) int {
+	a := r.Next() or { return 0 }
+	b := r.Next() or { return 0 }
+	return len(a.Key) + len(b.Key)
+}
+
+func lines(r inout Reader) int {
+	a := r.Line()
+	b := r.Line()
+	return len(a) + len(b)
+}
+
+func grow(r inout Reader) int {
+	row := r.Next() or { return 0 }
+	r.buf = append(r.buf, 'x')
+	return len(row.Key)
+}
+
+func main() {
+	r := Reader{buf: []byte("abcd"), at: 0}
+	println(gather(&r), bare(&r), two(&r), lines(&r), grow(&r))
+}

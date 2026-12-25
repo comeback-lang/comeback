@@ -115,7 +115,7 @@ error[E0804]: `longer(a, b)` is a window and cannot be returned
 61 | func none1(a []byte, b []byte) []byte { return longer(a, b) }
    |                                                ^^^^^^^^^^^^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to lend the caller elements that stay in `a` or `b`, say so in the signature
    |
 61 | func none1(a []byte, b []byte) []byte from (a, b) { return longer(a, b) }

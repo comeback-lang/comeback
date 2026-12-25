@@ -3149,6 +3149,15 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// The last element is the one that can leave its slice for good.
 		help = c.popInstead(x, help)
 	}
+	view := []string{}
+	if lent && !o.Loop {
+		view = c.viewWay(x.node)
+	}
+	if T.Under(x.typ) == types.KindSlice {
+		// What a parser or a reader keeps is most often lent.
+		view, help = help, view
+	}
+	help = append(help, view...)
 	d.Help = help
 	if strings.HasPrefix(from, rawStorage) {
 		// Storage behind a raw pointer gives its value up through `unsafe.Read`.
@@ -3668,7 +3677,7 @@ func (c *checker) rooted(x operand, value int32, window bool, name string) bool 
 			d.Help = []string{"for a value that lives on the heap, write `new(" + c.text(operand) + ")`, which has the type `*" + c.typeName(x.typ) + "`"}
 		}
 	}
-	c.report(d)
+	c.reportResult(value, d)
 	return false
 }
 
@@ -3961,7 +3970,7 @@ func (c *checker) escapes(x operand, how string) {
 		Code:    diag.DependentEscapes,
 		Message: "`" + text + "` is " + pick(stands, "a borrow", "a window") + " and cannot be " + how,
 		Primary: diag.Label{Span: c.span(x.node), Text: "this refers to " + pick(stands, "a slice", "elements") + " that " + owner + " owns"},
-		Notes:   []string{"a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"},
+		Notes:   []string{"a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from"},
 	}
 	if behind {
 		d.Primary.Text = "this refers to elements behind a raw pointer, which a window does not own"
@@ -3972,9 +3981,10 @@ func (c *checker) escapes(x operand, how string) {
 		}
 	}
 	if stands {
-		d.Notes = []string{"a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"}
+		d.Notes = []string{"a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from"}
 	}
 	fixes := c.placeClause(x.node, x)
+	c.clauseMissing(fixes)
 	if c.clauseAgain(fixes) {
 		return
 	}
@@ -3982,7 +3992,12 @@ func (c *checker) escapes(x operand, how string) {
 	if fix, ok := c.lendsRows(x.node, root); ok {
 		d.Fixes = append(d.Fixes, fix)
 	}
+	d.Help = c.viewWay(x.node)
+	if clause := c.clauseForReading(x.node, x); len(fixes) == 0 && clause != "" {
+		d.Help = c.forReading(x.node, x, clause)
+	}
 	switch {
+	case stands && len(d.Help) > 0:
 	case stands:
 		// A copy is not what a borrow of the whole slice is for.
 		d.Help = []string{"use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it"}
@@ -3996,7 +4011,7 @@ func (c *checker) escapes(x operand, how string) {
 			d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(x.node), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"})
 		} else {
 			// A type with a cleanup method is not cloned.
-			d.Help = []string{"`" + c.typeName(x.typ) + "` has a cleanup method, so `clone` makes no second value of it: use a value that owns its elements, made where the type's package makes them"}
+			d.Help = append(d.Help, "`"+c.typeName(x.typ)+"` has a cleanup method, so `clone` makes no second value of it: use a value that owns its elements, made where the type's package makes them")
 		}
 	}
 	c.report(d)

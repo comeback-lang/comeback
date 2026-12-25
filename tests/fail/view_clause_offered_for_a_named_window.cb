@@ -1,0 +1,47 @@
+// The clause that a signature lacks is offered also where the window was given a name first, and
+// it names the parameter with `&` only where the elements belong to that.
+package main
+
+type Decoder view struct {
+	rest []byte
+}
+
+type Line view struct {
+	Text []byte
+}
+
+type Store struct {
+	buf []byte
+	at  int
+}
+
+func (d inout Decoder) take(n int) []byte {
+	b := d.rest[:n]
+	d.rest = d.rest[n:]
+	return b
+}
+
+func first(lines []Line) []byte {
+	for _, l := range lines {
+		return l.Text
+	}
+	return []byte{}
+}
+
+func made(b []byte) []byte {
+	d := Decoder{rest: b}
+	w := d.rest[1:]
+	return w
+}
+
+func (s Store) peek(n int) []byte {
+	part := s.buf[s.at : s.at+n]
+	return part
+}
+
+func main() {
+	b := []byte("abc")
+	d := Decoder{rest: b}
+	s := Store{buf: []byte("xyz"), at: 1}
+	println(len(d.take(1)), len(first([]Line{Line{Text: b}})), len(made(b)), len(s.peek(1)))
+}

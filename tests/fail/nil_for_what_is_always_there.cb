@@ -1,0 +1,12 @@
+// `nil` for a value that is always there: the message says which type may be absent.
+package main
+
+type Node struct {
+	name string
+	next *Node
+}
+
+func main() {
+	n := Node{name: "a", next: nil}
+	println(n.name)
+}

@@ -1,0 +1,13 @@
+error[E0201]: undefined name `nil`
+  at fail/nil_in_a_comparison.cb:6:10
+  |
+6 |     if b == nil {
+  |             ^^^ comeback has no `nil`
+  |
+note: `b` is a `[]uint8`, which is always there: it may have no elements, and that is what a program asks
+help: ask whether there are elements
+  |
+6 |     if len(b) == 0 {
+  |        ~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0201` to read more about it

@@ -1,0 +1,14 @@
+// A slice that has no elements is a value as any other: what Go asks with `nil` is asked with
+// `len`.
+package main
+
+func size(b []byte) int {
+	if b == nil {
+		return -1
+	}
+	return len(b)
+}
+
+func main() {
+	println(size([]byte("a")))
+}

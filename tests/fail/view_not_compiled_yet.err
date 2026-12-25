@@ -15,5 +15,6 @@ error[E0199]: views, returned from inside a loop over a function, are not suppor
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: leave the loop first, as with `break`, and return the view after the loop
+help: or loop over a method that gives one item at a time, `for x := it.next() { ... }`: its signature says what the item borrows from, and what is returned may refer to that
 
 cb: found 2 errors; run `cb explain E0199` to read more about the first

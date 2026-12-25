@@ -1,0 +1,13 @@
+error[E0201]: undefined name `nil`
+  at fail/nil_for_bytes.cb:10:9
+   |
+10 |     return nil
+   |            ^^^ comeback has no `nil`
+   |
+note: a `[]uint8` is always there, and one without elements is a value as any other: its length is 0, and `append` adds to it
+help: write the slice that has no elements
+   |
+10 |     return []byte{}
+   |            ~~~~~~~~
+
+cb: found 1 error; run `cb explain E0201` to read more about it

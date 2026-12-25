@@ -1,0 +1,45 @@
+// A struct, or a slice, that is given a window, a lent slice or `&x` is told of the view that
+// refers to it where it is.
+package main
+
+type Parser struct {
+	src []byte
+	pos int
+}
+
+type Names struct {
+	list []string
+}
+
+type Cursor struct {
+	names *Names
+	at    int
+}
+
+func parse(b []byte) int {
+	p := Parser{src: b[1:]}
+	return len(p.src)
+}
+
+func parser(b []byte) Parser {
+	return Parser{src: b, pos: 1}
+}
+
+func again(b []byte) int {
+	p := Parser{}
+	p.src = b[2:]
+	return p.pos
+}
+
+func fields(b []byte) int {
+	out := [][]byte{}
+	out = append(out, b[1:2])
+	return len(out)
+}
+
+func main() {
+	names := Names{list: []string{"x"}}
+	c := Cursor{&names, 0}
+	b := []byte("abc")
+	println(c.at, parse(b), parser(b).pos, again(b), fields(b))
+}

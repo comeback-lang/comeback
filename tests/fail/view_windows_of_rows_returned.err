@@ -4,7 +4,7 @@ error[E0804]: `rows[:1]` is a window and cannot be returned
 17 | func half(rows []Row) []Row from rows { return rows[:1] }
    |                                                ^^^^^^^^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to lend the caller the elements where they are, say so in the signature with `&`
    |
 17 | func half(rows []Row) []Row from &rows { return rows[:1] }
@@ -50,7 +50,7 @@ error[E0804]: `p.some` is a window and cannot be returned
 23 | func (p Page) lent() []Row from p { return p.some }
    |                                            ^^^^^^ this refers to elements that `p.some` borrows, which another value owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to lend the caller the elements where they are, say so in the signature with `&`
    |
 23 | func (p Page) lent() []Row from &p { return p.some }
@@ -66,7 +66,7 @@ error[E0804]: `rows[n:]` is a window and cannot be stored in a `[]Row?`
 29 |     return rows[n:]
    |            ^^^^^^^^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to lend the caller the elements where they are, say so in the signature with `&`
    |
 25 | func maybe(rows []Row, n int) []Row? from &rows {
@@ -97,8 +97,8 @@ error[E0804]: `p.path` is a window and cannot be returned
 34 | func path(p Page) []byte { return p.path }
    |                                   ^^^^^^ this refers to elements that `p.path` borrows, which another value owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
-help: to lend the caller elements that stay in `p`, say so in the signature
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that `p` borrows, say so in the signature
    |
 34 | func path(p Page) []byte from p { return p.path }
    |                          ++++++

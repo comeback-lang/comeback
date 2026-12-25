@@ -4,7 +4,7 @@ error[E0804]: `row(cells[:4])` is a window and cannot be returned
 7 |     return row(cells[:4])
   |            ^^^^^^^^^^^^^^ this refers to elements that `cells` owns
   |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
   |
 7 |     return clone(row(cells[:4]))
@@ -18,7 +18,7 @@ error[E0804]: `row(v)` is a window and cannot be returned
 14 |     return row(v)
    |            ^^^^^^ this refers to elements that `cells` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
 14 |     return clone(row(v))

@@ -3474,8 +3474,18 @@ value, and sees the error of a result as err. Nothing is taken out of x, and not
 left to use. To use the value, give the borrow a name: v := &x or { ... }.
 
 comeback has no pointers to variables: &x is not a value that can be stored in a struct or
-kept in a slice. A function that lends its caller a place says so in its signature, and
-its return takes no &:
+kept in a slice. A value that refers to what others own is a view, and its fields are given
+what they refer to without a mark:
+
+    type Cursor view struct {
+        table Table
+        at    int
+    }
+
+    c := Cursor{table: t, at: 0}
+
+A function that lends its caller a place says so in its signature, and its return takes
+no &:
 
     func (t Table) At(i int) Row from t { return t.rows[i] }
 
@@ -3627,10 +3637,11 @@ an interface type then, and the borrow is a place.
 A slice expression, s[a:b], copies no elements: it makes a window, a value that refers
 to part of a slice or an array that something else owns. A parameter of a slice type in
 the default or the inout mode is a window too, of whatever the caller lent. A window can
-be read, passed as an argument and held in a local variable, and a function that says so
-with from returns it. It cannot be given to a sink parameter, stored in a struct, a
-slice, a map or a package variable, or returned without that word: there it could outlive
-the slice it refers to, and would then refer to memory that has been freed.
+be read, passed as an argument and held in a local variable or in a field of a view
+struct, and a function that says so with from returns it. It cannot be given to a sink
+parameter, stored in any other struct, a slice, a map or a package variable, or returned
+without that word: there it could outlive the slice it refers to, and would then refer to
+memory that has been freed.
 
 Example of the mistake:
 
@@ -3650,6 +3661,20 @@ To give the caller elements to keep, copy them into a slice of their own:
     func tail(values []int) []int {
         return clone(values[1:])
     }
+
+A value that is to hold the window, such as a parser or a cursor, is declared as a view:
+
+    type Parser view struct {
+        src []byte
+        pos int
+    }
+
+    func parse(text []byte) Parser {
+        return Parser{src: text[1:]}
+    }
+
+The field src refers to the elements where they are, and the view is used for as long as
+these stay as they are.
 
 To avoid the copy, do the work where the slice lives: a window can be passed down to any
 function that reads it or writes its elements.

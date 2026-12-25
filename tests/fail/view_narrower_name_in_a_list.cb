@@ -1,0 +1,25 @@
+// Where a clause lists several names, the field that everything lent of one of them lies in is
+// offered in its place, and the others stay as they are.
+package main
+
+type Reader struct {
+	buf []byte
+	n   int
+}
+
+type Pair view struct {
+	A []byte
+	B []byte
+}
+
+func (r inout Reader) next(p []byte) Pair from (r, p) {
+	return Pair{A: r.buf[:1], B: p}
+}
+
+func main() {
+	r := Reader{buf: []byte("abc"), n: 0}
+	p := []byte("k")
+	t := r.next(p)
+	r.n++
+	println(len(t.A))
+}

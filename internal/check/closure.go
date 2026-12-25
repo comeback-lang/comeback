@@ -398,6 +398,9 @@ func (c *checker) onlyTheWord(d *diag.Diagnostic, node int32, target types.Type)
 // `append` adds. The type is known as it is written, and no type parameter of a call
 // waits to be said.
 func (c *checker) expects(node int32, t types.Type, what string) {
+	if c.isNil(c.strip(node)) {
+		c.nilWanted, c.nilType, c.nilWhat = c.strip(node), t, what
+	}
 	c.expecting(node, t, []types.Type{}, what)
 }
 

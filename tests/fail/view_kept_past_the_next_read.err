@@ -1,0 +1,76 @@
+error[E0810]: `r` is lent for writing while `rows` borrows from it
+  at fail/view_kept_past_the_next_read.cb:49:13
+   |
+49 |     for row := r.Next() {
+   |                ^ `r` is lent for writing here: the call may change it
+   |                ~ the result of `r.Next()` borrows `r` here
+50 |         rows = append(rows, row)
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: to keep the data past this, keep a value that owns it, which the method `Own` of `Row` returns
+help: or use `rows` for the last time before the call is made again: a borrow ends where it is last used
+
+error[E0810]: `r` is lent for writing while `rows` borrows from it
+  at fail/view_kept_past_the_next_read.cb:57:13
+   |
+57 |     for row := r.One() {
+   |                ^ `r` is lent for writing here: the call may change it
+   |                ~ the result of `r.One()` borrows `r` here
+58 |         rows = append(rows, row)
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: to keep the data past this, keep a value that owns it: a struct that is no `view struct`, which a method of `Bare` returns, `Own` by convention, with a `clone` of what the view borrows
+help: or use `rows` for the last time before the call is made again: a borrow ends where it is last used
+
+error[E0810]: `r` is lent for writing while `a` borrows from it
+  at fail/view_kept_past_the_next_read.cb:65:7
+   |
+64 |     a := r.Next() or { return 0 }
+   |          ~ the result of `r.Next()` borrows `r` here
+65 |     b := r.Next() or { return 0 }
+   |          ^ `r` is lent for writing here: the call may change it
+66 |     return len(a.Key) + len(b.Key)
+   |                ~~~~~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: to look at two places at once, find them with a function that takes `r` in the default mode: the one that is called here takes it with `inout`, so the call may change `r`
+help: or use `a` for the last time before this: a borrow ends where it is last used
+help: or keep a value that owns its data, which the method `Own` of `Row` returns
+
+error[E0810]: `r` is lent for writing while `a` borrows from it
+  at fail/view_kept_past_the_next_read.cb:71:7
+   |
+70 |     a := r.Line()
+   |          ~ the result of `r.Line()` borrows `r` here
+71 |     b := r.Line()
+   |          ^ `r` is lent for writing here: the call may change it
+72 |     return len(a) + len(b)
+   |                ~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r`, and which place is not known here, so that all of `r` stays lent from the call to the last use of what is returned
+help: to look at two places at once, find them with a function that takes `r` in the default mode: the one that is called here takes it with `inout`, so the call may change `r`
+help: or use `a` for the last time before this: a borrow ends where it is last used
+
+error[E0810]: `r.buf` is changed while `row` borrows from `r`
+  at fail/view_kept_past_the_next_read.cb:77:2
+   |
+76 |     row := r.Next() or { return 0 }
+   |            ~ the result of `r.Next()` borrows `r` here
+77 |     r.buf = append(r.buf, 'x')
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ `r.buf` is changed here
+78 |     return len(row.Key)
+   |                ~~~~~~~ `row` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: use `row` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep a value that owns its data, which the method `Own` of `Row` returns
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

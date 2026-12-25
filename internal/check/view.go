@@ -99,7 +99,7 @@ func (c *checker) madeOfViews(node int32) {
 			c.viewRefused(c.span(n.A), t, "a map cannot have views for keys", "a map can be kept anywhere, and for any time", "use as the key a value that is copied, such as a number or a string")
 		}
 		if t := held(n.B); t != types.Invalid {
-			c.viewRefused(c.span(n.B), t, "a map cannot hold views", "a map can be kept anywhere, and for any time")
+			c.viewRefused(c.span(n.B), t, "a map cannot hold views", "a map can be kept anywhere, and for any time", "or keep the views in a slice, and in the map the number that each has there")
 		}
 	case syntax.NodePointerType, syntax.NodeUnary:
 		if t := held(n.A); t != types.Invalid && n.Kind == syntax.NodeUnary && n.Op == syntax.Not {
@@ -649,7 +649,7 @@ func (c *checker) fieldUnheld(value int32, x operand, f types.Field, context str
 	if x.mode == modeConst && T.Mentions(f.By) {
 		d.Notes = append(d.Notes, "the field is declared with a type parameter, so it borrows for every type argument, also for one whose values are copied")
 	}
-	c.report(d)
+	c.reportResult(value, d)
 }
 
 // sinkField returns the advice to let a view own what one of its fields is given.
@@ -920,6 +920,8 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 	case len(could) > 1:
 		end := c.span(decl.B).End
 		names, plain := []string{}, []string{}
+		given := c.returnsAt(decl.C, at, could, returns{params: []int32{}})
+		windows := T.Under(results[at]) == types.KindSlice && given.cut
 		for _, p := range could {
 			o := c.info.Objects[p]
 			if o.Name == "" || o.Name == "_" || T.IsView(o.Type) && T.IsCopy(o.Type) && !c.refersTo(o.Type) {
@@ -929,8 +931,17 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 			if f.Abstract && p == f.Recv {
 				called = "the value that it is called on"
 			}
-			names, plain = append(names, called), append(plain, o.Name)
-			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + o.Name, Text: "when it refers to " + called + ", say so"})
+			from := o.Name
+			if windows && T.HoldsBorrow(o.Type) {
+				// A window of a list of views is a part of the list itself.
+				from = "&" + from
+			}
+			names = append(names, called)
+			if len(given.params) > 0 && !given.other && !oneOf(given.params, p) {
+				continue // nothing of this one is returned
+			}
+			plain = append(plain, from)
+			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + from, Text: "when it refers to " + called + ", say so"})
 		}
 		if len(names) == 0 {
 			d.Help = []string{"give the parameter that it refers to a name, and name it at the end of the signature: `from name`"}
@@ -940,8 +951,23 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 			break
 		}
 		d.Message = "the result of " + name + " could borrow from " + choice(names)
-		d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + inList(plain), Text: "when it may refer to " + pick(len(names) == 2, "either", "each") + ", name " + pick(len(names) == 2, "both", "them all")})
+		all := diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + inList(plain), Text: "when it may refer to " + pick(len(plain) == 2, "either", "each") + ", name " + pick(len(plain) == 2, "both", "them all")}
+		switch {
+		case len(plain) == 1:
+			d.Fixes[0].Text = "it returns a part of `" + strings.TrimPrefix(plain[0], "&") + "`: say so"
+		case len(given.params) > 0 && !given.other:
+			all.Text = "it returns a part of each: name them"
+			d.Fixes = []diag.Fix{all}
+		default:
+			d.Fixes = append(d.Fixes, all)
+		}
 		d.Notes = []string{"with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result"}
+		if c.lendsFunc(results) {
+			// No clause is accepted there, whatever it names.
+			d.Fixes = []diag.Fix{}
+			d.Help = []string{lentBeside}
+			break
+		}
 		for _, r := range results {
 			if T.HoldsBorrow(r) || T.IsCopy(r) {
 				continue
@@ -1003,6 +1029,69 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 
 // ownBeside is the way to return a value that the caller owns beside a view.
 const ownBeside = "declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds"
+
+// returns is what the `return` statements of a function give for one of its results, as they are
+// written: the parameters that they give a place of, whether one of these is a window of the
+// parameter itself, and whether some statement gives anything else.
+type returns struct {
+	params []int32
+	cut    bool
+	other  bool
+}
+
+// returnsAt adds to r what the `return` statements below a node give for the result number at.
+// The statements have not been checked yet, so parameters are known by their names.
+func (c *checker) returnsAt(node int32, at int, params []int32, r returns) returns {
+	n := c.tree.Node(node)
+	if node == 0 || n.Kind == syntax.NodeFuncLit {
+		return r
+	}
+	if n.Kind == syntax.NodeReturn {
+		if at >= c.tree.ListLen(n.A) {
+			r.other = true
+			return r
+		}
+		value, whole := c.strip(c.tree.ListAt(n.A, at)), true
+		for part := c.tree.Node(value); part.Kind == syntax.NodeSelector || part.Kind == syntax.NodeIndex || part.Kind == syntax.NodeSlice; part = c.tree.Node(value) {
+			whole = whole && part.Kind == syntax.NodeSlice
+			value = c.strip(part.A)
+		}
+		found := int32(0)
+		for _, p := range params {
+			if c.tree.Node(value).Kind == syntax.NodeIdent && c.tree.Name(value) == c.info.Objects[p].Name {
+				found = p
+			}
+		}
+		r.other = r.other || found == 0
+		r.cut = r.cut || found != 0 && whole
+		if found != 0 && !oneOf(r.params, found) {
+			r.params = append(r.params, found)
+		}
+		return r
+	}
+	for _, child := range c.tree.Children(node) {
+		r = c.returnsAt(child, at, params, r)
+	}
+	return r
+}
+
+// lentBeside is the way to return a function value that stays where it is beside another value.
+const lentBeside = "declare one result, a `view struct` with a field for each value: a field of a function type refers to the function where it is, and a field that is marked `sink` owns what it holds"
+
+// lendsFunc reports whether one of several results is a function value, or an optional of one,
+// which no clause can speak of yet.
+func (c *checker) lendsFunc(results []types.Type) bool {
+	T := &c.info.Types
+	for _, r := range results {
+		if r != types.Invalid && T.Under(r) == types.KindOptional {
+			r = T.Elem(T.Underlying(r))
+		}
+		if r != types.Invalid && T.Under(r) == types.KindFunc && len(results) > 1 {
+			return true
+		}
+	}
+	return false
+}
 
 // couldLend reports whether a view that a function returns could refer to what this parameter
 // is lent, where no clause says which one it does.

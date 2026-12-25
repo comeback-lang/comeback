@@ -765,6 +765,16 @@ func (c *checker) breaks(ls loans, x clash) {
 			// `a := t.At(0); b := t.At(1)`, where `At` may change `t`, and nothing does.
 			d.Help = []string{"to look at two places at once, find them with a function that takes " + what + " in the default mode: the one that is called here takes it with `inout`, so the call may change " + what, "or use " + whose + " for the last time before this: a borrow ends where it is last used"}
 		}
+		if keep := c.keeping(l); keep != "" && !deferred {
+			if l.span == x.acc.span {
+				// The next turn of a loop makes the same call: there is one place, which goes on.
+				d.Help = []string{keep, "or use " + whose + " for the last time before the call is made again: a borrow ends where it is last used"}
+			} else if t := c.f.Locals[l.holder].Type; c.hasOwn(c.viewOf(t)) {
+				d.Help = append(d.Help, "or keep a value that owns its data, which the method `Own` of `"+c.p.Types.String(c.viewOf(t))+"` returns")
+			} else if c.p.Types.Under(t) == types.KindSlice && !c.p.Types.HoldsBorrow(c.p.Types.Elem(c.p.Types.Underlying(t))) {
+				d.Help = append(d.Help, "or keep a copy of the elements, which `clone` makes")
+			}
+		}
 		if holder == "" && x.acc.span.Start <= l.span.Start && l.span.End <= x.acc.span.End {
 			// One statement reads the value and changes it: no variable holds the
 			// borrow, so there is no use of it to move.

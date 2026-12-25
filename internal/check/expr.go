@@ -162,6 +162,10 @@ func (c *checker) exprNode(node int32) operand {
 		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && (x.mode == modeNone || y.mode == modeNone) {
 			return c.compareNone(node, x, y)
 		}
+		if n.Op == syntax.Equal || n.Op == syntax.NotEqual {
+			c.nilCompared(node, x, n.B, n.Op == syntax.Equal)
+			c.nilCompared(node, y, n.A, n.Op == syntax.Equal)
+		}
 		c.single(&x)
 		c.single(&y)
 		if n.Op == syntax.Shl || n.Op == syntax.Shr {
@@ -956,6 +960,7 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.single(x)
 	}
 	if x.mode == modeInvalid {
+		c.nilStored(x.node, target, context, decl)
 		return
 	}
 	if target == types.Invalid {
@@ -1875,6 +1880,18 @@ func (c *checker) unaryOf(node int32) operand {
 			d.Message = "`&` before a literal does not exist in comeback"
 			d.Primary.Text = "this would be Go's pointer to a new value"
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "new(" + c.tree.Text(n.A) + ")", Text: "to put the value on the heap, write `new`"}}
+		} else if help := c.pointerField(node, x); len(help) > 0 {
+			// Without the `&` the value would be no pointer either.
+			place := c.text(inner)
+			d.Primary.Text = "this would be a pointer to `" + place + "`, a place that something else owns"
+			d.Notes = []string{"comeback has no pointers to variables, fields or elements: " + c.a(T.Pointer(x.typ)) + " owns a value that lives on the heap, and is made with `new`"}
+			d.Fixes = []diag.Fix{}
+			d.Help = help
+			if c.tree.Node(inner).Kind == syntax.NodeIdent && x.root != 0 && !c.info.Objects[x.root].Param && !c.captured(x.root) && c.info.Objects[x.root].Func == c.fn {
+				d.Help = append(d.Help, "to give the field the value itself, on the heap, write `new("+place+")`")
+			}
+		} else if view := c.viewWay(node); len(view) > 0 && !T.IsCopy(x.typ) {
+			d.Help = view
 		} else if result := c.pointerAsked(node, x); result != "" {
 			// A pointer to the place is what the function promises: without the
 			// `&` the value would be no pointer either, so nothing is deleted.

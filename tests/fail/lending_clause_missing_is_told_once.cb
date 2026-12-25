@@ -1,0 +1,31 @@
+// A function whose signature lacks the clause is told so, and nothing is said of the calls that
+// follows from it: that no variable holds what the call returned, say.
+package main
+
+type Line view struct {
+	Text []byte
+}
+
+type Reader struct {
+	buf []byte
+	end int
+}
+
+func trim(b []byte) []byte {
+	return b[1:]
+}
+
+func (r inout Reader) pending() []byte {
+	return r.buf[:r.end]
+}
+
+func main() {
+	b := []byte("abc")
+	l := Line{Text: trim(b)}
+	println(len(l.Text))
+	r := Reader{buf: b, end: 2}
+	x := r.pending()[0:1]
+	println(len(x))
+	w := &trim(l.Text)[1:]
+	println(len(w))
+}

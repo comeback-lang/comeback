@@ -24,7 +24,7 @@ var viewRules = []bodyRule{
 			{"view_fields_of_every_class", "type All view struct {"}, {"view_fields_of_every_class", "a.n, a.s, a.b, a.st, a.size[1], a.count = 8, \"new\", false, Idle, 40, none"},
 			{"view_fields_of_every_class", "a.cat = other"}, {"view_records_of_a_page", "type Row view struct {"},
 		},
-		fails: []string{"view_field_holds_a_value", "view_not_compiled_yet"},
+		fails: []string{"view_field_holds_a_value", "view_not_compiled_yet", "view_offered_where_a_window_is_kept"},
 	},
 	{
 		section: viewDeclared, rule: "A field whose type is a type parameter is lent its value for every type argument, also for one whose values are copied",
@@ -128,7 +128,7 @@ var viewRules = []bodyRule{
 			{"view_from_a_field", "func (r request) part(path bool) (token, int) from (r.raw, r.path) {"}, {"view_from_a_field", "func collect(h head) []token from h.raw {"},
 			{"view_from_a_field", "lex.pos += 1"},
 		},
-		fails: []string{"view_from_a_field_held", "lending_a_field_misnamed"},
+		fails: []string{"view_from_a_field_held", "lending_a_field_misnamed", "view_narrower_name_in_a_list"},
 	},
 	{
 		section: viewReturned, rule: "A view may be one of several results. Without a clause the views borrow, by the same rule, and every other result is a value that the caller comes to own; with one, each result borrows whose type is not copied",
@@ -136,7 +136,7 @@ var viewRules = []bodyRule{
 			{"view_among_several_results", "func cut(b []byte, sep byte) (Row, bool) {"}, {"view_among_several_results", "func (p Page) First() (Row, []int) {"},
 			{"view_beside_a_function_value", "func counted(b []byte) (Row, mutating func() int) {"}, {"view_among_several_results", "func (p Page) Halves() (Row, Row) {"}, {"view_among_several_results", "func next(b []byte) (Row, []byte) from b {"},
 		},
-		fails: []string{"view_and_its_neighbours_returned", "view_beside_a_value_to_own", "view_beside_a_function_value_that_borrows"},
+		fails: []string{"view_and_its_neighbours_returned", "view_beside_a_value_to_own", "view_beside_a_function_value_that_borrows", "view_for_a_function_beside_a_value"},
 	},
 	{
 		section: viewReturned, rule: "A method that an interface lists may return a view. It borrows from the value that the method is called on, named `receiver`, or from a parameter, and the clause may be left out where the view can refer to one of them alone. A type implements it with a method whose view borrows from the same",
@@ -159,7 +159,7 @@ var viewRules = []bodyRule{
 			{"view_lent_itself", "l := s.left()\n\ts.size = 3"}, {"view_lent_itself_or_none", "func (c Cell[T]) must(i int) int ! TooFar from &c {"}, {"view_lent_itself_or_none", "w := l.taken(3) or { return }"},
 			{"view_without_a_name_lends", "k := key(rowOf(b))"}, {"view_without_a_name_lends", "h := &Seen{e: e}.hits()"}, {"view_without_a_name_lends", "return rowOf(b).rest()"},
 		},
-		fails: []string{"view_returned_of_its_own_storage", "view_lent_itself_and_moved", "view_clause_with_the_wrong_mark", "view_without_a_name_and_its_source", "view_without_a_name_lends_itself"},
+		fails: []string{"view_returned_of_its_own_storage", "view_lent_itself_and_moved", "view_clause_with_the_wrong_mark", "view_without_a_name_and_its_source", "view_without_a_name_lends_itself", "view_clause_offered_for_a_named_window"},
 	},
 	{
 		section: viewOwned, rule: "A field that is marked `sink` takes its value over, as a parameter with that mode does. The view writes it, grows it and gives its parts away as any struct does, and it is freed with the view",
@@ -224,7 +224,7 @@ var viewRules = []bodyRule{
 			{"view_slices_and_arrays", "func odd(rows []Row) []Row from rows {"}, {"view_slices_and_arrays", "func most(rows []Row, n int) []Row from &rows { return rows[:n] }"},
 			{"view_slices_and_arrays", "func split(buf []byte, sep byte) []Row {"},
 		},
-		fails: []string{"view_windows_of_rows_returned"},
+		fails: []string{"view_windows_of_rows_returned", "view_window_of_a_list_returned"},
 	},
 	{
 		section: viewHeld, rule: "A deferred call that is given a view where it is uses the view when it runs, and what the view borrows by then is left as it is by every call that runs before it. The way that leads there counts: what holds in one branch does not bind the other",
@@ -251,7 +251,7 @@ var viewRules = []bodyRule{
 			{"view_http_connection", "start += req.Size // the last use of req: buf is free again\n\t\tconn.Write(resp.Bytes) or return"},
 			{"view_http_connection", "copy(buf, buf[start:end])"},
 		},
-		fails: []string{"view_source_changed_while_held", "view_of_a_buffer_that_is_refilled", "view_outlives_its_source", "view_source_of_other_package"},
+		fails: []string{"view_source_changed_while_held", "view_of_a_buffer_that_is_refilled", "view_outlives_its_source", "view_source_of_other_package", "view_kept_past_the_next_read"},
 	},
 	{
 		section: viewHeld, rule: "A window has a start and a length of its own, in a variable or in the block that makes it. A field that is declared as a slice takes these over and refers to the elements alone. A field that is declared with a type parameter refers to the place of its value: to the variable, which stays and is given no other window while the view is used, and which a function that returns the view does not outlive",

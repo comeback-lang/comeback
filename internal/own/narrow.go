@@ -9,12 +9,22 @@ import (
 // whole parameter and everything that it returns lies in one field of that: `r.buf` for a
 // method with `from r` that returns `r.buf[r.start:r.end]`. The path leads to the field; it is
 // empty where there is none, or where that cannot be told.
-func narrower(p mir.Program, f mir.Func) []int32 {
+//
+// With several names in the clause it is asked for the one at the place source: what is returned
+// may lie in the others as well.
+func narrower(p mir.Program, f mir.Func, source int) []int32 {
 	path := []int32{}
-	if len(f.From) != 1 || len(f.From[0].Path) > 0 || int(f.From[0].At) >= len(f.Params) {
-		return path
+	others := make([]bool, len(f.Locals))
+	for i, from := range f.From {
+		if from.At < 0 || from.At >= len(f.Params) {
+			return path
+		}
+		others[f.Params[from.At]] = i != source
 	}
-	param := f.Params[f.From[0].At]
+	param := f.Params[f.From[source].At]
+	if len(f.From[source].Path) > 0 || others[param] {
+		return path // the same parameter is named twice, by two fields of it
+	}
 	if T := p.Types; T.Under(f.Locals[param].Type) != types.KindStruct || T.HoldsBorrow(f.Locals[param].Type) {
 		return path
 	}
@@ -44,6 +54,7 @@ func narrower(p mir.Program, f mir.Func) []int32 {
 		switch {
 		case at.Global:
 			ok = false
+		case others[at.Root]:
 		case at.Root == param:
 			fields := []int32{}
 			for _, step := range at.Proj {
@@ -137,7 +148,11 @@ func (c *checker) narrowed(l loan, what string, changed mir.Place) string {
 		if callee.Pkg != c.f.Pkg || c.wholeWanted(callee) {
 			continue
 		}
-		path := narrower(c.p, callee)
+		at := c.sourceOf(callee, l)
+		if at < 0 {
+			continue
+		}
+		path := narrower(c.p, callee, at)
 		lent := l.place
 		for _, field := range path {
 			lent = mir.Field(lent, int(field))
@@ -145,15 +160,54 @@ func (c *checker) narrowed(l loan, what string, changed mir.Place) string {
 		if len(path) == 0 || relate(lent, changed) != apart {
 			continue
 		}
-		param := callee.Locals[callee.Params[callee.From[0].At]]
-		field := param.Name + c.p.Types.PathText(param.Type, path)
+		field := ""
+		for i, from := range callee.From {
+			param := callee.Locals[callee.Params[from.At]]
+			steps := from.Path
+			if i == at {
+				steps = path
+			}
+			if i > 0 {
+				field += ", "
+			}
+			if from.Self {
+				field += "&"
+			}
+			field += param.Name + c.p.Types.PathText(param.Type, steps)
+		}
+		if len(callee.From) > 1 {
+			field = "(" + field + ")"
+		}
+		of := ""
+		if len(callee.From) > 1 {
+			of = "of `" + callee.Locals[callee.Params[callee.From[at].At]].Name + "` "
+		}
 		name := c.shownAs(callee)
 		if isLiteral(callee) {
 			name = "the function literal"
 		}
-		return "or declare " + name + " with `from " + field + "`: everything that it lends lies there, and the rest of " + what + " is then free while the result is used"
+		return "or declare " + name + " with `from " + field + "`: everything that it lends " + of + "lies there, and the rest of " + what + " is then free while the result is used"
 	}
 	return ""
+}
+
+// sourceOf returns the place in the clause of a function of the name that a loan came by, which
+// is told by the type of what is lent, or -1 where two of them could be meant.
+func (c *checker) sourceOf(callee mir.Func, l loan) int {
+	if len(callee.From) == 1 {
+		return 0
+	}
+	found := -1
+	for i, from := range callee.From {
+		if callee.Locals[callee.Params[from.At]].Type != mir.PlaceType(c.p, c.f, l.place) {
+			continue
+		}
+		if found >= 0 {
+			return -1
+		}
+		found = i
+	}
+	return found
 }
 
 // wholeWanted reports whether the program may need the clause of a function as it is: an

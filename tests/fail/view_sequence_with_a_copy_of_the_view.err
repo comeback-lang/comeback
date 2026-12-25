@@ -97,7 +97,7 @@ error[E1507]: a function literal stores a borrow of `b` in `mine`, and it is gon
 122 |     return func() int { b := []byte("abc"); n := len(mine.rest); mine.rest = b[1:]; return n }
     |                                                                  ^^^^^^^^^^^^^^^^^ this may refer to `b`
     |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
 
 error[E1507]: a function literal stores a borrow of what `l` borrows in `mine`, which belongs to the function around it
@@ -106,7 +106,7 @@ error[E1507]: a function literal stores a borrow of what `l` borrows in `mine`, 
 127 |     return func() int { n := 0; for w := mine.next() { n += len(w) }; mine = l; return n }
     |                                                                              ^ this may refer to what `l` borrows
     |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `mine` is declared; the literal may keep what tells the value, such as its number
 help: or build it from what `mine` borrows already, which is a part of `mine.rest`
 

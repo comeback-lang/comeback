@@ -1,0 +1,63 @@
+error[E0804]: `b[1:]` is a window and cannot be stored in a literal
+  at fail/view_offered_where_a_window_is_kept.cb:20:19
+   |
+20 |     p := Parser{src: b[1:]}
+   |                      ^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep no copy, declare `Parser` as a view, `type Parser view struct { ... }`: its field `src` then refers to what it is given, where that is
+help: to keep the elements, copy them into a slice of their own
+   |
+20 |     p := Parser{src: clone(b[1:])}
+   |                      ++++++     +
+
+error[E0701]: `b` cannot be stored in a literal: that would move it out of the parameter `b`, which the caller lent
+  at fail/view_offered_where_a_window_is_kept.cb:25:21
+   |
+24 | func parser(b []byte) Parser {
+   |             ~ `b` is declared in the default mode, which borrows it from the caller
+25 |     return Parser{src: b, pos: 1}
+   |                        ^ a `[]uint8` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to keep no copy, declare `Parser` as a view, `type Parser view struct { ... }`: its field `src` then refers to what it is given, where that is
+help: to store a copy of its own, write `clone(b)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0804]: `b[2:]` is a window and cannot be stored in `p.src`
+  at fail/view_offered_where_a_window_is_kept.cb:30:10
+   |
+30 |     p.src = b[2:]
+   |             ^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep no copy, declare `Parser` as a view, `type Parser view struct { ... }`: its field `src` then refers to what it is given, where that is
+help: to keep the elements, copy them into a slice of their own
+   |
+30 |     p.src = clone(b[2:])
+   |             ++++++     +
+
+error[E0804]: `b[1:2]` is a window and cannot be stored in a slice
+  at fail/view_offered_where_a_window_is_kept.cb:36:20
+   |
+36 |     out = append(out, b[1:2])
+   |                       ^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep what refers to the elements where they are, declare a view with one field, `type Part view struct { Bytes []byte }`, and make a slice of those
+help: to keep the elements, copy them into a slice of their own
+   |
+36 |     out = append(out, clone(b[1:2]))
+   |                       ++++++      +
+
+error[E0801]: `&` cannot be used here
+  at fail/view_offered_where_a_window_is_kept.cb:42:14
+   |
+42 |     c := Cursor{&names, 0}
+   |                 ^ this would be a pointer to `names`, a place that something else owns
+   |
+note: comeback has no pointers to variables, fields or elements: a `*Names` owns a value that lives on the heap, and is made with `new`
+help: to refer to `names` where it is, declare `Cursor` as a view with the field `names Names`, `type Cursor view struct { ... }`, and give the field `names` without the `&`
+help: to give the field the value itself, on the heap, write `new(names)`
+
+cb: found 5 errors; run `cb explain E0804` to read more about the first

@@ -1,0 +1,17 @@
+error[E0810]: `r.n` is changed while `t` borrows from `r`
+  at fail/view_narrower_name_in_a_list.cb:23:2
+   |
+22 |     t := r.next(p)
+   |          ~ the result of `r.next(p)` borrows `r` here
+23 |     r.n++
+   |     ^^^^^ `r.n` is changed here
+24 |     println(len(t.A))
+   |                 ~~~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there may return a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or declare `Reader.next` with `from (r.buf, p)`: everything that it lends of `r` lies there, and the rest of `r` is then free while the result is used
+
+cb: found 1 error; run `cb explain E0810` to read more about it

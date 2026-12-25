@@ -76,7 +76,7 @@ var lendingRules = []bodyRule{
 			{"lending_places", "d.PartRef(0).at = point{x: 100, y: 200}"}, {"lending_places", "d.SizeRef() = point{x: 31, y: 40}"},
 			{"lending_places", "swap(&d.PartsRef()[0], &p2)"}, {"lending_through_conversions", "t.Row2(1)[1] = 8"},
 		},
-		fails: []string{"lending_written_through_a_reading_call", "window_given_what_a_call_lends_to_read", "lending_read_through_a_writing_call", "lending_interface_parameter"},
+		fails: []string{"lending_written_through_a_reading_call", "window_given_what_a_call_lends_to_read", "lending_read_through_a_writing_call", "lending_interface_parameter", "lending_for_reading_from_a_lent_receiver"},
 	},
 	{
 		section: lendClause, rule: "A result whose type is a type parameter is the place that holds a value of it, for every type that the parameter stands for: a slice that can grow, a function that is called and given another value. A declared slice is a window. In a body with type parameters a window is no such place",
@@ -137,7 +137,7 @@ var lendingRules = []bodyRule{
 	{
 		section: lendInside, rule: "A place that is returned where the signature has no clause would be moved out of the caller's value: the message offers the clause. A function value that is kept in a field is returned as a literal that calls it",
 		accepts: []use{{"lending_places_that_hold_functions", "return func(n int) int { return b.hooks[i](n) }"}},
-		fails:   []string{"lending_clause_offered", "lending_handed_on_without_clause", "lending_function_kept_in_a_field"},
+		fails:   []string{"lending_clause_offered", "lending_handed_on_without_clause", "lending_function_kept_in_a_field", "lending_clause_missing_is_told_once"},
 	},
 	{
 		section: lendInside, rule: "`return x or { ... }`, where the block leaves, lends what `x` holds, where it is, for every type: an entry of a map, an optional, what an interface value holds. The block may lend another place with a `return` of its own, and gives no value",

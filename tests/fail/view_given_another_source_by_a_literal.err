@@ -4,7 +4,7 @@ error[E1507]: a function literal stores a borrow of `c` in `r`, which belongs to
 32 |     change(func() { r.Key = c })
    |                     ^^^^^^^^^ this may refer to `c`
    |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `r` is declared; the literal may keep what tells the value, such as its number
 help: or build it from what `r` borrows already, which is a part of `r.Key`
 
@@ -14,7 +14,7 @@ error[E1507]: a function literal stores a borrow of `c` in `r`, and it is gone w
 40 |     change(func() { c := []byte("def"); r.Key = c })
    |                                         ^^^^^^^^^ this may refer to `c`
    |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
 
 error[E1507]: a function literal stores a borrow of `c` in `r`, which belongs to the function around it
@@ -23,7 +23,7 @@ error[E1507]: a function literal stores a borrow of `c` in `r`, which belongs to
 49 |     change(func() { r = Row{Key: c} })
    |                     ^^^^^^^^^^^^^^^ this may refer to `c`
    |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `r` is declared; the literal may keep what tells the value, such as its number
 help: or build it from what `r` borrows already, which is a part of `r.Key`
 
@@ -33,7 +33,7 @@ error[E1507]: a function literal stores a borrow of what `s` borrows in `r`, whi
 59 |     change(func() { r = s })
    |                         ^ this may refer to what `s` borrows
    |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `r` is declared; the literal may keep what tells the value, such as its number
 help: or build it from what `r` borrows already, which is a part of `r.Key`
 
@@ -43,7 +43,7 @@ error[E1507]: a function literal stores a borrow of what `s` borrows in `r`, whi
 69 |     change(func() { swap(&r, &s) })
    |                     ^^^^^^^^^^^^ this may refer to what `s` borrows
    |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `r` is declared; the literal may keep what tells the value, such as its number
 help: or build it from what `r` borrows already, which is a part of `r.Key`
 
@@ -53,7 +53,7 @@ error[E1507]: the body of a loop over a function stores a borrow of `c` in `r`, 
 78 |     for i := range count { if i == 2 { r.Key = c } }
    |                                        ^^^^^^^^^ this may refer to `c`
    |
-note: such a body is a function literal, which the function that is ranged over calls for each item. A literal is given nothing that the function around it does not know of, so what it stores in a view of that function refers to what the view borrows already
+note: such a body is a function literal, which the function that is ranged over calls for each item. A literal is given nothing that the function around it does not know of, so it stores in a view of that function only what it takes from the view itself
 help: keep in the loop what tells the value, such as its number, and store the borrow after the loop
 help: or loop over something that is no function, such as a slice, or a method that gives an item at a time: `for x := it.next() { ... }`
 help: or build it from what `r` borrows already, which is a part of `r.Key`
@@ -64,7 +64,7 @@ error[E1507]: the body of a loop over a function stores a borrow of `c` in `r`, 
 86 |     for i := range count { c := []byte("def"); if i == 2 { r.Key = c } }
    |                                                            ^^^^^^^^^ this may refer to `c`
    |
-note: such a body is a function literal, which the function that is ranged over calls for each item. A literal is given nothing that the function around it does not know of, so what it stores in a view of that function refers to what the view borrows already
+note: such a body is a function literal, which the function that is ranged over calls for each item. A literal is given nothing that the function around it does not know of, so it stores in a view of that function only what it takes from the view itself
 help: let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
 
 error[E1507]: a function literal stores a borrow of `c` in `rows`, which belongs to the function around it
@@ -73,8 +73,9 @@ error[E1507]: a function literal stores a borrow of `c` in `rows`, which belongs
 101 |     change(func() { rows[1].Key = c })
     |                     ^^^^^^^^^^^^^^^ this may refer to `c`
     |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `rows` is declared; the literal may keep what tells the value, such as its number
+help: or give what is borrowed and the list to one view, `type Filled view struct { from []byte; list sink []Row }`, and write a method with an `inout` receiver in place of the literal: it may store in the list what `from` refers to
 
 error[E1507]: a function literal stores a borrow of `c` in `rows`, which belongs to the function around it
   at fail/view_given_another_source_by_a_literal.cb:110:18
@@ -82,8 +83,9 @@ error[E1507]: a function literal stores a borrow of `c` in `rows`, which belongs
 110 |     change(func() { rows = append(rows, Row{Key: c}) })
     |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `c`
     |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `rows` is declared; the literal may keep what tells the value, such as its number
+help: or give what is borrowed and the list to one view, `type Filled view struct { from []byte; list sink []Row }`, and write a method with an `inout` receiver in place of the literal: it may store in the list what `from` refers to
 
 error[E1507]: a function literal stores a borrow of `c` in `r`, which belongs to the function around it
   at fail/view_given_another_source_by_a_literal.cb:119:34
@@ -91,7 +93,7 @@ error[E1507]: a function literal stores a borrow of `c` in `r`, which belongs to
 119 |     change(func() { change(func() { r.Key = c }) })
     |                                     ^^^^^^^^^ this may refer to `c`
     |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `r` is declared; the literal may keep what tells the value, such as its number
 help: or build it from what `r` borrows already, which is a part of `r.Key`
 
@@ -101,7 +103,7 @@ error[E1507]: a function literal stores a borrow of `b` in `r`, which belongs to
 127 |     change(func() { r = Row{Key: b, n: 1} })
     |                     ^^^^^^^^^^^^^^^^^^^^^ this may refer to `b`
     |
-note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list
 help: store it outside of the literal, where `r` is declared; the literal may keep what tells the value, such as its number
 
 cb: found 11 errors; run `cb explain E1507` to read more about the first

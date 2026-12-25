@@ -510,6 +510,9 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		if args[i].mode == modeInvalid || args[i].mode == modeNone {
 			had = types.Invalid
 		}
+		if args[i].mode == modeInvalid {
+			c.nilStored(args[i].node, t, context, decl)
+		}
 		c.partNow = 0
 		if arg := args[i].node; arg != 0 && c.tree.Node(arg).Kind == syntax.NodePart {
 			c.partNow = arg
@@ -1558,8 +1561,10 @@ func (c *checker) appendCall(node int32) operand {
 		x := c.argument(c.tree.ListAt(n.B, i))
 		before := x
 		c.assign(&x, elem, "an element of `"+c.typeName(s.typ)+"`", 0)
-		c.noWindow(x, "stored in a slice")
-		c.given(before, &x, "stored in `"+c.text(c.tree.ListAt(n.B, 0))+"`")
+		c.taking(c.tree.ListAt(n.B, i), s.typ, "", func() {
+			c.noWindow(x, "stored in a slice")
+			c.given(before, &x, "stored in `"+c.text(c.tree.ListAt(n.B, 0))+"`")
+		})
 	}
 	return operand{mode: modeValue, typ: s.typ}
 }

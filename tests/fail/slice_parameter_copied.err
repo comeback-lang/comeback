@@ -7,6 +7,7 @@ error[E0701]: `members` cannot be stored in a literal: that would move it out of
    |                           ^^^^^^^ a `names` is moved, not copied
    |
 note: a `names` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to keep no copy, declare `group` as a view, `type group view struct { ... }`: its field `members` then refers to what it is given, where that is
 help: to store a copy of its own, write `clone(members)`
 help: to take the caller's value over, declare the parameter `sink`
 
@@ -20,6 +21,7 @@ error[E0701]: `a` cannot be stored in a literal: that would move it out of the p
    |                    ^ a `[]int` is moved, not copied
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to keep what refers to the elements where they are, declare a view with one field, `type Part view struct { Items []int }`, and make a slice of those
 help: to store a copy of its own, write `clone(a)`
 help: to take the caller's value over, declare the parameter `sink`
 
@@ -31,7 +33,8 @@ error[E0804]: `b` is a window and cannot be stored in a literal
 20 |     return [][]int{a, b}
    |                       ^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep what refers to the elements where they are, declare a view with one field, `type Part view struct { Items []int }`, and make a slice of those
 help: to keep the elements, copy them into a slice of their own
    |
 20 |     return [][]int{a, clone(b)}

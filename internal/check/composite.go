@@ -1291,7 +1291,9 @@ func (c *checker) fieldElement(value int32, f types.Field, t types.Type) bool {
 	if c.inCall {
 		c.oneCall = c.strip(value)
 	}
-	return c.element(value, f.Type, context)
+	ok := false
+	c.taking(value, t, f.Name, func() { ok = c.element(value, f.Type, context) })
+	return ok
 }
 
 // structLit checks the elements of a struct literal.
@@ -1511,9 +1513,11 @@ func (c *checker) listLit(node int32, elem types.Type, length int64, t types.Typ
 		if c.inCall {
 			c.oneCall = c.strip(value)
 		}
-		if !c.element(value, elem, context) {
-			ok = false
-		}
+		c.taking(value, t, "", func() {
+			if !c.element(value, elem, context) {
+				ok = false
+			}
+		})
 		next++
 		size = max(size, next)
 	}

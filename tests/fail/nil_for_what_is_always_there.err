@@ -1,0 +1,10 @@
+error[E0201]: undefined name `nil`
+  at fail/nil_for_what_is_always_there.cb:10:29
+   |
+10 |     n := Node{name: "a", next: nil}
+   |                                ^^^ comeback has no `nil`
+   |
+note: a `*Node` is always there: a value that may be absent has an optional type, written `T?`, and the compiler checks every use of it
+help: if field `next` of `Node` may be absent, declare it as `*Node?`, whose absent value is written `none`
+
+cb: found 1 error; run `cb explain E0201` to read more about it

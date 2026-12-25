@@ -4,7 +4,7 @@ error[E0804]: `p[1:]` is a window and cannot be returned
 18 | func ofASink(p sink []Row) []Row { return p[1:] }
    |                                           ^^^^^ this refers to elements that `p` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
 18 | func ofASink(p sink []Row) []Row { return clone(p[1:]) }
@@ -16,7 +16,7 @@ error[E0804]: `q[:]` is a window and cannot be returned
 20 | func ofAnArray(q sink [2]Row) []Row { return q[:] }
    |                                              ^^^^ this refers to elements that `q` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
 20 | func ofAnArray(q sink [2]Row) []Row { return clone(q[:]) }
@@ -28,7 +28,7 @@ error[E0804]: `v.rows[1:]` is a window and cannot be returned
 22 | func ofAView(v sink Page) []Row { return v.rows[1:] }
    |                                          ^^^^^^^^^^ this refers to elements that `v` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
 22 | func ofAView(v sink Page) []Row { return clone(v.rows[1:]) }
@@ -40,7 +40,8 @@ error[E0804]: `a[1:]` is a window and cannot be stored in a literal
 25 |     all := [][]Row{a[1:]}
    |                    ^^^^^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep what refers to the elements where they are, declare a view with one field, `type Part view struct { Items []Row }`, and make a slice of those
 help: to keep the elements, copy them into a slice of their own
    |
 25 |     all := [][]Row{clone(a[1:])}
@@ -52,7 +53,7 @@ error[E0804]: `most(b)` is a window and cannot be stored in a literal
 30 |     p := Page{src: c, rows: most(b)}
    |                             ^^^^^^^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
 30 |     p := Page{src: c, rows: clone(most(b))}
@@ -64,7 +65,7 @@ error[E0804]: `most(d)` is a window and cannot be passed to parameter `rows` of 
 34 | func forASink(d []Row) int { return eat(most(d)) }
    |                                         ^^^^^^^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
 34 | func forASink(d []Row) int { return eat(clone(most(d))) }

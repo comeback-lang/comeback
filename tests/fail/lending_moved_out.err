@@ -54,7 +54,8 @@ error[E0804]: `c.Row(5)` is a window and cannot be stored in a literal
 60 |     return box{e: entry{data: c.Row(5)}}
    |                               ^^^^^^^^ this refers to elements that `c` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep no copy, declare `entry` as a view, `type entry view struct { ... }`: its field `data` then refers to what it is given, where that is
 help: to keep the elements, copy them into a slice of their own
    |
 60 |     return box{e: entry{data: clone(c.Row(5))}}

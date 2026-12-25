@@ -1,0 +1,41 @@
+// A function value that stays where it is, beside another value or as an optional, is lent in a
+// view with a field for it: a clause does not say that yet.
+package main
+
+type Handler func(path []byte) int
+
+type Param view struct {
+	Value []byte
+}
+
+type Route struct {
+	path    []byte
+	handler Handler
+}
+
+type Router struct {
+	routes []Route
+}
+
+func (rt Router) match(method []byte, path []byte) (Handler, []Param) {
+	println(len(method))
+	return func(p []byte) int { return len(p) }, []Param{Param{Value: path}}
+}
+
+func (rt Router) find(path []byte) Handler? {
+	for _, r := range &rt.routes {
+		if len(r.path) == len(path) {
+			return r.handler
+		}
+	}
+	return none
+}
+
+func (rt Router) look(path []byte) (Handler, bool) {
+	return rt.routes[0].handler, len(path) > 0
+}
+
+func main() {
+	rt := Router{}
+	println(len(rt.routes))
+}

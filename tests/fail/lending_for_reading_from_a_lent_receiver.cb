@@ -1,0 +1,35 @@
+// What a function lends of a parameter in the mode `inout` can be written through, and a place
+// that is lent for reading cannot. The message offers the borrow for writing, and a view.
+package main
+
+type Row view struct {
+	Key []byte
+	Val []byte
+}
+
+type Cache struct {
+	buf []byte
+	at  int
+}
+
+func (c inout Cache) row() Row from c {
+	c.at++
+	return Row{Key: c.buf[:1], Val: c.buf[1:]}
+}
+
+func (c inout Cache) value() []byte from c {
+	r := c.row()
+	return r.Val
+}
+
+func (c inout Cache) line(n int) []byte from c {
+	b := c.buf[:n]
+	c.at += n
+	return b
+}
+
+func main() {
+	c := Cache{buf: []byte("abcd"), at: 0}
+	println(len(c.value()))
+	println(len(c.line(1)))
+}

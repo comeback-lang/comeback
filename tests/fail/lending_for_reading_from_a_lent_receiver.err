@@ -1,0 +1,26 @@
+error[E0410]: the caller of `value` may write to what is returned, but `r.Val` is lent for reading
+  at fail/lending_for_reading_from_a_lent_receiver.cb:22:9
+   |
+ 7 |     Val []byte
+   |     ~~~ `Val` is declared here, and is lent for reading
+  ...
+22 |     return r.Val
+   |            ^^^^^ nothing is written through this
+   |
+note: what is lent `from c` is the place itself, and the caller changes it as this function could: `c` has the mode `inout`
+help: what a view borrows is never written, so a view can be lent for reading: declare the result `Row` and return `r`
+
+error[E0410]: the caller of `line` may write to what is returned, but `b` is lent for reading
+  at fail/lending_for_reading_from_a_lent_receiver.cb:28:9
+   |
+26 |     b := c.buf[:n]
+   |     ~ `b` holds a window made without `&`, to be read
+27 |     c.at += n
+28 |     return b
+   |            ^ nothing is written through this
+   |
+note: what is lent `from c` is the place itself, and the caller changes it as this function could: `c` has the mode `inout`
+help: to lend what the caller may write to, borrow it so, `b := &c.buf[:n]`
+help: what a view borrows is never written, so it can be lent for reading: return a view with a field for it, `type Part view struct { Bytes []byte }`
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

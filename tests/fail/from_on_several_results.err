@@ -48,7 +48,7 @@ error[E0199]: `from` clauses on a function value that is one of several results 
    |                                         ^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: return the function value alone: what the other results say can be asked of another function
+help: declare one result, a `view struct` with a field for each value: a field of a function type refers to the function where it is, and a field that is marked `sink` owns what it holds
 
 error[E0199]: `from` clauses on several results of a function which can fail are not supported yet
   at fail/from_on_several_results.cb:32:49

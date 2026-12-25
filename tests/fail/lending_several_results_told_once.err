@@ -4,7 +4,7 @@ error[E0804]: `b[:i]` is a window and cannot be returned
 15 | func split(b []byte, i int) ([]byte, []byte) { return b[:i], b[i:] }
    |                                                       ^^^^^ this refers to elements that the caller of this function owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to lend the caller elements that stay in `b`, say so in the signature
    |
 15 | func split(b []byte, i int) ([]byte, []byte) from b { return b[:i], b[i:] }
@@ -20,7 +20,7 @@ error[E0804]: result 1 of `m.look(0)` is a window and cannot be returned
 17 | func handed(m M) ([]int, []int) { return m.look(0) }
    |                                          ^^^^^^^^^ this refers to elements that `m` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: give the values names first: `a, b := m.look(0)`
 help: to keep the elements, copy them into a slice of their own: `clone(a)`
 help: to lend the caller elements that stay in `m`, say so in the signature
@@ -34,7 +34,7 @@ error[E0804]: `k.one()` is a window and cannot be returned
 19 | func called(k M, i int) ([]int, []int) { return k.one(), k.b[:i] }
    |                                                 ^^^^^^^ this refers to elements that `k` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to lend the caller elements that stay in `k`, say so in the signature
    |
 19 | func called(k M, i int) ([]int, []int) from k { return k.one(), k.b[:i] }

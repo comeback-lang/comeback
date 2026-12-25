@@ -1,0 +1,16 @@
+// `return nil` where a slice is returned: the message writes the slice that has no elements.
+package main
+
+func word(b []byte) []byte from b {
+	for i := range b {
+		if b[i] == ' ' {
+			return b[:i]
+		}
+	}
+	return nil
+}
+
+func main() {
+	b := []byte("a b")
+	println(len(word(b)))
+}

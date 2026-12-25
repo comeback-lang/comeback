@@ -1380,7 +1380,7 @@ func (c *checker) assignValue(l int32, r int32) {
 			if inner := c.strip(l); c.tree.Node(inner).Kind == syntax.NodeIdent && c.info.Ref[inner] != 0 && c.info.Objects[c.info.Ref[inner]].Func == -1 {
 				how = "stored in the package variable `" + c.text(l) + "`"
 			}
-			c.noWindow(x, how)
+			c.takingAt(l, value, lhs.root, func() { c.noWindow(x, how) })
 			return
 		}
 		if !c.ownerCut(l, value) {
@@ -1391,7 +1391,7 @@ func (c *checker) assignValue(l int32, r int32) {
 	before := x
 	reported := len(c.diags)
 	c.assign(&x, lhs.typ, context, decl)
-	c.given(before, &x, "stored in `"+c.text(l)+"`")
+	c.takingAt(l, value, lhs.root, func() { c.given(before, &x, "stored in `"+c.text(l)+"`") })
 	if inner := c.strip(l); len(c.diags) == reported+1 && c.diags[reported].Code == diag.MovedOutOfPlace && c.stands(inner) && before.mode == modeVar && !before.window && before.root != 0 && !c.readOnly(before.root) {
 		// `row = grid[1]` for a variable that stands for a place: the place cannot
 		// give its slice away, and the variable can borrow it.

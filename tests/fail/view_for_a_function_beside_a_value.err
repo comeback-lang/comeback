@@ -1,0 +1,33 @@
+error[E1506]: the result of `match` could borrow from `rt`, `method` or `path`
+  at fail/view_for_a_function_beside_a_value.cb:20:62
+   |
+20 | func (rt Router) match(method []byte, path []byte) (Handler, []Param) {
+   |                                                              ^^^^^^^ a `Param` refers to values that live elsewhere
+   |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
+help: declare one result, a `view struct` with a field for each value: a field of a function type refers to the function where it is, and a field that is marked `sink` owns what it holds
+
+error[E0701]: `r.handler` cannot be returned: that would move it out of the place that `r` only borrows
+  at fail/view_for_a_function_beside_a_value.cb:28:11
+   |
+26 |     for _, r := range &rt.routes {
+   |            ~ `r` is declared here
+27 |         if len(r.path) == len(path) {
+28 |             return r.handler
+   |                    ^^^^^^^^^ a `Handler` is moved, not copied
+   |
+note: a `Handler` is a function value, and a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to let the caller call the function where it is, return a view with a field for it, as `Found?` with `type Found view struct { Call Handler }`: the field refers to the function that `r.handler` holds
+
+error[E0701]: `rt.routes[0].handler` cannot be returned: that would move it out of the receiver `rt`, which the caller lent
+  at fail/view_for_a_function_beside_a_value.cb:35:9
+   |
+34 | func (rt Router) look(path []byte) (Handler, bool) {
+   |       ~~ `rt` is declared in the default mode, which borrows it from the caller
+35 |     return rt.routes[0].handler, len(path) > 0
+   |            ^^^^^^^^^^^^^^^^^^^^ a `Handler` is moved, not copied
+   |
+note: a `Handler` is a function value, and a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to let the caller call the function where it is, declare one result, a `view struct` with a field for each value: a field of a function type refers to the function where it is, and a field that is marked `sink` owns what it holds
+
+cb: found 3 errors; run `cb explain E1506` to read more about the first

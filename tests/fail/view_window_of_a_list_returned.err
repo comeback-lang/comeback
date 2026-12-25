@@ -1,0 +1,37 @@
+error[E1506]: the result of `rest` could borrow from `a` or `b`
+  at fail/view_window_of_a_list_returned.cb:9:31
+  |
+9 | func rest(a []Line, b []Line) []Line {
+  |                               ^^^^^^ a `Line` refers to values that live elsewhere
+  |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
+help: it returns a part of `a`: say so
+  |
+9 | func rest(a []Line, b []Line) []Line from &a {
+  |                                      +++++++
+
+error[E1506]: the result of `longest` could borrow from `a` or `b`
+  at fail/view_window_of_a_list_returned.cb:13:34
+   |
+13 | func longest(a []Line, b []Line) []Line {
+   |                                  ^^^^^^ a `Line` refers to values that live elsewhere
+   |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
+help: it returns a part of each: name them
+   |
+13 | func longest(a []Line, b []Line) []Line from (&a, &b) {
+   |                                         +++++++++++++
+
+error[E1506]: the result of `common` could borrow from `a` or `b`
+  at fail/view_window_of_a_list_returned.cb:20:33
+   |
+20 | func common(a []Line, b []Line) []Line {
+   |                                 ^^^^^^ a `Line` refers to values that live elsewhere
+   |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
+help: it returns a part of `a`: say so
+   |
+20 | func common(a []Line, b []Line) []Line from &a {
+   |                                        +++++++
+
+cb: found 3 errors; run `cb explain E1506` to read more about the first

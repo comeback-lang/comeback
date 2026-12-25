@@ -154,6 +154,7 @@ error[E0701]: `p.b` cannot be stored in `it.a`: that would move it out of the pa
    |                 ^^^ a `[][]int` is moved, not copied
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to keep no copy, declare `Two` as a view, `type Two view struct { ... }`: its field `a` then refers to what it is given, where that is, and a field that is to own its value is marked `sink`
 help: to store a copy of its own, write `clone(p.b)`
 help: to take the value and leave another in its place, write `replace(&p.b, ...)`
 

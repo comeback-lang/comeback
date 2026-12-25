@@ -1227,7 +1227,7 @@ func (c *checker) severalLent(fi int32, results []types.Type, names []clauseName
 			return 0, false
 		case T.Under(held) == types.KindFunc && how&types.LendsWhole == 0:
 			c.info.Funcs[fi].Waits = waits
-			c.notYet(at, "`from` clauses on a function value that is one of several results", []string{"return the function value alone: what the other results say can be asked of another function"})
+			c.notYet(at, "`from` clauses on a function value that is one of several results", []string{lentBeside})
 			return 0, false
 		case how&types.LendsMaybe != 0:
 			c.info.Funcs[fi].Waits = waits

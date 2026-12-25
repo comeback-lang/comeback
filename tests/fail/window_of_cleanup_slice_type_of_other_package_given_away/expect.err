@@ -6,7 +6,7 @@ error[E0804]: `c` is a window and cannot be passed to parameter `b` of `take`, w
 11 |     take(c)
    |          ^ this refers to elements that `b` owns
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: `files.Bag` has a cleanup method, so `clone` makes no second value of it: use a value that owns its elements, made where the type's package makes them
 
 cb: found 1 error; run `cb explain E0804` to read more about it

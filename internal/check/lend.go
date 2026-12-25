@@ -572,7 +572,7 @@ func (c *checker) returnPlace(value int32, fn int32) {
 	if c.info.LendsToWrite(f) {
 		// The caller may write through what it is lent.
 		if c.sealed(x.root, value) {
-			c.frozen(value, x.root, "the caller of "+f.shown()+" may write to what is returned")
+			c.readingLent(value, x, f)
 			return
 		}
 		if !window && c.lentInterface(value, x, "returned as a place that the caller may give another value") {
@@ -662,6 +662,7 @@ func (c *checker) placeClause(node int32, x operand) []diag.Fix {
 		// The other `return` statements have a part in the clause as well.
 		params = c.inOrder(c.returnedOf(c.tree.Node(decl).C, c.mayName(c.fn), params))
 	}
+	ways, _ := c.lentWays(x.root)
 	names, called := []string{}, []string{}
 	for _, p := range params {
 		if inferred && !c.info.Names(f, p) {
@@ -673,15 +674,20 @@ func (c *checker) placeClause(node int32, x operand) []diag.Fix {
 			}
 		}
 		// What a view owns goes with the view, and what it borrows does not.
-		view := T.HoldsBorrow(c.info.Objects[p].Type) && c.info.Objects[x.root].field == 0
+		view := T.HoldsBorrow(c.info.Objects[p].Type) && !ways[p]
 		names = append(names, pick(view, "&", "")+c.info.Objects[p].Name)
 		called = append(called, "`"+c.info.Objects[p].Name+"`")
 	}
-	what := c.a(held) + " that stays"
+	what, stays := c.a(held), "that stays in"
 	if window {
-		what = "elements that stay"
+		what, stays = "elements", "that stay in"
 	}
-	return []diag.Fix{c.clauseAdded(f.Decl, inList(names), "to lend the caller "+what+" in "+choice(called)+", say so in the signature")}
+	if ways[params[0]] && T.HoldsBorrow(c.info.Objects[params[0]].Type) {
+		stays = "that " + choice(called) + pick(len(called) > 1, " borrow", " borrows")
+	} else {
+		stays += " " + choice(called)
+	}
+	return []diag.Fix{c.clauseAdded(f.Decl, inList(names), "to lend the caller "+what+" "+stays+", say so in the signature")}
 }
 
 // inOrder returns parameters of the function being checked in the order of its signature.
@@ -803,25 +809,81 @@ func (c *checker) lentParams(x operand, node int32) []int32 {
 	if c.fn < 0 || x.root == 0 {
 		return none
 	}
-	root := x.root
-	for c.info.Objects[root].field != 0 {
-		// The view that is read may itself be what the caller lent.
-		root = c.info.Objects[root].Source
-	}
-	if root == 0 {
+	ways, ok := c.lentWays(x.root)
+	if !ok {
 		return none
 	}
-	reached, found, writes := c.reached(root), []int32{}, false
+	found, writes := []int32{}, false
 	for _, p := range c.mayName(c.fn) {
-		if oneOf(reached, p) {
+		if through, reached := ways[p]; reached {
 			found = append(found, p)
-			writes = writes || c.info.Objects[p].Mode == types.ModeInout
+			// Nothing is written through what a view borrows, whatever its mode.
+			writes = writes || !through && c.info.Objects[p].Mode == types.ModeInout
 		}
 	}
-	if _, ok := c.startsAt(root, found...); !ok || writes && (c.sealed(root, node) || c.lenderIn(node)) {
+	if len(found) < len(ways) || writes && (c.sealed(x.root, node) || c.lenderIn(node)) {
 		return none
 	}
 	return found
+}
+
+// lentWays returns the parameters of the function being checked that everything a variable
+// stands for is a part of, each with whether that is reached through what a view borrows. The
+// second result is false where some of it is a part of something else, or where one parameter
+// is reached in both ways.
+func (c *checker) lentWays(root int32) (map[int32]bool, bool) {
+	ways, seen, ok := map[int32]bool{}, map[int32]bool{}, true
+	var follow func(obj int32, through bool)
+	reach := func(p int32, through bool) {
+		if before, twice := ways[p]; twice && before != through {
+			ok = false
+		}
+		ways[p] = through
+	}
+	follow = func(obj int32, through bool) {
+		if obj == 0 || seen[obj] || !ok {
+			ok = ok && obj != 0
+			return
+		}
+		seen[obj] = true
+		o := c.info.Objects[obj]
+		if o.Param && oneOf(c.mayName(c.fn), obj) {
+			reach(obj, through)
+			return
+		}
+		switch {
+		case o.field != 0:
+			follow(o.Source, true)
+			return
+		case o.behind, o.rootless, o.raw, o.Param, c.viewAt(obj) != 0:
+			ok = false
+			return
+		case o.Borrow, o.Window:
+			follow(o.Source, through)
+		case through && o.From != 0:
+			// A view of this function: what it borrows is what it was made of.
+			made := false
+			for _, p := range c.mayName(c.fn) {
+				if c.startsIn(o.From, p) {
+					reach(p, true)
+					made = true
+				}
+			}
+			ok = ok && made
+		case through && o.Source != 0:
+			follow(o.Source, true) // the views of a slice, one after the other in a loop
+		default:
+			ok = false
+			return
+		}
+		for _, b := range c.binds {
+			if b.borrow == obj {
+				follow(b.source, through)
+			}
+		}
+	}
+	follow(root, false)
+	return ways, ok && len(ways) > 0
 }
 
 // mayName returns the parameters, and the receiver, of a function that a `from` clause may
@@ -885,6 +947,12 @@ func (c *checker) calledInPlace(x operand) []string {
 			continue
 		}
 		name := c.info.Objects[p].Name
+		if len(f.Results) > 1 {
+			return []string{"to let the caller call the function where it is, " + lentBeside}
+		}
+		if T.Under(c.info.Objects[f.Results[0]].Type) == types.KindOptional {
+			return []string{"to let the caller call the function where it is, return a view with a field for it, as `Found?` with `type Found view struct { Call " + c.typeName(x.typ) + " }`: the field refers to the function that `" + c.text(x.node) + "` holds"}
+		}
 		declare := ", and declare the result with `from " + name + "`"
 		if c.info.Names(f, p) {
 			declare = ""

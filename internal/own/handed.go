@@ -507,6 +507,11 @@ func (c *checker) givenElse(ls loans, x clash) {
 	item := false
 	if c.f.Captured(x.user) || x.held >= 0 && c.f.Captured(ls.list[x.held].place.Root) {
 		c.givenInLiteral(&d, name, what, whose == fromOwn)
+		if whose != fromOwn && !c.f.Loop {
+			if help := c.filledByMethod(c.f.Locals[x.user].Type, l); help != "" {
+				d.Help = append(d.Help, help)
+			}
+		}
 		if at := l.place.Root; (whose == fromView || whose == fromParam) && !c.f.Captured(at) {
 			item = true
 			c.itemKept(&d, name, what, at, c.viewOf(c.f.Locals[x.user].Type))
@@ -559,7 +564,7 @@ func (c *checker) givenInLiteral(d *diag.Diagnostic, name string, what string, o
 		if own {
 			d.Message = "the body of a loop over a function stores a borrow of " + what + " in " + name + ", and it is gone when the turn ends"
 		}
-		d.Notes = []string{"such a body is a function literal, which the function that is ranged over calls for each item. A literal is given nothing that the function around it does not know of, so what it stores in a view of that function refers to what the view borrows already"}
+		d.Notes = []string{"such a body is a function literal, which the function that is ranged over calls for each item. A literal is given nothing that the function around it does not know of, so it stores in a view of that function only what it takes from the view itself"}
 		d.Help = []string{"keep in the loop what tells the value, such as its number, and store the borrow after the loop", "or loop over something that is no function, such as a slice, or a method that gives an item at a time: `for x := it.next() { ... }`"}
 		return
 	}
@@ -567,8 +572,33 @@ func (c *checker) givenInLiteral(d *diag.Diagnostic, name string, what string, o
 	if own {
 		d.Message = "a function literal stores a borrow of " + what + " in " + name + ", and it is gone when the literal returns"
 	}
-	d.Notes = []string{"the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already"}
+	d.Notes = []string{"the function around a literal is told nothing of what the literal stores: in a view of that function it stores only what it takes from the view itself, such as another item of a list"}
 	d.Help = []string{"store it outside of the literal, where " + name + " is declared; the literal may keep what tells the value, such as its number"}
+}
+
+// filledByMethod returns the help that puts a list of views, of type list, and what a literal
+// stores a borrow of into one view, which a method then fills: its receiver is a view that
+// borrows the text already. "" where the list is none, or what is borrowed has no type to name.
+func (c *checker) filledByMethod(list types.Type, l loan) string {
+	T := c.p.Types
+	if b := T.Borrowed(list); b != types.Invalid {
+		list = T.Elem(b)
+	}
+	if T.Kind(list) != types.KindSlice || !T.HoldsBorrow(T.Elem(list)) || l.place.Global {
+		return ""
+	}
+	of := c.f.Locals[l.place.Root].Type
+	if b := T.Borrowed(of); b != types.Invalid {
+		of = T.Elem(b)
+	}
+	if T.HoldsBorrow(of) {
+		return ""
+	}
+	text := T.String(of)
+	if T.Kind(of) == types.KindSlice && T.IsByte(T.Elem(of)) {
+		text = "[]byte"
+	}
+	return "or give what is borrowed and the list to one view, `type Filled view struct { from " + text + "; list sink " + T.String(list) + " }`, and write a method with an `inout` receiver in place of the literal: it may store in the list what `from` refers to"
 }
 
 // itemKept words the message about a view of the function around a literal in which the
@@ -607,6 +637,25 @@ func (c *checker) itemKept(d *diag.Diagnostic, name string, what string, at int3
 	} else {
 		d.Help = append(d.Help, "keep a value that owns its data, which `clone` makes of "+what)
 	}
+}
+
+// keeping returns the help that names a value which owns its data, for a variable that holds
+// what a function lends past a change, or "" where the variable holds nothing of the kind.
+func (c *checker) keeping(l loan) string {
+	T := c.p.Types
+	if l.holder < 0 || !l.lends {
+		return ""
+	}
+	t := c.f.Locals[l.holder].Type
+	switch view := c.viewOf(t); {
+	case c.hasOwn(view):
+		return "to keep the data past this, keep a value that owns it, which the method `Own` of `" + T.String(view) + "` returns"
+	case T.HoldsBorrow(t) && T.IsView(view):
+		return "to keep the data past this, keep a value that owns it: a struct that is no `view struct`, which a method of `" + T.String(view) + "` returns, `Own` by convention, with a `clone` of what the view borrows"
+	case T.Under(t) == types.KindSlice:
+		return "to keep the elements past this, keep a copy of them, which `clone` makes"
+	}
+	return ""
 }
 
 // hasOwn reports whether a type is a view with the method `Own`, which returns, by
