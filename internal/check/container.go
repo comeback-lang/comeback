@@ -3,6 +3,8 @@ package check
 import (
 	"strings"
 
+	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -44,6 +46,23 @@ func (c *checker) comesWithCb(t types.Type) bool {
 	}
 	pkg := T.Package(t)
 	return pkg >= 0 && c.info.Packages[pkg].Held
+}
+
+// partOfCb reports whether a node stands in a file that comes with cb, which no message can
+// ask the program to change.
+func (c *checker) partOfCb(node int32) bool {
+	if node == 0 {
+		return false
+	}
+	file := int(c.fileOf(node))
+	for _, p := range c.info.Packages {
+		for _, f := range p.Files {
+			if f == file {
+				return p.Held
+			}
+		}
+	}
+	return false
 }
 
 // receiverText returns the text of a value as it stands in front of `.Method()`. A pointer
@@ -118,7 +137,207 @@ func (c *checker) lookupHelp(t types.Type, node int32, by operand, key string) [
 		}
 		help = append(help, "`"+c.receiverText(node)+"."+name+"("+key+")` lends "+what+" "+pick(writes, "to change it", "to read it"))
 	}
+	if !c.comesWithCb(t) {
+		return help
+	}
+	if T.IsInteger(T.Default(by.typ)) {
+		for _, line := range c.numberHelp(t, node, key) {
+			help = append(help, line)
+		}
+		return help
+	}
+	v := c.freeName("v", "x", "value")
+	for _, name := range c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
+		return sel.Method.Mode == types.ModeInout && T.Count(sig) == 2 && T.ParamMode(sig, 1) == types.ModeSink && by.typ == T.At(sig, 0)
+	}) {
+		switch call := c.receiverText(node) + "." + name + "(" + key + ", " + v + ")"; name {
+		case "Set":
+			help = append(help, "`"+call+"` puts the value `"+v+"` there")
+		case "AtOr":
+			help = append(help, "`"+call+"` puts the value `"+v+"` there where there is none, and lends the value to change it")
+		}
+	}
 	return help
+}
+
+// numberHelp says, for a number that stands where a slice has its index, how a value of type
+// t is found, which a package that comes with cb declares: by the Ref or the Handle that was
+// given for it. A Span has the Refs themselves.
+func (c *checker) numberHelp(t types.Type, node int32, key string) []string {
+	T := &c.info.Types
+	text, by, lends := c.receiverText(node), types.Invalid, []string{}
+	r := c.freeName("r", "ref", "at")
+	for _, name := range c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
+		if T.Count(sig) != 1 || sel.Method.Name != "Get" && sel.Method.Name != "At" && sel.Method.Name != "Ref" {
+			return false
+		}
+		if sel.Method.Name != "Ref" {
+			by = T.At(sig, 0)
+		}
+		return true
+	}) {
+		switch name {
+		case "Ref":
+			return []string{"`" + text + ".Ref(" + key + ")` is the Ref of the value at that place, and `Items` of its Log lends the values as a slice"}
+		case "Get":
+			lends = append(lends, "`"+text+".Get("+r+")` lends it to read it")
+		case "At":
+			lends = append(lends, "`"+text+".At("+r+")` to change it")
+		}
+	}
+	if len(lends) == 0 {
+		return lends
+	}
+	return []string{"a value is found by its `" + c.typeName(by) + "`, which was given for it, and not by a number: " + strings.Join(lends, ", and ")}
+}
+
+// startedHelp says, for a count that is written into what a call may find nothing for, how
+// the value gets a start: `uses.At(r)++` is `uses.AtOr(r, 0) += 1` where nothing is there yet.
+func (c *checker) startedHelp(call int32, node int32) []string {
+	T := &c.info.Types
+	n := c.tree.Node(call)
+	at := c.tree.Node(c.strip(n.A))
+	if at.Kind != syntax.NodeSelector || c.tree.ListLen(n.B) != 1 || !c.comesWithCb(c.info.TypeOf[at.A]) {
+		return []string{}
+	}
+	for _, name := range c.methodsLike(c.info.TypeOf[at.A], func(sel types.Selection, sig types.Type) bool {
+		return sel.Method.Mode == types.ModeInout && T.Count(sig) == 2 && T.OfReceiver(sig)
+	}) {
+		if name == "AtOr" {
+			v := c.freeName("v", "x", "value")
+			start := c.receiverText(at.A) + ".AtOr(" + c.text(c.tree.ListAt(n.B, 0)) + ", " + v + ")"
+			return []string{"to start with a value `" + v + "` where there is none yet, write `" + start + "` in place of `" + c.text(node) + "`: it lends the value that is there then"}
+		}
+	}
+	return []string{}
+}
+
+// freeName returns the first of some names that the program does not use where it is
+// checked, for a value that a message has to name.
+func (c *checker) freeName(names ...string) string {
+	for _, name := range names {
+		if c.lookup(name) == 0 {
+			return name
+		}
+	}
+	return names[len(names)-1]
+}
+
+// growHelp names the method that adds the values args to one of type t, which is written at
+// node and is no slice, for a call of `append`. spread is set for one slice followed by `...`.
+// Of a method that the program declares nobody knows that it adds something.
+func (c *checker) growHelp(t types.Type, node int32, args []int32, spread bool) []string {
+	T := &c.info.Types
+	if len(args) == 0 || spread && len(args) > 1 || !c.comesWithCb(t) {
+		return []string{}
+	}
+	all := spread || len(args) > 1
+	what := []string{}
+	for _, arg := range args {
+		what = append(what, c.text(arg))
+	}
+	for _, name := range c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
+		return sel.Method.Mode == types.ModeInout && T.Count(sig) == 1 && T.ParamMode(sig, 0) == types.ModeSink
+	}) {
+		if name != "PushAll" && (all || name != "Push" && name != "Insert") || name == "PushAll" && !all {
+			continue
+		}
+		given := strings.Join(what, ", ")
+		if all && !spread {
+			sel := T.LookupFrom(t, name, c.at)
+			given = c.typeName(T.At(c.methodSig(sel), 0)) + "{" + given + "}"
+		}
+		if len(given) > 40 || strings.Contains(given, "\n") {
+			given = pick(all, c.freeName("vs", "values"), c.freeName("v", "x", "value"))
+		}
+		return []string{"`" + c.receiverText(node) + "." + name + "(" + given + ")` adds the " + pick(all, "values", "value")}
+	}
+	return []string{}
+}
+
+// otherWord has the names under which other containers do what a method of a package that
+// comes with cb does.
+var otherWord = map[string][]string{
+	"add":    {"Push", "Insert", "Set"},
+	"append": {"Push", "Insert"},
+	"insert": {"Push", "Set"},
+	"push":   {"Insert"},
+	"put":    {"Set", "Push", "Insert"},
+	"delete": {"Remove"},
+	"take":   {"Remove"},
+	"size":   {"Len"},
+	"length": {"Len"},
+	"count":  {"Len"},
+}
+
+// calledOtherwise adds, to the message on a method name that a type which comes with cb does
+// not have, the method that does what the name says. It reports whether it knows one.
+func (c *checker) calledOtherwise(d *diag.Diagnostic, at int32, t types.Type, name string) bool {
+	if !c.comesWithCb(t) || !c.called(c.span(at)) {
+		return false
+	}
+	asked := strings.ToLower(name)
+	has := map[string]bool{}
+	for _, one := range c.methodsLike(t, func(sel types.Selection, sig types.Type) bool { return true }) {
+		has[one] = true
+		if strings.ToLower(one) == asked {
+			return false // the same word, with other capitals
+		}
+	}
+	for _, one := range otherWord[asked] {
+		if has[one] {
+			d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: one, Text: "that is what `" + one + "` does here"}}
+			return true
+		}
+	}
+	if c.onlyGrows(t) && (asked == "remove" || asked == "delete" || asked == "take" || asked == "pop") {
+		d.Help = []string{c.staysHelp(t)}
+		return true
+	}
+	return false
+}
+
+// onlyGrows reports whether t is an instance of `arena.Log`.
+func (c *checker) onlyGrows(t types.Type) bool {
+	return c.comesWithCb(t) && len(c.methodsLike(t, func(sel types.Selection, sig types.Type) bool { return sel.Method.Name == "PushAll" })) == 1
+}
+
+// staysHelp says what is written where the values of an `arena.Log` would be removed.
+func (c *checker) staysHelp(t types.Type) string {
+	T := &c.info.Types
+	if T.Points(t) {
+		t = T.Elem(T.Underlying(t))
+	}
+	return "the values of a Log stay until all of it goes; where they are removed one at a time, keep them in an `" + T.Packages()[T.Package(t)] + ".Arena`, which has `Remove`"
+}
+
+// lastIndex is the largest index of a value in an `arena.Log`.
+const lastIndex = 1<<32 - 257
+
+// refWanted adds, to the message on a number where an `arena.Ref` is asked for, how a Ref is
+// made of an index.
+func (c *checker) refWanted(d *diag.Diagnostic, node int32, target types.Type) bool {
+	T := &c.info.Types
+	if T.Kind(target) == types.KindOptional {
+		target = T.Elem(target)
+	}
+	found := c.info.TypeOf[c.strip(node)]
+	if !c.isRef(target) || found == types.Invalid || !T.IsInteger(T.Default(found)) {
+		return false
+	}
+	pkg := T.Packages()[T.Package(target)]
+	d.Notes = append(d.Notes, "`Push` gives the `"+pkg+".Ref` that finds a value, and a program keeps that: it says of which type the value is, which a number does not")
+	if v := c.info.ValueOf[c.strip(node)]; v.Kind == constant.Integer && (v.I.Sign() < 0 || constant.Cmp(v.I, constant.FromUint64(lastIndex)) > 0) {
+		return true // `RefFrom` would refuse this one
+	}
+	d.Help = append(d.Help, "for an index that was kept as a number, as in a file, `"+pkg+".RefFrom["+c.typeName(T.TypeArgs(target)[0])+"]("+pick(found == types.Uint32 || T.IsUntyped(found), c.text(node), "uint32("+c.text(node)+")")+")` makes the Ref again")
+	return true
+}
+
+// isRef reports whether a type is an instance of `arena.Ref`.
+func (c *checker) isRef(t types.Type) bool {
+	T := &c.info.Types
+	return c.comesWithCb(t) && T.Origin(t) != types.Invalid && T.Name(T.Origin(t)) == "Ref" && c.info.Packages[T.Package(t)].Path == "arena"
 }
 
 // removeHelp names the method that takes the value with a key out of one of type t, for
@@ -130,6 +349,9 @@ func (c *checker) removeHelp(t types.Type, node int32, by operand, key string) [
 		if name == "Remove" || name == "Delete" {
 			return []string{"`" + c.receiverText(node) + "." + name + "(" + key + ")` takes the value out"}
 		}
+	}
+	if c.onlyGrows(t) {
+		return []string{c.staysHelp(t)}
 	}
 	return []string{}
 }
@@ -149,6 +371,17 @@ func (c *checker) loopHelp(t types.Type, node int32) []string {
 	}
 	if name := c.changingLoop(t); name != "" {
 		help = append(help, "`range "+text+"."+name+"` lends each value to change it")
+	}
+	if !c.comesWithCb(t) {
+		return help
+	}
+	for _, name := range c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
+		return sel.Method.Name == "Refs"
+	}) {
+		help = append(help, "`range "+text+"."+name+"()` gives the Ref of each value and borrows nothing, so the loop may call what changes the Log")
+		if len(help) == 1 {
+			help = append(help, "`Items` of the Log that gave the Span lends the values as a slice")
+		}
 	}
 	return help
 }

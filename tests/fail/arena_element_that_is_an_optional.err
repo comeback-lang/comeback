@@ -1,0 +1,67 @@
+error[E0701]: `nodes.Get(r)` cannot be unwrapped as a value: that would move what it holds out of `nodes`, which `nodes.Get(r)` only lends
+  at fail/arena_element_that_is_an_optional.cb:19:10
+   |
+19 |     if n := nodes.Get(r) {
+   |             ^^^^^^^^^^^^ a `*Node?` is moved, not copied
+   |
+note: a `*Node?` holds an owning pointer, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(nodes.Get(r))`
+help: to look at the value where it is, borrow it
+   |
+19 |     if n := &nodes.Get(r) {
+   |             +
+
+error[E0701]: `nodes.Get(first)` cannot be unwrapped as a value: that would move what it holds out of `nodes`, which `nodes.Get(first)` only lends
+  at fail/arena_element_that_is_an_optional.cb:23:7
+   |
+23 |     n := nodes.Get(first) or { return }
+   |          ^^^^^^^^^^^^^^^^ a `*Node?` is moved, not copied
+   |
+note: a `*Node?` holds an owning pointer, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(nodes.Get(first))`
+help: to look at the value where it is, borrow it
+   |
+23 |     n := &nodes.Get(first) or { return }
+   |          +
+
+error[E0701]: `sums.Get(s) or { return }` cannot be unwrapped as a value: that would move what it holds out of `sums`, which `sums.Get(s)` only lends
+  at fail/arena_element_that_is_an_optional.cb:28:10
+   |
+28 |     if v := sums.Get(s) or { return } {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^ a `[]int?` is moved, not copied
+   |
+note: a `[]int?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(sums.Get(s) or { return })`
+help: to take the value out, call `Remove` in place of `Get`: it gives the value to the caller
+help: to look at the value where it is, borrow it
+   |
+28 |     if v := &sums.Get(s) or { return } {
+   |             +
+
+error[E0701]: `slot.Get() or { return }` cannot be unwrapped as a value: that would move what it holds out of `slot`, which `slot.Get()` only lends
+  at fail/arena_element_that_is_an_optional.cb:32:10
+   |
+32 |     if v := slot.Get() or { return } {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^ an `Own?` is moved, not copied
+   |
+note: an `Own?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(slot.Get() or { return })`
+help: to look at the value where it is, borrow it
+   |
+32 |     if v := &slot.Get() or { return } {
+   |             +
+
+error[E0701]: `place([](Own?){Own{xs: []int{1}}})` cannot be unwrapped as a value: that would move what it holds out of the place that `place([](Own?){Own{xs: []int{1}}})` only lends
+  at fail/arena_element_that_is_an_optional.cb:35:10
+   |
+35 |     if v := place([](Own?){Own{xs: []int{1}}}) {
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ an `Own?` is moved, not copied
+   |
+note: an `Own?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(place([](Own?){Own{xs: []int{1}}}))`
+help: to look at the value where it is, borrow it
+   |
+35 |     if v := &place([](Own?){Own{xs: []int{1}}}) {
+   |             +
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

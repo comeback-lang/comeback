@@ -283,8 +283,13 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			// its own; the literals in it are named after it.
 			name = l.prefix(cf.Pkg) + "." + l.instName(cf)
 			if cf.Method {
-				// A method of an instance of its type: `main.List[int].Push`.
-				name = l.prefix(cf.Pkg) + "." + strings.ReplaceAll(info.Types.String(cf.RecvType), ", ", ",") + "." + strings.ReplaceAll(cf.Name, ", ", ",")
+				// A method of an instance of its type: `main.List[int].Push`. The prefix
+				// names the package, which the type is written with outside of `main`.
+				of := strings.ReplaceAll(info.Types.String(cf.RecvType), ", ", ",")
+				if shown := info.Types.Packages(); int(cf.Pkg) < len(shown) {
+					of = strings.TrimPrefix(of, shown[cf.Pkg]+".")
+				}
+				name = l.prefix(cf.Pkg) + "." + of + "." + strings.ReplaceAll(cf.Name, ", ", ",")
 			}
 			first := name
 			for n := 2; instNames[name]; n++ {

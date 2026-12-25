@@ -1,0 +1,40 @@
+package main
+
+import "arena"
+
+type Node struct{ name string }
+
+// try prints what a call says that panics.
+func try(what string, f func()) (ok bool) {
+	defer func() {
+		if p := recover() {
+			println(what + ":", p.(string) or { "a mistake of the program" })
+		}
+	}()
+	f()
+	return true
+}
+
+func main() {
+	var long, short arena.Log[Node]
+	short.Push(Node{name: "one"})
+	long.PushAll([]Node{Node{name: "one"}, Node{name: "two"}, Node{name: "three"}})
+	last := long.PushAll([]Node{Node{name: "four"}, Node{name: "five"}})
+	r := last.Ref(1)
+
+	// A Ref of another Log is out of range, or finds another value: it does not know its Log.
+	println(try("Get", func() { println(short.Get(r).name) }))
+	println(try("Items", func() { println(len(short.Items(last))) }))
+	println(short.Lookup(r) == none, (short.Lookup(arena.RefFrom[Node](0)) or { return }).name)
+	println(try("place 2", func() { println(last.Ref(2).Index()) }))
+	println(try("place under 0", func() { println(last.Ref(-1).Index()) }))
+
+	// The 256 largest numbers are the index of no value.
+	println(arena.RefFrom[Node](4294967039).Index())
+	println(try("RefFrom", func() { println(arena.RefFrom[Node](4294967040).Index()) }))
+	println(long.Lookup(arena.RefFrom[Node](4294967039)) == none)
+
+	var notes arena.Table[Node, string]
+	println(notes.Get(r) == none, notes.At(r) == none)
+	println(try("At", func() { short.At(r).name = "none" }))
+}

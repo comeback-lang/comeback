@@ -59,9 +59,9 @@ error[E0206]: `nodes.Each` takes 1 argument, but none was given
     |
  25 |     for _, m := range nodes.Each() {
     |                                  ^ an argument for `yield` is missing
-  at cb:arena/arena.cb:157:29
+  at cb:arena/arena.cb:167:29
     |
-157 | func (a inout Arena[T]) Each(yield func(h Handle[T], v inout T) bool) {
+167 | func (a inout Arena[T]) Each(yield func(h Handle[T], v inout T) bool) {
     |                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `nodes.Each` declares 1 parameter
     |
 note: `nodes.Each` is a function that a loop ranges over: `yield` is the body of the loop, which the loop passes itself. Such a function is named, not called, where a loop ranges over it and where it is passed as a sequence

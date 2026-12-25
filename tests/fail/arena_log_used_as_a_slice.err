@@ -1,0 +1,97 @@
+error[E0418]: `nodes` is of type `arena.Log[Node]` and has no elements to index
+  at fail/arena_log_used_as_a_slice.cb:11:10
+   |
+11 |     println(nodes[root].name)
+   |             ^^^^^ not a string, an array, a slice or a map
+   |
+help: `nodes.Get(root)` lends the value to read it
+help: `nodes.At(root)` lends the value to change it
+
+error[E0418]: `nodes` is of type `arena.Log[Node]` and has no elements to index
+  at fail/arena_log_used_as_a_slice.cb:12:2
+   |
+12 |     nodes[root].name = "changed"
+   |     ^^^^^ not a string, an array, a slice or a map
+   |
+help: `nodes.Get(root)` lends the value to read it
+help: `nodes.At(root)` lends the value to change it
+
+error[E0422]: `len` cannot be applied to `nodes`, which is of type `arena.Log[Node]`
+  at fail/arena_log_used_as_a_slice.cb:13:14
+   |
+13 |     println(len(nodes))
+   |                 ^^^^^ this has no length
+   |
+note: strings, arrays, slices and maps have a length
+help: `nodes.Len()` is the number of values that it holds
+
+error[E0421]: `nodes` is of type `arena.Log[Node]`, which a loop cannot range over
+  at fail/arena_log_used_as_a_slice.cb:14:20
+   |
+14 |     for r, n := range nodes {
+   |                       ^^^^^ not a number, a string, an array, a slice, a map or a function
+   |
+help: `range nodes.All()` lends each value to read it
+help: `range nodes.Each` lends each value to change it
+help: `range nodes.Refs()` gives the Ref of each value and borrows nothing, so the loop may call what changes the Log
+
+error[E0422]: `append` adds to a slice, and `nodes` is of type `arena.Log[Node]`
+  at fail/arena_log_used_as_a_slice.cb:17:17
+   |
+17 |     nodes = append(nodes, Node{name: "leaf"})
+   |                    ^^^^^ not a slice
+   |
+help: `nodes.Push(Node{name: "leaf"})` adds the value
+
+error[E0418]: `nodes` is of type `arena.Log[Node]` and has no elements to index
+  at fail/arena_log_used_as_a_slice.cb:18:10
+   |
+18 |     println(nodes[0].name)
+   |             ^^^^^ not a string, an array, a slice or a map
+   |
+help: a value is found by its `arena.Ref[Node]`, which was given for it, and not by a number: `nodes.Get(r)` lends it to read it, and `nodes.At(r)` to change it
+
+error[E0401]: `root + 1` mixes two types: `arena.Ref[Node]` and an integer constant
+  at fail/arena_log_used_as_a_slice.cb:19:15
+   |
+19 |     println(root + 1)
+   |             ~~~~ this is `arena.Ref[Node]`
+   |                  ^ `+` needs both sides to be of one type
+   |                    ~ this is an integer constant
+   |
+note: comeback, like Go, never converts between types by itself
+
+error[E0418]: `uses` is of type `arena.Table[Node, int]` and has no elements to index
+  at fail/arena_log_used_as_a_slice.cb:21:2
+   |
+21 |     uses[root]++
+   |     ^^^^ not a string, an array, a slice or a map
+   |
+help: `uses.Get(root)` lends the value to read it
+help: `uses.At(root)` lends the value to change it
+help: `uses.Set(root, v)` puts the value `v` there
+help: `uses.AtOr(root, v)` puts the value `v` there where there is none, and lends the value to change it
+
+error[E0418]: `uses` is of type `arena.Table[Node, int]` and has no elements to index
+  at fail/arena_log_used_as_a_slice.cb:22:2
+   |
+22 |     uses[root] = 1
+   |     ^^^^ not a string, an array, a slice or a map
+   |
+help: `uses.Get(root)` lends the value to read it
+help: `uses.At(root)` lends the value to change it
+help: `uses.Set(root, v)` puts the value `v` there
+help: `uses.AtOr(root, v)` puts the value `v` there where there is none, and lends the value to change it
+
+error[E0418]: `uses` is of type `arena.Table[Node, int]` and has no elements to index
+  at fail/arena_log_used_as_a_slice.cb:23:10
+   |
+23 |     println(uses[root] or { 0 })
+   |             ^^^^ not a string, an array, a slice or a map
+   |
+help: `uses.Get(root)` lends the value to read it
+help: `uses.At(root)` lends the value to change it
+help: `uses.Set(root, v)` puts the value `v` there
+help: `uses.AtOr(root, v)` puts the value `v` there where there is none, and lends the value to change it
+
+cb: found 10 errors; run `cb explain E0418` to read more about the first

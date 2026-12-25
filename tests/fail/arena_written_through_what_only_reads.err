@@ -5,9 +5,9 @@ error[E0410]: `At` lends a place of its receiver to write to, but the receiver `
     |       ~ `t` is declared in the default mode, which borrows it for reading
  18 |     return t.nodes.At(t.root)
     |            ^^^^^^^ what the caller lent to read could be changed through this
-  at cb:arena/arena.cb:116:15
+  at cb:arena/arena.cb:126:15
     |
-116 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
+126 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
     |               ~~~~~~~~ `At` takes its receiver by `inout`
     |
 note: a `Tree` holds a slice, which makes it a move type, and a receiver of a move type is lent by the caller; only the mode `inout` lets the function change it
@@ -22,9 +22,9 @@ error[E0410]: the caller of `RootRef` may write to what is returned, but what `t
     |
  22 |     return t.nodes.Get(t.root)
     |            ^^^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `a` in the default mode, which lends it for reading
@@ -37,9 +37,9 @@ error[E0410]: `n.name` is assigned, but `n` is a borrow that cannot be written t
     |     ~ `n` is bound to what the call lends without `&`, which is to read it
  29 |     n.name = "b"
     |     ^^^^^^ this would change what `n` only reads
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `a` in the default mode, which lends it for reading
@@ -50,9 +50,9 @@ error[E0410]: `(nodes.Get(h) or { return }).name` is assigned, but what `nodes.G
     |
  30 |     (nodes.Get(h) or { return }).name = "c"
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `a` in the default mode, which lends it for reading
@@ -88,9 +88,9 @@ error[E0409]: `nodes.Get(h)` cannot be assigned to: `Get` lends the `Node` that 
     |
  36 |     nodes.Get(h) = Node{name: "f"}
     |     ^^^^^^^^^^^^ there may be no `Node` here to write to
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `a`

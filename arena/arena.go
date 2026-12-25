@@ -1,5 +1,5 @@
 // Package arena holds the source of the package `arena` of comeback, which cb compiles with
-// every program that imports it: values that refer to each other by handles.
+// every program that imports it: values that refer to each other by handles and by Refs.
 //
 // The file that ends in `.cb` is comeback. This one only carries it, so that cb is one
 // file and needs no other to build a program.
@@ -16,10 +16,14 @@ type File struct {
 //go:embed arena.cb
 var arenaText string
 
+//go:embed log.cb
+var logText string
+
 // Files returns the source files of the package for every target, in the order of their
 // names.
 func Files() []File {
 	return []File{
 		{Name: "arena.cb", Text: arenaText},
+		{Name: "log.cb", Text: logText},
 	}
 }

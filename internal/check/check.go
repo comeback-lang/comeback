@@ -94,6 +94,9 @@ const (
 	BuiltinAtomicOr
 	// BuiltinErrno is `c.Errno`, the one function of package `c`.
 	BuiltinErrno
+	// BuiltinTypeName is the name of the type of its operand, for a message. Only the
+	// package `arena` that comes with cb has it, under the name `typeName`.
+	BuiltinTypeName
 )
 
 var builtinNames = []string{
@@ -112,6 +115,7 @@ var builtinNames = []string{
 	BuiltinAtomicSwap: "unsafe.AtomicSwap", BuiltinAtomicCompareAndSwap: "unsafe.AtomicCompareAndSwap",
 	BuiltinAtomicAdd: "unsafe.AtomicAdd", BuiltinAtomicAnd: "unsafe.AtomicAnd",
 	BuiltinAtomicOr: "unsafe.AtomicOr", BuiltinErrno: "c.Errno",
+	BuiltinTypeName: "typeName",
 }
 
 // Object is something a name refers to: a constant, a variable, a type, a function or
@@ -2224,6 +2228,18 @@ func (c *checker) called(span source.Span) bool {
 		at++
 	}
 	return at < len(text) && text[at] == '('
+}
+
+// getsValue reports whether the name at a span is followed by what gives it a value: `=`, an
+// operator with `=`, `++`, `--`, or the `:` of a key.
+func (c *checker) getsValue(span source.Span) bool {
+	rest := strings.TrimLeft(c.tree.File.Text[span.End:], " ")
+	for _, op := range []string{"++", "--", ":", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "&^="} {
+		if strings.HasPrefix(rest, op) {
+			return true
+		}
+	}
+	return strings.HasPrefix(rest, "=") && !strings.HasPrefix(rest, "==")
 }
 
 // closest returns the candidate closest to a misspelled name, if one is close enough.

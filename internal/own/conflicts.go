@@ -1483,7 +1483,7 @@ func (c *checker) heldForCall(x clash, l loan, what string) {
 		d.Notes = []string{heldReceiverNote}
 		d.Help = []string{"compute the argument in a statement before the call, and pass the variable that holds the result"}
 		if text := c.text(l.span); text != "" && c.p.Types.Cloneable(c.f.Locals[l.holder].Type) {
-			d.Help = append(d.Help, "or call the method on a value of its own: a `clone` of "+arg+", made before the call")
+			d.Help = append(d.Help, "or call the method on a value of its own: a `clone` of "+arg+", made before the call, which does not have what the call changes")
 		}
 	}
 	if x.acc.how == accMove {

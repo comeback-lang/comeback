@@ -25,6 +25,16 @@
 // Get lends a value to read it, and At lends it to change it. The value stays in the arena,
 // which is lent for as long as the value is in use. A handle is copied instead, and is kept
 // where it is needed.
+//
+// A tree or a graph that is built, then read, and then dropped whole is better kept in a [Log],
+// from which nothing is taken out. Its [Ref] takes 4 bytes, and finds its value always, so
+// that a lookup needs no unwrapping:
+//
+//	var nodes arena.Log[Node]
+//	first := nodes.Push(Node{name: "first"})
+//	println(nodes.Get(first).name)
+//
+// What is learned about such a graph later is kept beside it, in a [Table].
 package arena
 
 import "iter"

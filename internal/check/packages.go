@@ -739,6 +739,20 @@ func (c *checker) hiddenMember(at int32, name string, of types.Type, pkg int32, 
 		Notes:   []string{"a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package"},
 		Help:    []string{c.exportHelp(pkg, "the type", what, name)},
 	}
+	switch sel := c.info.Types.LookupFrom(of, upperFirst(name), c.at); {
+	case sel.Kind == types.MethodSel && c.getsValue(c.span(at)):
+		// A method gives a value, and here a place is meant.
+	case sel.Kind == types.MethodSel:
+		sig := c.methodSig(sel)
+		if sig == types.Invalid || c.info.Types.Count(sig) > 0 && !c.called(c.span(at)) {
+			break
+		}
+		d.Help = []string{}
+		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: upperFirst(name) + pick(c.called(c.span(at)), "", "()"), Text: "the type exports a method with this name"}}
+	case sel.Kind == types.FieldSel:
+		d.Help = []string{}
+		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: upperFirst(name), Text: "the type exports a field with this name"}}
+	}
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: "`" + name + "` is declared here: a name that starts with a lower case letter belongs to its package"}}
 	}

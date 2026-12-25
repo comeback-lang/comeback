@@ -2,9 +2,12 @@ error[E0422]: `println` cannot write `f`, which is of type `func() int`
   at fail/method_value.cb:14:10
    |
 14 |     println(f)
-   |             ^ not a number, a string or a boolean
+   |             ^ this is a function, and it is not called here
    |
 note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
-help: write its parts one by one
+help: call it
+   |
+14 |     println(f())
+   |              ++
 
 cb: found 1 error; run `cb explain E0422` to read more about it

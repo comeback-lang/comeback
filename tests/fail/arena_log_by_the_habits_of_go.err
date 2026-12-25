@@ -1,0 +1,177 @@
+error[E0219]: `arena.Log[Node]` has no field or method `Add`
+  at fail/arena_log_by_the_habits_of_go.cb:17:8
+    |
+ 17 |     nodes.Add(Node{name: "a"})
+    |           ^^^ nothing in `arena.Log[Node]` has this name
+  at cb:arena/log.cb:100:6
+    |
+100 | type Log[T any] struct {
+    |      ~~~ `arena.Log[Node]` is declared here
+    |
+help: that is what `Push` does here
+    |
+ 17 |     nodes.Push(Node{name: "a"})
+    |           ~~~~
+
+error[E0422]: `append` adds to a slice, and `nodes` is of type `arena.Log[Node]`
+  at fail/arena_log_by_the_habits_of_go.cb:18:17
+   |
+18 |     nodes = append(nodes, Node{name: "a"}, Node{name: "b"})
+   |                    ^^^^^ not a slice
+   |
+help: `nodes.PushAll([]Node{Node{name: "a"}, Node{name: "b"}})` adds the values
+
+error[E0421]: `kids` is of type `arena.Span[Node]`, which a loop cannot range over
+  at fail/arena_log_by_the_habits_of_go.cb:20:20
+   |
+20 |     for _, n := range kids {
+   |                       ^^^^ not a number, a string, an array, a slice, a map or a function
+   |
+help: `range kids.Refs()` gives the Ref of each value and borrows nothing, so the loop may call what changes the Log
+help: `Items` of the Log that gave the Span lends the values as a slice
+
+error[E0418]: `kids` is of type `arena.Span[Node]` and has no elements to index
+  at fail/arena_log_by_the_habits_of_go.cb:23:10
+   |
+23 |     println(kids[0].name)
+   |             ^^^^ not a string, an array, a slice or a map
+   |
+help: `kids.Ref(0)` is the Ref of the value at that place, and `Items` of its Log lends the values as a slice
+
+error[E0402]: `-1` is an integer constant, but parameter `r` of `nodes.Get` is `arena.Ref[Node]`
+  at fail/arena_log_by_the_habits_of_go.cb:24:20
+    |
+ 24 |     println(nodes.Get(-1).name, nodes.Get(4294967295).name)
+    |                       ^^ expected `arena.Ref[Node]`, found an integer constant
+  at cb:arena/log.cb:152:21
+    |
+152 | func (l Log[T]) Get(r Ref[T]) T from l {
+    |                     ~ parameter `r` of `nodes.Get` is declared here
+    |
+note: `Push` gives the `arena.Ref` that finds a value, and a program keeps that: it says of which type the value is, which a number does not
+
+error[E0402]: `4294967295` is an integer constant, but parameter `r` of `nodes.Get` is `arena.Ref[Node]`
+  at fail/arena_log_by_the_habits_of_go.cb:24:40
+    |
+ 24 |     println(nodes.Get(-1).name, nodes.Get(4294967295).name)
+    |                                           ^^^^^^^^^^ expected `arena.Ref[Node]`, found an integer constant
+  at cb:arena/log.cb:152:21
+    |
+152 | func (l Log[T]) Get(r Ref[T]) T from l {
+    |                     ~ parameter `r` of `nodes.Get` is declared here
+    |
+note: `Push` gives the `arena.Ref` that finds a value, and a program keeps that: it says of which type the value is, which a number does not
+
+error[E0219]: `arena.Log[Node]` has no field or method `Remove`
+  at fail/arena_log_by_the_habits_of_go.cb:26:8
+    |
+ 26 |     nodes.Remove(r)
+    |           ^^^^^^ nothing in `arena.Log[Node]` has this name
+  at cb:arena/log.cb:100:6
+    |
+100 | type Log[T any] struct {
+    |      ~~~ `arena.Log[Node]` is declared here
+    |
+help: the values of a Log stay until all of it goes; where they are removed one at a time, keep them in an `arena.Arena`, which has `Remove`
+
+error[E0422]: `delete` removes an entry from a map, and `nodes` is of type `arena.Log[Node]`
+  at fail/arena_log_by_the_habits_of_go.cb:27:9
+   |
+27 |     delete(nodes, r)
+   |            ^^^^^ not a map
+   |
+help: the values of a Log stay until all of it goes; where they are removed one at a time, keep them in an `arena.Arena`, which has `Remove`
+
+error[E0422]: `println` cannot write `r.Index`, which is of type `func() uint32`
+  at fail/arena_log_by_the_habits_of_go.cb:28:10
+   |
+28 |     println(r.Index)
+   |             ^^^^^^^ this is a function, and it is not called here
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: call it
+   |
+28 |     println(r.Index())
+   |                    ++
+
+error[E0910]: the field `index` of `arena.Ref[Node]` is not exported
+  at fail/arena_log_by_the_habits_of_go.cb:29:4
+   |
+29 |     r.index = 1
+   |       ^^^^^ this field can be used inside `arena` only
+  at cb:arena/log.cb:16:2
+   |
+16 |     index uint32
+   |     ~~~~~ `index` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports
+
+error[E0409]: `uses.At(r)` cannot be assigned to: `At` lends the `int` that is there, or nothing
+  at fail/arena_log_by_the_habits_of_go.cb:31:2
+    |
+ 31 |     uses.At(r)++
+    |     ^^^^^^^^^^ there may be no `int` here to write to
+  at cb:arena/log.cb:264:44
+    |
+264 | func (t inout Table[T, V]) At(r Ref[T]) V? from t {
+    |                                            ~~~~~~ what `At` returns borrows from `t`
+    |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
+help: to start with a value `v` where there is none yet, write `uses.AtOr(r, v)` in place of `uses.At(r)`: it lends the value that is there then
+help: to give the value that is there another one, unwrap it: `(uses.At(r) or { return }) = ...`, with a block that leaves
+
+error[E0409]: `uses.Get(r)` cannot be assigned to: `Get` lends the `int` that is there, or nothing
+  at fail/arena_log_by_the_habits_of_go.cb:32:2
+    |
+ 32 |     uses.Get(r) += 1
+    |     ^^^^^^^^^^^ there may be no `int` here to write to
+  at cb:arena/log.cb:256:39
+    |
+256 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
+    |                                       ~~~~~~ what `Get` returns borrows from `t`
+    |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
+help: to start with a value `v` where there is none yet, write `uses.AtOr(r, v)` in place of `uses.Get(r)`: it lends the value that is there then
+help: to give the value that is there another one, call `At` and unwrap what it lends: `(uses.At(r) or { return }) = ...`, with a block that leaves
+
+error[E0219]: `arena.Table[Node, int]` has no field or method `Delete`
+  at fail/arena_log_by_the_habits_of_go.cb:33:7
+    |
+ 33 |     uses.Delete(r)
+    |          ^^^^^^ nothing in `arena.Table[Node, int]` has this name
+  at cb:arena/log.cb:251:6
+    |
+251 | type Table[T any, V any] struct {
+    |      ~~~~~ `arena.Table[Node, int]` is declared here
+    |
+help: that is what `Remove` does here
+    |
+ 33 |     uses.Remove(r)
+    |          ~~~~~
+
+error[E0501]: `none` cannot be stored in parameter `v` of `uses.Set`, which is `int`
+  at fail/arena_log_by_the_habits_of_go.cb:34:14
+    |
+ 34 |     uses.Set(r, none)
+    |                 ^^^^ an `int` is always there
+  at cb:arena/log.cb:272:42
+    |
+272 | func (t inout Table[T, V]) Set(r Ref[T], v sink V) {
+    |                                          ~ parameter `v` of `uses.Set` is declared here
+    |
+note: `none` is the absent value of an optional type, written `T?`
+
+error[E0418]: `votes` is of type `Votes` and has no elements to index
+  at fail/arena_log_by_the_habits_of_go.cb:36:2
+   |
+36 |     votes["a"] = "b"
+   |     ^^^^^ not a string, an array, a slice or a map
+
+error[E0422]: `append` adds to a slice, and `votes` is of type `Votes`
+  at fail/arena_log_by_the_habits_of_go.cb:37:17
+   |
+37 |     votes = append(votes, "b")
+   |                    ^^^^^ not a slice
+
+cb: found 16 errors; run `cb explain E0219` to read more about the first

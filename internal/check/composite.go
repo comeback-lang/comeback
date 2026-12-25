@@ -400,6 +400,8 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		d.Code = diag.CellUse
 		d.Primary.Text = "a cell does not show what it holds"
 		d.Notes, d.Help = c.cellIs(c.tree.Node(node).A)
+	case literal == "" && c.calledOtherwise(&d, at, t, name):
+		// `nodes.Add(n)` on an `arena.Log`, where `At` is the closest name.
 	case found:
 		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar, Text: "a " + what + " with a similar name exists"}}
 	case T.IsUnion(t) && literal == "":

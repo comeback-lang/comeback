@@ -1,0 +1,330 @@
+package arena
+
+import "iter"
+
+// Ref names a value in a [Log]. It is a small value of 4 bytes that owns nothing: it is copied,
+// it is compared, and it is the key of a map. Two Refs of one Log are equal when they name the
+// same value.
+//
+// A Ref belongs to the Log that gave it. In another Log of the same type it may find another
+// value, as an index may in another slice. In a clone of the Log it finds the clone of the
+// value.
+//
+// The zero value of a Ref is that of the first value of a Log. A link that may be absent is a
+// Ref[T]?, which is none until it is given a Ref.
+type Ref[T any] struct {
+	index uint32
+}
+
+// most is the most values that a Log holds. The numbers from it on are never the index of a
+// value, so that a type which holds a Ref may use them for something else.
+const most = 1<<32 - 256
+
+// RefFrom returns the Ref with an index, which [Ref.Index] gave before, as for a file that is
+// read again. Nothing says that a Log has a value there: each lookup looks at that, and
+// [Log.Lookup] is made for such a Ref.
+//
+// # Panics
+//
+// It panics when i is one of the 256 largest numbers, which are the index of no value.
+func RefFrom[T any](i uint32) Ref[T] {
+	if i >= most {
+		panic("arena: no value of a Log has an index above 4294967039")
+	}
+	return Ref[T]{index: i}
+}
+
+// Index returns the place of the value in its [Log]: 0 for the value that was added first.
+func (r Ref[T]) Index() uint32 {
+	return r.index
+}
+
+// Span names a run of values in a [Log] that were added together, by [Log.PushAll]. It is a
+// small value that owns nothing, as a [Ref] is. The zero value names no values.
+type Span[T any] struct {
+	start uint32
+	count uint32
+}
+
+// Len returns the number of values in the span.
+func (s Span[T]) Len() int {
+	return int(s.count)
+}
+
+// Ref returns the Ref of the value at place i of the span, counted from 0.
+//
+// # Panics
+//
+// It panics when i is no place of the span.
+func (s Span[T]) Ref(i int) Ref[T] {
+	if i < 0 || i >= int(s.count) {
+		panic("arena: the place is outside of the span")
+	}
+	return Ref[T]{index: s.start + uint32(i)}
+}
+
+// Refs ranges over the Refs of the values in the span. The loop borrows nothing, so it may
+// change the Log:
+//
+//	for r := range kids.Refs() {
+//		nodes.At(r).parent = root
+//	}
+func (s Span[T]) Refs() iter.Seq[Ref[T]] {
+	return func(yield func(Ref[T]) bool) {
+		for i := range s.Len() {
+			if !yield(Ref[T]{index: s.start + uint32(i)}) {
+				return
+			}
+		}
+	}
+}
+
+// Log owns values that are only added, and that go all at once with the Log. It is made for a
+// tree or a graph that is built, then read, and then dropped whole. The zero value is a Log
+// with no values, ready to use.
+//
+//	type Node struct {
+//		kind   Kind
+//		parent arena.Ref[Node]?
+//	}
+//
+//	var nodes arena.Log[Node]
+//	root := nodes.Push(Node{kind: File})
+//	leaf := nodes.Push(Node{kind: Name, parent: root})
+//	println(nodes.Get(leaf).kind)
+//
+// A lookup with a Ref that the Log gave finds its value always, since none is ever removed. A
+// Ref of another Log can be out of range, and so can one that was made by [RefFrom], or that
+// was given before a new Log took the place of this one: a lookup panics then, as an index out
+// of range does. Where values are removed one at a time, an [Arena] is the right one.
+type Log[T any] struct {
+	items []T
+}
+
+// Push adds v at the end of the Log and returns the Ref that finds it.
+//
+// # Panics
+//
+// It panics when the Log has 4294967040 values already.
+func (l inout Log[T]) Push(v sink T) Ref[T] {
+	i := len(l.items)
+	if uint64(i) >= most {
+		panic("arena: no more than 4294967040 values fit in a Log")
+	}
+	l.items = append(l.items, v)
+	return Ref[T]{index: uint32(i)}
+}
+
+// PushAll adds the values of vs at the end of the Log, one after the other, and returns the
+// Span that finds them.
+//
+// # Panics
+//
+// It panics when the Log would have more than 4294967040 values.
+func (l inout Log[T]) PushAll(vs sink []T) Span[T] {
+	i := len(l.items)
+	if uint64(i)+uint64(len(vs)) > most {
+		panic("arena: no more than 4294967040 values fit in a Log")
+	}
+	s := Span[T]{start: uint32(i), count: uint32(len(vs))}
+	// The values are taken from the end of vs, and then stand the other way round.
+	for v := pop(&vs) {
+		l.items = append(l.items, v)
+	}
+	for j := len(l.items) - 1; i < j; {
+		swap(&l.items[i], &l.items[j])
+		i++
+		j--
+	}
+	return s
+}
+
+// Len returns the number of values in the Log.
+func (l Log[T]) Len() int {
+	return len(l.items)
+}
+
+// Get lends the value that r names, to read it.
+//
+// # Panics
+//
+// It panics when r is out of range, which no Ref is that this Log gave.
+func (l Log[T]) Get(r Ref[T]) T from l {
+	if int(r.index) >= len(l.items) {
+		panic(l.missing("Ref " + digits(uint64(r.index))))
+	}
+	return l.items[r.index]
+}
+
+// At lends the value that r names, to change it.
+//
+// # Panics
+//
+// It panics when r is out of range, which no Ref is that this Log gave.
+func (l inout Log[T]) At(r Ref[T]) T from l {
+	if int(r.index) >= len(l.items) {
+		panic(l.missing("Ref " + digits(uint64(r.index))))
+	}
+	return l.items[r.index]
+}
+
+// Lookup lends the value that r names, to read it, or returns none when r is out of range. It
+// is for a Ref that comes from outside of the program, made by [RefFrom].
+func (l Log[T]) Lookup(r Ref[T]) T? from l {
+	if int(r.index) >= len(l.items) {
+		return none
+	}
+	return l.items[r.index]
+}
+
+// Items lends the values of a span as a slice, to read them.
+//
+// # Panics
+//
+// It panics when the span is out of range, which no Span is that this Log gave.
+func (l Log[T]) Items(s Span[T]) []T from l {
+	end := int(s.start) + int(s.count)
+	if end > len(l.items) {
+		panic(l.missing("Span of " + digits(uint64(s.count)) + " values from " + digits(uint64(s.start))))
+	}
+	return l.items[s.start:end]
+}
+
+// missing returns what a lookup says that finds nothing.
+func (l Log[T]) missing(what string) string {
+	n := len(l.items)
+	size := digits(uint64(n)) + " value"
+	if n != 1 {
+		size += "s"
+	}
+	return "arena: " + what + " is out of range: the Log[" + typeName(l.items[0]) + "] has " + size
+}
+
+// digits writes a number for a message.
+func digits(n uint64) string {
+	if n < 10 {
+		return string([]byte{'0' + byte(n)})
+	}
+	return digits(n/10) + digits(n%10)
+}
+
+// All ranges over the Refs and the values in the order in which they were added, to read them.
+func (l Log[T]) All() iter.Seq2[Ref[T], T] from l {
+	return func(yield func(Ref[T], T) bool) {
+		for i, v := range &l.items {
+			if !yield(Ref[T]{index: uint32(i)}, v) {
+				return
+			}
+		}
+	}
+}
+
+// Refs ranges over the Refs of the values in the order in which they were added. The loop
+// borrows nothing, so it may change the Log. A value that is added meanwhile is not visited.
+func (l Log[T]) Refs() iter.Seq[Ref[T]] {
+	return Span[T]{count: uint32(len(l.items))}.Refs()
+}
+
+// Each ranges over the Refs and the values as [Log.All] does, and lets the loop change each
+// value. It is written without parentheses, since it is itself the function that the loop
+// calls:
+//
+//	for r, n := range nodes.Each {
+//		n.seen = false
+//	}
+func (l inout Log[T]) Each(yield func(r Ref[T], v inout T) bool) {
+	for i, v := range &l.items {
+		if !yield(Ref[T]{index: uint32(i)}, &v) {
+			return
+		}
+	}
+}
+
+// Table keeps a value of the type V for each value of a [Log] of the type T that it is told
+// of, beside the Log. It is for what is learned about a graph after it was built, when nothing
+// writes the graph any more. The zero value is a table with no values, ready to use.
+//
+// A lookup takes the same short time however many values there are. A table has room for every
+// Ref up to the largest one that it was given a value for, whether or not it has a value, so
+// a map is the right one where few Refs have a value. A Ref that comes from outside of the
+// program is looked up in the Log first: a large one would ask for a lot of memory here.
+type Table[T any, V any] struct {
+	slots [](V?)
+}
+
+// Get lends the value that the table has for r, to read it, or returns none where it has none.
+func (t Table[T, V]) Get(r Ref[T]) V? from t {
+	if int(r.index) >= len(t.slots) {
+		return none
+	}
+	return t.slots[r.index]
+}
+
+// At lends the value that the table has for r, to change it, or returns none where it has none.
+func (t inout Table[T, V]) At(r Ref[T]) V? from t {
+	if int(r.index) >= len(t.slots) {
+		return none
+	}
+	return t.slots[r.index]
+}
+
+// Set gives the table the value v for r, in place of the one that it has.
+func (t inout Table[T, V]) Set(r Ref[T], v sink V) {
+	t.reach(r)
+	t.slots[r.index] = v
+}
+
+// Remove takes the value that the table has for r out of it and returns it, or returns none
+// where it has none.
+func (t inout Table[T, V]) Remove(r Ref[T]) V? {
+	if int(r.index) >= len(t.slots) {
+		return none
+	}
+	return take(&t.slots[r.index])
+}
+
+// AtOr lends the value that the table has for r, to change it. Where it has none, v is its
+// value from then on:
+//
+//	uses.AtOr(r, 0) += 1
+func (t inout Table[T, V]) AtOr(r Ref[T], v sink V) V from t {
+	t.reach(r)
+	s := &t.slots[r.index]
+	if s == none {
+		s = v
+	}
+	return s or { panic("arena: a value that was just set is not there") }
+}
+
+// reach gives the table room for r.
+func (t inout Table[T, V]) reach(r Ref[T]) {
+	for len(t.slots) <= int(r.index) {
+		t.slots = append(t.slots, none)
+	}
+}
+
+// All ranges over the Refs that the table has a value for and the values, in the order of the
+// Refs, to read them.
+func (t Table[T, V]) All() iter.Seq2[Ref[T], V] from t {
+	return func(yield func(Ref[T], V) bool) {
+		for i, s := range &t.slots {
+			if v := &s {
+				if !yield(Ref[T]{index: uint32(i)}, v) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// Each ranges over the Refs and the values as [Table.All] does, and lets the loop change each
+// value. It is written without parentheses, as [Log.Each] is.
+func (t inout Table[T, V]) Each(yield func(r Ref[T], v inout V) bool) {
+	for i, s := range &t.slots {
+		if v := &s {
+			if !yield(Ref[T]{index: uint32(i)}, &v) {
+				return
+			}
+		}
+	}
+}

@@ -3,6 +3,7 @@ package box
 type Box[T any] struct {
 	Value T
 	count int
+	size  int
 }
 
 func New[T any](v sink T) Box[T] {

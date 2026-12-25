@@ -7,6 +7,6 @@ error[E0810]: `st` is lent for writing while the same call has it as its receive
    |
 note: a receiver that is lent for reading stays lent while the arguments of the call are computed, as an argument does: the method sees the value as it is where the call is written, so an argument may read it, and may not change or move it
 help: compute the argument in a statement before the call, and pass the variable that holds the result
-help: or call the method on a value of its own: a `clone` of `st`, made before the call
+help: or call the method on a value of its own: a `clone` of `st`, made before the call, which does not have what the call changes
 
 cb: found 1 error; run `cb explain E0810` to read more about it

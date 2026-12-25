@@ -1,0 +1,47 @@
+// The values of a Log may move when one is added, so none is lent while that happens.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	next arena.Ref[Node]?
+	kids arena.Span[Node]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+	names arena.Log[string]
+}
+
+func (f inout File) child(of arena.Ref[Node], name string) {
+	n := &f.nodes.At(of)
+	n.next = f.nodes.Push(Node{name: name})
+}
+
+func (f inout File) rename(of arena.Ref[Node]) {
+	n := &f.nodes.At(of)
+	f.names.Push(n.name)
+	n.name = "renamed"
+}
+
+func main() {
+	var nodes arena.Log[Node]
+	root := nodes.Push(Node{name: "root"})
+	n := nodes.Get(root)
+	nodes.Push(Node{name: n.name})
+	println(n.name)
+
+	kids := nodes.Items(nodes.Get(root).kids)
+	for i := range len(kids) {
+		nodes.At(root).name = kids[i].name
+	}
+	for r, m := range nodes.All() {
+		if m.name == "root" {
+			nodes.At(r).next = none
+		}
+	}
+	var f File
+	f.child(f.nodes.Push(Node{name: "a"}), "b")
+	f.rename(arena.RefFrom[Node](0))
+}

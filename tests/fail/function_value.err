@@ -2,9 +2,9 @@ error[E0422]: `println` cannot write `greet`, which is of type `func()`
   at fail/function_value.cb:7:10
   |
 7 |     println(greet)
-  |             ^^^^^ not a number, a string or a boolean
+  |             ^^^^^ this is a function, and it is not called here
   |
 note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
-help: write its parts one by one
+help: call it, and write what it returns
 
 cb: found 1 error; run `cb explain E0422` to read more about it

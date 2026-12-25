@@ -1,0 +1,38 @@
+// A Log of optionals lends the place of one, and what the optional holds stays in it.
+package main
+
+import "arena"
+
+type Node struct{ name string }
+
+type Own struct{ xs []int }
+
+type Slot struct{ own (Own?)? }
+
+func (s Slot) Get() ((Own?)?) from s { return s.own }
+
+func place[T any](xs []T) T from xs { return xs[0] }
+
+func main() {
+	var nodes arena.Log[*Node?]
+	r := nodes.Push(new(Node{name: "a"}))
+	if n := nodes.Get(r) {
+		println(n.name)
+	}
+	first := arena.RefFrom[*Node?](0)
+	n := nodes.Get(first) or { return }
+	println(n.name)
+	var sums arena.Table[string, []int?]
+	s := arena.RefFrom[string](0)
+	sums.Set(s, []int{1})
+	if v := sums.Get(s) or { return } {
+		println(len(v))
+	}
+	slot := Slot{own: Own{xs: []int{1}}}
+	if v := slot.Get() or { return } {
+		println(len(v.xs))
+	}
+	if v := place([](Own?){Own{xs: []int{1}}}) {
+		println(len(v.xs))
+	}
+}

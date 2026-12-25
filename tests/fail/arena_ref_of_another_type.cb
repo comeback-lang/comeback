@@ -1,0 +1,24 @@
+// The type of a Ref says which Log it is for.
+package main
+
+import "arena"
+
+type Node struct {
+	name   string
+	parent arena.Ref[Node]
+	symbol arena.Ref[Symbol]?
+}
+
+type Symbol struct{ name string }
+
+func main() {
+	var nodes arena.Log[Node]
+	var symbols arena.Log[Symbol]
+	s := symbols.Push(Symbol{name: "s"})
+	println(nodes.Get(s).name)
+	println(nodes.Get(0).name)
+	n := nodes.Push(Node{name: "n", parent: s, symbol: nodes.Get(arena.RefFrom[Node](0))})
+	println(symbols.Get(nodes.Get(n).symbol).name)
+	println(n.index)
+	println(nodes.items[0].name)
+}

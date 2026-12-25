@@ -1,0 +1,16 @@
+Get: arena: Ref 4 is out of range: the Log[Node] has 1 value
+false
+Items: arena: Span of 2 values from 3 is out of range: the Log[Node] has 1 value
+false
+true one
+place 2: arena: the place is outside of the span
+false
+place under 0: arena: the place is outside of the span
+false
+4294967039
+RefFrom: arena: no value of a Log has an index above 4294967039
+false
+true
+true true
+At: arena: Ref 4 is out of range: the Log[Node] has 1 value
+false

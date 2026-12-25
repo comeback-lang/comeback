@@ -67,7 +67,9 @@ func (c *checker) nilStored(node int32, target types.Type, context string, decl 
 		if decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 		}
-		d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(T.Optional(target)) + "`, whose absent value is written `none`"}
+		if !c.partOfCb(decl) {
+			d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(T.Optional(target)) + "`, whose absent value is written `none`"}
+		}
 	}
 	c.diags[i] = d
 }

@@ -36,16 +36,19 @@ error[E0910]: the field `count` of `box.Box[int]` is not exported
    |     ~~~~~ `count` is declared here: a name that starts with a lower case letter belongs to its package
    |
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
-help: use what the type exports; to use this field from other packages, name it `Count` where it is declared
+help: the type exports a method with this name
+   |
+19 |     println(b.Count(), b.hidden())
+   |               ~~~~~~~
 
 error[E0910]: the method `hidden` of `box.Box[int]` is not exported
   at fail/gentype_in_another_package/main.cb:19:21
    |
 19 |     println(b.count, b.hidden())
    |                        ^^^^^^ this method can be used inside `example.com/app/box` only
-  at fail/gentype_in_another_package/box/box.cb:21:17
+  at fail/gentype_in_another_package/box/box.cb:22:17
    |
-21 | func (b Box[T]) hidden() int {
+22 | func (b Box[T]) hidden() int {
    |                 ~~~~~~ `hidden` is declared here: a name that starts with a lower case letter belongs to its package
    |
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
@@ -64,18 +67,18 @@ error[E1404]: `box.Box` is no type without its type arguments
 note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
 help: write the type arguments in brackets: `box.Box[T]`, with a type for `T`
 
-error[E0910]: the field `count` of `box.Box[int]` is not exported
+error[E0910]: the field `size` of `box.Box[int]` is not exported
   at fail/gentype_in_another_package/main.cb:22:30
    |
-22 |     d := box.Box[int]{Value: 1, count: 2}
-   |                                 ^^^^^ this field can be used inside `example.com/app/box` only
-  at fail/gentype_in_another_package/box/box.cb:5:2
+22 |     d := box.Box[int]{Value: 1, size: 2}
+   |                                 ^^^^ this field can be used inside `example.com/app/box` only
+  at fail/gentype_in_another_package/box/box.cb:6:2
    |
- 5 |     count int
-   |     ~~~~~ `count` is declared here: a name that starts with a lower case letter belongs to its package
+ 6 |     size  int
+   |     ~~~~ `size` is declared here: a name that starts with a lower case letter belongs to its package
    |
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
-help: use what the type exports; to use this field from other packages, name it `Count` where it is declared
+help: use what the type exports; to use this field from other packages, name it `Size` where it is declared
 
 error[E1404]: `Box` has 1 type parameter, but 2 type arguments were given
   at fail/gentype_in_another_package/main.cb:24:21
@@ -92,9 +95,9 @@ error[E1404]: `box.Ints` takes no type arguments, but 1 was given
    |
 26 |     var f box.Ints[int]
    |                   ^^^^^ unexpected
-  at fail/gentype_in_another_package/box/box.cb:29:6
+  at fail/gentype_in_another_package/box/box.cb:30:6
    |
-29 | type Ints = Box[int]
+30 | type Ints = Box[int]
    |      ~~~~ `box.Ints` is declared here, without type parameters
    |
 note: a list in brackets gives type arguments to a type that is declared with type parameters, as `type Ints[T any]` would be; `box.Ints` is declared without them

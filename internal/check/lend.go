@@ -293,7 +293,8 @@ func (c *checker) optionalNotLent(node int32, call int32) {
 			writes = c.tree.File.Slice(source.Span{Start: whole.Start, End: sel.Start}) + other + c.tree.File.Slice(source.Span{Start: sel.End, End: whole.End})
 		}
 	}
-	help := []string{"to give the value that is there another one, " + unwrap + ": `(" + writes + " or { return }) = ...`, with a block that leaves"}
+	help := c.startedHelp(call, node)
+	help = append(help, "to give the value that is there another one, "+unwrap+": `("+writes+" or { return }) = ...`, with a block that leaves")
 	if by.listed && !c.foreign(f.Object) {
 		help = append(help, "to fill a place that is empty, let the interface list a method that sets it, as `inout Set"+f.Name+"(v "+c.typeName(c.info.Lent(f, result))+")`")
 	} else if by.value == types.Invalid && !by.listed && !by.several && !c.foreign(f.Object) {

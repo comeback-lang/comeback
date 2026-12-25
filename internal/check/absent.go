@@ -478,7 +478,9 @@ func (c *checker) noneNotOptional(x operand, target types.Type, context string, 
 	}
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
-		d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(c.info.Types.Optional(target)) + "`"}
+		if !c.partOfCb(decl) {
+			d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(c.info.Types.Optional(target)) + "`"}
+		}
 	}
 	if c.returning != 0 && c.returning == c.strip(x.node) && c.fn >= 0 {
 		f := c.info.Funcs[c.fn]
@@ -1182,8 +1184,10 @@ func (c *checker) orExpr(node int32) operand {
 	x := c.expr(n.A)
 	c.ampFor, c.unwrapOf, c.opens = 0, 0, 0
 	// What a call lends is taken where it is, with and without `&`. The error of a result
-	// is no part of that: it is the caller's own.
-	lent := x.called != 0 && x.mode == modeVar
+	// is no part of that: it is the caller's own. Where the place that is lent holds an
+	// optional itself, as an element of an `arena.Log[*Node?]` does, it is a place like any
+	// other, and what it holds is not taken out without `&`.
+	lent := x.mode == modeVar && c.lentOpened(n.A)
 	switch {
 	case x.mode == modeMapEntry && amp:
 		c.entryOptional(&x)
@@ -1308,6 +1312,13 @@ func (c *checker) orExpr(node int32) operand {
 		return operand{mode: modeNoValue}
 	}
 	return operand{mode: modeValue, typ: value, dropped: dropped}
+}
+
+// lentOpened reports whether a node is a call that lends a place or nothing, where the form
+// around it takes what is lent out of the optional or the result.
+func (c *checker) lentOpened(node int32) bool {
+	node = c.strip(node)
+	return c.tree.Node(node).Kind == syntax.NodeCall && c.info.Aux[node] == CallOpened
 }
 
 // lookedAt returns the `x or { ... }` of an expression `&x or { ... }`, or 0 for any other
@@ -1888,7 +1899,7 @@ func (c *checker) ifPresent(node int32) {
 		case amp && len(parts) > 1:
 			c.notYet(c.ampSpan(c.operandOf(c.tree.ListAt(decl.B, 0))), "borrows of the values of a result that holds several", []string{"take the values out without `&`, from a variable of its own"})
 			x.mode = modeInvalid
-		case x.called != 0 && x.mode == modeVar:
+		case x.mode == modeVar && c.lentOpened(c.tree.ListAt(decl.B, 0)):
 			// What a call lends stays where it is.
 		case !amp && named && T.HasCleanup(x.typ):
 			c.keptWhole(x, c.tree.ListAt(decl.B, 0), x.mode == modeVar || x.place, func(name string) string {

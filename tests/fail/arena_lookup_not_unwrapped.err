@@ -3,9 +3,9 @@ error[E1502]: `t.nodes.Get(h)` lends a `Node` that stays in `t.nodes`, and it ma
     |
  18 |     return t.nodes.Get(h).name
     |            ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
@@ -18,9 +18,9 @@ error[E1502]: `t.nodes.At(h)` lends a `Node` that stays in `t.nodes`, and it may
     |
  24 |     t.nodes.At(h).name = "b"
     |     ^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
-  at cb:arena/arena.cb:116:44
+  at cb:arena/arena.cb:126:44
     |
-116 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
+126 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
     |                                            ~~~~~~ what `At` returns borrows from `a`
     |
 note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
@@ -33,9 +33,9 @@ error[E1502]: `t.nodes.Get(h)` lends a `Node` that stays in `t.nodes`, and it ma
     |
  25 |     n := t.nodes.Get(h)
     |          ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
@@ -48,9 +48,9 @@ error[E0409]: `t.nodes.At(h)` cannot be assigned to: `At` lends the `Node` that 
     |
  27 |     t.nodes.At(h) = Node{name: "c"}
     |     ^^^^^^^^^^^^^ there may be no `Node` here to write to
-  at cb:arena/arena.cb:116:44
+  at cb:arena/arena.cb:126:44
     |
-116 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
+126 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
     |                                            ~~~~~~ what `At` returns borrows from `a`
     |
 note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `a`

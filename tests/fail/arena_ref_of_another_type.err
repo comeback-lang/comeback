@@ -1,0 +1,82 @@
+error[E0402]: `s` is of type `arena.Ref[Symbol]`, but parameter `r` of `nodes.Get` is `arena.Ref[Node]`
+  at fail/arena_ref_of_another_type.cb:18:20
+    |
+ 18 |     println(nodes.Get(s).name)
+    |                       ^ expected `arena.Ref[Node]`, found `arena.Ref[Symbol]`
+  at cb:arena/log.cb:152:21
+    |
+152 | func (l Log[T]) Get(r Ref[T]) T from l {
+    |                     ~ parameter `r` of `nodes.Get` is declared here
+    |
+note: `arena.Ref[Symbol]` and `arena.Ref[Node]` are instances of one type for different type arguments, and a value of the one is no value of the other
+
+error[E0402]: `0` is an integer constant, but parameter `r` of `nodes.Get` is `arena.Ref[Node]`
+  at fail/arena_ref_of_another_type.cb:19:20
+    |
+ 19 |     println(nodes.Get(0).name)
+    |                       ^ expected `arena.Ref[Node]`, found an integer constant
+  at cb:arena/log.cb:152:21
+    |
+152 | func (l Log[T]) Get(r Ref[T]) T from l {
+    |                     ~ parameter `r` of `nodes.Get` is declared here
+    |
+note: `Push` gives the `arena.Ref` that finds a value, and a program keeps that: it says of which type the value is, which a number does not
+help: for an index that was kept as a number, as in a file, `arena.RefFrom[Node](0)` makes the Ref again
+
+error[E0402]: `s` is of type `arena.Ref[Symbol]`, but field `parent` of `Node` is `arena.Ref[Node]`
+  at fail/arena_ref_of_another_type.cb:20:42
+   |
+20 |     n := nodes.Push(Node{name: "n", parent: s, symbol: nodes.Get(arena.RefFrom[Node](0))})
+   |                                             ^ expected `arena.Ref[Node]`, found `arena.Ref[Symbol]`
+   |
+note: `arena.Ref[Symbol]` and `arena.Ref[Node]` are instances of one type for different type arguments, and a value of the one is no value of the other
+
+error[E0402]: `nodes.Get(arena.RefFrom[Node](0))` is of type `Node`, but field `symbol` of `Node` is `arena.Ref[Symbol]?`
+  at fail/arena_ref_of_another_type.cb:20:53
+   |
+20 |     n := nodes.Push(Node{name: "n", parent: s, symbol: nodes.Get(arena.RefFrom[Node](0))})
+   |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `arena.Ref[Symbol]?`, found `Node`
+
+error[E0502]: `nodes.Get(n).symbol` may be absent, but parameter `r` of `symbols.Get` is `arena.Ref[Symbol]`
+  at fail/arena_ref_of_another_type.cb:21:22
+   |
+21 |     println(symbols.Get(nodes.Get(n).symbol).name)
+   |                         ^^^^^^^^^^^^^^^^^^^ this is an `arena.Ref[Symbol]?`: an `arena.Ref[Symbol]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `nodes.Get(n).symbol or { ... }` gives a value to use in its place, and `if v := nodes.Get(n).symbol { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+21 |     println(symbols.Get(nodes.Get(n).symbol or return).name)
+   |                                             +++++++++
+
+error[E0910]: the field `index` of `arena.Ref[Node]` is not exported
+  at fail/arena_ref_of_another_type.cb:22:12
+   |
+22 |     println(n.index)
+   |               ^^^^^ this field can be used inside `arena` only
+  at cb:arena/log.cb:16:2
+   |
+16 |     index uint32
+   |     ~~~~~ `index` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: the type exports a method with this name
+   |
+22 |     println(n.Index())
+   |               ~~~~~~~
+
+error[E0910]: the field `items` of `arena.Log[Node]` is not exported
+  at fail/arena_ref_of_another_type.cb:23:16
+    |
+ 23 |     println(nodes.items[0].name)
+    |                   ^^^^^ this field can be used inside `arena` only
+  at cb:arena/log.cb:101:2
+    |
+101 |     items []T
+    |     ~~~~~ `items` is declared here: a name that starts with a lower case letter belongs to its package
+    |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports
+
+cb: found 7 errors; run `cb explain E0402` to read more about the first

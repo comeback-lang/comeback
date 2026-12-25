@@ -1,0 +1,39 @@
+// What is written with a slice, a map or another container in mind.
+package main
+
+import "arena"
+
+type Node struct{ name string }
+
+// A container of the program, of whose methods nothing is known but their names.
+type Votes struct{ last int }
+
+func (v inout Votes) Push(s sink string) { v.last = len(s) }
+
+func (v inout Votes) Set(k string, s sink string) { v.last = len(k) + len(s) }
+
+func main() {
+	var nodes arena.Log[Node]
+	nodes.Add(Node{name: "a"})
+	nodes = append(nodes, Node{name: "a"}, Node{name: "b"})
+	kids := nodes.PushAll([]Node{Node{name: "c"}})
+	for _, n := range kids {
+		println(n.name)
+	}
+	println(kids[0].name)
+	println(nodes.Get(-1).name, nodes.Get(4294967295).name)
+	r := kids.Ref(0)
+	nodes.Remove(r)
+	delete(nodes, r)
+	println(r.Index)
+	r.index = 1
+	var uses arena.Table[Node, int]
+	uses.At(r)++
+	uses.Get(r) += 1
+	uses.Delete(r)
+	uses.Set(r, none)
+	var votes Votes
+	votes["a"] = "b"
+	votes = append(votes, "b")
+	println(votes.last)
+}

@@ -1,0 +1,14 @@
+sum over a
+sum over b
+call over sum
+call over c
+call 0
+. sum 1
+. . a 2
+. . b 2
+. c 1
+5 4 4 true
+a 1; b 1; sum 3; c 1; call 4; 
+the root true
+changed c
+changed twin

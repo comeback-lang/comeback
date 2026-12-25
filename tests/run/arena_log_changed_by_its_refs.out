@@ -1,0 +1,14 @@
+4
+0 a root
+1 b root
+2 c root
+3 root root
+4 after root after root
+removed x
+cleanup x
+true true true
+cleanup not used
+y
+there
+none
+cleanup y

@@ -1365,6 +1365,8 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 			return []mir.Operand{x}
 		}
 		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvClone, A: l.read(x, span)}, span)}
+	case check.BuiltinTypeName:
+		return []mir.Operand{mir.Const(constant.MakeString(T.String(l.typeOf(arg(0)))), types.String)}
 	case check.BuiltinSizeof, check.BuiltinAlignof:
 		// A constant wherever the type is known when the program is checked. In a
 		// function with type parameters it is known for each instance, which is here;

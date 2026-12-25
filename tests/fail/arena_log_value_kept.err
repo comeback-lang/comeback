@@ -1,0 +1,63 @@
+error[E0701]: `l.Get(arena.RefFrom[Node](uint32(l.Le...` cannot be returned: that would move it out of `l`, which `l.Get(arena.RefFrom[Node](uint32(l.Le...` only lends
+  at fail/arena_log_value_kept.cb:12:9
+   |
+12 |     return l.Get(arena.RefFrom[Node](uint32(l.Len() - 1)))
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(l.Get(arena.RefFrom[Node](uint32(l.Le...)`
+help: to lend the caller a `Node` that stays in `l`, say so in the signature
+   |
+11 | func newest(l arena.Log[Node]) Node from l {
+   |                                     ++++++
+
+error[E0701]: `nodes.Get(r)` cannot be stored in `kept`: that would move it out of `nodes`, which `nodes.Get(r)` only lends
+  at fail/arena_log_value_kept.cb:21:22
+   |
+21 |     kept = append(kept, nodes.Get(r))
+   |                         ^^^^^^^^^^^^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(nodes.Get(r))`
+
+error[E0701]: `nodes.Get(r).tags` cannot be stored in the new variable `tags`: that would move it out of `nodes`, which `nodes.Get(r)` only lends
+  at fail/arena_log_value_kept.cb:22:22
+   |
+22 |     var tags []string = nodes.Get(r).tags
+   |                         ^^^^^^^^^^^^^^^^^ a `[]string` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(nodes.Get(r).tags)`
+help: to look at the value where it is, borrow it
+   |
+22 |     var tags []string = &nodes.Get(r).tags
+   |                         +
+
+error[E0410]: `nodes.Get(r).name` is assigned, but what `nodes.Get(r)` returns is lent for reading
+  at fail/arena_log_value_kept.cb:23:2
+    |
+ 23 |     nodes.Get(r).name = "changed"
+    |     ^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
+  at cb:arena/log.cb:152:33
+    |
+152 | func (l Log[T]) Get(r Ref[T]) T from l {
+    |                                 ~~~~~~ what `Get` returns borrows from `l`
+    |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `l` in the default mode, which lends it for reading
+help: to write through what the call returns, call `At` in place of `Get`: it lends the same place, and takes the receiver with `inout`
+
+error[E0409]: `notes.Get(r)` cannot be assigned to: `Get` lends the `[]string` that is there, or nothing
+  at fail/arena_log_value_kept.cb:28:2
+    |
+ 28 |     notes.Get(r) = []string{"y"}
+    |     ^^^^^^^^^^^^ there may be no `[]string` here to write to
+  at cb:arena/log.cb:256:39
+    |
+256 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
+    |                                       ~~~~~~ what `Get` returns borrows from `t`
+    |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
+help: to start with a value `v` where there is none yet, write `notes.AtOr(r, v)` in place of `notes.Get(r)`: it lends the value that is there then
+help: to give the value that is there another one, call `At` and unwrap what it lends: `(notes.At(r) or { return }) = ...`, with a block that leaves
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

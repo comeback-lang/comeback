@@ -1340,6 +1340,16 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 					Notes:   []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"},
 					Help:    []string{"write its parts one by one"},
 				}
+				if T.Under(x.typ) == types.KindFunc {
+					// A method or a function whose call was left out.
+					d.Primary.Text = "this is a function, and it is not called here"
+					d.Help = []string{"call it, and write what it returns"}
+					if sig := T.Underlying(x.typ); T.Count(sig) == 0 && T.Count(T.Results(sig)) == 1 {
+						end := c.span(arg(i)).End
+						d.Help = []string{}
+						d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "()", Text: "call it"}}
+					}
+				}
 				c.starWanted(&d, arg(i), x.typ, false, func(elem types.Type) bool { return T.IsNumeric(elem) || T.IsString(elem) || T.IsBoolean(elem) })
 				c.report(d)
 			}
@@ -1556,7 +1566,11 @@ func (c *checker) appendCall(node int32) operand {
 	grown := s.typ
 	if T.Under(s.typ) != types.KindSlice {
 		c.rest(n.B, 1)
-		return c.badShape(first, grown, "`append` adds to a slice, and `"+c.text(first)+"` is "+c.describe(s), "not a slice", []string{}, []string{}, "`append`", "~[]int")
+		added := []int32{}
+		for i := 1; i < count; i++ {
+			added = append(added, c.tree.ListAt(n.B, i))
+		}
+		return c.badShape(first, grown, "`append` adds to a slice, and `"+c.text(first)+"` is "+c.describe(s), "not a slice", []string{}, c.growHelp(grown, first, added, n.Flag&syntax.FlagVariadic != 0), "`append`", "~[]int")
 	}
 	elem := T.Elem(s.typ)
 	if n.Flag&syntax.FlagVariadic != 0 {

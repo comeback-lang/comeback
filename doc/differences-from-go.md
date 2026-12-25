@@ -97,6 +97,13 @@ The features themselves are described, with programs, in the pages of the
   as the key of a map. A node can be taken out while others still have its handle. The
   handle finds nothing from then on, so each lookup says what happens then:
   `n := &nodes.At(h) or { return }`.
+* A tree or a graph that is built, then read, and dropped whole, as the syntax tree of a file
+  is, is kept in an `arena.Log[Node]`, from which nothing is taken out. A node refers to
+  another one by its `arena.Ref[Node]`, which takes 4 bytes where a pointer takes 8, and
+  `nodes.Get(r)` finds the node with no test for a missing one. The children of a node are an
+  `arena.Span[Node]`, a run of nodes that were added together. What is learned about the graph
+  later is kept beside it, in an `arena.Table`: `uses.AtOr(r, 0) += 1`. A link that may be
+  absent is an `arena.Ref[Node]?`.
 * `for v := next() { ... }` runs while an optional holds a value, beside `if v := opt`.
 * A package variable is written while the program starts, by its own value and by `init`
   functions, and is read only from the moment `main` runs.

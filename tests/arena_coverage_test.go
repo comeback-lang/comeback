@@ -5,6 +5,7 @@ import "testing"
 const (
 	arenaValues = "Escape hatches: an arena owns its values"
 	arenaLends  = "Escape hatches: an arena lends its values"
+	arenaLogs   = "Escape hatches: Logs and Refs"
 )
 
 // arenaRules has a row for each thing that a program relies on in the generational arena of the
@@ -66,6 +67,62 @@ var arenaRules = []bodyRule{
 			{"arena_loops", "gone = append(gone, h)"}, {"arena_loops", "return i.name"},
 		},
 		fails: []string{"arena_changed_in_a_loop_over_it", "arena_written_through_what_only_reads", "arena_used_as_a_map"},
+	},
+	{
+		section: arenaLogs, rule: "`Push` moves a value into a Log and gives the Ref that finds it, and `PushAll` moves a slice of values in and gives their Span. Nothing is taken out: the values go with the Log, each freed once",
+		accepts: []use{
+			{"arena_log_tree", "r := f.nodes.Push(Node{name: name, kids: span})"}, {"arena_log_tree", "span := f.links.PushAll(kids)"},
+			{"arena_log_of_every_kind", "l.PushAll([]Loud{})"}, {"arena_log_of_every_kind", "var none_ arena.Span[int]"},
+		},
+		fails: []string{"arena_log_value_kept", "arena_log_used_as_a_slice"},
+	},
+	{
+		section: arenaLogs, rule: "`Get`, `At` and `Items` panic for a Ref or a Span that is out of range, and say the type of the Log, the Ref and the length. `Lookup` gives none for a Ref that comes from outside. `RefFrom` makes a Ref of an index, and none of the 256 largest numbers is one",
+		accepts: []use{
+			{"arena_log_misses", "println(try(\"Get\", func() { println(short.Get(r).name) }))"}, {"arena_log_misses", "short.Lookup(r) == none"},
+			{"arena_log_misses", "arena.RefFrom[Node](4294967040)"}, {"arena_log_misses", "last.Ref(2)"},
+		},
+		onlyAccepts: "a Ref does not know its Log, so what is out of range is seen when the program runs",
+	},
+	{
+		section: arenaLogs, rule: "A Ref and a Span own nothing, and their type says the type of the values that they find",
+		accepts: []use{
+			{"arena_log_tree", "names := map[NodeRef]string{root: \"the root\"}"}, {"arena_log_tree", "root == arena.RefFrom[Node](4)"},
+		},
+		fails: []string{"arena_ref_of_another_type"},
+	},
+	{
+		section: arenaLogs, rule: "What a Log lends stays in it, and the Log is lent for as long as that is in use: nothing is added meanwhile. `All()` and `Each` give a loop each Ref with its value, in the order in which they were added",
+		accepts: []use{
+			{"arena_log_tree", "f.nodes.At(f.links.Get(span.Ref(i))).parent = r"}, {"arena_log_tree", "for r, n := range f.nodes.All() {"},
+			{"arena_log_tree", "for r, n := range f.nodes.Each {"}, {"arena_log_of_every_kind", "list := &lists.At(r)\n\tlist = append(list, 3)"},
+			{"arena_log_changed_by_its_refs", "if n := &maybe.Get(m) {"},
+		},
+		fails: []string{"arena_log_changed_while_a_value_is_lent", "arena_log_value_kept", "arena_element_that_is_an_optional"},
+	},
+	{
+		section: arenaLogs, rule: "`Refs()` of a Log and of a Span gives a loop each Ref and borrows nothing, so the loop changes the Log. What it adds is not visited",
+		accepts: []use{
+			{"arena_log_changed_by_its_refs", "for r := range kids.Refs() {\n\t\tnodes.At(r).up = root"}, {"arena_log_changed_by_its_refs", "for r := range nodes.Refs() {"},
+		},
+		fails: []string{"arena_log_by_the_habits_of_go"},
+	},
+	{
+		section: arenaLogs, rule: "A Log holds values of every type, and each value goes with the Log",
+		accepts: []use{
+			{"arena_log_of_every_kind", "var calls arena.Log[mutating func(int) int]"}, {"arena_log_of_every_kind", "var maybe arena.Log[string?]"},
+			{"arena_log_of_every_kind", "var marks arena.Log[empty]"}, {"arena_log_of_every_kind", "var owners arena.Log[shared Loud]"},
+		},
+		onlyAccepts: "the type parameter has the constraint `any`, which every type meets",
+	},
+	{
+		section: arenaLogs, rule: "A Table keeps a value for each Ref that it is given one for. `Get` and `At` give none where there is none, `Set` puts a value, `AtOr` puts one where there is none and lends the place, and `Remove` takes one out",
+		accepts: []use{
+			{"arena_log_tree", "size.AtOr(p, 0) += 1"}, {"arena_log_of_every_kind", "t.Set(s.Ref(2), loud(\"T\"))"},
+			{"arena_log_misses", "println(notes.Get(r) == none, notes.At(r) == none)"}, {"arena_log_tree", "for r, n := range size.All() {"},
+			{"arena_log_changed_by_its_refs", "if v := t.Remove(root) {"},
+		},
+		fails: []string{"arena_log_used_as_a_slice", "arena_log_value_kept", "arena_log_by_the_habits_of_go"},
 	},
 }
 

@@ -19,7 +19,7 @@ func main() {
 	println(b.count, b.hidden())
 	var c box.Box
 	_ = c
-	d := box.Box[int]{Value: 1, count: 2}
+	d := box.Box[int]{Value: 1, size: 2}
 	_ = d
 	var e box.Box[int, int]
 	_ = e

@@ -1,0 +1,2 @@
+panic: arena: Ref 4 is out of range: the Log[Node] has 1 value
+  at cb:arena/log.cb:154:3, in arena.Log[Node].Get

@@ -1,0 +1,84 @@
+package main
+
+import "arena"
+
+// A Log takes a value of any type, and frees each once.
+type Loud struct{ name string }
+
+func (l inout Loud) cleanup() { println("free", l.name) }
+
+type Shape interface {
+	Area() int
+}
+
+type square struct{ side int }
+
+func (s square) Area() int { return s.side * s.side }
+
+type empty struct{}
+
+func loud(name string) Loud { return Loud{name: name} }
+
+func cleaned() {
+	var l arena.Log[Loud]
+	a := l.Push(loud("a"))
+	s := l.PushAll([]Loud{loud("b"), loud("c"), loud("d")})
+	l.PushAll([]Loud{})
+	for i := range s.Len() {
+		print(l.Get(s.Ref(i)).name, " ")
+	}
+	println(l.Get(a).name, l.Len(), len(l.Items(s)), l.Items(s)[2].name)
+	l.At(s.Ref(1)) = loud("C")
+	println(l.Items(s)[1].name)
+	var t arena.Table[Loud, Loud]
+	t.Set(s.Ref(2), loud("t"))
+	t.Set(s.Ref(2), loud("T"))
+	println((t.Get(s.Ref(2)) or { return }).name, t.Get(a) == none, t.Get(s.Ref(0)) == none)
+	println(t.AtOr(a, loud("u")).name, t.AtOr(a, loud("v")).name)
+	if x := &t.At(a) {
+		x.name = "U"
+	}
+}
+
+func main() {
+	cleaned()
+
+	var lists arena.Log[[]int]
+	r := lists.Push([]int{1, 2})
+	list := &lists.At(r)
+	list = append(list, 3)
+	println(len(lists.Get(r)))
+
+	count := 0
+	var calls arena.Log[mutating func(int) int]
+	c := calls.Push(func(by int) int {
+		count += by
+		return count
+	})
+	println(calls.At(c)(2), calls.At(c)(3))
+
+	var shapes arena.Log[Shape]
+	shapes.PushAll([]Shape{square{side: 3}, square{side: 4}})
+	for _, s := range shapes.All() {
+		print(s.Area(), " ")
+	}
+	println()
+
+	var maybe arena.Log[string?]
+	m := maybe.Push(none)
+	println(maybe.Len(), maybe.Get(m) == none, maybe.Lookup(m) == none)
+
+	var marks arena.Log[empty]
+	x, y := marks.Push(empty{}), marks.Push(empty{})
+	println(x == y, x.Index(), y.Index(), marks.Len())
+
+	var owners arena.Log[shared Loud]
+	o := owners.Push(shared(loud("shared")))
+	kept := owners.Get(o)
+	owners = arena.Log[shared Loud]{}
+	println(owners.Len(), kept.name)
+
+	var none_ arena.Span[int]
+	var nums arena.Log[int]
+	println(none_.Len(), len(nums.Items(none_)))
+}

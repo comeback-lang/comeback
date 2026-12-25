@@ -329,7 +329,12 @@ func (c *checker) place(x *operand, node int32, action string) bool {
 		c.wrote(x.root, node)
 		return true
 	}
-	if call := c.strip(node); c.tree.Node(call).Kind != syntax.NodeCall || !c.lendsBroken(call) {
+	switch call := c.strip(node); {
+	case c.tree.Node(call).Kind != syntax.NodeCall:
+		c.notAssignable(node, *x)
+	case c.lendsMaybe(call):
+		c.optionalNotLent(node, call)
+	case !c.lendsBroken(call):
 		c.notAssignable(node, *x)
 	}
 	x.mode = modeInvalid
@@ -345,6 +350,17 @@ func (c *checker) lendsBroken(call int32) bool {
 	}
 	f := c.info.Funcs[of.Func]
 	return c.info.Source(f) != 0 && c.info.Lends(f) && !f.Fails && c.info.Types.Lends(f.Sig, 0)&types.LendsMaybe == 0
+}
+
+// lendsMaybe reports whether a call is one of a function that lends a place or nothing, as
+// `At` of an `arena.Table` does.
+func (c *checker) lendsMaybe(call int32) bool {
+	of := c.info.Calls[call]
+	if of.Kind != CallFunc && of.Kind != CallMethod || len(c.info.Funcs[of.Func].Results) != 1 {
+		return false
+	}
+	f := c.info.Funcs[of.Func]
+	return c.info.Source(f) != 0 && c.info.Lends(f) && (f.Fails || c.info.Types.Lends(f.Sig, 0)&types.LendsMaybe != 0)
 }
 
 // notAssignable reports an expression on the left of an assignment that is not a place.

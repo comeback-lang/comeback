@@ -1,0 +1,45 @@
+error[E0812]: `f.nodes` is lent for writing while `n` borrows from it for writing
+  at fail/arena_log_changed_while_a_value_is_lent.cb:19:11
+   |
+18 |     n := &f.nodes.At(of)
+   |           ~~~~~~~ the result of `f.nodes.At(of)` borrows `f.nodes` here, to write through it
+19 |     n.next = f.nodes.Push(Node{name: name})
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `n` is written through here, after that
+   |              ^^^^^^^ `f.nodes` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `f.nodes`, and which place is not known here, so that all of `f.nodes` stays lent from the call to the last use of what is returned
+help: use `n` for the last time before this, or reach the value through `n` until then
+
+error[E0810]: `nodes` is lent for writing while `kids` borrows from it
+  at fail/arena_log_changed_while_a_value_is_lent.cb:37:3
+   |
+35 |     kids := nodes.Items(nodes.Get(root).kids)
+   |             ~~~~~ the result of `nodes.Items(nodes.Get(root).kids)` borrows `nodes` here
+36 |     for i := range len(kids) {
+37 |         nodes.At(root).name = kids[i].name
+   |         ^^^^^ `nodes` is lent for writing here: the call may change it
+   |                               ~~~~~~~ `kids` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `nodes`, and which place is not known here, so that all of `nodes` stays lent from the call to the last use of what is returned
+help: use `kids` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `nodes` is changed by the body of the loop while the result of `nodes.All()` borrows from it
+  at fail/arena_log_changed_while_a_value_is_lent.cb:41:4
+   |
+39 |     for r, m := range nodes.All() {
+   |                       ~~~~~ the result of `nodes.All()` borrows `nodes` here
+   |                       ~~~~~~~~~~~ the loop uses the result of `nodes.All()` here, and runs its body from inside that use
+40 |         if m.name == "root" {
+41 |             nodes.At(r).next = none
+   |             ^^^^^ `nodes` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `nodes.All()` is no longer used
+help: gather in a variable of its own what is to be changed, and change `nodes` after the loop
+
+cb: found 3 errors; run `cb explain E0812` to read more about the first

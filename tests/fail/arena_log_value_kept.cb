@@ -1,0 +1,30 @@
+// What a Log lends stays in the Log: it is read there, copied, or cloned.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	tags []string
+}
+
+func newest(l arena.Log[Node]) Node {
+	return l.Get(arena.RefFrom[Node](uint32(l.Len() - 1)))
+}
+
+func main() {
+	var nodes arena.Log[Node]
+	n := Node{name: "a", tags: []string{"x"}}
+	r := nodes.Push(n)
+	println(n.name)
+	kept := []Node{}
+	kept = append(kept, nodes.Get(r))
+	var tags []string = nodes.Get(r).tags
+	nodes.Get(r).name = "changed"
+	run := []Node{Node{name: "b", tags: tags}}
+	nodes.PushAll(run)
+	println(len(run), len(kept))
+	var notes arena.Table[Node, []string]
+	notes.Get(r) = []string{"y"}
+	println(newest(nodes).name)
+}

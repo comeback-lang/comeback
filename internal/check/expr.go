@@ -829,6 +829,8 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		d.Notes = []string{"one value can only be the error here: " + c.a(T.Err(target))}
 	}
 	switch {
+	case c.refWanted(&d, node, target):
+		// A number where a Ref of an arena is asked for.
 	case c.sharedWanted(&d, node, target):
 		// A shared value where the value is asked for, or the other way round.
 	case c.ownerWanted(&d, node, target):

@@ -1,0 +1,93 @@
+package main
+
+import "arena"
+
+// A tree that is built, then read, and dropped whole: each node knows its parent and its
+// children by Refs.
+type NodeRef = arena.Ref[Node]
+
+type Node struct {
+	name   string
+	parent NodeRef?
+	kids   arena.Span[NodeRef]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+	links arena.Log[NodeRef]
+	root  NodeRef?
+}
+
+// node adds a node over others that are there already, which learn of their parent.
+func (f inout File) node(name string, kids sink []NodeRef) NodeRef {
+	for _, k := range kids {
+		println(name, "over", f.nodes.Get(k).name)
+	}
+	span := f.links.PushAll(kids)
+	r := f.nodes.Push(Node{name: name, kids: span})
+	for i := range span.Len() {
+		f.nodes.At(f.links.Get(span.Ref(i))).parent = r
+	}
+	return r
+}
+
+func parse() File {
+	var f File
+	a := f.node("a", []NodeRef{})
+	b := f.node("b", []NodeRef{})
+	sum := f.node("sum", []NodeRef{a, b})
+	c := f.node("c", []NodeRef{})
+	f.root = f.node("call", []NodeRef{sum, c})
+	return f
+}
+
+func depth(f File, r NodeRef) int {
+	n, at := 0, r
+	for p := f.nodes.Get(at).parent {
+		n++
+		at = p
+	}
+	return n
+}
+
+func show(f File, r NodeRef, indent string) {
+	n := f.nodes.Get(r)
+	println(indent + n.name, depth(f, r))
+	for _, k := range f.links.Items(n.kids) {
+		show(f, k, indent + ". ")
+	}
+}
+
+func main() {
+	f := parse()
+	root := f.root or { return }
+	show(f, root, "")
+	println(f.nodes.Len(), f.links.Len(), root.Index(), root == arena.RefFrom[Node](4))
+
+	// What is learned later is kept beside the tree.
+	var size arena.Table[Node, int]
+	for r, n := range f.nodes.All() {
+		size.Set(r, len(n.name))
+		if p := n.parent {
+			size.AtOr(p, 0) += 1
+		}
+	}
+	for r, n := range size.All() {
+		print(f.nodes.Get(r).name, " ", n, "; ")
+	}
+	println()
+
+	names := map[NodeRef]string{root: "the root"}
+	println(names[root] or { "" }, names[arena.RefFrom[Node](0)] == none)
+	for r, n := range f.nodes.Each {
+		if r == root {
+			n.name = "changed"
+		}
+	}
+	println(f.nodes.Get(root).name, f.nodes.Get(arena.RefFrom[Node](3)).name)
+
+	// A clone has values of its own, which the same Refs find.
+	twin := clone(f)
+	twin.nodes.At(root).name = "twin"
+	println(f.nodes.Get(root).name, twin.nodes.Get(root).name)
+}

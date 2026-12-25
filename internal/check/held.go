@@ -20,7 +20,7 @@ import (
 func (c *checker) holdPackages() {
 	T := &c.info.Types
 	for i, p := range c.info.Packages {
-		if !p.Builtin {
+		if !p.Builtin && !p.Held {
 			continue
 		}
 		pkg, scope := int32(i), c.pkgScopes[i]
@@ -54,6 +54,9 @@ func (c *checker) holdPackages() {
 				}
 			}
 			put(Object{Kind: ObjBuiltin, Name: "Errno", Builtin: BuiltinErrno})
+		case "arena":
+			// The package has files, and one name beside those that they declare.
+			put(Object{Kind: ObjBuiltin, Name: "typeName", Builtin: BuiltinTypeName})
 		}
 	}
 }
@@ -368,6 +371,12 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 			c.complete(T.Elem(T.Underlying(p.typ)))
 		}
 		return operand{mode: modeValue, typ: p.typ}
+	case BuiltinTypeName:
+		// Known for each instance: lowering writes the name.
+		if !c.builtinCount(node, 1, 1) || c.measured(arg(0)).mode == modeInvalid {
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: types.String}
 	case BuiltinSizeof, BuiltinAlignof:
 		if !c.builtinCount(node, 1, 1) {
 			return invalid()

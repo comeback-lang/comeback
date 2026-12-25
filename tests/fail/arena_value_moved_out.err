@@ -16,9 +16,9 @@ error[E1502]: `t.nodes.Get(h)` lends a `Node` that stays in `t.nodes`, and it ma
     |
  19 |     return t.nodes.Get(h)
     |            ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
@@ -32,9 +32,9 @@ error[E1502]: `t.nodes.Get(at)` lends a `Node` that stays in `t.nodes`, and it m
     |
  23 |     return t.nodes.Get(at)
     |            ^^^^^^^^^^^^^^^ this has to be unwrapped here, or be returned by a function that lends it as well
-  at cb:arena/arena.cb:108:39
+  at cb:arena/arena.cb:118:39
     |
-108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                                       ~~~~~~ what `Get` returns borrows from `a`
     |
 note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it

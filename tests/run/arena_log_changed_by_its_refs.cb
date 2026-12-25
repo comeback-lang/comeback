@@ -1,0 +1,59 @@
+// `Refs()` borrows nothing, so a loop over the Refs of a Log or of a Span changes the Log.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	up   arena.Ref[Node]?
+}
+
+type Loud struct{ name string }
+
+func (l inout Loud) cleanup() { println("cleanup", l.name) }
+
+func main() {
+	var nodes arena.Log[Node]
+	kids := nodes.PushAll([]Node{Node{name: "a"}, Node{name: "b"}, Node{name: "c"}})
+	root := nodes.Push(Node{name: "root"})
+	for r := range kids.Refs() {
+		nodes.At(r).up = root
+	}
+
+	// What is added in the loop is not visited by it.
+	for r := range nodes.Refs() {
+		if nodes.Get(r).up == none {
+			println(nodes.Push(Node{name: "after " + nodes.Get(r).name}).Index())
+		}
+	}
+	for r, n := range nodes.All() {
+		println(r.Index(), n.name, nodes.Get(n.up or { r }).name)
+	}
+	var empty arena.Span[Node]
+	for r := range empty.Refs() {
+		println("not here", r.Index())
+	}
+
+	// A Table gives a value back, once.
+	var t arena.Table[Node, Loud]
+	t.Set(root, Loud{name: "x"})
+	if v := t.Remove(root) {
+		println("removed", v.name)
+	}
+	println(t.Remove(root) == none, t.Remove(arena.RefFrom[Node](100)) == none, t.Get(root) == none)
+	t.Set(root, Loud{name: "y"})
+	println(t.AtOr(root, Loud{name: "not used"}).name)
+
+	// An element that is an optional itself is looked at where it is.
+	var maybe arena.Log[*Node?]
+	m := maybe.Push(new(Node{name: "there"}))
+	gone := maybe.Push(none)
+	if n := &maybe.Get(m) {
+		println(n.name)
+	}
+	n := &maybe.Get(gone) or {
+		println("none")
+		return
+	}
+	println(n.name)
+}
