@@ -1,0 +1,15 @@
+error[E0402]: `s[0]` is of type `byte`, but variable `a` is `string`
+  at fail/spelled_neither.cb:6:17
+  |
+6 |     var a string = s[0]
+  |           ~~~~~~ variable `a` is declared here
+  |                    ^^^^ expected `string`, found `byte`
+
+error[E0402]: `x` is of type `rune`, but variable `b` is `string`
+  at fail/spelled_neither.cb:8:18
+  |
+8 |         var b string = x
+  |               ~~~~~~ variable `b` is declared here
+  |                        ^ expected `string`, found `rune`
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

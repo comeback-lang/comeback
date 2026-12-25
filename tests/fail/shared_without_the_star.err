@@ -108,11 +108,11 @@ help: use the value that is shared
 30 |     println(count + 1, *count)
    |                        +
 
-error[E0408]: `text`, which is of type `shared []uint8`, cannot be converted to `string`
+error[E0408]: `text`, which is of type `shared []byte`, cannot be converted to `string`
   at fail/shared_without_the_star.cb:32:10
    |
 32 |     println(string(text))
-   |             ^^^^^^^^^^^^ no conversion from `shared []uint8` to `string`
+   |             ^^^^^^^^^^^^ no conversion from `shared []byte` to `string`
    |
 note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared

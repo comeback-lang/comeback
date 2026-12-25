@@ -323,6 +323,8 @@ type Table struct {
 	// messages are written for at the moment: its own types are written bare.
 	shown  []string
 	viewer int32
+	// bytes and runes say how `uint8` and `int32` are written.
+	bytes, runes Spelling
 	// unsafe is the package `unsafe` among those of the program, plus one; 0 when the
 	// program does not import it. The raw pointer types are written with its name.
 	unsafe int32
@@ -407,6 +409,38 @@ func (t Table) Packages() []string {
 // View says which package the messages are written for from now on.
 func (t *Table) View(pkg int32) {
 	t.viewer = pkg
+}
+
+// A Spelling says where the second name of a type is written: `byte` for `uint8`, or `rune` for
+// `int32`. The two are one type, and a message names it as the program does.
+type Spelling uint8
+
+const (
+	FirstName  Spelling = iota // `uint8` everywhere
+	InLists                    // `[]byte` and `[4]byte`, and else `uint8`: the program writes both
+	SecondName                 // `byte` everywhere
+)
+
+// Spell says how `uint8` and `int32` are written from now on. A new table has the first name of
+// both.
+func (t *Table) Spell(bytes Spelling, runes Spelling) {
+	t.bytes, t.runes = bytes, runes
+}
+
+// basic writes a type that has a name of its own in the language. listed is set for the element of
+// a slice or an array.
+func (t Table) basic(kind Kind, listed bool) string {
+	least := SecondName
+	if listed {
+		least = InLists
+	}
+	switch {
+	case kind == KindUint8 && t.bytes >= least:
+		return "byte"
+	case kind == KindInt32 && t.runes >= least:
+		return "rune"
+	}
+	return basicNames[kind]
 }
 
 // SetPackage says which package declares a named type.
@@ -1632,6 +1666,14 @@ func (t Table) inner(x Type, brief bool) string {
 	return t.part(x, brief)
 }
 
+// element writes the type of what a slice or an array holds.
+func (t Table) element(x Type, brief bool) string {
+	if k := t.types[x].kind; k == KindUint8 || k == KindInt32 {
+		return t.basic(k, true)
+	}
+	return t.inner(x, brief)
+}
+
 // String returns a type as a program writes it, for messages. A type made of more than
 // partsShown types is written with dots in place of all but the smallest of its parts.
 func (t Table) String(x Type) string {
@@ -1655,9 +1697,9 @@ func (t Table) text(x Type, brief bool) string {
 	n := t.types[x]
 	switch n.kind {
 	case KindArray:
-		return "[" + strconv.FormatInt(n.length, 10) + "]" + t.inner(n.elem, brief)
+		return "[" + strconv.FormatInt(n.length, 10) + "]" + t.element(n.elem, brief)
 	case KindSlice:
-		return "[]" + t.inner(n.elem, brief)
+		return "[]" + t.element(n.elem, brief)
 	case KindMap:
 		key := t.part(n.key, brief)
 		if t.types[n.key].kind == KindResult {
@@ -1681,7 +1723,7 @@ func (t Table) text(x Type, brief bool) string {
 		for _, m := range t.members[n.first : n.first+n.count] {
 			parts = append(parts, m.Name)
 		}
-		return "enum " + t.part(n.elem, brief) + " { " + strings.Join(parts, "; ") + " }"
+		return "enum " + basicNames[t.types[n.elem].kind] + " { " + strings.Join(parts, "; ") + " }"
 	case KindRaw:
 		if n.elem == Invalid {
 			return t.held() + ".Pointer"
@@ -1813,7 +1855,7 @@ func (t Table) text(x Type, brief bool) string {
 	case KindFunc:
 		return t.signature(x, brief, false)
 	}
-	return basicNames[n.kind]
+	return t.basic(n.kind, false)
 }
 
 // signature writes a function type. With listed set it is that of a method which an interface

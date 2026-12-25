@@ -30,7 +30,7 @@ error[E0419]: `c` is of type `C` and has no part to take
 21 |     return len(c[1:2])
    |                ^ not a string, an array or a slice
    |
-note: `C` may stand for a `[]uint8` and for a `string`, which are built differently
+note: `C` may stand for a `[]byte` and for a `string`, which are built differently
 note: the function is checked once, for every type `C` may stand for: a slice expression is allowed when all of them have one underlying type, and that type allows it
 help: give `C` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
 

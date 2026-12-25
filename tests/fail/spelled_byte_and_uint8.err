@@ -1,0 +1,43 @@
+error[E0402]: `text` is of type `[]byte`, but variable `a` is `string`
+  at fail/spelled_byte_and_uint8.cb:15:17
+   |
+15 |     var a string = text
+   |           ~~~~~~ variable `a` is declared here
+   |                    ^^^^ expected `string`, found `[]byte`
+
+error[E0402]: `n` is of type `uint8`, but variable `b` is `string`
+  at fail/spelled_byte_and_uint8.cb:16:17
+   |
+16 |     var b string = n
+   |           ~~~~~~ variable `b` is declared here
+   |                    ^ expected `string`, found `uint8`
+
+error[E0402]: `[4]byte{}` is of type `[4]byte`, but variable `c` is `string`
+  at fail/spelled_byte_and_uint8.cb:17:17
+   |
+17 |     var c string = [4]byte{}
+   |           ~~~~~~ variable `c` is declared here
+   |                    ^^^^^^^^^ expected `string`, found `[4]byte`
+
+error[E0402]: `wide` is of type `[]rune`, but variable `d` is `string`
+  at fail/spelled_byte_and_uint8.cb:18:17
+   |
+18 |     var d string = wide
+   |           ~~~~~~ variable `d` is declared here
+   |                    ^^^^ expected `string`, found `[]rune`
+
+error[E0402]: `m` is of type `int32`, but variable `e` is `string`
+  at fail/spelled_byte_and_uint8.cb:19:17
+   |
+19 |     var e string = m
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^ expected `string`, found `int32`
+
+error[E0402]: `map[uint8][]byte{}` is of type `map[uint8][]byte`, but variable `f` is `string`
+  at fail/spelled_byte_and_uint8.cb:20:17
+   |
+20 |     var f string = map[uint8][]byte{}
+   |           ~~~~~~ variable `f` is declared here
+   |                    ^^^^^^^^^^^^^^^^^^ expected `string`, found `map[uint8][]byte`
+
+cb: found 6 errors; run `cb explain E0402` to read more about the first

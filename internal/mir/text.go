@@ -27,6 +27,7 @@ var panicText = []string{
 // program is compiled with, are left out.
 func Text(p Program) string {
 	var b strings.Builder
+	p.Types.Spell(types.FirstName, types.FirstName)
 	for i, g := range p.Globals {
 		b.WriteString("var @" + strconv.Itoa(i) + " " + g.Name + " " + p.Types.String(g.Type) + "\n")
 	}
@@ -58,6 +59,7 @@ var holderText = []string{NotHolder: "", HolderOpen: " holder", HolderReturned: 
 
 // FuncText returns one function in the text form of MIR.
 func FuncText(p Program, f Func) string {
+	p.Types.Spell(types.FirstName, types.FirstName)
 	var b strings.Builder
 	local := func(i int32) string {
 		l := f.Locals[i]

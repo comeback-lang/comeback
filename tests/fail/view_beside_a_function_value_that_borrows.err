@@ -4,7 +4,7 @@ error[E0701]: `b` cannot be captured by a function literal that escapes: that wo
 7 | func sized(b []byte) (Row, func() int) {
   |            ~ `b` is declared in the default mode, which borrows it from the caller
 8 |     return Row{Key: b}, func() int { return len(b) }
-  |                                                 ^ a `[]uint8` is moved, not copied
+  |                                                 ^ a `[]byte` is moved, not copied
   |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(b)`

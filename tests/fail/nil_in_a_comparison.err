@@ -4,7 +4,7 @@ error[E0201]: undefined name `nil`
 6 |     if b == nil {
   |             ^^^ comeback has no `nil`
   |
-note: `b` is a `[]uint8`, which is always there: it may have no elements, and that is what a program asks
+note: `b` is a `[]byte`, which is always there: it may have no elements, and that is what a program asks
 help: ask whether there are elements
   |
 6 |     if len(b) == 0 {

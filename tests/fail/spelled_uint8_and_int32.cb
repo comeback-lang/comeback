@@ -1,0 +1,18 @@
+package main
+
+// The program writes `uint8` and `int32`, and so do the messages. What a string is made of and what
+// a loop over one yields have the same names.
+func main() {
+	b := uint8(1)
+	r := int32(2)
+	s := "text"
+	var a string = b
+	var c string = r
+	var d string = []uint8{1, 2}
+	var e string = s[0]
+	for _, x := range s {
+		var f string = x
+		println(f)
+	}
+	println(a, c, d, e)
+}

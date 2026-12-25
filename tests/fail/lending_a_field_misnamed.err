@@ -68,13 +68,13 @@ error[E0219]: `int` has no field or method `x`
    |
 note: `int` has no fields and no methods
 
-error[E0219]: `[]uint8` has no field or method `len`
+error[E0219]: `[]byte` has no field or method `len`
   at fail/lending_a_field_misnamed.cb:34:38
    |
 34 | func ofSlice(b []byte) []byte from b.len { return b }
-   |                                      ^^^ nothing in `[]uint8` has this name
+   |                                      ^^^ nothing in `[]byte` has this name
    |
-note: `[]uint8` has no fields and no methods
+note: `[]byte` has no fields and no methods
 help: `len` is a function: `len(b)`
 
 error[E0199]: `from` clauses that name a field of a view are not supported yet
@@ -147,7 +147,7 @@ help: leave out `r.head.names`
 47 | func byAnotherWay(r reader) []string from r.names { return r.names[:] }
    |                                           ~~~~~~~
 
-error[E0801]: `&` in a `from` clause names a variable that holds a view, and `r.buf` holds a `[]uint8`
+error[E0801]: `&` in a `from` clause names a variable that holds a view, and `r.buf` holds a `[]byte`
   at fail/lending_a_field_misnamed.cb:50:48
    |
 50 | func withAmpersand(r inout reader) []byte from &r.buf { return r.buf[:] }

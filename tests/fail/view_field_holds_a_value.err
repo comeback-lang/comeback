@@ -1,8 +1,8 @@
-error[E0402]: `"x"` is a string, but field `Key` of `Row` is `[]uint8`
+error[E0402]: `"x"` is a string, but field `Key` of `Row` is `[]byte`
   at fail/view_field_holds_a_value.cb:11:16
    |
 11 |     r := Row{Key: "x", n: "y"}
-   |                   ^^^ expected `[]uint8`, found a string
+   |                   ^^^ expected `[]byte`, found a string
 
 error[E0402]: `"y"` is a string, but field `n` of `Row` is `int`
   at fail/view_field_holds_a_value.cb:11:24
@@ -10,17 +10,17 @@ error[E0402]: `"y"` is a string, but field `n` of `Row` is `int`
 11 |     r := Row{Key: "x", n: "y"}
    |                           ^^^ expected `int`, found a string
 
-error[E0402]: `"z"` is a string, but `t.Key` is `[]uint8`
+error[E0402]: `"z"` is a string, but `t.Key` is `[]byte`
   at fail/view_field_holds_a_value.cb:14:10
    |
 14 |     t.Key = "z"
-   |             ^^^ expected `[]uint8`, found a string
+   |             ^^^ expected `[]byte`, found a string
 
-error[E0402]: `b` is of type `[]uint8`, but `t.n` is `int`
+error[E0402]: `b` is of type `[]byte`, but `t.n` is `int`
   at fail/view_field_holds_a_value.cb:15:8
    |
 15 |     t.n = b
-   |           ^ expected `int`, found `[]uint8`
+   |           ^ expected `int`, found `[]byte`
 
 error[E0219]: `Row` has no field or method `Kay`
   at fail/view_field_holds_a_value.cb:16:4

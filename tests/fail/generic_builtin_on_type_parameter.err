@@ -91,7 +91,7 @@ error[E0422]: `h...` cannot be added to a `[]int`: it is of type `H`
 48 |     to = append(to, h...)
    |                     ^ the elements must be `int`
    |
-note: `H` may stand for a `[]uint8` and for a `string`, which are built differently
+note: `H` may stand for a `[]byte` and for a `string`, which are built differently
 note: the function is checked once, for every type `H` may stand for: `append` with `...` is allowed when all of them have one underlying type, and that type allows it
 help: give `H` a constraint with one underlying type, such as `~[]int`, or write the function once for each way its types are built
 

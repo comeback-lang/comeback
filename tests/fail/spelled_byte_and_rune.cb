@@ -1,0 +1,24 @@
+package main
+
+// The program writes `byte` and `rune`, and so do the messages: alone, in a slice, in an array, in
+// a function type and as the argument of a type.
+type Box[T any] struct {
+	value T
+}
+
+func first(p []byte) byte {
+	return p[0]
+}
+
+func main() {
+	b := byte(1)
+	r := rune('x')
+	var a string = b
+	var c string = r
+	var d string = [2]byte{1, 2}
+	var e string = []rune("xy")
+	var f string = Box[byte]{b}
+	var g string = first
+	var h map[string]int = map[rune]byte{r: b}
+	println(a, c, d, e, f, g, len(h))
+}

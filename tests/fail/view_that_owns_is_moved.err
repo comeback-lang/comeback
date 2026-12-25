@@ -28,7 +28,7 @@ error[E0701]: `v.Headers` cannot be returned: that would move it out of the para
    |
 21 | func part(v Request) [][]byte { return v.Headers }
    |           ~ `v` is declared in the default mode, which borrows it from the caller
-   |                                        ^^^^^^^^^ a `[][]uint8` is moved, not copied
+   |                                        ^^^^^^^^^ a `[][]byte` is moved, not copied
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(v.Headers)`

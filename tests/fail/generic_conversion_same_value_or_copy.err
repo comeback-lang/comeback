@@ -4,7 +4,7 @@ error[E0408]: `[]byte(a)` is the same value for one type and a copy for another
 10 | func raw[A Bytes](a A) []byte {
    |          ~ `A` is declared here, with the constraint `Bytes`
 11 |     return []byte(a)
-   |            ^^^^^^^^^ from a `[]uint8` to a `[]uint8` this is the value itself, and from a `string` to a `[]uint8` a new one
+   |            ^^^^^^^^^ from a `[]byte` to a `[]byte` this is the value itself, and from a `string` to a `[]byte` a new one
    |
 note: a conversion between two types that are built alike shows the same value under another type: the value stays where it is, with the owner it has. A conversion between two kinds makes a value of its own
 note: the function is checked once, for every type its type parameters may stand for, and what it may do with the result is not the same in the two cases
@@ -16,7 +16,7 @@ error[E0408]: `B(b)` is the same value for one type and a copy for another
 14 | func back[B Bytes](b []byte) B {
    |           ~ `B` is declared here, with the constraint `Bytes`
 15 |     return B(b)
-   |            ^^^^ from a `[]uint8` to a `[]uint8` this is the value itself, and from a `[]uint8` to a `string` a new one
+   |            ^^^^ from a `[]byte` to a `[]byte` this is the value itself, and from a `[]byte` to a `string` a new one
    |
 note: a conversion between two types that are built alike shows the same value under another type: the value stays where it is, with the owner it has. A conversion between two kinds makes a value of its own
 note: the function is checked once, for every type its type parameters may stand for, and what it may do with the result is not the same in the two cases

@@ -1,4 +1,4 @@
-error[E0431]: this loop would copy each element of `xs`, and a `[]uint8` is never copied silently
+error[E0431]: this loop would copy each element of `xs`, and a `[]byte` is never copied silently
   at fail/view_field_as_a_loop_variable.cb:12:11
    |
 12 |     for r.n, r.Key = range xs {

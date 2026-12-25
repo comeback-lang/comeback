@@ -22,16 +22,16 @@ error[E0606]: `Buffer` does not implement `Cutter`: it has the method `Cut`, who
   at fail/view_listed_with_unclear_source.cb:33:17
    |
 19 |     Cut(b []byte) Row from b
-   |     ~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Cut(p []uint8) Row from p`
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Cut(p []byte) Row from p`
   ...
 28 | func (x Buffer) Cut(other []byte) Row from x { return Row{Key: x.data} }
-   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Buffer` has `Cut([]uint8) Row from x`
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Buffer` has `Cut([]byte) Row from x`
   ...
 33 |     var c Cutter = Buffer{data: []byte("abc")}
    |           ~~~~~~ variable `c` is declared here
    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is of type `Buffer`, and variable `c` is a `Cutter`
    |
 note: a call keeps lent what the clause names, for as long as the result is used, and leaves everything else free: who calls the method through the interface would keep the wrong value lent
-help: when the method is right, list it as `Cut([]uint8) Row from receiver` in `Cutter`
+help: when the method is right, list it as `Cut([]byte) Row from receiver` in `Cutter`
 
 cb: found 2 errors; run `cb explain E1506` to read more about the first

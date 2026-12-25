@@ -28,11 +28,11 @@ note: a closed enum converts with the integer types and with other closed enums,
 note: the names of the members are not kept in the program, so no text is looked up among them
 help: compare the text in a `switch` and return the member for each: `case "Idle": return Idle`
 
-error[E1205]: `s`, which is of type `State`, cannot be converted to `[]uint8`
+error[E1205]: `s`, which is of type `State`, cannot be converted to `[]byte`
   at fail/enum_converted_with_string.cb:15:7
    |
 15 |     d := []byte(s)
-   |          ^^^^^^^^^ `s` is a member of `State`, and `[]uint8` is no integer type
+   |          ^^^^^^^^^ `s` is a member of `State`, and `[]byte` is no integer type
    |
 note: a closed enum converts with the integer types and with other closed enums, and with nothing else: `State(n)` of a number known when the program runs yields `State?`, and `int(v)` is the number of a member
 

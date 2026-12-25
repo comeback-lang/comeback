@@ -14,7 +14,7 @@ error[E0702]: `clone` cannot copy a `Buffer`, which holds a raw pointer
 35 |     d := clone(b)
    |                ^ this cannot be copied
    |
-note: `Buffer` is moved, not copied, and holds a raw pointer of type `unsafe.Ptr[uint8]` in its field `cursors`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
+note: `Buffer` is moved, not copied, and holds a raw pointer of type `unsafe.Ptr[byte]` in its field `cursors`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
 note: a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does
 help: give the type a method that makes the copy, by convention `Clone`: it copies what the value owns and points the new value's pointer at the copy
 
@@ -24,7 +24,7 @@ error[E0702]: `clone` cannot copy a `Shelf`, which holds a raw pointer
 37 |     t := clone(s)
    |                ^ this cannot be copied
    |
-note: `Shelf` is moved, not copied, and holds a raw pointer of type `unsafe.Ptr[uint8]` in its field `buffer.cursors`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
+note: `Shelf` is moved, not copied, and holds a raw pointer of type `unsafe.Ptr[byte]` in its field `buffer.cursors`: `clone` would copy the pointer as the number it is, so the copy would point into what the first value owns, and would reach that storage after the first value freed it
 note: a type made only of numbers and raw pointers is a copy type, and `clone` copies it as an assignment does
 help: give the type a method that makes the copy, by convention `Clone`: it copies what the value owns and points the new value's pointer at the copy
 

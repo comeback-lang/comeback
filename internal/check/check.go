@@ -1480,6 +1480,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.on = machine.Or(on)
 	c.info.Layout = c.on.Layout
 	c.setUp(packages, imports, goal)
+	c.spelling()
 	c.generics()
 	if program {
 		c.program()

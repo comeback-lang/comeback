@@ -1,0 +1,12 @@
+package main
+
+// The program writes none of the names: its bytes come out of a string, and so do its runes.
+func main() {
+	s := "text"
+	var a string = s[0]
+	for _, x := range s {
+		var b string = x
+		println(b)
+	}
+	println(a)
+}

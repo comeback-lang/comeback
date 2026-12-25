@@ -148,7 +148,7 @@ error[E0701]: `p.data` cannot be stored in the new variable `data`: that would m
 131 | func (p Page) Bytes() (func(i int) byte) from p {
     |       ~ `p` is declared in the default mode, which borrows it from the caller
 132 |     data := p.data
-    |             ^^^^^^ a `[]uint8` is moved, not copied
+    |             ^^^^^^ a `[]byte` is moved, not copied
     |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(p.data)`

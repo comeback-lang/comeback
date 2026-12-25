@@ -1,0 +1,50 @@
+error[E0402]: `b` is of type `byte`, but variable `a` is `string`
+  at fail/spelled_byte_and_rune.cb:16:17
+   |
+16 |     var a string = b
+   |           ~~~~~~ variable `a` is declared here
+   |                    ^ expected `string`, found `byte`
+
+error[E0402]: `r` is of type `rune`, but variable `c` is `string`
+  at fail/spelled_byte_and_rune.cb:17:17
+   |
+17 |     var c string = r
+   |           ~~~~~~ variable `c` is declared here
+   |                    ^ expected `string`, found `rune`
+
+error[E0402]: `[2]byte{1, 2}` is of type `[2]byte`, but variable `d` is `string`
+  at fail/spelled_byte_and_rune.cb:18:17
+   |
+18 |     var d string = [2]byte{1, 2}
+   |           ~~~~~~ variable `d` is declared here
+   |                    ^^^^^^^^^^^^^ expected `string`, found `[2]byte`
+
+error[E0402]: `[]rune("xy")` is of type `[]rune`, but variable `e` is `string`
+  at fail/spelled_byte_and_rune.cb:19:17
+   |
+19 |     var e string = []rune("xy")
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^^^^^^^^^^^^ expected `string`, found `[]rune`
+
+error[E0402]: `Box[byte]{b}` is of type `Box[byte]`, but variable `f` is `string`
+  at fail/spelled_byte_and_rune.cb:20:17
+   |
+20 |     var f string = Box[byte]{b}
+   |           ~~~~~~ variable `f` is declared here
+   |                    ^^^^^^^^^^^^ expected `string`, found `Box[byte]`
+
+error[E0402]: `first` is of type `func([]byte) byte`, but variable `g` is `string`
+  at fail/spelled_byte_and_rune.cb:21:17
+   |
+21 |     var g string = first
+   |           ~~~~~~ variable `g` is declared here
+   |                    ^^^^^ expected `string`, found `func([]byte) byte`
+
+error[E0402]: `map[rune]byte{r: b}` is of type `map[rune]byte`, but variable `h` is `map[string]int`
+  at fail/spelled_byte_and_rune.cb:22:25
+   |
+22 |     var h map[string]int = map[rune]byte{r: b}
+   |           ~~~~~~~~~~~~~~ variable `h` is declared here
+   |                            ^^^^^^^^^^^^^^^^^^^ expected `map[string]int`, found `map[rune]byte`
+
+cb: found 7 errors; run `cb explain E0402` to read more about the first

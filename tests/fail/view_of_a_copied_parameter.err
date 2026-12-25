@@ -15,7 +15,7 @@ error[E1506]: the signature of `four` does not say what its result borrows from
   at fail/view_of_a_copied_parameter.cb:16:22
    |
 16 | func four(b [4]byte) Row { return Row{Key: b[:]} }
-   |           ~ `b` holds a `[4]uint8`, which is copied
+   |           ~ `b` holds a `[4]byte`, which is copied
    |                      ^^^ a `Row` refers to values that live elsewhere
    |
 note: a view may refer to a part of a value whose type is copied, as an array is, and the signature then says so: with no `from` clause only what is lent or is itself a view counts

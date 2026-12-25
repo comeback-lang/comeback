@@ -8,8 +8,8 @@ error[E0413]: `pending` has no result, but this `return` gives 1 value
   |
 help: declare the result in front of the clause
   |
-9 | func (r Reader) pending() []uint8 from r.buf { return r.buf }
-  |                           +++++++
+9 | func (r Reader) pending() []byte from r.buf { return r.buf }
+  |                           ++++++
 
 error[E0413]: `at` has no result, but this `return` gives 1 value
   at fail/from_without_its_result.cb:11:38

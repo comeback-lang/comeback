@@ -8,14 +8,14 @@ note: `interface{ Dot | ~int | ~string }` has the term `~int`, which stands for 
 help: declare a type parameter with this constraint, as in `func f[T interface{ Dot | ~int | ~string }](x T)`, and give the value the type `T`
 help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
 
-error[E1401]: `interface{ Dot | ~string | ~[]uint8 }` is a constraint, and no value has it as its type
+error[E1401]: `interface{ Dot | ~string | ~[]byte }` is a constraint, and no value has it as its type
   at fail/union_list_names_constraint.cb:23:7
    |
 23 |     of []interface{ Dot | Text }
    |          ^^^^^^^^^^^^^^^^^^^^^^^ a type of values is expected here
    |
-note: `interface{ Dot | ~string | ~[]uint8 }` has the term `~string`, which stands for every type declared as a `string`: such an interface is a set of types for a type parameter to stand for
-help: declare a type parameter with this constraint, as in `func f[T interface{ Dot | ~string | ~[]uint8 }](x T)`, and give the value the type `T`
+note: `interface{ Dot | ~string | ~[]byte }` has the term `~string`, which stands for every type declared as a `string`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T interface{ Dot | ~string | ~[]byte }](x T)`, and give the value the type `T`
 help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
 
 cb: found 2 errors; run `cb explain E1401` to read more about the first

@@ -58,14 +58,14 @@ help: to return places of `m` as well, name it too: the caller then keeps both i
 21 | func among(k M, m M) ([]int, []int) from (k, m) { return m.look(0) }
    |                                          ~~~~~~
 
-error[E0501]: `none` cannot be stored in result 1 of `cut`, which is `[]uint8`
+error[E0501]: `none` cannot be stored in result 1 of `cut`, which is `[]byte`
   at fail/lending_several_results_told_once.cb:30:9
    |
 24 | func cut(line []byte) ([]byte, []byte, bool) from line {
    |                        ~~~~~~ result 1 of `cut` is declared here
   ...
 30 |     return none, []byte{}, false
-   |            ^^^^ a `[]uint8` is always there
+   |            ^^^^ a `[]byte` is always there
    |
 note: `none` is the absent value of an optional type, written `T?`
 help: where there are no elements to lend, return `[]byte{}`: that is a window of nothing

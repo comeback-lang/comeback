@@ -1,0 +1,36 @@
+error[E0402]: `b` is of type `uint8`, but variable `a` is `string`
+  at fail/spelled_uint8_and_int32.cb:9:17
+  |
+9 |     var a string = b
+  |           ~~~~~~ variable `a` is declared here
+  |                    ^ expected `string`, found `uint8`
+
+error[E0402]: `r` is of type `int32`, but variable `c` is `string`
+  at fail/spelled_uint8_and_int32.cb:10:17
+   |
+10 |     var c string = r
+   |           ~~~~~~ variable `c` is declared here
+   |                    ^ expected `string`, found `int32`
+
+error[E0402]: `[]uint8{1, 2}` is of type `[]uint8`, but variable `d` is `string`
+  at fail/spelled_uint8_and_int32.cb:11:17
+   |
+11 |     var d string = []uint8{1, 2}
+   |           ~~~~~~ variable `d` is declared here
+   |                    ^^^^^^^^^^^^^ expected `string`, found `[]uint8`
+
+error[E0402]: `s[0]` is of type `uint8`, but variable `e` is `string`
+  at fail/spelled_uint8_and_int32.cb:12:17
+   |
+12 |     var e string = s[0]
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^^^^ expected `string`, found `uint8`
+
+error[E0402]: `x` is of type `int32`, but variable `f` is `string`
+  at fail/spelled_uint8_and_int32.cb:14:18
+   |
+14 |         var f string = x
+   |               ~~~~~~ variable `f` is declared here
+   |                        ^ expected `string`, found `int32`
+
+cb: found 5 errors; run `cb explain E0402` to read more about the first

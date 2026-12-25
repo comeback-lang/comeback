@@ -1,10 +1,10 @@
-error[E1102]: a parameter of the `extern` function `write` cannot have the type `[]uint8`
+error[E1102]: a parameter of the `extern` function `write` cannot have the type `[]byte`
   at fail/extern_parameter_slice.cb:5:31
   |
 5 | extern func write(fd c.int, p []byte) c.ssize_t
   |                               ^^^^^^ a slice is a pointer, a length and a capacity, and C has no such value
   |
 note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
-help: declare two parameters, `unsafe.Ptr[uint8]` and `c.size_t`, and pass `unsafe.SliceData(&xs)` and `c.size_t(len(xs))`
+help: declare two parameters, `unsafe.Ptr[byte]` and `c.size_t`, and pass `unsafe.SliceData(&xs)` and `c.size_t(len(xs))`
 
 cb: found 1 error; run `cb explain E1102` to read more about it

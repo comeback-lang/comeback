@@ -4,7 +4,7 @@ error[E0201]: undefined name `nil`
 10 |     return nil
    |            ^^^ comeback has no `nil`
    |
-note: a `[]uint8` is always there, and one without elements is a value as any other: its length is 0, and `append` adds to it
+note: a `[]byte` is always there, and one without elements is a value as any other: its length is 0, and `append` adds to it
 help: write the slice that has no elements
    |
 10 |     return []byte{}

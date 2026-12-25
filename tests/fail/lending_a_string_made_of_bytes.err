@@ -3,7 +3,7 @@ error[E0824]: the result of `name` has nothing to borrow from `b`: a string does
    |
 13 | func name(b []byte) string from b { return string(b[1:]) }
    |                     ~~~~~~ the result is a `string`
-   |                                 ^ `b` is a `[]uint8`, and there is no string in it to lend
+   |                                 ^ `b` is a `[]byte`, and there is no string in it to lend
    |
 note: a string is copied freely, so whoever is given one may keep it for good. One that referred to the bytes of something else would be left with bytes that are changed or gone, so a string always has bytes of its own, and `string(...)` of a slice of bytes copies them
 help: to hand the bytes out without a copy, return them as `[]byte`: a window of `b`, or of a part of it. A function that is to read them as it reads a string takes both with a type parameter: `[S ~string | ~[]byte]`
@@ -31,7 +31,7 @@ error[E0824]: the result of `field` has nothing to borrow from `p.data`: a strin
    |
 17 | func (p Page) field() string? from p.data {
    |                       ~~~~~~~ the result is a `string?`
-   |                                    ^^^^^^ `p.data` is a `[]uint8`, and there is no string in it to lend
+   |                                    ^^^^^^ `p.data` is a `[]byte`, and there is no string in it to lend
    |
 note: a string is copied freely, so whoever is given one may keep it for good. One that referred to the bytes of something else would be left with bytes that are changed or gone, so a string always has bytes of its own, and `string(...)` of a slice of bytes copies them
 help: to hand the bytes out without a copy, return them as `[]byte`: a window of `p.data`, or of a part of it. A function that is to read them as it reads a string takes both with a type parameter: `[S ~string | ~[]byte]`
@@ -45,7 +45,7 @@ error[E0824]: the result of `longer` has nothing to borrow from `a` or `b`: a st
    |
 24 | func longer(a []byte, b []byte) string from (a, b) { return string(a) }
    |                                 ~~~~~~ the result is a `string`
-   |                                              ^ `a` is a `[]uint8`, and there is no string in it to lend
+   |                                              ^ `a` is a `[]byte`, and there is no string in it to lend
    |
 note: a string is copied freely, so whoever is given one may keep it for good. One that referred to the bytes of something else would be left with bytes that are changed or gone, so a string always has bytes of its own, and `string(...)` of a slice of bytes copies them
 help: to hand the bytes out without a copy, return them as `[]byte`: a window of `a`, or of a part of it. A function that is to read them as it reads a string takes both with a type parameter: `[S ~string | ~[]byte]`
@@ -59,7 +59,7 @@ error[E0824]: the result of `Name` has nothing to borrow from `b`: a string does
    |
 27 |     Name(b []byte) string from b
    |                    ~~~~~~ the result is a `string`
-   |                                ^ `b` is a `[]uint8`, and there is no string in it to lend
+   |                                ^ `b` is a `[]byte`, and there is no string in it to lend
    |
 note: a string is copied freely, so whoever is given one may keep it for good. One that referred to the bytes of something else would be left with bytes that are changed or gone, so a string always has bytes of its own, and `string(...)` of a slice of bytes copies them
 help: to hand the bytes out without a copy, return them as `[]byte`: a window of `b`, or of a part of it. A function that is to read them as it reads a string takes both with a type parameter: `[S ~string | ~[]byte]`
@@ -73,7 +73,7 @@ error[E0824]: the result of the function type has nothing to borrow from `b`: a 
    |
 30 | type Decode func(b []byte) string from b
    |                            ~~~~~~ the result is a `string`
-   |                                        ^ `b` is a `[]uint8`, and there is no string in it to lend
+   |                                        ^ `b` is a `[]byte`, and there is no string in it to lend
    |
 note: a string is copied freely, so whoever is given one may keep it for good. One that referred to the bytes of something else would be left with bytes that are changed or gone, so a string always has bytes of its own, and `string(...)` of a slice of bytes copies them
 help: to hand the bytes out without a copy, return them as `[]byte`: a window of `b`, or of a part of it. A function that is to read them as it reads a string takes both with a type parameter: `[S ~string | ~[]byte]`

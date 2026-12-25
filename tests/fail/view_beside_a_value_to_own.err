@@ -51,10 +51,10 @@ error[E0606]: `Plain` does not implement `Searcher`: it has the method `first` w
   at fail/view_beside_a_value_to_own.cb:48:6
    |
 23 |     first(text []byte) (Row, []int) from text
-   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `first(p []uint8) (Row, []int) from p`
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `first(p []byte) (Row, []int) from p`
   ...
 31 | func (p Plain) first(text []byte) (Row, []int) {
-   |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Plain` has `first([]uint8) (Row, []int)`
+   |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Plain` has `first([]byte) (Row, []int)`
   ...
 39 | func use(s Searcher, f func(text []byte) (Row, []int) from text) {
    |          ~ parameter `s` of `use` is declared here
@@ -65,14 +65,14 @@ error[E0606]: `Plain` does not implement `Searcher`: it has the method `first` w
 note: the one that is listed lends the caller its second result, the `[]int`, as a place of what the clause names, and the method of `Plain` gives the caller one to own: among several results of a function without a clause, only the views borrow
 help: to return what the caller owns beside a view, declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds
 
-error[E0402]: `alone` is of type `func([]uint8) (Row, []int)`, but parameter `f` of `use` is `func(p []uint8) (Row, []int) from p`
+error[E0402]: `alone` is of type `func([]byte) (Row, []int)`, but parameter `f` of `use` is `func(p []byte) (Row, []int) from p`
   at fail/view_beside_a_value_to_own.cb:48:22
    |
 39 | func use(s Searcher, f func(text []byte) (Row, []int) from text) {
    |                      ~ parameter `f` of `use` is declared here
   ...
 48 |     use(Plain{from: 1}, alone)
-   |                         ^^^^^ expected `func(p []uint8) (Row, []int) from p`, found `func([]uint8) (Row, []int)`
+   |                         ^^^^^ expected `func(p []byte) (Row, []int) from p`, found `func([]byte) (Row, []int)`
    |
 note: a function of the type that is expected lends the caller its second result, the `[]int`, as a place of what the clause names, and this function gives the caller one to own: among several results of a function without a clause, only the views borrow
 help: to return what the caller owns beside a view, declare one result, a `view struct` with a field for each value: a field that is marked `sink` owns what it holds

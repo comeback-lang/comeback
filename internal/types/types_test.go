@@ -1076,3 +1076,29 @@ func TestFoundOnce(t *testing.T) {
 		t.Errorf("both take %d bytes, though one holds two pointers and the other a slice", a)
 	}
 }
+
+// TestSpell says what the two names of a type are written as, alone and in a list.
+func TestSpell(t *testing.T) {
+	table := New()
+	list, array := table.Slice(Uint8), table.Array(Int32, 4)
+	entry := table.Map(Uint8, table.Slice(Int32))
+	cases := []struct {
+		bytes, runes Spelling
+		want         string
+	}{
+		{FirstName, FirstName, "uint8 int32 []uint8 [4]int32 map[uint8][]int32"},
+		{InLists, InLists, "uint8 int32 []byte [4]rune map[uint8][]rune"},
+		{SecondName, SecondName, "byte rune []byte [4]rune map[byte][]rune"},
+		{SecondName, FirstName, "byte int32 []byte [4]int32 map[byte][]int32"},
+	}
+	for _, c := range cases {
+		table.Spell(c.bytes, c.runes)
+		got := []string{}
+		for _, x := range []Type{Uint8, Int32, list, array, entry} {
+			got = append(got, table.String(x))
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("Spell(%d, %d): got %q, want %q", c.bytes, c.runes, strings.Join(got, " "), c.want)
+		}
+	}
+}

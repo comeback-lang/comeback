@@ -1,10 +1,10 @@
-error[E0408]: `raw`, which is of type `[]uint8?`, cannot be converted to `string?`
+error[E0408]: `raw`, which is of type `[]byte?`, cannot be converted to `string?`
   at fail/conversion_between_optionals_makes_new_value.cb:10:9
    |
 10 |     return string?(raw)
-   |            ^^^^^^^^^^^^ no conversion from `[]uint8?` to `string?`
+   |            ^^^^^^^^^^^^ no conversion from `[]byte?` to `string?`
    |
-note: an optional converts only where the value it holds is seen under another type, with nothing made: `string(v)` makes a new value out of a `[]uint8`, so `[]uint8?` does not convert to `string?`
+note: an optional converts only where the value it holds is seen under another type, with nothing made: `string(v)` makes a new value out of a `[]byte`, so `[]byte?` does not convert to `string?`
 help: convert the value where there is one: `if v := &raw { ... string(v) ... }`
 
 error[E0408]: `n`, which is of type `int?`, cannot be converted to `float64?`
@@ -16,22 +16,22 @@ error[E0408]: `n`, which is of type `int?`, cannot be converted to `float64?`
 note: an optional converts only where the value it holds is seen under another type, with nothing made: `float64(v)` makes a new value out of an `int`, so `int?` does not convert to `float64?`
 help: convert the value where there is one: `if v := n { ... float64(v) ... }`
 
-error[E0408]: `bs`, which is of type `[]uint8?`, cannot be converted to `string?`
+error[E0408]: `bs`, which is of type `[]byte?`, cannot be converted to `string?`
   at fail/conversion_between_optionals_makes_new_value.cb:21:7
    |
 21 |     s := string?(bs)
-   |          ^^^^^^^^^^^ no conversion from `[]uint8?` to `string?`
+   |          ^^^^^^^^^^^ no conversion from `[]byte?` to `string?`
    |
-note: an optional converts only where the value it holds is seen under another type, with nothing made: `string(v)` makes a new value out of a `[]uint8`, so `[]uint8?` does not convert to `string?`
+note: an optional converts only where the value it holds is seen under another type, with nothing made: `string(v)` makes a new value out of a `[]byte`, so `[]byte?` does not convert to `string?`
 help: convert the value where there is one: `if v := &bs { ... string(v) ... }`
 
-error[E0408]: `made()`, which is of type `[]uint8?`, cannot be converted to `string?`
+error[E0408]: `made()`, which is of type `[]byte?`, cannot be converted to `string?`
   at fail/conversion_between_optionals_makes_new_value.cb:22:7
    |
 22 |     t := string?(made())
-   |          ^^^^^^^^^^^^^^^ no conversion from `[]uint8?` to `string?`
+   |          ^^^^^^^^^^^^^^^ no conversion from `[]byte?` to `string?`
    |
-note: an optional converts only where the value it holds is seen under another type, with nothing made: `string(v)` makes a new value out of a `[]uint8`, so `[]uint8?` does not convert to `string?`
+note: an optional converts only where the value it holds is seen under another type, with nothing made: `string(v)` makes a new value out of a `[]byte`, so `[]byte?` does not convert to `string?`
 help: convert the value where there is one: `if v := made() { ... string(v) ... }`
 
 cb: found 4 errors; run `cb explain E0408` to read more about the first

@@ -10,7 +10,7 @@ error[E0812]: `s` is lent for reading while `w` borrows from it for writing
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it may return a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
-note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: use `w` for the last time before this, or reach the value through `w` until then
 
 error[E0812]: `s` is lent for reading while `w` borrows from it for writing
@@ -25,7 +25,7 @@ error[E0812]: `s` is lent for reading while `w` borrows from it for writing
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it may return a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
-note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: use `w` for the last time before this, or reach the value through `w` until then
 
 error[E0812]: `s` is lent for reading while `r` borrows from it for writing
@@ -40,7 +40,7 @@ error[E0812]: `s` is lent for reading while `r` borrows from it for writing
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there may return a view of `s`, and what the view refers to is not known here, so that all of `s` stays lent from the call to the last use of the view
-note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: use `r` for the last time before this, or reach the value through `r` until then
 
 error[E0812]: `p.s` is lent for reading while `w` borrows from it for writing
@@ -55,7 +55,7 @@ error[E0812]: `p.s` is lent for reading while `w` borrows from it for writing
     |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it may return a place of `p.s`, and which place is not known here, so that all of `p.s` stays lent from the call to the last use of what is returned
-note: nothing is written through the result, and `p.s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `p.s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: use `w` for the last time before this, or reach the value through `w` until then
 
 error[E0812]: `s` is lent for reading while `f` borrows from it for writing
@@ -84,7 +84,7 @@ error[E0812]: `s` is lent for reading while `w` borrows from it for writing
     |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it may return a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
-note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: use `w` for the last time before this, or reach the value through `w` until then
 
 error[E0812]: `s` is lent for reading while the result of `pick(&s, x)` borrows from it for writing
@@ -98,7 +98,7 @@ error[E0812]: `s` is lent for reading while the result of `pick(&s, x)` borrows 
     |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it may return a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
-note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: gather in a variable of its own what is to be changed, and change `s` after the loop
 
 error[E0812]: `k.s` is lent for reading while `w` borrows from `k` for writing
@@ -113,7 +113,7 @@ error[E0812]: `k.s` is lent for reading while `w` borrows from `k` for writing
     |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it returns a place of `k`, and which place is not known here, so that all of `k` stays lent from the call to the last use of what is returned
-note: nothing is written through the result, and `k` is held alone all the same, since a cell can be reached from there, by the field `s`, then the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `k` is held alone all the same, since a cell can be reached from there, by the field `s`, then the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: use `w` for the last time before this, or reach the value through `w` until then
 
 error[E0812]: `s` is lent for reading while `w` borrows from it for writing
@@ -128,7 +128,7 @@ error[E0812]: `s` is lent for reading while `w` borrows from it for writing
     |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it may return a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
-note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]uint8]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
+note: nothing is written through the result, and `s` is held alone all the same, since a cell can be reached from there, by the field `b`: `unsafe.Cell[[]byte]`, a cell. What a cell guards changes through a borrow for reading, so what the function returned could change while it is read
 help: use `w` for the last time before this, or reach the value through `w` until then
 
 error[E0812]: `i` is lent for writing while `w` borrows from it for writing

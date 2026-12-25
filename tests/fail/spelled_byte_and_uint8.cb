@@ -1,0 +1,22 @@
+package main
+
+// A program that writes both names holds bytes in its slices and its arrays, and counts with the
+// other name: the messages say `[]byte` and `uint8`. The type of an enum is written once and counts.
+type Kind enum uint8 {
+	Small
+	Large
+}
+
+func main() {
+	text := []byte("ab")
+	n := uint8(Large)
+	wide := []rune("ab")
+	m := int32(4)
+	var a string = text
+	var b string = n
+	var c string = [4]byte{}
+	var d string = wide
+	var e string = m
+	var f string = map[uint8][]byte{}
+	println(a, b, c, d, e, f)
+}

@@ -61,14 +61,14 @@ note: a function with a `from` clause lends its caller a place of what it was pa
 help: to give the caller a copy of what is lent, pass a function that makes one: `func(p []int) []int { return clone(window(p)) }`
 help: or end the function type that is expected with a `from` clause that names its first parameter: what a call returns is then lent there too
 
-error[E0402]: `rowOf` is of type `func(_ []uint8, p []uint8) Row from p`, but parameter `f` of `views` is `func(p []uint8, _ []uint8) Row from p`
+error[E0402]: `rowOf` is of type `func(_ []byte, p []byte) Row from p`, but parameter `f` of `views` is `func(p []byte, _ []byte) Row from p`
   at fail/function_types_that_borrow_otherwise.cb:55:8
    |
 43 | func views(f func(b []byte, c []byte) Row from b) { println(1) }
    |            ~ parameter `f` of `views` is declared here
   ...
 55 |     views(rowOf)
-   |           ^^^^^ expected `func(p []uint8, _ []uint8) Row from p`, found `func(_ []uint8, p []uint8) Row from p`
+   |           ^^^^^ expected `func(p []byte, _ []byte) Row from p`, found `func(_ []byte, p []byte) Row from p`
    |
 note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps lent what the clause names, and leaves the other arguments free, so neither function stands for the other
 help: to use this function here, let the type that is expected name its second parameter after `from`

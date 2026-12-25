@@ -31,7 +31,7 @@ error[E0701]: `f(es, 0).key` cannot be stored in the new variable `k`: that woul
   at fail/lending_through_a_function_value_misused.cb:34:7
    |
 34 |     k := f(es, 0).key
-   |          ^^^^^^^^^^^^ a `[]uint8` is moved, not copied
+   |          ^^^^^^^^^^^^ a `[]byte` is moved, not copied
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(f(es, 0).key)`

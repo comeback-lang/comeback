@@ -18,7 +18,7 @@ error[E0410]: `&b[0]` lends for writing what is an element read out of a `B`
    |           ^^^^ an index on a `B` only reads
    |
 note: the types that `B` may stand for are built in more than one way, so an index gives the element and no place that holds it: for one type that place could be written, and for another, as a string, it could not
-help: give `B` a constraint with one underlying type, such as `~[]uint8`: an index is then a place, as it is on that type
+help: give `B` a constraint with one underlying type, such as `~[]byte`: an index is then a place, as it is on that type
 
 error[E0410]: `Set` changes its receiver, and `c[0]` is an element read out of a `C`
   at fail/generic_element_only_read.cb:47:2
