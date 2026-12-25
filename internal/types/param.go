@@ -166,6 +166,7 @@ func (t *Table) NewParam(name string, decl int32) Type {
 // parameters that were asked for since this one was declared are made again: the order
 // of a list changes nothing.
 func (t *Table) SetConstraint(param Type, constraint Type) {
+	t.changes++
 	t.types[param].elem = constraint
 	for i := int(t.types[param].first); i < len(t.insts); i++ {
 		if x := t.insts[i]; !t.types[x].unexpanded && t.Mentions(x) {
@@ -201,6 +202,25 @@ func (t Table) Mentions(x Type) bool {
 		return t.Mentions(n.elem)
 	case KindMap, KindResult:
 		return t.Mentions(n.elem) || t.Mentions(n.key)
+	case KindFunc, KindTuple, KindInterface, KindStruct, KindNamed:
+		if n.kind == KindNamed && n.origin == Invalid {
+			return false
+		}
+		// Each may be made of another in several places, and that one of a third.
+		does, found := t.mentioned[x]
+		if !found {
+			does = t.mentions(x)
+			t.mentioned[x] = does
+		}
+		return does
+	}
+	return false
+}
+
+// mentions is Mentions for a type that is made of several others.
+func (t Table) mentions(x Type) bool {
+	n := t.types[x]
+	switch n.kind {
 	case KindFunc:
 		if t.Mentions(n.results) {
 			return true
@@ -236,9 +256,6 @@ func (t Table) Mentions(x Type) bool {
 	case KindNamed:
 		// An instance mentions what its type arguments mention, and a type declared
 		// with type parameters those parameters.
-		if n.origin == Invalid {
-			return false
-		}
 		for i := 0; i < int(n.count); i++ {
 			if t.Mentions(t.elems[int(n.first)+i]) {
 				return true

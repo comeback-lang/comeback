@@ -262,6 +262,13 @@ type Table struct {
 	// written holds how large the types are that were asked for: a type may hold another
 	// in several places, and that one another (see writtenAs).
 	written map[Type]writtenAs
+	// mentioned says of such types whether a type parameter appears in them (see
+	// Mentions).
+	mentioned map[Type]bool
+	// extents holds the sizes that were found, for the same reason (see extent), and
+	// changes counts how often a type that has a name was given what it is made of.
+	extents map[laid]measured
+	changes int
 	// shown has, for each package of the program, what a type of it is written with
 	// in a message that is about another package: the name of the package, or its
 	// import path where two packages share a name. viewer is the package the
@@ -384,7 +391,7 @@ func (t Table) declaring(x Type) int32 {
 
 // New returns a table that holds the predeclared types.
 func New() Table {
-	t := Table{interned: map[string]Type{}, asking: map[int]bool{}, written: map[Type]writtenAs{}}
+	t := Table{interned: map[string]Type{}, asking: map[int]bool{}, written: map[Type]writtenAs{}, mentioned: map[Type]bool{}, extents: map[laid]measured{}}
 	for k := KindInvalid; k < kindBasicEnd; k++ {
 		t.types = append(t.types, info{kind: k, methods: -1})
 	}
@@ -989,6 +996,7 @@ type declaredOver struct {
 // SetUnderlying completes a named type. The underlying type of a named type is never
 // itself a named type.
 func (t *Table) SetUnderlying(named Type, underlying Type) {
+	t.changes++
 	t.types[named].elem = t.Underlying(underlying)
 	if t.types[named].elem == Invalid && t.types[underlying].unexpanded {
 		t.over = append(t.over, declaredOver{named: named, instance: underlying})
@@ -1001,6 +1009,7 @@ func (t *Table) SetUnderlying(named Type, underlying Type) {
 		again = false
 		for _, o := range t.over {
 			if t.types[o.named].elem == Invalid && !t.types[o.instance].unexpanded {
+				t.changes++
 				t.types[o.named].elem = t.types[o.instance].elem
 				again = true
 			}

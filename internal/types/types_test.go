@@ -1038,3 +1038,41 @@ func TestEnum(t *testing.T) {
 		t.Errorf("an enum without its name is written %q", got)
 	}
 }
+
+// TestFoundOnce asks about types that are changed, and about the types that two copies of
+// one table add under the same number: what was found of a type is not kept past that.
+func TestFoundOnce(t *testing.T) {
+	l := Layout{Pointer: 8}
+	table := New()
+	item := table.NewNamed("Item", 1)
+	holds := table.Struct([]Field{{Name: "a", Type: item}, {Name: "b", Type: item}})
+	table.SetUnderlying(item, table.Struct([]Field{{Name: "x", Type: Uint8}}))
+	if got := table.Size(holds, l); got != 2 {
+		t.Errorf("a struct of two bytes takes %d", got)
+	}
+	table.SetUnderlying(item, table.Struct([]Field{{Name: "x", Type: Int}}))
+	if got := table.Size(holds, l); got != 16 {
+		t.Errorf("after its type has changed, a struct of two integers takes %d", got)
+	}
+	if got := table.Size(holds, Layout{Pointer: 4}); got != 16 {
+		t.Errorf("where a pointer has 4 bytes, a struct of two integers takes %d", got)
+	}
+
+	param := table.NewParam("T", 2)
+	copied := table.Clone()
+	pointer := table.Pointer(param)
+	one := table.Struct([]Field{{Name: "a", Type: pointer}, {Name: "b", Type: table.Optional(pointer)}})
+	two := copied.Struct([]Field{{Name: "a", Type: copied.Slice(copied.Slice(Int8))}})
+	if one != two {
+		t.Fatalf("the two copies number their types %d and %d: the test asks for one number", one, two)
+	}
+	if !table.Mentions(one) || copied.Mentions(two) {
+		t.Errorf("a type parameter appears in %v and %v, want true and false", table.Mentions(one), copied.Mentions(two))
+	}
+	if a, b := table.Depth(table.Slice(one)), copied.Depth(copied.Slice(copied.Slice(two))); a == b {
+		t.Errorf("both are %d deep, though one is a slice of slices", a)
+	}
+	if a, b := table.Size(one, l), copied.Size(two, l); a == b {
+		t.Errorf("both take %d bytes, though one holds two pointers and the other a slice", a)
+	}
+}

@@ -150,8 +150,38 @@ func (t Table) Payload(x Type, l Layout) (int64, int64) {
 	return roundUp(room.size, room.align), room.align
 }
 
+// laid is a type on a target whose pointers have a number of bytes.
+type laid struct {
+	typ     Type
+	pointer int64
+}
+
+// measured is the extent of a type, and how often a declared type had changed when it
+// was found: it stands as long as none changes again.
+type measured struct {
+	extent  extent
+	changes int
+}
+
+// extent returns the size and the alignment of x. What a type is made of is measured
+// once: a type may hold another in several places, and that one another.
 func (t Table) extent(x Type, l Layout) extent {
 	u := t.Underlying(x)
+	at := laid{typ: u, pointer: l.Pointer}
+	if m, found := t.extents[at]; found && m.changes == t.changes {
+		return m.extent
+	}
+	e := t.lay(u, l)
+	switch t.types[u].kind {
+	case KindArray, KindOptional, KindResult, KindStruct, KindTuple, KindInterface:
+		t.extents[at] = measured{extent: e, changes: t.changes}
+	}
+	return e
+}
+
+// lay lays out a type by the extents of what it is made of: u is its own underlying
+// type.
+func (t Table) lay(u Type, l Layout) extent {
 	n := t.types[u]
 	pointer := extent{size: l.Pointer, align: l.Pointer}
 	word := extent{size: 8, align: 8}

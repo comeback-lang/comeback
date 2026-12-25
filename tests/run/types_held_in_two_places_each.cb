@@ -1,0 +1,181 @@
+package main
+
+// Each of these types holds the one before it in two places, so the last of a row holds
+// the first in more than two hundred million. What cb asks of a type it finds out once, and
+// not once for each place: this program compiles as fast as any other of its length.
+type Item struct {
+	x int
+}
+
+// Declared.
+type D0 struct { x int8 }
+
+type D1 struct { a D0; b D0 }
+
+type D2 struct { a D1; b D1 }
+
+type D3 struct { a D2; b D2 }
+
+type D4 struct { a D3; b D3 }
+
+type D5 struct { a D4; b D4 }
+
+type D6 struct { a D5; b D5 }
+
+type D7 struct { a D6; b D6 }
+
+type D8 struct { a D7; b D7 }
+
+type D9 struct { a D8; b D8 }
+
+type D10 struct { a D9; b D9 }
+
+type D11 struct { a D10; b D10 }
+
+type D12 struct { a D11; b D11 }
+
+type D13 struct { a D12; b D12 }
+
+type D14 struct { a D13; b D13 }
+
+type D15 struct { a D14; b D14 }
+
+type D16 struct { a D15; b D15 }
+
+type D17 struct { a D16; b D16 }
+
+type D18 struct { a D17; b D17 }
+
+type D19 struct { a D18; b D18 }
+
+type D20 struct { a D19; b D19 }
+
+type D21 struct { a D20; b D20 }
+
+type D22 struct { a D21; b D21 }
+
+type D23 struct { a D22; b D22 }
+
+type D24 struct { a D23; b D23 }
+
+type D25 struct { a D24; b D24 }
+
+type D26 struct { a D25; b D25 }
+
+type D27 struct { a D26; b D26 }
+
+type D28 struct { a D27; b D27 }
+
+// Aliased: a row of these is as large as it would be with every name written out, so it
+// ends before the limit on that.
+type A0 = struct { x int }
+
+type A1 = struct { a A0; b *A0 }
+
+type A2 = struct { a A1; b *A1 }
+
+type A3 = struct { a A2; b *A2 }
+
+type A4 = struct { a A3; b *A3 }
+
+type A5 = struct { a A4; b *A4 }
+
+type A6 = struct { a A5; b *A5 }
+
+type A7 = struct { a A6; b *A6 }
+
+type A8 = struct { a A7; b *A7 }
+
+type A9 = struct { a A8; b *A8 }
+
+type A10 = struct { a A9; b *A9 }
+
+// In functions.
+type F0 = Item
+
+type F1 = func(F0) F0
+
+type F2 = func(F1) F1
+
+type F3 = func(F2) F2
+
+type F4 = func(F3) F3
+
+type F5 = func(F4) F4
+
+type F6 = func(F5) F5
+
+type F7 = func(F6) F6
+
+type F8 = func(F7) F7
+
+type F9 = func(F8) F8
+
+type F10 = func(F9) F9
+
+// With a type parameter.
+type G0[T any] struct { x T }
+
+type G1[T any] struct { a G0[T]; b G0[T] }
+
+type G2[T any] struct { a G1[T]; b G1[T] }
+
+type G3[T any] struct { a G2[T]; b G2[T] }
+
+type G4[T any] struct { a G3[T]; b G3[T] }
+
+type G5[T any] struct { a G4[T]; b G4[T] }
+
+type G6[T any] struct { a G5[T]; b G5[T] }
+
+type G7[T any] struct { a G6[T]; b G6[T] }
+
+type G8[T any] struct { a G7[T]; b G7[T] }
+
+type G9[T any] struct { a G8[T]; b G8[T] }
+
+type G10[T any] struct { a G9[T]; b G9[T] }
+
+type G11[T any] struct { a G10[T]; b G10[T] }
+
+type G12[T any] struct { a G11[T]; b G11[T] }
+
+type G13[T any] struct { a G12[T]; b G12[T] }
+
+type G14[T any] struct { a G13[T]; b G13[T] }
+
+type G15[T any] struct { a G14[T]; b G14[T] }
+
+type G16[T any] struct { a G15[T]; b G15[T] }
+
+type G17[T any] struct { a G16[T]; b G16[T] }
+
+type G18[T any] struct { a G17[T]; b G17[T] }
+
+type G19[T any] struct { a G18[T]; b G18[T] }
+
+type G20[T any] struct { a G19[T]; b G19[T] }
+
+type G21[T any] struct { a G20[T]; b G20[T] }
+
+type G22[T any] struct { a G21[T]; b G21[T] }
+
+type G23[T any] struct { a G22[T]; b G22[T] }
+
+type G24[T any] struct { a G23[T]; b G23[T] }
+
+type G25[T any] struct { a G24[T]; b G24[T] }
+
+type G26[T any] struct { a G25[T]; b G25[T] }
+
+type G27[T any] struct { a G26[T]; b G26[T] }
+
+type G28[T any] struct { a G27[T]; b G27[T] }
+
+func look(d *D28, a *A10, g *G28[int8], f *F10) int {
+	return 1
+}
+
+func main() {
+	println("compiled")
+}

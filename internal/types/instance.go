@@ -138,6 +138,7 @@ func (t *Table) expand(x Type) {
 	}
 	t.types[x].unexpanded = false
 	made := t.Subst(under, t.TypeArgs(n.origin), t.TypeArgs(x))
+	t.changes++
 	t.types[x].elem = t.Underlying(made)
 }
 
@@ -205,6 +206,7 @@ func (t *Table) Blank(x Type) {
 		return
 	}
 	t.types[x].unexpanded = false
+	t.changes++
 	t.types[x].elem = t.Struct([]Field{})
 }
 

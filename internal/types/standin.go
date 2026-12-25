@@ -120,7 +120,7 @@ func (t Table) Clone() Table {
 	c.asking = map[int]bool{}
 	// What was found of a type is found again: the types that the two tables add from
 	// here on have the same numbers.
-	c.written = map[Type]writtenAs{}
+	c.written, c.mentioned, c.extents = map[Type]writtenAs{}, map[Type]bool{}, map[laid]measured{}
 	c.shown = []string{}
 	for _, x := range t.shown {
 		c.shown = append(c.shown, x)
