@@ -1188,6 +1188,13 @@ func (c *checker) orExpr(node int32) operand {
 	// optional itself, as an element of an `arena.Log[*Node?]` does, it is a place like any
 	// other, and what it holds is not taken out without `&`.
 	lent := x.mode == modeVar && c.lentOpened(n.A)
+	// What a variable, a part of one, an entry or a raw pointer leads to stays there when
+	// it is copied. What a call made is in no variable, and a type assertion says of itself
+	// where it looked.
+	stays := lent || (x.mode == modeVar || x.mode == modeMapEntry || x.place) && (x.root != 0 || x.lent != 0 || c.rootOf(n.A) != 0 || c.behindRaw(n.A) != 0)
+	if at := c.strip(n.A); c.tree.Node(at).Kind == syntax.NodeTypeAssert {
+		stays = c.copiedPlace[at]
+	}
 	switch {
 	case x.mode == modeMapEntry && amp:
 		c.entryOptional(&x)
@@ -1304,6 +1311,11 @@ func (c *checker) orExpr(node int32) operand {
 		}
 		// What is left is the value where it is.
 		return operand{mode: modeVar, typ: value, root: x.root, reach: reachInside, window: lent && c.info.Objects[x.root].Window}
+	}
+	if stays && T.IsCopy(value) && (lent || !failing || T.IsCopy(T.Err(x.typ))) {
+		// A result whose error is moved is used up by the `or`, and no write to what it
+		// held is lost: nothing can read it any more.
+		c.copiedPlace[node] = true
 	}
 	switch {
 	case T.Kind(value) != types.KindTuple:

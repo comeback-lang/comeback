@@ -645,7 +645,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	if sel.Method.Mode == types.ModeInout && c.onlyRead(n.A, "`"+name+"` "+does+", and `"+c.text(n.A)+"`") {
 		return false
 	}
-	if conv := c.copiedUnder(n.A); conv != 0 && sel.Method.Mode == types.ModeInout {
+	if conv := c.copiedUnder(n.A); conv != 0 && sel.Method.Mode == types.ModeInout && !c.leadsOn(c.info.TypeOf[c.strip(n.A)]) {
 		// The method would change a copy that the conversion made (ruling of
 		// 2026-12-13), as `&float64(c)` would lend one.
 		c.copyReceived(n.A, conv, name, declared)

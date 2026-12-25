@@ -3629,6 +3629,18 @@ Warm would change a copy of c, and c would stay as it was. Convert, call the met
 store the result back, or keep the converted value in a variable and call the method on
 that. A value that a call makes may be changed: Kelvin(read()).Warm(1).
 
+An or without an & copies as well. For a point of a copy type and an optional o that
+holds one, both lines would change a copy, and o would stay as it was:
+
+    inc(&(o or { return }).x)
+    (o or { return }).Move()
+
+To change what o holds, borrow it first; to work on a copy, leave out the &:
+
+    p := &o or { return }
+    inc(&p.x)
+    p.Move()
+
 In a function with type parameters, what an interface value holds is not borrowed as a
 type parameter that may stand for an interface type:
 

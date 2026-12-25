@@ -2906,6 +2906,9 @@ func (c *checker) converted(node int32, target types.Type) operand {
 	x := c.argument(arg)
 	// Whether the value is read from a variable or from a part of one.
 	held := x.mode == modeVar || x.place || x.mode == modeMapEntry
+	if at := c.strip(arg); c.copiedPlace[at] && (c.tree.Node(at).Kind == syntax.NodeTypeAssert || c.tree.Node(at).Kind == syntax.NodeCall && c.info.Calls[at].Kind != CallConversion) {
+		held = true // copied out of an interface value, or out of what a call lends
+	}
 	// Whether it is a constant with no type, before it takes one.
 	bare := x.mode == modeConst && T.IsUntyped(x.typ)
 	c.complete(target)
@@ -2953,6 +2956,9 @@ func (c *checker) converted(node int32, target types.Type) operand {
 				// The same value under another name for its type, as `Hook(h.f)` for
 				// `type Hook (func())?`: it still lives in its place (see below).
 				y.place, y.root, y.reach = true, from.root, from.reach
+			}
+			if held && !y.place && T.IsCopy(from.typ) {
+				c.copiedPlace[node] = true
 			}
 			return y
 		case w.state == wayAmbiguous:

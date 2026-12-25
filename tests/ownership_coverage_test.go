@@ -437,6 +437,11 @@ var ownershipRules = []rule{
 		fails: []string{"borrow_of_conversion_that_copies_variable", "borrow_of_conversion_that_copies_element", "borrow_of_conversion_between_kinds", "borrow_kept_of_conversion_that_copies", "borrow_of_conversion_of_conversion_that_copies", "conversion_to_interface_lent_copies_variable", "conversion_to_optional_lent_copies_variable", "part_of_conversion_that_copies_lent"},
 	},
 	{
+		section: values, rule: "An `or` without an `&` copies a value of a copy type out of the variable, the part of one or the entry that holds it: neither `&` nor a method that changes its receiver is given that copy or a part of it. A borrow, as `v := &o or { return }`, changes the value where it is, and what a call returned may be changed",
+		runs:  []use{{"what_or_finds_changed_where_it_is", "v := &o or { return }\n\tinc(&v.x)"}, {"what_or_finds_changed_where_it_is", "(fetch(3) or { return }).Move()"}, {"what_or_finds_changed_where_it_is", "(at(&ps, 0) or { return }).Move()"}, {"what_or_finds_leads_on", "(raw or { return }).Move()"}},
+		fails: []string{"borrow_of_part_of_what_or_copied", "method_changes_what_or_copied", "what_or_found_in_converted_optional_changed"},
+	},
+	{
 		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is. Without the conversion a place of the one type is not lent as the other, and the message offers it where the value is of a move type",
 		runs:  []use{{"converted_places", "bump(&Ref(h.ref).v)"}, {"converted_places", "fill(&Pair(h.pair)[1])"}, {"converted_places", "drop(&Maybe(h.some))"}, {"converted_places", "more := append(Names(names), \"c\")"}},
 		fails: []string{"converted_place_lent_for_writing", "converted_place_moved", "function_value_under_conversion_called", "place_lent_under_other_name"},

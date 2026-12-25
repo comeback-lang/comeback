@@ -1,0 +1,46 @@
+package main
+
+type Counter struct{ n int }
+
+func (c inout Counter) Add() { c.n++ }
+
+type Meter struct{ count Counter }
+
+type Broken struct{ why string }
+
+func (b Broken) Error() string { return b.why }
+
+func first(xs inout []Counter) Counter? from xs {
+	if len(xs) == 0 {
+		return none
+	}
+	return xs[0]
+}
+
+func each(m inout map[string]Counter, read map[string]Counter, xs inout []Counter) {
+	(m["a"] or { return }).Add()
+	(read["a"] or { return }).Add()
+	(first(&xs) or { Counter{} }).Add()
+}
+
+func fails(r inout Meter ! Broken) {
+	(r or { return }).count.Add()
+	(r or { Meter{} }).count.Add()
+}
+
+func generic[T interface{ copyable; inout Add() }](o inout T?) {
+	(o or { return }).Add()
+}
+
+func main() {
+	var o Counter? = Counter{}
+	(o or { return }).Add()
+	var twice Counter?? = o
+	((twice or { return }) or { return }).Add()
+	generic(&o)
+	m := map[string]Counter{}
+	xs := []Counter{}
+	each(&m, map[string]Counter{}, &xs)
+	var r Meter ! Broken = Meter{}
+	fails(&r)
+}

@@ -1,0 +1,57 @@
+package main
+
+import "unsafe"
+
+type Point struct {
+	x     int
+	marks [3]int
+}
+
+type Place Point?
+
+type Spot Point
+
+type Held struct {
+	at    Point?
+	shape any
+}
+
+func (p inout Point) Move() { p.x++ }
+
+func inc(n inout int) { n++ }
+
+func empty(p inout Place) { p = none }
+
+func at(ps inout []Point, i int) Point? from ps {
+	if i >= len(ps) {
+		return none
+	}
+	return ps[i]
+}
+
+func converted(h inout Held, ps inout []Point) {
+	(Place(h.at) or { return }).Move()
+	inc(&(Point?(h.at) or { return }).x)
+	(Point?(h.shape.(Point)) or { return }).Move()
+	inc(&(Point?(at(&ps, 0)) or { return }).x)
+	empty(&Place(h.at))
+	inc(&Spot(h.at or {
+		println("nowhere")
+		return
+	}).x)
+}
+
+func raw(h inout Held) {
+	p := unsafe.Addr(&h)
+	unsafe {
+		(p.at or { return }).Move()
+		inc(&(p.shape.(Point) or { return }).x)
+	}
+}
+
+func main() {
+	h := Held{at: Point{x: 1}, shape: Point{x: 2}}
+	ps := []Point{Point{x: 3}}
+	converted(&h, &ps)
+	raw(&h)
+}

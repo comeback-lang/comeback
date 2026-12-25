@@ -1,0 +1,103 @@
+error[E0803]: `Add` changes its receiver, and `m["a"] or { return }` is a copy of what `m["a"]` holds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:21:2
+   |
+ 5 | func (c inout Counter) Add() { c.n++ }
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+21 |     (m["a"] or { return }).Add()
+   |     ^^^^^^^^^^^^^^^^^^^^^^ `m["a"] or { return }` is a copy of what `m["a"]` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `m["a"]` holds would stay as it was
+help: to change what `m["a"]` holds, borrow it first, `v := &m["a"] or { return }`, and call `Add` on `v`
+help: to work on a copy, say so: store it in a variable, `v := m["a"] or { return }`, and call `Add` on `v`
+
+error[E0803]: `Add` changes its receiver, and `read["a"] or { return }` is a copy of what `read["a"]` holds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:22:2
+   |
+ 5 | func (c inout Counter) Add() { c.n++ }
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+22 |     (read["a"] or { return }).Add()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ `read["a"] or { return }` is a copy of what `read["a"]` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `read["a"]` holds would stay as it was
+help: to work on a copy, say so: store it in a variable, `v := read["a"] or { return }`, and call `Add` on `v`
+
+error[E0803]: `Add` changes its receiver, and `first(&xs) or { Counter{} }` is a copy of what `first(&xs)` finds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:23:2
+   |
+ 5 | func (c inout Counter) Add() { c.n++ }
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+23 |     (first(&xs) or { Counter{} }).Add()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `first(&xs) or { Counter{} }` is a copy of what `first(&xs)` finds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `first(&xs)` finds would stay as it was
+help: to change what `first(&xs)` finds, borrow it where there is a value: `if v := &first(&xs) { ... }`, and in the block call `Add` on `v`
+help: to work on a copy, say so: store it in a variable, `v := first(&xs) or { Counter{} }`, and call `Add` on `v`
+
+error[E0803]: `Add` changes its receiver, and `(r or { return }).count` is part of a copy of what `r` holds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:27:2
+   |
+ 5 | func (c inout Counter) Add() { c.n++ }
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+27 |     (r or { return }).count.Add()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ `(r or { return }).count` is part of a copy of what `r` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `r` holds would stay as it was
+help: to change what `r` holds, borrow it first, `v := &r or { return }`, and call `Add` on `v.count`
+help: to work on a copy, say so: store it in a variable, `v := r or { return }`, and call `Add` on `v.count`
+
+error[E0803]: `Add` changes its receiver, and `(r or { Meter{} }).count` is part of a copy of what `r` holds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:28:2
+   |
+ 5 | func (c inout Counter) Add() { c.n++ }
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+28 |     (r or { Meter{} }).count.Add()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ `(r or { Meter{} }).count` is part of a copy of what `r` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `r` holds would stay as it was
+help: to change what `r` holds, borrow it where there is a value: `if v := &r { ... } else { ... }`, and in the block call `Add` on `v.count`
+help: to work on a copy, say so: store it in a variable, `v := r or { Meter{} }`, and call `Add` on `v.count`
+
+error[E0803]: `Add` changes its receiver, and `o or { return }` is a copy of what `o` holds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:32:2
+   |
+31 | func generic[T interface{ copyable; inout Add() }](o inout T?) {
+   |                                     ~~~~~~~~~~~ the constraint of `T` lists `Add` as `inout`
+32 |     (o or { return }).Add()
+   |     ^^^^^^^^^^^^^^^^^ `o or { return }` is a copy of what `o` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `o` holds would stay as it was
+help: to change what `o` holds, borrow it first, `v := &o or { return }`, and call `Add` on `v`
+help: to work on a copy, say so: store it in a variable, `v := o or { return }`, and call `Add` on `v`
+
+error[E0803]: `Add` changes its receiver, and `o or { return }` is a copy of what `o` holds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:37:2
+   |
+ 5 | func (c inout Counter) Add() { c.n++ }
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+37 |     (o or { return }).Add()
+   |     ^^^^^^^^^^^^^^^^^ `o or { return }` is a copy of what `o` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `o` holds would stay as it was
+help: to change what `o` holds, borrow it first, `v := &o or { return }`, and call `Add` on `v`
+help: to work on a copy, say so: store it in a variable, `v := o or { return }`, and call `Add` on `v`
+
+error[E0803]: `Add` changes its receiver, and `(twice or { return }) or { return }` is a copy of what `twice` holds, not the value where it is
+  at fail/method_changes_what_or_copied.cb:39:2
+   |
+ 5 | func (c inout Counter) Add() { c.n++ }
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+39 |     ((twice or { return }) or { return }).Add()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(twice or { return }) or { return }` is a copy of what `twice` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Add` would change the copy, which is gone when the statement ends, and what `twice` holds would stay as it was
+help: to change what `twice` holds, borrow it first, `v := &twice or { return }`, and change `v`, which is a `Counter?`
+help: to work on a copy, say so: store it in a variable, `v := ((twice or { return }) or { return })`, and call `Add` on `v`
+
+cb: found 8 errors; run `cb explain E0803` to read more about the first

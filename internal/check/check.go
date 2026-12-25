@@ -1354,8 +1354,10 @@ type checker struct {
 	storedList   []types.Type
 	dynamicCalls []dynamicCall
 	indirectUse  map[edge]bool
-	// copiedPlace marks the conversions that copy the value of a place: `Kelvin(c)` of
-	// a variable of a copy type, `[]byte(s)` of a string variable. See copiedUnder.
+	// copiedPlace marks the expressions that copy the value of a place: a conversion,
+	// as `Kelvin(c)` of a variable of a copy type and `[]byte(s)` of a string variable,
+	// an `or` without an `&`, as `o or { return }`, the type assertion before such an
+	// `or`, and a call that lends a place or nothing. See copiedUnder.
 	copiedPlace map[int32]bool
 	// convertedFrom is the type of the value that the conversion just checked gives
 	// another type: see conversion.

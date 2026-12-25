@@ -1,0 +1,54 @@
+package main
+
+type Point struct {
+	x     int
+	marks [3]int
+}
+
+type Spot Point
+
+type Box struct {
+	at   Point?
+	list [](Point?)
+}
+
+func inc(n inout int) { n++ }
+
+func shift(s inout Spot) { s.x++ }
+
+func variable() {
+	var o Point? = Point{x: 1}
+	inc(&(o or { return }).x)
+	println((o or { return }).x)
+}
+
+func parts(b inout Box, shapes inout map[string]Point) {
+	inc(&(b.at or { return }).x)
+	for i := range b.list {
+		inc(&(b.list[i] or { continue }).marks[1])
+	}
+	inc(&(shapes["a"] or {
+		println("no a")
+		return
+	}).x)
+	v := &(b.at or { return }).x
+	v++
+	for _, mark := range &(b.at or return).marks {
+		mark++
+	}
+	shift(&Spot(b.at or { return }))
+}
+
+func found(a inout any, read map[string]Point) {
+	inc(&(a.(Point) or { return }).x)
+	inc(&(read["a"] or { return }).x)
+}
+
+func main() {
+	variable()
+	b := Box{}
+	m := map[string]Point{}
+	parts(&b, &m)
+	var a any = Point{}
+	found(&a, m)
+}

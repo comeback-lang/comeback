@@ -1,0 +1,48 @@
+// An `or` that copies a raw pointer copies no more than the pointer: what is written through it
+// lands where the pointer leads. A result whose error is moved is used up by the `or`, and what it
+// held is changed as a value of its own.
+package main
+
+import "unsafe"
+
+type Point struct {
+	x     int
+	marks [3]int
+}
+
+func (p inout Point) Move() { p.x += 10 }
+
+type Link struct {
+	to   unsafe.Ptr[Point]
+	hops int
+}
+
+func inc(n inout int) int {
+	n++
+	return n
+}
+
+func load(x int) Point ! error { return Point{x: x} }
+
+func next() int ! error {
+	r := load(6)
+	return inc(&(r or return).x)
+}
+
+func main() {
+	p := Point{x: 1}
+	var raw unsafe.Ptr[Point]? = unsafe.Addr(&p)
+	var link Link? = Link{to: unsafe.Addr(&p)}
+	links := map[string]Link{"a": Link{to: unsafe.Addr(&p)}}
+	unsafe {
+		(raw or { return }).Move()
+		inc(&(raw or { return }).x)
+		(link or { return }).to.Move()
+		inc(&(links["a"] or { return }).to.marks[1])
+		for _, mark := range &(raw or { return }).marks {
+			mark++
+		}
+	}
+	println(p.x, p.marks[0], p.marks[1])
+	println(next() or { 0 })
+}

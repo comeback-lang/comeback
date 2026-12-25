@@ -599,18 +599,24 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 }
 
 // copiedUnder returns, for the operand of an `&` or the receiver of a method that
-// changes it, the conversion that copies the value of a variable or of a part of one,
-// or 0: the borrow would be of the copy (ruling of 2026-12-13). The operand is that
-// conversion, another conversion around it, or a part of what it made, a field or an
-// element (`Warm(h).k`, `Twin(p)[0]`): every part of a copy is the copy's. A conversion
-// of a move type between two types of one form is the place itself, and a value that a
-// call or a literal makes belongs to no variable, so neither is found here.
+// changes it, the conversion or the `or` that copies the value of a variable or of a
+// part of one, or 0: the borrow would be of the copy (rulings of 2026-12-13 and
+// 2026-12-25). The operand is that expression, a conversion or an `or` around it, or a
+// part of what it made, a field or an element (`Warm(h).k`, `Twin(p)[0]`,
+// `(o or { return }).x`): every part of a copy is the copy's. A conversion of a move
+// type between two types of one form is the place itself, an `or` moves a value of a
+// move type out of its place, and a value that a call or a literal makes belongs to no
+// variable, so none of these is found here. What a raw pointer, a shared value or a field
+// of a view refers to is no part of the copy that the pointer, the owner or the view is.
 func (c *checker) copiedUnder(node int32) int32 {
 	T := &c.info.Types
 	for {
 		node = c.strip(node)
 		n := c.tree.Node(node)
 		if n.Kind == syntax.NodeSelector && c.info.Sel[node] != 0 && c.info.Selections[c.info.Sel[node]].Kind == types.FieldSel {
+			if base := c.info.TypeOf[c.strip(n.A)]; c.leadsOn(base) || T.HoldsBorrow(base) && !T.IsCopy(c.info.TypeOf[node]) {
+				return 0
+			}
 			node = n.A
 			continue
 		}
@@ -620,6 +626,13 @@ func (c *checker) copiedUnder(node int32) int32 {
 				continue
 			}
 			return 0
+		}
+		if n.Kind == syntax.NodeOr {
+			if c.copiedPlace[node] {
+				return node
+			}
+			node = n.A
+			continue
 		}
 		if n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallConversion || c.tree.ListLen(n.B) != 1 {
 			return 0
@@ -631,15 +644,23 @@ func (c *checker) copiedUnder(node int32) int32 {
 	}
 }
 
+// leadsOn reports whether a value of a type refers to another, which its copies refer to as
+// well: a raw pointer and an owner of a shared value.
+func (c *checker) leadsOn(t types.Type) bool {
+	k := c.info.Types.Under(t)
+	return k == types.KindRaw || k == types.KindShared
+}
+
 // copyShape describes where the copy that copiedUnder found stands in what the program
 // wrote. part is a field or an element of the copy; direct says that only fields and
 // elements stand between the conversion and the whole, so the same text with the
 // variable in place of the conversion names the part of the variable itself (`h.k`
 // for `Warm(h).k`); same is that text. writable says the variable may be changed here,
-// so that a fix that names it compiles.
+// so that a fix that names it compiles. opened says that an `or` takes out what the
+// converted optional or result holds, as in `(Name?(o) or { return }).x`.
 type copyShape struct {
-	part, direct, writable bool
-	same                   string
+	part, direct, writable, opened bool
+	same                           string
 }
 
 // shapeOfCopy works out the copyShape of whole, which copiedUnder took to conv.
@@ -650,6 +671,9 @@ func (c *checker) shapeOfCopy(whole int32, conv int32, arg int32) copyShape {
 		switch n.Kind {
 		case syntax.NodeSelector, syntax.NodeIndex:
 			s.part = true
+			node = c.strip(n.A)
+		case syntax.NodeOr:
+			s.direct, s.opened = false, true
 			node = c.strip(n.A)
 		default:
 			s.direct = false
@@ -674,10 +698,125 @@ func (c *checker) shapeOfCopy(whole int32, conv int32, arg int32) copyShape {
 	return s
 }
 
-// copyLent reports an `&` before a conversion that copies the value of a place, or
-// before a part of what such a conversion made.
+// foundCopy has the words for the copy that an `or` without an `&` makes of what it
+// finds: found is what stays where it is ("what `o` holds"), copy what the program would
+// change instead ("part of a copy of what `o` holds"), and help says how the place is
+// changed, where it can be, and how a copy is.
+type foundCopy struct {
+	found, copy string
+	help        []string
+}
+
+// foundCopied works out the foundCopy of whole, which copiedUnder took to the `or`. The
+// help ends in before, the variable that it declares or the part of it that whole names,
+// and after. A statement that it writes is written whole, unless it goes on over several
+// lines or is long: then the block of the `or` is left out.
+func (c *checker) foundCopied(whole int32, or int32, before string, after string) foundCopy {
+	n := c.tree.Node(or)
+	from := c.strip(n.A)
+	f := foundCopy{found: "what `" + c.text(from) + "` holds"}
+	if k := c.tree.Node(from).Kind; k == syntax.NodeCall || k == syntax.NodeTypeAssert {
+		f.found = "what `" + c.text(from) + "` finds"
+	}
+	// outer is the `or` with the parentheses around it, for which the variable stands.
+	part, direct, outer := false, true, whole
+	for node := whole; ; {
+		outer = node
+		node = c.strip(node)
+		if node == or {
+			break
+		}
+		at := c.tree.Node(node)
+		switch at.Kind {
+		case syntax.NodeSelector, syntax.NodeIndex:
+			part = true
+			node = at.A
+		case syntax.NodeOr:
+			direct = false
+			node = at.A
+		default:
+			direct = false
+			node = c.tree.ListAt(at.B, 0)
+		}
+	}
+	f.copy = pick(part, "part of ", "") + "a copy of " + f.found
+	v := c.spare("v", "w", "found")
+	written := func(node int32) string {
+		text := c.tree.Text(node)
+		if strings.Contains(text, "\n") {
+			return shortened(text)
+		}
+		return text
+	}
+	use := v
+	if ws, os := c.span(whole), c.span(outer); direct && part {
+		text := c.tree.Text(whole)
+		use = text[:os.Start-ws.Start] + v + text[os.End-ws.Start:]
+		if strings.Contains(use, "\n") {
+			direct = false
+		}
+	}
+	handled := written(or)
+	if len(handled) > 60 || strings.Contains(c.tree.Text(or), "\n") {
+		handled = written(n.A) + " or "
+		if n.B != 0 {
+			handled += c.text(n.B) + " "
+		}
+		handled += "{ ... }"
+	}
+	copied := "to work on a copy, say so: store it in a variable, `" + v + " := " + handled + "`, and " + before + use + after
+	change := before + use + after
+	if !direct {
+		// A conversion or another `or` stands around it: the variable is not what the
+		// program names there.
+		copied = "to work on a copy, say so: store it in a variable, `" + v + " := " + c.tree.Text(whole) + "`, and " + before + v + after
+		if strings.Contains(c.tree.Text(whole), "\n") {
+			copied = "to work on a copy, say so: store it in a variable `" + v + "`, and " + before + v + after
+		}
+		change = "change `" + v + "`, which is " + c.a(c.info.TypeOf[or])
+	}
+	root := c.rootOf(from)
+	if o := c.info.Objects[root]; root != 0 && !c.sealed(root, from) && !o.ReadOnly && c.behindRaw(from) == 0 {
+		if c.info.Aux[or] == int32(OrFallback) {
+			// The test of a result has an `else` block, which sees the error.
+			test := "`if " + v + " := &" + written(from) + " { ... }" + pick(c.info.Types.Under(c.info.TypeOf[from]) == types.KindResult, " else { ... }", "") + "`"
+			f.help = append(f.help, "to change "+f.found+", borrow it where there is a value: "+test+", and in the block "+change)
+		} else {
+			f.help = append(f.help, "to change "+f.found+", borrow it first, `"+v+" := &"+handled+"`, and "+change)
+		}
+	}
+	f.help = append(f.help, copied)
+	return f
+}
+
+// openedCopy is the help for a copy that a conversion made of an optional or a result, out of
+// which an `or` took the value: arg is what was converted, whole what is lent or the
+// receiver, and before and after say what is done with the variable.
+func (c *checker) openedCopy(whole int32, arg int32, before string, after string) []string {
+	help, v := []string{}, c.spare("v", "w", "found")
+	root := c.rootOf(arg)
+	if o := c.info.Objects[root]; root != 0 && !c.sealed(root, arg) && !o.ReadOnly && c.behindRaw(arg) == 0 {
+		help = append(help, "to change what `"+c.text(arg)+"` holds, borrow it first, without the conversion, `"+v+" := &"+c.text(arg)+" or { ... }`, and change `"+v+"`")
+	}
+	help = append(help, "to work on a copy, say so: store it in a variable, `"+v+" := "+c.text(whole)+"`, and "+before+v+after)
+	return help
+}
+
+// copyLent reports an `&` before a conversion or an `or` that copies the value of a
+// place, or before a part of what such an expression made.
 func (c *checker) copyLent(amp int32, conv int32) {
 	T := &c.info.Types
+	if c.tree.Node(conv).Kind == syntax.NodeOr {
+		f := c.foundCopied(c.tree.Node(amp).A, conv, "lend `&", "`")
+		c.report(diag.Diagnostic{
+			Code:    diag.NotBorrowable,
+			Message: "`" + c.text(amp) + "` would lend " + f.copy + ", and not the value where it is",
+			Primary: diag.Label{Span: c.span(amp), Text: "`" + c.text(c.strip(c.tree.Node(amp).A)) + "` is " + f.copy + ", made for this one expression"},
+			Notes:   []string{"an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and " + f.found + " would stay as it was"},
+			Help:    f.help,
+		})
+		return
+	}
 	arg := c.strip(c.tree.ListAt(c.tree.Node(conv).B, 0))
 	whole := c.strip(c.tree.Node(amp).A)
 	from, to := c.info.TypeOf[arg], c.info.TypeOf[conv]
@@ -722,14 +861,29 @@ func (c *checker) copyLent(amp int32, conv int32) {
 		d.Notes = []string{"a conversion of `" + place + "` to `" + c.text(c.tree.Node(conv).A) + "` builds a new value out of the old one, of another kind: what is written through the borrow would be written to the new value, which is gone when the statement ends, and `" + place + "` would stay as it was"}
 		d.Help = []string{"store the converted value in a variable, `" + v + " := " + c.text(whole) + "`, and lend that with `&" + v + "`: what the call writes is then there to read"}
 	}
+	if s.opened {
+		d.Help, d.Fixes = c.openedCopy(whole, arg, "lend `&", "`"), []diag.Fix{}
+	}
 	c.report(d)
 }
 
-// copyReceived reports a method that changes its receiver, called on a conversion that
-// makes a copy of a variable or of a part of one, or on a part of what such a
-// conversion made: `Kelvin(c).Warm()` would warm the copy and leave `c` as it was.
+// copyReceived reports a method that changes its receiver, called on a conversion or an
+// `or` that makes a copy of a variable or of a part of one, or on a part of what such an
+// expression made: `Kelvin(c).Warm()` would warm the copy and leave `c` as it was.
 func (c *checker) copyReceived(recv int32, conv int32, name string, declared diag.Label) {
 	T := &c.info.Types
+	if c.tree.Node(conv).Kind == syntax.NodeOr {
+		f := c.foundCopied(recv, conv, "call `"+name+"` on `", "`")
+		c.report(diag.Diagnostic{
+			Code:    diag.NotBorrowable,
+			Message: "`" + name + "` changes its receiver, and `" + c.text(c.strip(recv)) + "` is " + f.copy + ", not the value where it is",
+			Primary: diag.Label{Span: c.span(recv), Text: "`" + c.text(c.strip(recv)) + "` is " + f.copy + ", made for this one call"},
+			Related: []diag.Label{declared},
+			Notes:   []string{"an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `" + name + "` would change the copy, which is gone when the statement ends, and " + f.found + " would stay as it was"},
+			Help:    f.help,
+		})
+		return
+	}
 	arg := c.strip(c.tree.ListAt(c.tree.Node(conv).B, 0))
 	whole := c.strip(recv)
 	from, to := c.info.TypeOf[arg], c.info.TypeOf[conv]
@@ -785,6 +939,9 @@ func (c *checker) copyReceived(recv int32, conv int32, name string, declared dia
 		// Between two kinds of types, as from a string to its bytes.
 		d.Notes = []string{"a conversion of `" + place + "` to `" + c.text(c.tree.Node(conv).A) + "` builds a new value out of the old one, of another kind: `" + name + "` would change the new value, which is gone when the statement ends, and `" + place + "` would stay as it was"}
 		d.Help = []string{"store the converted value in a variable, `" + v + " := " + c.text(whole) + "`, and call `" + name + "` on `" + v + "`: what the method changes is then there to read"}
+	}
+	if s.opened {
+		d.Help, d.Fixes = c.openedCopy(whole, arg, "call `"+name+"` on `", "`"), []diag.Fix{}
 	}
 	c.report(d)
 }

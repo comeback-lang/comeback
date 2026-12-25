@@ -1,0 +1,87 @@
+error[E0803]: `Move` changes its receiver, and `Place(h.at) or { return }` is a copy of `h.at`, not `h.at`
+  at fail/what_or_found_in_converted_optional_changed.cb:33:2
+   |
+19 | func (p inout Point) Move() { p.x++ }
+   |               ~~~~~ `Move` takes its receiver by `inout`
+  ...
+33 |     (Place(h.at) or { return }).Move()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Place(h.at) or { return }` is a copy of `h.at`, made for this one call
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: `Move` would change the copy, which is gone when the statement ends, and `h.at` would stay as it was
+help: to change what `h.at` holds, borrow it first, without the conversion, `v := &h.at or { ... }`, and change `v`
+help: to work on a copy, say so: store it in a variable, `v := Place(h.at) or { return }`, and call `Move` on `v`
+
+error[E0803]: `&(Point?(h.at) or { return }).x` would lend part of a copy of `h.at`, and not part of `h.at`
+  at fail/what_or_found_in_converted_optional_changed.cb:34:6
+   |
+34 |     inc(&(Point?(h.at) or { return }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(Point?(h.at) or { return }).x` is part of a copy of `h.at`, made for this one expression
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and `h.at` would stay as it was
+help: to change what `h.at` holds, borrow it first, without the conversion, `v := &h.at or { ... }`, and change `v`
+help: to work on a copy, say so: store it in a variable, `v := (Point?(h.at) or { return }).x`, and lend `&v`
+
+error[E0803]: `Move` changes its receiver, and `Point?(h.shape.(Point)) or { return }` is a copy of `h.shape.(Point)`, not `h.shape.(Point)`
+  at fail/what_or_found_in_converted_optional_changed.cb:35:2
+   |
+19 | func (p inout Point) Move() { p.x++ }
+   |               ~~~~~ `Move` takes its receiver by `inout`
+  ...
+35 |     (Point?(h.shape.(Point)) or { return }).Move()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Point?(h.shape.(Point)) or { return }` is a copy of `h.shape.(Point)`, made for this one call
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: `Move` would change the copy, which is gone when the statement ends, and `h.shape.(Point)` would stay as it was
+help: to work on a copy, say so: store it in a variable, `v := Point?(h.shape.(Point)) or { return }`, and call `Move` on `v`
+
+error[E0803]: `&(Point?(at(&ps, 0)) or { return }).x` would lend part of a copy of `at(&ps, 0)`, and not part of `at(&ps, 0)`
+  at fail/what_or_found_in_converted_optional_changed.cb:36:6
+   |
+36 |     inc(&(Point?(at(&ps, 0)) or { return }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(Point?(at(&ps, 0)) or { return }).x` is part of a copy of `at(&ps, 0)`, made for this one expression
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and `at(&ps, 0)` would stay as it was
+help: to change what `at(&ps, 0)` holds, borrow it first, without the conversion, `v := &at(&ps, 0) or { ... }`, and change `v`
+help: to work on a copy, say so: store it in a variable, `v := (Point?(at(&ps, 0)) or { return }).x`, and lend `&v`
+
+error[E0803]: `&Place(h.at)` would lend a copy of `h.at`, and not `h.at`
+  at fail/what_or_found_in_converted_optional_changed.cb:37:8
+   |
+37 |     empty(&Place(h.at))
+   |           ^^^^^^^^^^^^ `Place(h.at)` is a copy of `h.at`, made for this one expression
+   |
+note: a conversion of a value of a copy type makes a value of its own, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and `h.at` would stay as it was
+help: to change `h.at`, lend it as what it is, `&h.at`, to a parameter or a variable of type `Point?`
+help: to work on a copy, say so: store the converted value in a variable, `v := Place(h.at)`, and lend that with `&v`
+
+error[E0803]: `&Spot(h.at or { ...` would lend part of a copy of what `h.at` holds, and not the value where it is
+  at fail/what_or_found_in_converted_optional_changed.cb:38:6
+   |
+38 |     inc(&Spot(h.at or {
+   |         ^^^^^^^^^^^^^^^ `Spot(h.at or { ...` is part of a copy of what `h.at` holds, made for this one expression
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `h.at` holds would stay as it was
+help: to change what `h.at` holds, borrow it first, `v := &h.at or { ... }`, and change `v`, which is a `Point`
+help: to work on a copy, say so: store it in a variable `v`, and lend `&v`
+
+error[E0803]: `Move` changes its receiver, and `p.at or { return }` is a copy of what `p.at` holds, not the value where it is
+  at fail/what_or_found_in_converted_optional_changed.cb:47:3
+   |
+19 | func (p inout Point) Move() { p.x++ }
+   |               ~~~~~ `Move` takes its receiver by `inout`
+  ...
+47 |         (p.at or { return }).Move()
+   |         ^^^^^^^^^^^^^^^^^^^^ `p.at or { return }` is a copy of what `p.at` holds, made for this one call
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Move` would change the copy, which is gone when the statement ends, and what `p.at` holds would stay as it was
+help: to work on a copy, say so: store it in a variable, `v := p.at or { return }`, and call `Move` on `v`
+
+error[E0803]: `&(p.shape.(Point) or { return }).x` would lend part of a copy of what `p.shape.(Point)` finds, and not the value where it is
+  at fail/what_or_found_in_converted_optional_changed.cb:48:7
+   |
+48 |         inc(&(p.shape.(Point) or { return }).x)
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(p.shape.(Point) or { return }).x` is part of a copy of what `p.shape.(Point)` finds, made for this one expression
+   |
+note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `p.shape.(Point)` finds would stay as it was
+help: to work on a copy, say so: store it in a variable, `v := p.shape.(Point) or { return }`, and lend `&v.x`
+
+cb: found 8 errors; run `cb explain E0803` to read more about the first

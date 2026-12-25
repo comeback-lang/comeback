@@ -1,0 +1,76 @@
+// An `or` without an `&` copies a value of a copy type. What it finds is changed where it is
+// through a borrow, and what a call returned is changed as the call's own value.
+package main
+
+type Point struct {
+	x     int
+	marks [3]int
+}
+
+func (p inout Point) Move() { p.x += 10 }
+
+func (p Point) Sum() int { return p.x + p.marks[1] }
+
+func inc(n inout int) int {
+	n++
+	return n
+}
+
+func fetch(x int) Point? { return Point{x: x} }
+
+func at(ps inout []Point, i int) Point? from ps {
+	if i >= len(ps) {
+		return none
+	}
+	return ps[i]
+}
+
+func borrowed() {
+	var o Point? = Point{x: 1}
+	v := &o or { return }
+	inc(&v.x)
+	v.Move()
+	inc(&v.marks[1])
+	println((o or { return }).x, (o or { return }).marks[1], (o or { return }).Sum())
+	m := map[string]Point{"a": Point{x: 5}}
+	w := &m["a"] or { return }
+	w.Move()
+	println((m["a"] or { return }).x)
+	var a any = Point{x: 7}
+	u := &a.(Point) or { return }
+	u.Move()
+	println((a.(Point) or { return }).x)
+}
+
+func copied() {
+	o := Point?(Point{x: 1})
+	v := o or { return }
+	v.Move()
+	println(v.x, (o or { return }).x)
+	w := o or { Point{} }
+	inc(&w.x)
+	println(w.x, (o or { return }).x)
+}
+
+func made() {
+	println(inc(&(fetch(3) or { return }).x))
+	(fetch(3) or { return }).Move()
+	(fetch(3) or { Point{} }).Move()
+}
+
+func lent() {
+	ps := []Point{Point{x: 1}, Point{x: 2}}
+	(at(&ps, 0) or { return }).Move()
+	inc(&(at(&ps, 1) or { return }).marks[1])
+	if p := &at(&ps, 1) {
+		p.Move()
+	}
+	println(ps[0].x, ps[1].x, ps[1].marks[1])
+}
+
+func main() {
+	borrowed()
+	copied()
+	made()
+	lent()
+}

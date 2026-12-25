@@ -1524,6 +1524,8 @@ func (c *checker) typeAssert(node int32) operand {
 		if !c.consume(&x, how) {
 			return invalid()
 		}
+	case place && (x.root != 0 || c.rootOf(n.A) != 0 || c.behindRaw(n.A) != 0):
+		c.copiedPlace[node] = true
 	}
 	return found
 }

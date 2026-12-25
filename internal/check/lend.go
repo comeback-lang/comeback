@@ -91,6 +91,9 @@ func (c *checker) placeOfCall(node int32, x operand, opened bool) operand {
 		return place
 	case T.IsCopy(held):
 		// The value is copied out of the place, and what the call yields holds the copy.
+		if !c.info.Objects[place.root].rootless {
+			c.copiedPlace[node] = true
+		}
 		return operand{mode: modeValue, typ: x.typ, node: node}
 	}
 	c.notOpened(node, x.typ, held, x.lenders)
