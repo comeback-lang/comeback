@@ -138,7 +138,7 @@ var panicRules = []rule{
 	},
 	{
 		section:  unwinding,
-		rule:     "Decision 25: a program for a native target has debug line information, with the names of files that a panic prints and no folder of the machine (`TestLines` reads it back from every run case; `TestEveryCallHasAPlace` and `TestDroppedLinesAreAMistake` hold the compiler to what LLVM asks for)",
+		rule:     "Decision 25: a program for a native target has debug line information, with the names of files that a panic prints and no folder of the machine (`TestLines` reads it back from every run case; the check `EveryCallHasAPlace` and `TestDroppedLinesAreAMistake` hold the compiler to what LLVM asks for)",
 		runs:     []use{{"panic_replaced", "panic("}},
 		onlyRuns: "what a debugger reads",
 	},

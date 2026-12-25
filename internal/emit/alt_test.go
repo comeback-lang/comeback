@@ -280,49 +280,42 @@ func TestSecondCheckStopsAWrongAlternative(t *testing.T) {
 	}
 }
 
-// TestTagIsCheckedAtEveryUse looks at the IR of every run program: each address of
-// what an alternative holds, in the code of the program, comes right after a
+// tagIsCheckedAtEveryUse looks at the IR of a run program: each address of what
+// an alternative holds, in the code of the program, comes right after a
 // comparison of the tag that leaves to the block of the second check.
-func TestTagIsCheckedAtEveryUse(t *testing.T) {
-	checked := 0
-	for path, text := range programs(t) {
-		program := lowered(t, path, text)
-		// How many times the MIR goes through what an alternative holds.
-		uses := 0
-		count := func(place mir.Place) {
-			for _, step := range place.Proj {
-				if step.Kind == mir.ProjPayload {
-					uses++
-				}
+func tagIsCheckedAtEveryUse(t *testing.T, p made) int {
+	// How many times the MIR goes through what an alternative holds.
+	uses := 0
+	count := func(place mir.Place) {
+		for _, step := range place.Proj {
+			if step.Kind == mir.ProjPayload {
+				uses++
 			}
 		}
-		for _, f := range program.Funcs {
-			for _, b := range f.Blocks {
-				for _, s := range b.Stmts {
-					count(s.Dest)
-					count(s.Base)
-					count(s.A.Place)
-					count(s.B.Place)
-					for _, arg := range s.Args {
-						count(arg.Place)
-					}
-				}
-				count(b.Term.A.Place)
-				for _, arg := range b.Term.Args {
-					count(arg.Value.Place)
+	}
+	for _, f := range p.mir.Funcs {
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				count(s.Dest)
+				count(s.Base)
+				count(s.A.Place)
+				count(s.B.Place)
+				for _, arg := range s.Args {
+					count(arg.Place)
 				}
 			}
+			count(b.Term.A.Place)
+			for _, arg := range b.Term.Args {
+				count(arg.Value.Place)
+			}
 		}
-		if uses == 0 {
-			continue
-		}
-		guards := strings.Count(own(emit.Emit(program, emit.Options{})), "= icmp eq i8 ")
-		if guards < uses {
-			t.Errorf("%s: %d uses of what an alternative holds, and %d comparisons of a tag", path, uses, guards)
-		}
-		checked += uses
 	}
-	if checked < 100 {
-		t.Errorf("only %d uses of what an alternative holds in the run suite; the test checks too little", checked)
+	if uses == 0 {
+		return 0
 	}
+	guards := strings.Count(own(p.plain), "= icmp eq i8 ")
+	if guards < uses {
+		t.Errorf("%s: %d uses of what an alternative holds, and %d comparisons of a tag", p.path, uses, guards)
+	}
+	return uses
 }

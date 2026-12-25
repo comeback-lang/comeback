@@ -13,46 +13,94 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/build"
 	"github.com/comeback-lang/comeback/internal/cuts"
-	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 )
 
-// programs returns every program of the run suite.
-func programs(t *testing.T) map[string]string {
-	t.Helper()
+// made is a program of the run suite as the checks of TestEveryRunProgram are given it: its
+// MIR, and its IR for each set of options that one of them reads.
+type made struct {
+	path   string
+	text   string
+	mir    mir.Program
+	plain  string // without options
+	marked string // for the sanitizer
+	placed string // with debug line information
+}
+
+// TestEveryRunProgram holds every program of the run suite to the rules that the checks
+// state. A program is compiled once and emitted once for each set of options, every check
+// is given what came out, and then it is let go. So no more programs are in memory than
+// are checked side by side: the MIR of the whole suite takes more than a gigabyte.
+func TestEveryRunProgram(t *testing.T) {
+	checks := []struct {
+		name string
+		// check returns how many places it looked at, and least is the smallest number of
+		// them in the whole suite: with fewer, the check no longer finds what it is for.
+		check func(t *testing.T, p made) int
+		least int
+	}{
+		{"IRKeepsToDefinedBehavior", irKeepsToDefinedBehavior, 100},
+		{"EmitIsDeterministic", emitIsDeterministic, 100},
+		{"SanitizeMarksEveryFunction", sanitizeMarksEveryFunction, 100},
+		{"SecondCheckIsAtEveryUse", secondCheckIsAtEveryUse, 100},
+		{"EveryFunctionProbesItsFrame", everyFunctionProbesItsFrame, 100},
+		{"TagIsCheckedAtEveryUse", tagIsCheckedAtEveryUse, 100},
+		{"TypeIsCheckedAtEveryUse", typeIsCheckedAtEveryUse, 60},
+		{"EveryCallHasAPlace", everyCallHasAPlace, 100},
+		{"CallsStandWhereTheirRecordsSay", callsStandWhereTheirRecordsSay, 100},
+	}
 	paths, err := filepath.Glob("../../tests/run/*.cb")
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("no programs found: %v", err)
 	}
-	texts := map[string]string{}
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+	looked := make([]atomic.Int64, len(checks))
+	var ran atomic.Int64
+	t.Run("of", func(t *testing.T) {
+		for _, path := range paths {
+			t.Run(filepath.Base(path), func(t *testing.T) {
+				t.Parallel()
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				program := lowered(t, path, string(data))
+				p := made{
+					path:   path,
+					text:   string(data),
+					mir:    program,
+					plain:  emit.Emit(program, emit.Options{}),
+					marked: emit.Emit(program, emit.Options{Sanitize: true}),
+					placed: emit.Emit(program, emit.Options{Lines: true}),
+				}
+				for i, c := range checks {
+					t.Run(c.name, func(t *testing.T) {
+						looked[i].Add(int64(c.check(t, p)))
+						ran.Add(1)
+					})
+				}
+			})
 		}
-		texts[path] = string(data)
+	})
+	// With -run, a part of the suite can be asked for, whose numbers say nothing.
+	if int(ran.Load()) != len(paths)*len(checks) {
+		return
 	}
-	return texts
+	for i, c := range checks {
+		if n := looked[i].Load(); n < int64(c.least) {
+			t.Errorf("%s looked at only %d places of the run suite, and at least %d are expected; it no longer finds what it is for", c.name, n, c.least)
+		}
+	}
 }
 
-// compiled has the MIR of each run program that a test has asked for. Many tests of this
-// package go over all of them, and the passes up to MIR take most of the time.
-var compiled = map[string]mir.Program{}
-
-// lowered returns the MIR of a program, which is made once.
+// lowered returns the MIR of a program.
 func lowered(t *testing.T, path string, text string) mir.Program {
 	t.Helper()
-	program, known := compiled[path+"\n"+text]
-	if !known {
-		var diags []diag.Diagnostic
-		program, diags = build.Middle(source.New(path, text))
-		if len(diags) != 0 {
-			t.Fatalf("%s: %s", path, diags[0].Message)
-		}
-		compiled[path+"\n"+text] = program
+	program, diags := build.Middle(source.New(path, text))
+	if len(diags) != 0 {
+		t.Fatalf("%s: %s", path, diags[0].Message)
 	}
 	return program
 }
@@ -76,76 +124,57 @@ func own(ir string) string {
 	return strings.Join(lines, "\n")
 }
 
-// TestIRKeepsToDefinedBehavior holds the IR of every run program to the rules that
+// irKeepsToDefinedBehavior holds the IR of a run program to the rules that
 // make it mean the same on every target and at every level of optimization.
-func TestIRKeepsToDefinedBehavior(t *testing.T) {
+func irKeepsToDefinedBehavior(t *testing.T, p made) int {
 	undefined := regexp.MustCompile(`\b(nsw|nuw|exact|undef)\b|= (fptosi|fptoui) `)
 	// An operation whose second operand is not a constant.
 	raw := regexp.MustCompile(`= (sdiv|srem|udiv|urem|shl|lshr|ashr) [^,]+, %`)
-	for path, text := range programs(t) {
-		ir := emitText(t, path, text, emit.Options{})
-		code := own(ir)
-		if strings.Contains(code, "target triple") || strings.Contains(code, "target datalayout") {
-			t.Errorf("%s: the IR names a target", path)
+	ir := p.plain
+	code := own(ir)
+	if strings.Contains(code, "target triple") || strings.Contains(code, "target datalayout") {
+		t.Errorf("%s: the IR names a target", p.path)
+	}
+	// Integer arithmetic wraps, and a conversion from a float saturates: LLVM
+	// must never be told that an overflow cannot happen.
+	if m := undefined.FindString(code); m != "" {
+		t.Errorf("%s: the IR uses `%s`, whose result is not always defined", p.path, m)
+	}
+	// Division and shifts are defined in LLVM only for some operands, so each
+	// stands behind a guard: a branch for a division, a select for a shift.
+	lines := strings.Split(code, "\n")
+	for i, line := range lines {
+		m := raw.FindStringSubmatch(line)
+		if m == nil {
+			continue
 		}
-		// Integer arithmetic wraps, and a conversion from a float saturates: LLVM
-		// must never be told that an overflow cannot happen.
-		if m := undefined.FindString(code); m != "" {
-			t.Errorf("%s: the IR uses `%s`, whose result is not always defined", path, m)
+		guarded := false
+		for back := i - 1; back >= 0 && back >= i-20; back-- {
+			if strings.Contains(lines[back], "icmp") {
+				guarded = true
+			}
 		}
-		// Division and shifts are defined in LLVM only for some operands, so each
-		// stands behind a guard: a branch for a division, a select for a shift.
-		lines := strings.Split(code, "\n")
-		for i, line := range lines {
-			m := raw.FindStringSubmatch(line)
-			if m == nil {
-				continue
+		for ahead := i + 1; ahead < len(lines) && ahead <= i+3; ahead++ {
+			if strings.Contains(lines[ahead], "select i1") {
+				guarded = true
 			}
-			guarded := false
-			for back := i - 1; back >= 0 && back >= i-20; back-- {
-				if strings.Contains(lines[back], "icmp") {
-					guarded = true
-				}
-			}
-			for ahead := i + 1; ahead < len(lines) && ahead <= i+3; ahead++ {
-				if strings.Contains(lines[ahead], "select i1") {
-					guarded = true
-				}
-			}
-			if !guarded {
-				t.Errorf("%s: `%s` stands without a guard:\n%s", path, m[1], strings.TrimSpace(line))
-			}
+		}
+		if !guarded {
+			t.Errorf("%s: `%s` stands without a guard:\n%s", p.path, m[1], strings.TrimSpace(line))
 		}
 	}
+	return 1
 }
 
-func TestEmitIsDeterministic(t *testing.T) {
-	texts := programs(t)
-	paths := make([]string, 0, len(texts))
-	first := map[string]string{}
-	for path, text := range texts {
-		paths = append(paths, path)
-		first[path] = emitText(t, path, text, emit.Options{})
+// emitIsDeterministic makes the program anew each time: the passes before the emitter run
+// again too.
+func emitIsDeterministic(t *testing.T, p made) int {
+	for range 3 {
+		if again := emit.Emit(lowered(t, p.path, p.text), emit.Options{}); again != p.plain {
+			t.Fatalf("%s: two runs of the emitter give different IR", p.path)
+		}
 	}
-	// The runs that are held against the first are shared out among the processors.
-	// Each makes its program anew: the passes before the emitter run again too.
-	var left atomic.Int64
-	var workers sync.WaitGroup
-	for range runtime.GOMAXPROCS(0) {
-		workers.Go(func() {
-			for at := int(left.Add(1)) - 1; at < len(paths); at = int(left.Add(1)) - 1 {
-				path := paths[at]
-				for range 3 {
-					program, _ := build.Middle(source.New(path, texts[path]))
-					if again := emit.Emit(program, emit.Options{}); again != first[path] {
-						t.Errorf("%s: two runs of the emitter give different IR", path)
-						break
-					}
-				}
-			}
-		})
-	}
-	workers.Wait()
+	return 1
 }
 
 // TestOnlyWhatIsUsed checks that a program carries the support routines it calls
@@ -165,20 +194,19 @@ func TestOnlyWhatIsUsed(t *testing.T) {
 	}
 }
 
-// TestSanitizeMarksEveryFunction: the sanitizer only watches the functions that are
+// sanitizeMarksEveryFunction: the sanitizer only watches the functions that are
 // marked for it, and the support routines are where it is needed most.
-func TestSanitizeMarksEveryFunction(t *testing.T) {
-	for path, text := range programs(t) {
-		ir := emitText(t, path, text, emit.Options{Sanitize: true})
-		for _, line := range strings.Split(ir, "\n") {
-			if strings.HasPrefix(line, "define ") && !strings.HasSuffix(strings.TrimSuffix(line, " personality ptr @cb.personality {"), " sanitize_address") && !strings.HasSuffix(line, " sanitize_address {") {
-				t.Fatalf("%s: a function is not marked for the sanitizer: %s", path, line)
-			}
-		}
-		if plain := emitText(t, path, text, emit.Options{}); strings.Contains(plain, "sanitize_address") {
-			t.Fatalf("%s: a build without the sanitizer is marked for it", path)
+func sanitizeMarksEveryFunction(t *testing.T, p made) int {
+	ir := p.marked
+	for _, line := range strings.Split(ir, "\n") {
+		if strings.HasPrefix(line, "define ") && !strings.HasSuffix(strings.TrimSuffix(line, " personality ptr @cb.personality {"), " sanitize_address") && !strings.HasSuffix(line, " sanitize_address {") {
+			t.Fatalf("%s: a function is not marked for the sanitizer: %s", p.path, line)
 		}
 	}
+	if plain := p.plain; strings.Contains(plain, "sanitize_address") {
+		t.Fatalf("%s: a build without the sanitizer is marked for it", p.path)
+	}
+	return 1
 }
 
 // TestSanitizerMarks: a build for the sanitizer marks the storage that holds no value
@@ -508,48 +536,44 @@ func TestSecondCheckStopsWhatLoweringMissed(t *testing.T) {
 	}
 }
 
-// TestSecondCheckIsAtEveryUse looks at the IR of every run program: each address
+// secondCheckIsAtEveryUse looks at the IR of a run program: each address
 // computed from an index that is not a constant is preceded by a comparison that
 // leaves to the block of the second check. The one other form is a loop the emitter
 // writes itself, over the elements of a slice it frees or copies: there the index is
 // the loop's own, compared with the end of the stretch before every element. And `pop`
 // computes its index itself, as the length less one, behind a branch on a length of 0.
-func TestSecondCheckIsAtEveryUse(t *testing.T) {
+func secondCheckIsAtEveryUse(t *testing.T, p made) int {
+	checked := 0
 	element := regexp.MustCompile(`^element\d+:$`)
 	// The element of a slice or a string at a variable index: the pointer to the
 	// elements was loaded, then indexed with a value.
 	indexed := regexp.MustCompile(`^  %t\d+ = getelementptr inbounds .*, ptr %t\d+, i64 %t\d+$`)
-	checked := 0
-	for path, text := range programs(t) {
-		lines := strings.Split(own(emitText(t, path, text, emit.Options{})), "\n")
-		inProgram := false
-		for i, line := range lines {
-			if strings.HasPrefix(line, "define ") {
-				inProgram = strings.Contains(line, "@main.")
-			}
-			if !inProgram || !indexed.MatchString(line) {
-				continue
-			}
-			guarded := false
-			for j := i - 1; j >= 0 && j >= i-8; j-- {
-				if strings.Contains(lines[j], ", label %unchecked") {
-					guarded = true
-					break
-				}
-			}
-			if i >= 2 && element.MatchString(lines[i-1]) && strings.Contains(lines[i-2], "br i1 ") && strings.Contains(lines[i-3], " = icmp ult i64 ") {
-				guarded = true
-			}
-			guarded = guarded || popped(lines, i)
-			if !guarded {
-				t.Errorf("%s: an address is computed from an index without the second check before it:\n%s", path, line)
-			}
-			checked++
+	lines := strings.Split(own(p.plain), "\n")
+	inProgram := false
+	for i, line := range lines {
+		if strings.HasPrefix(line, "define ") {
+			inProgram = strings.Contains(line, "@main.")
 		}
+		if !inProgram || !indexed.MatchString(line) {
+			continue
+		}
+		guarded := false
+		for j := i - 1; j >= 0 && j >= i-8; j-- {
+			if strings.Contains(lines[j], ", label %unchecked") {
+				guarded = true
+				break
+			}
+		}
+		if i >= 2 && element.MatchString(lines[i-1]) && strings.Contains(lines[i-2], "br i1 ") && strings.Contains(lines[i-3], " = icmp ult i64 ") {
+			guarded = true
+		}
+		guarded = guarded || popped(lines, i)
+		if !guarded {
+			t.Errorf("%s: an address is computed from an index without the second check before it:\n%s", p.path, line)
+		}
+		checked++
 	}
-	if checked < 100 {
-		t.Errorf("only %d indexed addresses were found in the run suite; the pattern no longer matches what the emitter writes", checked)
-	}
+	return checked
 }
 
 // popped reports whether the address at a line of the IR is that of the element which
@@ -569,19 +593,18 @@ func popped(lines []string, at int) bool {
 	return false
 }
 
-// TestEveryFunctionProbesItsFrame: a frame that is larger than the guard below the
+// everyFunctionProbesItsFrame: a frame that is larger than the guard below the
 // stack could step over it into other memory. Every function of a program, the support
 // routines included, is told to touch each page on its way down.
-func TestEveryFunctionProbesItsFrame(t *testing.T) {
-	for _, opts := range []emit.Options{{}, {Sanitize: true}} {
-		for path, text := range programs(t) {
-			for _, line := range strings.Split(emitText(t, path, text, opts), "\n") {
-				if strings.HasPrefix(line, "define ") && !strings.Contains(line, ` "probe-stack"="inline-asm"`) {
-					t.Fatalf("%s: a function that does not probe its frame: %s", path, line)
-				}
+func everyFunctionProbesItsFrame(t *testing.T, p made) int {
+	for _, ir := range []string{p.plain, p.marked} {
+		for _, line := range strings.Split(ir, "\n") {
+			if strings.HasPrefix(line, "define ") && !strings.Contains(line, ` "probe-stack"="inline-asm"`) {
+				t.Fatalf("%s: a function that does not probe its frame: %s", p.path, line)
 			}
 		}
 	}
+	return 1
 }
 
 // TestLargeFrameAsksFirst: a function whose variables take much room is emitted as

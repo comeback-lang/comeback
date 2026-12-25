@@ -511,60 +511,53 @@ func main() {
 	}
 }
 
-// TestTypeIsCheckedAtEveryUse looks at the IR of every run program: for each place
-// that reads what an interface value holds as a value of one type, and for each test
+// typeIsCheckedAtEveryUse looks at the IR of a run program: for each place that
+// reads what an interface value holds as a value of one type, and for each test
 // of that type, the code of the program compares the descriptor of the type.
-func TestTypeIsCheckedAtEveryUse(t *testing.T) {
-	checked := 0
-	for path, text := range programs(t) {
-		program := lowered(t, path, text)
-		uses := 0
-		count := func(place mir.Place) {
-			for _, step := range place.Proj {
-				if step.Kind == mir.ProjConcrete {
-					uses++
-				}
+func typeIsCheckedAtEveryUse(t *testing.T, p made) int {
+	uses := 0
+	count := func(place mir.Place) {
+		for _, step := range place.Proj {
+			if step.Kind == mir.ProjConcrete {
+				uses++
 			}
 		}
-		for _, f := range program.Funcs {
-			for _, b := range f.Blocks {
-				for _, s := range b.Stmts {
-					count(s.Dest)
-					count(s.Base)
-					count(s.A.Place)
-					count(s.B.Place)
-					for _, arg := range s.Args {
-						count(arg.Place)
-					}
-				}
-				count(b.Term.A.Place)
-				count(b.Term.X.Place)
-				count(b.Term.Y.Place)
-				for _, arg := range b.Term.Args {
-					count(arg.Value.Place)
-				}
-				if b.Term.Kind == mir.TermIs && !program.Types.IsDynamic(b.Term.Type) {
-					// A test for an interface type asks for a method table, and
-					// compares no descriptor.
-					uses++
-				}
-			}
-		}
-		if uses == 0 {
-			continue
-		}
-		guards := 0
-		for _, line := range strings.Split(own(emit.Emit(program, emit.Options{})), "\n") {
-			if strings.Contains(line, "= icmp eq ptr ") && strings.Contains(line, ", @cb.type.") {
-				guards++
-			}
-		}
-		if guards < uses {
-			t.Errorf("%s: %d uses of the type an interface value holds, and %d comparisons of a descriptor", path, uses, guards)
-		}
-		checked += uses
 	}
-	if checked < 60 {
-		t.Errorf("only %d uses of the type an interface value holds in the run suite; the test checks too little", checked)
+	for _, f := range p.mir.Funcs {
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				count(s.Dest)
+				count(s.Base)
+				count(s.A.Place)
+				count(s.B.Place)
+				for _, arg := range s.Args {
+					count(arg.Place)
+				}
+			}
+			count(b.Term.A.Place)
+			count(b.Term.X.Place)
+			count(b.Term.Y.Place)
+			for _, arg := range b.Term.Args {
+				count(arg.Value.Place)
+			}
+			if b.Term.Kind == mir.TermIs && !p.mir.Types.IsDynamic(b.Term.Type) {
+				// A test for an interface type asks for a method table, and
+				// compares no descriptor.
+				uses++
+			}
+		}
 	}
+	if uses == 0 {
+		return 0
+	}
+	guards := 0
+	for _, line := range strings.Split(own(p.plain), "\n") {
+		if strings.Contains(line, "= icmp eq ptr ") && strings.Contains(line, ", @cb.type.") {
+			guards++
+		}
+	}
+	if guards < uses {
+		t.Errorf("%s: %d uses of the type an interface value holds, and %d comparisons of a descriptor", p.path, uses, guards)
+	}
+	return uses
 }
