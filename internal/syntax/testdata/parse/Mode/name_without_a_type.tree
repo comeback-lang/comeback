@@ -1,0 +1,19 @@
+File package=main
+
+error[E0101]: a parameter list cannot mix parameters that have names with parameters that have none
+  at Mode/name_without_a_type.cb:3:36
+  |
+3 | func Copy(src []byte, sink []byte, n) int { return copy(sink, src[:n]) }
+  |           ~~~ this parameter has a name
+  |                                    ^ this is a name without a type, or a type without a name
+  |
+help: give every parameter a name and a type, as in `(a int, b string)`, or only types, as in `(int, string)`
+
+error[E0101]: a parameter list cannot mix parameters that have names with parameters that have none
+  at Mode/name_without_a_type.cb:5:42
+  |
+5 | func Fill(dst inout []byte, sink []byte, n) {}
+  |           ~~~ this parameter has a name
+  |                                          ^ this is a name without a type, or a type without a name
+  |
+help: give every parameter a name and a type, as in `(a int, b string)`, or only types, as in `(int, string)`

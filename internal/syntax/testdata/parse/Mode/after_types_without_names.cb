@@ -1,0 +1,10 @@
+package main
+
+type A func([]int, inout []byte) bool
+
+type B func([]int, sink []byte, string)
+
+type C func(int, [2]int, inout ...[]byte)
+
+func f(int, [2]int, inout []byte) {
+}

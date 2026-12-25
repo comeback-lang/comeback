@@ -1,0 +1,56 @@
+package main
+
+// Names with commas between them share the type and the mode that follow. `node` and `key` are
+// the names of types too, and here they are parameters, as in a function literal.
+type node struct {
+	id   int
+	kids []int
+}
+
+type key string
+
+type visit func(node, parent inout node) bool
+
+type each func(key, value inout []byte)
+
+type walker interface {
+	inout Walk(node, parent inout node)
+}
+
+type swapper struct{ times int }
+
+func (s inout swapper) Walk(node, parent inout node) {
+	s.times++
+	node.id, parent.id = parent.id, node.id
+}
+
+func apply(v visit, a, b inout node) bool {
+	return v(&a, &b)
+}
+
+func fill(f each, a, b inout []byte) {
+	f(&a, &b)
+}
+
+func walk(w inout walker, a, b inout node) {
+	w.Walk(&a, &b)
+}
+
+func main() {
+	x, y := node{id: 1}, node{id: 2}
+	swapped := func(node, parent inout node) bool {
+		node.id, parent.id = parent.id, node.id
+		return node.id > parent.id
+	}
+	println(apply(swapped, &x, &y), x.id, y.id)
+
+	a, b := []byte{1}, []byte{2, 3}
+	fill(func(key, value inout []byte) {
+		key[0], value[0] = value[1], key[0]
+	}, &a, &b)
+	println(a[0], b[0], b[1])
+
+	var w walker = swapper{}
+	walk(&w, &x, &y)
+	println(x.id, y.id)
+}

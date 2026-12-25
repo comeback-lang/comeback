@@ -1,0 +1,30 @@
+package main
+
+// `int` is the name of a type everywhere else, and here the name of a parameter.
+type Sum func(int, inout []int) bool
+
+type Reader interface {
+	Read(int, string, sink []byte)
+	Fill(int, p inout []byte)
+}
+
+// Two names for one type, as Go code has them.
+type Copy func(source, sink []byte) int
+
+func each(xs inout []int, f func(int, string, inout []int) bool) {
+	for i := range xs {
+		f(i, "each", &xs)
+	}
+}
+
+func main() {
+	xs := []int{1, 2}
+	each(&xs, func(i int, by string, p inout []int) bool {
+		p[i] = 0
+		return true
+	})
+	var s Sum = func(i int, p inout []int) bool { return i < len(p) }
+	println(s(0, &xs))
+	var c Copy = func(from, to []byte) int { return len(from) + len(to) }
+	println(c([]byte{1}, []byte{}))
+}

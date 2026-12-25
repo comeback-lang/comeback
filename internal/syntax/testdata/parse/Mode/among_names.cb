@@ -1,0 +1,4 @@
+package main
+
+func f(source, sink []byte, inout []int) {
+}

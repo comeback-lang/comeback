@@ -4604,6 +4604,11 @@ Give the parameter the name _, and the word after it is its mode:
 
 A name of your own does as well, and tells the reader more: Read(p inout []byte) int.
 
+Where one parameter of a list has a name, all of them have one, and names with commas
+between them share the type that follows. In func(int, inout []byte) the word int is
+therefore a name too, and both parameters are of the type []byte. Written with names, the
+type that was meant is func(_ int, _ inout []byte).
+
 The mode inout var stands after the name in the same way. Where there is a name and the
 mode is written before it, as in func fill(inout p []byte), the two change places:
 func fill(p inout []byte).

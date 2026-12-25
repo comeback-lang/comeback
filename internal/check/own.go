@@ -1232,6 +1232,67 @@ func (c *checker) modeAsName(name int32, method bool) types.Mode {
 	return mode
 }
 
+// modeAmongTypes reports a group of parameters such as those of `func(int, inout []byte)` and
+// `func(int, p inout []byte)`, in a function type or in a method of an interface. The words in
+// front of the type are the names of parameters that all have that type, and here the first
+// ones are the names of types. It returns the mode of the last parameter and the types of the
+// first ones as they were meant, and no types where the group is as it should be. Without a
+// mode nothing is said: `func(source, sink Writer)` is Go. Neither is anything said of
+// `func(node, parent inout node)`, which has two parameters of one type and one mode: a name
+// that the program gives a type and that starts with a small letter is as good for a parameter.
+func (c *checker) modeAmongTypes(group int32, abstract bool) (mode types.Mode, named []types.Type) {
+	g := c.tree.Node(group)
+	last := c.tree.ListLen(g.A) - 1
+	if last < 1 || g.Flag&syntax.FlagVariadic != 0 {
+		return types.ModeDefault, []types.Type{}
+	}
+	word := c.tree.Name(c.tree.ListAt(g.A, last))
+	is, blank := "are the names of parameters here, not a type and a mode", "_ "
+	switch {
+	case g.Flag&syntax.FlagInout != 0:
+		mode, blank = types.ModeInout, ""
+	case g.Flag&syntax.FlagSink != 0:
+		mode, blank = types.ModeSink, ""
+	case word == "inout":
+		mode = types.ModeInout
+	case word == "sink":
+		mode = types.ModeSink
+	default:
+		return types.ModeDefault, []types.Type{}
+	}
+	first, written := []string{}, ""
+	for i := 0; i < last; i++ {
+		name := c.tree.Name(c.tree.ListAt(g.A, i))
+		obj := c.lookup(name)
+		if obj == 0 || c.info.Objects[obj].Kind != ObjType || blank == "" && c.info.Objects[obj].Ident != 0 && !types.Exported(name) {
+			return types.ModeDefault, []types.Type{}
+		}
+		first = append(first, "`"+name+"`")
+		written += "_ " + name + ", "
+	}
+	for i := 0; i < last; i++ {
+		named = append(named, c.sigType(c.tree.ListAt(g.A, i), abstract))
+	}
+	list := strings.Join(first, ", ")
+	message, does := list+" and `"+word+"` "+is, "give each parameter a name, `_` where none is needed: `"+word+"` is then the mode of the last one"
+	if blank == "" {
+		message = list + " is the name of a parameter here, not its type"
+		if last > 1 {
+			message = list + " are the names of parameters here, not their types"
+		}
+		does = "give each parameter a name, `_` where none is needed"
+	}
+	names := source.Span{Start: c.span(c.tree.ListAt(g.A, 0)).Start, End: c.span(c.tree.ListAt(g.A, last)).End}
+	c.report(diag.Diagnostic{
+		Code:    diag.ModeAsName,
+		Message: message,
+		Primary: diag.Label{Span: names, Text: "read as names, all of them for the type `" + c.text(g.B) + "`"},
+		Notes:   []string{"names that stand in front of one type, with commas between them, all have that type, as in Go: `func(a, b int)`. Where one parameter of a list has a name, all of them have one"},
+		Fixes:   []diag.Fix{{Span: names, Replacement: written + blank + word, Text: does}},
+	})
+	return mode, named
+}
+
 // operandOf returns what `&x` borrows: the node of x.
 func (c *checker) operandOf(node int32) int32 {
 	return c.tree.Node(c.strip(node)).A

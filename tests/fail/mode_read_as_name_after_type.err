@@ -1,0 +1,49 @@
+error[E0817]: `int` and `inout` are the names of parameters here, not a type and a mode
+  at fail/mode_read_as_name_after_type.cb:4:15
+  |
+4 | type Sum func(int, inout []int) bool
+  |               ^^^^^^^^^^ read as names, all of them for the type `[]int`
+  |
+note: names that stand in front of one type, with commas between them, all have that type, as in Go: `func(a, b int)`. Where one parameter of a list has a name, all of them have one
+help: give each parameter a name, `_` where none is needed: `inout` is then the mode of the last one
+  |
+4 | type Sum func(_ int, _ inout []int) bool
+  |               ~~~~~~~~
+
+error[E0817]: `int`, `string` and `sink` are the names of parameters here, not a type and a mode
+  at fail/mode_read_as_name_after_type.cb:7:7
+  |
+7 |     Read(int, string, sink []byte)
+  |          ^^^^^^^^^^^^^^^^^ read as names, all of them for the type `[]byte`
+  |
+note: names that stand in front of one type, with commas between them, all have that type, as in Go: `func(a, b int)`. Where one parameter of a list has a name, all of them have one
+help: give each parameter a name, `_` where none is needed: `sink` is then the mode of the last one
+  |
+7 |     Read(_ int, _ string, _ sink []byte)
+  |          ~~~~~~~~~~~~~~~~~~
+
+error[E0817]: `int` is the name of a parameter here, not its type
+  at fail/mode_read_as_name_after_type.cb:8:7
+  |
+8 |     Fill(int, p inout []byte)
+  |          ^^^^^^ read as names, all of them for the type `[]byte`
+  |
+note: names that stand in front of one type, with commas between them, all have that type, as in Go: `func(a, b int)`. Where one parameter of a list has a name, all of them have one
+help: give each parameter a name, `_` where none is needed
+  |
+8 |     Fill(_ int, p inout []byte)
+  |          +
+
+error[E0817]: `int`, `string` and `inout` are the names of parameters here, not a type and a mode
+  at fail/mode_read_as_name_after_type.cb:14:34
+   |
+14 | func each(xs inout []int, f func(int, string, inout []int) bool) {
+   |                                  ^^^^^^^^^^^^^^^^^^ read as names, all of them for the type `[]int`
+   |
+note: names that stand in front of one type, with commas between them, all have that type, as in Go: `func(a, b int)`. Where one parameter of a list has a name, all of them have one
+help: give each parameter a name, `_` where none is needed: `inout` is then the mode of the last one
+   |
+14 | func each(xs inout []int, f func(_ int, _ string, _ inout []int) bool) {
+   |                                  ~~~~~~~~~~~~~~~~~~
+
+cb: found 4 errors; run `cb explain E0817` to read more about the first

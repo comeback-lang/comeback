@@ -1323,6 +1323,13 @@ func (p *parser) resultMode() {
 	})
 }
 
+// paramEntry is what stands between two commas of a list of parameters or of results.
+type paramEntry struct {
+	name int32 // 0 when the entry is a type alone, or a name that waits for its type
+	typ  int32
+	flag uint16 // FlagVariadic, FlagInout or FlagSink, and FlagVar
+}
+
 // Parameters    = "(" [ ParameterList [ "," ] ] ")" .
 // ParameterList = ParameterDecl { "," ParameterDecl } .
 // ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
@@ -1332,15 +1339,10 @@ func (p *parser) resultMode() {
 // `(sink Writer)` the word `sink` is the name of the parameter, as it is in Go. what is
 // "parameter" or "result".
 func (p *parser) parameters(what string) ([]int32, bool) {
-	type entry struct {
-		name int32 // 0 when the entry is a type alone, or a name that waits for its type
-		typ  int32
-		flag uint16 // FlagVariadic, FlagInout or FlagSink, and FlagVar
-	}
 	open := p.tok()
 	p.advance()
 	p.parens++
-	entries := []entry{}
+	entries := []paramEntry{}
 	for p.tok().Kind != RightParen {
 		if k := p.tok().Kind; k == LeftBrace || k == Semicolon || k == EOF {
 			d := p.expected("`)`", "the "+what+" list is still open here")
@@ -1349,7 +1351,7 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			p.abandon(open)
 			return []int32{}, false
 		}
-		e := entry{}
+		e := paramEntry{}
 		if p.tok().Kind == Ident && p.peek().Kind == Var && what == "parameter" {
 			p.advance()
 			p.varAlone()
@@ -1446,6 +1448,9 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		}
 		return list, true
 	}
+	if what == "parameter" && p.modeWithoutName(entries) {
+		return []int32{}, false
+	}
 	waiting := []int32{}
 	for _, e := range entries {
 		if e.name == 0 {
@@ -1466,6 +1471,66 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		return []int32{}, false
 	}
 	return list, true
+}
+
+// modeWithoutName reports a list such as `(Handle[T], inout T)`, where some parameters are
+// types alone and a mode stands where a name does.
+func (p *parser) modeWithoutName(entries []paramEntry) bool {
+	at, last, bare, named := -1, entries[len(entries)-1], false, false
+	for i, e := range entries {
+		switch {
+		case e.name == 0:
+			bare = bare || e.flag != 0 || p.tree.Nodes[e.typ].Kind != NodeIdent
+		case e.flag == 0:
+			word := p.file.Slice(p.tree.Nodes[e.name].Span)
+			if word != "inout" && word != "sink" {
+				named = true
+			} else if at < 0 {
+				at = i
+			}
+		default:
+			named = true
+		}
+	}
+	// In `(src []byte, sink []byte, n)` every parameter has a name, and one has no type.
+	if at < 0 || !bare && (last.name != 0 || named) {
+		return false
+	}
+	p.tree.Broken = true
+	if p.quiet {
+		return true
+	}
+	p.quiet = true
+	list, whole := "", source.Span{Start: p.start(entries[0].typ), End: p.tree.Nodes[last.typ].Span.End}
+	for i, e := range entries {
+		from := p.start(e.typ)
+		if e.name != 0 {
+			from = p.start(e.name)
+		}
+		if i == 0 {
+			whole.Start = from
+		} else {
+			list += ", "
+		}
+		word := p.file.Slice(source.Span{Start: from, End: p.tree.Nodes[e.typ].Span.End})
+		if e.name == 0 || i == at || e.flag == 0 && (strings.HasPrefix(word, "inout ") || strings.HasPrefix(word, "sink ")) {
+			list += "_ "
+		}
+		list += word
+	}
+	name := entries[at].name
+	word := p.file.Slice(p.tree.Nodes[name].Span)
+	p.diags = append(p.diags, diag.Diagnostic{
+		Code:    diag.ModeAsName,
+		Message: "`" + word + "` is the name of this parameter, not its mode",
+		Primary: diag.Label{Span: p.tree.Nodes[name].Span, Text: "read as a name: a mode follows the name it applies to"},
+		Notes: []string{
+			"a mode stands after the name of its parameter, as in `dst " + word + " []byte`, so that a parameter that Go code names `" + word + "` keeps its meaning",
+			"where one parameter of a list has a name, all of them have one",
+		},
+		Fixes: []diag.Fix{{Span: whole, Replacement: list, Text: "give each parameter a name, `_` where none is needed, and `" + word + "` is a mode"}},
+	})
+	return true
 }
 
 // mixedParameters reports a list where some parameters have names and others do not.

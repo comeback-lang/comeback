@@ -1424,6 +1424,14 @@ func (c *checker) signature(fi int32) {
 			// it was meant, so that one mistake gives one message.
 			mode = c.modeAsName(c.tree.ListAt(g.A, 0), decl.Kind == syntax.NodeMethodSpec)
 		}
+		typesNamed := []types.Type{}
+		if decl.Kind == syntax.NodeFuncType || decl.Kind == syntax.NodeMethodSpec {
+			// `func(int, inout []byte)`: two names in front of one type, as in Go, where
+			// a type and a mode were meant.
+			if meant, named := c.modeAmongTypes(group, f.Abstract); len(named) > 0 {
+				mode, typesNamed = meant, named
+			}
+		}
 		if mode == types.ModeInout && g.Flag&syntax.FlagVariadic != 0 {
 			at := c.modeSpan(group)
 			written := pick(g.Flag&syntax.FlagVar != 0, "inout var", "inout")
@@ -1503,10 +1511,13 @@ func (c *checker) signature(fi int32) {
 		names := c.tree.ListLen(g.A)
 		for k := 0; k < max(names, 1); k++ {
 			o := Object{Kind: ObjVar, Type: t, Func: fi, Param: true, Mode: mode, Whole: whole, state: resolved}
+			if k < len(typesNamed) {
+				o.Type, o.Mode = typesNamed[k], types.ModeDefault
+			}
 			if names > 0 {
 				o.Ident = c.tree.ListAt(g.A, k)
 				o.Name = c.tree.Name(o.Ident)
-				c.info.TypeOf[o.Ident] = t
+				c.info.TypeOf[o.Ident] = o.Type
 				c.paramGroup[o.Ident] = group
 			} else if _, known := c.markNoName[fi]; !known && c.tree.Node(c.strip(g.B)).Kind == syntax.NodeFuncType && c.tree.Node(c.strip(g.B)).Flag&syntax.FlagMutating != 0 {
 				c.markNoName[fi] = c.strip(g.B)
@@ -1516,8 +1527,8 @@ func (c *checker) signature(fi int32) {
 				o.Ident, o.Name = meant, c.tree.Name(meant)
 			}
 			f.Params = append(f.Params, c.add(o))
-			paramTypes = append(paramTypes, t)
-			paramModes = append(paramModes, mode)
+			paramTypes = append(paramTypes, o.Type)
+			paramModes = append(paramModes, o.Mode)
 			paramWholes = append(paramWholes, whole)
 		}
 	}

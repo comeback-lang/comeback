@@ -147,8 +147,8 @@ var ownershipRules = []rule{
 	},
 	{
 		section: unwraps, rule: "A mode follows the name of its parameter; in a function type and in a method of an interface, a parameter that is only named `inout` or `sink` is an error",
-		runs:  []use{{"interface_method_parameter_modes", "inout"}, {"callbacks", "inout"}},
-		fails: []string{"mode_as_name_in_function_type", "mode_as_name_in_interface_method", "mode_read_as_name_before_var"},
+		runs:  []use{{"interface_method_parameter_modes", "inout"}, {"callbacks", "inout"}, {"mode_of_two_names_that_are_types", "type visit func(node, parent inout node) bool"}},
+		fails: []string{"mode_as_name_in_function_type", "mode_as_name_in_interface_method", "mode_read_as_name_after_type", "mode_read_as_name_before_var"},
 	},
 	{
 		section: unwraps, rule: "Storing a value of a move type into an optional, a result or a union moves it, also where the wrapping is implicit",

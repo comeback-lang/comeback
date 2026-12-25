@@ -1,0 +1,5 @@
+package main
+
+func Copy(src []byte, sink []byte, n) int { return copy(sink, src[:n]) }
+
+func Fill(dst inout []byte, sink []byte, n) {}

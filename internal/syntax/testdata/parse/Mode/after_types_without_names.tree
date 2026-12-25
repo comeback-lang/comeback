@@ -1,0 +1,49 @@
+File package=main
+
+error[E0817]: `inout` is the name of this parameter, not its mode
+  at Mode/after_types_without_names.cb:3:20
+  |
+3 | type A func([]int, inout []byte) bool
+  |                    ^^^^^ read as a name: a mode follows the name it applies to
+  |
+note: a mode stands after the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` keeps its meaning
+note: where one parameter of a list has a name, all of them have one
+help: give each parameter a name, `_` where none is needed, and `inout` is a mode
+  |
+3 | type A func(_ []int, _ inout []byte) bool
+  |             ~~~~~~~~~~
+
+error[E0817]: `sink` is the name of this parameter, not its mode
+  at Mode/after_types_without_names.cb:5:20
+  |
+5 | type B func([]int, sink []byte, string)
+  |                    ^^^^ read as a name: a mode follows the name it applies to
+  |
+note: a mode stands after the name of its parameter, as in `dst sink []byte`, so that a parameter that Go code names `sink` keeps its meaning
+note: where one parameter of a list has a name, all of them have one
+help: give each parameter a name, `_` where none is needed, and `sink` is a mode
+  |
+5 | type B func(_ []int, _ sink []byte, _ string)
+  |             ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0101]: a parameter list cannot mix parameters that have names with parameters that have none
+  at Mode/after_types_without_names.cb:7:18
+  |
+7 | type C func(int, [2]int, inout ...[]byte)
+  |                  ^^^^^^ this is a name without a type, or a type without a name
+  |                          ~~~~~ this parameter has a name
+  |
+help: give every parameter a name and a type, as in `(a int, b string)`, or only types, as in `(int, string)`
+
+error[E0817]: `inout` is the name of this parameter, not its mode
+  at Mode/after_types_without_names.cb:9:21
+  |
+9 | func f(int, [2]int, inout []byte) {
+  |                     ^^^^^ read as a name: a mode follows the name it applies to
+  |
+note: a mode stands after the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` keeps its meaning
+note: where one parameter of a list has a name, all of them have one
+help: give each parameter a name, `_` where none is needed, and `inout` is a mode
+  |
+9 | func f(_ int, _ [2]int, _ inout []byte) {
+  |        ~~~~~~~~~~~~~~~~~~
