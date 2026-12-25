@@ -1,0 +1,112 @@
+error[E1501]: `row{}` is no place of `t`, and `New` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:19:10
+   |
+17 | func (t inout table) New(i int) row from t {
+   |                                     ~~~~~~ what `New` returns borrows from `t`
+18 |     if i >= len(t.rows) {
+19 |         return row{}
+   |                ^^^^^ this value is made here, and nobody would own it once `New` has returned
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `row? from t`
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `t` is returned
+
+error[E1501]: `clone(t.rows[i])` is no place of `t`, and `Clone` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:24:49
+   |
+24 | func (t table) Clone(i int) row from t { return clone(t.rows[i]) }
+   |                                 ~~~~~~ what `Clone` returns borrows from `t`
+   |                                                 ^^^^^^^^^^^^^^^^ this value is made here, and nobody would own it once `Clone` has returned
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `t` is returned
+help: to lend the caller the place itself, leave out `clone`
+   |
+24 | func (t table) Clone(i int) row from t { return t.rows[i] }
+   |                                                 ~~~~~~~~~
+
+error[E1501]: `grown(t)` is no place of `t`, and `Grown` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:26:44
+   |
+15 | func grown(t table) row { return clone(t.rows[0]) }
+   |      ~~~~~ `grown` gives its caller a value: its signature has no `from` clause
+  ...
+26 | func (t table) Grown() row from t { return grown(t) }
+   |                            ~~~~~~ what `Grown` returns borrows from `t`
+   |                                            ^^^^^^^^ this value is made here, and nobody would own it once `Grown` has returned
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `t` is returned
+
+error[E1501]: `0` is no place of `t`, and `Zero` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:30:10
+   |
+28 | func (t table) Zero(i int) int from t {
+   |                                ~~~~~~ what `Zero` returns borrows from `t`
+29 |     if i > 3 {
+30 |         return 0
+   |                ^ this is a value, and no place of `t` holds it
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `int? from t`
+help: an `int` is copied, so the function can return any: remove the clause
+   |
+28 | func (t table) Zero(i int) int from t {
+   |                                ------
+
+error[E1501]: `len(t.rows)` is no place of `t`, and `Len` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:35:42
+   |
+35 | func (t table) Len() int from t { return len(t.rows) }
+   |                          ~~~~~~ what `Len` returns borrows from `t`
+   |                                          ^^^^^^^^^^^ this is a value, and no place of `t` holds it
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: an `int` is copied, so the function can return any: remove the clause
+   |
+35 | func (t table) Len() int from t { return len(t.rows) }
+   |                          ------
+
+error[E1501]: `t.name[:1]` is no place of `t`, and `Initial` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:37:49
+   |
+37 | func (t table) Initial() string from t { return t.name[:1] }
+   |                                 ~~~~~~ what `Initial` returns borrows from `t`
+   |                                                 ^^^^^^^^^^ this is a value, and no place of `t` holds it
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+note: a part of a string is a string of its own, and no window of it
+help: a `string` is copied, so the function can return any: remove the clause
+   |
+37 | func (t table) Initial() string from t { return t.name[:1] }
+   |                                 ------
+
+error[E1501]: `make([]int, 0)` is no place of `t`, and `Made` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:43:9
+   |
+39 | func (t table) Made(i int) []int from t {
+   |                                  ~~~~~~ what `Made` returns borrows from `t`
+  ...
+43 |     return make([]int, 0)
+   |            ^^^^^^^^^^^^^^ this value is made here, and nobody would own it once `Made` has returned
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where there are no elements to lend, return `[]int{}`: that is a window of nothing
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `t` is returned
+
+error[E1501]: `out` is no place of `t`, and `Positive` returns only what it lends from there
+  at fail/lending_what_the_function_makes.cb:53:9
+   |
+46 | func (t table) Positive() []int from t {
+   |                                 ~~~~~~ what `Positive` returns borrows from `t`
+47 |     out := []int{}
+   |     ~~~ `out` is declared here
+  ...
+53 |     return out
+   |            ^^^ `out` belongs to `Positive`, and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where there are no elements to lend, return `[]int{}`: that is a window of nothing
+help: to return values that the caller owns, remove the `from` clause
+
+cb: found 8 errors; run `cb explain E1501` to read more about the first

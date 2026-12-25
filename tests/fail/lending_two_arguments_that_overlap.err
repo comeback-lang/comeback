@@ -1,0 +1,11 @@
+error[E0814]: `h` is lent for writing and `h.page` is lent for reading by one call, and they overlap
+  at fail/lending_two_arguments_that_overlap.cb:17:21
+   |
+17 |     x := &both(h.page, &h)
+   |                ~~~~~~ and `h.page` is lent for reading here
+   |                        ^^ `h` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 1 error; run `cb explain E0814` to read more about it

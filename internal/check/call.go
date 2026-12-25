@@ -62,10 +62,14 @@ func (c *checker) call(node int32) operand {
 	}
 	// How the value of the call is used, for a call whose result borrows.
 	use := c.usedAs(node)
+	opened := c.opens == node || use == useDropped
 	c.expect(n.A, useCalled)
 	f := c.expr(n.A)
 	c.useNode = 0
 	x := c.callAs(node, f)
+	if len(x.lenders) == 1 && x.lenders[0].call == node && c.info.Lends(c.info.Funcs[c.info.Calls[node].Func]) {
+		return c.placeOfCall(node, x, opened)
+	}
 	if len(x.lenders) > 0 {
 		x.node = node
 		c.carriedAt(node, &x, use)
@@ -635,10 +639,11 @@ func (c *checker) badArgument(node int32, message string, label string, notes []
 }
 
 // readOnly reports whether a variable is lent to the function for reading only: a
-// parameter or receiver of a move type in the default mode.
+// parameter or receiver of a move type in the default mode, and one of any type that the
+// `from` clause of the function names, which is the caller's place and no copy of it.
 func (c *checker) readOnly(obj int32) bool {
 	o := c.info.Objects[obj]
-	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && o.Type != types.Invalid && !c.info.Types.IsCopy(o.Type)
+	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && o.Type != types.Invalid && (!c.info.Types.IsCopy(o.Type) || c.isSource(obj))
 }
 
 // moves says why a type is a move type, as a clause: "a slice is a move type", "a
@@ -694,6 +699,11 @@ func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 		Primary: diag.Label{Span: c.span(node), Text: "this would change what the caller lent"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"}},
 		Notes:   []string{c.moves(o.Type) + ", and a " + what + " of a move type is lent by the caller; only the mode `inout` lets the function change it"},
+	}
+	if c.info.Types.IsCopy(o.Type) {
+		// A copy anywhere else, and the caller's place here.
+		d.Related = append(d.Related, c.declaredWithFrom(o.Func)...)
+		d.Notes = []string{"what the function returns is a place of `" + o.Name + "`, so the function is lent the caller's value itself, also of a type that is copied everywhere else; only the mode `inout` lets it change that"}
 	}
 	if o.Loop {
 		by := c.rangedBy(root)
@@ -1356,9 +1366,11 @@ func (c *checker) appendCall(node int32) operand {
 			}, lent)
 			return invalid()
 		}
+		help := c.lentGrown(s.root)
+		help = append(help, "to grow a slice of its own that starts with these elements, copy them first: `clone("+c.text(first)+")`")
 		return c.badArgument(first, "`"+c.text(first)+"` is a window and cannot grow", what,
 			[]string{"a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer"},
-			[]string{"to grow a slice of its own that starts with these elements, copy them first: `clone(" + c.text(first) + ")`"})
+			help)
 	}
 	switch s.mode {
 	case modeVar, modeMapEntry:
@@ -1415,14 +1427,22 @@ func (c *checker) appendCall(node int32) operand {
 				Notes:   []string{"`append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from"},
 			}
 			switch {
-			case statement:
-				d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.Start, End: n.Span.Start}, Replacement: c.tree.Text(first) + " = ", Text: "assign the result back"}}
-			case target != 0 && c.sameTree(target, first):
-				// Written alike, and still not certain to be one place: there is a
-				// call in it, which may return something else the second time.
-				d.Related = []diag.Label{{Span: c.span(target), Text: "this is computed on its own, and may name another place"}}
+			case !c.samePlace(first, first):
+				// Written twice, it would still not be certain to be one place: there
+				// is a call in it, which may return something else the second time.
+				if target != 0 && c.sameTree(target, first) {
+					d.Related = []diag.Label{{Span: c.span(target), Text: "this is computed on its own, and may name another place"}}
+				} else if target != 0 {
+					d.Related = []diag.Label{{Span: c.span(target), Text: "the result goes to `" + c.text(target) + "` instead"}}
+				}
 				d.Notes = append(d.Notes, "`"+c.text(first)+"` contains a call, and cb does not assume that two calls return the same value")
 				d.Help = []string{"compute the result of the call once, into a variable, and use the variable in both places"}
+				if at := c.lentAt(c.lentIn(first)); at != 0 {
+					// A call that lends a place of its argument, `a.At(k).list`.
+					d.Help = []string{"make the call once, and bind a variable to what it lends: `v := &" + c.text(c.info.Objects[at].call) + "`; then use `v` in both places"}
+				}
+			case statement:
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.Start, End: n.Span.Start}, Replacement: c.tree.Text(first) + " = ", Text: "assign the result back"}}
 			case target != 0:
 				d.Related = []diag.Label{{Span: c.span(target), Text: "the result goes to `" + c.text(target) + "` instead"}}
 				d.Help = []string{"write `" + c.text(first) + " = " + c.text(node) + "`"}

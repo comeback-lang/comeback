@@ -1,0 +1,170 @@
+error[E0812]: `g` is lent for writing while the result of `g.At(0, 0)` borrows from it for writing
+  at fail/lending_source_used_while_lent.cb:24:43
+   |
+24 | func a2(g inout grid) { g.At(0, 0).name = g.At(0, 1).name }
+   |                         ~ the result of `g.At(0, 0)` borrows `g` here, to write through it
+   |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `g.At(0, 0)` is used here, after that
+   |                                           ^ `g` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: compute the value that needs `g` first, in a statement of its own, and use the variable that holds it in this one
+
+error[E0812]: `g.title` is read while the result of `g.At(0, 0)` borrows from `g` for writing
+  at fail/lending_source_used_while_lent.cb:25:45
+   |
+25 | func a3(g inout grid) { rename(&g.At(0, 0), g.title) }
+   |                                ~~~~~~~~~~~ the result of `g.At(0, 0)` is used here, by the same statement
+   |                                 ~ the result of `g.At(0, 0)` borrows `g` here, to write through it
+   |                                             ^^^^^^^ `g.title` is read here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: compute the value that needs `g.title` first, in a statement of its own, and use the variable that holds it in this one
+
+error[E0812]: `g.size` is read while the result of `g.Size()` borrows from `g` for writing
+  at fail/lending_source_used_while_lent.cb:26:36
+   |
+26 | func a4(g inout grid) { g.Size() = g.size + 1 }
+   |                         ~ the result of `g.Size()` borrows `g` here, to write through it
+   |                         ~~~~~~~~~~~~~~~~~~~~~ the result of `g.Size()` is used here, after that
+   |                                    ^^^^^^ `g.size` is read here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: compute the value that needs `g.size` first, in a statement of its own, and use the variable that holds it in this one
+
+error[E0810]: `g.size` is changed while the result of `g.At(0, 0)` borrows from `g`
+  at fail/lending_source_used_while_lent.cb:29:2
+   |
+28 |     defer show(g.At(0, 0))
+   |                ~ the result of `g.At(0, 0)` borrows `g` here
+29 |     g.size++
+   |     ^^^^^^^^ `g.size` is changed here
+30 | }
+   | ~ a deferred call uses the result of `g.At(0, 0)` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or defer a function literal, `defer func() { ... }()`, which calls `g.At(0, 0)` itself when the function returns
+
+error[E0812]: `g.size` is changed while `c` borrows from `g` for writing
+  at fail/lending_source_used_while_lent.cb:33:3
+   |
+32 |     for _, c := range &g.RowRef(0) {
+   |                        ~ the result of `g.RowRef(0)` borrows `g` here, to write through it
+33 |         g.size++
+   |         ^^^^^^^^ `g.size` is changed here
+34 |         c.name = ""
+   |         ~~~~~~~~~~~ `c` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: use `c` for the last time before this, or reach the value through `c` until then
+
+error[E0810]: `g.size` is changed while `c` borrows from `g`
+  at fail/lending_source_used_while_lent.cb:39:3
+   |
+38 |     for _, c := range &g.Row(0) {
+   |                        ~ the result of `g.Row(0)` borrows `g` here
+39 |         g.size++
+   |         ^^^^^^^^ `g.size` is changed here
+40 |         println(c.name)
+   |                 ~~~~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `g.size` is changed while `c` borrows from `g`
+  at fail/lending_source_used_while_lent.cb:45:3
+   |
+44 |     if c := g.Try(0) {
+   |             ~ the result of `g.Try(0)` borrows `g` here
+45 |         g.size++
+   |         ^^^^^^^^ `g.size` is changed here
+46 |         println(c.name)
+   |                 ~~~~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `g.size` is changed while `c` borrows from `g`
+  at fail/lending_source_used_while_lent.cb:51:2
+   |
+50 |     c := &g.Try(0) or { return }
+   |           ~ the result of `g.Try(0)` borrows `g` here
+51 |     g.size++
+   |     ^^^^^^^^ `g.size` is changed here
+52 |     println(c.name)
+   |             ~~~~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `g.size` is changed while `c` borrows from `g` for writing
+  at fail/lending_source_used_while_lent.cb:56:2
+   |
+55 |     c := &g.At(0, 0)
+   |           ~ the result of `g.At(0, 0)` borrows `g` here, to write through it
+56 |     g.size++
+   |     ^^^^^^^^ `g.size` is changed here
+57 |     return c
+   |            ~ `c` is returned here, and the caller may write through it
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: do this before `c` is bound to the place: what is returned stays lent up to the `return`
+
+error[E0810]: `g` is lent for writing while the result of `g.At(0, 0)` borrows from it
+  at fail/lending_source_used_while_lent.cb:59:42
+   |
+59 | func b2(g inout grid) { both(g.At(0, 0), g.At(0, 1)) }
+   |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `g.At(0, 0)` is used here, after that
+   |                              ~ the result of `g.At(0, 0)` borrows `g` here
+   |                                          ^ `g` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: to look at two places at once, call a function that takes `g` in the default mode: the one that is called by `g.At(0, 1)` takes it with `inout`, so the call may change `g`
+
+error[E0810]: `g.size` is captured by a function literal that writes it while `c` borrows from `g`
+  at fail/lending_source_used_while_lent.cb:68:16
+   |
+67 |     c := &g.At(0, 0)
+   |           ~ the result of `g.At(0, 0)` borrows `g` here
+68 |     f := func() { g.size++ }
+   |                   ^^^^^^ `g.size` is captured by a function literal that writes it here
+69 |     f()
+70 |     println(c.name)
+   |             ~~~~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `g.size` is changed while `f` borrows from `g` for writing
+  at fail/lending_source_used_while_lent.cb:75:2
+   |
+73 |     c := &g.At(0, 0)
+   |           ~ the result of `g.At(0, 0)` borrows `g` here, to write through it
+74 |     f := func() { c.name = "" }
+   |                   ~~~~~~ `c` is written through here, while it borrows from `g`
+75 |     g.size++
+   |     ^^^^^^^^ `g.size` is changed here
+76 |     f()
+   |     ~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `f` was made from `c`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+cb: found 12 errors; run `cb explain E0812` to read more about the first

@@ -1,0 +1,25 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct {
+	by    map[string]row
+	some  row?
+	n     map[string]int
+	lists map[string][]int
+}
+
+func (t table) Get(k string) row from t { return t.by[k] }
+
+func (t table) Count(k string) int from t { return t.n[k] }
+
+func (t table) Some() row from t { return t.some }
+
+func (t table) List(k string) []int from t { return t.lists[k] }
+
+func (t table) Empty() []int from t { return none }
+
+func main() {}

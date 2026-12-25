@@ -1,0 +1,29 @@
+package main
+
+type missing struct{}
+
+func (m missing) Error() string { return "missing" }
+
+func read(i int) int ! missing {
+	if i > 3 {
+		return missing{}
+	}
+	return i
+}
+
+func find(xs []string, x string) int? {
+	for i, each := range xs {
+		if each == x {
+			return i
+		}
+	}
+	return none
+}
+
+func main() {
+	n, err := read(1)
+	i, ok := find([]string{"a"}, "a")
+	count, found := 0, false
+	count, found = find([]string{"b"}, "b")
+	println(count, found)
+}

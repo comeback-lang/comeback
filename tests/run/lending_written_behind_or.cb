@@ -1,0 +1,139 @@
+package main
+
+// What a call lends or does not is a place behind an `or` whose block leaves, for every type:
+// it is written there, also where the type is one that is copied, and where a type parameter
+// stands for one.
+
+type point struct{ x, y int }
+
+type part struct {
+	name string
+	list []int
+}
+
+type conn struct{ id int }
+
+func (c inout conn) cleanup() { println("closed", c.id) }
+
+type shelf[T any] struct {
+	items []T
+	marks []point
+}
+
+func (s shelf[T]) Get(i int) T? from s {
+	if i >= len(s.items) {
+		return none
+	}
+	return s.items[i]
+}
+
+func (s inout shelf[T]) At(i int) T? from s {
+	if i >= len(s.items) {
+		return none
+	}
+	return s.items[i]
+}
+
+type missing struct{ at int }
+
+func (m missing) Error() string { return "nothing there" }
+
+func (s inout shelf[T]) Must(i int) T ! error from s {
+	if i >= len(s.items) {
+		return missing{at: i}
+	}
+	return s.items[i]
+}
+
+func (s inout shelf[T]) Mark(i int) point? from s {
+	if i >= len(s.marks) {
+		return none
+	}
+	return s.marks[i]
+}
+
+func put[T any](s inout shelf[T], i int, v sink T) bool {
+	(s.At(i) or { return false }) = v
+	return true
+}
+
+func must[T any](s inout shelf[T], i int, v sink T) ! error {
+	(s.Must(i) or return) = v
+	return
+}
+
+func mark[T any](s inout shelf[T], i int) bool {
+	(s.Mark(i) or { return false }).x = 5
+	(s.Mark(i) or { return false }).y += 2
+	(s.Mark(i) or { return false }).y++
+	add(&(s.Mark(i) or { return false }).x, 10)
+	return true
+}
+
+func exchange[T any](s inout shelf[T], i int, v inout T) {
+	swap(&(s.At(i) or { return }), &v)
+}
+
+func add(n inout int, by int) { n += by }
+
+func all[T any](s inout shelf[T], a sink T, b sink T, c sink T) {
+	println(put(&s, 0, a), put(&s, 9, b))
+	kept := c
+	exchange(&s, 1, &kept)
+	exchange(&s, 9, &kept)
+	println(mark(&s, 0), mark(&s, 9), s.marks[0].x, s.marks[0].y)
+}
+
+func two[T any](a sink T, b sink T) shelf[T] {
+	s := shelf[T]{items: []T{}, marks: []point{point{x: 0, y: 0}}}
+	s.items = append(s.items, a)
+	s.items = append(s.items, b)
+	return s
+}
+
+func main() {
+	n := two(1, 2)
+	all(&n, 10, 20, 30)
+	println(n.items[0], n.items[1])
+	must(&n, 1, 44) or { println(err.Error()) }
+	must(&n, 2, 55) or { println(err.Error()) }
+	println(n.items[1])
+
+	// The same, where no type parameter stands between.
+	(n.At(0) or { return }) = 100
+	(n.At(0) or { return }) += 7
+	(n.At(0) or { return })++
+	println(n.items[0])
+	(n.Mark(0) or { return }).x = 1
+	println(n.marks[0].x)
+
+	p := two(point{x: 1, y: 1}, point{x: 2, y: 2})
+	all(&p, point{x: 3, y: 3}, point{x: 4, y: 4}, point{x: 5, y: 5})
+	(p.At(0) or { return }).y = 9
+	(p.Must(1) or { return }).x = 8
+	println(p.items[0].x, p.items[0].y, p.items[1].x, p.items[1].y)
+
+	t := two("the first of the two strings", "the second of the two strings")
+	all(&t, "put in place of the first", "not put anywhere", "exchanged for the second")
+	(t.At(0) or { return }) += ", and longer"
+	println(t.items[0])
+	println(t.items[1])
+
+	l := two([]int{1}, []int{2})
+	all(&l, []int{1, 2, 3}, []int{}, []int{4, 5})
+	(l.At(1) or { return })[0] = 40
+	println(len(l.items[0]), l.items[1][0])
+
+	r := two(part{name: "one", list: []int{}}, part{name: "two", list: []int{}})
+	all(&r, part{name: "three, put", list: []int{3}}, part{name: "four", list: []int{}}, part{name: "five, exchanged", list: []int{5, 5}})
+	(r.At(0) or { return }).name += "!"
+	println(r.items[0].name, len(r.items[0].list), r.items[1].name, len(r.items[1].list))
+
+	o := two[int?](1, none)
+	all(&o, none, 5, 6)
+	println(o.items[0] or { -1 }, o.items[1] or { -1 })
+
+	c := two(conn{id: 1}, conn{id: 2})
+	all(&c, conn{id: 3}, conn{id: 4}, conn{id: 5})
+	println("end", (c.Get(0) or { return }).id)
+}

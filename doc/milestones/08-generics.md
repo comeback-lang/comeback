@@ -889,11 +889,11 @@ Each of the following is reported as not supported yet, with a message of its ow
   by a loop, or handed on to another function.
 * A `defer` statement in the body of a loop over a function.
 * A `from` clause on a function type, on a function literal, on a method of an interface,
-  on a function that can fail and on a result with a name; an adapter that is written as a
+  on several results or on one with a name, on a function value or an optional that is
+  returned by a function which can fail, and on an optional of a function value; a clause
+  that names a part of a parameter, as `from t.rows`; an adapter that is written as a
   method whose receiver is given with `sink`; and a value that borrows which is returned
   from inside the body of a loop over a function.
-* A `from` clause on a result that is no function value. Views, which are the other use of
-  the clause, are not built yet.
 * The packages of the standard library that are written with generics, such as `slices`
   and `maps`: the standard library is not there yet.
 

@@ -1,0 +1,62 @@
+package main
+
+type row struct {
+	n    int
+	name string
+}
+
+type table struct {
+	rows []row
+	by   map[string]row
+	one  row?
+}
+
+func (t table) A(n int) row? from t {
+	for _, r := range t.rows {
+		if r.n == n {
+			return r
+		}
+	}
+	return none
+}
+
+func (t table) B(n int) row from t {
+	r := t.rows[n]
+	return r
+}
+
+func (t table) C(k string) row? from t {
+	r := t.by[k] or return
+	return r
+}
+
+func (t table) D(k string) row? from t {
+	if r := t.C(k) {
+		return r
+	}
+	x := row{n: 1}
+	return x
+}
+
+func (t table) E(k string) row? from t {
+	return t.one
+}
+
+func (t table) F(k string) byte from t {
+	b := k[0]
+	return b
+}
+
+func (t inout table) G(n int) row? from t {
+	for _, r := range t.rows {
+		if r.n == n {
+			return r
+		}
+	}
+	return none
+}
+
+func main() {
+	t := table{}
+	println(t.B(0).n)
+}

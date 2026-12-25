@@ -1,90 +1,66 @@
 package build
 
 import (
-	"strconv"
+	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/mir"
-	"github.com/comeback-lang/comeback/internal/source"
-	"github.com/comeback-lang/comeback/internal/target"
+	"github.com/comeback-lang/comeback/internal/own"
 )
 
-// longLiteral is a program whose function `build` writes an array of n pointers, each
-// of them from a call that can fail and can panic. Every element is a value that must
-// be freed when a later element does not come, so the function has one more way out
-// for each element, and each of those ways frees what came before it.
-func longLiteral(n int) string {
-	var text strings.Builder
-	text.WriteString("package main\n\nfunc ptr(ok bool, i int) *int? {\n\tif ok {\n\t\treturn new(i)\n\t}\n\treturn none\n}\n\n")
-	text.WriteString("func build(ok bool) int {\n\ta := [" + strconv.Itoa(n) + "]*int{\n")
-	for i := 0; i < n; i++ {
-		text.WriteString("\t\tptr(ok, " + strconv.Itoa(i) + ") or { return -1 },\n")
-	}
-	text.WriteString("\t}\n\treturn *a[0] + *a[" + strconv.Itoa(n-1) + "]\n}\n\nfunc main() {\n\tprintln(build(true))\n}\n")
-	return text.String()
+// TestNetsOnManyBorrows holds both nets to what they may allocate for a function with very
+// many borrows, each of which is over with its statement: the states of the blocks keep what
+// is still asked for, and not every borrow of the function. Kept for every block, the states
+// would take room that grows with the cube of the length of the function.
+func TestNetsOnManyBorrows(t *testing.T) {
+	const head = `package main
+
+type row struct{ n int }
+
+type box struct {
+	rows []row
+	last row?
 }
 
-// cleanupBlocks says of each block of a function whether a panic comes through it: a
-// terminator that can panic names it, or such a block goes on in it.
-func cleanupBlocks(f mir.Func) []bool {
-	cleanup := make([]bool, len(f.Blocks))
-	for _, b := range f.Blocks {
-		if b.Term.Unwind != 0 {
-			cleanup[b.Term.Unwind] = true
-		}
-	}
-	for changed := true; changed; {
-		changed = false
-		for i, b := range f.Blocks {
-			if cleanup[i] && b.Term.Kind == mir.TermGoto && !cleanup[b.Term.Then] {
-				cleanup[b.Term.Then] = true
-				changed = true
+func (b inout box) At(i int) row from b { return b.rows[i] }
+
+func (b inout box) Last() row? from b { return b.last }
+
+func look(xs []row) {}
+
+func main() {
+	b := box{rows: []row{row{}}, last: none}
+`
+	for name, line := range map[string]string{
+		"a call that lends":              "\tb.At(0).n++\n",
+		"a call that may lend":           "\tif r := &b.Last() { r.n++ }\n",
+		"a window given to a call":       "\tlook(b.rows[1:])\n",
+		"a borrow in a block of its own": "\tif r := &b.last { r.n++ }\n",
+	} {
+		p := loweredText(t, head+strings.Repeat(line, 400)+"}\n")
+		first := allocated(func() {
+			if d := own.Check(p); len(d) > 0 {
+				t.Errorf("%s: %s", name, d[0].Message)
 			}
+		})
+		second := allocated(func() {
+			if d := mir.VerifyBorrows(p); len(d) > 0 {
+				t.Errorf("%s: %s", name, d[0])
+			}
+		})
+		if first > 150 || second > 40 {
+			t.Errorf("%s, 400 times: the first net allocates %d MB and the second %d MB", name, first, second)
 		}
+		t.Logf("%s, 400 times: %d MB and %d MB", name, first, second)
 	}
-	return cleanup
 }
 
-// TestTheCleanupOfALongLiteralGrowsWithItsLength pins what keeps `cb check` fast on a
-// long literal: what a function does when a panic passes it grows with the number of
-// its values, not with the square of it. Lowering once wrote one cleanup block for each
-// set of values alive at a call, and each block named every value of its set, so a
-// literal of twice the length had four times the cleanup, and every pass behind
-// lowering paid for it. The cleanup blocks are chains now: a block ends one value and
-// goes on with the block of the values below it, which the sets share.
-//
-// The test counts what the cleanup blocks name, in the MIR as lowering leaves it. It
-// measures no time, so that it says the same on every machine.
-func TestTheCleanupOfALongLiteralGrowsWithItsLength(t *testing.T) {
-	size := func(n int) int {
-		prog, found := load.Single(source.New("long.cb", longLiteral(n)), target.Native)
-		program, _, diags := front(prog, found, target.Native, true, false, []string{})
-		if len(diags) != 0 {
-			t.Fatalf("%d elements: unexpected diagnostics: %+v", n, diags)
-		}
-		count := 0
-		for _, f := range program.Funcs {
-			for i, cleanup := range cleanupBlocks(f) {
-				if !cleanup {
-					continue
-				}
-				count++
-				for _, s := range f.Blocks[i].Stmts {
-					count += 1 + len(s.Locals)
-				}
-			}
-		}
-		return count
-	}
-	small, large := size(100), size(200)
-	if small < 100 {
-		t.Fatalf("a literal of 100 elements has a cleanup of %d blocks, statements and locals: the test counts nothing", small)
-	}
-	// Twice the elements is twice the cleanup. Growth with the square would give four
-	// times.
-	if large*10 > small*21 {
-		t.Errorf("the cleanup of a literal of 200 elements counts %d blocks, statements and locals, and that of 100 elements %d: more than 2.1 times", large, small)
-	}
+// allocated returns how many megabytes a function allocates.
+func allocated(f func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	f()
+	runtime.ReadMemStats(&after)
+	return (after.TotalAlloc - before.TotalAlloc) >> 20
 }

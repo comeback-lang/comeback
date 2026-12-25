@@ -1,0 +1,45 @@
+error[E1501]: `p` is no place of `t`, and `Pick` returns only what it lends from there
+  at fail/lending_copied_variable_that_changes.cb:17:9
+   |
+12 | func (t inout table) Pick(k int) point from t {
+   |                                        ~~~~~~ what `Pick` returns borrows from `t`
+13 |     p := t.rows[0]
+   |     ~ the value is copied into `p` here
+  ...
+17 |     return p
+   |            ^ `p` holds a copy, which belongs to `Pick` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the place itself, bind `p` to it: `p := &t.rows[0]`. The function also changes `p`: with the `&` that would change the place, and another place is given with `p = &...`
+
+error[E1501]: `p` is no place of `t`, and `Moved` returns only what it lends from there
+  at fail/lending_copied_variable_that_changes.cb:23:9
+   |
+20 | func (t inout table) Moved() point from t {
+   |                                    ~~~~~~ what `Moved` returns borrows from `t`
+21 |     p := t.rows[0]
+   |     ~ the value is copied into `p` here
+22 |     p.x++
+23 |     return p
+   |            ^ `p` holds a copy, which belongs to `Moved` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the place itself, bind `p` to it: `p := &t.rows[0]`. The function also changes `p`: with the `&` that would change the place, and another place is given with `p = &...`
+
+error[E1501]: `p` is no place of `t`, and `Plain` returns only what it lends from there
+  at fail/lending_copied_variable_that_changes.cb:29:9
+   |
+27 | func (t inout table) Plain() point from t {
+   |                                    ~~~~~~ what `Plain` returns borrows from `t`
+28 |     p := t.rows[0]
+   |     ~ the value is copied into `p` here
+29 |     return p
+   |            ^ `p` holds a copy, which belongs to `Plain` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the place itself, bind `p` to it with `&`
+   |
+28 |     p := &t.rows[0]
+   |          +
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

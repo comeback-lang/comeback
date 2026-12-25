@@ -1,0 +1,24 @@
+error[E1501]: `t.first` is a `row`, and `First` lends a place that holds a `shape`
+  at fail/lending_value_made_around_a_place.cb:17:46
+   |
+17 | func (t table) First() shape from t { return t.first }
+   |                              ~~~~~~ what `First` returns borrows from `t`
+   |                                              ^^^^^^^ to return this, a `shape` would be made around it here, and nobody would own that
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: declare the result with the type of the place: what is lent can be passed where a `shape` is asked for
+   |
+17 | func (t table) First() row from t { return t.first }
+   |                        ~~~
+
+error[E1501]: `t.rows[i]` is a `row`, and `Find` lends a place that holds a `shape`
+  at fail/lending_value_made_around_a_place.cb:19:51
+   |
+19 | func (t table) Find(i int) shape? from t { return t.rows[i] }
+   |                                   ~~~~~~ what `Find` returns borrows from `t`
+   |                                                   ^^^^^^^^^ to return this, a `shape` would be made around it here, and nobody would own that
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: declare the result with the type of the place, `row`: what is lent can be passed where a `shape` is asked for
+
+cb: found 2 errors; run `cb explain E1501` to read more about the first

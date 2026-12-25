@@ -201,7 +201,7 @@ func (t Table) Mentions(x Type) bool {
 	switch n.kind {
 	case KindParam:
 		return true
-	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw:
+	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw, KindBorrow:
 		return t.Mentions(n.elem)
 	case KindMap, KindResult:
 		return t.Mentions(n.elem) || t.Mentions(n.key)
@@ -327,7 +327,7 @@ func (t Table) writtenWith(x Type) []Type {
 	n := t.types[x]
 	held := []Type{}
 	switch n.kind {
-	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw:
+	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw, KindBorrow:
 		held = append(held, n.elem)
 	case KindMap, KindResult:
 		held = append(held, n.elem, n.key)
@@ -442,7 +442,7 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 		made := t.Reading(t.Func(elems, modes, wholes, n.variadic, t.remake(n.results, params, args, plainly)), reads)
 		if n.borrows != 0 {
 			// The result of the function borrows whatever the type arguments are.
-			made = t.Borrowing(made, int(n.borrows)-2)
+			made = t.Borrowing(made, int(n.borrows)-2, n.lending)
 		}
 		return made
 	case KindStruct:
@@ -628,6 +628,7 @@ const (
 	propZeroCleans
 	propHoldsCleanup
 	propHoldsCell
+	propReachesCell
 	propHoldsDynamic
 	propHoldsRaw
 	propBoolean
@@ -660,6 +661,8 @@ func (t Table) has1(x Type, p property) bool {
 		return t.HoldsCleanup(x)
 	case propHoldsCell:
 		return t.HoldsCell(x)
+	case propReachesCell:
+		return t.ReachesCell(x)
 	case propHoldsDynamic:
 		return t.HoldsDynamic(x)
 	case propHoldsRaw:

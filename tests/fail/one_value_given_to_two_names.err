@@ -1,0 +1,40 @@
+error[E0411]: comeback has no two value form of `read(1)`
+  at fail/one_value_given_to_two_names.cb:24:12
+   |
+ 7 | func read(i int) int ! missing {
+   |      ~~~~ `read` is declared to return `int ! missing`
+  ...
+24 |     n, err := read(1)
+   |     ~~~~~~ 2 names
+   |               ^^^^^^^ this yields one value of type `int ! missing`, which may hold an error instead
+   |
+note: where Go would return the error as a second value, the type of the result says that there may be one: `int ! missing`
+help: `if v := read(1) { ... } else { ... }` runs the first block when there is one, and the second sees the error as `err`; `v := read(1) or { return }` goes on only without an error
+
+error[E0411]: comeback has no two value form of `find([]string{"a"}, "a")`
+  at fail/one_value_given_to_two_names.cb:25:11
+   |
+14 | func find(xs []string, x string) int? {
+   |      ~~~~ `find` is declared to return `int?`
+  ...
+25 |     i, ok := find([]string{"a"}, "a")
+   |     ~~~~~ 2 names
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^ this yields one value of type `int?`, which may be absent
+   |
+note: where Go would return a second value that says whether there is one, the type of the result does: `int?`
+help: `if v := find([]string{"a"}, "a") { ... } else { ... }` runs the first block when there is one, and `v := find([]string{"a"}, "a") or { return }` goes on only then
+
+error[E0411]: comeback has no two value form of `find([]string{"b"}, "b")`
+  at fail/one_value_given_to_two_names.cb:27:17
+   |
+14 | func find(xs []string, x string) int? {
+   |      ~~~~ `find` is declared to return `int?`
+  ...
+27 |     count, found = find([]string{"b"}, "b")
+   |     ~~~~~~~~~~~~ 2 names
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^ this yields one value of type `int?`, which may be absent
+   |
+note: where Go would return a second value that says whether there is one, the type of the result does: `int?`
+help: `if v := find([]string{"b"}, "b") { ... } else { ... }` runs the first block when there is one, and `v := find([]string{"b"}, "b") or { return }` goes on only then
+
+cb: found 3 errors; run `cb explain E0411` to read more about the first

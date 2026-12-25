@@ -243,7 +243,7 @@ func (n naming) reaching(p mir.Program, t mir.Term, g int32) string {
 // lentAndNamed finds the calls of the function that lend a package variable for
 // writing to a function which uses it by name. st is what every holder holds before
 // the call, or nothing when the function keeps no borrow.
-func (ls *loans) lentAndNamed(n naming, b int, st []uint64) []lentNamed {
+func (ls *loans) lentAndNamed(n naming, b int, st *held) []lentNamed {
 	out := []lentNamed{}
 	t := ls.f.Blocks[b].Term
 	if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
@@ -267,11 +267,11 @@ func (ls *loans) lentAndNamed(n naming, b int, st []uint64) []lentNamed {
 		globals := []int32{}
 		if a.place.Global {
 			globals = append(globals, a.place.Root)
-		} else if h := ls.holder(a.place); h >= 0 && len(st) > 0 {
+		} else if h := ls.holder(a.place); h >= 0 && st.words > 0 {
 			// What is lent is reached through a borrow: of a package variable, when
 			// one of the loans it carries is.
 			for id, l := range ls.list {
-				if l.place.Global && ls.has(st, h, int32(id)) {
+				if l.place.Global && st.has(h, int32(id)) {
 					globals = append(globals, l.place.Root)
 				}
 			}
@@ -313,18 +313,18 @@ func (ls *loans) lentAndNamed(n naming, b int, st []uint64) []lentNamed {
 // globalsOf returns the package variables that a place stands for: the variable it
 // names, or the ones that the borrow it starts at may hold. With written, only those
 // that the holder may write count.
-func (ls *loans) globalsOf(place mir.Place, st []uint64, written bool) []int32 {
+func (ls *loans) globalsOf(place mir.Place, st *held, written bool) []int32 {
 	out := []int32{}
 	if place.Global {
 		out = append(out, place.Root)
 		return out
 	}
 	h := ls.holder(place)
-	if h < 0 || len(st) == 0 {
+	if h < 0 || st.words == 0 {
 		return out
 	}
 	for id, l := range ls.list {
-		if l.place.Global && ls.has(st, h, int32(id)) && (!written || l.kind == loanExcl || l.mut) {
+		if l.place.Global && st.has(h, int32(id)) && (!written || l.kind == loanExcl || l.mut) {
 			out = append(out, l.place.Root)
 		}
 	}
@@ -359,7 +359,7 @@ func (ls *loans) behind(deferred int32) (int32, bool) {
 // variable which the deferred call uses by name. The call runs when the function
 // returns, and holds what it was lent until then. st is what every holder holds before
 // the statement.
-func (ls *loans) deferredAndNamed(n naming, b int, j int, st []uint64) []lentNamed {
+func (ls *loans) deferredAndNamed(n naming, b int, j int, st *held) []lentNamed {
 	out := []lentNamed{}
 	s, ok := ls.stmtAt(b, j)
 	if !ok || s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) {

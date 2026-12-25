@@ -153,7 +153,7 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 		inner := loose && t.funcOrNamed(a) && t.funcOrNamed(b) && t.Kind(t.Underlying(a)) == KindFunc && t.Kind(t.Underlying(b)) == KindFunc &&
 			!(t.types[a].kind == KindNamed && t.types[b].kind == KindNamed) && !t.HasCleanup(a) && !t.HasCleanup(b)
 		return t.unify(a, b, params, bound, fixed, open, inner)
-	case KindSlice, KindPointer, KindRaw:
+	case KindSlice, KindPointer, KindRaw, KindBorrow:
 		return t.unify(n.elem, m.elem, params, bound, fixed, open, false)
 	case KindMap, KindResult:
 		return t.unify(n.key, m.key, params, bound, fixed, open, false) && t.unify(n.elem, m.elem, params, bound, fixed, open, false)
@@ -329,7 +329,7 @@ func (t Table) MentionsParam(x Type, p Type) bool {
 	}
 	n := t.types[x]
 	switch n.kind {
-	case KindArray, KindSlice, KindPointer, KindRaw, KindOptional:
+	case KindArray, KindSlice, KindPointer, KindRaw, KindOptional, KindBorrow:
 		return t.MentionsParam(n.elem, p)
 	case KindMap, KindResult:
 		return t.MentionsParam(n.key, p) || t.MentionsParam(n.elem, p)

@@ -1,0 +1,239 @@
+package mir
+
+import (
+	"strconv"
+
+	"github.com/comeback-lang/comeback/internal/types"
+)
+
+// This file holds the verifier's rules on borrows that are values: what a function with a
+// `from` clause returns when it lends its caller a place, and what the caller makes of it.
+//
+// Everywhere else in MIR a borrow is a mark on a local (Local.Ref, Local.Dependent), and a
+// statement binds the local to a place that it names. The result of a call is bound to a
+// place that only the callee names. So it has a type that says it (types.KindBorrow), and
+// a statement after the call says what the place is part of. The rules here hold lowering
+// to that, so that the other passes take nothing on trust:
+//
+//   - a borrow is no part of a value: nothing holds one but an optional and a result that
+//     a function returns, and no variable is of such a type, no parameter, and nothing
+//     that a function value captures;
+//   - a value that holds a borrow is given to a whole local and to nothing else: by a
+//     call, by a copy or a move of another, by the statement that builds an optional or a
+//     result, and by a StmtBorrow. It is never passed on, stored or borrowed;
+//   - what a borrow leads to is named by a StmtBorrow alone, which binds a local to it that
+//     the other rules know: one that stands for a place, or one that holds a window;
+//   - nothing is lent for writing through a borrow that was made for reading;
+//   - a function that returns a borrow has From, which names a parameter that is lent, and
+//     what it returns is written through exactly where that parameter is;
+//   - right after a call whose result holds a borrow stands the StmtHeld that says what the
+//     borrow is a part of: the place that the argument for the parameter of From lends. No
+//     StmtHeld stands anywhere else;
+//   - a borrow is not made of the storage of a local of the function itself.
+//
+// That what is returned is a place of the parameter that From names is held by the
+// ownership checker and by VerifyBorrows, which know what each local refers to.
+
+// borrowTypes checks that no type of the program is made of borrows, but for what a
+// function returns.
+func (v *verifier) borrowTypes() {
+	T := v.p.Types
+	v.f = Func{Name: "the program"}
+	v.where = "types"
+	refuse := func(x types.Type, part types.Type) {
+		if part != types.Invalid && T.HoldsBorrow(part) {
+			v.fail("the type " + v.name(x) + " holds a borrow")
+		}
+	}
+	for i := 0; i < T.NumTypes(); i++ {
+		x := types.Type(i)
+		switch T.Kind(x) {
+		case types.KindArray, types.KindSlice, types.KindPointer, types.KindRaw, types.KindBorrow:
+			refuse(x, T.Elem(x))
+		case types.KindMap:
+			refuse(x, T.Key(x))
+			refuse(x, T.Elem(x))
+		case types.KindNamed:
+			refuse(x, T.Underlying(x))
+		case types.KindOptional:
+			if T.Kind(T.Elem(x)) != types.KindBorrow {
+				refuse(x, T.Elem(x))
+			}
+		case types.KindResult:
+			refuse(x, T.Err(x))
+			if T.Kind(T.Value(x)) != types.KindBorrow {
+				refuse(x, T.Value(x))
+			}
+		case types.KindTuple:
+			for k := 0; k < T.Count(x); k++ {
+				refuse(x, T.At(x, k))
+			}
+		case types.KindFunc:
+			refuse(x, T.Results(x))
+			for k := 0; k < T.Count(x); k++ {
+				refuse(x, T.At(x, k))
+			}
+		case types.KindStruct:
+			for k := 0; k < T.NumFields(x); k++ {
+				refuse(x, T.Field(x, k).Type)
+			}
+		}
+	}
+	for _, g := range v.p.Globals {
+		if T.HoldsBorrow(g.Type) {
+			v.fail("the package variable " + g.Name + " holds a borrow")
+		}
+	}
+}
+
+// holder checks a local whose type holds a borrow: it is a temporary or a result, and it
+// has the value itself.
+func (v *verifier) holder(local int32) {
+	l := v.f.Locals[local]
+	if l.Kind != LocalTemp && l.Kind != LocalResult {
+		v.fail("_" + strconv.Itoa(int(local)) + " holds a borrow, and is neither a temporary nor a result")
+	}
+	if l.Ref || l.Dependent || l.Carried || l.Holder != NotHolder {
+		v.fail("_" + strconv.Itoa(int(local)) + " holds a borrow, and is marked as a local that does not have its value")
+	}
+	if b := v.p.Types.Borrowed(l.Type); v.p.Types.HoldsBits(b) && v.kind(v.p.Types.Elem(b)) != types.KindSlice {
+		v.fail("_" + strconv.Itoa(int(local)) + " holds the bits of a value that is no slice")
+	}
+}
+
+// through checks a statement that borrows what a borrow leads to.
+func (v *verifier) through(s Stmt) {
+	T := v.p.Types
+	b := PlaceType(v.p, v.f, s.Base.Holding())
+	if s.Mut && !T.Writes(b) {
+		v.fail("what a borrow for reading leads to is lent for writing")
+	}
+	if T.HoldsBits(b) && !s.Dest.Global && int(s.Dest.Root) < len(v.f.Locals) && v.f.Locals[s.Dest.Root].Ref {
+		v.fail("a window that a call lends stands for a place")
+	}
+}
+
+// borrowed checks a statement that makes a borrow which is a value: what the function
+// returns. base and dest are the types of the two places.
+func (v *verifier) borrowed(s Stmt, base types.Type, dest types.Type) {
+	T := v.p.Types
+	if T.Kind(dest) != types.KindBorrow || s.Dest.Global || len(s.Dest.Proj) > 0 {
+		v.fail("a borrow is made in a part of what holds one")
+		return
+	}
+	if !v.same(base, T.Elem(dest)) {
+		v.fail("a " + v.name(dest) + " is made of a place of type " + v.name(base))
+	}
+	if s.Mut != T.Writes(dest) || s.Flag {
+		v.fail("a " + v.name(dest) + " is made by a borrow of another kind")
+	}
+	if s.Mut && v.owned(s.Base) {
+		v.fail("what an interface value holds is lent for writing, and not through a borrow of the interface value")
+	}
+	if !T.HoldsBits(dest) && v.own(s.Base) {
+		v.fail("a borrow is made of the storage of _" + strconv.Itoa(int(s.Base.Root)) + ", which ends with the function")
+	}
+}
+
+// own reports whether a place lies in the storage that a function has for its locals: no
+// step from a local that has its value itself leads out of it.
+func (v *verifier) own(p Place) bool {
+	T := v.p.Types
+	if p.Global || v.f.Locals[p.Root].Ref {
+		return false
+	}
+	t := v.f.Locals[p.Root].Type
+	for _, step := range p.Proj {
+		switch step.Kind {
+		case ProjDeref, ProjConcrete:
+			return false
+		case ProjLent:
+			return T.HoldsBits(t)
+		case ProjIndex:
+			if v.kind(t) == types.KindSlice {
+				return false
+			}
+		}
+		t = Step(T, t, step)
+	}
+	return true
+}
+
+// borrows checks a function, and its calls, against the rules on what a function lends its
+// caller.
+func (v *verifier) borrows() {
+	f := v.f
+	T := v.p.Types
+	v.where = "signature"
+	for _, r := range f.Results {
+		if !T.HoldsBorrow(f.Locals[r].Type) {
+			continue
+		}
+		if len(f.Results) != 1 || f.From < 1 || int(f.From) > len(f.Params) {
+			v.fail("a function returns a borrow, and has no parameter that it borrows from")
+			return
+		}
+		param := f.Locals[f.Params[f.From-1]]
+		switch {
+		case f.Captured(f.Params[f.From-1]):
+			v.fail("a function returns a borrow from what it captured")
+		case !param.Ref && !param.Dependent:
+			v.fail("a function returns a borrow from a parameter that it takes over")
+		case T.Writes(T.Borrowed(f.Locals[r].Type)) != (param.Ref && !param.ReadOnly):
+			v.fail("a function lends its caller a place for writing, and is itself lent it for reading, or the other way round")
+		}
+	}
+	type position struct {
+		block int
+		stmt  int
+	}
+	said := map[position]bool{}
+	for b, block := range f.Blocks {
+		t := block.Term
+		if t.Kind != TermCall || len(t.Dests) != 1 || !T.HoldsBorrow(PlaceType(v.p, f, t.Dests[0])) {
+			continue
+		}
+		v.where = "b" + strconv.Itoa(b) + " terminator"
+		callee := v.p.Funcs[t.Func]
+		if int(callee.From) < 1 || int(callee.From) > len(t.Args) {
+			v.fail("the call of " + callee.Name + " yields a borrow, and has no argument that it borrows from")
+			continue
+		}
+		arg := t.Args[callee.From-1]
+		at, stmt := v.after(int(t.Then), 0)
+		if stmt >= len(f.Blocks[at].Stmts) || f.Blocks[at].Stmts[stmt].Kind != StmtHeld {
+			v.fail("nothing says what the result of " + callee.Name + " borrows from")
+			continue
+		}
+		s := f.Blocks[at].Stmts[stmt]
+		said[position{block: at, stmt: stmt}] = true
+		if !samePlace(s.Dest, t.Dests[0]) || arg.Value.Kind != OperandCopy || !samePlace(s.Base, arg.Value.Place) || s.Mut != (arg.Pass == PassInout) {
+			v.fail("the result of " + callee.Name + " is said to borrow from another place than the one that the call lends")
+		}
+	}
+	for b, block := range f.Blocks {
+		for j, s := range block.Stmts {
+			if s.Kind == StmtHeld && !said[position{block: b, stmt: j}] {
+				v.where = "b" + strconv.Itoa(b) + " statement " + strconv.Itoa(j)
+				v.fail("a borrow is said to be held where no call has yielded one")
+			}
+		}
+	}
+}
+
+// after returns where the first statement stands that lowering put at a position or after
+// it: drop elaboration sets the flags of what a statement or a call gave a value first, in
+// a block of its own where it is a call.
+func (v *verifier) after(block int, stmt int) (int, int) {
+	f := v.f
+	for hops := 0; hops < 4; hops++ {
+		for stmt < len(f.Blocks[block].Stmts) && v.setsFlag(f.Blocks[block].Stmts[stmt]) {
+			stmt++
+		}
+		if stmt < len(f.Blocks[block].Stmts) || f.Blocks[block].Term.Kind != TermGoto {
+			break
+		}
+		block, stmt = int(f.Blocks[block].Term.Then), 0
+	}
+	return block, stmt
+}

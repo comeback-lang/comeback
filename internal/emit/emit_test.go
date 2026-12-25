@@ -274,6 +274,73 @@ func main() {
 	}
 }
 
+// TestWhatACallLends: a function that lends its caller a place returns the address of it, and
+// an optional of such an address is the one word of the address, null for `none`. So the
+// address is never null, also for a value without size, which may stand in a slice without
+// storage, and it is checked where the caller reaches the place, as a pointer is. A window
+// that a call lends is the slice itself, whose optional has a word of its own for `none`.
+func TestWhatACallLends(t *testing.T) {
+	text := `package main
+
+type nothing struct{}
+
+type box struct {
+	all  []nothing
+	nums []int
+	rows [][]int
+}
+
+func (b box) First() nothing from b { return b.all[0] }
+
+func (b box) Num(i int) int? from b {
+	if i < len(b.nums) {
+		return b.nums[i]
+	}
+	return none
+}
+
+func (b box) Row(i int) []int? from b { return b.rows[i] }
+
+func (n nothing) Say() int { return 1 }
+
+func main() {
+	b := box{all: []nothing{nothing{}}, nums: []int{4}, rows: [][]int{[]int{5}}}
+	println(b.First().Say())
+	if n := &b.Num(0) {
+		println(n)
+	}
+	if r := &b.Row(0) {
+		println(len(r))
+	}
+}
+`
+	ir := own(emitText(t, "lent.cb", text, emit.Options{}))
+	function := func(name string) string {
+		at := strings.Index(ir, name+"(")
+		for at >= 0 && !strings.HasPrefix(ir[strings.LastIndex(ir[:at], "\n")+1:], "define ") {
+			next := strings.Index(ir[at+1:], name+"(")
+			if next < 0 {
+				t.Fatalf("no function %s", name)
+			}
+			at += 1 + next
+		}
+		start := strings.LastIndex(ir[:at], "\n") + 1
+		return ir[start : start+strings.Index(ir[start:], "\n}\n")]
+	}
+	if first := function("box.First"); !strings.Contains(first, "store ptr inttoptr (i64 1 to ptr), ptr %r0") {
+		t.Errorf("the address of a value without size may be null:\n%s", first)
+	}
+	if num := function("box.Num"); !strings.Contains(num, "store ptr null, ptr %r0") || !regexp.MustCompile(`store ptr %t\d+, ptr %r0`).MatchString(num) {
+		t.Errorf("an optional of an address is not the address:\n%s", num)
+	}
+	if row := function("box.Row"); regexp.MustCompile(`store ptr \S+, ptr %r0`).MatchString(row) || !strings.Contains(row, "ptr %r0") {
+		t.Errorf("an optional of a window is one address:\n%s", row)
+	}
+	if !regexp.MustCompile(`(%t\d+) = load ptr, ptr %\S+\n\s*(%t\d+) = icmp ne ptr (%t\d+), null`).MatchString(function("@main.main")) {
+		t.Errorf("the caller does not check the address it was lent:\n%s", function("@main.main"))
+	}
+}
+
 // TestEveryCutBuilds runs the whole front end on every test program cut at every
 // byte. Most cuts are not programs, and the few that are (a program that ends early
 // and still makes sense) must go all the way to LLVM IR: the passes after the checker

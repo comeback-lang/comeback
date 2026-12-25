@@ -1,0 +1,21 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct{ rows []row }
+
+func (t inout table) At(i int) row from t { return t.rows[i] }
+
+func main() {
+	t := table{rows: []row{row{n: 1}, row{n: 2}}}
+	a := t.At(0)
+	b := t.At(1)
+	println(a.n, b.n)
+	c := &t.At(0)
+	d := &t.At(1)
+	d.n = 3
+	println(c.n)
+}

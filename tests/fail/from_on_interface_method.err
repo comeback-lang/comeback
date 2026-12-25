@@ -5,6 +5,7 @@ error[E0199]: `from` clauses on the methods of an interface are not supported ye
   |                         ^^^^^^ not supported by this version of cb
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: an interface may list a method that a loop ranges over by its name, as in `All(yield func(E) bool)`: `for v := range x.All` then calls the method with the body of the loop
+help: an interface may list a method that is given what to do with a place, as in `With(i int, use func(Row))`
+help: or one that a loop ranges over by its name, as in `All(yield func(E) bool)`: `for v := range x.All` then calls the method with the body of the loop
 
 cb: found 1 error; run `cb explain E0199` to read more about it

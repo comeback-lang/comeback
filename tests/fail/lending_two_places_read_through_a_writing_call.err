@@ -1,0 +1,32 @@
+error[E0810]: `t` is lent for writing while `a` borrows from it
+  at fail/lending_two_places_read_through_a_writing_call.cb:15:7
+   |
+14 |     a := t.At(0)
+   |          ~ the result of `t.At(0)` borrows `t` here
+15 |     b := t.At(1)
+   |          ^ `t` is lent for writing here: the call may change it
+16 |     println(a.n, b.n)
+   |             ~~~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: to look at two places at once, find them with a function that takes `t` in the default mode: the one that is called here takes it with `inout`, so the call may change `t`
+help: or use `a` for the last time before this: a borrow ends where it is last used
+
+error[E0810]: `t` is lent for writing while `c` borrows from it
+  at fail/lending_two_places_read_through_a_writing_call.cb:18:8
+   |
+17 |     c := &t.At(0)
+   |           ~ the result of `t.At(0)` borrows `t` here
+18 |     d := &t.At(1)
+   |           ^ `t` is lent for writing here: the call may change it
+19 |     d.n = 3
+20 |     println(c.n)
+   |             ~~~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

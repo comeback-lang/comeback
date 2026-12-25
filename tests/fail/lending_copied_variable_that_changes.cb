@@ -1,0 +1,32 @@
+package main
+
+type point struct{ x, y int }
+
+type table struct {
+	rows  []point
+	spare point
+	n     int
+}
+
+// The variable is given another place: with the `&` the assignment would write into the row.
+func (t inout table) Pick(k int) point from t {
+	p := t.rows[0]
+	if k > 0 {
+		p = t.spare
+	}
+	return p
+}
+
+func (t inout table) Moved() point from t {
+	p := t.rows[0]
+	p.x++
+	return p
+}
+
+// Nothing changes this one: the `&` is all that is missing.
+func (t inout table) Plain() point from t {
+	p := t.rows[0]
+	return p
+}
+
+func main() {}

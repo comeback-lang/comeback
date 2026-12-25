@@ -357,8 +357,15 @@ func (fl *flow) walk(edge func(to int32, st state)) {
 		case mir.StmtDelete:
 			fl.use(s.Base, s.Span, howRead, -1)
 			fl.operand(s.A, s.Span)
-		case mir.StmtClear, mir.StmtBorrow:
+		case mir.StmtClear:
 			fl.use(s.Base, s.Span, howRead, -1)
+		case mir.StmtBorrow:
+			fl.use(s.Base, s.Span, howRead, -1)
+			// A local that stands for a place is not followed. One that has the borrow as
+			// its value, for the caller of the function, is given it here.
+			fl.assign(s.Dest, s.Span)
+		case mir.StmtHeld:
+			fl.use(s.Dest, s.Span, howRead, -1)
 		case mir.StmtSwap:
 			fl.use(s.Dest, s.Span, howRead, -1)
 			fl.use(s.Base, s.Span, howRead, -1)

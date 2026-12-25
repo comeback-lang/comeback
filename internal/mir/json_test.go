@@ -25,14 +25,14 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 	}{
 		// The one unnamed position of the kinds of type is the end of the predeclared
 		// kinds, a constant of package types that no type has.
-		{"type kinds", typeKindNames, int(types.KindEnum), []int{int(types.KindUntypedNull) + 1}},
+		{"type kinds", typeKindNames, int(types.KindBorrow), []int{int(types.KindUntypedNull) + 1}},
 		{"modes", modeNames, int(types.ModeSink), nil},
 		{"local kinds", localKindNames, int(LocalTemp), nil},
 		{"holder kinds", holderKindNames, int(HolderFull), nil},
-		{"projections", projKindNames, int(ProjDeref), nil},
+		{"projections", projKindNames, int(ProjLent), nil},
 		{"operand kinds", operandKindNames, int(OperandMove), nil},
 		{"passes", passNames, int(PassRef), nil},
-		{"statement kinds", stmtKindNames, int(StmtSwap), nil},
+		{"statement kinds", stmtKindNames, int(StmtHeld), nil},
 		{"rvalue kinds", rvalueKindNames, int(RvMember), nil},
 		{"terminator kinds", termKindNames, int(TermTrap), nil},
 		{"operators", opNames, int(OpMax), nil},
@@ -133,6 +133,7 @@ func typeKinds() map[string]*shape {
 		"optional": {what: "optional type", fields: []string{"elem"}},
 		"pointer":  {what: "owning pointer type", fields: []string{"elem"}},
 		"raw":      {what: "raw pointer type", fields: []string{"elem"}},
+		"borrow":   {what: "borrow type", fields: []string{"elem", "writes", "bits"}},
 		"map":      {what: "map type", fields: []string{"key", "value"}},
 		"result":   {what: "result type", fields: []string{"value", "err"}},
 		"tuple":    {what: "tuple type", fields: []string{"elems"}},
@@ -335,6 +336,7 @@ func everyRecord() Program {
 	table.Optional(named)
 	table.Pointer(named)
 	table.Raw(types.Invalid)
+	table.Borrow(named, true, false)
 	table.Map(types.String, ints)
 	table.Result(types.Int, shaped)
 	table.Enum(types.Uint8, []types.EnumMember{{Name: "Red", Value: 0}, {Name: "Green", Value: 1}})
@@ -443,8 +445,9 @@ func TestJSONWritesTheMarksOfAFunctionType(t *testing.T) {
 		{"a function that may change what it captured", marked, `"mutating":true,"borrows":0}`},
 		{"a parameter that is lent to be called", taking, `"whole":false,"reads":false},`},
 		{"a parameter that is lent for reading only", table.Reading(taking, []bool{true, false}), `"whole":false,"reads":true},`},
-		{"a result that borrows from the receiver", table.Borrowing(first, -1), `"mutating":false,"borrows":1}`},
-		{"a result that borrows from the second parameter", table.Borrowing(first, 1), `"mutating":false,"borrows":3}`},
+		{"a result that borrows from the receiver", table.Borrowing(first, -1, 0), `"mutating":false,"borrows":1}`},
+		{"a result that borrows from the second parameter", table.Borrowing(first, 1, 0), `"mutating":false,"borrows":3}`},
+		{"a place that is lent where there is one", table.Borrowing(first, 1, types.LendsMaybe), `"mutating":false,"borrows":3,"lends":2}`},
 	}
 	for _, c := range cases {
 		var b strings.Builder

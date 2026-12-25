@@ -114,6 +114,9 @@ type lowerer struct {
 	// local that the literal is in when a part of it is taken out (see takenFrom): the first
 	// one until then.
 	literals map[int32]int32
+	// leads has the temporaries that stand for a place which a call lends, or that hold the
+	// window it lends.
+	leads map[int32]bool
 	// kept has what the value that a return statement gave a result borrows from: the
 	// result is lent with it up to the return itself (see leave).
 	kept []carried
@@ -204,6 +207,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
+	l.leads = map[int32]bool{}
 	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
@@ -497,7 +501,10 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		if kind == mir.LocalParam {
 			// An `inout` parameter is the place of the caller. A value of a move type
 			// that is only lent is held by its bits, which the function does not own.
-			switch l.passOf(obj) {
+			switch l.passTo(cf, obj) {
+			case mir.PassRef:
+				// The parameter that the function lends its caller a place of.
+				local.Ref, local.ReadOnly = true, true
 			case mir.PassInout:
 				// One that is declared `inout var` is the caller's variable, which
 				// owns its slice; a slice without the word is a window.
@@ -550,6 +557,12 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Params = append(f.Params, int32(len(f.Locals)-1))
 	}
 	f.Stops = cf.Recovery != 0
+	if l.info.Lends(cf) {
+		// The place that is lent, or none, or an error.
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalResult, Type: l.lentType(cf), Span: f.Span})
+		f.Results = append(f.Results, int32(len(f.Locals)-1))
+		return f
+	}
 	if cf.Fails {
 		// A function that can fail has one result: what it declares, or its error.
 		// Results it gives names to are variables of its body, which a `return` gathers.
@@ -621,6 +634,7 @@ func (l *lowerer) body(fi int32) {
 	l.held = map[int32]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
+	l.leads = map[int32]bool{}
 	l.outs = []int32{}
 	l.sites = []int32{}
 	at := len(l.caps)
@@ -746,6 +760,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 	l.held = map[int32]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
+	l.leads = map[int32]bool{}
 	l.cur = l.block()
 	placed := false
 	for _, g := range l.info.Globals {
@@ -936,6 +951,9 @@ func (l *lowerer) over(local int32, span source.Span) {
 // to a part of it.
 func (l *lowerer) marked(t types.Type) bool {
 	T := &l.info.Types
+	if T.HoldsBorrow(t) {
+		return T.NeedsDrop(t) // the error that may stand in the place of a borrow
+	}
 	u := T.Underlying(t)
 	// A number with a cleanup method, as a `type Fd int`, owns what the method
 	// stands for, and has an end like any other value of a move type.

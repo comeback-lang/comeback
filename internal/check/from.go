@@ -71,7 +71,7 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 		c.notYet(clause.Span, "`from` clauses on function literals", []string{"declare the function with a name at the top level of the file: a declared function or method may end its signature with `from`"})
 		return 0, false
 	case decl.Kind == syntax.NodeMethodSpec:
-		c.notYet(clause.Span, "`from` clauses on the methods of an interface", []string{"an interface may list a method that a loop ranges over by its name, as in `All(yield func(E) bool)`: `for v := range x.All` then calls the method with the body of the loop"})
+		c.notYet(clause.Span, "`from` clauses on the methods of an interface", []string{"an interface may list a method that is given what to do with a place, as in `With(i int, use func(Row))`", "or one that a loop ranges over by its name, as in `All(yield func(E) bool)`: `for v := range x.All` then calls the method with the body of the loop"})
 		return 0, false
 	}
 	name := "`" + f.Name + "`"
@@ -79,7 +79,8 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 	if c.tree.ListLen(clause.A) > 1 {
 		second := c.tree.ListAt(clause.A, 1)
 		last := c.tree.ListAt(clause.A, c.tree.ListLen(clause.A)-1)
-		c.report(diag.Diagnostic{
+		c.info.Funcs[fi].Waits = -1
+		d := diag.Diagnostic{
 			Code:    diag.FromSeveral,
 			Message: "the result of " + name + " borrows from more than one parameter",
 			Primary: diag.Label{Span: c.span(second), Text: "a second source"},
@@ -87,16 +88,24 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 			Notes:   []string{"`from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs"},
 			Help:    []string{"what the returned function needs of another parameter, it must own: take that parameter with `sink`, or make a value of its own with `clone` before the function literal"},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(first).End, End: c.span(last).End}, Replacement: "", Text: "keep `" + c.tree.Name(first) + "` alone"}},
-		})
+		}
+		if len(results) == 1 && T.Under(results[0]) != types.KindFunc {
+			d.Help = []string{"to choose between places of two parameters, return what tells them apart, as a `bool`, and let the caller choose", "where every `return` gives a place of the same one, name that one alone"}
+			d.Fixes = []diag.Fix{}
+		}
+		c.report(d)
 		return 0, false
 	}
 	// The parameter that is named.
 	want := c.tree.Name(first)
 	index, obj := 0, int32(0)
-	known := []string{}
+	known, named := []string{}, false
 	if f.Recv != 0 {
 		if o := c.info.Objects[f.Recv]; o.Name != "" && o.Name != "_" {
-			known = append(known, o.Name)
+			named = true
+			if c.canLend(f.Recv) {
+				known = append(known, o.Name)
+			}
 			if o.Name == want {
 				index, obj = -1, f.Recv
 			}
@@ -104,13 +113,17 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 	}
 	for i, p := range f.Params {
 		if o := c.info.Objects[p]; o.Name != "" && o.Name != "_" {
-			known = append(known, o.Name)
+			named = true
+			if c.canLend(p) || o.Type == types.Invalid || len(results) != 1 || T.Under(results[0]) == types.KindFunc {
+				known = append(known, o.Name)
+			}
 			if o.Name == want && obj == 0 {
 				index, obj = i, p
 			}
 		}
 	}
 	if obj == 0 || want == "_" {
+		c.info.Funcs[fi].Waits = -1
 		d := diag.Diagnostic{
 			Code:    diag.FromNamesNothing,
 			Message: "`from` names `" + want + "`, which is no parameter of " + name,
@@ -129,6 +142,9 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 			d.Help = []string{"give the receiver a name, as in `(s " + c.text(c.tree.Node(decl.D).B) + ")`, and name it after `from`"}
 		case len(known) == 0:
 			d.Help = []string{name + " has no parameter with a name: a result can borrow only from what the function is lent"}
+			if named {
+				d.Help = []string{name + " has no parameter that a place could be lent of: each is copied, or given to the function"}
+			}
 			d.Fixes = []diag.Fix{remove}
 		default:
 			best, bestDistance := "", 0
@@ -155,32 +171,47 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 	}
 	c.info.Ref[first] = obj
 	c.info.TypeOf[first] = c.info.Objects[obj].Type
-	// The result: one unnamed value of a function type.
+	// The result: one value without a name.
+	how := types.Lending(0)
+	if len(results) == 1 && results[0] != types.Invalid {
+		how = T.LendingOf(results[0])
+	}
 	switch {
-	case c.tree.ListLen(sig.B) == 0 && sig.C == 0:
-		c.report(diag.Diagnostic{
+	case c.tree.ListLen(sig.B) == 0:
+		d := diag.Diagnostic{
 			Code:    diag.FromNothingToBorrow,
 			Message: name + " returns nothing that could borrow from `" + want + "`",
 			Primary: diag.Label{Span: clause.Span, Text: "`from` speaks of the result, and " + name + " has none"},
-			Notes:   []string{"`from` says that the function value which a function returns borrows from one of its parameters; a parameter that the function only reads or changes needs no clause"},
+			Notes:   []string{"`from` says that what a function returns borrows from one of its parameters; a parameter that the function only reads or changes needs no clause"},
 			Fixes:   []diag.Fix{remove},
-		})
-		return 0, false
-	case sig.C != 0 || f.Fails:
-		c.info.Funcs[fi].Waits = obj
-		c.notYet(clause.Span, "`from` clauses on a function that can fail", []string{"this version of cb accepts the clause on a function whose one result is a function value, as in " + example})
+		}
+		if sig.C != 0 {
+			d.Primary.Text = "`from` speaks of the result, and " + name + " returns nothing or an error"
+			d.Notes = append(d.Notes, "an error is the caller's own, and borrows nothing")
+		}
+		c.report(d)
 		return 0, false
 	case len(results) != 1 || c.tree.ListLen(c.tree.Node(c.tree.ListAt(sig.B, 0)).A) > 0:
 		c.info.Funcs[fi].Waits = obj
-		c.notYet(clause.Span, "`from` clauses on several results, or on a result with a name,", []string{"this version of cb accepts the clause on a function whose one result is a function value without a name, as in " + example})
+		c.notYet(clause.Span, "`from` clauses on several results, or on a result with a name,", c.oneResult(sig, results, want))
 		return 0, false
 	case results[0] == types.Invalid:
 		return 0, false
-	case T.Under(results[0]) != types.KindFunc:
+	case (sig.C != 0 || f.Fails) && T.Under(results[0]) == types.KindFunc && how == 0:
 		c.info.Funcs[fi].Waits = obj
-		c.notYet(clause.Span, "`from` clauses on a result that is no function value", []string{"this version of cb accepts the clause on a function whose one result is a function value, as in " + example, "to hand out the items of `" + want + "` today, return a function that a loop ranges over: it lends each item to the body of the loop"})
+		c.notYet(clause.Span, "`from` clauses on a function value that is returned by a function which can fail", []string{"this version of cb accepts the clause on a function that returns a function value and cannot fail, as in " + example})
+		return 0, false
+	case (sig.C != 0 || f.Fails) && how&types.LendsMaybe != 0:
+		c.info.Funcs[fi].Waits = obj
+		c.notYet(clause.Span, "`from` clauses on an optional that is returned by a function which can fail", []string{"let an error stand for the value that is missing, and declare the result without the `?`"})
+		return 0, false
+	case how&types.LendsMaybe != 0 && how&types.LendsWhole == 0 && T.Under(T.Elem(T.Underlying(results[0]))) == types.KindFunc:
+		c.info.Funcs[fi].Waits = obj
+		c.notYet(clause.Span, "`from` clauses on an optional of a function value", []string{"this version of cb accepts the clause on a result that is a function value, as in " + example})
 		return 0, false
 	}
+	// lends is set for a result that is a place of the parameter, and no function value.
+	lends := how != 0 || T.Under(results[0]) != types.KindFunc
 	o := c.info.Objects[obj]
 	if o.Type == types.Invalid {
 		return 0, false
@@ -201,8 +232,30 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 	what := c.what(obj)
 	isFunc := T.Under(o.Type) == types.KindFunc
 	mayBeFunc := isFunc || (T.Under(o.Type) == types.KindOptional && T.Under(T.Elem(T.Underlying(o.Type))) == types.KindFunc)
-	open := T.IsParam(o.Type) && T.Core(o.Type) == types.Invalid && !T.IsCopy(o.Type)
+	// A type parameter may stand for a function type. A result that is a place of such a
+	// parameter calls nothing: it is the place that holds the function.
+	open := !lends && T.IsParam(o.Type) && T.Core(o.Type) == types.Invalid && !T.IsCopy(o.Type)
 	switch {
+	case lends && o.Mode == types.ModeSink:
+		c.report(diag.Diagnostic{
+			Code:    diag.FromGiven,
+			Message: "the result of " + name + " cannot borrow from `" + want + "`, which the function is given",
+			Primary: diag.Label{Span: c.span(first), Text: "`" + want + "` is declared `sink`: it belongs to " + name},
+			Related: []diag.Label{{Span: declared, Text: "the " + what + " is given to the function here"}},
+			Notes:   []string{"a result borrows from what the caller still owns; a value that the function was given is its own, and is gone when the function returns"},
+			Help:    []string{"to lend the caller a part of `" + want + "`, take it in the default mode, or with `inout` where the caller is to write through the result", "to give the caller a part of `" + want + "`, remove the clause"},
+		})
+		return 0, false
+	case lends && o.Mode == types.ModeDefault && c.plainValue(o.Type):
+		c.report(diag.Diagnostic{
+			Code:    diag.FromCopied,
+			Message: "the result of " + name + " has nothing to borrow from `" + want + "`, which is copied",
+			Primary: diag.Label{Span: c.span(first), Text: "`" + want + "` has the type `" + c.typeName(o.Type) + "`, which has no parts"},
+			Related: []diag.Label{{Span: declared, Text: "the function gets a copy of its own here"}},
+			Notes:   []string{"a number, a boolean, a string, a value of an enum and a raw pointer have no part that could be lent: the function returns a copy, and the caller's variable stays free"},
+			Fixes:   c.clauseInstead(f, obj, c.span(first), remove, results[0]),
+		})
+		return 0, false
 	case o.Mode == types.ModeSink && isFunc && index < 0:
 		// An adapter that is a method: the function value it takes over is its
 		// receiver, which a call does not follow yet.
@@ -242,7 +295,7 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 		}
 		c.report(d)
 		return 0, false
-	case o.Mode == types.ModeDefault && T.IsCopy(o.Type):
+	case !lends && o.Mode == types.ModeDefault && T.IsCopy(o.Type):
 		d := diag.Diagnostic{
 			Code:    diag.FromCopied,
 			Message: "the result of " + name + " has nothing to borrow from `" + want + "`, which is copied",
@@ -259,6 +312,68 @@ func (c *checker) fromClause(fi int32, f Func, results []types.Type) (int, bool)
 		return 0, false
 	}
 	return index, true
+}
+
+// oneResult returns the help for a clause on several results, or on one with a name: how a
+// function with one result says the same.
+func (c *checker) oneResult(sig syntax.Node, results []types.Type, want string) []string {
+	T := &c.info.Types
+	if len(results) == 0 || results[0] == types.Invalid {
+		return []string{"this version of cb accepts the clause on a function with one result that has no name"}
+	}
+	one := c.typeName(results[0])
+	switch {
+	case len(results) == 1:
+		return []string{"this version of cb accepts the clause on a result without a name: `" + one + " from " + want + "`"}
+	case len(results) == 2 && T.Under(results[0]) != types.KindOptional && sig.C == 0 && results[1] != types.Invalid && T.IsBoolean(results[1]):
+		return []string{"to say whether there is one, declare one result that may be absent, and return `none` where there is nothing to lend: `" + one + "? from " + want + "`"}
+	case len(results) == 2 && T.Under(results[0]) != types.KindOptional && sig.C == 0 && T.IsDynamic(results[1]) && c.typeName(results[1]) == "error":
+		return []string{"a function that can fail says so with `!`, and returns the error in place of the result: `" + one + " ! error from " + want + "`"}
+	}
+	return []string{"this version of cb accepts the clause on a function with one result", "to lend several places at once, take a function that is given them, as in `use func(" + one + ", " + c.typeName(results[1]) + ")`, and call that"}
+}
+
+// canLend reports whether a parameter, or a receiver, is one that a function can lend its
+// caller a place of.
+func (c *checker) canLend(obj int32) bool {
+	o := c.info.Objects[obj]
+	return o.Name != "" && o.Name != "_" && o.Type != types.Invalid && o.Mode != types.ModeSink && (o.Mode != types.ModeDefault || !c.plainValue(o.Type))
+}
+
+// clauseInstead returns the edits for a clause that names a parameter which nothing can be
+// lent of: the one other parameter that could be meant, or no clause at all, where the result
+// is one that can be copied.
+func (c *checker) clauseInstead(f Func, named int32, at source.Span, remove diag.Fix, result types.Type) []diag.Fix {
+	all, found := []int32{}, int32(0)
+	if f.Recv != 0 {
+		all = append(all, f.Recv)
+	}
+	all = append(all, f.Params...)
+	for _, p := range all {
+		if p == named || !c.canLend(p) {
+			continue
+		}
+		if found != 0 {
+			return []diag.Fix{remove}
+		}
+		found = p
+	}
+	if found == 0 {
+		return []diag.Fix{remove}
+	}
+	name := c.info.Objects[found].Name
+	fixes := []diag.Fix{{Span: at, Replacement: name, Text: "to lend the caller a place of `" + name + "`, name that"}}
+	if c.info.Types.IsCopy(result) {
+		fixes = append(fixes, remove)
+	}
+	return fixes
+}
+
+// plainValue reports whether a value of a type has no part that could be lent: a number, a
+// boolean, a string, a member of a closed enum or a raw pointer.
+func (c *checker) plainValue(t types.Type) bool {
+	T := &c.info.Types
+	return T.IsNumeric(t) || T.IsBoolean(t) || T.IsString(t) || T.IsRaw(t) || c.isEnum(t)
 }
 
 // wordBefore returns where a mode is written between two offsets of a receiver, with
@@ -321,7 +436,7 @@ func (c *checker) fromValue(node int32, fi int32, method bool) {
 	}
 	switch f := c.info.Funcs[fi]; {
 	case method && len(f.Params) == 0:
-		d.Fixes = []diag.Fix{{Span: source.Span{Start: c.span(node).End, End: c.span(node).End}, Replacement: "()", Text: "call the method: its result is the function value"}}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: c.span(node).End, End: c.span(node).End}, Replacement: "()", Text: pick(c.info.Lends(f), "call the method", "call the method: its result is the function value")}}
 	case method:
 		d.Help = []string{"call the method where its result is needed: `" + c.text(node) + "(...)`"}
 	default:
@@ -353,9 +468,6 @@ type lender struct {
 	// gathered is set where the parameter is the `...` one: its values are put in a
 	// slice that is made for the call.
 	gathered bool
-	// spread is set where a slice is spread over that parameter, `f(xs...)`: it is
-	// taken as a value without a name all the same.
-	spread bool
 	// as is the type that the argument is converted to for the call, where that makes
 	// a value of its own: an interface value or an optional. Such a value is one that
 	// no place holds, whatever the argument is.
@@ -387,27 +499,62 @@ func (c *checker) placeRoot(node int32) (int32, bool) {
 			}
 			return obj, true
 		default:
+			if obj := c.lentAt(node); obj != 0 {
+				return obj, !c.info.Objects[obj].rootless
+			}
 			return 0, false
 		}
 	}
 }
 
 // theWindow returns the window that an argument written at node is, with `&` or without:
-// a part of a slice, or a variable that was declared from one. 0 for the place of a slice.
-func (c *checker) theWindow(node int32) int32 {
+// a part of a slice, what a call lends of one, a variable that was declared from one, or a
+// borrow of such a variable. 0 for the place of a slice. made is the expression that makes
+// the window, or the window again where no single expression does.
+func (c *checker) theWindow(node int32) (window, made int32) {
+	return c.windowFrom(node, map[int32]bool{})
+}
+
+// windowFrom is theWindow for a borrow that others led to: seen has the variables on the way,
+// each of which is asked once.
+func (c *checker) windowFrom(node int32, seen map[int32]bool) (window, made int32) {
 	node = c.bare(node)
 	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary {
 		node = c.bare(n.A)
 	}
 	switch c.tree.Node(node).Kind {
 	case syntax.NodeSlice:
-		return node
+		return node, node
 	case syntax.NodeIdent:
-		if o := c.info.Objects[c.info.Ref[node]]; o.Window && !o.Stands {
-			return node
+		obj := c.info.Ref[node]
+		o := c.info.Objects[obj]
+		own := o.Window && !o.Stands
+		if !own && !o.Borrow || seen[obj] {
+			return 0, 0
+		}
+		seen[obj] = true
+		if o.From != 0 {
+			if w, made := c.windowFrom(o.From, seen); w != 0 {
+				return node, made
+			}
+		}
+		for _, b := range c.binds {
+			if b.borrow != obj || b.at == 0 {
+				continue
+			}
+			if w, made := c.windowFrom(b.at, seen); w != 0 {
+				return node, made
+			}
+		}
+		if own {
+			return node, node
+		}
+	default:
+		if obj := c.lentAt(node); obj != 0 && c.info.Objects[obj].Window {
+			return node, node
 		}
 	}
-	return 0
+	return 0, 0
 }
 
 // windowHeld returns the window whose place a function value holds, for one of its lenders:
@@ -418,7 +565,8 @@ func (c *checker) windowHeld(from lender) int32 {
 	if !from.write || from.temp || from.arg == 0 {
 		return 0
 	}
-	return c.theWindow(from.arg)
+	at, _ := c.theWindow(from.arg)
+	return at
 }
 
 // lends says what the result of a call of function fi borrows from, where the function
@@ -447,18 +595,21 @@ func (c *checker) lends(node int32, fi int32, args []operand, result *operand, s
 				index = i
 			}
 		}
-		if index >= len(args) {
+		// The values for a `...` parameter are put in a slice that is made for the call, also
+		// where there are none. A slice that is spread over it is passed as it is.
+		found.gathered = T.Variadic(f.Sig) && index == len(f.Params)-1 && n.Flag&syntax.FlagVariadic == 0
+		if index >= len(args) && !found.gathered {
 			return
 		}
 		if o.Mode == types.ModeSink {
 			// An adapter: the result has the loans of what was given, and is an
 			// owner where an owner was given.
-			if !spread {
+			if !spread && index < len(args) {
 				result.lenders = args[index].lenders
 			}
 			return
 		}
-		if !spread && !(T.Variadic(f.Sig) && index == len(f.Params)-1) && index < c.tree.ListLen(n.B) {
+		if !spread && !found.gathered && index < c.tree.ListLen(n.B) {
 			// A value of a declared type that is passed for the type it is declared
 			// as is the same value: nothing is made for the call.
 			if at := args[index]; at.mode != modeInvalid && (at.typ == o.Type || T.Underlying(at.typ) == T.Underlying(o.Type)) {
@@ -472,9 +623,6 @@ func (c *checker) lends(node int32, fi int32, args []operand, result *operand, s
 				}
 			}
 		}
-	}
-	if src != f.Recv && T.Variadic(f.Sig) && len(f.Params) > 0 && f.Params[len(f.Params)-1] == src {
-		found.gathered, found.spread = true, c.tree.Node(node).Flag&syntax.FlagVariadic != 0
 	}
 	if found.as != types.Invalid {
 		// Converted: see above.
@@ -535,8 +683,9 @@ func (c *checker) lentBy(node int32, lenders []lender) []diag.Label {
 
 // covered reports whether the function that is being checked may return a function
 // value that borrows from lenders: its own `from` clause names the parameter that
-// every one of them is a place of. A window of that parameter is none: it is gone when
-// the function returns.
+// every one of them is a place of, as it is written, or through a local borrow and what
+// another call lends. A window of that parameter is none: it is gone when the function
+// returns.
 func (c *checker) covered(lenders []lender) bool {
 	if c.fn < 0 {
 		return false
@@ -546,11 +695,36 @@ func (c *checker) covered(lenders []lender) bool {
 		return false
 	}
 	for _, from := range lenders {
-		if from.temp || from.root != src || c.windowHeld(from) != 0 {
+		if from.temp || c.windowHeld(from) != 0 {
+			return false
+		}
+		if _, ok := c.startsAt(from.root, src); !ok {
 			return false
 		}
 	}
 	return true
+}
+
+// A valueLent is a function value that borrows, which a function with a clause returns.
+type valueLent struct {
+	node int32
+	x    operand
+	fn   int32
+}
+
+// valuesReturned asks once more, when every function has been checked, whether each of them
+// borrows from the parameter that the clause names: see placesReturned.
+func (c *checker) valuesReturned() {
+	for _, r := range c.valuesLent {
+		outer, fn := c.returning, c.fn
+		c.fn = r.fn
+		if !c.covered(r.x.lenders) {
+			c.from(r.node)
+			c.returning = c.strip(r.node)
+			c.carriedKept(r.node, r.x)
+		}
+		c.returning, c.fn = outer, fn
+	}
 }
 
 // carriedAt checks the use of a function value that borrows, written at node: a use
@@ -571,6 +745,7 @@ func (c *checker) carriedAt(node int32, x *operand, use uint8) {
 		return
 	case useReturned:
 		if c.covered(x.lenders) {
+			c.valuesLent = append(c.valuesLent, valueLent{node: node, x: *x, fn: c.fn})
 			return
 		}
 	}
@@ -678,11 +853,7 @@ func (c *checker) temporaryHeld(node int32, from lender) {
 	}
 	if from.gathered {
 		d.Primary.Text = "what is passed for a `...` parameter is a slice made for the call: it has no name, and is dropped when the statement ends"
-		d.Help = []string{"declare the parameter as a slice, without `...`, and pass a variable that holds one: the result then borrows from that variable"}
-		if from.spread {
-			d.Primary.Text = "a slice that is spread over a `...` parameter is taken as a value without a name: this version of cb does not follow it as the place it is"
-			d.Help = []string{"declare the parameter as a slice, without `...`, and pass `" + c.text(from.arg) + "` as it is: the result then borrows from it"}
-		}
+		d.Help = []string{"put the values in a slice that has a name, and spread that over the parameter: the result then borrows from that slice"}
 		c.report(d)
 		return
 	}
@@ -697,6 +868,9 @@ func (c *checker) temporaryHeld(node int32, from lender) {
 // borrows.
 func (c *checker) carriedKept(node int32, x operand) {
 	T := &c.info.Types
+	if c.returning != 0 && c.returning == c.strip(node) && len(x.lenders) == 1 && x.lenders[0].root != 0 && c.clauseTold(x.lenders[0].root, "returned") {
+		return
+	}
 	text := "`" + c.text(node) + "`"
 	what := c.borrowedFrom(x.lenders)
 	d := diag.Diagnostic{
@@ -797,9 +971,19 @@ func (c *checker) carriedKept(node int32, x operand) {
 				d.Help = []string{"declare the parameter with the type " + as + ", so that the callers of `" + f.Name + "` hold the value that is borrowed from"}
 			}
 			if len(x.lenders) == 1 && x.lenders[0].root != 0 {
-				// A window or a borrow of the parameter, held in a local variable.
-				if o := c.info.Objects[x.lenders[0].root]; !o.Param && o.Source == src && o.From != 0 {
-					d.Help = []string{"pass the place of " + name + " itself: write `" + c.text(o.From) + "` in the call, where it has `" + o.Name + "`"}
+				// A place of something else, reached through a borrow or a call.
+				root := x.lenders[0].root
+				if other, _ := c.startsAt(root, src); other != 0 && other != root && c.info.Objects[other].Ident != 0 {
+					o := c.info.Objects[other]
+					of := "`" + c.text(x.lenders[0].arg) + "` is a place of `" + o.Name + "`, "
+					if o.Param && o.Mode != types.ModeSink {
+						of += "which is not what the clause names"
+					} else {
+						of += "which belongs to `" + f.Name + "` and is gone when the function returns"
+					}
+					d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: of})
+				} else if o := c.info.Objects[root]; other == root && o.Ident != 0 && o.Func != -1 && c.behindRaw(x.lenders[0].arg) == 0 && (!o.Param || o.Mode == types.ModeSink) {
+					d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` belongs to `" + f.Name + "` and is gone when the function returns"})
 				}
 			}
 		default:
@@ -834,14 +1018,17 @@ func (c *checker) windowReturned(d *diag.Diagnostic, node int32, x operand, f Fu
 		return false
 	}
 	from := x.lenders[0]
-	root := from.root
-	if o := c.info.Objects[root]; !o.Param && o.Source != 0 {
-		root = o.Source
+	root := int32(0)
+	for _, at := range c.reached(from.root) {
+		if o := c.info.Objects[at]; at != 0 && (o.Param || !o.Borrow && !o.Window) {
+			root = at
+			break
+		}
 	}
 	if o := c.info.Objects[root]; !o.Param || o.Mode == types.ModeSink {
 		return false // a slice of the function itself, which is gone as a whole
 	}
-	at := c.windowHeld(from)
+	at, made := c.theWindow(from.arg)
 	window := "`" + c.text(at) + "`"
 	callee := c.strip(c.tree.Node(from.call).A)
 	if n := c.tree.Node(callee); n.Kind == syntax.NodeSelector {
@@ -851,17 +1038,8 @@ func (c *checker) windowReturned(d *diag.Diagnostic, node int32, x operand, f Fu
 	d.Primary.Text = "this function value refers to the window " + window
 	d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: window + " is a window: `" + f.Name + "` holds its start and its length until it returns"})
 	d.Notes = []string{"a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `" + f.Name + "`, and does not"}
-	d.Help = []string{"return a function literal that makes the window each time it runs: it takes `" + strings.TrimPrefix(c.text(c.windowMade(at)), "&") + "` there, calls `" + c.text(callee) + "` with it, and uses the result"}
+	d.Help = []string{"return a function literal that makes the window each time it runs: it takes `" + c.text(made) + "` there, calls `" + c.text(callee) + "` with it, and uses the result"}
 	return true
-}
-
-// windowMade returns the expression that makes a window which is held at node: a cut, or a
-// call that lends one, or node itself where no single expression is known.
-func (c *checker) windowMade(node int32) int32 {
-	if o := c.info.Objects[c.info.Ref[node]]; c.tree.Node(node).Kind == syntax.NodeIdent && o.From != 0 {
-		return o.From
-	}
-	return node
 }
 
 // throughRaw gives the message d on a function value that is returned its words
@@ -1002,9 +1180,15 @@ func (c *checker) clauseFix(fi int32, obj int32) []diag.Fix {
 	if r := c.info.Objects[f.Results[0]]; r.Type == types.Invalid || T.Under(r.Type) != types.KindFunc || T.Kind(r.Type) == types.KindParam || (r.Name != "" && r.Name != "_") {
 		return none
 	}
+	return c.clauseEdit(fi, obj, "say in the signature that what `"+f.Name+"` returns borrows from `"+o.Name+"`")
+}
+
+// clauseEdit returns the fix that ends the signature of function fi with a `from` clause
+// for its parameter obj, with the text that says what it is for.
+func (c *checker) clauseEdit(fi int32, obj int32, text string) []diag.Fix {
+	f, o := c.info.Funcs[fi], c.info.Objects[obj]
 	sig := c.tree.Node(c.tree.Node(f.Decl).B)
 	end := sig.Span.End
-	text := "say in the signature that what `" + f.Name + "` returns borrows from `" + o.Name + "`"
 	if c.tree.ListLen(sig.B) == 1 {
 		// A clause after a function type that is written out would belong to that
 		// type: parentheses end the type first.

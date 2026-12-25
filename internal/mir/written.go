@@ -14,13 +14,16 @@ import "github.com/comeback-lang/comeback/internal/types"
 // as writing through the local that holds it.
 //
 // One that is lent to a parameter which only reads it is not called: see OnlyRead.
+//
+// The result of a call that lends a place is written through where the local that is bound
+// to that place is.
 func Written(p Program, f Func) []bool {
 	out := make([]bool, len(f.Locals))
 	called := func(arg Arg) bool {
 		return arg.Pass == PassLend && arg.Value.Reads() && Mutates(p, f, arg.Value)
 	}
 	mark := func(p Place) {
-		if !p.Global && (f.Locals[p.Root].Dependent || f.Locals[p.Root].Ref) {
+		if !p.Global && (f.Locals[p.Root].Dependent || f.Locals[p.Root].Ref || p.Leads()) {
 			out[p.Root] = true
 		}
 	}

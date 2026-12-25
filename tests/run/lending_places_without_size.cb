@@ -1,0 +1,91 @@
+package main
+
+// A type without size: the elements of a slice of it have no storage of their own, and a
+// borrow of one is a borrow all the same, also in an optional.
+
+type nothing struct{}
+
+func (n nothing) Say() string { return "nothing" }
+
+type box struct {
+	all  []nothing
+	one  nothing
+	rows [][]int
+	arr  [2]nothing
+	none [0]int
+}
+
+func (b inout box) At(i int) nothing from b { return b.all[i] }
+
+func (b box) Peek(i int) nothing from b { return b.all[i] }
+
+func (b box) Find(i int) nothing? from b {
+	if i < len(b.all) {
+		return b.all[i]
+	}
+	return none
+}
+
+func (b box) Must(i int) nothing ! error from b { return b.all[i] }
+
+func (b box) One() nothing from b { return b.one }
+
+func (b box) Arr(i int) nothing from b { return b.arr[i] }
+
+func (b box) Zero() [0]int from b { return b.none }
+
+func (b box) Row(i int) []int from b { return b.rows[i] }
+
+func (b box) RowMaybe(i int) []int? from b {
+	if i < len(b.rows) {
+		return b.rows[i]
+	}
+	return none
+}
+
+func Each[T any](xs []T, i int) T? from xs {
+	if i < len(xs) {
+		return xs[i]
+	}
+	return none
+}
+
+func main() {
+	b := box{}
+	b.all = append(b.all, nothing{})
+	b.all = append(b.all, nothing{})
+	println(b.At(0).Say(), b.Peek(1).Say(), b.One().Say(), b.Arr(1).Say(), len(b.Zero()))
+	if n := &b.Find(1) {
+		println("found", n.Say())
+	} else {
+		println("lost")
+	}
+	if n := &b.Find(2) {
+		println("found", n.Say())
+	} else {
+		println("lost")
+	}
+	b.At(1) = nothing{}
+	p := &b.At(0)
+	p = nothing{}
+	m := &b.Must(0) or { return }
+	println(m.Say())
+	c := make([]nothing, 5)
+	if n := &Each(c, 4) {
+		println("found", n.Say())
+	} else {
+		println("lost")
+	}
+	b.rows = append(b.rows, []int{})
+	b.rows = append(b.rows, []int{1})
+	var empty []int
+	b.rows = append(b.rows, empty)
+	println(len(b.Row(0)), len(b.Row(1)), len(b.Row(2)))
+	for i := range 4 {
+		if r := &b.RowMaybe(i) {
+			println("row", len(r))
+		} else {
+			println("no row")
+		}
+	}
+}

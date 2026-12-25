@@ -1,13 +1,9 @@
-error[E0410]: `Close` consumes its receiver, but the package variable `shared` is read only once the program is initialized
+error[E0701]: `shared` cannot be consumed by `Close`: that would move it out of the package variable `shared`
   at fail/sink_interface_method_on_package_variable.cb:32:2
    |
-29 | var shared Closer = File{tok: Token{id: 1}, name: "a"}
-   |     ~~~~~~ `shared` is a package variable
-  ...
 32 |     shared.Close()
-   |     ^^^^^^ this runs after `shared` was frozen
+   |     ^^^^^^ a `Closer` is moved, not copied
    |
-note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
-help: declare `shared` as a local variable of `main`, and pass it with `&` to the functions that change it
+note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 
-cb: found 1 error; run `cb explain E0410` to read more about it
+cb: found 1 error; run `cb explain E0701` to read more about it

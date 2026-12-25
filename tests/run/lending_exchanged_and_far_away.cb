@@ -1,0 +1,143 @@
+package main
+
+// Two elements are exchanged where a call lends what they lie in, and a place is lent that
+// lies many steps down, or that a borrow of one of many fields leads to.
+
+type row struct {
+	name string
+	kids []int
+	pair [2]string
+}
+
+type box struct {
+	rows []row
+	nums []int
+}
+
+func (b inout box) At(i int) row from b { return b.rows[i] }
+
+func (b inout box) Nums() []int from b { return b.nums }
+
+func (b inout box) Rows() []row from b { return b.rows }
+
+func same[T any](x inout T) T from x { return x }
+
+func exchange(b inout box) {
+	r := &b.At(0)
+	swap(&r.kids[0], &r.kids[1])
+	swap(&r.pair[0], &r.pair[1])
+	m := &b.Nums()
+	swap(&m[0], &m[2])
+	w := &m[1:]
+	swap(&w[0], &w[1])
+	for _, x := range &b.Rows() {
+		swap(&x.kids[0], &x.kids[len(x.kids)-1])
+	}
+	rows := &b.Rows()
+	swap(&rows[0], &rows[1])
+	swap(&rows[0].name, &rows[1].name)
+	swap(&rows[0].kids, &rows[1].kids)
+	n := &same(&b.nums)
+	swap(&n[0], &n[1])
+}
+
+type deep[T any] struct{ x T }
+
+type leaf struct {
+	name  string
+	other string
+}
+
+func (l inout leaf) Name() string from l { return l.name }
+
+type down struct {
+	left  deep[deep[deep[deep[deep[deep[deep[deep[deep[leaf]]]]]]]]]
+	right deep[deep[deep[deep[deep[deep[deep[deep[deep[leaf]]]]]]]]]
+}
+
+func rename(d inout down) {
+	a := &d.left.x.x.x.x.x.x.x.x.x.Name()
+	b := &d.right.x.x.x.x.x.x.x.x.x.Name()
+	a += " left"
+	b += " right"
+	println(a)
+	d.left.x.x.x.x.x.x.x.x.x.other = "other"
+	println(b, d.left.x.x.x.x.x.x.x.x.x.other)
+}
+
+type wide struct {
+	a, b, c, d, e, f, g, h, i, j, k, l leaf
+	m, n, o, p, q, r, s, t, u, v, w    leaf
+}
+
+func one(x inout wide, n int) string {
+	p := &x.a
+	switch n {
+	case 1: p = &x.b
+	case 2: p = &x.c
+	case 3: p = &x.d
+	case 4: p = &x.e
+	case 5: p = &x.f
+	case 6: p = &x.g
+	case 7: p = &x.h
+	case 8: p = &x.i
+	case 9: p = &x.j
+	case 10: p = &x.k
+	case 11: p = &x.l
+	case 12: p = &x.m
+	case 13: p = &x.n
+	case 14: p = &x.o
+	case 15: p = &x.p
+	case 16: p = &x.q
+	case 17: p = &x.r
+	case 18: p = &x.s
+	case 19: p = &x.t
+	case 20: p = &x.u
+	case 21: p = &x.v
+	default:
+	}
+	name := &p.Name()
+	x.w.other = "beside"
+	name += "!"
+	return name + x.w.other
+}
+
+func (b box) Get(i int) row? from b {
+	if i < len(b.rows) {
+		return b.rows[i]
+	}
+	return none
+}
+
+type pool[T any] struct{ items []T }
+
+func (p pool[T]) Get(i int) T? from p {
+	if i < len(p.items) {
+		return p.items[i]
+	}
+	return none
+}
+
+// The value is read behind the `or`, for a type that is copied and for one that is moved.
+func reads[T any](p pool[T], show func(T)) {
+	z := p.Get(0) or { return }
+	show(z)
+	show(p.Get(1) or { return })
+	println("not reached")
+}
+
+func main() {
+	b := box{rows: []row{{"one", []int{1, 2, 3}, [2]string{"p", "q"}}, {"two", []int{4, 5}, [2]string{"r", "s"}}}, nums: []int{10, 20, 30}}
+	exchange(&b)
+	for _, r := range &b.rows {
+		println(r.name, r.kids[0], r.kids[1], len(r.kids), r.pair[0], r.pair[1])
+	}
+	println(b.nums[0], b.nums[1], b.nums[2], b.Get(2) == none)
+	d := down{}
+	rename(&d)
+	w := wide{}
+	w.d.name, w.v.name = "d", "v"
+	println(one(&w, 3), one(&w, 21), one(&w, 0))
+	reads(pool[int]{items: []int{7}}, func(n int) { println(n) })
+	reads(pool[row]{items: []row{{"moved", []int{}, [2]string{"", ""}}}}, func(r row) { println(r.name) })
+}

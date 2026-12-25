@@ -32,6 +32,10 @@ type Findings struct {
 func VerifyEach(p Program) Findings {
 	v := verifier{p: p, problems: []string{}}
 	out := Findings{Faulty: make([]bool, len(p.Funcs))}
+	v.borrowTypes()
+	if len(v.problems) > 0 {
+		out.Malformed = true
+	}
 	v.carried = carries(p)
 	v.replaced = replaces(p, v.carried)
 	if !p.Library && (int(p.Main) < 0 || int(p.Main) >= len(p.Funcs)) {
@@ -72,6 +76,7 @@ func VerifyEach(p Program) Findings {
 			v.alive()
 			v.ownership(i)
 			v.borrowing()
+			v.borrows()
 			v.lends(i)
 			v.unwinding()
 			if !starts[i] {
@@ -118,6 +123,11 @@ type verifier struct {
 	// checked: the base of the statement that takes its address, and the
 	// destination of the statement that fills a new cell.
 	reaches bool
+	// leads is set while the base of a borrow is checked, the one place that may go
+	// through a borrow, and holds while a place is checked that may itself be a value
+	// which holds a borrow: see borrows.go.
+	leads bool
+	holds bool
 }
 
 func (v *verifier) fail(text string) {
@@ -209,6 +219,9 @@ func (v *verifier) function() {
 		if l.Type == types.Invalid || T.IsUntyped(l.Type) || T.Kind(l.Type) == types.KindTuple {
 			v.fail("local _" + strconv.Itoa(i) + " has the type " + v.name(l.Type))
 		}
+		if T.HoldsBorrow(l.Type) {
+			v.holder(int32(i))
+		}
 		if T.Mentions(l.Type) {
 			// A function with type parameters is lowered once for each list of type
 			// arguments, with the arguments in the place of the parameters.
@@ -232,6 +245,7 @@ func (v *verifier) function() {
 		for j, s := range block.Stmts {
 			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
 			v.stmt(s)
+			v.holds = false
 		}
 		v.where = "b" + strconv.Itoa(i) + " terminator"
 		v.term(block.Term)
@@ -276,12 +290,20 @@ func (v *verifier) place(place Place) types.Type {
 			v.fail("what a cell holds is named by something other than the taking of its address")
 			return types.Invalid
 		}
+		if step.Kind == ProjLent && !(v.leads && k == len(place.Proj)-1) {
+			v.fail("what a borrow leads to is named by something other than the statement that borrows it again")
+			return types.Invalid
+		}
 		next := Step(v.p.Types, t, step)
 		if next == types.Invalid {
 			v.fail("a projection does not apply to " + v.name(t))
 			return types.Invalid
 		}
 		t = next
+	}
+	if v.p.Types.HoldsBorrow(t) && !v.holds {
+		v.fail("a value of type " + v.name(t) + ", which holds a borrow, is used as a value that owns what it holds")
+		return types.Invalid
 	}
 	return t
 }
@@ -347,6 +369,10 @@ func (v *verifier) operand(o Operand) types.Type {
 	T := v.p.Types
 	if o.Type == types.Invalid || T.IsUntyped(o.Type) {
 		v.fail("an operand has the type " + v.name(o.Type))
+		return types.Invalid
+	}
+	if T.HoldsBorrow(o.Type) && !o.Reads() {
+		v.fail("a value of type " + v.name(o.Type) + ", which holds a borrow, that no place holds")
 		return types.Invalid
 	}
 	switch o.Kind {
@@ -696,9 +722,28 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("clear of a " + v.name(t) + ", whose elements have no zero value")
 		}
 		return
+	case StmtHeld:
+		v.holds = true
+		dest := v.place(s.Dest)
+		v.holds = false
+		if v.place(s.Base); dest != types.Invalid && (s.Dest.Global || len(s.Dest.Proj) > 0 || !T.HoldsBorrow(dest)) {
+			v.fail("a borrow is said to be held by something that holds none")
+		}
+		return
 	case StmtBorrow:
-		base, dest := v.place(s.Base), v.place(s.Dest)
+		v.leads = true
+		base := v.place(s.Base)
+		v.leads, v.holds = false, true
+		dest := v.place(s.Dest)
+		v.holds = false
 		if base == types.Invalid || dest == types.Invalid {
+			return
+		}
+		if s.Base.Leads() {
+			v.through(s)
+		}
+		if T.HoldsBorrow(dest) {
+			v.borrowed(s, base, dest)
 			return
 		}
 		if s.Dest.Global || len(s.Dest.Proj) > 0 || !(v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref) {
@@ -731,7 +776,9 @@ func (v *verifier) stmt(s Stmt) {
 		if shared(s.Base) {
 			v.fail("what an interface value holds is freed apart from it")
 		}
+		v.holds = true // the error that a result may hold beside the borrow
 		v.place(s.Base)
+		v.holds = false
 		return
 	case StmtSwap:
 		a, b := v.place(s.Dest), v.place(s.Base)
@@ -748,10 +795,14 @@ func (v *verifier) stmt(s Stmt) {
 	// The statement that fills a new cell stores the first value of what it holds:
 	// the cell is a temporary that nothing else has seen.
 	v.reaches = s.Rv == RvUse && s.Fresh && !s.Dest.Global && len(s.Dest.Proj) == 1 && v.f.Locals[s.Dest.Root].Kind == LocalTemp
+	v.holds = s.Rv == RvUse || s.Rv == RvBuild || s.Rv == RvTag
 	dest := v.place(s.Dest)
 	v.reaches = false
 	if dest == types.Invalid {
 		return
+	}
+	if T.HoldsBorrow(dest) && (s.Dest.Global || len(s.Dest.Proj) > 0) {
+		v.fail("a borrow is given to a part of what holds one")
 	}
 	if s.Fresh && (s.Rv != RvUse || s.Drops) {
 		v.fail("a first value that is computed in place, or that frees what was there")
@@ -1377,7 +1428,9 @@ func (v *verifier) results(dests []Place, yields []types.Type, callee string, ar
 		return
 	}
 	for i, d := range dests {
+		v.holds = true
 		dt := v.place(d)
+		v.holds = false
 		if dt == types.Invalid {
 			continue
 		}
@@ -1662,7 +1715,9 @@ func (v *verifier) term(t Term) {
 		for _, target := range t.Targets {
 			v.target(target)
 		}
+		v.holds = true // the tag is read, and nothing of what the value holds
 		a := v.operand(t.A)
+		v.holds = false
 		if a == types.Invalid {
 			return
 		}

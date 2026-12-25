@@ -149,15 +149,12 @@ var (
 // the language has. A function with a `from` clause is called, and is no value (E0828):
 // its instances are those that the run cases call, with copy types and with move types.
 func onlyRefused(codes []string) bool {
-	values := 0
 	for _, code := range codes {
-		if code == "E0828" {
-			values++
-		} else if familyFinding.MatchString(code) {
+		if code != "E0828" && familyFinding.MatchString(code) {
 			return false
 		}
 	}
-	return len(codes) > 0 && (values == 0 || values == len(codes))
+	return len(codes) > 0
 }
 
 // together judges the instances of a function, all in one program.

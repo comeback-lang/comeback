@@ -20,9 +20,7 @@ error[E0801]: `&` cannot be used here
    |            ^ this would be a pointer to `s.items[0]`, a place that something else owns
    |
 note: comeback has no pointers to variables, fields or elements: a `*T` owns a value that lives on the heap, and is made with `new`
-note: `&` lends a place for a call or to a local variable, and what is lent does not outlive either: a function cannot return it
-help: to hand out the value itself, declare the result `T` and return `s.items[0]`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`
-help: to let the caller use the value where it is, take a function and call it with the place: `use(s.items[0])` for a parameter `use func(T)`, or `change(&s.items[0])` for `change func(_ inout T)`
+help: to lend the caller the value where it is, declare the result `T from s` and return `s.items[0]`
 
 error[E0801]: `&` cannot be used here
   at fail/container_function_and_element_kept.cb:22:9
@@ -31,9 +29,7 @@ error[E0801]: `&` cannot be used here
    |            ^ this would be a pointer to `s.items[i]`, a place that something else owns
    |
 note: comeback has no pointers to variables, fields or elements: a `*T` owns a value that lives on the heap, and is made with `new`
-note: `&` lends a place for a call or to a local variable, and what is lent does not outlive either: a function cannot return it
-help: to hand out the value itself, declare the result `T?` and return `s.items[i]`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`
-help: to let the caller use the value where it is, take a function and call it with the place: `use(s.items[i])` for a parameter `use func(T)`, or `change(&s.items[i])` for `change func(_ inout T)`
+help: to lend the caller the value where it is, declare the result `T? from s` and return `s.items[i]`
 
 error[E0701]: `v` cannot be returned: that would move it out of the variable `v`, which the function literal captured
   at fail/container_function_and_element_kept.cb:28:27

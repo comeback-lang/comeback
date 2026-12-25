@@ -7,6 +7,10 @@ error[E0701]: `MyShape(p.s)` cannot be returned: that would move it out of the p
    |            ^^^^^^^^^^^^ a `MyShape` is moved, not copied
    |
 note: an interface value owns what it holds, so `MyShape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to lend the caller a `MyShape` that stays in `p`, say so in the signature
+   |
+26 | func owned(p *Hold) MyShape from p {
+   |                             ++++++
 
 error[E0701]: `MyShape(s)` cannot be returned: that would move it out of the parameter `s`, which the caller lent
   at fail/interface_place_under_another_name_moved.cb:31:9
@@ -18,6 +22,10 @@ error[E0701]: `MyShape(s)` cannot be returned: that would move it out of the par
    |
 note: an interface value owns what it holds, so `MyShape` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller a `MyShape` that stays in `s`, say so in the signature
+   |
+30 | func lent(s Shape) MyShape from s {
+   |                            ++++++
 
 error[E0701]: `MyShape(shapes[0])` cannot be stored in the new variable `t`: that would move it out of the slice `shapes`
   at fail/interface_place_under_another_name_moved.cb:38:7

@@ -1,0 +1,25 @@
+// Two calls that lend places of one value for writing, in one statement: the caller cannot
+// tell that the places are two.
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type box struct{ rows []row }
+
+func (b inout box) At(i int) row from b { return b.rows[i] }
+
+func Both(x inout int, y inout int) { x, y = y+1, x+1 }
+
+func main() {
+	b := box{rows: []row{row{kids: []int{1}}, row{kids: []int{2}}}}
+	c := box{rows: []row{row{kids: []int{1}}, row{kids: []int{2}}}}
+	swap(&b.At(0).kids[0], &b.At(1).kids[0])
+	for range 2 {
+		Both(&c.At(0).n, &c.At(1).n)
+		swap(&c.At(0).kids, &c.At(1).kids)
+	}
+	println(b.rows[0].kids[0], c.rows[0].n)
+}

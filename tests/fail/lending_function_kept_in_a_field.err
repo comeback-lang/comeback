@@ -1,0 +1,22 @@
+error[E0701]: `b.hooks[i]` cannot be returned: that would move it out of the receiver `b`, which the caller lent
+  at fail/lending_function_kept_in_a_field.cb:8:58
+  |
+8 | func (b box) Hook(i int) (func(int) int) from b { return b.hooks[i] }
+  |       ~ `b` is declared in the default mode, which borrows it from the caller
+  |                                                          ^^^^^^^^^^ a `func(int) int` is moved, not copied
+  |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to let the caller call the function where it is, return a function literal that calls `b.hooks[i]`: the literal is a function value that borrows from `b`
+
+error[E0701]: `b.one` cannot be returned: that would move it out of the receiver `b`, which the caller lent
+  at fail/lending_function_kept_in_a_field.cb:10:43
+   |
+10 | func (b box) One() func(int) int { return b.one }
+   |       ~ `b` is declared in the default mode, which borrows it from the caller
+   |                                           ^^^^^ a `func(int) int` is moved, not copied
+   |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to let the caller call the function where it is, return a function literal that calls `b.one`, and declare the result with `from b`: the literal is a function value that borrows from `b`
+help: to take the caller's value over, declare the receiver `sink`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

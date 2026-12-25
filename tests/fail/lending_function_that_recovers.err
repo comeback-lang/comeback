@@ -1,0 +1,66 @@
+error[E1302]: `At` can recover from a panic, and has nothing to return then: its result borrows from `b`
+  at fail/lending_function_that_recovers.cb:9:8
+   |
+ 8 | func (b box) At(i int) int from b {
+   |                        ~~~ this is lent from `b`
+ 9 |     defer func() {
+   |           ^^^^^^^^ this deferred call can stop a panic, and `At` then returns
+10 |         if recover() != none {
+   |            ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, and a result that borrows from `b` has no name which could hold one: after a recovery there would be nothing to return
+help: recover in a function around this one: one that calls `At`, uses what it lends, and returns values of its own
+
+error[E1302]: `Try` can recover from a panic, and has nothing to return then: its result borrows from `b`
+  at fail/lending_function_that_recovers.cb:18:8
+   |
+17 | func (b box) Try(i int) int? from b {
+   |                         ~~~~ this is lent from `b`
+18 |     defer func() {
+   |           ^^^^^^^^ this deferred call can stop a panic, and `Try` then returns
+19 |         if recover() != none {
+   |            ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, and a result that borrows from `b` has no name which could hold one: after a recovery there would be nothing to return
+help: recover in a function around this one: one that calls `Try`, uses what it lends, and returns values of its own
+
+error[E1302]: `Fail` can recover from a panic, and has nothing to return then: its result borrows from `b`
+  at fail/lending_function_that_recovers.cb:27:8
+   |
+26 | func (b box) Fail(i int) int ! error from b {
+   |                          ~~~ this is lent from `b`
+27 |     defer func() {
+   |           ^^^^^^^^ this deferred call can stop a panic, and `Fail` then returns
+28 |         if recover() != none {
+   |            ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, and a result that borrows from `b` has no name which could hold one: after a recovery there would be nothing to return
+help: recover in a function around this one: one that calls `Fail`, uses what it lends, and returns values of its own
+
+error[E1302]: `Window` can recover from a panic, and has nothing to return then: its result borrows from `b`
+  at fail/lending_function_that_recovers.cb:36:8
+   |
+35 | func (b box) Window(i int) []int from b {
+   |                            ~~~~~ this is lent from `b`
+36 |     defer func() {
+   |           ^^^^^^^^ this deferred call can stop a panic, and `Window` then returns
+37 |         if recover() != none {
+   |            ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, and a result that borrows from `b` has no name which could hold one: after a recovery there would be nothing to return
+help: recover in a function around this one: one that calls `Window`, uses what it lends, and returns values of its own
+
+error[E1302]: `TryWindow` can recover from a panic, and has nothing to return then: its result borrows from `b`
+  at fail/lending_function_that_recovers.cb:45:8
+   |
+44 | func (b inout box) TryWindow(i int) []int? from b {
+   |                                     ~~~~~~ this is lent from `b`
+45 |     defer func() {
+   |           ^^^^^^^^ this deferred call can stop a panic, and `TryWindow` then returns
+46 |         if recover() != none {
+   |            ~~~~~~~~~ `recover` is called here
+   |
+note: a panic ends the function before any `return` is done, and a result that borrows from `b` has no name which could hold one: after a recovery there would be nothing to return
+help: recover in a function around this one: one that calls `TryWindow`, uses what it lends, and returns values of its own
+
+cb: found 5 errors; run `cb explain E1302` to read more about the first

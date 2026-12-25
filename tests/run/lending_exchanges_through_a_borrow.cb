@@ -1,0 +1,56 @@
+// Two places are exchanged that are written through one borrow. Which place the borrow stands
+// at, only the function that lent it knows; from there on the steps are written in the
+// program, so cb sees that the two places are not one.
+package main
+
+type row struct {
+	kids []int
+	name string
+	by   map[string]int
+	next *row?
+}
+
+type box struct{ rows []row }
+
+func (b inout box) At(i int) row from b { return b.rows[i] }
+
+func (b inout box) Find(i int) row? from b {
+	if i < len(b.rows) {
+		return b.rows[i]
+	}
+	return none
+}
+
+func last(r inout row) {
+	at := &r
+	for at.next != none {
+		if n := &at.next {
+			at = &*n
+		}
+	}
+	at.kids[0], at.kids[1] = at.kids[1], at.kids[0]
+}
+
+func main() {
+	b := box{rows: []row{row{kids: []int{1, 2}, name: "a", by: map[string]int{}}, row{kids: []int{3, 4}, name: "b", by: map[string]int{}}}}
+	r := &b.At(0)
+	r.kids[0], r.kids[1] = r.kids[1], r.kids[0]
+	k := &b.At(0).kids
+	k[0], k[1] = k[1]+10, k[0]+10
+	for _, x := range &b.rows {
+		x.kids[0], x.kids[1] = x.kids[1], x.kids[0]
+		x.kids[0], x.name = 7, x.name + "!"
+		x.by["p"], x.by["q"] = 1, 2
+	}
+	f := &b.Find(1) or { return }
+	f.kids[1], f.name = 9, "found"
+	last(&f)
+	b.At(0).next = new(row{kids: []int{5, 6}, name: "n", by: map[string]int{}})
+	last(&b.rows[0])
+	for _, x := range &b.rows {
+		println(x.name, x.kids[0], x.kids[1], len(x.by))
+	}
+	if n := &b.rows[0].next {
+		println(n.kids[0], n.kids[1])
+	}
+}

@@ -1,0 +1,16 @@
+error[E0810]: `xs` is changed while `w` borrows from it
+  at fail/lending_window_kept_while_its_source_changes.cb:12:2
+   |
+11 |     w = At(xs, 1)
+   |            ~~ the result of `At(xs, 1)` borrows `xs` here
+12 |     xs = [][]int{}
+   |     ^^^^^^^^^^^^^^ `xs` is changed here
+13 |     println(w[0])
+   |             ~~~~ `w` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `xs`, and which place is not known here, so that all of `xs` stays lent from the call to the last use of what is returned
+help: use `w` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

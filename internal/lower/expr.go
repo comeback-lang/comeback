@@ -15,15 +15,18 @@ import (
 //
 // Where the checker found that the value is stored as an alternative of a wider type,
 // a T in a `T?` or a member in its union, the operand is that wider value.
+//
+// A value of a copy type that is read from what a call lends is copied at once, and the
+// place is not lent any longer: in `s.Push(s.Top())` the receiver is free again.
 func (l *lowerer) value(node int32, want types.Type) mir.Operand {
 	first := l.info.Conv[node]
 	if first == 0 {
-		return l.plain(node, want)
+		return l.unlent(l.plain(node, want), l.span(node))
 	}
 	o := mir.Operand{}
 	if l.conv(first).Kind != check.ConvNone {
 		// The expression has its own type here, and the first step says what it becomes.
-		o = l.plain(node, types.Invalid)
+		o = l.unlent(l.plain(node, types.Invalid), l.span(node))
 	}
 	return l.wrap(o, first, l.span(node))
 }
@@ -216,9 +219,18 @@ func (l *lowerer) path(node int32) path {
 			}
 		}
 	}
+	if l.lentPlace(node) {
+		// What a call lends is a place like a variable: what it becomes is the affair of
+		// the one who asks for the path.
+		o := l.plain(node, types.Invalid)
+		return path{root: o.Place, typ: o.Type, steps: []step{}}
+	}
 	// A path is read, written or lent, and never used up: a value of a move type that
 	// the expression read from a place stays there.
 	o := l.value(node, types.Invalid)
+	if o.Kind == mir.OperandCopy && l.info.Types.HoldsBorrow(o.Type) {
+		return path{root: o.Place, typ: o.Type, steps: []step{}} // an optional of a place
+	}
 	root := l.view(o, n.Span)
 	if at := root.Root; l.isLiteral(node) && !l.info.Types.HasZero(o.Type) && len(root.Proj) == 0 && !l.f.Locals[at].Dependent && !l.f.Locals[at].Carried && !l.f.Locals[at].Ref {
 		l.literals[at] = at

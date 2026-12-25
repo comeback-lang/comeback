@@ -1196,6 +1196,17 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		c.info.Objects[f.root].calledLent = node
 		c.changes(f.root, node, how)
 		c.wrote(f.root, node)
+	case c.locked(f.root) && c.readCall(f.root) != 0:
+		// What a call lends for reading, or a variable that is bound to it.
+		call := c.readCall(f.root)
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": what `" + c.text(call) + "` returns is lent for reading"
+		if o.call == 0 {
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is bound to what the call lends"}}
+		}
+		c.callReads(&d, call)
+		d.Help = append(d.Help, "where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read")
+		c.report(d)
+		return false
 	case c.locked(f.root):
 		what := "the " + c.what(f.root) + " `" + o.Name + "`, which is read only"
 		if !o.Param {

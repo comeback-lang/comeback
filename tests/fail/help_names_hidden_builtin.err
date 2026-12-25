@@ -9,6 +9,10 @@ error[E0701]: `rows[0]` cannot be returned: that would move it out of the parame
 note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(rows[0])`
 help: the `clone` that is meant is the predeclared one, which function `clone` of this program hides here: give that another name first
+help: to lend the caller a `Row` that stays in `rows`, say so in the signature
+   |
+16 | func f(rows []Row) Row from rows {
+   |                        +++++++++
 
 error[E0701]: `h[0]` cannot be stored in the new variable `x`: that would move it out of the parameter `h`, which the caller lent for writing
   at fail/help_names_hidden_builtin.cb:21:7

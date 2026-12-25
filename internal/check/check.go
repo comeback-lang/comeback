@@ -213,7 +213,13 @@ type Object struct {
 	rootless bool
 	// cutAt is, for the variable of a loop, the window made without `&` that its
 	// elements are reached through: nothing is written through the variable then.
-	cutAt      int32
+	cutAt int32
+	// call is set for the place that a call lends its caller: the call. No name declares
+	// such an object, and what it borrows from is the argument of the call.
+	call int32
+	// reads is set for a local that is bound to such a place without `&`, to read it: it is
+	// given another one in the same way.
+	reads      bool
 	consumedAt int32
 	writtenAt  int32
 	// sealed is set for a borrow that was given a place which cannot be written, when
@@ -294,7 +300,9 @@ type Func struct {
 	// took from a function around it: it has a `mutating func` type.
 	Mutates bool
 	// Waits is the parameter that a `from` clause names where this version of cb does
-	// not compile the clause yet: what the body does with it is not held against it.
+	// not compile the clause yet: what the body does with it is not held against it. It
+	// is -1 for a clause that was refused because it names no parameter or several, which
+	// holds for all of them.
 	Waits int32
 	// MutatesAt and MutatesWhat are, for such a literal, the first write: its node,
 	// and the variable it writes through. MutatesHow says what the write is.
@@ -530,7 +538,8 @@ type Info struct {
 	// comparison with `none`: 1. A type assertion on a union: the position of the member
 	// it asks for. A type switch: 1 when it covers every case, by a `default` or by
 	// naming every member. The guard of a type switch, `x.(type)`: SwitchTakes when a
-	// case takes what x holds. A call of `new`: NewOfType when its argument is a type.
+	// case takes what x holds. A call of `new`: NewOfType when its argument is a type. A
+	// call that lends a place or nothing: CallOpened where its form takes the borrow.
 	Aux        []int32
 	Calls      []Call
 	Selections []types.Selection
@@ -547,7 +556,8 @@ type Info struct {
 	Tag []int32
 	// Implicit holds the object a node declares without naming it where it is used. An
 	// `or` expression, and an `if` that tests for presence: the error its block sees. A
-	// case of a type switch: the variable of the switch, with the type it has there.
+	// case of a type switch: the variable of the switch, with the type it has there. A
+	// call that lends its caller a place: the place (see Info.Lends).
 	Implicit []int32
 	// Inst has, for a function with type parameters that is given its type arguments,
 	// as `Map[int, string]`, the entry of Funcs that the node stands for, plus one: the
@@ -569,6 +579,11 @@ type Info struct {
 // NewOfType marks a call of `new` whose argument is a type: the value on the heap starts
 // as the zero value of that type.
 const NewOfType = 1
+
+// CallOpened marks a call whose result is an optional or a result that holds a borrow,
+// where the form around it takes the borrow out. Everywhere else the call yields a value of
+// its own, with a copy of what is lent.
+const CallOpened = 1
 
 // ValueLent marks a method that is used as a value where it is only lent, to a
 // function parameter in the default mode: the function value borrows its receiver. In
@@ -631,6 +646,9 @@ type operand struct {
 	known bool
 	// lenders is set for a function value that borrows: what it borrows from.
 	lenders []lender
+	// called is set for the whole of what a call lends (see placeOfCall): the call. A part
+	// of that place, a field or an element of it, is a place like any other.
+	called int32
 }
 
 type mode uint8
@@ -796,6 +814,18 @@ type checker struct {
 	// unwraps it at once, where a fix can put the `&`.
 	ampFor   int32
 	unwrapOf int32
+	// returned is the one value of the `return` that is being checked, or 0.
+	returned int32
+	// askedHow says of a call how the form around it uses what the call gives, where a message
+	// about a lent place that may be absent has words for that (see notOpened).
+	askedHow map[int32]asking
+	// opens is the operand of a form that takes the borrow out of an optional or a result
+	// that a call yields: `or`, a test for presence, a comparison with `none`, and the
+	// `return` of a function that lends such a value itself (see placeOfCall).
+	opens int32
+	// orLends is an `or` expression that a function which lends returns: what it finds is
+	// lent where it is, as under `&`, which a `return` does not take.
+	orLends int32
 	// askedOf is a type assertion that is compared with `none`: it only asks whether
 	// the value is of the type, and takes nothing out.
 	askedOf int32
@@ -803,6 +833,11 @@ type checker struct {
 	// interface type: whether the borrow may stand for a value that is only lent is
 	// known when every function has been checked.
 	wholes []wholeWrite
+	// places has the places that functions which lend return (see placesReturned).
+	places []placeReturned
+	// valuesLent has the function values that borrow which functions return (see
+	// valuesReturned).
+	valuesLent []valueLent
 	// wholesAsked are the `inout var` marks on types that were still being declared.
 	wholesAsked []wholeAsked
 	// renewals has each way a method gives its receiver a new value, and each call of
@@ -1312,7 +1347,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1377,6 +1412,8 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.ownerCuts()
 	c.wholesLate()
 	c.lentWholes()
+	c.placesReturned()
+	c.valuesReturned()
 	c.renewingCalls()
 	c.wantedVars()
 	c.unusedImports()

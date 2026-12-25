@@ -1,0 +1,116 @@
+package main
+
+// The places that a function with a `from` clause lends: a field, an element, a window, an
+// entry of a map, what a pointer owns, the receiver itself.
+
+type point struct {
+	x int
+	y int
+}
+
+type part struct {
+	name string
+	at   point
+}
+
+type drawing struct {
+	title string
+	size  point
+	parts []part
+	named map[string]part
+	best  *part
+	rest  []int
+}
+
+func (d drawing) Title() string from d { return d.title }
+func (d drawing) Size() point from d { return d.size }
+func (d drawing) Part(i int) part from d { return d.parts[i] }
+func (d drawing) Parts() []part from d { return d.parts }
+func (d drawing) Last(n int) []part from d { return d.parts[len(d.parts)-n:] }
+func (d drawing) Best() part from d { return *d.best }
+func (d drawing) Self() drawing from d { return d }
+func (d drawing) Deep(i int) int from d { return d.parts[i].at.y }
+
+func (d inout drawing) TitleRef() string from d { return d.title }
+func (d inout drawing) SizeRef() point from d { return d.size }
+func (d inout drawing) PartRef(i int) part from d { return d.parts[i] }
+func (d inout drawing) PartsRef() []part from d { return d.parts }
+func (d inout drawing) BestRef() part from d { return *d.best }
+func (d inout drawing) SelfRef() drawing from d { return d }
+func (d inout drawing) RestRef() []int from d { return d.rest[1:3] }
+
+// A function with several ways out lends another place on each.
+func longer(d drawing, i int, j int) part from d {
+	if len(d.parts[i].name) > len(d.parts[j].name) {
+		return d.parts[i]
+	}
+	if i == j {
+		p := &d.parts[i]
+		return p
+	}
+	return d.parts[j]
+}
+
+func make1() drawing {
+	return drawing{
+		title: "a drawing with a long title",
+		size:  point{x: 3, y: 4},
+		parts: []part{part{name: "circle with a name", at: point{x: 1, y: 2}}, part{name: "square", at: point{x: 5, y: 6}}},
+		named: map[string]part{"a": part{name: "line in a map", at: point{x: 7, y: 8}}},
+		best:  new(part{name: "best of all parts", at: point{x: 9, y: 9}}),
+		rest:  []int{10, 20, 30, 40},
+	}
+}
+
+func show(p part) { println(p.name, p.at.x, p.at.y) }
+func move(p inout part, by int) { p.at.x += by }
+
+func main() {
+	d := make1()
+	println(d.Title(), d.Size().x, d.Size().y, d.Deep(1))
+	show(d.Part(0))
+	show(d.Best())
+	show(d.Self().parts[1])
+	show(longer(d, 0, 1))
+	show(longer(d, 1, 1))
+	println(len(d.Parts()), d.Parts()[1].name, len(d.Last(1)), d.Last(1)[0].name)
+
+	// Written through, in one statement each.
+	d.TitleRef() = "another title, also a long one"
+	d.SizeRef().x = 30
+	d.SizeRef() = point{x: 31, y: 40}
+	d.PartRef(0).at = point{x: 100, y: 200}
+	d.PartRef(1).name = "a square that has a longer name now"
+	d.PartsRef()[0].at.y++
+	d.BestRef().at.x *= 2
+	d.SelfRef().title += "!"
+	d.RestRef()[0] = 21
+	move(&d.PartRef(1), 1000)
+	println(d.title, d.size.x, d.size.y)
+	show(d.parts[0])
+	show(d.parts[1])
+	show(*d.best)
+	println(d.rest[1])
+
+	// Bound to a variable: a copy for a copy type, a borrow for every other.
+	s := d.Size()
+	d.size.x = 0
+	println(s.x, d.size.x)
+	p := d.Part(1)
+	println(p.name)
+	q := &d.PartRef(0)
+	q.name = "written through a variable"
+	q.at.x++
+	show(q)
+	w := &d.PartsRef()
+	w[1] = part{name: "a whole element is replaced", at: point{x: 1, y: 1}}
+	show(d.parts[1])
+	show(d.parts[0])
+	p2 := part{name: "outside", at: point{x: 0, y: 0}}
+	swap(&d.PartsRef()[0], &p2)
+	show(p2)
+
+	// A value that no variable holds lives until the end of the statement.
+	println(make1().Title(), make1().Part(1).name, len(make1().Parts()))
+	show(make1().Part(0))
+}

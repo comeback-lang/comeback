@@ -63,8 +63,13 @@ func (c *checker) borrowed() {
 	// statement that makes the borrow is reached again while the call has the one of
 	// the turn before. What else the loop does to the value in the meantime follows
 	// from that one mistake, and is said only if the mistake itself is not.
+	// The view that the borrow was made of ends with the turn as the borrow does, and is
+	// not told beside it.
 	turned := map[int32]bool{}
 	turn := func(x clash) bool {
+		if ls.seated(x.loan) {
+			return false
+		}
 		return x.acc.span == ls.list[x.loan].span || (x.again && !x.acc.place.Global && c.placedOnce(x.acc.place.Root))
 	}
 	for _, x := range kept {
@@ -261,11 +266,13 @@ func (c *checker) quoted(place mir.Place, span source.Span) string {
 }
 
 // oneCall reports whether one call of the function holds two spans: both are among
-// its operands. A `defer` statement holds the operands of the call that it defers.
+// its operands. A `defer` statement holds the operands of the call that it defers, and
+// what `swap` and `replace` are given is held by a statement of their own.
 func (c *checker) oneCall(a source.Span, b source.Span) bool {
 	for _, block := range c.f.Blocks {
 		for _, s := range block.Stmts {
-			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && s.Span.Start <= a.Start && a.End <= s.Span.End && s.Span.Start <= b.Start && b.End <= s.Span.End {
+			holds := s.Kind == mir.StmtSwap || (s.Kind == mir.StmtAssign && (s.Rv == mir.RvDefer || s.Rv == mir.RvReplace))
+			if holds && s.Span.Start <= a.Start && a.End <= s.Span.End && s.Span.Start <= b.Start && b.End <= s.Span.End {
 				return true
 			}
 		}
@@ -275,6 +282,24 @@ func (c *checker) oneCall(a source.Span, b source.Span) bool {
 		}
 		if t.Span.Start <= a.Start && a.End <= t.Span.End && t.Span.Start <= b.Start && b.End <= t.Span.End {
 			return true
+		}
+	}
+	return false
+}
+
+// comesRound reports whether a loop leads from a block of the function back to it.
+func (c *checker) comesRound(block int32) bool {
+	seen := make([]bool, len(c.f.Blocks))
+	list := []int32{block}
+	for i := 0; i < len(list); i++ {
+		for _, next := range succs(c.f.Blocks[list[i]].Term) {
+			if next == block {
+				return true
+			}
+			if !seen[next] {
+				seen[next] = true
+				list = append(list, next)
+			}
 		}
 	}
 	return false
@@ -478,7 +503,7 @@ func (c *checker) breaks(ls loans, x clash) {
 			result = "the result of `" + call + "`"
 		}
 		made.Text = result + " borrows " + lent + " here"
-		if l.kind == loanExcl {
+		if l.kind == loanExcl && !(l.lends && !ls.wrote[x.loan].found) {
 			made.Text += ", to write through it"
 		}
 		if holder == "" {
@@ -488,6 +513,11 @@ func (c *checker) breaks(ls loans, x clash) {
 			}
 		}
 	}
+	if l.lends && what != lent {
+		// `g.size` is changed while a place of `g` is lent: which place, only the
+		// function that lent it knows.
+		who = strings.Replace(who, " borrows from it", " borrows from "+lent, 1)
+	}
 	used := diag.Label{Span: x.use, Text: it + " is used here, after that"}
 	if x.now {
 		used.Text = it + " is used here, by the same statement"
@@ -496,7 +526,7 @@ func (c *checker) breaks(ls loans, x clash) {
 	// turn, unless one call has both: an argument that was made before the access
 	// and is used when the call is made.
 	before := !deferred && !x.now && x.use.End > x.use.Start && x.use.End <= x.acc.span.Start
-	looped := before && !c.oneCall(x.use, x.acc.span)
+	looped := before && !c.oneCall(x.use, x.acc.span) && c.comesRound(x.block)
 	if before && !looped {
 		used.Text = it + " is used here, by the same statement"
 	}
@@ -582,6 +612,8 @@ func (c *checker) breaks(ls loans, x clash) {
 		if at := ls.wrote[x.loan]; l.byUse && at.found && x.use.End > x.use.Start && at.span.Start <= x.use.Start && x.use.End <= at.span.End && holder != "" && c.madeFor(at.through) == holder && used.Text == it+" is used here, after that" {
 			// The write is the later use of the borrow: one label says both.
 			used.Text = it + " is written through here, after that"
+		} else if at.found && at.returned {
+			used.Text = it + " is returned here, and the caller may write through it"
 		} else if l.byUse && at.found && at.span.End > at.span.Start && (at.span.End <= l.span.Start || l.span.End <= at.span.Start) && at.span != x.acc.span && at.span != x.use {
 			// The write that makes the borrow one for writing: it is decided for each
 			// place the variable is given, so the message shows which write it was. A
@@ -591,7 +623,9 @@ func (c *checker) breaks(ls loans, x clash) {
 			switch name := c.madeFor(at.through); {
 			case name != "" && name == maker:
 				wrote.Text = "`" + name + "` is written through here, while it borrows " + lent
-				if what != lent {
+				if what != lent && l.lends {
+					wrote.Text = "`" + name + "` is written through here, while it borrows from " + lent
+				} else if what != lent {
 					wrote.Text = "`" + name + "` is written through here, while it borrows from " + what
 				}
 			case name != "" && maker != "":
@@ -622,6 +656,10 @@ func (c *checker) breaks(ls loans, x clash) {
 		if deferred {
 			d.Help = c.deferredHelp(l, whose, "make the change before "+whose+" is declared: the deferred call uses "+whose+" when the function returns, so the borrow does not end before that")
 		}
+		if t := c.f.Blocks[x.block].Term; l.lends && x.acc.how == accLendMut && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.Funcs[t.Func].LendsPlace(c.p.Types) && !c.writtenThrough(t.Dests) && !deferred {
+			// `a := t.At(0); b := t.At(1)`, where `At` may change `t`, and nothing does.
+			d.Help = []string{"to look at two places at once, find them with a function that takes " + what + " in the default mode: the one that is called here takes it with `inout`, so the call may change " + what, "or use " + whose + " for the last time before this: a borrow ends where it is last used"}
+		}
 		if holder == "" && x.acc.span.Start <= l.span.Start && l.span.End <= x.acc.span.End {
 			// One statement reads the value and changes it: no variable holds the
 			// borrow, so there is no use of it to move.
@@ -651,6 +689,22 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Primary.Text = what + " is given another value here"
 		d.Notes = []string{"a function literal, and a deferred call, reach a variable where it is, and borrow what the variable holds where they are written: what the variable is given later was never lent to them, and may be gone before they run"}
 		d.Help = []string{"use " + whose + " for the last time before this", "or declare a second variable for the other value, and leave " + what + " as it is"}
+		if mir.ViewIn(c.p, c.f, at) >= 0 {
+			// The local holds what an assertion found, seen as an interface type, and the
+			// same assertion is reached again.
+			found := "what is found here"
+			if maker != "" && maker != holder {
+				found = "`" + maker + "`"
+			}
+			d.Message = found + " is given another value while " + who
+			d.Primary.Text = found + " is given another value here"
+			if x.acc.span.Start <= l.span.Start {
+				d.Primary.Text = found + " is given another value here when the loop comes round"
+			}
+			d.Related = []diag.Label{}
+			d.Notes = []string{"to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. A borrow of it is good until the next one is made in its place"}
+			d.Help = []string{"use " + whose + " for the last time before this", "or keep a borrow of the place that is asked, and ask it again where the methods are called"}
+		}
 	}
 	if x.again {
 		// A borrow is made to refer to another place while a function literal that
@@ -674,7 +728,14 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Notes = append(d.Notes, "a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value")
 	}
 	if l.via == viaResult {
-		d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value")
+		if l.lends {
+			d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: it returns a place of "+lent+", and which place is not known here, so that all of "+lent+" stays lent from the call to the last use of what is returned")
+			if l.kind == loanExcl && !ls.wrote[x.loan].found {
+				d.Notes = append(d.Notes, c.heldAlone(l))
+			}
+		} else {
+			d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value")
+		}
 		if x.acc.captured && x.acc.loop && c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindMap {
 			d.Notes = append(d.Notes, "Go lets the body of a loop insert and delete entries of the map that the loop ranges over; in comeback what a loop ranges over stays as it is until the loop has ended")
 		}
@@ -708,6 +769,21 @@ func (c *checker) breaks(ls loans, x clash) {
 		// `return out, f()`, where the function value has `out` for writing.
 		d.Help = []string{computeFirst(what)}
 	}
+	if l.via == viaResult && l.lends && holder == "" && !looped && !x.again && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
+		d.Help = c.lentByCall(x, l, what, deferred)
+		if x.use.End > x.use.Start && strings.HasPrefix(c.p.File.Text[x.use.Start:x.use.End], "for ") {
+			// The result has no name, and the loop walks it to its end.
+			for i, r := range d.Related {
+				if r.Span == x.use {
+					d.Related[i].Text = "the loop walks " + it + ", and needs it until its last turn"
+				}
+			}
+			d.Help = []string{"gather in a variable of its own what is to be changed, and change " + what + " after the loop"}
+		}
+	}
+	if at := ls.wrote[x.loan]; at.returned && l.kind == loanExcl && holder != "" && !deferred && d.Code == diag.UsedWhileLent {
+		d.Help = []string{"do this before " + whose + " is bound to the place: what is returned stays lent up to the `return`"}
+	}
 	if deferred && holder != "" && x.acc.how != accFree && !x.again && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.deferredHolder(ls, &d, x, l, holder, maker, what, lent)
 	}
@@ -716,10 +792,25 @@ func (c *checker) breaks(ls loans, x clash) {
 	} else if x.acc.captured && x.acc.loop {
 		c.bodyWords(&d, x, whose)
 	}
+	if x.atReturn && c.f.LendsPlace(c.p.Types) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
+		c.placeWords(&d, x)
+	}
 	if c.carriesResult(x.use) && (d.Code == diag.UsedWhileLent || d.Code == diag.ChangedWhileBorrowed) {
 		c.returnedWords(&d, x, whose)
 	}
 	c.diags = append(c.diags, d)
+}
+
+// heldAlone returns the note on a place that stays lent for writing while what a call lends
+// of it is only read: the way to the cell that is the reason.
+func (c *checker) heldAlone(l loan) string {
+	place := c.quoted(l.place, l.span)
+	steps, end := c.p.Types.WayToCell(mir.PlaceType(c.p, c.f, l.place))
+	way := ""
+	if len(steps) > 0 {
+		way = ", by " + strings.Join(steps, ", then ")
+	}
+	return "nothing is written through the result, and " + place + " is held alone all the same, since a cell can be reached from there" + way + ": " + end + ". What a cell guards changes through a borrow for reading, so what the function returned could change while it is read"
 }
 
 // carriesResult reports whether a use is the one that the carrier of the result of
@@ -773,6 +864,19 @@ func (c *checker) returnedWords(d *diag.Diagnostic, x clash, whose string) {
 	}
 	d.Help = help
 	d.Notes = append(d.Notes, "what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then")
+}
+
+// placeWords gives a message about a loan that a deferred call breaks the words of a place
+// that the function lends its caller: the call runs when the place is already found.
+func (c *checker) placeWords(d *diag.Diagnostic, x clash) {
+	d.Primary.Text += ", by a deferred call: it runs after the place to return was found"
+	for i, r := range d.Related {
+		if r.Span == x.use {
+			d.Related[i].Text = "the place is returned here, and the caller uses it after that"
+		}
+	}
+	d.Notes = []string{"what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of"}
+	d.Help = []string{"do this in the function itself, before the place is found: a deferred call runs when the place to return is already there"}
 }
 
 // bodyWords gives a message about a place that a function literal takes, while a
@@ -990,6 +1094,51 @@ func (c *checker) deferredBorrows(holder int32) []string {
 		}
 	}
 	return names
+}
+
+// lentByCall returns the ways out where a value is reached while a call has lent a place
+// of it that no variable is bound to: the place is used by the statement that makes the
+// call, or by a deferred call.
+func (c *checker) lentByCall(x clash, l loan, what string, deferred bool) []string {
+	call := c.text(l.carrier)
+	if deferred {
+		makes := "makes the call itself"
+		if call != "" {
+			makes = "calls `" + call + "` itself"
+		}
+		return []string{"do this before the `defer` statement: the deferred call uses what it was lent when the function returns", "or defer a function literal, `defer func() { ... }()`, which " + makes + " when the function returns"}
+	}
+	if t := c.f.Blocks[x.block].Term; call != "" && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.File.Text[t.Span.Start:t.Span.End] == call && x.acc.span != l.span {
+		// `a.At(k).list = append(a.At(k).list, v)`
+		return []string{"make the call once, and bind a variable to what it lends: `v := &" + call + "`; then use `v` in both places"}
+	}
+	if t := c.f.Blocks[x.block].Term; l.kind == loanExcl && x.acc.how == accLendMut && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.Funcs[t.Func].LendsPlace(c.p.Types) && c.writtenThrough(t.Dests) && x.use.Start <= l.carrier.Start && (t.Span.End <= x.use.End || x.use.End <= t.Span.Start) {
+		// `swap(&a.At(0), &a.At(1))`, and `swap(&a.At(0).n, &a.At(1).n)`, where the use is
+		// the place that the first call lends a part of
+		return []string{"the caller cannot tell that the two calls lend two different places. Change both in one function that takes " + what + " with `inout`: there they are written as places of the parameter itself, as in `swap(&p.items[0], &p.items[1])`, and cb sees which places they are"}
+	}
+	if t := c.f.Blocks[x.block].Term; l.kind != loanExcl && x.acc.how == accLendMut && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.Funcs[t.Func].LendsPlace(c.p.Types) {
+		// `both(a.At(0), a.At(1))`, where `At` may change `a`.
+		by := "`" + c.p.File.Text[t.Span.Start:t.Span.End] + "`"
+		return []string{"to look at two places at once, call a function that takes " + what + " in the default mode: the one that is called by " + by + " takes it with `inout`, so the call may change " + what}
+	}
+	return []string{"compute the value that needs " + what + " first, in a statement of its own, and use the variable that holds it in this one"}
+}
+
+// writtenThrough reports whether the function writes through what a call lent it, which the
+// call put in dests.
+func (c *checker) writtenThrough(dests []mir.Place) bool {
+	if len(dests) != 1 || dests[0].Global {
+		return false
+	}
+	for _, b := range c.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtBorrow && s.Mut && !s.Base.Global && s.Base.Root == dests[0].Root {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // deferredHelp returns the ways out where a borrow that a deferred call uses stands
@@ -1496,11 +1645,18 @@ func (c *checker) madeFor(local int32) string {
 			case s.Kind == mir.StmtAssign && s.Rv == mir.RvUse && s.A.Kind == mir.OperandCopy:
 				from = s.A.Place
 			}
-			if from.Global || from.Root != local || len(from.Proj) > 0 || s.Dest.Global || len(s.Dest.Proj) > 0 {
+			// What a call lent is held by a temporary, and a local is bound to what the
+			// borrow in it leads to.
+			if from.Global || from.Root != local || len(from.Proj) > 0 && !from.Leads() || s.Dest.Global || len(s.Dest.Proj) > 0 {
 				continue
 			}
 			if name := c.f.Locals[s.Dest.Root].Name; name != "" {
 				return name
+			}
+			if from.Leads() {
+				if name := c.madeFor(s.Dest.Root); name != "" {
+					return name
+				}
 			}
 		}
 	}

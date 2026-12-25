@@ -1,0 +1,95 @@
+error[E1502]: `t.Get("a")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_asked_as_a_condition.cb:14:5
+   |
+10 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+14 |     if t.Get("a") {
+   |        ^^^^^^^^^^ this has to be unwrapped here, or compared with `none`
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+help: to use what is there, run a block only when it is: `if v := t.Get("a") { ... }`
+help: to ask only whether it is there, compare it with `none`
+   |
+14 |     if t.Get("a") != none {
+   |                   +++++++
+
+error[E1502]: `t.Get("b")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_asked_as_a_condition.cb:17:6
+   |
+10 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+17 |     if !t.Get("b") {
+   |         ^^^^^^^^^^ this has to be unwrapped here, or compared with `none`
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+help: to use what is there, run a block only when it is: `if v := t.Get("b") { ... }`
+help: to ask only whether there is none, compare it with `none`
+   |
+17 |     if t.Get("b") == none {
+   |        ~~~~~~~~~~~~~~~~~~
+
+error[E1502]: `t.Get("c")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_asked_as_a_condition.cb:20:5
+   |
+10 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+20 |     if t.Get("c") != nil {
+   |        ^^^^^^^^^^ this has to be unwrapped here, or compared with `none`
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+help: to use what is there, run a block only when it is: `if v := t.Get("c") { ... }`
+help: to ask only whether it is there, compare it with `none`: comeback has no `nil`
+   |
+20 |     if t.Get("c") != none {
+   |                       ~~~
+
+error[E1502]: `t.Get("d")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_asked_as_a_condition.cb:23:22
+   |
+10 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+23 |     if len(t.by) > 1 && t.Get("d") {
+   |                         ^^^^^^^^^^ this has to be unwrapped here, or compared with `none`
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+help: to use what is there, run a block only when it is: `if v := t.Get("d") { ... }`
+help: to ask only whether it is there, compare it with `none`
+   |
+23 |     if len(t.by) > 1 && t.Get("d") != none {
+   |                                    +++++++
+
+error[E1502]: `t.Get("e")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_asked_as_a_condition.cb:26:6
+   |
+10 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+26 |     for t.Get("e") {
+   |         ^^^^^^^^^^ this has to be unwrapped here, or compared with `none`
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+help: to use what is there, run a block only when it is: `if v := t.Get("e") { ... }`
+help: to ask only whether it is there, compare it with `none`
+   |
+26 |     for t.Get("e") != none {
+   |                    +++++++
+
+error[E1502]: `t.Get("f")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_asked_as_a_condition.cb:29:16
+   |
+10 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+29 |     mine := clone(t.Get("f"))
+   |                   ^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `row` holds a slice, which makes it a move type, so no copy of it is made either
+help: to keep a copy of it, unwrap it first: `clone(t.Get("f") or { return })`
+help: or run a block only when it is there: `if v := t.Get("f") { ... }`
+
+cb: found 6 errors; run `cb explain E1502` to read more about the first

@@ -1,0 +1,20 @@
+package main
+
+type node struct {
+	value int
+	next  *node?
+	names []string
+}
+
+type list struct {
+	head *node
+	last node
+}
+
+func (l list) Head() node from l { return l.head }
+
+func (l list) Last() *node from l { return l.last }
+
+func owned(n *node) node from n { return n }
+
+func main() {}

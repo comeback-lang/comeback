@@ -1,0 +1,39 @@
+package main
+
+type pair struct{ a, b int }
+
+type page struct{ data []int }
+
+type host struct {
+	page page
+	n    int
+}
+
+func skip(xs []int, n int) []int from xs {
+	xs = xs[n:]
+	return xs
+}
+
+func other(xs []int, ys []int) []int from xs {
+	xs = ys
+	return xs
+}
+
+func k1(p pair) int from p {
+	p.a = 3
+	return p.a
+}
+
+func k2(p pair) int from p {
+	p = pair{1, 2}
+	return p.a
+}
+
+func bump(n inout int) { n++ }
+
+func k3(p pair) int from p {
+	bump(&p.b)
+	return p.a
+}
+
+func main() {}

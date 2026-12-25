@@ -464,6 +464,11 @@ func (c *checker) noneNotOptional(x operand, target types.Type, context string, 
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 		d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(c.info.Types.Optional(target)) + "`"}
 	}
+	if c.returning != 0 && c.returning == c.strip(x.node) && c.fn >= 0 {
+		if f := c.info.Funcs[c.fn]; c.info.Source(f) != 0 && c.info.LendsWindow(f, target) {
+			d.Help = append(d.Help, "or "+c.nothingToLend(c.fn))
+		}
+	}
 	c.report(d)
 }
 
@@ -1138,8 +1143,9 @@ func (c *checker) orExpr(node int32) operand {
 	statement := c.orStmt == node
 	c.orStmt = 0
 	c.orWhole, c.orOperand = node, c.strip(n.A)
-	// Under `&` the form borrows what it finds, where it is.
-	amp := c.ampFor == node
+	// Under `&` the form borrows what it finds, where it is, and so does the one whose
+	// place a function returns.
+	amp, lends := c.ampFor == node, c.orLends == node
 	c.ampFor, c.unwrapOf = 0, 0
 	if amp && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
 		c.ampFor = c.strip(n.A)
@@ -1147,8 +1153,12 @@ func (c *checker) orExpr(node int32) operand {
 	if !amp {
 		c.unwrapOf = c.strip(n.A)
 	}
+	c.opens = c.strip(n.A)
 	x := c.expr(n.A)
-	c.ampFor, c.unwrapOf = 0, 0
+	c.ampFor, c.unwrapOf, c.opens = 0, 0, 0
+	// What a call lends is taken where it is, with and without `&`. The error of a result
+	// is no part of that: it is the caller's own.
+	lent := x.called != 0 && x.mode == modeVar
 	switch {
 	case x.mode == modeMapEntry && amp:
 		c.entryOptional(&x)
@@ -1163,6 +1173,9 @@ func (c *checker) orExpr(node int32) operand {
 	}
 	place := x.mode == modeVar || x.place
 	dropped := false
+	if lends && amp && x.mode != modeInvalid && !place {
+		amp = false // a value that the function made, which the `return` refuses
+	}
 	if amp && x.mode != modeInvalid && !place {
 		c.notAPlace(n.A)
 		amp, dropped = false, true
@@ -1202,7 +1215,7 @@ func (c *checker) orExpr(node int32) operand {
 	passes := c.tree.Node(n.C).Kind == syntax.NodeReturn
 	switch {
 	case x.mode == modeInvalid:
-	case amp && failing && passes && !T.IsCopy(T.Err(x.typ)):
+	case amp && !lent && failing && passes && !T.IsCopy(T.Err(x.typ)):
 		// The error would leave the place it is borrowed in.
 		_, from := c.movable(x)
 		if from == "" {
@@ -1215,6 +1228,7 @@ func (c *checker) orExpr(node int32) operand {
 	case amp && !statement && T.Kind(value) == types.KindTuple && T.Count(value) > 0:
 		c.notYet(c.ampSpan(n.A), "borrows of the values of a result that holds several", []string{"handle the result without `&`, in a variable of its own"})
 		x.mode = modeInvalid
+	case lent:
 	case !amp && T.HasCleanup(x.typ):
 		c.keptWhole(x, n.A, place, func(name string) string {
 			if T.IsNothing(value) {
@@ -1239,6 +1253,14 @@ func (c *checker) orExpr(node int32) operand {
 	} else if !c.orBlock(node, x, value, failing, statement) {
 		return invalid()
 	}
+	if fallback := c.info.Aux[node] == int32(OrFallback); lent && !amp && (!fallback || !T.IsCopy(value)) {
+		if fallback {
+			c.lentOrValue(node, x)
+			return invalid()
+		}
+		o := c.info.Objects[x.root]
+		return operand{mode: modeVar, typ: value, root: x.root, reach: reachInside, window: o.Window, ro: o.Window && o.ReadOnly, called: x.called}
+	}
 	if amp {
 		if c.info.Aux[node] == int32(OrFallback) {
 			c.report(diag.Diagnostic{
@@ -1252,7 +1274,7 @@ func (c *checker) orExpr(node int32) operand {
 			return invalid()
 		}
 		// What is left is the value where it is.
-		return operand{mode: modeVar, typ: value, root: x.root, reach: reachInside}
+		return operand{mode: modeVar, typ: value, root: x.root, reach: reachInside, window: lent && c.info.Objects[x.root].Window}
 	}
 	switch {
 	case T.Kind(value) != types.KindTuple:
@@ -1480,7 +1502,7 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		if failing {
 			o.Type = T.Err(x.typ)
 		}
-		if x.amp && x.mode != modeInvalid {
+		if x.amp && x.called == 0 && x.mode != modeInvalid {
 			// The error stays where it is: the block sees it through a borrow.
 			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.sealed(x.root, n.A), x.root, n.A
 		}
@@ -1553,6 +1575,9 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 			c.discard(&y)
 			c.orEnd(node, x, value, last, "one value cannot stand for "+strconv.Itoa(T.Count(value)), []source.Span{})
 			ok = false
+		case x.amp && c.orLends == node:
+			c.valueForPlace(node, e, y)
+			ok = false
 		default:
 			before := y
 			c.assign(&y, value, "the value of this `or` expression", 0)
@@ -1583,6 +1608,33 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 	c.closeScope()
 	c.closeScope()
 	return ok
+}
+
+// valueForPlace reports the block of an `or` that a function which lends returns, where the
+// block ends in the value at: what is returned is a place, and the block has none to give.
+func (c *checker) valueForPlace(node int32, at int32, y operand) {
+	fn := c.returnsFrom()
+	f := c.info.Funcs[fn]
+	src := c.info.Source(f)
+	n := c.tree.Node(node)
+	d := diag.Diagnostic{
+		Code:    diag.LentNotOpened,
+		Message: "the block of this `or` cannot give a value to return instead: `" + f.Name + "` lends the caller a place",
+		Primary: diag.Label{Span: c.span(at), Text: "nothing would own the value of this block"},
+		Related: []diag.Label{{Span: c.span(n.A), Text: "what `" + c.text(n.A) + "` holds is lent, where it is"}},
+		Notes:   []string{"a place that is lent has an owner. When there is none to lend, the block has to leave: with `return`, `break`, `continue` or a call of `panic`"},
+	}
+	if _, ok := c.startsAt(y.root, src); ok && (y.mode == modeVar || y.window) {
+		start := c.span(at).Start
+		d.Primary.Text = "this would be a copy, and no place of `" + c.info.Objects[src].Name + "`"
+		if !c.info.Types.IsCopy(y.typ) {
+			d.Primary.Text = "this would be moved out of `" + c.info.Objects[src].Name + "`"
+		}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "return ", Text: "to lend this place where `" + c.text(n.A) + "` has none, return it"}}
+	} else {
+		d.Help = []string{"to lend another place where `" + c.text(n.A) + "` has none, return that in the block: `or { return ... }`", c.nothingToLend(fn)}
+	}
+	c.report(d)
 }
 
 // strays takes back the reports of values that are computed and never used inside the
@@ -1624,6 +1676,19 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 	}
 	if at != 0 {
 		d.Primary.Span = c.span(at)
+	}
+	if x.amp && c.orLends == node {
+		d.Message = "this `or` block must leave: `" + c.info.Funcs[c.returnsFrom()].Name + "` lends the caller a place"
+		d.Primary.Text = "the block ends after this, without leaving"
+		d.Related = []diag.Label{{Span: c.span(n.A), Text: "what `" + c.text(n.A) + "` holds is lent, where it is"}}
+		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`"}
+		c.report(d)
+		return
+	}
+	if !x.amp && x.called != 0 && !T.IsCopy(value) {
+		// What a call lends is used where it is, and the block has no value to give.
+		d.Message = "this `or` block must leave: what `" + c.text(n.A) + "` lends is used where it is"
+		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on without it, test for it: `if v := " + c.text(n.A) + " { ... } else { ... }`"}
 	}
 	if x.amp {
 		// Under `&` the block has no value to give: the borrow refers to a place.
@@ -1711,8 +1776,9 @@ func (c *checker) ifPresent(node int32) {
 			if unnamed && c.tree.Node(c.unwrapOf).Kind == syntax.NodeTypeAssert {
 				c.askedOf = c.unwrapOf // it is only asked: nothing is taken out
 			}
+			c.opens = c.strip(value)
 			x = c.expr(value)
-			c.unwrapOf, c.askedOf = 0, 0
+			c.unwrapOf, c.askedOf, c.opens = 0, 0, 0
 			if x.mode == modeMapEntry && !T.IsCopy(x.typ) && unnamed {
 				// The entry is looked up, and stays in its map.
 				c.entryOptional(&x)
@@ -1795,6 +1861,8 @@ func (c *checker) ifPresent(node int32) {
 		case amp && len(parts) > 1:
 			c.notYet(c.ampSpan(c.operandOf(c.tree.ListAt(decl.B, 0))), "borrows of the values of a result that holds several", []string{"take the values out without `&`, from a variable of its own"})
 			x.mode = modeInvalid
+		case x.called != 0 && x.mode == modeVar:
+			// What a call lends stays where it is.
 		case !amp && named && T.HasCleanup(x.typ):
 			c.keptWhole(x, c.tree.ListAt(decl.B, 0), x.mode == modeVar || x.place, func(name string) string {
 				if loop {
@@ -1837,6 +1905,10 @@ func (c *checker) ifPresent(node int32) {
 			// A borrow of a slice is a window that can be written through.
 			ro := c.sealed(x.root, c.tree.ListAt(decl.B, 0))
 			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: ro, stands: nl == 1 && c.ownsSlice(x, t, c.tree.ListAt(decl.B, 0), c.tree.Name(l), ro)}
+		}
+		if !amp && x.mode == modeVar && x.called != 0 && !T.IsCopy(t) {
+			// Bound to what the call lends, to read it.
+			kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true, reads: true}
 		}
 		obj := c.variable(l, t, kind, c.tree.ListAt(decl.B, 0), x.root)
 		declared = append(declared, obj)
@@ -1900,7 +1972,7 @@ func (c *checker) ifPresent(node int32) {
 		if x.mode != modeInvalid {
 			o.Type = T.Err(x.typ)
 		}
-		if amp && x.mode != modeInvalid {
+		if amp && x.called == 0 && x.mode != modeInvalid {
 			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.sealed(x.root, c.tree.ListAt(decl.B, 0)), x.root, c.tree.ListAt(decl.B, 0)
 		}
 		obj := c.add(o)
@@ -2430,6 +2502,11 @@ func (c *checker) returnResult(node int32) {
 			// type of the result.
 			c.expects(value, c.info.Objects[f.Results[0]].Type, "the result of "+f.shown())
 		}
+		outer, outerTo := c.returning, c.returningTo
+		if results == 1 {
+			c.returning, c.returningTo = c.strip(value), c.info.Objects[f.Results[0]].Type
+		}
+		defer func() { c.returning, c.returningTo = outer, outerTo }()
 		x := c.expr(value)
 		if results == 1 && !c.expected(&x, c.info.Objects[f.Results[0]].Type, "the result of "+f.shown()) {
 			return

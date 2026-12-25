@@ -1,0 +1,134 @@
+package main
+
+type entry struct {
+	name string
+	n    int
+}
+
+type table struct {
+	rows  []entry
+	names map[string]entry
+	one   entry?
+	count map[string]int
+	link  *entry?
+}
+
+func (t table) Find(name string) entry? from t {
+	for i := range t.rows {
+		if t.rows[i].name == name {
+			return t.rows[i]
+		}
+	}
+	return none
+}
+
+func (t inout table) FindRef(name string) entry? from t {
+	for i := range t.rows {
+		if t.rows[i].name == name {
+			return t.rows[i]
+		}
+	}
+	return none
+}
+
+func (t table) Named(name string) entry? from t { return t.names[name] }
+func (t inout table) NamedRef(name string) entry? from t { return t.names[name] }
+func (t table) One() entry? from t { return t.one }
+func (t inout table) OneRef() entry? from t { return t.one }
+func (t table) Count(name string) int? from t { return t.count[name] }
+func (t inout table) CountRef(name string) int? from t { return t.count[name] }
+
+func (t table) Link() entry? from t {
+	p := &t.link or return
+	return *p
+}
+
+func (t table) Window(from int) []entry? from t {
+	if from > len(t.rows) {
+		return none
+	}
+	return t.rows[from:]
+}
+
+func firstOf(t table, name string) entry? from t {
+	return t.Find(name)
+}
+
+func either(t table, a string, b string) entry? from t {
+	if e := &t.Find(a) {
+		return e
+	}
+	e := &t.Named(b) or return
+	return e
+}
+
+func fill() table {
+	return table{
+		rows:  []entry{entry{name: "one, the first of them", n: 1}, entry{name: "two", n: 2}},
+		names: map[string]entry{"k": entry{name: "in the map of names", n: 3}},
+		one:   entry{name: "the only one there is", n: 4},
+		count: map[string]int{"a": 5},
+		link:  new(entry{name: "behind a pointer", n: 6}),
+	}
+}
+
+func use(t inout table) {
+	e := t.Find("two") or { return }
+	println(e.name, e.n)
+	r := &t.FindRef("two") or { return }
+	r.n = 20
+	r.name = "two, with another name"
+	println(t.rows[1].n, t.rows[1].name)
+	m := &t.NamedRef("k") or { return }
+	m.n++
+	if k := t.names["k"] {
+		println(k.n)
+	}
+	_ = t.Find("nothing of that name") or {
+		println("not found")
+		return
+	}
+	println("not reached")
+}
+
+func main() {
+	t := fill()
+	use(&t)
+	if e := t.One() {
+		println(e.name, e.n)
+	}
+	if e := &t.OneRef() {
+		e.n = 40
+	} else {
+		println("none")
+	}
+	if e := t.One() {
+		println(e.n)
+	}
+	println(t.Count("a") or { 0 }, t.Count("b") or { 7 })
+	if c := &t.CountRef("a") {
+		c += 50
+	}
+	println(t.Count("a") or { 0 })
+	if e := t.Link() {
+		println(e.name)
+	}
+	if w := t.Window(1) {
+		println(len(w), w[0].n)
+	}
+	if t.Window(9) == none {
+		println("no window")
+	}
+	if e := firstOf(t, "two, with another name") {
+		println(e.n)
+	}
+	if e := either(t, "x", "k") {
+		println(e.name)
+	}
+	if e := either(t, "one, the first of them", "k") {
+		println(e.name)
+	}
+	if either(t, "x", "y") == none {
+		println("neither")
+	}
+}

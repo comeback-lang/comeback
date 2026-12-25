@@ -1,0 +1,43 @@
+error[E0810]: `s` is given another value while `best` borrows from it
+  at fail/interface_view_borrowed_across_turns.cb:18:6
+   |
+18 |         if s := &x.(shower) {
+   |            ^^^^^^^^^^^^^^^^ `s` is given another value here when the loop comes round
+  ...
+26 |     best.Show()
+   |     ~~~~ `best` is used here, after that
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. A borrow of it is good until the next one is made in its place
+note: `best` was made from `s`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `best` for the last time before this
+help: or keep a borrow of the place that is asked, and ask it again where the methods are called
+
+error[E0810]: `v` is given another value while `last` borrows from it
+  at fail/interface_view_borrowed_across_turns.cb:32:3
+   |
+32 |         case shower:
+   |         ^^^^^^^^^^^^ `v` is given another value here when the loop comes round
+  ...
+39 |     println(last[0])
+   |             ~~~~~~~ `last` is used here, after that
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. A borrow of it is good until the next one is made in its place
+note: `last` was made from `v`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `last` for the last time before this
+help: or keep a borrow of the place that is asked, and ask it again where the methods are called
+
+error[E0813]: `t` does not live until the function returns, where a deferred function literal uses it
+  at fail/interface_view_borrowed_across_turns.cb:43:7
+   |
+43 |             if t := &u.(small) {
+   |                ^^^^^^^^^^^^^^^ `t` is a borrow that the loop makes anew in every turn, and it ends with the turn
+44 |                 defer func() { println(t.n) }()
+   |                                        ~~~ the deferred function literal uses `t.n` here, when the function returns
+  ...
+48 | }
+   | ~ the deferred function literal runs here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first

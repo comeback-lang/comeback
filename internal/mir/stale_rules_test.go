@@ -692,7 +692,7 @@ func ruleCheck() *staleCheck {
 	return c
 }
 
-// TestWaysIntoABlock checks kept: each way in has a state of its own while they are few;
+// TestWaysIntoABlock checks arrive: each way in has a state of its own while they are few;
 // one that is alike a state is kept in it; when the states are too many, all but the
 // first become the second and the new way has the third; a way that was seen before adds
 // to the state it is kept in, which is then followed again; and a way that differs from
@@ -700,13 +700,14 @@ func ruleCheck() *staleCheck {
 // the first state being asked last.
 func TestWaysIntoABlock(t *testing.T) {
 	c := ruleCheck()
+	c.sees[1] = []int32{0, 1}
 	c.ways = 3
 	refers := func(field int) {
 		c.st = c.blank()
 		c.st[0].reach = []reach{{place: fieldsOf(ruleS, field), made: []stand{}}}
 	}
 	has := func(state int, fields ...int) bool {
-		have := c.in[1][state][0].reach
+		have := c.in[1][state].have[0].reach
 		if len(have) != len(fields) {
 			return false
 		}
@@ -719,7 +720,7 @@ func TestWaysIntoABlock(t *testing.T) {
 	}
 	for way := 0; way < 4; way++ {
 		refers(way)
-		if !c.kept(1, int32(10+way)) {
+		if !c.arrive(1, int32(10+way)) {
 			t.Errorf("way %d: the block learned nothing", way)
 		}
 	}
@@ -735,37 +736,37 @@ func TestWaysIntoABlock(t *testing.T) {
 	c.dirty[1] = []bool{false, false, false}
 	// A way that was seen before, with one more place.
 	refers(5)
-	if !c.kept(1, 12) || !has(1, 1, 2, 5) || !c.dirty[1][1] || c.dirty[1][0] || c.dirty[1][2] {
+	if !c.arrive(1, 12) || !has(1, 1, 2, 5) || !c.dirty[1][1] || c.dirty[1][0] || c.dirty[1][2] {
 		t.Errorf("a way that was seen before: states to follow %v", c.dirty[1])
 	}
 	c.dirty[1] = []bool{false, false, false}
-	if c.kept(1, 12) || c.dirty[1][1] {
+	if c.arrive(1, 12) || c.dirty[1][1] {
 		t.Errorf("the same way with the same state: the block learned something")
 	}
 	// A new way that is alike the first state.
 	refers(0)
-	if c.kept(1, 14) || len(c.in[1]) != 3 || !sameNumbers(c.goes[1], []int32{0, 1, 1, 2, 0}) {
+	if c.arrive(1, 14) || len(c.in[1]) != 3 || !sameNumbers(c.goes[1], []int32{0, 1, 1, 2, 0}) {
 		t.Errorf("a way that is alike a state: %d states, kept in %v", len(c.in[1]), c.goes[1])
 	}
 	// One that differs from it in a fact only is not alike.
 	c.st = c.blank()
 	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: fact(0, 1, 1, 7)}}
-	if c.alike(c.in[1][0]) {
+	if c.alike(1, c.in[1][0]) {
 		t.Errorf("two states that differ in a fact are alike")
 	}
-	if !c.alikeBut(c.in[1][0], false) || c.alikeBut(c.in[1][1], false) {
+	if !c.alikeBut(1, c.in[1][0], false) || c.alikeBut(1, c.in[1][1], false) {
 		t.Errorf("alikeBut does not tell a state that differs in a fact only from one that has other places")
 	}
 	// With no room for a state of its own, a state that differs in a fact only takes
 	// the way in, and keeps what both facts say. The other states stay as they are.
 	c.st = c.blank()
 	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 3), made: []stand{}, facts: fact(0, 1, 1, 7)}}
-	c.in[1][2][0].reach[0].facts = fact(0, 1, 1, 8)
+	c.in[1][2].have[0].reach[0].facts = fact(0, 1, 1, 8)
 	c.dirty[1] = []bool{false, false, false}
-	if !c.kept(1, 15) || len(c.in[1]) != 3 || !sameNumbers(c.goes[1], []int32{0, 1, 1, 2, 0, 2}) {
+	if !c.arrive(1, 15) || len(c.in[1]) != 3 || !sameNumbers(c.goes[1], []int32{0, 1, 1, 2, 0, 2}) {
 		t.Fatalf("a way that differs from a state in a fact only: %d states, kept in %v", len(c.in[1]), c.goes[1])
 	}
-	if got := c.in[1][2][0].reach; len(got) != 1 || !sameNumbers(got[0].facts, []int32{0, 1, 1, 0, 0, 1}) {
+	if got := c.in[1][2].have[0].reach; len(got) != 1 || !sameNumbers(got[0].facts, []int32{0, 1, 1, 0, 0, 1}) {
 		t.Errorf("the state that took the way in: %d reaches", len(got))
 	}
 	if !c.dirty[1][2] || c.dirty[1][0] || c.dirty[1][1] || !has(0, 0) || !has(1, 1, 2, 5) {
@@ -775,21 +776,21 @@ func TestWaysIntoABlock(t *testing.T) {
 	// stay apart.
 	c.st = c.blank()
 	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: fact(0, 1, 1, 7)}}
-	c.kept(1, 16)
-	if len(c.in[1]) != 3 || c.goes[1][6] != 0 || len(c.in[1][0][0].reach[0].facts) != 0 || !has(0, 0) || !has(1, 1, 2, 5) || !has(2, 3) {
+	c.arrive(1, 16)
+	if len(c.in[1]) != 3 || c.goes[1][6] != 0 || len(c.in[1][0].have[0].reach[0].facts) != 0 || !has(0, 0) || !has(1, 1, 2, 5) || !has(2, 3) {
 		t.Errorf("a way that differs from the first state in a fact only: %d states, kept in %v", len(c.in[1]), c.goes[1])
 	}
 	// A state after the first is asked before it.
-	c.in[1][2][0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: fact(0, 3, 3, 9)}}
-	c.kept(1, 18)
+	c.in[1][2].have[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, facts: fact(0, 3, 3, 9)}}
+	c.arrive(1, 18)
 	if len(c.in[1]) != 3 || c.goes[1][7] != 2 {
 		t.Errorf("a way that differs in a fact only from the first state and from another: %d states, kept in %v", len(c.in[1]), c.goes[1])
 	}
-	c.in[1][2][0].reach = []reach{{place: fieldsOf(ruleS, 3), made: []stand{}}}
+	c.in[1][2].have[0].reach = []reach{{place: fieldsOf(ruleS, 3), made: []stand{}}}
 	// While there is room, such a way has a state of its own.
 	c.ways = 4
 	c.st[0].reach[0].facts = fact(0, 2, 2, 7)
-	if !c.kept(1, 17) || len(c.in[1]) != 4 || c.goes[1][8] != 3 {
+	if !c.arrive(1, 17) || len(c.in[1]) != 4 || c.goes[1][8] != 3 {
 		t.Errorf("a way that differs in a fact only, with room: %d states, kept in %v", len(c.in[1]), c.goes[1])
 	}
 }
@@ -887,30 +888,35 @@ func TestFactOfAPlaceABorrowIsGiven(t *testing.T) {
 	only("a place after the pass lost the borrow", []int32{0, 1, maxGiven, fourth, 0, 0})
 }
 
-// TestStateTakenOverAWay checks join and living: a state takes the locals that a value
-// was made through, and a local that is named nowhere from a block on refers to nothing
-// where the block starts.
+// TestStateTakenOverAWay checks join, packed and unpack: a state takes the locals that a
+// value was made through, and a block has no entry for a local that is named nowhere from
+// there on, which refers to nothing where the block starts.
 func TestStateTakenOverAWay(t *testing.T) {
 	c := ruleCheck()
 	c.st[1].reach = []reach{{place: fieldsOf(ruleS), made: []stand{}}}
 	c.st[1].from = []int32{0}
-	state := c.blank()
-	if !c.join(state) || !sameNumbers(state[1].from, []int32{0}) || len(state[1].reach) != 1 {
-		t.Errorf("a state that is taken over a way: made through %v, %d reaches", state[1].from, len(state[1].reach))
+	state := blockState{deps: []int32{}, have: []reaches{}}
+	if !c.join(0, &state) || !sameNumbers(state.deps, []int32{1}) || !sameNumbers(state.have[0].from, []int32{0}) || len(state.have[0].reach) != 1 {
+		t.Fatalf("a state that is taken over a way has entries for %v", state.deps)
 	}
-	if c.join(state) {
+	if c.join(0, &state) {
 		t.Errorf("the same state taken again changed something")
 	}
 	// `w` is named in the first block only, `v` in the second.
 	c.st[0].reach = []reach{{place: fieldsOf(ruleS), made: []stand{}}}
-	if seen := c.living(1); len(seen[0].reach) != 0 || len(seen[1].reach) != 1 {
-		t.Errorf("where the second block starts: %d and %d reaches", len(seen[0].reach), len(seen[1].reach))
+	first, second := c.packed(0), c.packed(1)
+	if !sameNumbers(first.deps, []int32{0, 1}) || !sameNumbers(second.deps, []int32{1}) {
+		t.Errorf("the blocks keep entries for %v and %v", first.deps, second.deps)
 	}
-	if seen := c.living(0); len(seen[0].reach) != 1 || len(seen[1].reach) != 1 {
-		t.Errorf("where the first block starts: %d and %d reaches", len(seen[0].reach), len(seen[1].reach))
+	c.unpack(second)
+	if len(c.st) != 2 || !empty(c.st[0]) || len(c.st[1].reach) != 1 {
+		t.Errorf("where the second block starts: %d and %d reaches", len(c.st[0].reach), len(c.st[1].reach))
 	}
-	if len(c.st[0].reach) != 1 {
-		t.Errorf("the state of the walk was changed")
+	// What the state of the walk is given later is not given to the block.
+	c.st[1].reach = append(c.st[1].reach, reach{place: fieldsOf(ruleS, 1), made: []stand{}})
+	c.st[1].from[0] = 1
+	if len(second.have[0].reach) != 1 || !sameNumbers(second.have[0].from, []int32{0}) {
+		t.Errorf("the state of the block was changed with that of the walk")
 	}
 }
 
@@ -1014,15 +1020,16 @@ func TestFunctionThatTakesTooMuchWork(t *testing.T) {
 	// The places that the states keep are counted where a state is made, where one
 	// takes more over a way in, and where states become one.
 	c := ruleCheck()
+	c.sees[1] = []int32{0, 1}
 	c.ways = 3
 	for way := 0; way < 5; way++ {
 		c.st = c.blank()
 		c.st[0].reach = []reach{{place: fieldsOf(ruleS, way), made: []stand{}}}
 		c.st[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}
-		c.kept(1, int32(10+way))
+		c.arrive(1, int32(10+way))
 		held := 0
 		for _, state := range c.in[1] {
-			held += placesHeld(state)
+			held += placesHeld(state.have)
 		}
 		if c.held != held {
 			t.Errorf("after %d ways in: %d places counted, the states keep %d", way+1, c.held, held)
@@ -1037,14 +1044,15 @@ func TestFunctionThatTakesTooMuchWork(t *testing.T) {
 	// A local that was given up on takes a place and says that nothing changed: the
 	// count follows what the state keeps all the same.
 	c = ruleCheck()
+	c.sees[1] = []int32{0, 1}
 	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}}}
-	c.kept(1, 10)
-	c.in[1][0][0].lost = true
-	c.st = c.clone(c.in[1][0])
+	c.arrive(1, 10)
+	c.in[1][0].have[0].lost = true
+	c.unpack(c.in[1][0])
 	c.st[0].reach = append(c.st[0].reach, reach{place: fieldsOf(ruleS, 1), made: []stand{}})
-	before := placesHeld(c.in[1][0])
+	before := placesHeld(c.in[1][0].have)
 	changed := c.into(1, 0)
-	if after := placesHeld(c.in[1][0]); changed || after == before || c.held != after {
+	if after := placesHeld(c.in[1][0].have); changed || after == before || c.held != after {
 		t.Errorf("a local that was given up on took a place: changed %v, the state keeps %d, was %d, counted %d", changed, after, before, c.held)
 	}
 }
@@ -1342,14 +1350,15 @@ func TestDeferredCallAndBorrowThatMovesOn(t *testing.T) {
 	if found, _ := known(&two, c.st[1].reach[0]); found {
 		t.Errorf("what a call took one place back is taken for what a call took where the borrow stands")
 	}
-	state := c.blank()
-	state[0].reach = []reach{{place: fieldsOf(ruleS, 1), made: []stand{}}}
-	state[1].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 1, back: 0}}
-	if c.alike(state) || c.alikeBut(state, false) {
+	state := blockState{deps: []int32{0, 1}, have: []reaches{
+		{reach: []reach{{place: fieldsOf(ruleS, 1), made: []stand{}}}, from: []int32{}},
+		{reach: []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, by: 1, back: 0}}, from: []int32{}},
+	}}
+	if c.alike(0, state) || c.alikeBut(0, state, false) {
 		t.Errorf("two states that differ in how far back a call took a borrow are alike")
 	}
-	state[1].reach[0].back = 1
-	if !c.alike(state) {
+	state.have[1].reach[0].back = 1
+	if !c.alike(0, state) {
 		t.Errorf("two states that say the same are not alike")
 	}
 

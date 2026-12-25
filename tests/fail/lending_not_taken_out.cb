@@ -1,0 +1,64 @@
+package main
+
+type entry struct {
+	name string
+	data []int
+	hits int
+}
+
+type cache struct {
+	rows []entry
+	n    int
+}
+
+func (c cache) Get(i int) entry from c { return c.rows[i] }
+
+func (c inout cache) At(i int) entry from c { return c.rows[i] }
+
+func (c cache) Row(i int) []int from c { return c.rows[i].data }
+
+func (c cache) Find(i int) entry? from c {
+	if i < len(c.rows) {
+		return c.rows[i]
+	}
+	return none
+}
+
+func (c cache) Must(i int) entry ! error from c { return c.rows[i] }
+
+func (c cache) Count(i int) int from c { return c.rows[i].hits }
+
+func keep(e sink entry) {}
+
+func hit(e inout entry) { e.hits++ }
+
+// A call that lends a place or nothing says what is done where there is nothing, before the
+// place is used. An optional that is held holds a value of its own, and no place.
+func held(c cache) {
+	e := c.Find(0)
+	println(e == none)
+}
+
+func passed(c cache) {
+	show(c.Find(1))
+}
+
+func show(e entry?) {}
+
+func (c cache) First() entry from c { return c.Find(2) }
+
+func (c cache) Failing(i int) entry ! error from c { return c.Find(i) }
+
+func result(c cache) {
+	e := c.Must(3)
+	println(e.name)
+}
+
+func field(c cache) { println(c.Find(4).name) }
+
+func other(c cache) {
+	e := c.Find(5) or { entry{} }
+	println(e.name)
+}
+
+func main() {}

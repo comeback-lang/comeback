@@ -1,0 +1,106 @@
+package main
+
+type Block struct {
+	bytes []int
+	rows  [][]int
+}
+
+type List []int
+
+func (l inout List) Bump() (mutating func()) from l {
+	return func() { l[0]++ }
+}
+
+// Bump returns a function that adds one to the first element: it holds the place of xs.
+func Bump(xs inout []int) (mutating func()) from xs {
+	return func() { xs[0]++ }
+}
+
+func (b inout Block) Tail() []int from b {
+	return b.bytes[1:]
+}
+
+// What a call lends is a window, with a name or without.
+func called(b inout Block) (mutating func()) from b {
+	return Bump(&b.Tail())
+}
+
+func calledByName(b inout Block) (mutating func()) from b {
+	tail := &b.Tail()
+	f := Bump(&tail)
+	return f
+}
+
+// A borrow of the variable that has the window.
+func borrowed(b inout Block) (mutating func()) from b {
+	w := &b.bytes[1:]
+	r := &w
+	return Bump(&r)
+}
+
+// A borrow that is given the window on one way only.
+func rebound(b inout Block, deep bool) (mutating func()) from b {
+	r := &b.bytes
+	w := &b.rows[0][1:]
+	if deep {
+		r = &w
+	}
+	return Bump(&r)
+}
+
+// A variable that stood for the slice until it was given a window of it.
+func moved(b inout Block) (mutating func()) from b {
+	row := &b.rows[0]
+	if len(row) > 1 {
+		row = &row[1:]
+	}
+	return Bump(&row)
+}
+
+// A window of what a loop finds, and a method that changes its receiver.
+func found(b inout Block) (mutating func()) from b {
+	for _, row := range &b.rows {
+		w := &row[1:]
+		return Bump(&w)
+	}
+	return Bump(&b.bytes)
+}
+
+func method(l inout List) (mutating func()) from l {
+	w := &l[1:]
+	return w.Bump()
+}
+
+func main() {
+	b := Block{bytes: []int{1, 2, 3}, rows: [][]int{[]int{1, 2}}}
+	l := List{1, 2, 3}
+	{
+		f := called(&b)
+		f()
+	}
+	{
+		f := calledByName(&b)
+		f()
+	}
+	{
+		f := borrowed(&b)
+		f()
+	}
+	{
+		f := rebound(&b, true)
+		f()
+	}
+	{
+		f := moved(&b)
+		f()
+	}
+	{
+		f := found(&b)
+		f()
+	}
+	{
+		f := method(&l)
+		f()
+	}
+	println(b.bytes[1], b.rows[0][1], l[1])
+}

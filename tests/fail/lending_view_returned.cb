@@ -1,0 +1,63 @@
+package main
+
+type shower interface{ Show() }
+
+type small struct{ n int }
+
+func (s small) Show() { println(s.n) }
+
+type wide struct {
+	n    int
+	name string
+}
+
+func (w wide) Show() { println(w.name) }
+
+type holder struct {
+	first any
+	parts []small
+}
+
+// The place of the small value is asked of `a` itself.
+func direct(a any) small? from a {
+	if r := &a.(small) {
+		return r
+	}
+	return none
+}
+
+func seen(a any) small? from a {
+	if s := &a.(shower) {
+		if r := &s.(small) {
+			return r
+		}
+	}
+	return none
+}
+
+func count(a any) int? from a {
+	if s := &a.(shower) {
+		if r := &s.(small) {
+			return r.n
+		}
+	}
+	return none
+}
+
+func inSwitch(h holder) wide? from h {
+	switch s := &h.first.(type) {
+	case shower:
+		if r := &s.(wide) {
+			return r
+		}
+	default:
+	}
+	return none
+}
+
+func shown(h holder, i int) shower from h {
+	var s shower = &h.parts[i]
+	return s
+}
+
+func main() {}

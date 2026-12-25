@@ -17,9 +17,9 @@ func TestBorrowing(t *testing.T) {
 		return T.Func([]Type{T.Slice(item), Int}, []Mode{ModeDefault, ModeDefault}, []bool{false, false}, false, T.Tuple([]Type{seq(item)}))
 	}
 	plain := values(Int)
-	first := T.Borrowing(plain, 0)
-	second := T.Borrowing(plain, 1)
-	receiver := T.Borrowing(plain, -1)
+	first := T.Borrowing(plain, 0, 0)
+	second := T.Borrowing(plain, 1, 0)
+	receiver := T.Borrowing(plain, -1, 0)
 
 	// One type for each source, and the same type every time it is asked for.
 	for _, pair := range [][2]Type{{plain, first}, {plain, second}, {plain, receiver}, {first, second}, {first, receiver}, {second, receiver}} {
@@ -27,7 +27,7 @@ func TestBorrowing(t *testing.T) {
 			t.Errorf("`%s` and `%s` are one type", T.String(pair[0]), T.String(pair[1]))
 		}
 	}
-	if again := T.Borrowing(plain, 0); again != first {
+	if again := T.Borrowing(plain, 0, 0); again != first {
 		t.Errorf("the type that borrows from the first parameter is made twice: %d and %d", first, again)
 	}
 
@@ -68,10 +68,10 @@ func TestBorrowing(t *testing.T) {
 		got  Type
 		want Type
 	}{
-		{"a marked type marked again", T.Borrowing(first, 1), first},
-		{"a parameter the function does not have", T.Borrowing(plain, 2), plain},
-		{"a place before the receiver", T.Borrowing(plain, -2), plain},
-		{"a type that is no function", T.Borrowing(T.Slice(Int), 0), T.Slice(Int)},
+		{"a marked type marked again", T.Borrowing(first, 1, 0), first},
+		{"a parameter the function does not have", T.Borrowing(plain, 2, 0), plain},
+		{"a place before the receiver", T.Borrowing(plain, -2, 0), plain},
+		{"a type that is no function", T.Borrowing(T.Slice(Int), 0, 0), T.Slice(Int)},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s: `%s`, want `%s`", c.name, T.String(c.got), T.String(c.want))
@@ -107,7 +107,7 @@ func TestBorrowing(t *testing.T) {
 	}
 
 	// An instance keeps the mark of the function it is made of.
-	generic := T.Borrowing(values(P), 0)
+	generic := T.Borrowing(values(P), 0, 0)
 	made := T.Subst(generic, []Type{P}, []Type{Int})
 	if made != first {
 		t.Errorf("the instance is `%s`, want `%s`", T.String(made), T.String(first))

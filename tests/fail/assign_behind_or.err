@@ -1,0 +1,45 @@
+error[E0409]: `(s.center or { return }).x` cannot be assigned to
+  at fail/assign_behind_or.cb:14:31
+   |
+14 | func inPlace(s inout shape) { (s.center or { return }).x = 4 }
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is part of a copy that the `or` made
+   |
+note: the value is gone when the statement ends, so nothing could read what was assigned
+help: to change the value where it is, declare a local variable for the borrow, `v := &s.center or { ... }` with a block that leaves, and assign through `v`
+
+error[E0409]: `(s.center or { point{x: 0, y: 0} }).y` cannot be assigned to
+  at fail/assign_behind_or.cb:16:31
+   |
+16 | func instead(s inout shape) { (s.center or { point{x: 0, y: 0} }).y = 5 }
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is part of a copy that the `or` made
+   |
+note: the value is gone when the statement ends, so nothing could read what was assigned
+help: to change the value where it is, declare a local variable for the borrow, `v := &s.center or { ... }` with a block that leaves, and assign through `v`
+
+error[E0409]: `(find() or { return }).x` cannot be assigned to
+  at fail/assign_behind_or.cb:18:15
+   |
+18 | func made() { (find() or { return }).x = 6 }
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^ this is part of a value that no variable holds
+   |
+note: the value is gone when the statement ends, so nothing could read what was assigned
+
+error[E0409]: `(s.Center() or { point{x: 1, y: 1} }).x` cannot be assigned to
+  at fail/assign_behind_or.cb:20:28
+   |
+20 | func lent(s inout shape) { (s.Center() or { point{x: 1, y: 1} }).x = 7 }
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is part of a copy that the `or` made
+   |
+note: the value is gone when the statement ends, so nothing could read what was assigned
+help: to change the value where it is, declare a local variable for the borrow, `v := &s.Center() or { ... }` with a block that leaves, and assign through `v`
+
+error[E0409]: `(s.size or { return })` cannot be assigned to
+  at fail/assign_behind_or.cb:22:29
+   |
+22 | func whole(s inout shape) { (s.size or { return }) = 8 }
+   |                             ^^^^^^^^^^^^^^^^^^^^^^ this is a copy that the `or` made
+   |
+note: the value is gone when the statement ends, so nothing could read what was assigned
+help: to change the value where it is, declare a local variable for the borrow, `v := &s.size or { ... }` with a block that leaves, and assign through `v`
+
+cb: found 5 errors; run `cb explain E0409` to read more about the first

@@ -1,0 +1,27 @@
+package main
+
+// A place that is lent under another name for its type: the elements stay where they are.
+
+type ints interface{ ~[]int }
+
+type row []int
+
+type table struct{ rows []row }
+
+func half[D ints](d D) []int from d { return []int(d[len(d)/2:]) }
+
+func (t inout table) Row(i int) []int from t { return t.rows[i] }
+
+func (t inout table) Row2(i int) []int from t { return []int(t.rows[i]) }
+
+func (t inout table) Row3(i int) row from t { return t.rows[i][1:] }
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	println(half(xs)[0], len(half(row(xs))))
+	t := table{rows: []row{row{1, 2, 3}, row{4, 5}}}
+	t.Row(0)[1] = 7
+	t.Row2(1)[1] = 8
+	t.Row3(0)[1] = 9
+	println(t.rows[0][1], t.rows[1][1], t.rows[0][2])
+}

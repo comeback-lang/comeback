@@ -1,0 +1,112 @@
+error[E1501]: `r` is no place of `t`, and `A` returns only what it lends from there
+  at fail/lending_no_place_of_the_parameter.cb:17:11
+   |
+14 | func (t table) A(n int) row? from t {
+   |                              ~~~~~~ what `A` returns borrows from `t`
+15 |     for _, r := range t.rows {
+   |            ~ each element is copied into `r`
+16 |         if r.n == n {
+17 |             return r
+   |                    ^ `r` holds a copy, which belongs to `A` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the element itself, borrow the elements
+   |
+15 |     for _, r := range &t.rows {
+   |                       +
+
+error[E1501]: `r` is no place of `t`, and `B` returns only what it lends from there
+  at fail/lending_no_place_of_the_parameter.cb:25:9
+   |
+23 | func (t table) B(n int) row from t {
+   |                             ~~~~~~ what `B` returns borrows from `t`
+24 |     r := t.rows[n]
+   |     ~ the value is copied into `r` here
+25 |     return r
+   |            ^ `r` holds a copy, which belongs to `B` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the place itself, bind `r` to it with `&`
+   |
+24 |     r := &t.rows[n]
+   |          +
+
+error[E1501]: `r` is no place of `t`, and `C` returns only what it lends from there
+  at fail/lending_no_place_of_the_parameter.cb:30:9
+   |
+28 | func (t table) C(k string) row? from t {
+   |                                 ~~~~~~ what `C` returns borrows from `t`
+29 |     r := t.by[k] or return
+   |     ~ the value is copied into `r` here
+30 |     return r
+   |            ^ `r` holds a copy, which belongs to `C` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the place itself, bind `r` to it with `&`
+   |
+29 |     r := &t.by[k] or return
+   |          +
+
+error[E1501]: `r` is no place of `t`, and `D` returns only what it lends from there
+  at fail/lending_no_place_of_the_parameter.cb:35:10
+   |
+33 | func (t table) D(k string) row? from t {
+   |                                 ~~~~~~ what `D` returns borrows from `t`
+34 |     if r := t.C(k) {
+   |        ~ the value is copied into `r` here
+35 |         return r
+   |                ^ `r` holds a copy, which belongs to `D` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the place itself, bind `r` to it with `&`
+   |
+34 |     if r := &t.C(k) {
+   |             +
+
+error[E1501]: `x` is no place of `t`, and `D` returns only what it lends from there
+  at fail/lending_no_place_of_the_parameter.cb:38:9
+   |
+33 | func (t table) D(k string) row? from t {
+   |                                 ~~~~~~ what `D` returns borrows from `t`
+  ...
+37 |     x := row{n: 1}
+   |     ~ `x` is declared here
+38 |     return x
+   |            ^ `x` belongs to `D`, and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where there is nothing to lend, return `none`
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `b` is no place of `t`, and `F` returns only what it lends from there
+  at fail/lending_no_place_of_the_parameter.cb:47:9
+   |
+45 | func (t table) F(k string) byte from t {
+   |                                 ~~~~~~ what `F` returns borrows from `t`
+46 |     b := k[0]
+   |     ~ `b` is declared here
+47 |     return b
+   |            ^ `b` belongs to `F`, and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `byte? from t`
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `r` is no place of `t`, and `G` returns only what it lends from there
+  at fail/lending_no_place_of_the_parameter.cb:53:11
+   |
+50 | func (t inout table) G(n int) row? from t {
+   |                                    ~~~~~~ what `G` returns borrows from `t`
+51 |     for _, r := range t.rows {
+   |            ~ each element is copied into `r`
+52 |         if r.n == n {
+53 |             return r
+   |                    ^ `r` holds a copy, which belongs to `G` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the element itself, borrow the elements
+   |
+51 |     for _, r := range &t.rows {
+   |                       +
+
+cb: found 7 errors; run `cb explain E1501` to read more about the first

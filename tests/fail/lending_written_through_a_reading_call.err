@@ -1,0 +1,178 @@
+error[E0410]: `c.Get(0).hits` is assigned, but what `c.Get(0)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:39:32
+   |
+14 | func (c cache) Get(i int) entry from c { return c.rows[i] }
+   |                                 ~~~~~~ what `Get` returns borrows from `c`
+  ...
+39 | func assigned(c inout cache) { c.Get(0).hits = 1 }
+   |                                ^^^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Get` in the mode `inout`
+
+error[E0410]: `c.Get(1)` is assigned, but what `c.Get(1)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:41:29
+   |
+14 | func (c cache) Get(i int) entry from c { return c.rows[i] }
+   |                                 ~~~~~~ what `Get` returns borrows from `c`
+  ...
+41 | func whole(c inout cache) { c.Get(1) = entry{} }
+   |                             ^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Get` in the mode `inout`
+
+error[E0410]: `c.Count(2)` is changed, but what `c.Count(2)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:43:31
+   |
+29 | func (c cache) Count(i int) int from c { return c.rows[i].hits }
+   |                                 ~~~~~~ what `Count` returns borrows from `c`
+  ...
+43 | func counted(c inout cache) { c.Count(2) += 1 }
+   |                               ^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Count` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Count` in the mode `inout`
+
+error[E0410]: `&c.Get(3)` lends `c.Get(3)` for writing, but what `c.Get(3)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:45:32
+   |
+14 | func (c cache) Get(i int) entry from c { return c.rows[i] }
+   |                                 ~~~~~~ what `Get` returns borrows from `c`
+  ...
+45 | func lent(c inout cache) { hit(&c.Get(3)) }
+   |                                ^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Get` in the mode `inout`
+
+error[E0410]: `e.hits` is changed, but `e` is a borrow that cannot be written through
+  at fail/lending_written_through_a_reading_call.cb:49:2
+   |
+14 | func (c cache) Get(i int) entry from c { return c.rows[i] }
+   |                                 ~~~~~~ what `Get` returns borrows from `c`
+  ...
+48 |     e := &c.Get(4)
+   |     ~ `e` borrows from what `c.Get(4)` lends for reading
+49 |     e.hits++
+   |     ^^^^^^ this would change what `e` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Get` in the mode `inout`
+
+error[E0410]: `sixth.hits` is changed, but `sixth` is a borrow that cannot be written through
+  at fail/lending_written_through_a_reading_call.cb:54:2
+   |
+53 |     sixth := c.At(5)
+   |     ~~~~~ `sixth` is bound to what the call lends without `&`, which is to read it
+54 |     sixth.hits++
+   |     ^^^^^^^^^^ this would change what `sixth` only reads
+   |
+note: a function with a `from` clause lends a place that stays where it is. A variable that is declared from the call reads that place, and one that is declared with `&` before the call can be written through: the `&` shows that the write reaches another value
+help: to write through `sixth`, bind it with `&`
+   |
+53 |     sixth := &c.At(5)
+   |              +
+
+error[E0410]: `c.Row(6)[0]` is assigned, but what `c.Row(6)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:57:31
+   |
+18 | func (c cache) Row(i int) []int from c { return c.rows[i].data }
+   |                                 ~~~~~~ what `Row` returns borrows from `c`
+  ...
+57 | func element(c inout cache) { c.Row(6)[0] = 1 }
+   |                               ^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Row` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Row` in the mode `inout`
+
+error[E0410]: `n` is assigned, but `n` is a borrow that cannot be written through
+  at fail/lending_written_through_a_reading_call.cb:61:3
+   |
+18 | func (c cache) Row(i int) []int from c { return c.rows[i].data }
+   |                                 ~~~~~~ what `Row` returns borrows from `c`
+  ...
+60 |     for _, n := range &c.Row(7) {
+   |            ~ `n` borrows from what `c.Row(7)` lends for reading
+61 |         n = 1
+   |         ^ this would change what `n` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Row` takes `c` in the default mode, which lends it for reading
+help: to make `n` borrow another place from here on, lend it that place: `n = &...`. Without `&` an assignment writes to the place that `n` borrows
+help: to write through what the call returns, declare the receiver `c` of `Row` in the mode `inout`
+
+error[E0410]: `e.hits` is assigned, but `e` is a borrow that cannot be written through
+  at fail/lending_written_through_a_reading_call.cb:67:3
+   |
+20 | func (c cache) Find(i int) entry? from c {
+   |                                   ~~~~~~ what `Find` returns borrows from `c`
+  ...
+66 |     if e := &c.Find(8) {
+   |        ~ `e` borrows from what `c.Find(8)` lends for reading
+67 |         e.hits = 2
+   |         ^^^^^^ this would change what `e` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Find` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Find` in the mode `inout`
+
+error[E0808]: `Nth(s, 9)` cannot be called: what `Nth(s, 9)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:71:42
+   |
+37 | func Nth[T any](xs []T, i int) T from xs { return xs[i] }
+   |                                  ~~~~~~~ what `Nth[step]` returns borrows from `xs`
+  ...
+71 | func called(s inout []step) int { return Nth(s, 9)() }
+   |                                          ^^^^^^^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Nth[step]` takes `xs` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the parameter `xs` of `Nth[step]` in the mode `inout`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `f` cannot be called: what `Nth(s, 10)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:75:9
+   |
+37 | func Nth[T any](xs []T, i int) T from xs { return xs[i] }
+   |                                  ~~~~~~~ what `Nth[step]` returns borrows from `xs`
+  ...
+74 |     f := &Nth(s, 10)
+   |     ~ `f` is bound to what the call lends
+75 |     return f()
+   |            ^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Nth[step]` takes `xs` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the parameter `xs` of `Nth[step]` in the mode `inout`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0410]: `d[0]` is assigned, but `d` is a read only window
+  at fail/lending_written_through_a_reading_call.cb:81:2
+   |
+14 | func (c cache) Get(i int) entry from c { return c.rows[i] }
+   |                                 ~~~~~~ what `Get` returns borrows from `c`
+  ...
+80 |     d := &e.data
+   |     ~ `d` is a window of `e`, which is read only
+81 |     d[0] = 3
+   |     ^^^^ this would change what `d` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Get` in the mode `inout`
+
+error[E0410]: the caller of `Again` may write to what is returned, but what `c.Get(i)` returns is lent for reading
+  at fail/lending_written_through_a_reading_call.cb:84:57
+   |
+14 | func (c cache) Get(i int) entry from c { return c.rows[i] }
+   |                                 ~~~~~~ what `Get` returns borrows from `c`
+  ...
+84 | func (c inout cache) Again(i int) entry from c { return c.Get(i) }
+   |                                                         ^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `c` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `c` of `Get` in the mode `inout`
+
+cb: found 13 errors; run `cb explain E0410` to read more about the first

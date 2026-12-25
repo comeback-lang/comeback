@@ -1,0 +1,139 @@
+package main
+
+type node struct {
+	name string
+	n int
+	kids []node
+}
+
+type list struct {
+	head string
+	items []string
+	nums []int
+	n int
+}
+
+func (l list) first() int from l {
+	return l.n
+}
+func (l list) title() string from l {
+	return l.head
+}
+func (l inout list) at(i int) string from l {
+	return l.items[i]
+}
+func (l inout list) num(i int) int from l {
+	return l.nums[i]
+}
+func rows(xs []string, from int) []string from xs {
+	return xs[from:]
+}
+func (l list) find(i int) string? from l {
+	if i < len(l.items) {
+		return l.items[i]
+	}
+	return none
+}
+func (n inout node) kid(i int) node from n {
+	return n.kids[i]
+}
+func mk() list {
+	return list{head: "a head that is long enough", items: []string{"one that is long enough", "two that is long enough"}, nums: []int{1, 2, 3}, n: 7}
+}
+func eat(l sink list) {
+	println(l.n)
+}
+
+func grown() {
+	l := mk()
+	t := &l.at(1)
+	l.items = append(l.items, "x")
+	t = "changed to be long enough"
+}
+
+func walked() {
+	root := node{name: "root name long enough", n: 1, kids: []node{node{name: "k name long enough", n: 2, kids: []node{node{name: "kk name long enough", n: 3}}}}}
+	cur := &root
+	for i := 0; i < 2; i++ {
+		cur = &cur.kid(0)
+	}
+	root.kids = []node{}
+	cur.name = "z"
+}
+
+func assigned() {
+	l := mk()
+	t := &l.title()
+	l.head = "another that is long enough"
+	println(t)
+}
+
+func ranged() {
+	xs := []string{"a one that is long enough", "b"}
+	for _, x := range rows(xs, 0) {
+		xs = append(xs, x)
+	}
+}
+
+func given() {
+	l := mk()
+	t := &l.title()
+	eat(l)
+	println(t)
+}
+
+func emptied() {
+	l := mk()
+	t := &l.find(1) or { return }
+	l.items = []string{}
+	println(t)
+}
+
+func replaced() {
+	l := mk()
+	t := l.title()
+	l = mk()
+	println(t)
+}
+
+func ended() {
+	xs := []string{"a one that is long enough", "b"}
+	r := &rows(xs, 0)
+	{
+		ys := []string{"a one that is long enough", "b"}
+		r = &rows(ys, 0)
+	}
+	println(r[0])
+}
+
+func both() {
+	l := mk()
+	a := &l.at(0)
+	b := &l.at(1)
+	a = "a new one that is long"
+	b = "a new one that is long"
+}
+
+func windowed() {
+	xs := []string{"a one that is long enough", "b"}
+	r := &rows(xs, 0)
+	xs = append(xs, "c")
+	println(r[0])
+}
+
+func captured() {
+	l := mk()
+	t := &l.title()
+	f := func() { println(t) }
+	l.head = "x"
+	f()
+}
+
+func deferred() {
+	l := mk()
+	t := &l.title()
+	defer println(t)
+	l.head = "x"
+}
+
+func main() {}

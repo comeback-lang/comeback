@@ -1,0 +1,80 @@
+package main
+
+type cell struct {
+	name string
+	kids []int
+}
+
+type grid struct {
+	rows  [][]cell
+	title string
+	size  int
+}
+
+func (g grid) Row(i int) []cell from g { return g.rows[i] }
+func (g inout grid) RowRef(i int) []cell from g { return g.rows[i] }
+func (g inout grid) At(i int, k int) cell from g { return g.rows[i][k] }
+func (g inout grid) Size() int from g { return g.size }
+func (g inout grid) Try(i int) cell? from g { return none }
+
+func show(c cell) { println(c.name, len(c.kids)) }
+func rename(c inout cell, to string) { c.name = to }
+func both(a cell, b cell) {}
+
+func a2(g inout grid) { g.At(0, 0).name = g.At(0, 1).name }
+func a3(g inout grid) { rename(&g.At(0, 0), g.title) }
+func a4(g inout grid) { g.Size() = g.size + 1 }
+func a5(g inout grid) {
+	defer show(g.At(0, 0))
+	g.size++
+}
+func a6(g inout grid) {
+	for _, c := range &g.RowRef(0) {
+		g.size++
+		c.name = ""
+	}
+}
+func a7(g inout grid) {
+	for _, c := range &g.Row(0) {
+		g.size++
+		println(c.name)
+	}
+}
+func a8(g inout grid) {
+	if c := g.Try(0) {
+		g.size++
+		println(c.name)
+	}
+}
+func a9(g inout grid) {
+	c := &g.Try(0) or { return }
+	g.size++
+	println(c.name)
+}
+func b1(g inout grid) cell from g {
+	c := &g.At(0, 0)
+	g.size++
+	return c
+}
+func b2(g inout grid) { both(g.At(0, 0), g.At(0, 1)) }
+func b3(g inout grid) {
+	switch g.At(0, 0).name {
+	case "a":
+		g.size = 2
+	}
+}
+func b4(g inout grid) {
+	c := &g.At(0, 0)
+	f := func() { g.size++ }
+	f()
+	println(c.name)
+}
+func b5(g inout grid) {
+	c := &g.At(0, 0)
+	f := func() { c.name = "" }
+	g.size++
+	f()
+}
+func b6(g inout grid) { println(g.At(0, 0).name, g.At(0, 1).name) }
+
+func main() {}

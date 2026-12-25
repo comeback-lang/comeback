@@ -8,6 +8,6 @@ error[E0813]: `Of("one", "two")` borrows from a value that no variable holds, an
    |                      ^^^^^ what is passed for a `...` parameter is a slice made for the call: it has no name, and is dropped when the statement ends
    |
 note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
-help: declare the parameter as a slice, without `...`, and pass a variable that holds one: the result then borrows from that variable
+help: put the values in a slice that has a name, and spread that over the parameter: the result then borrows from that slice
 
 cb: found 1 error; run `cb explain E0813` to read more about it

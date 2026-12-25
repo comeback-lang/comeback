@@ -1,0 +1,53 @@
+package main
+
+type box struct {
+	xs []int
+	n  int
+}
+
+func (b box) At(i int) int from b {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	return b.xs[i]
+}
+
+func (b box) Try(i int) int? from b {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	return b.xs[i]
+}
+
+func (b box) Fail(i int) int ! error from b {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	return b.xs[i]
+}
+
+func (b box) Window(i int) []int from b {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	return b.xs[i:]
+}
+
+func (b inout box) TryWindow(i int) []int? from b {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	return b.xs[i:]
+}
+
+func main() {}

@@ -4,7 +4,7 @@ error[E0804]: `unsafe.Slice(p, 2)` is a window and cannot be stored in a literal
 13 |         t := T{w: unsafe.Slice(p, 2)}
    |                   ^^^^^^^^^^^^^^^^^^ this refers to elements behind a raw pointer, which a window does not own
    |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: to keep the elements, copy them into a slice of their own
    |
 13 |         t := T{w: clone(unsafe.Slice(p, 2))}

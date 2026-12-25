@@ -1,0 +1,88 @@
+package main
+
+// What a call lends, in the forms of the language that take a place.
+
+type cell struct {
+	name string
+	kids []int
+}
+
+type grid struct {
+	rows  [][]cell
+	seqs  []cell
+	title string
+}
+
+func (g grid) Row(i int) []cell from g { return g.rows[i] }
+func (g inout grid) RowRef(i int) []cell from g { return g.rows[i] }
+func (g inout grid) At(i int, k int) cell from g { return g.rows[i][k] }
+func (g inout grid) Title() string from g { return g.title }
+
+func show(c cell) { println(c.name, len(c.kids)) }
+
+func rename(c inout cell, to string) { c.name = to }
+
+func each(xs []cell, f func(cell)) {
+	for _, x := range &xs {
+		f(x)
+	}
+}
+
+func main() {
+	g := grid{rows: [][]cell{[]cell{cell{name: "a", kids: []int{1}}, cell{name: "b"}}, []cell{cell{name: "c", kids: []int{1, 2, 3}}}}, title: "first"}
+	// Ranged over, for reading and for writing.
+	for i, c := range &g.Row(0) {
+		println(i, c.name)
+	}
+	for _, c := range &g.RowRef(0) {
+		c.name += "!"
+	}
+	for i := range g.Row(1) {
+		println(i, g.Row(1)[i].name)
+	}
+	for i := range g.At(1, 0).kids {
+		println(i)
+	}
+	// Captured by a function literal.
+	c := &g.At(0, 1)
+	add := func(n int) { c.kids = append(c.kids, n) }
+	add(4)
+	add(5)
+	show(c)
+	r := g.Row(0)
+	each(r, func(x cell) { println(x.name, len(r)) })
+	// Deferred.
+	func() {
+		defer rename(&g.At(0, 0), "renamed at the end")
+		println("inside")
+	}()
+	show(g.At(0, 0))
+	defer func() { show(g.At(0, 1)) }()
+	t := &g.Title()
+	t += " and last"
+	println(g.title)
+	// Passed on, nested, in conditions, and as arguments of each other.
+	next := g.At(1, 0).name + "?"
+	rename(&g.At(0, 0), next)
+	if g.At(0, 0).name == "c?" && len(g.Row(0)) == 2 {
+		println("yes")
+	}
+	switch g.At(1, 0).name {
+	case "c":
+		println("c again")
+	}
+	kids := clone(g.At(1, 0).kids)
+	kids = append(kids, 9)
+	g.At(0, 0).kids = kids
+	show(g.At(0, 0))
+	g.At(0, 1), g.title = cell{name: "x"}, "changed beside it"
+	show(g.At(0, 1))
+	println(g.title)
+	last()
+}
+
+func last() {
+	g := grid{rows: [][]cell{[]cell{cell{name: "deferred", kids: []int{1}}}}, title: "t"}
+	defer show(g.RowRef(0)[0])
+	println("first")
+}

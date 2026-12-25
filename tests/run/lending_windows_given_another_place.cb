@@ -1,0 +1,56 @@
+// A variable that is declared from a call which lends a slice holds a window of it, and can be
+// given another: what another call lends, also one whose result has the type of a type
+// parameter, and a window that is cut from a slice.
+package main
+
+func At[T any](xs []T, i int) T from xs { return xs[i] }
+
+func Ref[T any](xs inout []T, i int) T from xs { return xs[i] }
+
+func Get[T any](xs []T, i int) T? from xs {
+	if i < len(xs) {
+		return xs[i]
+	}
+	return none
+}
+
+func Must[T any](xs []T, i int) T ! error from xs { return xs[i] }
+
+type table struct{ rows [][]int }
+
+func (t table) Row(i int) []int from t { return t.rows[i] }
+
+func work(xs [][]int) int ! error {
+	w := Must(xs, 0) or return
+	n := w[0]
+	w = Must(xs, 1) or return
+	return n*10 + w[0]
+}
+
+func main() {
+	xs := [][]int{[]int{1}, []int{2, 3}, []int{4, 5, 6}}
+	w := At(xs, 0)
+	println(len(w))
+	w = At(xs, 1)
+	println(len(w), w[1])
+	for i := range xs {
+		w = At(xs, i)
+		println(w[0])
+	}
+	w = Get(xs, 1) or { return }
+	println(w[0])
+	w = xs[2][1:]
+	println(w[0])
+	t := table{rows: [][]int{[]int{7, 8}, []int{9}}}
+	w = t.Row(0)
+	println(w[1])
+	v := t.Row(1)
+	v = At(xs, 0)
+	println(v[0])
+	println(work(xs) or { 0 })
+	r := &Ref(&xs, 0)
+	r = append(r, 9)
+	r = &Ref(&xs, 1)
+	r[0] = 20
+	println(xs[0][1], xs[1][0])
+}

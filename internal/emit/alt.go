@@ -38,12 +38,11 @@ import (
 // The room is computed with the layout of the target (e.layout); `rooms` catches a
 // layout that is wrong.
 
-// dense reports whether a type is an optional of a pointer, which is kept in the one
-// word of the pointer: null when it holds nothing. The package types lays it out the
-// same way.
+// dense reports whether a type is an optional of an address that is never null, as a
+// pointer is, which is kept in the one word of the address: null when it holds nothing.
+// The package types lays it out the same way.
 func (e *emitter) dense(t types.Type) bool {
-	T := e.p.Types
-	return T.Under(t) == types.KindOptional && T.Under(T.Elem(T.Underlying(t))) == types.KindPointer
+	return e.p.Types.Null(t)
 }
 
 // alternatives returns the LLVM type of an optional, a result or a union.

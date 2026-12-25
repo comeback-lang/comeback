@@ -1,0 +1,31 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct{ by map[string]row }
+
+func (t table) Get(k string) row? from t { return t.by[k] }
+
+func main() {
+	t := table{by: map[string]row{}}
+	if t.Get("a") {
+		println("a is there")
+	}
+	if !t.Get("b") {
+		println("b is not there")
+	}
+	if t.Get("c") != nil {
+		println("c is there")
+	}
+	if len(t.by) > 1 && t.Get("d") {
+		println("d is there")
+	}
+	for t.Get("e") {
+		println("e is there")
+	}
+	mine := clone(t.Get("f"))
+	println(mine == none)
+}

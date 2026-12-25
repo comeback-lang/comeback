@@ -1,0 +1,2 @@
+panic: no such row
+  at lending_and_panics.cb:19:3, in main.table.At

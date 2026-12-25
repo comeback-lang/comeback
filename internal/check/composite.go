@@ -566,6 +566,11 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	if sel.Method.Whole {
 		mode = "inout var"
 	}
+	does += " its receiver"
+	lends := !asked && c.info.Lends(c.info.Funcs[sel.Method.Func])
+	if lends {
+		does = "lends a place of its receiver to write to"
+	}
 	declared := diag.Label{}
 	if asked && sel.Recv != types.Invalid {
 		declared = diag.Label{Span: c.span(c.info.Funcs[sel.Method.Func].Decl), Text: "the constraint of `" + c.typeName(sel.Recv) + "` lists `" + name + "` as `" + mode + "`"}
@@ -582,10 +587,10 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	if conv := c.widened(n.A); conv != 0 && sel.Method.Mode == types.ModeInout {
 		// The method could store a function that grows its parameter in a place whose
 		// own type lets a window be lent.
-		c.notWider(conv, "`"+name+"` changes its receiver, and `"+c.text(n.A)+"` would lend", c.span(n.A), "there it", "call `"+name+"` on that", []diag.Label{declared})
+		c.notWider(conv, "`"+name+"` "+does+", and `"+c.text(n.A)+"` would lend", c.span(n.A), "there it", "call `"+name+"` on that", []diag.Label{declared})
 		return false
 	}
-	if sel.Method.Mode == types.ModeInout && c.onlyRead(n.A, "`"+name+"` changes its receiver, and `"+c.text(n.A)+"`") {
+	if sel.Method.Mode == types.ModeInout && c.onlyRead(n.A, "`"+name+"` "+does+", and `"+c.text(n.A)+"`") {
 		return false
 	}
 	if conv := c.copiedUnder(n.A); conv != 0 && sel.Method.Mode == types.ModeInout {
@@ -594,14 +599,14 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		c.copyReceived(n.A, conv, name, declared)
 		return false
 	}
-	if (x.place || sel.Method.Mode == types.ModeInout) && c.lendsUnderOther(n.A, n.A, "`"+name+"` "+does+" its receiver, and `"+c.text(n.A)+"` would lend", x) {
+	if (x.place || sel.Method.Mode == types.ModeInout) && c.lendsUnderOther(n.A, n.A, "`"+name+"` "+does+", and `"+c.text(n.A)+"` would lend", x) {
 		return false
 	}
 	switch {
 	case x.mode == modeConst:
 		c.report(diag.Diagnostic{
 			Code:    diag.NotAssignable,
-			Message: "`" + name + "` " + does + " its receiver, and `" + c.text(n.A) + "` is a constant",
+			Message: "`" + name + "` " + does + ", and `" + c.text(n.A) + "` is a constant",
 			Primary: diag.Label{Span: c.span(n.A), Text: "a constant cannot be changed"},
 			Related: []diag.Label{declared},
 			Help:    []string{"copy the constant into a variable and call `" + name + "` on that"},
@@ -612,7 +617,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		what := c.what(x.root)
 		d := diag.Diagnostic{
 			Code:    diag.ReadOnly,
-			Message: "`" + name + "` " + does + " its receiver, but the " + what + " `" + o.Name + "` is read only",
+			Message: "`" + name + "` " + does + ", but the " + what + " `" + o.Name + "` is read only",
 			Primary: diag.Label{Span: c.span(n.A), Text: "this would change what the caller lent"},
 			Related: []diag.Label{
 				{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode, which borrows it for reading"},
@@ -631,10 +636,16 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		} else if f.Recv != x.root {
 			d.Help = []string{c.modeHelp(x.root, sel.Method.Mode)}
 		}
+		if lends {
+			d.Primary.Text = "what the caller lent to read could be changed through this"
+			help := []string{"to read, call a method that lends its receiver's places and takes the receiver in the default mode"}
+			help = append(help, d.Help...)
+			d.Help = help
+		}
 		c.report(d)
 		return false
-	case c.sealed(x.root, n.A):
-		c.frozen(n.A, x.root, "`"+name+"` "+does+" its receiver")
+	case sel.Method.Mode != types.ModeSink && c.sealed(x.root, n.A):
+		c.frozen(n.A, x.root, "`"+name+"` "+does+"")
 		return false
 	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeSink:
 		c.noWindow(x, "consumed by `"+name+"`")
@@ -655,7 +666,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 	case x.window && c.info.Types.Under(x.typ) == types.KindSlice && x.ro:
 		c.report(diag.Diagnostic{
 			Code:    diag.ReadOnly,
-			Message: "`" + name + "` changes its receiver, and `" + c.text(n.A) + "` is a read only window",
+			Message: "`" + name + "` " + does + ", and `" + c.text(n.A) + "` is a read only window",
 			Primary: diag.Label{Span: c.span(n.A), Text: "nothing can be written through this"},
 			Related: []diag.Label{declared},
 			Notes:   []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"},

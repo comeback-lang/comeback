@@ -1,0 +1,33 @@
+error[E1501]: `part` is a window, and `tail` returns the place that holds an `A`
+  at fail/lending_window_for_a_type_parameter.cb:9:9
+  |
+7 | func tail[A ints](a A) A from a {
+  |                          ~~~~~~ what `tail` returns borrows from `a`
+8 |     part := a[1:]
+9 |     return part
+  |            ^^^^ a window is a part of a slice, and no place holds it
+  |
+note: the result is declared with a type parameter, so it is the place of `a` that holds a whole `A`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value
+help: declare the result as a slice, `[]int`: such a result is a window
+
+error[E1501]: `b` is a window, and `all` returns the place that holds a `B`
+  at fail/lending_window_for_a_type_parameter.cb:12:41
+   |
+12 | func all[B ints](b B) B from b { return b }
+   |                         ~~~~~~ what `all` returns borrows from `b`
+   |                                         ^ a window is a part of a slice, and no place holds it
+   |
+note: the result is declared with a type parameter, so it is the place of `b` that holds a whole `B`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value
+help: declare the result as a slice, `[]int`: such a result is a window
+
+error[E1501]: `c[1:]` is a window, and `rest` returns the place that holds a `C`
+  at fail/lending_window_for_a_type_parameter.cb:14:42
+   |
+14 | func rest[C ints](c C) C from c { return c[1:] }
+   |                          ~~~~~~ what `rest` returns borrows from `c`
+   |                                          ^^^^^ a window is a part of a slice, and no place holds it
+   |
+note: the result is declared with a type parameter, so it is the place of `c` that holds a whole `C`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value
+help: declare the result as a slice, `[]int`: such a result is a window
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

@@ -1,0 +1,32 @@
+// What a function lends is never behind a raw pointer, so a type that holds one is lent as any
+// other: the caller may read the rest of the value while the result is only read.
+package main
+
+import "unsafe"
+
+type gen[T any] struct {
+	x string
+	t T
+	q int
+}
+
+func name[T copyable](h inout gen[T]) string from h { return h.x }
+
+func show[T copyable](h inout gen[T]) {
+	r := &name(&h)
+	println(h.q)
+	println(r)
+}
+
+func shown(h inout gen[unsafe.Ptr[int]]) {
+	r := &name(&h)
+	println(h.q)
+	println(r)
+}
+
+func main() {
+	c := unsafe.Cell[int](3)
+	h := gen[unsafe.Ptr[int]]{x: "x", t: unsafe.CellData(&c)}
+	show(&h)
+	shown(&h)
+}

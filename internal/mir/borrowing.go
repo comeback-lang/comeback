@@ -68,7 +68,7 @@ func (v *verifier) borrowing() {
 	// The parameter that From names, or -1.
 	named := int32(-1)
 	v.where = "signature"
-	if f.From != 0 {
+	if f.From != 0 && !f.LendsPlace(*T) {
 		if int(f.From) > len(f.Params) || len(f.Results) != 1 {
 			v.fail("a function whose result borrows from a parameter that it does not have, or which has not one result")
 			return
@@ -109,7 +109,7 @@ func (v *verifier) borrowing() {
 		if l.Kind == LocalParam && !captured && int32(i) != named {
 			v.fail("a parameter is marked as a function value that borrows, and no `from` clause names it")
 		}
-		if l.Kind == LocalResult && f.From == 0 {
+		if l.Kind == LocalResult && named < 0 {
 			v.fail("a result is marked as a function value that borrows, in a function without a `from` clause")
 		}
 	}
@@ -252,7 +252,7 @@ func (v *verifier) borrowing() {
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed by a function value that owns its environment, and is no temporary that stands for a place")
 							case named < 0 || f.Locals[named].Carried:
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed by a function value that owns its environment, in a function whose `from` clause names no parameter that is lent")
-							case !v.standsFor(at, named, 0):
+							case !v.standsFor(at, named, map[int32]bool{}):
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed by a function value that owns its environment, and is no place of the parameter that `from` names")
 							case !(f.Locals[named].Ref || f.Locals[named].Dependent) && (param.Borrow == BorrowWrite || T.HoldsCell(param.Type)):
 								// The environment would hold the address of a slot in
@@ -350,7 +350,7 @@ func (v *verifier) borrowing() {
 			if callee.From != 0 && int(callee.From) > len(t.Args) {
 				v.fail("the call of " + callee.Name + " has no argument for the parameter that its `from` clause names")
 			}
-			if k := int(callee.From) - 1; k >= 0 && k < len(t.Args) && k < len(callee.Params) {
+			if k := int(callee.From) - 1; k >= 0 && k < len(t.Args) && k < len(callee.Params) && !callee.LendsPlace(*T) {
 				arg := t.Args[k]
 				switch param := callee.Locals[callee.Params[k]]; {
 				case param.Carried:
@@ -410,7 +410,7 @@ func (v *verifier) borrowing() {
 			// What is returned borrows from places of the parameter that From names,
 			// and from nothing else.
 			for _, source := range needed[local] {
-				if named < 0 || f.Locals[named].Carried || !v.standsFor(source, named, 0) {
+				if named < 0 || f.Locals[named].Carried || !v.standsFor(source, named, map[int32]bool{}) {
 					v.fail("the function returns a function value that borrows from _" + strconv.Itoa(int(source)) + ", which is no place of the parameter that `from` names")
 				}
 				if written[source] && v.ownWindow(source, 0) {
@@ -739,46 +739,55 @@ func (v *verifier) ownWindow(local int32, depth int) bool {
 }
 
 // standsFor reports whether a local that owns nothing holds a place of the parameter
-// named, or the bits of one: it is that parameter, or it is given what it holds in
-// one statement, from a place that is rooted at a local which does.
-func (v *verifier) standsFor(local int32, named int32, depth int) bool {
+// named, or the bits of one: it is that parameter, or it is given what it holds from places
+// that are rooted at locals which do, every time that it is given something. What another
+// function lends is a part of the place that the call was lent. A local that is made of
+// itself, as one that walks down a tree is, goes on from what it held.
+func (v *verifier) standsFor(local int32, named int32, seen map[int32]bool) bool {
 	f := v.f
-	if local == named {
+	if local == named || seen[local] {
 		return true
 	}
-	if depth > 16 || int(local) < 0 || int(local) >= len(f.Locals) {
+	if int(local) < 0 || int(local) >= len(f.Locals) {
 		return false
 	}
+	seen[local] = true
 	l := f.Locals[local]
-	if l.Kind == LocalParam || !(l.Ref || l.Dependent) {
+	holds := v.p.Types.HoldsBorrow(l.Type)
+	if l.Kind == LocalParam || !(l.Ref || l.Dependent || holds) {
 		return false
 	}
-	base, count := int32(-1), 0
+	// A value that is seen as an interface type is a value of its own, and so is what is
+	// reached in it.
+	from := func(place Place) bool {
+		return !place.Global && (ViewIn(v.p, f, place) < 0 || LeavesView(v.p, f, place)) && v.standsFor(place.Root, named, seen)
+	}
+	count := 0
 	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
-			if s.Kind != StmtAssign && s.Kind != StmtBorrow {
-				continue
-			}
-			if s.Dest.Global || s.Dest.Root != local {
+			if s.Kind != StmtAssign && s.Kind != StmtBorrow && s.Kind != StmtHeld || s.Dest.Global || s.Dest.Root != local {
 				continue
 			}
 			count++
 			switch {
-			case s.Kind == StmtBorrow && !s.Base.Global:
-				base = s.Base.Root
-			case s.Rv == RvWindow && !s.Base.Global:
-				base = s.Base.Root
-			case s.Rv == RvUse && s.A.Kind == OperandCopy && !s.A.Place.Global:
-				base = s.A.Place.Root
+			case s.Kind == StmtBorrow, s.Kind == StmtHeld, s.Rv == RvWindow:
+				if !from(s.Base) {
+					return false
+				}
+			case s.Rv == RvUse && s.A.Kind == OperandCopy:
+				if !from(s.A.Place) {
+					return false
+				}
 			default:
 				return false
 			}
 		}
 		for _, d := range block.Term.Dests {
-			if !d.Global && d.Root == local {
+			// What a call lends is said by the statement after it (StmtHeld).
+			if !d.Global && d.Root == local && !holds {
 				return false
 			}
 		}
 	}
-	return count == 1 && base >= 0 && v.standsFor(base, named, depth+1)
+	return count > 0
 }

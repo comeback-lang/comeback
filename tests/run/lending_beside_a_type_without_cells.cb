@@ -1,0 +1,34 @@
+package main
+
+import "unsafe"
+
+type stat struct {
+	hits unsafe.Cell[int]
+	n int
+}
+
+type box struct {
+	name string
+	n int
+	stats []stat
+}
+
+func (b inout box) at() string from b {
+	return b.name
+}
+
+type plain struct {
+	name string
+	n int
+}
+
+func (b inout plain) at() string from b {
+	return b.name
+}
+
+func main() {
+	b := plain{name: "a name that is long enough", n: 1}
+	s := &b.at()
+	println(b.n)
+	println(s)
+}

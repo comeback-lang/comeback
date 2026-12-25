@@ -1,0 +1,29 @@
+error[E0701]: `p.At(0)` cannot be consumed by `Close`: that would move it out of `p`, which `p.At(0)` only lends
+  at fail/lending_called_on_by_a_consuming_method.cb:15:2
+   |
+15 |     p.At(0).Close()
+   |     ^^^^^^^ a `conn` is moved, not copied
+   |
+note: a `conn` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.At(0))`
+
+error[E0701]: `c` cannot be consumed by `Close`: that would move it out of `p.At(1)`, which `c` only borrows
+  at fail/lending_called_on_by_a_consuming_method.cb:17:2
+   |
+17 |     c.Close()
+   |     ^ a `conn` is moved, not copied
+   |
+note: a `conn` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c)`
+
+error[E0701]: `p.Ref(0)` cannot be consumed by `Close`: that would move it out of `p`, which `p.Ref(0)` only lends
+  at fail/lending_called_on_by_a_consuming_method.cb:18:2
+   |
+18 |     p.Ref(0).Close()
+   |     ^^^^^^^^ a `conn` is moved, not copied
+   |
+note: a `conn` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.Ref(0))`
+help: to take the value and leave another in its place, write `replace(&p.Ref(0), ...)`
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

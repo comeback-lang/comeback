@@ -16,7 +16,7 @@ import (
 // change to the form changes the version and the reader together.
 const (
 	JSONFormat  = "comeback-mir"
-	JSONVersion = 4
+	JSONVersion = 5
 )
 
 // JSON returns a program in the JSON form of MIR, which the model of the ownership rules
@@ -90,6 +90,8 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 	case types.KindSlice, types.KindOptional, types.KindPointer, types.KindRaw:
 		// The element of a raw pointer is the invalid type for `unsafe.Pointer`.
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)))
+	case types.KindBorrow:
+		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)) + ",\"writes\":" + boolJSON(t.Writes(x)) + ",\"bits\":" + boolJSON(t.HoldsBits(x)))
 	case types.KindMap:
 		b.WriteString(",\"key\":" + typeJSON(t.Key(x)) + ",\"value\":" + typeJSON(t.Elem(x)))
 	case types.KindResult:
@@ -126,6 +128,10 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 		}
 		b.WriteString("],\"variadic\":" + boolJSON(t.Variadic(x)) + ",\"results\":" + typeJSON(t.Results(x)))
 		b.WriteString(",\"mutating\":" + boolJSON(t.IsMutating(x)) + ",\"borrows\":" + strconv.Itoa(borrows))
+		if how := t.Lends(x); how != 0 {
+			// How a result borrows that is no function value (types.Lending).
+			b.WriteString(",\"lends\":" + strconv.Itoa(int(how)))
+		}
 	case types.KindInterface:
 		b.WriteString(",\"methods\":[")
 		for i := 0; i < t.NumIMethods(x); i++ {
@@ -370,7 +376,7 @@ var typeKindNames = []string{
 	types.KindMap: "map", types.KindStruct: "struct", types.KindNamed: "named", types.KindTuple: "tuple",
 	types.KindFunc: "func", types.KindOptional: "optional", types.KindResult: "result",
 	types.KindInterface: "interface", types.KindPointer: "pointer", types.KindRaw: "raw",
-	types.KindEnum: "enum",
+	types.KindEnum: "enum", types.KindBorrow: "borrow",
 }
 
 var modeNames = []string{types.ModeDefault: "default", types.ModeInout: "inout", types.ModeSink: "sink"}
@@ -379,7 +385,7 @@ var localKindNames = []string{LocalParam: "param", LocalResult: "result", LocalV
 
 var holderKindNames = []string{NotHolder: "none", HolderOpen: "open", HolderReturned: "returned", HolderFull: "full"}
 
-var projKindNames = []string{ProjField: "field", ProjIndex: "index", ProjPayload: "payload", ProjConcrete: "concrete", ProjDeref: "deref"}
+var projKindNames = []string{ProjField: "field", ProjIndex: "index", ProjPayload: "payload", ProjConcrete: "concrete", ProjDeref: "deref", ProjLent: "lent"}
 
 var operandKindNames = []string{OperandNone: "none", OperandConst: "const", OperandCopy: "copy", OperandZero: "zero", OperandMove: "move"}
 
@@ -388,6 +394,7 @@ var passNames = []string{PassCopy: "copy", PassMove: "move", PassLend: "lend", P
 var stmtKindNames = []string{
 	StmtAssign: "assign", StmtPrint: "print", StmtDelete: "delete", StmtClear: "clear",
 	StmtBorrow: "borrow", StmtEnd: "end", StmtDrop: "drop", StmtSwap: "swap",
+	StmtHeld: "held",
 }
 
 var rvalueKindNames = []string{

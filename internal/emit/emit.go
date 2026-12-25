@@ -440,6 +440,11 @@ func (e *emitter) shape(u types.Type) string {
 		return sliceType
 	case types.KindMap, types.KindPointer, types.KindRaw:
 		return "ptr"
+	case types.KindBorrow:
+		if T.HoldsBits(u) {
+			return e.ty(T.Elem(u))
+		}
+		return "ptr"
 	case types.KindFunc:
 		return funcType
 	case types.KindNoCopy:
@@ -724,6 +729,13 @@ func (e *emitter) address(place mir.Place) (string, types.Type) {
 			// and turns a mistake of the compiler into a stop, not a wild read.
 			at = e.def("load ptr, ptr " + at)
 			e.proceed(e.def("icmp ne ptr " + at + ", null"))
+		case mir.ProjLent:
+			// The borrow of a window is the window itself. Every other one is the address
+			// of the place, which is never null: the second check is that of a pointer.
+			if !T.HoldsBits(u) {
+				at = e.def("load ptr, ptr " + at)
+				e.proceed(e.def("icmp ne ptr " + at + ", null"))
+			}
 		case mir.ProjConcrete:
 			at = e.concrete(at, step.Type)
 		case mir.ProjIndex:
@@ -765,6 +777,8 @@ func (e *emitter) value(o mir.Operand) string {
 		case e.isInt(o.Type) || e.kind(o.Type) == types.KindBool:
 			return "0"
 		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer || e.kind(o.Type) == types.KindRaw:
+			return "null"
+		case e.kind(o.Type) == types.KindBorrow && !e.p.Types.HoldsBits(o.Type):
 			return "null"
 		}
 		return "zeroinitializer"

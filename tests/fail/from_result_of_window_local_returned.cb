@@ -62,7 +62,11 @@ func take(seq sink iter.Seq[string]) int {
 }
 
 func get(s Set) iter.Seq[string] from s {
+	mine := build()
 	w := s.items[1:]
+	if len(w) == 0 {
+		w = mine[1:]
+	}
 	return Values(w)
 }
 

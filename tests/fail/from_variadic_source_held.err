@@ -1,13 +1,16 @@
-error[E0813]: `Of(words...)` borrows from a value that no variable holds, and cannot be held in a variable
-  at fail/from_variadic_source_held.cb:100:12
-    |
- 88 | func Of(xs ...string) iter.Seq[string] from xs {
-    |                                        ~~~~~~~ what `Of` returns borrows from `xs`
-   ...
-100 |     seq := Of(words...)
-    |               ^^^^^ a slice that is spread over a `...` parameter is taken as a value without a name: this version of cb does not follow it as the place it is
-    |
-note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
-help: declare the parameter as a slice, without `...`, and pass `words` as it is: the result then borrows from it
+error[E0810]: `words` is changed while `seq` borrows from it
+  at fail/from_variadic_source_held.cb:27:2
+   |
+26 |     seq := Of(words...)
+   |               ~~~~~ the result of `Of(words...)` borrows `words` here
+27 |     words = append(words, "t3")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `words` is changed here
+28 |     println(Count(seq))
+   |                   ~~~ `seq` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `seq` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
 
-cb: found 1 error; run `cb explain E0813` to read more about it
+cb: found 1 error; run `cb explain E0810` to read more about it

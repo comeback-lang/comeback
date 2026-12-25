@@ -109,8 +109,11 @@ func lose(known tags, f Func, local int32) {
 func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
 	if s.Kind == StmtBorrow && s.Mut && !s.Base.Global {
 		// The local has a second name from here on: what it holds may change behind
-		// the back of this pass.
-		lose(known, f, s.Base.Root)
+		// the back of this pass. The place that a borrow leads to is no part of the
+		// local which holds the borrow: it is one of those that the call was lent.
+		if !s.Base.Leads() {
+			lose(known, f, s.Base.Root)
+		}
 		return
 	}
 	if s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer) {
@@ -194,6 +197,10 @@ func borrowed(f Func) ([]bool, []bool) {
 				if !s.Base.Global {
 					lent[s.Base.Root] = true
 				}
+			}
+			if s.Kind == StmtHeld && s.Mut && !s.Base.Global {
+				// What the call lends is a part of this place.
+				lent[s.Base.Root] = true
 			}
 			if s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer) {
 				for _, arg := range s.Passed() {

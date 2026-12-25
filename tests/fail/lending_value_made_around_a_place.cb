@@ -1,0 +1,21 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type shape interface{ Area() int }
+
+func (r row) Area() int { return r.n }
+
+type table struct {
+	first row
+	rows  []row
+}
+
+func (t table) First() shape from t { return t.first }
+
+func (t table) Find(i int) shape? from t { return t.rows[i] }
+
+func main() {}

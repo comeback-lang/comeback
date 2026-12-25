@@ -1,0 +1,48 @@
+package main
+
+type shower interface{ Show() }
+
+type small struct{ n int }
+
+func (s small) Show() { println("small", s.n) }
+
+type pair [1]int
+
+func (p pair) Show() { println("pair", p[0]) }
+
+func main() {
+	xs := []any{small{n: 7}, small{n: 8}, pair{9}}
+	first := small{n: 1}
+	best := &first
+	for i, x := range &xs {
+		if s := &x.(shower) {
+			if t := &s.(small) {
+				if i == 0 {
+					best = &t
+				}
+			}
+		}
+	}
+	best.Show()
+
+	zero := []int{0}
+	last := zero[:]
+	for _, x := range &xs {
+		switch v := &x.(type) {
+		case shower:
+			if p := &v.(pair) {
+				last = p[:]
+			}
+		default:
+		}
+	}
+	println(last[0])
+
+	for _, x := range &xs {
+		if u := &x.(shower) {
+			if t := &u.(small) {
+				defer func() { println(t.n) }()
+			}
+		}
+	}
+}

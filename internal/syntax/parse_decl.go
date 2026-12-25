@@ -1031,6 +1031,17 @@ func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 			if single && p.startsType(tok) {
 				d.Help = []string{"to return several values, put their types in parentheses, as in `(int, string)`"}
 			}
+			sig := p.tree.Nodes[signature]
+			switch {
+			case sig.E != 0 && tok.Kind == Question:
+				d.Help = []string{"the clause ends the signature, and stands behind the whole result: `Row? from t`"}
+			case sig.E != 0 && tok.Kind == Not:
+				d.Help = []string{"the clause ends the signature, and stands behind the whole result: `Row ! error from t`"}
+			case sig.E != 0 && p.startsType(tok) && p.tree.ListLen(sig.B) == 0:
+				d.Help = []string{"the clause ends the signature, and stands behind the result: `Row from t`"}
+			case tok.Kind == And && p.tree.ListLen(sig.B) == 0:
+				d.Help = []string{"a result is written with its type alone; to lend the caller a place of a parameter, name the parameter behind the type, as in `Row from t`"}
+			}
 			p.fail(d)
 		}
 		return 0, false
@@ -1307,7 +1318,7 @@ func (p *parser) resultMode() {
 		Code:    diag.UnexpectedToken,
 		Message: "a result cannot be `" + mode + "`",
 		Primary: diag.Label{Span: word.Span, Text: "a mode stands only on a parameter or a receiver"},
-		Notes:   []string{"a mode says how the caller hands a value to the function; a result goes the other way, and the caller always owns it"},
+		Notes:   []string{"a mode says how the caller hands a value to the function, and a result goes the other way. A result that the caller may write to, where it is in a parameter, is declared with a clause: `func (t inout Table) At(i int) Row from t`"},
 		Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: after}, Replacement: "", Text: "remove `" + mode + "`"}},
 	})
 }
@@ -1396,6 +1407,25 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		}
 		e.typ = typ
 		entries = append(entries, e)
+		// `(r Row from t)`, or `(Row from t)`, where `from` was taken for a type: the
+		// clause belongs to the signature.
+		clause, after := p.tok(), p.peek()
+		if e.name != 0 && p.isWord(p.toks[p.pos-1], "from") {
+			clause, after = p.toks[p.pos-1], p.tok()
+		}
+		if what == "result" && p.isWord(clause, "from") && after.Kind == Ident {
+			at := source.Span{Start: clause.Span.Start, End: after.Span.End}
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a `from` clause stands behind the list of results, not in it",
+				Primary: diag.Label{Span: at, Text: "the list of results is still open here"},
+				Related: []diag.Label{{Span: open.Span, Text: "the result list starts here"}},
+				Notes:   []string{"the clause ends the signature, and speaks of the whole result: `func (t Table) At(i int) Row from t`"},
+				Help:    []string{"close the list before the clause, or write the one result without parentheses"},
+			})
+			p.abandon(open)
+			return []int32{}, false
+		}
 		if !p.separator(open, what+" list", what, RightParen) {
 			return []int32{}, false
 		}

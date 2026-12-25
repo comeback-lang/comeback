@@ -2,8 +2,26 @@ package main
 
 import "iter"
 
+type hook func(int) int
+
+type board struct {
+	rows  [][]int
+	hooks []hook
+}
+
+// A function value that borrows, from a function that can also fail.
 func Rows(xs []int) iter.Seq[int] ! error from xs {
 	return func(yield func(int) bool) {}
+}
+
+// An optional from a function that can also fail.
+func (b board) Row(i int) []int? ! error from b {
+	return b.rows[i]
+}
+
+// An optional of a function value.
+func (b board) Hook(i int) hook? from b {
+	return b.hooks[i]
 }
 
 func main() {}

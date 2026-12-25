@@ -13,6 +13,6 @@ def formatName : String := "comeback-mir"
 
 /-- The version of the form that this model reads, which the JSON gives in its field
 `version`. -/
-def formatVersion : Nat := 4
+def formatVersion : Nat := 5
 
 end CbModel

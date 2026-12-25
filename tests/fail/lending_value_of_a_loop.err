@@ -1,0 +1,56 @@
+error[E1501]: `k` is no place of `t`, and `AnyKey` returns only what it lends from there
+  at fail/lending_value_of_a_loop.cb:17:10
+   |
+15 | func (t table) AnyKey() string? from t {
+   |                                 ~~~~~~ what `AnyKey` returns borrows from `t`
+16 |     for k := range t.sizes {
+   |         ~ `k` is declared here
+17 |         return k
+   |                ^ `k` is a key of the map, which is copied into the variable
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+note: the keys of a map are not lent: an entry is found by its key, so a key is never written where it is
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `size` is no place of `t`, and `AnySize` returns only what it lends from there
+  at fail/lending_value_of_a_loop.cb:24:10
+   |
+22 | func (t table) AnySize() int? from t {
+   |                               ~~~~~~ what `AnySize` returns borrows from `t`
+23 |     for _, size := range t.sizes {
+   |            ~~~~ each value is copied into `size`
+24 |         return size
+   |                ^^^^ `size` holds a copy, which belongs to `AnySize` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return the element itself, borrow the elements
+   |
+23 |     for _, size := range &t.sizes {
+   |                          +
+
+error[E1501]: `r` is no place of `t`, and `Find` returns only what it lends from there
+  at fail/lending_value_of_a_loop.cb:40:11
+   |
+37 | func (t table) Find(n int) row? from t {
+   |                                 ~~~~~~ what `Find` returns borrows from `t`
+38 |     for r := range t.Each {
+   |         ~ `r` is what the function that the loop ranges over lends in each turn: nothing says that it is a place of `t`
+39 |         if r.n == n {
+40 |             return r
+   |                    ^ this is lent to the body of the loop, and only while `Find` runs
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to lend an element, keep where it is, as its index, and return that place of `t` after the loop
+
+error[E1501]: `spare` is no place of `t`, and `Spare` returns only what it lends from there
+  at fail/lending_value_of_a_loop.cb:46:44
+   |
+46 | func (t table) Spare() row from t { return spare }
+   |                            ~~~~~~ what `Spare` returns borrows from `t`
+   |                                            ^^^^^ this is a place of the package variable `spare`
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `row? from t`
+help: a value that stands in where there is no other can be a field of `t`, which is a place of it
+
+cb: found 4 errors; run `cb explain E1501` to read more about the first

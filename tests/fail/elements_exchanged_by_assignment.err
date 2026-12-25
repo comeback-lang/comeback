@@ -121,7 +121,7 @@ error[E0804]: `w` is a borrow and cannot be stored in `xs[1]`
 35 |     w, xs[1] = xs[1], w
    |                       ^ this refers to a slice that the caller of this function owns
    |
-note: a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
 help: use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it
 
 error[E0410]: `zs[0]` is assigned, but the parameter `zs` is read only

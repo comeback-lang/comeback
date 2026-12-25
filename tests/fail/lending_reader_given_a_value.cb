@@ -1,0 +1,37 @@
+// A variable that is bound to what a call lends owns nothing. It is given another place to
+// read, and neither a value of its own nor what would be moved out of its place.
+package main
+
+type row struct{ kids []int }
+
+type table struct {
+	rows []row
+	one  row
+}
+
+func (t table) At(i int) row from t { return t.rows[i] }
+
+func (t inout table) Ref(i int) row from t { return t.rows[i] }
+
+func Copied(t table) int {
+	r := t.At(0)
+	r = clone(t.one)
+	return len(r.kids)
+}
+
+func Moved(t table) int {
+	q := t.At(0)
+	q = t.one
+	return len(q.kids)
+}
+
+func Written(t inout table) int {
+	w := t.Ref(0)
+	w = t.one
+	return len(w.kids)
+}
+
+func main() {
+	t := table{rows: []row{row{}}, one: row{kids: []int{1}}}
+	println(Copied(t), Moved(t), Written(&t))
+}

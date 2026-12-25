@@ -17,6 +17,10 @@ error[E0701]: `node.value` cannot be returned: that would move it out of `l.head
    |
 note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(node.value)`
+help: to lend the caller a `T` that stays in `l`, say so in the signature
+   |
+44 | func (l List[T]) First() T? from l {
+   |                             ++++++
 
 error[E1403]: `[]int` does not satisfy `copyable`
   at fail/container_element_copied_out.cb:58:15

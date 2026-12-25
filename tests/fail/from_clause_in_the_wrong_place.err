@@ -1,0 +1,53 @@
+error[E0101]: a `from` clause stands behind the list of results, not in it
+  at fail/from_clause_in_the_wrong_place.cb:5:35
+  |
+5 | func (t table) A(i int) (r string from t) { return t.rows[i] }
+  |                         ~ the result list starts here
+  |                                   ^^^^^^ the list of results is still open here
+  |
+note: the clause ends the signature, and speaks of the whole result: `func (t Table) At(i int) Row from t`
+help: close the list before the clause, or write the one result without parentheses
+
+error[E0101]: a `from` clause stands behind the list of results, not in it
+  at fail/from_clause_in_the_wrong_place.cb:7:33
+  |
+7 | func (t table) B(i int) (string from t) { return t.rows[i] }
+  |                         ~ the result list starts here
+  |                                 ^^^^^^ the list of results is still open here
+  |
+note: the clause ends the signature, and speaks of the whole result: `func (t Table) At(i int) Row from t`
+help: close the list before the clause, or write the one result without parentheses
+
+error[E0101]: expected `{`, found identifier `string`
+  at fail/from_clause_in_the_wrong_place.cb:9:32
+  |
+9 | func (t table) C(i int) from t string { return t.rows[i] }
+  |                                ^^^^^^ the body of the method must start here
+  |
+help: the clause ends the signature, and stands behind the result: `Row from t`
+
+error[E0101]: expected `{`, found `!`
+  at fail/from_clause_in_the_wrong_place.cb:11:39
+   |
+11 | func (t table) D(i int) string from t ! error { return t.rows[i] }
+   |                                       ^ the body of the method must start here
+   |
+help: the clause ends the signature, and stands behind the whole result: `Row ! error from t`
+
+error[E0101]: expected `{`, found `?`
+  at fail/from_clause_in_the_wrong_place.cb:13:38
+   |
+13 | func (t table) E(i int) string from t? { return t.rows[i] }
+   |                                      ^ the body of the method must start here
+   |
+help: the clause ends the signature, and stands behind the whole result: `Row? from t`
+
+error[E0101]: expected `{`, found `&`
+  at fail/from_clause_in_the_wrong_place.cb:15:25
+   |
+15 | func (t table) F(i int) &string { return t.rows[i] }
+   |                         ^ the body of the method must start here
+   |
+help: a result is written with its type alone; to lend the caller a place of a parameter, name the parameter behind the type, as in `Row from t`
+
+cb: found 6 errors; run `cb explain E0101` to read more about the first

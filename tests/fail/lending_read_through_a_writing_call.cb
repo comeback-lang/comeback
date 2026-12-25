@@ -1,0 +1,25 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct {
+	rows  []row
+	lists [][]int
+}
+
+func (t inout table) At(i int) row from t { return t.rows[i] }
+
+func (t inout table) List(i int) []int from t { return t.lists[i] }
+
+func (t inout table) Fill(i int) int from t { return t.lists[0][i] }
+
+func total(t table) int { return t.At(0).n }
+
+func main() {
+	t := table{rows: []row{row{n: 1}, row{n: 2}}, lists: [][]int{[]int{1}}}
+	t.List(0) = append(t.List(0), 2)
+	t.Fill() = 1
+}

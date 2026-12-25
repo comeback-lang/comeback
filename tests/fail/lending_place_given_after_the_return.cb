@@ -1,0 +1,28 @@
+package main
+
+type table struct{ rows []string }
+
+func (t inout table) Row(i int) string from t { return t.rows[i] }
+
+// The loop comes round to the return with a place of `other`.
+func either(t inout table, other inout table, n int) string from t {
+	r := &t.rows[0]
+	for i := 0; ; i++ {
+		if i == n {
+			return r
+		}
+		r = &other.rows[0]
+	}
+}
+
+func byCall(t inout table, other inout table, n int) string from t {
+	r := &t.Row(0)
+	for i := 0; ; i++ {
+		if i == n {
+			return r
+		}
+		r = &other.Row(i)
+	}
+}
+
+func main() {}

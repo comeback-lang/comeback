@@ -1,10 +1,28 @@
-error[E0199]: `from` clauses on a function that can fail are not supported yet
-  at fail/from_on_function_that_fails.cb:5:43
-  |
-5 | func Rows(xs []int) iter.Seq[int] ! error from xs {
-  |                                           ^^^^^^^ not supported by this version of cb
-  |
+error[E0199]: `from` clauses on a function value that is returned by a function which can fail are not supported yet
+  at fail/from_on_function_that_fails.cb:13:43
+   |
+13 | func Rows(xs []int) iter.Seq[int] ! error from xs {
+   |                                           ^^^^^^^ not supported by this version of cb
+   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: this version of cb accepts the clause on a function whose one result is a function value, as in `func (s Set) All() iter.Seq[int] from s`
+help: this version of cb accepts the clause on a function that returns a function value and cannot fail, as in `func (s Set) All() iter.Seq[int] from s`
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+error[E0199]: `from` clauses on an optional that is returned by a function which can fail are not supported yet
+  at fail/from_on_function_that_fails.cb:18:42
+   |
+18 | func (b board) Row(i int) []int? ! error from b {
+   |                                          ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: let an error stand for the value that is missing, and declare the result without the `?`
+
+error[E0199]: `from` clauses on an optional of a function value are not supported yet
+  at fail/from_on_function_that_fails.cb:23:34
+   |
+23 | func (b board) Hook(i int) hook? from b {
+   |                                  ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: this version of cb accepts the clause on a result that is a function value, as in `func (s Set) All() iter.Seq[int] from s`
+
+cb: found 3 errors; run `cb explain E0199` to read more about the first

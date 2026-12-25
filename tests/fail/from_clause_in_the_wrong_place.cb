@@ -1,0 +1,17 @@
+package main
+
+type table struct{ rows []string }
+
+func (t table) A(i int) (r string from t) { return t.rows[i] }
+
+func (t table) B(i int) (string from t) { return t.rows[i] }
+
+func (t table) C(i int) from t string { return t.rows[i] }
+
+func (t table) D(i int) string from t ! error { return t.rows[i] }
+
+func (t table) E(i int) string from t? { return t.rows[i] }
+
+func (t table) F(i int) &string { return t.rows[i] }
+
+func main() {}

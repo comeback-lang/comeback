@@ -1,0 +1,74 @@
+package main
+
+// A function that lends a place panics, or the caller does while it holds the place: the
+// source is whole afterwards, and nothing is freed twice.
+
+type entry struct {
+	name string
+	data []int
+}
+
+type table struct {
+	rows []entry
+	last entry?
+}
+
+func (t inout table) At(i int) entry from t {
+	made := clone(t.rows)
+	if i > 5 {
+		panic("no such row")
+	}
+	println("at", i, len(made))
+	return t.rows[i]
+}
+
+func (t table) Find(i int) entry? from t {
+	if i == 7 {
+		panic("the unlucky row")
+	}
+	if i < len(t.rows) {
+		return t.rows[i]
+	}
+	return none
+}
+
+func (t table) Must(i int) entry ! error from t {
+	return t.rows[i]
+}
+
+func try(t inout table, step int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	switch step {
+	case 0:
+		t.At(9).name = "never"
+	case 1:
+		t.At(3).name = "never"
+	case 2:
+		e := &t.At(0)
+		e.data = append(e.data, 7)
+		panic("while the place is lent")
+	case 3:
+		if e := &t.Find(7) {
+			println(e.name)
+		}
+	case 4:
+		e := &t.Must(4) or { return }
+		println(e.name)
+	case 5:
+		n := t.At(0).data[0]
+		t.At(1).data[n] = 5
+	}
+	println("not reached")
+}
+
+func main() {
+	t := table{rows: []entry{entry{name: "a name that is long enough", data: []int{9}}, entry{name: "b", data: []int{}}}}
+	for step := range 6 {
+		try(&t, step)
+	}
+	println(t.rows[0].name, len(t.rows[0].data), t.rows[1].name, len(t.rows[1].data))
+}

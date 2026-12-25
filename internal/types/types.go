@@ -67,6 +67,10 @@ const (
 	// type and of nothing else. It is no integer kind: a rule that asks for a number
 	// does not meet it, and the rules for a closed enum name it (specification, Enums).
 	KindEnum
+	// KindBorrow is a borrow of a T that something else owns: what a function with a
+	// `from` clause yields. No program writes it, and the checker does not meet it: it is
+	// made when a call is lowered (see Borrow).
+	KindBorrow
 	// KindParam is a type parameter of a generic declaration: a type that stands for
 	// the type argument an instance is made with. Every declaration of one is a type of
 	// its own. What is known of it is what its constraint says, and each question the
@@ -209,28 +213,31 @@ type IMethod struct {
 
 type info struct {
 	kind     Kind
-	elem     Type   // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value
-	key      Type   // Map: the key; Result: the error
-	length   int64  // Array
-	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
-	count    int32  // how many of them
-	mfirst   int32  // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
-	mcount   int32  // how many of them
-	results  Type   // Func: a tuple
-	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
-	mutating bool   // Func: the type is written `mutating func`
-	reads    int32  // Func: where its marks of parameters that are only read start in Table.reads, plus one
-	plain    Type   // Func: for a `mutating func` type, the same type without the word
-	borrows  int32  // Func: the result borrows from the receiver (1) or from parameter i (i+2); 0 when it borrows nothing
-	owning   Type   // Func: for a type whose result borrows, the same type without the mark
-	name     string // Named
-	decl     int32  // Named: the syntax node of the declaration
-	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
-	methods  int32  // Named: the first method in Table.methods, or -1
-	cell     bool   // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
-	ofC      uint8  // Named: a type of package `c`, or a type defined over one (see OfC)
-	tildes   int32  // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
-	cflags   uint8  // Interface: what it says as a constraint (ConsComparable and the others)
+	elem     Type    // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value; Borrow: what is borrowed
+	key      Type    // Map: the key; Result: the error
+	length   int64   // Array
+	first    int32   // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
+	count    int32   // how many of them
+	mfirst   int32   // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
+	mcount   int32   // how many of them
+	results  Type    // Func: a tuple
+	variadic bool    // Func: the last parameter is `...T`; its type here is the slice
+	mutating bool    // Func: the type is written `mutating func`
+	reads    int32   // Func: where its marks of parameters that are only read start in Table.reads, plus one
+	plain    Type    // Func: for a `mutating func` type, the same type without the word
+	borrows  int32   // Func: the result borrows from the receiver (1) or from parameter i (i+2); 0 when it borrows nothing
+	owning   Type    // Func: for a type whose result borrows, the same type without the mark
+	lending  Lending // Func: how the result that borrows does (see Lending)
+	writes   bool    // Borrow: what is borrowed may be written
+	bits     bool    // Borrow: it is a window, which holds the bits of a slice and no address
+	name     string  // Named
+	decl     int32   // Named: the syntax node of the declaration
+	pkg      int32   // Named: the package that declares it, plus one; 0 for a predeclared type
+	methods  int32   // Named: the first method in Table.methods, or -1
+	cell     bool    // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
+	ofC      uint8   // Named: a type of package `c`, or a type defined over one (see OfC)
+	tildes   int32   // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
+	cflags   uint8   // Interface: what it says as a constraint (ConsComparable and the others)
 	// origin is, for a named type, the declaration with type parameters that it is an
 	// instance of: the type itself for such a declaration, and Invalid for a named
 	// type without type parameters.
@@ -609,13 +616,53 @@ func (t *Table) Mutating(x Type) Type {
 // an argument, so the mark is part of the type: a function with it stands for no
 // function without it, a method with it is none that an interface lists, and no
 // constraint is satisfied by it. No program writes such a type.
-func (t *Table) Borrowing(x Type, from int) Type {
+//
+// How the result borrows is part of the mark, since a type argument would hide it: see
+// Lending.
+func (t *Table) Borrowing(x Type, from int, how Lending) Type {
 	n := t.types[x]
 	if n.kind != KindFunc || n.borrows != 0 || from < -1 || from >= int(n.count) {
 		return x
 	}
-	n.borrows, n.owning = int32(from)+2, x
-	return t.add(n, "from "+strconv.Itoa(from)+" "+id(x))
+	n.borrows, n.owning, n.lending = int32(from)+2, x, how
+	return t.add(n, "from "+strconv.Itoa(from)+" "+strconv.Itoa(int(how))+" "+id(x))
+}
+
+// Lending is how the result of a function with a `from` clause borrows, for a result that
+// is no function value. It is found where the function is declared, and is kept for every
+// instance of it.
+type Lending uint8
+
+const (
+	// LendsWhole is set for a result whose type is a type parameter: it stands for the
+	// place of the caller whatever the type argument is, so that the `At` of a container
+	// of slices gives a slice that can grow. A result that is written `[]T` is a window:
+	// it is read, or written through, and never replaced.
+	LendsWhole Lending = 1 << iota
+	// LendsMaybe is set for a result that is written as an optional: it holds a borrow or
+	// nothing. For a type parameter that stands for an optional, the place that holds the
+	// optional is lent.
+	LendsMaybe
+)
+
+// LendingOf returns how a result of the type x borrows where a function is declared.
+func (t Table) LendingOf(x Type) Lending {
+	how := Lending(0)
+	if u := t.Underlying(x); t.types[x].kind != KindParam && t.types[u].kind == KindOptional {
+		how, x = LendsMaybe, t.types[u].elem
+	}
+	if t.types[x].kind == KindParam {
+		how |= LendsWhole
+	}
+	return how
+}
+
+// Lends returns how the result of a function type borrows (see Borrows).
+func (t Table) Lends(x Type) Lending {
+	if x == Invalid {
+		return 0
+	}
+	return t.types[x].lending
 }
 
 // Borrows reports whether x is the type of a function whose result borrows from one of
@@ -740,7 +787,7 @@ func (t Table) holdsReading(x Type, depth int) bool {
 	}
 	n := t.types[x]
 	switch n.kind {
-	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw:
+	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw, KindBorrow:
 		return t.holdsReading(n.elem, depth+1)
 	case KindMap, KindResult:
 		return t.holdsReading(n.elem, depth+1) || t.holdsReading(n.key, depth+1)
@@ -872,6 +919,74 @@ func (t Table) ParamMode(x Type, i int) Mode {
 		return ModeDefault
 	}
 	return t.modes[int(n.mfirst)+i]
+}
+
+// Borrow returns the type of a borrow of a T. With writes set the place that is borrowed
+// may be written through it. A borrow is the address of the place, unless bits is set: it is
+// then a window, which holds what a slice is made of. That leads to the same elements, and
+// the place that the slice itself was read from is not reached.
+func (t *Table) Borrow(elem Type, writes bool, bits bool) Type {
+	key := "&"
+	if writes {
+		key += "inout "
+	}
+	if bits {
+		key += "bits "
+	}
+	return t.add(info{kind: KindBorrow, elem: elem, writes: writes, bits: bits}, key+id(elem))
+}
+
+// Writes reports whether x is a borrow that is written through.
+func (t Table) Writes(x Type) bool {
+	return t.types[x].kind == KindBorrow && t.types[x].writes
+}
+
+// HoldsBits reports whether x is a borrow that is a window: it holds the bits of a slice.
+func (t Table) HoldsBits(x Type) bool {
+	return t.types[x].kind == KindBorrow && t.types[x].bits
+}
+
+// HoldsBorrow reports whether a value of x may hold a borrow: x is one, or an optional, a
+// result or a tuple that may hold one.
+func (t Table) HoldsBorrow(x Type) bool {
+	switch n := t.types[x]; n.kind {
+	case KindBorrow:
+		return true
+	case KindOptional:
+		return t.HoldsBorrow(n.elem)
+	case KindResult:
+		return t.HoldsBorrow(n.elem) || t.HoldsBorrow(n.key)
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if t.HoldsBorrow(t.elems[int(n.first)+i]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Borrowed returns the borrow that a value of x is or may hold, as an optional or a result
+// does, and Invalid for a value that holds none.
+func (t Table) Borrowed(x Type) Type {
+	for t.HoldsBorrow(x) && t.types[x].kind != KindBorrow {
+		x = t.types[x].elem
+	}
+	if t.HoldsBorrow(x) {
+		return x
+	}
+	return Invalid
+}
+
+// Null reports whether x is an optional of what is an address and never null, a pointer or
+// a borrow: the null pointer stands for none then.
+func (t Table) Null(x Type) bool {
+	n := t.types[t.Underlying(x)]
+	if n.kind != KindOptional {
+		return false
+	}
+	held := t.Underlying(n.elem)
+	return t.types[held].kind == KindPointer || t.types[held].kind == KindBorrow && !t.types[held].bits
 }
 
 // Pointer returns the type `*T`: the one owner of a T that lives on the heap.
@@ -1414,6 +1529,11 @@ func (t Table) text(x Type, brief bool) string {
 		return "map[" + key + "]" + t.inner(n.elem, brief)
 	case KindPointer:
 		return "*" + t.inner(n.elem, brief)
+	case KindBorrow:
+		if n.writes {
+			return "&inout " + t.part(n.elem, brief)
+		}
+		return "&" + t.inner(n.elem, brief)
 	case KindEnum:
 		parts := []string{}
 		for _, m := range t.members[n.first : n.first+n.count] {
@@ -1731,7 +1851,7 @@ func (t Table) comparable(x Type, seen map[Type]bool) bool {
 	}
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult, KindPointer:
+	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult, KindPointer, KindBorrow:
 		return false
 	case KindParam:
 		// A copy type is not always one that compares: a result is neither compared
@@ -1954,7 +2074,7 @@ func (t Table) hasZero(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc:
+	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc, KindBorrow:
 		return false
 	case KindParam:
 		// No constraint promises a zero value: an optional of the type says it better.

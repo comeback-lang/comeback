@@ -1,0 +1,39 @@
+package main
+
+import "iter"
+
+type set struct {
+	items [][]int
+}
+
+func Upto(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func (s set) Find(n int) []int? from s {
+	for i := range Upto(len(s.items)) {
+		if len(s.items[i]) == n {
+			return s.items[i]
+		}
+	}
+	return none
+}
+
+func (s set) First(n int) []int from s {
+	at := 0
+	for i := range Upto(len(s.items)) {
+		if len(s.items[i]) == n {
+			at = i
+			break
+		}
+	}
+	return s.items[at]
+}
+
+func main() {}

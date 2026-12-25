@@ -4,7 +4,7 @@ error[E0101]: a result cannot be `inout`
 3 | func one() (n inout int) {
   |               ^^^^^ a mode stands only on a parameter or a receiver
   |
-note: a mode says how the caller hands a value to the function; a result goes the other way, and the caller always owns it
+note: a mode says how the caller hands a value to the function, and a result goes the other way. A result that the caller may write to, where it is in a parameter, is declared with a clause: `func (t inout Table) At(i int) Row from t`
 help: remove `inout`
   |
 3 | func one() (n inout int) {

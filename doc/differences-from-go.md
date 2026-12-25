@@ -72,6 +72,15 @@ The features themselves are described, with programs, in the pages of the
   stays lent, and it is not stored or sent anywhere that could outlive the set. An
   adapter such as `Filter` takes its sequence over with `sink` and names it after
   `from`. A function without the clause returns a value that owns all it holds.
+* A function that returns a pointer into what it was given, in Go, returns the place itself
+  here: `func (t inout Table) At(i int) Row from t { return t.rows[i] }`. The call is then
+  used as the place is, `t.At(3).Name = "x"`, and nothing is copied or moved out of the
+  table. A result declared as a slice is a window. A variable that is declared from the call
+  reads the place, or a copy where the type is copied, and `r := &t.At(3)` can be written
+  through, so that a write to the table is seen where it is written. The table stays lent
+  until the last use of the place, all of it, since the caller does not know which part was
+  returned. With `T?` or `T ! E` as the result the function lends a place or says that there
+  is none: `r := &t.Find(name) or { return }`.
 * `for v := next() { ... }` runs while an optional holds a value, beside `if v := opt`.
 * A package variable is written while the program starts, by its own value and by `init`
   functions, and is read only from the moment `main` runs.

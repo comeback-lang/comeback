@@ -1,0 +1,55 @@
+package main
+
+// Sources that no variable holds, or that are made for the call: what is lent of them is
+// used in the statement of the call. A slice that is spread is lent where it is.
+
+type pair struct{ a, b int }
+
+func skip(xs []int, n int) []int from xs {
+	xs = xs[n:]
+	return xs
+}
+
+func (p pair) A() int from p { return p.a }
+
+func last(xs ...int) int from xs { return xs[len(xs)-1] }
+
+func hold(o int?) int? from o { return o }
+
+func anyOf(a any) any from a { return a }
+
+type big struct{ parts [3]pair; list [][]int }
+
+func (b big) Part(i int) pair from b { return b.parts[i] }
+
+func mk() big { return big{parts: [3]pair{pair{1, 2}, pair{3, 4}, pair{5, 6}}, list: [][]int{[]int{7}}} }
+
+func (b big) List(i int) []int from b { return b.list[i] }
+
+func main() {
+	println(last(1, 2, 3))
+	xs := []int{4, 5, 6}
+	y := &last(xs...)
+	println(y)
+	println(skip([]int{1, 2, 3}, 1)[0])
+	z := skip(xs, 1)
+	println(z[0], len(skip(xs, 2)))
+	var n int? = 4
+	w := &hold(n) or { return }
+	println(w)
+	println(hold(9) or { 0 })
+	var a any = 4
+	v := &anyOf(a)
+	println(v.(int) or { 0 })
+	println(anyOf(5).(int) or { 0 })
+	p := pair{1, 2}
+	q := &p.A()
+	println(q, p.A(), pair{7, 8}.A())
+	println(mk().Part(2).b, mk().List(0)[0], len(mk().List(0)))
+	for i, x := range &mk().List(0) {
+		println(i, x)
+	}
+	if mk().Part(1).a == 3 {
+		println("three")
+	}
+}

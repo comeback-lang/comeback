@@ -1,0 +1,68 @@
+package main
+
+type entry struct {
+	name string
+	data []int
+	hits int
+}
+
+type cache struct {
+	rows []entry
+	n    int
+}
+
+func (c cache) Get(i int) entry from c { return c.rows[i] }
+
+func (c inout cache) At(i int) entry from c { return c.rows[i] }
+
+func (c cache) Row(i int) []int from c { return c.rows[i].data }
+
+func (c cache) Find(i int) entry? from c {
+	if i < len(c.rows) {
+		return c.rows[i]
+	}
+	return none
+}
+
+func (c cache) Must(i int) entry ! error from c { return c.rows[i] }
+
+func (c cache) Count(i int) int from c { return c.rows[i].hits }
+
+func keep(e sink entry) {}
+
+func hit(e inout entry) { e.hits++ }
+
+type box struct{ e entry }
+
+// What a call lends stays where it is: it is not stored, given away or returned.
+func stored(c cache) box {
+	return box{e: c.Get(0)}
+}
+
+func given(c inout cache) {
+	keep(c.At(1))
+}
+
+func returned(c cache) entry {
+	return c.Get(2)
+}
+
+func appended(c cache, all inout var []entry) {
+	all = append(all, c.Get(3))
+}
+
+func kept(c cache) {
+	e := c.Get(4)
+	keep(e)
+}
+
+func window(c cache) box {
+	return box{e: entry{data: c.Row(5)}}
+}
+
+func exchanged(c inout cache, e entry) {
+	c.At(6) = c.Get(7)
+	c.At(8) = e
+}
+
+func main() {}

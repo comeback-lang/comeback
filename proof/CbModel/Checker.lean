@@ -407,6 +407,7 @@ def toStep (p : Proj) : AM Step :=
   | .payload => pure .payload
   | .deref => pure .deref
   | .concrete => throw (.outside "what an interface value holds")
+  | .lent => throw (.outside "a place that a call lends")
 
 /-- The loan a local holds, which must surely be there and surely not be stale. -/
 def loanOf (d : Nat) : AM ALoan := do
@@ -935,6 +936,7 @@ def statement (c : Ctx) (s : Stmt) : AM Unit :=
     if onePlace a b then throw .onePlace
     change c a
     change c b
+  | .held => throw (.outside "a place that a call lends")
 
 /-! ## Terminators -/
 
@@ -1358,11 +1360,13 @@ def namedAt (prog : Program) (f : Func) : Array (List Nat) :=
 def placeOutside (p : Place) : Option String :=
   if p.global then some "a package variable"
   else if p.proj.any (·.kind == .concrete) then some "what an interface value holds"
+  else if p.proj.any (·.kind == .lent) then some "a place that a call lends"
   else none
 
 /-- What a statement uses that part 1 leaves out. -/
 def stmtOutside (s : Stmt) : Option String :=
   if s.kind == .drop then some "a drop, which only drop elaboration writes" else
+  if s.kind == .held then some "a place that a call lends" else
   let byKind : Option String := if s.kind != .assign then none else
     match s.rv with
     | .interface | .as => some "an interface value"

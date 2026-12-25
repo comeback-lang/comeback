@@ -9,6 +9,10 @@ error[E0701]: `s.items[len(s.items)-1]` cannot be returned: that would move it o
 note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the last element out, write `pop(&s.items)`: it makes the slice shorter by one as well, so no cut such as `s.items = s.items[:len(s.items)-1]` follows it, and it yields a `T?`, `none` when the slice is empty
 help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(s.items[len(s.items)-1])`
+help: to lend the caller a `T` that stays in `s`, say so in the signature
+   |
+17 | func (s inout Stack[T]) Pop() T from s {
+   |                                 ++++++
 
 error[E0701]: `s.items[len(s.items)-1]` cannot be returned: that would move it out of the receiver `s`, which the caller lent
   at fail/last_element_moved_out.cb:22:9
@@ -21,6 +25,10 @@ error[E0701]: `s.items[len(s.items)-1]` cannot be returned: that would move it o
 note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(s.items[len(s.items)-1])`
 help: to take the last element out of what the caller has, declare the receiver `s` in the mode `inout`, and write `pop(&s.items)`: it makes the slice shorter by one and yields a `T?`, `none` when the slice is empty
+help: to lend the caller a `T` that stays in `s`, say so in the signature
+   |
+21 | func (s Stack[T]) Top() T from s {
+   |                           ++++++
 
 error[E0701]: `w[len(w)-1]` cannot be returned: that would move it out of the parameter `w`, which the caller lent for writing
   at fail/last_element_moved_out.cb:26:9
@@ -33,6 +41,10 @@ error[E0701]: `w[len(w)-1]` cannot be returned: that would move it out of the pa
 note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(w[len(w)-1])`
 help: to take the value and leave another in its place, write `replace(&w[len(w)-1], ...)`
+help: to lend the caller elements that stay in `w`, say so in the signature
+   |
+25 | func grid(w inout []Ints) Ints from w {
+   |                                ++++++
 
 error[E0701]: `list[len(list)-1]` cannot be returned: that would move it out of the parameter `list`, which the caller lent
   at fail/last_element_moved_out.cb:30:9
@@ -45,6 +57,10 @@ error[E0701]: `list[len(list)-1]` cannot be returned: that would move it out of 
 note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(list[len(list)-1])`
 help: to take the last element out of what the caller has, declare the parameter `list` in the mode `inout var`, and write `pop(&list)`: it makes the slice shorter by one and yields an `Ints?`, `none` when the slice is empty
+help: to lend the caller elements that stay in `list`, say so in the signature
+   |
+29 | func newest(list []Ints) Ints from list {
+   |                               +++++++++
 
 error[E0701]: `rows[len(rows)-1]` cannot be passed to parameter `x` of `eat`, which is `sink`: that would move it out of the parameter `rows`, which the caller lent for writing
   at fail/last_element_moved_out.cb:34:19

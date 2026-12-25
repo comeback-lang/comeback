@@ -60,10 +60,10 @@ const (
 // from a state only in how the borrows got to their places is kept in that state, and
 // for any other way all states but the first become one.
 //
-// A function with very many blocks and very many borrows keeps fewer states apart: the
-// states take room for every borrow in every block. maxCells is how many borrows in
-// blocks a function may have and still keep maxWays states; one with more keeps fewer
-// in proportion, down to one.
+// A function with very many blocks and very many borrows keeps fewer states apart: a
+// state may say something of every borrow that is named in its block or after it. maxCells is
+// how many of those a function may have, over all its blocks, and still keep maxWays
+// states; one with more keeps fewer in proportion, down to one.
 const (
 	maxWays  = 8
 	maxCells = 1 << 18
@@ -131,6 +131,10 @@ type reach struct {
 	// refers to more places in it than the pass keeps apart. Every place of the local
 	// that lies in it is kept in this one way.
 	all bool
+	// any is set, with deep, for what a call lends: a part of the place that only the
+	// function which was called knows. The local holds to all of the place, whichever part
+	// it is, so a write to any part of it makes the local stale.
+	any bool
 	// sum is set for a reach that stands for more reaches of its place than the local
 	// keeps apart. Its list has the borrows that tell the same of all of them, and every
 	// reach of the place that comes after becomes one with it.
@@ -783,9 +787,13 @@ func withoutOne(list []int32, d int32) []int32 {
 }
 
 // along reports whether a write some steps away from a place changes what lies other
-// steps away from the same place. hold is set for the hold of a loop.
+// steps away from the same place. hold is set for the hold of a loop. The step to what a
+// call lends stands in such a list for steps that only the function knows.
 func along(written []Proj, held []Proj, hold bool) bool {
 	for i := 0; i < len(written) && i < len(held); i++ {
+		if written[i].Kind == ProjLent || held[i].Kind == ProjLent {
+			return !hold // from here on either is any part of the place
+		}
 		if written[i].Kind == ProjField && held[i].Kind == ProjField && written[i].Field != held[i].Field {
 			return false
 		}
@@ -819,7 +827,9 @@ func along(written []Proj, held []Proj, hold bool) bool {
 // Otherwise the places themselves tell, as far as they were followed. A write to a
 // place that was not followed to its end, or to a part of a place that the reach was
 // not followed into, changes what the reach refers to only if a borrow says so: the
-// pass does not know where either ends, and the ownership checker is the net there.
+// pass does not know where either ends, and the ownership checker is the net there. What
+// a call lends is another matter: whichever part of the place it is, the borrow holds all
+// of the place.
 func struck(target reach, r reach) bool {
 	if apart(target, r) {
 		return false
@@ -860,7 +870,7 @@ func struck(target reach, r reach) bool {
 	if unsure(target, r) {
 		return false
 	}
-	if target.deep || (r.deep && len(target.place.Proj) > len(r.place.Proj)) {
+	if (target.deep && !target.any) || (r.deep && !r.any && len(target.place.Proj) > len(r.place.Proj)) {
 		// Nothing ties the two together, and one of them was not followed to its
 		// end: the pass cannot tell whether they meet, and does not say that they do.
 		return false
@@ -917,6 +927,15 @@ func (c *staleCheck) unmade(d int32, anew bool) {
 	}
 }
 
+// blockState is a state that is kept for a block: what it says of the dependent locals
+// that refer to something, or did. deps has their numbers in rising order, and have what
+// each of them refers to. Of any other local that the block sees, the state says that it
+// refers to nothing.
+type blockState struct {
+	deps []int32
+	have []reaches
+}
+
 type staleCheck struct {
 	p      Program
 	f      Func
@@ -926,7 +945,7 @@ type staleCheck struct {
 	// are few. A way in is a block that leads here together with the state of that
 	// block it was followed from; origin has the ways in that were seen, by block, and
 	// goes has the state each one is kept in.
-	in     [][][]reaches
+	in     [][]blockState
 	origin [][]int32
 	goes   [][]int32
 	// dirty says, by block and state, whether the state got more since the block was
@@ -935,6 +954,8 @@ type staleCheck struct {
 	// later says, by block and dependent local, whether the local is named in the
 	// block or in one that control may go to from it.
 	later [][]bool
+	// sees has, by block, the dependent locals that later says yes of.
+	sees [][]int32
 	// order has the blocks that control may reach, each after those that lead to it
 	// by a way that does not go back.
 	order []int32
@@ -1301,9 +1322,9 @@ func (c *staleCheck) unnamedIn(i int, arg Arg, uses []bool) {
 }
 
 func newStaleCheck(p Program, f Func) *staleCheck {
-	c := &staleCheck{p: p, f: f, number: []int32{}, deps: []int32{}, in: [][][]reaches{}, origin: [][]int32{}, goes: [][]int32{}, dirty: [][]bool{}, said: map[string]bool{}, before: map[int64]bool{}, problems: []string{}}
+	c := &staleCheck{p: p, f: f, number: []int32{}, deps: []int32{}, in: [][]blockState{}, origin: [][]int32{}, goes: [][]int32{}, dirty: [][]bool{}, sees: [][]int32{}, said: map[string]bool{}, before: map[int64]bool{}, problems: []string{}}
 	for i, l := range f.Locals {
-		if (l.Dependent || l.Ref) && l.Kind != LocalParam {
+		if (l.Dependent || l.Ref) && l.Kind != LocalParam || p.Types.HoldsBorrow(l.Type) {
 			c.number = append(c.number, int32(len(c.deps)))
 			c.deps = append(c.deps, int32(i))
 		} else {
@@ -1311,20 +1332,31 @@ func newStaleCheck(p Program, f Func) *staleCheck {
 		}
 	}
 	for range f.Blocks {
-		c.in = append(c.in, [][]reaches{})
+		c.in = append(c.in, []blockState{})
 		c.origin = append(c.origin, []int32{})
 		c.goes = append(c.goes, []int32{})
 		c.dirty = append(c.dirty, []bool{})
 	}
 	c.order = c.flow()
+	c.later = c.named()
+	cells := 0
+	for _, later := range c.later {
+		sees := []int32{}
+		for d, is := range later {
+			if is {
+				sees = append(sees, int32(d))
+			}
+		}
+		cells += len(sees)
+		c.sees = append(c.sees, sees)
+	}
 	c.ways = maxWays
-	if cells := len(f.Blocks) * len(c.deps); cells > maxCells {
+	if cells > maxCells {
 		c.ways = maxWays * maxCells / cells
 		if c.ways < 1 {
 			c.ways = 1
 		}
 	}
-	c.later = c.named()
 	c.defers = c.deferAt()
 	c.limit = maxWork + workEach*len(f.Blocks)*len(c.deps)
 	return c
@@ -1420,6 +1452,12 @@ func (c *staleCheck) named() [][]bool {
 		for _, dest := range t.Dests {
 			place(dest)
 		}
+		if t.Kind == TermReturn {
+			// What the function returns is used by the caller, after its deferred calls.
+			for _, r := range c.f.Results {
+				local(r)
+			}
+		}
 		out = append(out, in)
 	}
 	for changed := true; changed; {
@@ -1442,27 +1480,33 @@ func (c *staleCheck) named() [][]bool {
 	return out
 }
 
-// living returns the state the walk is in as a block sees it: a dependent local that
-// is named nowhere from the block on refers to nothing there.
-func (c *staleCheck) living(to int32) []reaches {
-	out := c.st
-	copied := false
-	for d := range c.deps {
-		if c.later[to][d] {
-			continue
+// packed returns the state the walk is in as a block sees it.
+func (c *staleCheck) packed(to int32) blockState {
+	out := blockState{deps: []int32{}, have: []reaches{}}
+	for _, d := range c.sees[to] {
+		if !empty(c.st[d]) {
+			out.deps = append(out.deps, d)
+			out.have = append(out.have, c.copied(c.st[d]))
 		}
-		have := c.st[d]
-		if len(have.reach) == 0 && have.stale == 0 && !have.lost && !have.many && len(have.from) == 0 {
-			continue
-		}
-		if !copied {
-			out = []reaches{}
-			out = append(out, c.st...)
-			copied = true
-		}
-		out[d] = reaches{reach: []reach{}, from: []int32{}}
 	}
 	return out
+}
+
+// unpack makes a state that is kept for a block the state the walk is in.
+func (c *staleCheck) unpack(state blockState) {
+	for d, have := range c.st {
+		if !empty(have) {
+			c.st[d] = reaches{reach: []reach{}, from: []int32{}}
+		}
+	}
+	for i, d := range state.deps {
+		c.st[d] = c.copied(state.have[i])
+	}
+}
+
+// empty reports whether a dependent local refers to nothing on any way, and never did.
+func empty(b reaches) bool {
+	return len(b.reach) == 0 && len(b.from) == 0 && b.stale == 0 && !b.lost && !b.many && !b.parts && !b.none && !b.blind
 }
 
 // blank returns the state in which no dependent local refers to anything.
@@ -1474,15 +1518,12 @@ func (c *staleCheck) blank() []reaches {
 	return out
 }
 
-func (c *staleCheck) clone(st []reaches) []reaches {
-	out := []reaches{}
-	for _, b := range st {
-		n := reaches{reach: []reach{}, from: []int32{}, stale: b.stale, lost: b.lost, many: b.many, parts: b.parts, none: b.none, blind: b.blind}
-		c.work += len(b.reach)
-		n.reach = append(n.reach, b.reach...)
-		n.from = append(n.from, b.from...)
-		out = append(out, n)
-	}
+// copied returns what a local refers to, with lists of its own.
+func (c *staleCheck) copied(b reaches) reaches {
+	out := reaches{reach: []reach{}, from: []int32{}, stale: b.stale, lost: b.lost, many: b.many, parts: b.parts, none: b.none, blind: b.blind}
+	c.work += len(b.reach)
+	out.reach = append(out.reach, b.reach...)
+	out.from = append(out.from, b.from...)
 	return out
 }
 
@@ -1679,7 +1720,7 @@ func sameAway(a reach, i int, b reach, j int) bool {
 // differ in what the borrows tell of them and in whether a function value writes them,
 // and in nothing else.
 func onePlace(a reach, b reach) bool {
-	return samePlaces(a.place, b.place) && sameOwner(a, b) && a.all == b.all && a.deep == b.deep
+	return samePlaces(a.place, b.place) && sameOwner(a, b) && a.all == b.all && a.deep == b.deep && a.any == b.any
 }
 
 // oneSpot reports whether two reaches are of one place and of one kind, whether or not
@@ -1968,6 +2009,23 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 	steps = append(steps, place.Proj...)
 	steps = append(steps, more...)
 	d := c.dep(place)
+	if d >= 0 && c.holder(place) {
+		// What the borrow in it leads to begins past the step to that. Everything before
+		// the step is storage of the local itself.
+		at := 0
+		for at < len(steps) && steps[at].Kind != ProjLent {
+			at++
+		}
+		if at == len(steps) {
+			d = -1
+		} else {
+			past := []Proj{}
+			for i := at + 1; i < len(steps); i++ {
+				past = append(past, steps[i])
+			}
+			steps = past
+		}
+	}
 	if d < 0 {
 		root := reach{place: Place{Global: place.Global, Root: place.Root, Proj: []Proj{}}}
 		return []reach{extend(root, steps)}, -1, true
@@ -1975,10 +2033,17 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 	if c.st[d].lost {
 		return []reach{}, d, false
 	}
+	whole := []Proj{}
+	whole = append(whole, place.Proj...)
+	whole = append(whole, more...)
+	leaves := LeavesView(c.p, c.f, Place{Root: place.Root, Proj: whole})
 	out := []reach{}
 	for _, r := range c.st[d].reach {
+		if leaves && c.seat(r) {
+			continue // the element of a slice that a view holds is not in the view
+		}
 		// What is reached through the hold of a loop is a borrow like any other.
-		e := extend(reach{place: r.place, deep: r.deep}, steps)
+		e := extend(reach{place: r.place, deep: r.deep, any: r.any}, steps)
 		// What is reached through a place is met on the ways the place is met on.
 		e.facts = r.facts
 		if !c.st[d].many && !e.deep {
@@ -2013,6 +2078,9 @@ func (c *staleCheck) use(place Place) {
 	d := c.dep(place)
 	if d < 0 || !c.report || c.st[d].stale == 0 || c.st[d].lost {
 		return
+	}
+	if c.holder(place) && !place.Leads() && !c.p.Types.HoldsBorrow(PlaceType(c.p, c.f, place)) {
+		return // the error that a call returns in place of a borrow
 	}
 	c.say("use "+strconv.Itoa(int(d)), "_"+strconv.Itoa(int(place.Root))+" is used after what it borrows was changed, moved or freed in "+staleAt(c.st[d].stale))
 }
@@ -2346,7 +2414,7 @@ func (c *staleCheck) called(place Place) {
 	written := []reach{}
 	for _, r := range c.st[d].reach {
 		if r.writes {
-			written = append(written, reach{place: r.place, deep: r.deep, by: r.by, led: r.led, back: r.back, facts: r.facts, made: r.made, tail: r.tail})
+			written = append(written, reach{place: r.place, deep: r.deep, any: r.any, by: r.by, led: r.led, back: r.back, facts: r.facts, made: r.made, tail: r.tail})
 		}
 	}
 	c.changed(reaches{reach: written, many: c.st[d].many, parts: c.st[d].parts, none: c.st[d].none}, d, -1)
@@ -2413,6 +2481,9 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool) {
 		return
 	}
 	made, through, ok := c.resolve(o.Place, []Proj{})
+	if arg.Pass == PassLend && through >= 0 && LeadsInto(c.p, c.f, c.deps[through]) && !c.p.Types.HoldsCell(o.Type) {
+		made = c.unseated(made) // it has the bytes for itself
+	}
 	keep := deferred && arg.Pass != PassLend && through < 0 && c.steady(o.Place)
 	by := int32(0)
 	if deferred && (captured || arg.Pass == PassInout) && arg.Pass != PassLend && through >= 0 && c.namedBorrow(o.Place) {
@@ -2658,7 +2729,7 @@ func (c *staleCheck) shares(x reaches, b Place) ([]reach, bool) {
 	}
 	for _, p := range x.reach {
 		for _, q := range y.reach {
-			if p.deep || q.deep {
+			if (p.deep && !p.any) || (q.deep && !q.any) {
 				continue
 			}
 			if (struck(p, q) || struck(q, p)) && onOneWay(p, x, q, y) {
@@ -2737,7 +2808,7 @@ func (c *staleCheck) alone(args []Arg, called bool, whole func(i int) bool, read
 		if byCall {
 			for _, r := range c.st[d].reach {
 				if r.writes {
-					written = append(written, reach{place: r.place, deep: r.deep, facts: r.facts, made: r.made})
+					written = append(written, reach{place: r.place, deep: r.deep, any: r.any, facts: r.facts, made: r.made})
 				}
 			}
 		}
@@ -2818,10 +2889,80 @@ func (c *staleCheck) result(place Place) {
 	c.change(place, []Proj{}, -1)
 }
 
+// seated adds to what a borrow refers to the local that holds the view it was made of: the
+// borrow leads into that local, and is good while the local is there and holds that view.
+func (c *staleCheck) seated(s Stmt) {
+	view := ViewIn(c.p, c.f, s.Base)
+	d := c.wholeDep(s.Dest)
+	if view < 0 || d < 0 || LeavesView(c.p, c.f, s.Base) {
+		return
+	}
+	// A window has the bits of a slice, and a window of an array leads to the array.
+	if LeadsInto(c.p, c.f, s.Dest.Root) || c.p.Types.Under(PlaceType(c.p, c.f, s.Base)) != types.KindSlice {
+		c.add(&c.st[d], reach{place: LocalPlace(view)})
+		c.st[d].parts = true
+	}
+}
+
+// seat reports whether a reach is of a local that holds a view.
+func (c *staleCheck) seat(r reach) bool {
+	return ViewIn(c.p, c.f, r.place) >= 0
+}
+
+// taken returns what a local refers to that is made of a place, which was reached through
+// a borrow. A local that takes the bits found there, and not where they are, refers to no
+// view that the place lies in: a window of a slice, and an interface value that is seen as
+// another one. A window of an array leads to the array where it is.
+func (c *staleCheck) taken(local int32, place Place, made []reach, through int32) []reach {
+	if through < 0 || LeadsInto(c.p, c.f, local) || !LeadsInto(c.p, c.f, c.deps[through]) {
+		return made
+	}
+	from := PlaceType(c.p, c.f, place)
+	if c.p.Types.Under(from) != types.KindSlice && !c.p.Types.IsDynamic(from) {
+		return made
+	}
+	return c.unseated(made)
+}
+
+// unseated leaves the locals that hold views out of a list of places.
+func (c *staleCheck) unseated(made []reach) []reach {
+	out := []reach{}
+	for _, r := range made {
+		if !c.seat(r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // unbound says that a statement makes something stand for a place that is no local which
 // this pass follows: a parameter, which stands for what the caller lent, or an owner.
 func (c *staleCheck) unbound() {
 	c.say("unbound", "a parameter or an owner is made to stand for another place")
+}
+
+// holder reports whether a place starts at a local that holds a borrow as its value: the
+// result of a call that lends a place, or of this function where it lends its caller one.
+func (c *staleCheck) holder(place Place) bool {
+	return !place.Global && c.p.Types.HoldsBorrow(c.f.Locals[place.Root].Type)
+}
+
+// handsOut checks what the function lends its caller as it returns: a place of the parameter
+// that From names, and of nothing else. The caller holds that parameter alone for as long
+// as it uses the result.
+func (c *staleCheck) handsOut(result int32) {
+	d := c.number[result]
+	if c.st[d].lost || c.f.From < 1 || int(c.f.From) > len(c.f.Params) {
+		return
+	}
+	source := c.f.Params[c.f.From-1]
+	foreign := len(c.st[d].reach) == 0 && c.st[d].blind
+	for _, r := range c.st[d].reach {
+		foreign = foreign || r.place.Global || r.place.Root != source
+	}
+	if foreign {
+		c.say("foreign", "the result leads to a place that _"+strconv.Itoa(int(source))+" did not lend")
+	}
 }
 
 // wholeDep returns the dependent local a place is the whole of, or -1.
@@ -2869,11 +3010,17 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		if pair, found := c.overlap(s.Dest, []Proj{}, s.Base); found {
 			// Two elements of one slice, or the same part of two, are one place or
 			// apart. The checker allows the first only: this pass asks what is safe.
+			// In what a call lent, whichever part of the place it is, the steps from
+			// there on say it.
+			steps, same := pair[0].place.Proj, samePlaces(pair[0].place, pair[1].place)
+			if pair[0].any || pair[1].any {
+				steps, same = pair[0].tail, same && sameSteps(pair[0].tail, pair[1].tail)
+			}
 			indexed := false
-			for _, step := range pair[0].place.Proj {
+			for _, step := range steps {
 				indexed = indexed || step.Kind == ProjIndex
 			}
-			if !samePlaces(pair[0].place, pair[1].place) || !indexed {
+			if !same || !indexed {
 				c.say("swap", "the two places that are exchanged share storage")
 			}
 		}
@@ -2881,7 +3028,11 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		c.change(s.Base, []Proj{}, -1)
 		return
 	case StmtDrop:
-		c.use(s.Base)
+		if !c.holder(s.Base) {
+			// Of what a call returned, the error alone is freed, and never what a borrow
+			// leads to.
+			c.use(s.Base)
+		}
 		c.change(s.Base, []Proj{}, -1)
 		return
 	case StmtEnd:
@@ -2897,7 +3048,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 		}
 		for _, local := range s.Locals {
-			if c.number[local] < 0 {
+			if c.number[local] < 0 || c.holder(LocalPlace(local)) {
 				c.left(LocalPlace(local))
 			}
 		}
@@ -2909,7 +3060,31 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			return
 		}
 		made, through, ok := c.resolve(s.Base, []Proj{})
-		c.bind(s.Dest.Root, made, through, ok, s.Flag)
+		c.bind(s.Dest.Root, c.taken(s.Dest.Root, s.Base, made, through), through, ok, s.Flag)
+		c.seated(s)
+		return
+	case StmtHeld:
+		if c.wholeDep(s.Dest) < 0 {
+			c.unbound()
+			return
+		}
+		// The borrow leads to a part of the place that the call was lent, whichever part.
+		// A view that was lent holds the value, or a copy of it: what was lent of it may
+		// lie in the local that holds the view.
+		made, through, ok := c.resolve(s.Base, []Proj{})
+		for i, r := range made {
+			// Of a place that was not followed to its end the pass does not know enough
+			// to say so.
+			made[i].deep, made[i].any = true, !r.deep || r.any
+			if tail, short := further(r.tail, []Proj{{Kind: ProjLent}}); short {
+				made[i].tail = tail
+			} else {
+				made[i].made, made[i].tail = []stand{}, []Proj{}
+			}
+			made[i].made, made[i].tail = trimmed(made[i].made, made[i].tail)
+		}
+		c.bind(s.Dest.Root, made, through, ok, false)
+		c.seated(s)
 		return
 	}
 	// An assignment.
@@ -3058,21 +3233,28 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			c.bind(local, []reach{}, -1, true, false)
 			return
 		}
-		made, through, ok := c.resolve(s.A.Place, []Proj{})
+		from := s.A.Place
+		if T.HoldsBorrow(s.A.Type) {
+			from = Lent(from) // the copy of a borrow leads where the borrow does
+		}
+		made, through, ok := c.resolve(from, []Proj{})
 		if through >= 0 && ok && !s.Flag && len(s.A.Place.Proj) == 0 {
 			// The bits of another dependent local: it refers to what that one does,
 			// holds included.
 			made = []reach{}
 			made = append(made, c.st[through].reach...)
+			made = c.taken(local, s.A.Place, made, through)
 			next := reaches{reach: made, from: withOne(c.st[through].from, through), lost: c.st[through].lost, many: c.st[through].many, parts: c.st[through].parts, none: c.st[through].none, blind: c.st[through].blind}
 			c.rebound(local)
 			c.st[d] = next
 			c.unmade(d, false)
 			return
 		}
+		made = c.taken(local, s.A.Place, made, through)
 		c.bind(local, made, through, ok, s.Flag)
 	case s.Rv == RvWindow:
 		made, through, ok := c.resolve(s.Base, []Proj{})
+		made = c.taken(local, s.Base, made, through)
 		c.bind(local, made, through, ok, false)
 	case s.Rv == RvMapLookup || s.Rv == RvMapKey || s.Rv == RvMapValue:
 		which := int32(entryValue)
@@ -3091,8 +3273,16 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		// is what the emitter makes of a statement with Flag.
 		byAddress := ((s.Rv == RvInterface || s.Rv == RvAs) && s.Mut) || (s.Rv == RvInterface && s.Flag)
 		for i, o := range operands {
+			if o.Kind == OperandCopy && T.HoldsBorrow(o.Type) {
+				made, through, ok := c.resolve(Lent(o.Place), []Proj{})
+				c.also(local, made, through, ok)
+				continue
+			}
 			if o.Kind == OperandCopy && ((byAddress && i == 0) || !T.IsCopy(o.Type)) {
 				made, through, ok := c.resolve(o.Place, []Proj{})
+				if s.Rv == RvAs {
+					made = c.taken(local, o.Place, made, through)
+				}
 				c.also(local, made, through, ok)
 			}
 		}
@@ -3109,6 +3299,13 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		c.operand(arg.Value)
 	}
 	switch t.Kind {
+	case TermReturn:
+		for _, r := range c.f.Results {
+			if c.holder(LocalPlace(r)) {
+				c.use(LocalPlace(r))
+				c.handsOut(r)
+			}
+		}
 	case TermGoto:
 		edge(t.Then)
 	case TermBranch, TermIs:
@@ -3513,12 +3710,38 @@ func ways(t Term) []int32 {
 	return out
 }
 
+// widen gives a state of a block an entry for every local that the block sees and that the
+// state the walk is in says something of.
+func (c *staleCheck) widen(to int32, state *blockState) {
+	deps := []int32{}
+	have := []reaches{}
+	more := false
+	i := 0
+	for _, d := range c.sees[to] {
+		switch {
+		case i < len(state.deps) && state.deps[i] == d:
+			have = append(have, state.have[i])
+			i++
+		case !empty(c.st[d]):
+			have = append(have, reaches{reach: []reach{}, from: []int32{}})
+			more = true
+		default:
+			continue
+		}
+		deps = append(deps, d)
+	}
+	if more {
+		state.deps, state.have = deps, have
+	}
+}
+
 // join adds the state the walk is in to a state a block starts in, and reports whether
 // that changed anything.
-func (c *staleCheck) join(state []reaches) bool {
+func (c *staleCheck) join(to int32, state *blockState) bool {
+	c.widen(to, state)
 	changed := false
-	for d := range c.deps {
-		have := &state[d]
+	for i, d := range state.deps {
+		have := &state.have[i]
 		from := c.st[d]
 		if from.lost && !have.lost {
 			have.lost = true
@@ -3572,19 +3795,24 @@ func (c *staleCheck) join(state []reaches) bool {
 	return changed
 }
 
-// alike reports whether a state says of every dependent local what the state the walk
-// is in says, no more and no less. Where the two only differ in where a local went
-// stale, they are alike.
-func (c *staleCheck) alike(state []reaches) bool {
-	return c.alikeBut(state, true)
+// alike reports whether a state of a block says of every dependent local that the block
+// sees what the state the walk is in says, no more and no less. Where the two only differ
+// in where a local went stale, they are alike.
+func (c *staleCheck) alike(to int32, state blockState) bool {
+	return c.alikeBut(to, state, true)
 }
 
 // alikeBut is alike, with a word on whether the facts of the places count: two states
 // that are alike but for the facts refer to the same places by the same borrows, on
 // ways that differ in how the borrows got there.
-func (c *staleCheck) alikeBut(state []reaches, facts bool) bool {
-	for d := range c.deps {
-		a, b := state[d], c.st[d]
+func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
+	at := 0
+	for _, d := range c.sees[to] {
+		a, b := reaches{reach: []reach{}, from: []int32{}}, c.st[d]
+		if at < len(state.deps) && state.deps[at] == d {
+			a = state.have[at]
+			at++
+		}
 		if a.lost != b.lost || a.many != b.many || a.parts != b.parts || a.none != b.none || a.blind != b.blind || (a.stale != 0) != (b.stale != 0) || len(a.reach) != len(b.reach) {
 			return false
 		}
@@ -3622,22 +3850,13 @@ func (c *staleCheck) alikeBut(state []reaches, facts bool) bool {
 // where the two are alike. What follows a block with many ways in starts from few
 // states, and has its own ways kept apart.
 func (c *staleCheck) arrive(to int32, key int32) bool {
-	here := c.st
-	c.st = c.living(to)
-	learned := c.kept(to, key)
-	c.st = here
-	return learned
-}
-
-// kept is arrive for a state that has only what the block sees.
-func (c *staleCheck) kept(to int32, key int32) bool {
 	for i, seen := range c.origin[to] {
 		if seen == key {
 			return c.into(to, c.goes[to][i])
 		}
 	}
 	for i, state := range c.in[to] {
-		if c.alike(state) {
+		if c.alike(to, state) {
 			c.origin[to] = append(c.origin[to], key)
 			c.goes[to] = append(c.goes[to], int32(i))
 			return false
@@ -3646,9 +3865,10 @@ func (c *staleCheck) kept(to int32, key int32) bool {
 	if len(c.in[to]) < c.ways {
 		c.origin[to] = append(c.origin[to], key)
 		c.goes[to] = append(c.goes[to], int32(len(c.in[to])))
-		c.in[to] = append(c.in[to], c.clone(c.st))
+		state := c.packed(to)
+		c.in[to] = append(c.in[to], state)
 		c.dirty[to] = append(c.dirty[to], true)
-		c.held += placesHeld(c.st)
+		c.held += placesHeld(state.have)
 		return true
 	}
 	// No room for a state of its own. A state that has the same places by the same
@@ -3657,11 +3877,11 @@ func (c *staleCheck) kept(to int32, key int32) bool {
 	// way only where no other does, which is better than making the others one.
 	taker := -1
 	for i := 1; i < len(c.in[to]) && taker < 0; i++ {
-		if c.alikeBut(c.in[to][i], false) {
+		if c.alikeBut(to, c.in[to][i], false) {
 			taker = i
 		}
 	}
-	if taker < 0 && c.alikeBut(c.in[to][0], false) {
+	if taker < 0 && c.alikeBut(to, c.in[to][0], false) {
 		taker = 0
 	}
 	if taker >= 0 {
@@ -3682,20 +3902,22 @@ func (c *staleCheck) kept(to int32, key int32) bool {
 	// many once more.
 	rest := c.in[to][1]
 	now := c.st
-	c.held -= placesHeld(rest)
+	c.st = c.blank()
+	c.held -= placesHeld(rest.have)
 	for i := 2; i < len(c.in[to]); i++ {
-		c.st = c.in[to][i]
-		c.held -= placesHeld(c.st)
-		c.join(rest)
+		c.held -= placesHeld(c.in[to][i].have)
+		c.unpack(c.in[to][i])
+		c.join(to, &rest)
 	}
 	c.st = now
-	c.held += placesHeld(rest) + placesHeld(c.st)
-	for i, state := range c.goes[to] {
-		if state > 1 {
+	state := c.packed(to)
+	c.held += placesHeld(rest.have) + placesHeld(state.have)
+	for i, kept := range c.goes[to] {
+		if kept > 1 {
 			c.goes[to][i] = 1
 		}
 	}
-	c.in[to] = [][]reaches{c.in[to][0], rest, c.clone(c.st)}
+	c.in[to] = []blockState{c.in[to][0], rest, state}
 	c.dirty[to] = []bool{c.dirty[to][0], true, true}
 	c.origin[to] = append(c.origin[to], key)
 	c.goes[to] = append(c.goes[to], 2)
@@ -3705,10 +3927,10 @@ func (c *staleCheck) kept(to int32, key int32) bool {
 // into adds the state the walk is in to one state of a block, and reports whether that
 // changed it. A state that changed is followed again.
 func (c *staleCheck) into(to int32, state int32) bool {
-	before := placesHeld(c.in[to][state])
-	changed := c.join(c.in[to][state])
+	before := placesHeld(c.in[to][state].have)
+	changed := c.join(to, &c.in[to][state])
 	// A state that was given up on may take a place and say that nothing changed.
-	c.held += placesHeld(c.in[to][state]) - before
+	c.held += placesHeld(c.in[to][state].have) - before
 	if !changed {
 		return false
 	}
@@ -3733,7 +3955,8 @@ func placesHeld(state []reaches) int {
 // there, and whether it said why not: a function that takes too much work is given up
 // without a word.
 func (c *staleCheck) settle() (bool, bool) {
-	c.in[0] = append(c.in[0], c.blank())
+	c.st = c.blank()
+	c.in[0] = append(c.in[0], c.packed(0))
 	c.dirty[0] = append(c.dirty[0], true)
 	rounds, limit := 0, maxRounds+roundsEach*len(c.deps)
 	for changed := true; changed; {
@@ -3771,8 +3994,8 @@ func (c *staleCheck) settle() (bool, bool) {
 }
 
 // walk follows one block from one of the states it starts in.
-func (c *staleCheck) walk(b int, state []reaches, edge func(to int32)) {
-	c.st = c.clone(state)
+func (c *staleCheck) walk(b int, state blockState, edge func(to int32)) {
+	c.unpack(state)
 	c.block = b
 	for j, s := range c.f.Blocks[b].Stmts {
 		c.stmt = j

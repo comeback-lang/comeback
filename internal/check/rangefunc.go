@@ -153,10 +153,15 @@ func (c *checker) yieldOf(node int32, x operand, sig types.Type) (types.Type, bo
 	}
 	results := T.Results(sig)
 	if T.Count(sig) == 0 && T.Count(results) == 1 {
-		// `range s.All`, where `All` returns the function to range over.
+		// `range s.All`, where `All` returns the function or the value to range over.
 		if inner := T.Underlying(T.At(results, 0)); T.Kind(inner) == types.KindFunc && c.rangeable(inner) {
 			end := c.span(n.B).End
 			return refuse("this function takes no `yield`: it returns the function to range over", []string{}, []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "()", Text: "call it, and range over what it returns"}})
+		}
+		switch T.Under(T.At(results, 0)) {
+		case types.KindSlice, types.KindArray, types.KindMap:
+			end := c.span(n.B).End
+			return refuse("this function takes no `yield`: it returns "+c.a(T.At(results, 0)), []string{}, []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "()", Text: "call it, and range over what it returns"}})
 		}
 	}
 	switch {

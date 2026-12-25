@@ -81,6 +81,9 @@ func (e *emitter) plain(s mir.Stmt) {
 	case mir.StmtEnd:
 		// What the locals owned was freed by the drops before this statement.
 		return
+	case mir.StmtHeld:
+		// It says what a borrow is a part of, for the passes that check the program.
+		return
 	case mir.StmtDrop:
 		e.drop(s)
 		return
@@ -107,6 +110,15 @@ func (e *emitter) plain(s mir.Stmt) {
 		switch {
 		case e.f.Locals[dest].Ref:
 			// The local stands for the place: it holds its address.
+			e.line("store ptr " + at + ", ptr " + e.addr[dest])
+		case e.kind(e.f.Locals[dest].Type) == types.KindBorrow && !e.p.Types.HoldsBits(e.f.Locals[dest].Type):
+			// The local holds the borrow of the place, for the caller of the function. A
+			// borrow is never null, and an optional of one relies on that. The elements of a
+			// slice of a type without size have no storage, so their address may be null: the
+			// borrow of a value without size is an address that nothing is read from.
+			if e.p.Types.Size(t, e.layout) == 0 {
+				at = "inttoptr (i64 " + strconv.FormatInt(e.p.Types.Align(t, e.layout), 10) + " to ptr)"
+			}
 			e.line("store ptr " + at + ", ptr " + e.addr[dest])
 		case e.inMemory(t):
 			e.put(e.addr[dest], mir.Copy(s.Base, t))

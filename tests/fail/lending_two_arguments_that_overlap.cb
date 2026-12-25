@@ -1,0 +1,19 @@
+package main
+
+type page struct{ data []int }
+
+type host struct {
+	page page
+	n    int
+}
+
+func both(p page, h inout host) int from p {
+	h.page.data = []int{}
+	return p.data[0]
+}
+
+func main() {
+	h := host{page: page{data: []int{1, 2}}}
+	x := &both(h.page, &h)
+	println(x)
+}

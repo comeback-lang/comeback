@@ -1,0 +1,97 @@
+package main
+
+type missing struct {
+	key string
+}
+
+func (m missing) Error() string { return "no entry for " + m.key }
+
+type store struct {
+	rows  [][]string
+	items map[string][]int
+	n     int
+}
+
+func (s store) Get(key string) []int ! error from s {
+	v := &s.items[key] or { return missing{key: key} }
+	return v
+}
+
+func (s inout store) GetRef(key string) []int ! error from s {
+	v := &s.items[key] or { return missing{key: key} }
+	return v
+}
+
+func (s store) Row(i int) []string ! error from s {
+	if i >= len(s.rows) {
+		return missing{key: "a row"}
+	}
+	return s.rows[i]
+}
+
+func (s inout store) Cell(i int, j int) string ! missing from s {
+	if i >= len(s.rows) || j >= len(s.rows[i]) {
+		return missing{key: "a cell"}
+	}
+	return s.rows[i][j]
+}
+
+func (s store) Again(key string) []int ! error from s {
+	return s.Get(key)
+}
+
+func (s store) Passed(i int) []string ! error from s {
+	r := s.Row(i) or return
+	return r[1:]
+}
+
+func total(s store, key string) int ! error {
+	xs := s.Get(key) or return
+	sum := 0
+	for _, x := range xs {
+		sum += x
+	}
+	return sum
+}
+
+func main() {
+	s := store{rows: [][]string{[]string{"a first cell, long enough", "b"}, []string{"c", "d"}}, items: map[string][]int{"k": []int{1, 2, 3}}, n: 1}
+	println(total(s, "k") or { 0 })
+	if n := total(s, "z") {
+		println(n)
+	} else {
+		println(err.Error())
+	}
+	if r := s.Row(0) {
+		println(r[0], len(r))
+	} else {
+		println(err.Error())
+	}
+	if r := s.Row(5) {
+		println(r[0])
+	} else {
+		println(err.Error())
+	}
+	if c := &s.Cell(1, 1) {
+		c = "written through a result"
+	} else {
+		println(err.key)
+	}
+	println(s.rows[1][1], s.Cell(0, 1) or { "nothing" })
+	println(s.Cell(7, 1) or { "nothing there" })
+	if xs := &s.GetRef("k") {
+		xs[1] = 20
+	} else {
+		println(err.Error())
+	}
+	if xs := s.Again("k") {
+		println(xs[1])
+	} else {
+		println(err.Error())
+	}
+	if r := s.Passed(1) {
+		println(len(r), r[0])
+	} else {
+		println(err.Error())
+	}
+}

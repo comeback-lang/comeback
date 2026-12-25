@@ -252,7 +252,9 @@ type Func struct {
 	// From is set for a function that is declared with a `from` clause: the place
 	// among Params of the parameter that the clause names, plus one. What the function
 	// returns borrows from the argument of that parameter where it is lent, and from
-	// what the argument borrowed from where it is taken over.
+	// what the argument borrowed from where it is taken over. The type of the result says
+	// which kind of value it is: one that holds a borrow (types.HoldsBorrow) is a place
+	// that is lent to the caller, and any other is a function value (Local.Carried).
 	From int32
 	// Carrier is set for the function behind a carrier: a function value that borrows
 	// an owner with Carried set, its first capture, and what that owner borrows from,
@@ -347,6 +349,7 @@ const (
 	ProjPayload                  // what a value with alternatives holds when it is the alternative Field
 	ProjConcrete                 // what an interface value holds when that is a value of the type Type
 	ProjDeref                    // what a pointer owns: the value on the heap
+	ProjLent                     // what a borrow leads to: a place that something else owns
 )
 
 // Proj is one step from a value to a part of it. The index of a ProjIndex is a local
@@ -362,6 +365,11 @@ const (
 // local that is known to hold a value of the type it names, behind the edge of a TermIs
 // for that type. Such a place is only read: what it names may be shared with every
 // copy of the interface value.
+//
+// A ProjLent goes from a value of a borrow type (types.KindBorrow) to the place that is
+// borrowed. That place stays where it is when the borrow gets another value, and when what
+// holds the borrow ends. The step is the last one of the base of a StmtBorrow and stands
+// nowhere else: whatever uses the place uses the local that the statement binds to it.
 type Proj struct {
 	Kind  ProjKind
 	Field int32
@@ -652,7 +660,9 @@ const (
 	StmtClear                  // empties the map Base, or sets every element of the slice Base to zero
 	// StmtBorrow makes Dest, a whole dependent local, borrow the place Base; with Mut
 	// the place may be written through it. A Ref local then stands for the place, and
-	// any other dependent local holds its bits: a window of a whole slice.
+	// any other dependent local holds its bits: a window of a whole slice. A local of a
+	// borrow type holds the borrow as its value, which is one or the other by its type,
+	// and Mut agrees with that type.
 	//
 	// With Flag the borrow is the hold of a range loop that copies its elements: the
 	// place itself stays as it is while the loop runs, so a slice keeps its length
@@ -673,6 +683,11 @@ const (
 	// StmtSwap exchanges what the places Dest and Base hold. Both hold a value before
 	// and after.
 	StmtSwap
+	// StmtHeld says what the result of the call before it borrows: Dest, the whole local
+	// that the call filled, holds borrows of parts of the place Base from here on. Base is
+	// what the call was lent for the parameter that the function names with `from`; with
+	// Mut it was lent for writing. Nothing is computed.
+	StmtHeld
 )
 
 // Stmt is one statement.
@@ -943,6 +958,86 @@ func Deref(p Place) Place {
 	return Place{Global: p.Global, Root: p.Root, Proj: proj}
 }
 
+// Lent returns the place that the borrow in a place leads to.
+func Lent(p Place) Place {
+	proj := []Proj{}
+	proj = append(proj, p.Proj...)
+	proj = append(proj, Proj{Kind: ProjLent})
+	return Place{Global: p.Global, Root: p.Root, Proj: proj}
+}
+
+// ViewIn returns the local that a place is in when that local holds a view, or minus one.
+// A view is an interface value that is lent what another place holds, and is a value of its
+// own: two words in the local, the second of which may be a copy of what was lent. So a
+// borrow of the view, or of what it holds, leads into the local.
+func ViewIn(p Program, f Func, place Place) int32 {
+	if place.Global {
+		return -1
+	}
+	at := f.Locals[place.Root]
+	if at.Kind == LocalParam || !at.Dependent || at.Ref || !p.Types.IsDynamic(at.Type) {
+		return -1
+	}
+	return place.Root
+}
+
+// LeadsInto reports whether a local holds the address of what it borrows, and not the bits
+// of a slice, whose elements are elsewhere.
+func LeadsInto(p Program, f Func, local int32) bool {
+	at := f.Locals[local]
+	if p.Types.HoldsBorrow(at.Type) {
+		return !p.Types.HoldsBits(p.Types.Borrowed(at.Type))
+	}
+	return at.Ref
+}
+
+// LeavesView reports whether the steps of a place lead out of the value that its local
+// refers to: to an element of a slice, to an entry of a map, or to what a pointer owns.
+// These stay where they are when a view which held that value holds another one.
+func LeavesView(p Program, f Func, place Place) bool {
+	t := f.Locals[place.Root].Type
+	window := !LeadsInto(p, f, place.Root)
+	first := true // no step was taken yet from what the local refers to
+	for _, step := range place.Proj {
+		if step.Kind == ProjLent {
+			t, first = p.Types.Elem(p.Types.Borrowed(t)), true
+			continue
+		}
+		element := step.Kind == ProjIndex && p.Types.Under(t) != types.KindArray
+		if step.Kind == ProjDeref || element && !(first && window) {
+			// The elements of a window are what the local refers to: they may be those of
+			// an array that lies in the view.
+			return true
+		}
+		if !p.Types.HoldsBorrow(t) {
+			first = false
+		}
+		t = Step(p.Types, t, step)
+	}
+	return false
+}
+
+// Leads reports whether a place is what a borrow leads to (ProjLent).
+func (p Place) Leads() bool {
+	return len(p.Proj) > 0 && p.Proj[len(p.Proj)-1].Kind == ProjLent
+}
+
+// Holding returns the place of the borrow that leads to a place, for a place with Leads.
+func (p Place) Holding() Place {
+	proj := []Proj{}
+	for i := 0; i < len(p.Proj)-1; i++ {
+		proj = append(proj, p.Proj[i])
+	}
+	return Place{Global: p.Global, Root: p.Root, Proj: proj}
+}
+
+// LendsPlace reports whether a function lends its caller a place of the parameter that
+// From names: its result holds a borrow, or may hold one. What any other function with
+// From returns is a function value that borrows.
+func (f Func) LendsPlace(table types.Table) bool {
+	return f.From != 0 && len(f.Results) == 1 && int(f.Results[0]) < len(f.Locals) && table.HoldsBorrow(f.Locals[f.Results[0]].Type)
+}
+
 // Payload returns the place of what a local holds when it is one alternative.
 func Payload(local int32, alt int) Place {
 	return Place{Root: local, Proj: []Proj{{Kind: ProjPayload, Field: int32(alt)}}}
@@ -1051,6 +1146,10 @@ func Step(table types.Table, t types.Type, step Proj) types.Type {
 		}
 	case ProjDeref:
 		if table.Kind(u) == types.KindPointer {
+			return table.Elem(u)
+		}
+	case ProjLent:
+		if table.Kind(u) == types.KindBorrow {
 			return table.Elem(u)
 		}
 	}

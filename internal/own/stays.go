@@ -67,10 +67,10 @@ func (ls *loans) heldToWrite(c *checker, local int32, at Point) bool {
 	if len(ls.holders) == 0 || len(ls.list) == 0 || !ls.reached[b] {
 		return false
 	}
-	st := make([]uint64, len(ls.holders)*ls.words)
-	copy(st, ls.in[b])
+	st := ls.nothing()
+	st.load(ls.in[b])
 	for j := 0; j < int(at.Stmt); j++ {
-		ls.step(st, b, j)
+		ls.step(&st, b, j)
 	}
 	live := ls.after(b)
 	for j := len(ls.f.Blocks[b].Stmts); j >= int(at.Stmt); j-- {
@@ -81,7 +81,7 @@ func (ls *loans) heldToWrite(c *checker, local int32, at Point) bool {
 			continue
 		}
 		for id, l := range ls.list {
-			if l.kind == loanExcl && !l.place.Global && l.place.Root == local && ls.has(st, int32(h), int32(id)) {
+			if l.kind == loanExcl && !l.place.Global && l.place.Root == local && st.has(int32(h), int32(id)) {
 				return true
 			}
 		}

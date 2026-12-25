@@ -1,0 +1,14 @@
+// A variable that holds a window is given what another call lends: from there on it is that
+// place which stays lent, up to the last use of the variable.
+package main
+
+func At[T any](xs []T, i int) T from xs { return xs[i] }
+
+func main() {
+	xs := [][]int{[]int{1}, []int{2, 3}}
+	w := At(xs, 0)
+	xs = append(xs, []int{4})
+	w = At(xs, 1)
+	xs = [][]int{}
+	println(w[0])
+}

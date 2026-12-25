@@ -4,7 +4,7 @@ error[E0824]: `Show` returns nothing that could borrow from `xs`
 3 | func Show(xs []int) from xs {
   |                     ^^^^^^^ `from` speaks of the result, and `Show` has none
   |
-note: `from` says that the function value which a function returns borrows from one of its parameters; a parameter that the function only reads or changes needs no clause
+note: `from` says that what a function returns borrows from one of its parameters; a parameter that the function only reads or changes needs no clause
 help: remove the clause
   |
 3 | func Show(xs []int) from xs {

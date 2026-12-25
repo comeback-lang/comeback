@@ -75,9 +75,21 @@ structure EnumMember where
   value : Int
   deriving Repr, BEq, Inhabited
 
+/-- What the result of a function type borrows. `source` says from what: `0` is nothing, `1`
+the receiver of the method, and `i + 2` parameter `i`. `lends` says how a result borrows that
+is no function value. It is a sum: `1` is in it where the result is written as a type
+parameter, and stands for a place of the caller whatever the type argument is, and `2` where
+the result is written as an optional, and holds a borrow or nothing. -/
+structure Borrowing where
+  source : Int
+  lends : Int
+  deriving Repr, BEq, Inhabited
+
 /-- One entry of the table of types, by its structure. A function type is `mutating` where it
-is written `mutating func`, and `borrows` says what its result borrows from: `0` is nothing,
-`1` the receiver of the method, and `i + 2` parameter `i`. -/
+is written `mutating func`. A `borrow` is a borrow of a value that something else owns: what
+a function with a `from` clause returns when it lends its caller a place. It is written
+through where `writes` is set, and it is a window, the bits of a slice, where `bits` is set,
+and otherwise the address of the place. -/
 inductive TypeEntry
   | basic (kind : BasicKind)
   | array (elem : Int) (len : Int)
@@ -86,13 +98,15 @@ inductive TypeEntry
   | struct (cell : Bool) (fields : Array Field)
   | named (name : String) (pkg : Int) (underlying : Int) (ofC : Int) (methods : Array Method)
   | tuple (elems : Array Int)
-  | func (params : Array Param) (variadic : Bool) (results : Int) (mutating : Bool) (borrows : Int)
+  | func (params : Array Param) (variadic : Bool) (results : Int) (mutating : Bool)
+      (borrows : Borrowing)
   | optional (elem : Int)
   | result (value : Int) (err : Int)
   | interface (methods : Array IMethod) (members : Array Int)
   | pointer (elem : Int)
   | raw (elem : Int)
   | enum (base : Int) (members : Array EnumMember)
+  | borrow (elem : Int) (writes : Bool) (bits : Bool)
   deriving Repr, BEq, Inhabited
 
 /-- What a local of a function is. -/
@@ -100,9 +114,10 @@ inductive LocalKind
   | param | result | var | temp
   deriving Repr, BEq, Inhabited
 
-/-- How a projection goes from a value to a part of it. -/
+/-- How a projection goes from a value to a part of it. The step `lent` goes from a borrow to
+the place that is borrowed, which something else owns. -/
 inductive ProjKind
-  | field | index | payload | concrete | deref
+  | field | index | payload | concrete | deref | lent
   deriving Repr, BEq, Inhabited
 
 /-- One step from a value to a part of it. `loc` is the local that holds the index of an
@@ -151,9 +166,10 @@ inductive PassKind
   | copy | move | lend | inout | ref
   deriving Repr, BEq, Inhabited
 
-/-- What a statement does. -/
+/-- What a statement does. The statement `held` computes nothing: it says that the local
+`dest`, which the call before it filled, holds borrows of parts of the place `base`. -/
 inductive StmtKind
-  | assign | print | delete | clear | borrow | «end» | drop | swap
+  | assign | print | delete | clear | borrow | «end» | drop | swap | held
   deriving Repr, BEq, Inhabited
 
 /-- How the value of an assignment is computed. -/

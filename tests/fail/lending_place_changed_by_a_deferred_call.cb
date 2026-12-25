@@ -1,0 +1,26 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct {
+	rows   []row
+	locked bool
+}
+
+func (t inout table) unlock() { t.locked = false }
+
+func (t inout table) At(i int) row from t {
+	defer t.unlock()
+	return t.rows[i]
+}
+
+func (t inout table) First() row from t {
+	r := &t.rows[0]
+	defer func() { t.rows = []row{} }()
+	return r
+}
+
+func main() {}

@@ -51,6 +51,9 @@ func (l *lowerer) passOf(obj int32) mir.PassKind {
 // checked. Nothing of the program may run between this and the call.
 func (l *lowerer) settle(p pending) mir.Arg {
 	v := p.value
+	if p.pass == mir.PassRef && !p.late && !v.Reads() {
+		v = mir.Copy(l.hold(v, p.span), v.Type) // lent where it is, so it is somewhere
+	}
 	if p.late {
 		if p.wide {
 			v = l.slice(p.cut)
@@ -129,13 +132,13 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		}
 		// The method of an embedded pointer is called on what the pointer owns.
 		receiver.steps = append(receiver.steps, step{deref: true})
-		recv := pending{pass: l.passOf(callee.Recv), typ: l.obj(callee.Recv).Type, span: l.span(l.tree.Node(selector).A)}
-		if recv.pass == mir.PassLend || recv.pass == mir.PassInout {
+		recv := pending{pass: l.passTo(callee, callee.Recv), typ: l.obj(callee.Recv).Type, span: l.span(l.tree.Node(selector).A)}
+		if looks(recv.pass) || recv.pass == mir.PassInout {
 			// The method works on the place itself. It is checked after the arguments
 			// are computed: computing them may have changed what its indices are
 			// compared with.
 			recv.late, recv.path = true, receiver
-			if recv.pass == mir.PassLend && l.rest(n.B) {
+			if looks(recv.pass) && l.rest(n.B) {
 				held, holding = l.heldReceiver(recv)
 			}
 		} else {
@@ -158,7 +161,8 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	list = l.apart(list, span)
 	// A function with `from`: what its result borrows from.
 	from, sources, carries := -1, []mir.Arg{}, false
-	if src := l.info.Source(callee); src != 0 && l.deferring != node {
+	lends := l.info.Lends(callee)
+	if src := l.info.Source(callee); src != 0 && !lends && l.deferring != node {
 		if callee.Method && src == callee.Recv {
 			from = 0
 		}
@@ -199,7 +203,11 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		sources, carries = []mir.Arg{source}, true
 	}
 	dests, results := l.yields(callee, span)
+	holds := l.deferring != node
 	l.made(mir.Term{Kind: mir.TermCall, Func: l.funcAt[target.Func], Args: args, Dests: dests, Span: span}, node)
+	if lends && holds {
+		return []mir.Operand{l.lentResult(node, callee, dests[0].Root, span)}
+	}
 	if carries && len(results) == 1 {
 		return []mir.Operand{l.carry(results[0].Place.Root, sources, span)}
 	}
@@ -231,7 +239,7 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 			v = l.part(from, i, v)
 			if i < fixed {
 				obj := callee.Params[i]
-				out = append(out, pending{pass: l.passOf(obj), typ: l.obj(obj).Type, value: v})
+				out = append(out, pending{pass: l.passTo(callee, obj), typ: l.obj(obj).Type, value: v, span: span})
 				continue
 			}
 			extra = append(extra, v)
@@ -244,8 +252,8 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 				continue
 			}
 			obj := callee.Params[i]
-			t, pass := l.obj(obj).Type, l.passOf(obj)
-			if pass == mir.PassLend || pass == mir.PassInout {
+			t, pass := l.obj(obj).Type, l.passTo(callee, obj)
+			if looks(pass) || pass == mir.PassInout {
 				p := l.lent(l.tree.ListAt(n.B, i), pass, t)
 				if l.after(n.B, i) {
 					// A slice parameter declared `inout` without `var` is lent a
@@ -281,7 +289,7 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 				l.fill(mir.IndexConst(packed.Place, int64(i)), v, span)
 			}
 		}
-		out = append(out, pending{pass: l.passOf(obj), typ: st, value: packed})
+		out = append(out, pending{pass: l.passTo(callee, obj), typ: st, value: packed, span: span})
 	}
 	return l.apart(out, span)
 }
@@ -314,6 +322,9 @@ func (l *lowerer) apart(list []pending, span source.Span) []pending {
 // value that is wrapped on its way) is held by a temporary, which is lent instead.
 func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	p := pending{pass: pass, typ: want, late: true, span: l.span(node)}
+	if pass == mir.PassRef {
+		pass = mir.PassLend // read where it is as well, and passed by its address
+	}
 	for {
 		if pass == mir.PassLend && l.widerOnly(node) && (l.placeUnder(node) || l.partUnder(node)) {
 			// A function in a place, seen under a type that asks its callers for more:
@@ -433,7 +444,7 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 	if !p.late {
 		return 0, false
 	}
-	if p.pass != mir.PassLend && !p.wide && !window {
+	if !looks(p.pass) && !p.wide && !window {
 		return l.reservePart(p)
 	}
 	if T.Under(p.typ) == types.KindFunc {
@@ -748,9 +759,14 @@ func (l *lowerer) shownAs(o mir.Operand, first int32, write bool, span source.Sp
 func (l *lowerer) yields(callee check.Func, span source.Span) ([]mir.Place, []mir.Operand) {
 	results := []mir.Operand{}
 	dests := []mir.Place{}
-	if callee.Fails {
+	if lends := l.info.Lends(callee); lends || callee.Fails {
 		// One value: what the function declares, or its error.
-		t := l.resultType(callee)
+		t := types.Invalid
+		if lends {
+			t = l.lentType(callee)
+		} else {
+			t = l.resultType(callee)
+		}
 		dest := mir.LocalPlace(l.temp(t, span))
 		dests = append(dests, dest)
 		results = append(results, mir.Copy(dest, t))
@@ -775,6 +791,7 @@ func (l *lowerer) invoke(t mir.Term) {
 	t.Then = next
 	l.end(t)
 	l.cur = next
+	l.says(t)
 }
 
 // callInterface lowers the call of a method that an interface asks for. On an

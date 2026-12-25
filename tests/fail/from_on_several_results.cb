@@ -1,0 +1,19 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct {
+	rows []row
+	by   map[string]row
+}
+
+func (t table) Get(k string) (row, bool) from t { panic("not written") }
+
+func (t table) At(i int) (row, error) from t { panic("not written") }
+
+func (t table) Pair(i int, j int) (row, []row) from t { panic("not written") }
+
+func main() {}

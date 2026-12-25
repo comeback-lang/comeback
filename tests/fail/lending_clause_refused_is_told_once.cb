@@ -1,0 +1,27 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type fault struct{}
+
+func (f fault) Error() string { return "fault" }
+
+type table struct {
+	rows []row
+	by   map[string]row
+}
+
+func (t table) At(i int) row from i { return t.rows[i] }
+
+func (t table) Of(i int) row from table { return t.rows[i] }
+
+func (t table) Get(k string) row? ! error from t { return t.by[k] }
+
+func first(a []row, b []row) row from a, b { return a[0] }
+
+func tail(xs []int, n int) []int from n { return xs[n:] }
+
+func main() {}

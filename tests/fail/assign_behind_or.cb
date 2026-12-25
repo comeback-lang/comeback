@@ -1,0 +1,24 @@
+package main
+
+type point struct{ x, y int }
+
+type shape struct {
+	center point?
+	size   int?
+}
+
+func (s inout shape) Center() point? from s { return s.center }
+
+func find() point? { return point{x: 1, y: 2} }
+
+func inPlace(s inout shape) { (s.center or { return }).x = 4 }
+
+func instead(s inout shape) { (s.center or { point{x: 0, y: 0} }).y = 5 }
+
+func made() { (find() or { return }).x = 6 }
+
+func lent(s inout shape) { (s.Center() or { point{x: 1, y: 1} }).x = 7 }
+
+func whole(s inout shape) { (s.size or { return }) = 8 }
+
+func main() {}

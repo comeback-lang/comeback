@@ -1,0 +1,203 @@
+error[E0701]: `t.one` cannot be returned: that would move it out of the receiver `t`, which the caller lent
+  at fail/lending_clause_offered.cb:20:39
+   |
+20 | func (t table) Field() entry { return t.one }
+   |       ~ `t` is declared in the default mode, which borrows it from the caller
+   |                                       ^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.one)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+20 | func (t table) Field() entry from t { return t.one }
+   |                              ++++++
+
+error[E0701]: `t.rows[k]` cannot be returned: that would move it out of the receiver `t`, which the caller lent
+  at fail/lending_clause_offered.cb:22:46
+   |
+22 | func (t table) Element(k int) entry { return t.rows[k] }
+   |       ~ `t` is declared in the default mode, which borrows it from the caller
+   |                                              ^^^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.rows[k])`
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+22 | func (t table) Element(k int) entry from t { return t.rows[k] }
+   |                                     ++++++
+
+error[E0701]: `q` cannot be returned: that would move it out of `t.rows[i]`, which `q` only borrows
+  at fail/lending_clause_offered.cb:26:9
+   |
+26 |     return q
+   |            ^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(q)`
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+24 | func (t table) Local(i int) entry from t {
+   |                                   ++++++
+
+error[E0701]: `r` cannot be returned: that would move it out of the place that `r` only borrows
+  at fail/lending_clause_offered.cb:32:11
+   |
+32 |             return r
+   |                    ^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(r)`
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+29 | func (t table) Find(name string) entry? from t {
+   |                                         ++++++
+
+error[E0701]: `t.by[name]` cannot be read as a value: that would move the entry out of the map `t.by`
+  at fail/lending_clause_offered.cb:38:51
+   |
+38 | func (t table) Named(name string) entry? { return t.by[name] }
+   |                                                   ^^^^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(t.by, name)`, which yields it as an optional
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+38 | func (t table) Named(name string) entry? from t { return t.by[name] }
+   |                                          ++++++
+
+error[E0701]: `t.some` cannot be returned: that would move it out of the receiver `t`, which the caller lent
+  at fail/lending_clause_offered.cb:40:39
+   |
+40 | func (t table) Some() entry? { return t.some }
+   |       ~ `t` is declared in the default mode, which borrows it from the caller
+   |                                       ^^^^^^ an `entry?` is moved, not copied
+   |
+note: an `entry?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.some)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+40 | func (t table) Some() entry? from t { return t.some }
+   |                              ++++++
+
+error[E0701]: `t.rows` cannot be returned: that would move it out of the receiver `t`, which the caller lent for writing
+  at fail/lending_clause_offered.cb:42:46
+   |
+42 | func (t inout table) Rows() []entry { return t.rows }
+   |       ~ `t` is declared in the mode `inout`, which borrows it from the caller
+   |                                              ^^^^^^ a `[]entry` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.rows)`
+help: to take the value and leave another in its place, write `replace(&t.rows, ...)`
+help: to lend the caller elements that stay in `t`, say so in the signature
+   |
+42 | func (t inout table) Rows() []entry from t { return t.rows }
+   |                                     ++++++
+
+error[E0804]: `xs[1:]` is a window and cannot be returned
+  at fail/lending_clause_offered.cb:44:36
+   |
+44 | func tail(xs []int) []int { return xs[1:] }
+   |                                    ^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `xs`, say so in the signature
+   |
+44 | func tail(xs []int) []int from xs { return xs[1:] }
+   |                           +++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+44 | func tail(xs []int) []int { return clone(xs[1:]) }
+   |                                    ++++++      +
+
+error[E0804]: `w` is a window and cannot be returned
+  at fail/lending_clause_offered.cb:48:9
+   |
+47 |     w := &xs[1:]
+   |     ~ `w` holds a window
+48 |     return w
+   |            ^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `xs`, say so in the signature
+   |
+46 | func tail2(xs []int) []int from xs {
+   |                            +++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+48 |     return clone(w)
+   |            ++++++ +
+
+error[E0701]: `t.rows[i]` cannot be returned: that would move it out of the receiver `t`, which the caller lent
+  at fail/lending_clause_offered.cb:55:9
+   |
+51 | func (t table) Fails(i int) entry ! error {
+   |       ~ `t` is declared in the default mode, which borrows it from the caller
+  ...
+55 |     return t.rows[i]
+   |            ^^^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.rows[i])`
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+51 | func (t table) Fails(i int) entry ! error from t {
+   |                                           ++++++
+
+error[E0701]: `t` cannot be returned: that would move it out of the parameter `t`, which the caller lent
+  at fail/lending_clause_offered.cb:58:36
+   |
+58 | func whole(t table) table { return t }
+   |            ~ `t` is declared in the default mode, which borrows it from the caller
+   |                                    ^ a `table` is moved, not copied
+   |
+note: a `table` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller a `table` that stays in `t`, say so in the signature
+   |
+58 | func whole(t table) table from t { return t }
+   |                           ++++++
+
+error[E0701]: `t.two` cannot be returned: that would move it out of the receiver `t`, which the caller lent
+  at fail/lending_clause_offered.cb:60:48
+   |
+60 | func (t table) Values() (entry, bool) { return t.two, true }
+   |       ~ `t` is declared in the default mode, which borrows it from the caller
+   |                                                ^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.two)`
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `xs[0]` cannot be returned: that would move it out of the parameter `xs`, which the caller lent
+  at fail/lending_clause_offered.cb:62:37
+   |
+62 | func open[T any](xs []T) T { return xs[0] }
+   |                  ~~ `xs` is declared in the default mode, which borrows it from the caller
+   |                                     ^^^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(xs[0])`
+help: to lend the caller a `T` that stays in `xs`, say so in the signature
+   |
+62 | func open[T any](xs []T) T from xs { return xs[0] }
+   |                            +++++++
+
+error[E0701]: `b.v` cannot be returned: that would move it out of the receiver `b`, which the caller lent for writing
+  at fail/lending_clause_offered.cb:66:40
+   |
+66 | func (b inout box[T]) Get() T { return b.v }
+   |       ~ `b` is declared in the mode `inout`, which borrows it from the caller
+   |                                        ^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(b.v)`
+help: to lend the caller a `T` that stays in `b`, say so in the signature
+   |
+66 | func (b inout box[T]) Get() T from b { return b.v }
+   |                               ++++++
+
+cb: found 14 errors; run `cb explain E0701` to read more about the first

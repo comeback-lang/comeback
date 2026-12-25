@@ -173,6 +173,8 @@ func placeText(p Program, f Func, place Place) string {
 			text += ".(" + p.Types.String(step.Type) + ")"
 		case ProjDeref:
 			text += ".*"
+		case ProjLent:
+			text += ".^"
 		case ProjIndex:
 			if step.Local < 0 {
 				text += "[" + strconv.FormatInt(step.Const, 10) + "]"
@@ -231,6 +233,11 @@ func stmtText(p Program, f Func, s Stmt) string {
 			return placeText(p, f, s.Dest) + " = hold " + placeText(p, f, s.Base)
 		}
 		return placeText(p, f, s.Dest) + " = &" + placeText(p, f, s.Base)
+	case StmtHeld:
+		if s.Mut {
+			return placeText(p, f, s.Dest) + " held by mut " + placeText(p, f, s.Base)
+		}
+		return placeText(p, f, s.Dest) + " held by " + placeText(p, f, s.Base)
 	case StmtEnd:
 		parts := []string{}
 		for _, l := range s.Locals {

@@ -1,0 +1,61 @@
+error[E0806]: `t.Row(0)` is a window, and cannot be given another slice
+  at fail/lending_window_given_another_slice.cb:19:2
+   |
+ 5 | func (t inout table) Row(i int) []int from t { return t.rows[i] }
+   |                                       ~~~~~~ what `Row` returns borrows from `t`
+  ...
+19 |     t.Row(0) = []int{3, 4}
+   |     ^^^^^^^^ this refers to elements that something else owns
+   |
+note: a function that returns a slice with a `from` clause lends a window, which may be a part of a slice, as `xs[1:3]` is: its elements can be written, its length cannot change
+help: to change elements, name them: `t.Row(0)[i] = ...`
+help: to replace the slice, assign the place that owns it, in a function that takes `t inout table`
+
+error[E0806]: `t.Row(0)` is a window, and cannot be given another slice
+  at fail/lending_window_given_another_slice.cb:20:2
+   |
+ 5 | func (t inout table) Row(i int) []int from t { return t.rows[i] }
+   |                                       ~~~~~~ what `Row` returns borrows from `t`
+  ...
+20 |     t.Row(0), t.Row(1) = pair()
+   |     ^^^^^^^^ this refers to elements that something else owns
+   |
+note: a function that returns a slice with a `from` clause lends a window, which may be a part of a slice, as `xs[1:3]` is: its elements can be written, its length cannot change
+help: to change elements, name them: `t.Row(0)[i] = ...`
+help: to replace the slice, assign the place that owns it, in a function that takes `t inout table`
+
+error[E0806]: `t.Row(1)` is a window, and cannot be given another slice
+  at fail/lending_window_given_another_slice.cb:20:12
+   |
+ 5 | func (t inout table) Row(i int) []int from t { return t.rows[i] }
+   |                                       ~~~~~~ what `Row` returns borrows from `t`
+  ...
+20 |     t.Row(0), t.Row(1) = pair()
+   |               ^^^^^^^^ this refers to elements that something else owns
+   |
+note: a function that returns a slice with a `from` clause lends a window, which may be a part of a slice, as `xs[1:3]` is: its elements can be written, its length cannot change
+help: to change elements, name them: `t.Row(1)[i] = ...`
+help: to replace the slice, assign the place that owns it, in a function that takes `t inout table`
+
+error[E0422]: `r` is a window and cannot grow
+  at fail/lending_window_given_another_slice.cb:22:14
+   |
+22 |         r = append(r, 5)
+   |                    ^ `r` holds a window
+   |
+note: a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
+help: to grow the slice itself, append to it in a function that takes `t inout table`, where the slice is a place of `t`: what `Named` returns is a window, which may be a part of a slice
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(r)`
+
+error[E0805]: `r` holds a window, and `[]int{6}` is a slice that owns its elements
+  at fail/lending_window_given_another_slice.cb:25:7
+   |
+24 |     if r := &t.Named(1) {
+   |        ~ `r` holds a window
+25 |         r = []int{6}
+   |             ^^^^^^^^ nothing would own this slice
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: store the slice in a variable of its own, and take a window of that
+
+cb: found 5 errors; run `cb explain E0806` to read more about the first

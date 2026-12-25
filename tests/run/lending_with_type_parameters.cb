@@ -1,0 +1,87 @@
+package main
+
+type pool[T any] struct {
+	items []T
+	live  []bool
+}
+
+func (p inout pool[T]) Add(v sink T) int {
+	p.items = append(p.items, v)
+	p.live = append(p.live, true)
+	return len(p.items) - 1
+}
+
+func (p pool[T]) Get(i int) T? from p {
+	if i < 0 || i >= len(p.items) || !p.live[i] {
+		return none
+	}
+	return p.items[i]
+}
+
+func (p inout pool[T]) At(i int) T from p {
+	return p.items[i]
+}
+
+func (p pool[T]) All() []T from p {
+	return p.items
+}
+
+func pick[K comparable, V any](m map[K]V, k K) V? from m {
+	return m[k]
+}
+
+func at[T any](xs inout []T, i int) T from xs {
+	return xs[i]
+}
+
+func same[T any](v T) T from v {
+	return v
+}
+
+type shape struct {
+	name string
+	ends []int
+}
+
+func main() {
+	a := pool[shape]{}
+	h := a.Add(shape{name: "a triangle, say", ends: []int{1, 2, 3}})
+	k := a.Add(shape{name: "a square, for once", ends: []int{4, 5, 6, 7}})
+	if s := a.Get(h) {
+		println(s.name, len(s.ends))
+	}
+	ends := &a.At(k).ends
+	ends = append(ends, 8)
+	a.At(k).name += "!"
+	e := &a.At(h)
+	e.ends[0] = 10
+	e.ends = append(e.ends, 11)
+	println(a.At(k).name, len(a.At(k).ends), len(a.items[h].ends), a.At(h).ends[0])
+
+	// A slice as the type argument: the place holds a whole slice, which can grow.
+	g := pool[[]int]{}
+	i := g.Add([]int{1})
+	r := &g.At(i)
+	r = append(r, 2, 3)
+	r = append(r, 4)
+	println(len(g.items[0]))
+	n := pool[int]{}
+	_ = n.Add(5)
+	n.At(0) += 6
+	println(n.Get(0) or { 0 }, n.Get(3) or { 9 }, len(n.All()))
+
+	// A function type as the type argument: the place holds the function.
+	f := pool[func(int) int]{}
+	_ = f.Add(func(x int) int { return x + 1 })
+	println(f.At(0)(41))
+	f.At(0) = func(x int) int { return x * 2 }
+	println(f.At(0)(21))
+
+	m := map[string]shape{"x": shape{name: "in a map of shapes", ends: []int{}}}
+	if s := pick(m, "x") {
+		println(s.name)
+	}
+	xs := []string{"one long string of text", "two"}
+	at(&xs, 1) = "changed to something long"
+	println(xs[1], same(xs)[0], same(3))
+}

@@ -1,0 +1,28 @@
+package main
+
+func last(xs ...string) string from xs { return xs[len(xs)-1] }
+
+func hold(o int?) int? from o { return o }
+
+func anyOf(a any) any from a { return a }
+
+func first(xs []string) string from xs { return xs[0] }
+
+func mk() []string { return []string{"a"} }
+
+func empty() string {
+	n := 4
+	xs := []string{"a", "b"}
+	t := &last("a", xs[0])
+	u := &hold(n) or { return "" }
+	v := &anyOf(n)
+	w := &first(mk())
+	x := &last(mk()...)
+	y := &last()
+	println(t, u, v.(int) or { 0 }, w, x, y)
+	return ""
+}
+
+func main() {
+	empty()
+}

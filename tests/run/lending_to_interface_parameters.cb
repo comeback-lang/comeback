@@ -1,0 +1,91 @@
+package main
+
+// What a call lends is given to a function that takes an interface value: it is seen where
+// it is, as a place that is written out would be.
+
+type shape interface {
+	Area() int
+}
+
+type growing interface {
+	Area() int
+	inout Grow(n int)
+}
+
+type square struct {
+	side int
+	name string
+}
+
+func (s square) Area() int { return s.side * s.side }
+
+func (s inout square) Grow(n int) { s.side += n }
+
+type tag struct{ n int }
+
+func (t tag) Area() int { return t.n }
+
+type drawing struct {
+	parts []square
+	tags  []tag
+	rows  [][]int
+}
+
+func (d drawing) At(i int) square from d { return d.parts[i] }
+
+func (d inout drawing) Ref(i int) square from d { return d.parts[i] }
+
+func (d drawing) Tag(i int) tag from d { return d.tags[i] }
+
+func (d drawing) Row(i int) []int from d { return d.rows[i] }
+
+func (d drawing) Find(name string) square? from d {
+	for _, p := range &d.parts {
+		if p.name == name {
+			return p
+		}
+	}
+	return none
+}
+
+func (d drawing) Must(i int) square ! error from d { return d.parts[i] }
+
+func show(s shape) { println("area", s.Area()) }
+
+func grow(g inout growing, n int) { g.Grow(n) }
+
+func size(v any) int {
+	switch x := &v.(type) {
+	case square:
+		return len(x.name)
+	case tag:
+		return x.n
+	case []int:
+		return len(x)
+	default:
+		return -1
+	}
+}
+
+func work(d drawing) int ! error {
+	show(d.Must(0) or return)
+	return len(d.parts)
+}
+
+func main() {
+	d := drawing{parts: []square{{2, "two"}, {3, "three"}}, tags: []tag{{5}, {6}}, rows: [][]int{{1, 2, 3}}}
+	show(d.At(0))
+	show(d.Tag(1))
+	grow(&d.Ref(1), 2)
+	show(d.At(1))
+	println(size(d.At(1)), size(d.Tag(0)), size(d.Row(0)))
+	show(d.Find("two") or { return })
+	if p := d.Find("three") {
+		show(p)
+	}
+	for i := range 2 {
+		defer show(d.At(i))
+	}
+	defer show(d.Tag(0))
+	println(work(d) or { 0 })
+}

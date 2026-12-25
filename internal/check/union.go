@@ -35,6 +35,35 @@ func (c *checker) asked(m types.IMethod) string {
 	return mode + m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
 }
 
+// withoutClause says what an interface can ask for in place of a method that is declared with
+// a `from` clause, which it cannot list: sig is the type of the method name of the type v.
+func (c *checker) withoutClause(sig types.Type, name string, v string) string {
+	T := &c.info.Types
+	result := types.Invalid
+	if results := T.Results(sig); results != types.Invalid && T.Count(results) == 1 {
+		result = T.At(results, 0)
+	}
+	switch {
+	case result != types.Invalid && T.Under(result) != types.KindFunc && T.IsCopy(result):
+		return "remove the clause of `" + name + "`: `" + c.typeName(result) + "` is a type that is copied, so the caller can be given a copy, and the method is then one that the interface lists"
+	case result != types.Invalid && T.Under(result) != types.KindFunc:
+		held := result
+		if k := T.Under(held); k == types.KindOptional || k == types.KindResult {
+			held = T.Elem(T.Underlying(held))
+		}
+		params := strings.TrimPrefix(c.typeName(sig), "func(")
+		if at := strings.LastIndex(params, ")"); at >= 0 && T.Count(sig) > 0 && at+2 < len(params) && params[at+2:] == c.typeName(result) {
+			params = params[:at] + ", "
+		} else if T.Count(sig) > 0 {
+			params = "..., "
+		} else {
+			params = ""
+		}
+		return "have the interface ask for a method that is given what to do with the place, as in `With(" + params + "func(" + c.typeName(held) + "))`, and declare that one on `" + v + "`: it passes on what `" + name + "` lends"
+	}
+	return "have the interface ask for a method that a loop ranges over by its name, as in `Each(yield func(E) bool)`, and declare that one on `" + v + "`: it ranges over `" + name + "()` and passes each item to `yield`"
+}
+
 // methodLine returns the first line of a method of a type that implements a method an
 // interface asks for: the mode stands before the type of the receiver there.
 func (c *checker) methodLine(t types.Type, m types.IMethod) string {
@@ -731,7 +760,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			related = append(related, l.related...)
 			l.related = related
 			l.notes = append(l.notes, "what a method with `from` returns borrows from an argument, which stays lent for as long as the result is used; code that calls the method through an interface value or a type parameter does not know of the clause, since no interface can list it yet")
-			l.help = append(l.help, "have the interface ask for a method that a loop ranges over by its name, as in `Each(yield func(E) bool)`, and declare that one on `"+c.typeName(v)+"`: it ranges over `"+name+"()` and passes each item to `yield`")
+			l.help = append(l.help, c.withoutClause(T.Owning(f.Have), name, c.typeName(v)))
 			break
 		}
 		l.reason = "has the method `" + name + "` with another signature"

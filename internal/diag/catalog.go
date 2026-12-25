@@ -202,6 +202,8 @@ const (
 	NotInferred           = "E1409"
 	ReceiverTypeParams    = "E1410"
 	DeclaredAsParam       = "E1411"
+	ReturnNotLent         = "E1501"
+	LentNotOpened         = "E1502"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -3425,8 +3427,13 @@ As a statement, &x or { ... } looks at x where it is: the block runs when x hold
 value, and sees the error of a result as err. Nothing is taken out of x, and nothing is
 left to use. To use the value, give the borrow a name: v := &x or { ... }.
 
-comeback has no pointers to variables: &x is not a value that can be stored in a struct,
-kept in a slice or returned. For a value that lives on the heap, see new and the type *T.
+comeback has no pointers to variables: &x is not a value that can be stored in a struct or
+kept in a slice. A function that lends its caller a place says so in its signature, and
+its return takes no &:
+
+    func (t Table) At(i int) Row from t { return t.rows[i] }
+
+For a value that lives on the heap, see new and the type *T.
 `},
 	{MissingBorrow, "an argument for an inout parameter without its &", `
 A parameter declared inout borrows the caller's value for writing: what the function does
@@ -3574,10 +3581,10 @@ an interface type then, and the borrow is a place.
 A slice expression, s[a:b], copies no elements: it makes a window, a value that refers
 to part of a slice or an array that something else owns. A parameter of a slice type in
 the default or the inout mode is a window too, of whatever the caller lent. A window can
-be read, passed as an argument and held in a local variable. It cannot be returned,
-given to a sink parameter, or stored in a struct, a slice, a map or a package variable:
-there it could outlive the slice it refers to, and would then refer to memory that has
-been freed.
+be read, passed as an argument and held in a local variable, and a function that says so
+with from returns it. It cannot be given to a sink parameter, stored in a struct, a
+slice, a map or a package variable, or returned without that word: there it could outlive
+the slice it refers to, and would then refer to memory that has been freed.
 
 Example of the mistake:
 
@@ -3585,7 +3592,14 @@ Example of the mistake:
         return values[1:]
     }
 
-To keep the elements, copy them into a slice of their own:
+To lend the caller the elements where they are, name what they are a part of. The caller
+then uses the window for as long as it leaves values as it is, and frees nothing:
+
+    func tail(values []int) []int from values {
+        return values[1:]
+    }
+
+To give the caller elements to keep, copy them into a slice of their own:
 
     func tail(values []int) []int {
         return clone(values[1:])
@@ -3647,9 +3661,6 @@ slice may move its ends, a = a[1:], and is given a window of nothing else:
         }
         return values(a)
     }
-
-A function that returns a window of what it was lent will say so with from as well;
-this version of cb accepts the clause where the result is a function value.
 `},
 	{OwnerOrWindow, "a variable that would be an owner at one time and a window at another", `
 A local variable of a slice type is one of two things for its whole life. It owns its
@@ -4971,8 +4982,11 @@ An index is computed before anything is stored, as in Go, so this is accepted to
     i, a[i] = 2, 7                 stores 7 in a[i] for the i of before
 `},
 	{FromNamesNothing, "a from clause that names no parameter", `
-A function whose result is a function value may say that the result borrows from one of
-its parameters. The clause ends the signature and names that parameter, or the receiver:
+A function whose result borrows from one of its parameters says so. The clause ends the
+signature and names that parameter, or the receiver. The result is a place of it, which
+the caller uses where it is, or a function value that uses it later:
+
+    func (s Set) At(i int) Item from s { return s.list[i] }
 
     func (s Set) All() iter.Seq[int] from s {
         return func(yield func(int) bool) {
@@ -5017,11 +5031,19 @@ take that one along:
         mine := clone(skip)
         return func(yield func(int) bool) { ... uses xs and mine ... }
     }
+
+A result that is a place is a place of one value for the same reason. This cannot say
+which of its two arguments it lends:
+
+    func Longer(a Text, b Text) Text from a, b { ... }      refused
+
+Return what tells them apart, as a number or a boolean, and let the caller choose; or
+return a value of its own, with clone, and no clause.
 `},
 	{FromNothingToBorrow, "a from clause on a function that returns nothing", `
-The clause speaks of what a function returns: it says that the function value which is
-returned borrows from a parameter. A function without a result has nothing that could
-borrow:
+The clause speaks of what a function returns: it says that the result is a place of a
+parameter, or a function value that borrows from one. A function without a result has
+nothing that could borrow:
 
     func (s Set) Show() from s { ... }       refused
 
@@ -5031,13 +5053,19 @@ clause.
 `},
 	{FromGiven, "a from clause that names a parameter the function is given", `
 A result borrows from what the caller still owns. A parameter that is declared sink was
-given to the function: it is the function's own, and the function value that is returned
-may take it along and own it. There is nothing left to borrow from:
+given to the function: it is the function's own, and is gone when the function returns.
+There is nothing left to borrow from:
 
+    func Last(c sink Cache) Entry from c { ... }                refused
     func Each(xs sink []int) iter.Seq[int] from xs { ... }      refused
 
-Remove the clause. The function value then owns the slice, and the caller may keep the
-result for as long as it likes:
+To lend the caller a part of what it has, take the parameter in the default mode, or with
+inout where the caller is to write through the result:
+
+    func Last(c Cache) Entry from c { return c.entries[len(c.entries)-1] }
+
+A function value that is returned may take the parameter along and own it. Remove the
+clause then, and the caller may keep the result for as long as it likes:
 
     func Each(xs sink []int) iter.Seq[int] {
         return func(yield func(int) bool) {
@@ -5086,6 +5114,16 @@ Where the result is meant to change the caller's variable, lend the variable its
 with inout. The clause is accepted then, for every type:
 
     func (c inout Counter) Ticks() iter.Seq[int] from c
+
+A result that is a place is lent in the default mode as well, where the parameter has
+parts, a struct, an array or a slice:
+
+    func (p Pair) First() int from p { return p.a }     a field of the caller's pair
+
+A number, a boolean, a string and a value of an enum have no parts, and what a function
+returns of such a parameter is a copy:
+
+    func Same(n int) int from n { return n }            refused: remove the clause
 `},
 	{FromLentFunction, "a from clause that names a function value which is lent", `
 A function value that is lent is lent to be called: by the function it is lent to, and
@@ -5139,6 +5177,9 @@ A method that is declared with from is ranged over by its result, with the paren
 
     for v := range s.All { ... }        refused where All is declared with from
     for v := range s.All() { ... }
+
+A function that lends a place is called by its name for the same reason: at := c.At is
+refused, and x := &c.At(i) binds x to the element.
 
 For the same reason a method with from is none of the methods that an interface lists,
 and no constraint is satisfied by it. An interface can list a method that a loop ranges
@@ -6584,6 +6625,11 @@ assign it:
         return work(list)
     }
 
+A function with a from clause lends its caller a place, and a result that it lends has no
+name: after a panic there is no place to return. Such a function defers nothing that
+recovers. Recover in the function that calls it, or in one that it calls for the part
+which may panic.
+
 A function that can fail has two forms. In "(out int) ! error" the name stands for the
 value of a success: after a recovery the function succeeds with what out holds, unless it
 was returning an error already. In "(out int ! error)" the name stands for the whole
@@ -7344,6 +7390,114 @@ Give the type a shape of its own that holds the type parameter:
 
 An alias is not declared as its type parameter alone either: with type Id[T any] = T,
 Id[int] would be a second way to write int, and nothing more. Write the type itself.
+`},
+	{ReturnNotLent, "a result with a from clause that is not lent from there", `
+A function with a from clause lends its caller a place of the parameter that the clause
+names. The place stays where it is: nothing is moved or copied, and the caller frees
+nothing. So the function returns such a place, and nothing else:
+
+    type Cache struct {
+        entries []Entry
+        spare   Entry
+    }
+
+    func (c Cache) At(i int) Entry from c {
+        if i < len(c.entries) {
+            return c.entries[i]     an element of a slice that c owns
+        }
+        return c.spare              a field of c
+    }
+
+Example of the mistake:
+
+    func (c Cache) Named(name string) Entry from c {
+        return Entry{name: name}
+    }
+
+The Entry is made in the function. The caller would take it for a part of the cache and
+would not free it, and the function has returned, so nobody would. The same holds for a
+local variable, for a place of another parameter and for a package variable: what the
+clause does not name is not known to be there for as long as the caller uses the result.
+
+To return values that the caller owns, declare the function without the clause:
+
+    func Named(name string) Entry { return Entry{name: name} }
+
+Where there are no elements to lend, []T{} is a window of nothing, which a function whose
+result is a slice may return. Where there may be nothing to lend, declare the result as
+an optional and return none. A function that can fail returns its error as every other
+does:
+
+    func (c Cache) Get(name string) Entry? from c {
+        for _, e := range &c.entries {
+            if e.name == name {
+                return e
+            }
+        }
+        return none
+    }
+
+A variable that is declared with a value of a copy type holds a copy, which is a place of
+the function and not of the parameter. Bind it with & to return the place:
+
+    e := &c.entries[i]
+    return e
+
+In a loop the & stands before what is ranged over, as in Get above.
+
+A result that is declared as a type parameter is the place that holds the whole value,
+for every type that the parameter stands for. A window is a part of a slice, and no place
+holds it, so it cannot be returned there. Declare the result as a slice, as in
+[]T from xs: such a result is a window.
+`},
+	{LentNotOpened, "a borrow that may be absent, used as a value", `
+A function with a from clause whose result is an optional lends a place, or nothing. One
+that can fail lends a place, or returns an error. What is lent stays where it is, and an
+optional or a result that holds a borrow is no value of its own: it is not stored in a
+variable, passed to a function or put in another value. It is unwrapped where the call is:
+
+    type Entry struct {
+        size int
+        tags []string
+    }
+
+    func (c Cache) Get(name string) Entry? from c { ... }
+
+    if e := c.Get("a") {                e is the entry, in the cache
+        println(e.size)
+    }
+    e := c.Get("a") or { return }       from here on e is the entry, in the cache
+
+Example of the mistake:
+
+    found := c.Get("a")
+
+An Entry holds a slice, so it is moved, not copied, and found could not have an entry of
+its own without taking it out of the cache. For a type that is copied the same line is
+right, and found is an optional that holds a copy.
+
+The block of an or has to leave, with return, break, continue or a call of panic, where
+the type is moved: a value that the block gave would have no owner beside a place that
+has one. To go on with another value, test for the place:
+
+    e := c.Get("a") or { Entry{} }      refused
+
+    if e := c.Get("a") {
+        show(e)
+    } else {
+        show(Entry{})
+    }
+
+To ask only whether it is there, compare the call with none:
+
+    if c.Get("a") != none { ... }
+
+To keep a value of your own, make one from what is lent:
+
+    var kept Entry? = none
+    if e := c.Get("a") {
+        kept = clone(e)
+    }
 `},
 }
 

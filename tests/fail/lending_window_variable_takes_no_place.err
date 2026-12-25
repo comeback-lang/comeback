@@ -1,0 +1,23 @@
+error[E0701]: `At(ys, 0)` cannot be stored in `o`: that would move it out of `ys`, which `At(ys, 0)` only lends
+  at fail/lending_window_variable_takes_no_place.cb:14:6
+   |
+14 |     o = At(ys, 0)
+   |         ^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(At(ys, 0))`
+
+error[E0701]: `At(ys, 1)` cannot be stored in `v`: that would move it out of `ys`, which `At(ys, 1)` only lends
+  at fail/lending_window_variable_takes_no_place.cb:16:6
+   |
+16 |     v = At(ys, 1)
+   |         ^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(At(ys, 1))`
+help: to make `v` stand for `At(ys, 1)` from here on, borrow it
+   |
+16 |     v = &At(ys, 1)
+   |         +
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

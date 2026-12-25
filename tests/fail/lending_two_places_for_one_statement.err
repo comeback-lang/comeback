@@ -1,0 +1,37 @@
+error[E0812]: `b` is lent for writing while the result of `b.At(0)` borrows from it for writing
+  at fail/lending_two_places_for_one_statement.cb:19:26
+   |
+19 |     swap(&b.At(0).kids[0], &b.At(1).kids[0])
+   |           ~ the result of `b.At(0)` borrows `b` here, to write through it
+   |           ~~~~~~~~~~~~~~~ the result of `b.At(0)` is used here, by the same statement
+   |                             ^ `b` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
+help: the caller cannot tell that the two calls lend two different places. Change both in one function that takes `b` with `inout`: there they are written as places of the parameter itself, as in `swap(&p.items[0], &p.items[1])`, and cb sees which places they are
+
+error[E0812]: `c` is lent for writing while the result of `c.At(0)` borrows from it for writing
+  at fail/lending_two_places_for_one_statement.cb:21:21
+   |
+21 |         Both(&c.At(0).n, &c.At(1).n)
+   |              ~~~~~~~~~~ the result of `c.At(0)` is used here, by the same statement
+   |               ~ the result of `c.At(0)` borrows `c` here, to write through it
+   |                           ^ `c` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `c`, and which place is not known here, so that all of `c` stays lent from the call to the last use of what is returned
+help: the caller cannot tell that the two calls lend two different places. Change both in one function that takes `c` with `inout`: there they are written as places of the parameter itself, as in `swap(&p.items[0], &p.items[1])`, and cb sees which places they are
+
+error[E0812]: `c` is lent for writing while the result of `c.At(0)` borrows from it for writing
+  at fail/lending_two_places_for_one_statement.cb:22:24
+   |
+22 |         swap(&c.At(0).kids, &c.At(1).kids)
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `c.At(0)` is used here, after that
+   |               ~ the result of `c.At(0)` borrows `c` here, to write through it
+   |                              ^ `c` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `c`, and which place is not known here, so that all of `c` stays lent from the call to the last use of what is returned
+help: the caller cannot tell that the two calls lend two different places. Change both in one function that takes `c` with `inout`: there they are written as places of the parameter itself, as in `swap(&p.items[0], &p.items[1])`, and cb sees which places they are
+
+cb: found 3 errors; run `cb explain E0812` to read more about the first

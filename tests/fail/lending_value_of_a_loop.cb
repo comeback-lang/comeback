@@ -1,0 +1,48 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+var spare row = row{n: 1}
+
+type table struct {
+	sizes map[string]int
+	rows  []row
+}
+
+func (t table) AnyKey() string? from t {
+	for k := range t.sizes {
+		return k
+	}
+	return none
+}
+
+func (t table) AnySize() int? from t {
+	for _, size := range t.sizes {
+		return size
+	}
+	return none
+}
+
+func (t table) Each(yield func(r row) bool) {
+	for _, r := range &t.rows {
+		if !yield(r) {
+			return
+		}
+	}
+}
+
+func (t table) Find(n int) row? from t {
+	for r := range t.Each {
+		if r.n == n {
+			return r
+		}
+	}
+	return none
+}
+
+func (t table) Spare() row from t { return spare }
+
+func main() {}

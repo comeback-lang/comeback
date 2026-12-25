@@ -137,9 +137,28 @@ func (c *checker) exprNode(node int32) operand {
 				c.askedOf = b
 			}
 		}
+		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && c.namesNone(c.strip(n.B)) {
+			c.opens = c.strip(n.A)
+		}
+		nilAt := int32(0)
+		switch {
+		case n.Op == syntax.LogicalAnd || n.Op == syntax.LogicalOr:
+			c.ask(n.A, askWhether, 0)
+			c.ask(n.B, askWhether, 0)
+		case (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && c.isNil(c.strip(n.B)):
+			nilAt = n.B
+			c.ask(n.A, askNil, nilAt)
+		}
+		before := len(c.diags)
 		x := c.expr(n.A)
+		if nilAt != 0 && x.mode == modeInvalid && len(c.diags) == before+1 && c.diags[before].Code == diag.LentNotOpened {
+			return x // the message on the call names `nil` too
+		}
+		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && c.namesNone(c.strip(n.A)) {
+			c.opens = c.strip(n.B)
+		}
 		y := c.expr(n.B)
-		c.askedOf = 0
+		c.askedOf, c.opens = 0, 0
 		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && (x.mode == modeNone || y.mode == modeNone) {
 			return c.compareNone(node, x, y)
 		}
@@ -1752,18 +1771,22 @@ func isComparison(op syntax.Kind) bool {
 
 // pointerAsked returns, for a place x written under `&` as the value node of a
 // `return` whose result is a pointer to the type of the place, or an optional of such
-// a pointer, the result type that hands out the value itself: `T`, or `T?`. It
-// returns "" for every other `&`.
+// a pointer, the result type that hands out the value itself: `T`, or `T?`, with the
+// error of a function that can fail. It returns "" for every other `&`.
 func (c *checker) pointerAsked(node int32, x operand) string {
 	T := &c.info.Types
 	if node != c.returning || c.returningTo == types.Invalid || x.typ == types.Invalid {
 		return ""
 	}
+	fails := ""
+	if f := c.info.Funcs[c.returnsFrom()]; f.Fails {
+		fails = " ! " + c.text(c.errNode(c.returnsFrom()))
+	}
 	switch to := c.returningTo; {
 	case T.Kind(to) == types.KindPointer && T.Elem(to) == x.typ:
-		return c.typeName(x.typ)
+		return c.typeName(x.typ) + fails
 	case T.Kind(to) == types.KindOptional && T.Kind(T.Elem(to)) == types.KindPointer && T.Elem(T.Elem(to)) == x.typ:
-		return c.typeName(T.Optional(x.typ))
+		return c.typeName(T.Optional(x.typ)) + fails
 	}
 	return ""
 }
@@ -1825,14 +1848,19 @@ func (c *checker) unaryOf(node int32) operand {
 			// `&` the value would be no pointer either, so nothing is deleted.
 			place := c.text(inner)
 			d.Primary.Text = "this would be a pointer to `" + place + "`, a place that something else owns"
-			d.Notes = []string{
-				"comeback has no pointers to variables, fields or elements: " + c.a(T.Pointer(x.typ)) + " owns a value that lives on the heap, and is made with `new`",
-				"`&` lends a place for a call or to a local variable, and what is lent does not outlive either: a function cannot return it",
-			}
+			d.Notes = []string{"comeback has no pointers to variables, fields or elements: " + c.a(T.Pointer(x.typ)) + " owns a value that lives on the heap, and is made with `new`"}
 			d.Fixes = []diag.Fix{}
-			d.Help = []string{
-				"to hand out the value itself, declare the result `" + result + "` and return `" + place + "`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`",
-				"to let the caller use the value where it is, take a function and call it with the place: `use(" + place + ")` for a parameter `use func(" + c.typeName(x.typ) + ")`, or `change(&" + place + ")` for `change func(_ inout " + c.typeName(x.typ) + ")`",
+			d.Help = []string{"to hand out the value itself, declare the result `" + result + "` and return `" + place + "`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`"}
+			if from := c.lentParam(x, n.A); from != 0 && !(T.Kind(c.returningTo) == types.KindOptional && c.info.Funcs[c.fn].Fails) {
+				// What the program asks for is what the clause says.
+				d.Help = []string{"to lend the caller the value where it is, declare the result `" + result + " from " + c.info.Objects[from].Name + "` and return `" + place + "`"}
+				if T.IsCopy(x.typ) {
+					d.Help = append(d.Help, "to give the caller a value of its own, declare the result `"+result+"` and return `"+place+"`, which is a copy")
+				} else if c.cloneable(x.typ) {
+					d.Help = append(d.Help, "to give the caller a value of its own, declare the result `"+result+"` and return `clone("+place+")`")
+				}
+			} else {
+				d.Help = append(d.Help, "to let the caller use the value where it is, take a function and call it with the place: `use("+place+")` for a parameter `use func("+c.typeName(x.typ)+")`, or `change(&"+place+")` for `change func(_ inout "+c.typeName(x.typ)+")`")
 			}
 		}
 		c.report(d)
@@ -1843,6 +1871,9 @@ func (c *checker) unaryOf(node int32) operand {
 		c.expr(n.A)
 		c.notYet(n.Span, "channels", []string{})
 		return invalid()
+	}
+	if n.Op == syntax.Not {
+		c.ask(n.A, askNot, node)
 	}
 	x := c.expr(n.A)
 	c.single(&x)

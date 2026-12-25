@@ -19,5 +19,9 @@ error[E0701]: `l.items[0]` cannot be returned: that would move it out of the rec
    |
 note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(l.items[0])`
+help: to lend the caller a `T` that stays in `l`, say so in the signature
+   |
+24 | func (l List[T]) First() T from l {
+   |                            ++++++
 
 cb: found 2 errors; run `cb explain E0701` to read more about the first

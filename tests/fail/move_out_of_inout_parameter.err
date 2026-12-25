@@ -9,5 +9,9 @@ error[E0701]: `q.items` cannot be returned: that would move it out of the parame
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(q.items)`
 help: to take the value and leave another in its place, write `replace(&q.items, ...)`
+help: to lend the caller elements that stay in `q`, say so in the signature
+  |
+5 | func drain(q inout Queue) []int from q {
+  |                                 ++++++
 
 cb: found 1 error; run `cb explain E0701` to read more about it

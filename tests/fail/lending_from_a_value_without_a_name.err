@@ -1,0 +1,73 @@
+error[E0813]: `last("a", xs[0])` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_from_a_value_without_a_name.cb:16:13
+   |
+ 3 | func last(xs ...string) string from xs { return xs[len(xs)-1] }
+   |                                ~~~~~~~ what `last` returns borrows from `xs`
+  ...
+16 |     t := &last("a", xs[0])
+   |                ^^^ the values passed for `xs` are put in a slice made for the call: it has no name, and is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: put the values in a slice of the type `[]string` that has a name, and spread that over the parameter: what the call lends is then a place of that slice
+
+error[E0813]: `hold(n)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_from_a_value_without_a_name.cb:17:13
+   |
+ 5 | func hold(o int?) int? from o { return o }
+   |                        ~~~~~~ what `hold` returns borrows from `o`
+  ...
+17 |     u := &hold(n) or { return "" }
+   |                ^ `n` is made an `int?` for the call: that value has no name, and is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: hold the value in a variable of the type `int?` first, and call the function with that variable
+
+error[E0813]: `anyOf(n)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_from_a_value_without_a_name.cb:18:14
+   |
+ 7 | func anyOf(a any) any from a { return a }
+   |                       ~~~~~~ what `anyOf` returns borrows from `a`
+  ...
+18 |     v := &anyOf(n)
+   |                 ^ `n` is made an `any` for the call: that value has no name, and is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: hold the value in a variable of the type `any` first, and call the function with that variable
+
+error[E0813]: `first(mk())` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_from_a_value_without_a_name.cb:19:14
+   |
+ 9 | func first(xs []string) string from xs { return xs[0] }
+   |                                ~~~~~~~ what `first` returns borrows from `xs`
+  ...
+19 |     w := &first(mk())
+   |                 ^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the function with that: `items := mk()`
+
+error[E0813]: `last(mk()...)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_from_a_value_without_a_name.cb:20:13
+   |
+ 3 | func last(xs ...string) string from xs { return xs[len(xs)-1] }
+   |                                ~~~~~~~ what `last` returns borrows from `xs`
+  ...
+20 |     x := &last(mk()...)
+   |                ^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the function with that: `items := mk()`
+
+error[E0813]: `last()` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_from_a_value_without_a_name.cb:21:8
+   |
+ 3 | func last(xs ...string) string from xs { return xs[len(xs)-1] }
+   |                                ~~~~~~~ what `last` returns borrows from `xs`
+  ...
+21 |     y := &last()
+   |           ^^^^^^ the values passed for `xs` are put in a slice made for the call: it has no name, and is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: put the values in a slice of the type `[]string` that has a name, and spread that over the parameter: what the call lends is then a place of that slice
+
+cb: found 6 errors; run `cb explain E0813` to read more about the first

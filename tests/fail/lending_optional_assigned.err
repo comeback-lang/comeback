@@ -1,0 +1,27 @@
+error[E0409]: `t.Some()` cannot be assigned to: `Some` lends the `row` that is there, or nothing
+  at fail/lending_optional_assigned.cb:19:2
+   |
+13 | func (t inout table) Some() row? from t { return t.some }
+   |                                  ~~~~~~ what `Some` returns borrows from `t`
+  ...
+19 |     t.Some() = row{n: 1}
+   |     ^^^^^^^^ there may be no `row` here to write to
+   |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
+help: to give the value that is there another one, unwrap it: `(t.Some() or { return }) = ...`, with a block that leaves
+help: to fill a place that is empty, write a function that takes `t inout table` and assigns it there
+
+error[E0409]: `t.At("a")` cannot be assigned to: `At` lends the `row` that is there, or gives an error
+  at fail/lending_optional_assigned.cb:20:2
+   |
+15 | func (t inout table) At(k string) row ! error from t { return t.by[k] or { panic("no such row") } }
+   |                                               ~~~~~~ what `At` returns borrows from `t`
+  ...
+20 |     t.At("a") = row{n: 2}
+   |     ^^^^^^^^^ there may be no `row` here to write to
+   |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
+help: to give the value that is there another one, unwrap it: `(t.At("a") or { return }) = ...`, with a block that leaves
+help: to fill a place that is empty, write a function that takes `t inout table` and assigns it there
+
+cb: found 2 errors; run `cb explain E0409` to read more about the first

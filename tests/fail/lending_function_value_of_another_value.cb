@@ -1,0 +1,52 @@
+// A function value that borrows is returned through a local borrow, which leads to something
+// else than the parameter that the clause names.
+package main
+
+type row struct {
+	kids []int
+	name string
+}
+
+func (r row) Show() (func()) from r { return func() { println(r.name, len(r.kids)) } }
+
+type table struct{ rows []row }
+
+func (t table) At(i int) row from t { return t.rows[i] }
+
+func (t table) a(o table, i int) (func()) from t {
+	r := &o.rows[i]
+	return r.Show()
+}
+
+func (t table) b(o table, i int) (func()) from t { return o.At(i).Show() }
+
+func (t table) c(o table, i int) (func()) from t {
+	at := &t.rows[0]
+	for k := 0; ; k++ {
+		if k == i {
+			return at.Show()
+		}
+		at = &o.rows[k+1]
+	}
+}
+
+func (t table) d(i int) (func()) from t {
+	mine := clone(t)
+	part := &mine.rows[i]
+	return part.Show()
+}
+
+func (t table) e(i int) (func()) from t {
+	r := clone(t.rows[i])
+	return r.Show()
+}
+
+func (t table) f(x any) (func()) from t {
+	r := &t.rows[0]
+	if q := &x.(row) {
+		return q.Show()
+	}
+	return r.Show()
+}
+
+func main() {}

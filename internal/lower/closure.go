@@ -712,7 +712,7 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 		// Also a place seen through a conversion between names for one type, as
 		// `Fn(h.f)(1)`: the function is called where it is, as the checker held it.
 		// So is one that stays in what the expression made, as `mk().list[0](1)`.
-		from := l.pathFor(fn, true)
+		from := l.pathFor(fn, l.info.Types.IsMutating(t))
 		rest = l.arguments(node, callee)
 		at, _ = l.commit(from)
 	} else {
@@ -775,8 +775,8 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.loose, l.writes, l.unused = false, false, 0
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
-	carriers, literals := l.carriers, l.literals
-	l.carriers, l.literals = map[int32]carried{}, map[int32]int32{}
+	carriers, literals, leads := l.carriers, l.literals, l.leads
+	l.carriers, l.literals, l.leads = map[int32]carried{}, map[int32]int32{}, map[int32]bool{}
 	l.cur = l.block()
 	l.open(true)
 	body(l.f.Params, l.f.Results)
@@ -789,7 +789,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
-	l.carriers, l.literals = carriers, literals
+	l.carriers, l.literals, l.leads = carriers, literals, leads
 	return index
 }
 
@@ -916,7 +916,7 @@ func (l *lowerer) deferStmt(node int32) {
 		switch {
 		case pass == mir.PassCopy && v.Reads() && !T.IsCopy(v.Type):
 			broken("a value of a move type that a deferred call would copy")
-		case (pass == mir.PassLend || pass == mir.PassInout) && l.isTemp(v) && !l.bits(v.Place):
+		case (looks(pass) || pass == mir.PassInout) && l.isTemp(v) && !l.bits(v.Place):
 			// A value that was made for the call is owned by the deferred call, which
 			// lends it on when it runs.
 			v, pass = l.give(v), mir.PassMove

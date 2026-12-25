@@ -1,0 +1,72 @@
+package main
+
+// A type parameter that stands for a function type: what is lent is the place that holds the
+// function, which is called, given another function and ranged over where it is.
+
+import "iter"
+
+func At[T any](xs []T, i int) T from xs { return xs[i] }
+
+func Mut[T any](xs inout []T, i int) T from xs { return xs[i] }
+
+func Same[T any](x T) T from x { return x }
+
+func Find[T any](xs []T, i int) T? from xs {
+	if i < len(xs) {
+		return xs[i]
+	}
+	return none
+}
+
+type list[T any] struct{ items []T }
+
+func (l inout list[T]) Last() T from l { return l.items[len(l.items)-1] }
+
+type fn func(int) int
+
+type board struct{ hooks []fn }
+
+func (b board) Hook(i int) (func(int) int) from b {
+	return func(n int) int { return b.hooks[i](n) }
+}
+
+func seq(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	fs := []fn{func(n int) int { return n + 1 }, func(n int) int { return n + 2 }}
+	println(At(fs, 0)(1), At(fs, 1)(1))
+	f := &At(fs, 1)
+	println(f(5))
+	l := list[fn]{items: []fn{func(n int) int { return n * 2 }}}
+	println(l.Last()(4))
+	l.Last() = func(n int) int { return n * 3 }
+	println(l.Last()(4))
+	g := &Same(fs)
+	println(g[0](1))
+	h := &Same(fs[0])
+	println(h(1))
+	if v := &Find(fs, 1) {
+		println(v(7))
+	}
+	Mut(&fs, 0) = func(n int) int { return 0 }
+	println(fs[0](1))
+	ss := []iter.Seq[int]{seq(2), seq(3)}
+	for v := range Mut(&ss, 1) {
+		println(v)
+	}
+	w := &Mut(&ss, 0)
+	for v := range w {
+		println(v)
+	}
+	b := board{hooks: []fn{func(n int) int { return n + 100 }}}
+	hook := b.Hook(0)
+	println(hook(1), b.Hook(0)(2))
+}

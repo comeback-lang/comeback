@@ -28,50 +28,52 @@ func (l *lowerer) wrap(o mir.Operand, first int32, span source.Span) mir.Operand
 // an operand of `==` is: a value of a move type that a place holds stays there, and
 // what is built around it borrows it.
 func (l *lowerer) wrapAs(o mir.Operand, first int32, lend bool, span source.Span) mir.Operand {
-	T := &l.info.Types
 	for at := first; at != 0; at = l.conv(at).Next {
-		conv := l.conv(at)
-		// stays is set when the value is not the conversion's to take over.
-		stays := lend && o.Kind == mir.OperandCopy && !T.IsCopy(o.Type) && (!l.isTemp(o) || l.bits(o.Place))
-		s := mir.Stmt{Rv: mir.RvBuild, Args: []mir.Operand{}}
-		switch conv.Kind {
-		case check.ConvNone:
-			s.Alt = mir.AltAbsent
-		case check.ConvSome, check.ConvValue:
-			s.Alt = mir.AltPresent
-		case check.ConvError:
-			s.Alt = mir.AltAbsent
-		case check.ConvMember:
-			s.Alt = conv.Index
-		case check.ConvInterface:
-			if stays {
-				o = l.lendInterface(o, conv.To, false, span)
-			} else {
-				o = l.intoInterface(o, conv.To, span)
-			}
-			continue
-		case check.ConvFunc:
-			// The same function under a type that asks its callers for more.
-			o.Type = conv.To
-			continue
-		case check.ConvRaw:
-			// The same address, which no longer says what it points at.
-			o = l.compute(conv.To, mir.Stmt{Rv: mir.RvConvert, A: o}, span)
-			continue
-		default:
-			broken("an implicit conversion of an unknown kind")
-		}
-		switch {
-		case conv.Kind == check.ConvNone:
-		case stays:
-			s.Args = append(s.Args, o)
-		default:
-			s.Args = append(s.Args, l.give(o))
-		}
-		o = l.compute(conv.To, s, span)
+		o = l.wrapStep(o, l.conv(at), lend, span)
+	}
+	return o
+}
+
+// wrapStep is one step of wrapAs.
+func (l *lowerer) wrapStep(o mir.Operand, conv check.Conv, lend bool, span source.Span) mir.Operand {
+	T := &l.info.Types
+	// stays is set when the value is not the conversion's to take over.
+	stays := lend && o.Kind == mir.OperandCopy && !T.IsCopy(o.Type) && (!l.isTemp(o) || l.bits(o.Place))
+	s := mir.Stmt{Rv: mir.RvBuild, Args: []mir.Operand{}}
+	switch conv.Kind {
+	case check.ConvNone:
+		s.Alt = mir.AltAbsent
+	case check.ConvSome, check.ConvValue:
+		s.Alt = mir.AltPresent
+	case check.ConvError:
+		s.Alt = mir.AltAbsent
+	case check.ConvMember:
+		s.Alt = conv.Index
+	case check.ConvInterface:
 		if stays {
-			l.f.Locals[o.Place.Root].Dependent = true
+			return l.lendInterface(o, conv.To, false, span)
 		}
+		return l.intoInterface(o, conv.To, span)
+	case check.ConvFunc:
+		// The same function under a type that asks its callers for more.
+		o.Type = conv.To
+		return o
+	case check.ConvRaw:
+		// The same address, which no longer says what it points at.
+		return l.compute(conv.To, mir.Stmt{Rv: mir.RvConvert, A: o}, span)
+	default:
+		broken("an implicit conversion of an unknown kind")
+	}
+	switch {
+	case conv.Kind == check.ConvNone:
+	case stays:
+		s.Args = append(s.Args, o)
+	default:
+		s.Args = append(s.Args, l.give(o))
+	}
+	o = l.compute(conv.To, s, span)
+	if stays {
+		l.f.Locals[o.Place.Root].Dependent = true
 	}
 	return o
 }
@@ -229,13 +231,16 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 	if handler.Kind == syntax.NodeReturn {
 		l.passOn(held, wt, n.C)
 		l.cur = present
-		values := l.taken(held, wt, mir.AltPresent, span)
+		values := l.takenOut(n.A, held, wt, mir.AltPresent, span)
 		l.over(held, span)
 		return values
 	}
 	// The value to go on with, when the block gives one: it outlives the block.
 	fallback := l.info.Aux[node] == check.OrFallback
 	vt := mir.Holds(*T, wt, mir.AltPresent)
+	if T.HoldsBorrow(wt) {
+		vt = T.Elem(vt) // a copy of what a call lends
+	}
 	result := mir.Place{}
 	if fallback {
 		result = mir.LocalPlace(l.temp(vt, span))
@@ -264,7 +269,11 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 		join := l.block()
 		l.jump(join, span)
 		l.cur = present
-		l.use(result, mir.Copy(mir.Payload(held, mir.AltPresent), vt), span)
+		if T.HoldsBorrow(wt) {
+			l.use(result, l.takenOut(n.A, held, wt, mir.AltPresent, span)[0], span)
+		} else {
+			l.use(result, mir.Copy(mir.Payload(held, mir.AltPresent), vt), span)
+		}
 		l.over(held, span)
 		l.jump(join, span)
 		l.cur = join
@@ -275,7 +284,7 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 		// The checker found that the block never reaches its end.
 		l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
 		l.cur = present
-		values := l.taken(held, wt, mir.AltPresent, span)
+		values := l.takenOut(n.A, held, wt, mir.AltPresent, span)
 		l.over(held, span)
 		return values
 	}
@@ -380,6 +389,19 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 		l.cur = s.absent
 	default:
 		place, t := l.commit(l.found(node))
+		if T.HoldsBorrow(t) {
+			// What a call lends, or nothing: the value itself is the caller's own.
+			held := place.Root
+			s.absent, s.present = l.block(), l.block()
+			l.split(held, t, []int32{s.absent, s.present}, span)
+			l.cur = s.present
+			o := l.led(mir.Payload(held, mir.AltPresent), mir.Holds(*T, t, mir.AltPresent), write, span)
+			s.value, s.vt = o.Place, o.Type
+			if T.Under(t) == types.KindResult {
+				s.fails, s.err, s.et = true, mir.Payload(held, mir.AltAbsent), T.Err(t)
+			}
+			break
+		}
 		held := l.stand(place, t, write, span)
 		s.absent, s.present = l.block(), l.block()
 		l.split(held, t, []int32{s.absent, s.present}, span)
@@ -422,7 +444,7 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 	} else {
 		l.open(true)
 		if obj := l.info.Implicit[node]; obj != 0 && s.fails {
-			l.refer(obj, s.err, span) // the error stays where it is
+			l.failed(obj, s, span)
 		}
 		// The statements of the block are no part of the place.
 		outer := l.writes
@@ -451,6 +473,17 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 	return path{root: found, typ: s.vt, steps: []step{}}
 }
 
+// failed gives the variable of the error the one that a test under `&` found: a borrow of it
+// where it stays in its place. The error of a call that lends a place or fails is the
+// caller's own, and moves.
+func (l *lowerer) failed(obj int32, s spot, span source.Span) {
+	if borrows(l.obj(obj)) {
+		l.refer(obj, s.err, span)
+		return
+	}
+	l.use(l.variable(obj), mir.Copy(s.err, s.et), span)
+}
+
 // ifBorrowed lowers `if v := &x { ... } else { ... }`: the first block runs with a
 // borrow of what x holds, the second with a borrow of its error.
 func (l *lowerer) ifBorrowed(node int32, operand int32) {
@@ -477,7 +510,7 @@ func (l *lowerer) ifBorrowed(node int32, operand int32) {
 	l.cur = s.absent
 	l.open(true)
 	if failed != 0 && n.D != 0 && s.fails {
-		l.refer(failed, s.err, span)
+		l.failed(failed, s, span)
 	}
 	if n.D != 0 {
 		l.stmt(n.D)
@@ -591,8 +624,12 @@ func (l *lowerer) ifPresent(node int32) {
 	if !l.unnamed(decl) || !T.HasCleanup(wt) {
 		// What a value with a cleanup method holds is not taken out of it: the method
 		// finds it whole.
-		values := l.taken(held, wt, mir.AltPresent, span)
+		values := l.takenOut(l.tree.ListAt(decl.B, 0), held, wt, mir.AltPresent, span)
 		for i, v := range values {
+			if name := l.tree.ListAt(decl.A, i); T.HoldsBorrow(wt) && !l.blank(name) && borrows(l.obj(l.info.Ref[name])) {
+				l.refer(l.info.Ref[name], v.Place, span) // what the call lends stays where it is
+				continue
+			}
 			l.store(l.tree.ListAt(decl.A, i), v)
 		}
 	}

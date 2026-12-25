@@ -1,0 +1,49 @@
+error[E0806]: `x` lends the caller's value, not the caller's variable, and cannot be returned as a place that the caller may give another value
+  at fail/lending_interface_parameter.cb:8:45
+  |
+8 | func f(x inout shape) shape from x { return x }
+  |        ~ `x` is an `inout` parameter of an interface type
+  |                                             ^ the caller's variable may be of a type that another `shape` does not fit in
+  |
+note: an `inout` parameter of an interface type borrows the caller's value under the interface: the caller may have lent a variable of any type that implements `shape`, so the methods of the value can be called and it can be passed on, and it cannot be replaced by a value of another type
+help: to give the caller another value, return it, and let the caller assign it: `x = f(...)`
+help: to change the caller's variable where it is, declare `x` as `inout var shape`: the caller then lends a variable of type `shape` itself, and no value of another type under the interface
+
+error[E1501]: `s` is no place of `x`, and `k` returns only what it lends from there
+  at fail/lending_interface_parameter.cb:16:10
+   |
+14 | func k(x inout any) shape? from x {
+   |                            ~~~~~~ what `k` returns borrows from `x`
+15 |     if s := &x.(shape) {
+   |             ~~~~~~~~~~ `s` is given a value here that shows what another one holds as a `shape`
+16 |         return s
+   |                ^ `s` belongs to `k`, and is gone when the function returns
+   |
+note: a result `from x` is lent and not given: the caller uses it where it is, in `x`, and frees nothing. So what is returned is a place of `x`: the parameter itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `x`, and neither is what is reached through it
+help: to lend what `x` holds, ask `x` itself for a type that is no interface, as `&x.(T)` does, and return what that finds
+
+error[E0823]: the result of `two` borrows from more than one parameter
+  at fail/lending_interface_parameter.cb:21:42
+   |
+21 | func two(a []int, b []int) []int from a, b { return a }
+   |                                       ~ the result borrows from `a`
+   |                                          ^ a second source
+   |
+note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
+help: to choose between places of two parameters, return what tells them apart, as a `bool`, and let the caller choose
+help: where every `return` gives a place of the same one, name that one alone
+
+error[E0822]: `from` names `c`, which is no parameter of `odd`
+  at fail/lending_interface_parameter.cb:23:28
+   |
+23 | func odd(a box) []int from c { return a.xs }
+   |                            ^ no parameter and no receiver of `odd` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `a`
+   |
+23 | func odd(a box) []int from a { return a.xs }
+   |                            ~
+
+cb: found 4 errors; run `cb explain E0806` to read more about the first

@@ -1,0 +1,41 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type missing struct{}
+
+func (m missing) Error() string { return "missing" }
+
+type table struct {
+	by    map[string]row
+	lists map[string][]int
+}
+
+func (t table) Get(k string) row? from t { return t.by[k] }
+
+func (t table) At(k string) row ! missing from t { return t.by[k] or { return missing{} } }
+
+func (t table) List(k string) []int? from t { return t.lists[k] }
+
+func first(t table) row? { return t.Get("first") }
+
+func second(t table) row ! missing { return t.At("second") }
+
+func third(t table) []int? { return t.List("third") }
+
+func fourth(t table) []int? {
+	if xs := &t.lists["fourth"] {
+		return xs
+	}
+	return none
+}
+
+func fifth() row? {
+	t := table{by: map[string]row{}}
+	return t.Get("fifth")
+}
+
+func main() {}

@@ -1,0 +1,28 @@
+package main
+
+type cell struct {
+	name string
+	kids []int
+}
+
+type grid struct {
+	rows  [][]cell
+	title string
+	size  int
+}
+
+func (g grid) Row(i int) []cell from g { return g.rows[i] }
+func (g inout grid) RowRef(i int) []cell from g { return g.rows[i] }
+func (g inout grid) At(i int, k int) cell from g { return g.rows[i][k] }
+func (g inout grid) Size() int from g { return g.size }
+func (g inout grid) Try(i int) cell? from g { return none }
+
+func show(c cell) { println(c.name, len(c.kids)) }
+func rename(c inout cell, to string) { c.name = to }
+func both(a cell, b cell) {}
+
+func a1(g inout grid) { g.At(0, 0).kids = append(g.At(0, 0).kids, 9) }
+func a2(g inout grid) { append(g.At(1, 0).kids, 8) }
+func a3(g inout grid) { g.At(0, 0).kids = append(g.At(1, 1).kids, 7) }
+
+func main() {}

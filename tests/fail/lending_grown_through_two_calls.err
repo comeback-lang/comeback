@@ -1,0 +1,33 @@
+error[E0423]: the result of `append` must be assigned back to `g.At(0, 0).kids`
+  at fail/lending_grown_through_two_calls.cb:24:43
+   |
+24 | func a1(g inout grid) { g.At(0, 0).kids = append(g.At(0, 0).kids, 9) }
+   |                         ~~~~~~~~~~~~~~~ this is computed on its own, and may name another place
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `g.At(0, 0).kids` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `g.At(0, 0).kids` contains a call, and cb does not assume that two calls return the same value
+help: make the call once, and bind a variable to what it lends: `v := &g.At(0, 0)`; then use `v` in both places
+
+error[E0423]: the result of `append` must be assigned back to `g.At(1, 0).kids`
+  at fail/lending_grown_through_two_calls.cb:25:25
+   |
+25 | func a2(g inout grid) { append(g.At(1, 0).kids, 8) }
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `g.At(1, 0).kids` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `g.At(1, 0).kids` contains a call, and cb does not assume that two calls return the same value
+help: make the call once, and bind a variable to what it lends: `v := &g.At(1, 0)`; then use `v` in both places
+
+error[E0423]: the result of `append` must be assigned back to `g.At(1, 1).kids`
+  at fail/lending_grown_through_two_calls.cb:26:43
+   |
+26 | func a3(g inout grid) { g.At(0, 0).kids = append(g.At(1, 1).kids, 7) }
+   |                         ~~~~~~~~~~~~~~~ the result goes to `g.At(0, 0).kids` instead
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `g.At(1, 1).kids` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `g.At(1, 1).kids` contains a call, and cb does not assume that two calls return the same value
+help: make the call once, and bind a variable to what it lends: `v := &g.At(1, 1)`; then use `v` in both places
+
+cb: found 3 errors; run `cb explain E0423` to read more about the first

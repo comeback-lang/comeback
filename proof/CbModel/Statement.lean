@@ -124,7 +124,8 @@ type `nocopy`, and a type with a cleanup method. A closed enum is a number and a
 (Enums), and a raw pointer is copied as an assignment copies it (Escape hatches).
 
 A type the table does not have, the invalid type, and a type nested deeper than the table
-is long are taken to be move types: whatever is unclear is held to the stricter rule. -/
+is long are taken to be move types: whatever is unclear is held to the stricter rule. So is a
+borrow, though no function in scope has a value with one in it (`holdsBorrow`). -/
 def isMoveWithin : Nat → Array TypeEntry → Int → Bool
   | 0, _, _ => true
   | depth + 1, types, t =>
@@ -138,6 +139,7 @@ def isMoveWithin : Nat → Array TypeEntry → Int → Bool
     | some (.func _ _ _ _ _) => true
     | some (.raw _) => false
     | some (.enum _ _) => false
+    | some (.borrow _ _ _) => true
     | some (.struct _ fields) => fields.any fun fd => isMoveWithin depth types fd.type
     | some (.tuple elems) => elems.any (isMoveWithin depth types)
     | some (.optional elem) => isMoveWithin depth types elem
@@ -151,6 +153,30 @@ map or a pointer, which are move types without looking further, so a depth of th
 the table reaches every type that matters. -/
 def isMove (types : Array TypeEntry) (t : Int) : Bool :=
   isMoveWithin (types.size + 1) types t
+
+/-- Whether a value of a type is a borrow or has one in it, looking at most `depth` types
+deep. A borrow is what a function with a `from` clause returns when it lends its caller a
+place, as it is or in an optional or a result. It "exists only as a parameter, a receiver, or
+a local" (Memory model, References are second class), so what a slice, a map or a pointer
+keeps elsewhere is not looked at. A type nested deeper than the table is long is taken to
+have one. -/
+def holdsBorrowWithin : Nat → Array TypeEntry → Int → Bool
+  | 0, _, _ => true
+  | depth + 1, types, t =>
+    match typeAt types t with
+    | some (.borrow _ _ _) => true
+    | some (.array elem _) => holdsBorrowWithin depth types elem
+    | some (.struct _ fields) => fields.any fun fd => holdsBorrowWithin depth types fd.type
+    | some (.tuple elems) => elems.any (holdsBorrowWithin depth types)
+    | some (.optional elem) => holdsBorrowWithin depth types elem
+    | some (.result value err) => holdsBorrowWithin depth types value || holdsBorrowWithin depth types err
+    | some (.interface _ members) => members.any (holdsBorrowWithin depth types)
+    | some (.named _ _ underlying _ _) => holdsBorrowWithin depth types underlying
+    | _ => false
+
+/-- Whether a value of a type is a borrow or has one in it. The depth is that of `isMove`. -/
+def holdsBorrow (types : Array TypeEntry) (t : Int) : Bool :=
+  holdsBorrowWithin (types.size + 1) types t
 
 /-- The type a named type is made of, and any other type itself. -/
 def underlyingOf (types : Array TypeEntry) (t : Int) : Int :=
@@ -459,6 +485,7 @@ def toStep (p : Proj) : M Step :=
   | .payload => pure .payload
   | .deref => pure .deref
   | .concrete => throw (.outside "what an interface value holds")
+  | .lent => throw (.outside "a place that a call lends")
 
 /-- Where a place leads. A place that starts at a local that borrows is reached through the
 loan of that local, which is a use of the loan. -/
@@ -728,6 +755,7 @@ def statement (prog : Program) (f : Func) (s : Stmt) : M Unit :=
       throw .overlap
     change prog f a
     change prog f b
+  | .held => throw (.outside "a place that a call lends")
 
 /-! ## Terminators -/
 
@@ -925,6 +953,12 @@ def handsOnToCapture (prog : Program) (f : Func) (t : Term) : Bool :=
           if l.kind == .param then lent a.value.place.root.toNat
           else borrows l && (List.range f.locals.size).any lent
 
+/-- Whether the function `callee` lends its caller a place: a result of it is a borrow, or
+may hold one. -/
+def lendsPlace (prog : Program) (callee : Int) : Bool :=
+  (if callee < 0 then none else prog.funcs[callee.toNat]?).any fun g => g.results.any fun r =>
+    (if r < 0 then none else g.locals[r.toNat]?).any fun l => holdsBorrow prog.types l.type
+
 /-- What part 1 leaves out of a whole function (decision 3). -/
 def outsideFunc (prog : Program) (f : Func) : Option String :=
   if f.captures > 0 || f.bound then some "a function literal or a method value"
@@ -937,6 +971,9 @@ def outsideFunc (prog : Program) (f : Func) : Option String :=
   then some "an interface value lent for writing"
   else if f.blocks.any fun b => handsOnToCapture prog f b.term
   then some "a borrowed place handed on to a function literal that captured it, in a function that may not write all it was lent"
+  else if f.locals.any (fun l => holdsBorrow prog.types l.type) ||
+      f.blocks.any fun b => b.term.kind == .call && lendsPlace prog b.term.func
+  then some "a place that a call lends"
   else none
 
 /-- The state a run starts in: at the entry block, with a value in every parameter that

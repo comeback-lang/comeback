@@ -9,5 +9,9 @@ error[E0701]: `*b` cannot be returned: that would move it out of the parameter `
 note: a `Box` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(*b)`
 help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller a `Box` that stays in `b`, say so in the signature
+  |
+5 | func open(b *Box) Box from b {
+  |                       ++++++
 
 cb: found 1 error; run `cb explain E0701` to read more about it

@@ -342,6 +342,11 @@ var ownershipRules = []rule{
 		fails: []string{"lent_interface_asked_to_grow_in_type_switch", "lent_interface_asked_to_grow_in_assertion", "lent_interface_asked_to_grow_with_or", "lent_any_asked_to_grow", "interface_view_asked_to_grow", "interface_local_from_read_only_parameter_asked_for_growing_method"},
 	},
 	{
+		section: containers, rule: "What a variable holds, seen as an interface type through `&x.(I)` or a case of a type switch, is a value of its own until the next one is made in its place. A borrow of it, or of what it holds itself, is not used after that. The elements of a slice, the entries of a map and what a pointer owns lie outside of it: a borrow of them stays good",
+		runs:  []use{{"interface_view_and_what_it_leads_to", "w = &n[1]"}, {"interface_view_and_what_it_leads_to", "v = &*n.value"}, {"interface_view_and_what_it_leads_to", "defer t.Show()"}, {"interface_view_and_what_it_leads_to", "best = &t.n"}},
+		fails: []string{"interface_view_borrowed_across_turns"},
+	},
+	{
 		section: containers, rule: "What is lent to an `inout var` parameter is lent as a whole: no loop walks it, no borrow reaches into it and no deferred call holds a part of it",
 		runs:  []use{{"inout_var_places", "defer extend(&xs)"}, {"inout_var_places", "for i := 0; i < len(g.rows); i++ {\n\t\textend(&g.rows[i])"}, {"inout_var_places", "bump := func() { xs = append(xs, 1); extend(&xs) }"}},
 		fails: []string{"inout_var_lent_inside_range_loop", "inout_var_lent_while_element_borrowed", "inout_var_method_called_inside_range_loop", "inout_var_function_value_called_inside_range_loop", "interface_with_inout_var_method_lent_inside_range_loop", "interface_with_inout_var_method_lent_beside_window", "deferred_inout_var_call_beside_deferred_window", "deferred_inout_var_method_beside_deferred_window"},

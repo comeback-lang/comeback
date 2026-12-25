@@ -27,11 +27,11 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
-		section: fromClause, rule: "The clause stands on a declaration with one result of a function type and without a name: on a function type, a function literal, a method of an interface, and on a result that can fail, has a name or is no function value, it waits for a later version, and the message says what is accepted today",
+		section: fromClause, rule: "The clause stands on a declaration with one result of a function type and without a name: on a function type, a function literal, a method of an interface, and on a function value of a function that can fail or a result that has a name, it waits for a later version, and the message says what is accepted today. A result that is no function value is a place, by the rules on results that borrow",
 		accepts: []use{{"from_constructors_and_adapters", "func Backward[E any](xs []E) iter.Seq2[int, E] from xs {"}},
 		fails: []string{
 			"from_on_function_type", "from_on_function_literal", "from_on_interface_method", "from_on_function_that_fails",
-			"from_on_named_result", "from_on_result_that_is_no_function",
+			"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place",
 		},
 	},
 	{
@@ -95,7 +95,7 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
-		section: fromInside, rule: "A function with `from p` may return the result of another call whose loans are all on `p` or on a part of it, through a constructor, an adapter or a variable; and it may return a value that borrows nothing. What borrows from another parameter, from a local, or through a raw pointer is not returned; a literal that captures the raw pointer and reaches through it inside `unsafe` is",
+		section: fromInside, rule: "A function with `from p` may return the result of another call whose loans are all on `p` or on a part of it, through a constructor, an adapter or a variable; and it may return a value that borrows nothing. What borrows from another parameter, from a local, or through a raw pointer is not returned, a window that was given a place of one neither; a literal that captures the raw pointer and reaches through it inside `unsafe` is",
 		accepts: []use{
 			{"from_constructors_and_adapters", "return Values(s.items)"}, {"from_constructors_and_adapters", "return Filter(s.All(), long)"},
 			{"from_constructors_and_adapters", "return seq"}, {"from_constructors_and_adapters", "return func(yield func(string) bool) {"},
@@ -106,8 +106,8 @@ var fromRules = []bodyRule{
 	},
 	{
 		section: fromInside, rule: "A window that is lent for writing is lent as the value it is, with its start and its length: what borrows it refers to the function that made it, and is not returned. A window that is lent for reading is held by its elements, which are the caller's",
-		accepts: []use{{"from_window_made_by_returned_literal", "f := Bump(&xs[1:])"}, {"from_window_made_by_returned_literal", "return Count(xs[1:])"}},
-		fails:   []string{"from_window_for_writing_returned"},
+		accepts: []use{{"from_window_made_by_returned_literal", "f := Bump(&xs[1:])"}, {"from_window_made_by_returned_literal", "return Count(xs[1:])"}, {"lent_place_held_for_writing_returned", "return Bump(&w[0])"}},
+		fails:   []string{"from_window_for_writing_returned", "lent_window_held_for_writing_returned"},
 	},
 	{
 		section: fromInside, rule: "What the function returns stays lent, with what it borrows from, up to the `return`. Before the value is made the function changes `p` as it likes; from there on `p` is read and not changed, moved or lent for writing, by the function and by its deferred calls, which run when the value is already made. Inside a loop over a function such a value is not returned yet",
@@ -167,7 +167,7 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
-		section: fromCalls, rule: "A source that no variable holds lives to the end of its statement, or of the loop that ranges over the result, and the result dies there too: it is ranged over and lent where it is made, and not held in a variable or returned. A value that is made for the call is such a source: the interface value or the optional that an argument is converted to, and the slice of a `...` parameter. A value of a declared type that is passed as the type it is declared as is the same place",
+		section: fromCalls, rule: "A source that no variable holds lives to the end of its statement, or of the loop that ranges over the result, and the result dies there too: it is ranged over and lent where it is made, and not held in a variable or returned. A value that is made for the call is such a source: the interface value or the optional that an argument is converted to, and the slice of a `...` parameter, unless a slice of the caller is spread over it, which is lent where it is. A value of a declared type that is passed as the type it is declared as is the same place",
 		accepts: []use{{"from_constructors_and_adapters", "for i, v := range Backward(words()) {"}, {"from_constructors_and_adapters", "println(\" \", Count(Values(words())))"}},
 		fails: []string{
 			"from_temporary_source_held", "from_temporary_source_through_adapter_held", "from_source_converted_for_the_call_held",

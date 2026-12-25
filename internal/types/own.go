@@ -402,3 +402,98 @@ func (T Table) clones(t Type, seen map[Type]bool) bool {
 	}
 	return true
 }
+
+// WayToCell returns how a cell can be reached from a value of x, one step after another as
+// a message says them, and what stands at the end: the cell, or a value of a type that does
+// not say what it holds, behind which there may be one. HoldsCell asks about the bytes of
+// the value alone; this asks about everything that is owned from there as well.
+//
+// What a cell guards changes through a borrow for reading. So a function that was lent a
+// value alone may have reached what is behind a cell in it without the cell, and what it
+// returns may lie there. It never lies behind a raw pointer: no function lends its caller
+// storage that is found through one, so a raw pointer is no step of the way.
+//
+// # Returns
+//
+// The steps, which may be none, and the end of the way, which is empty where no cell can be
+// reached.
+func (t Table) WayToCell(x Type) ([]string, string) {
+	seen := map[Type]bool{}
+	return t.wayToCell(x, seen)
+}
+
+func (t Table) wayToCell(x Type, seen map[Type]bool) ([]string, string) {
+	none := []string{}
+	if x == Invalid || seen[x] {
+		return none, ""
+	}
+	seen[x] = true
+	u := t.Underlying(x)
+	n := t.types[u]
+	// into looks behind one more step.
+	into := func(step string, part Type) ([]string, string) {
+		steps, end := t.wayToCell(part, seen)
+		if end == "" || step == "" {
+			return steps, end
+		}
+		way := []string{step}
+		way = append(way, steps...)
+		return way, end
+	}
+	switch n.kind {
+	case KindParam:
+		if !t.grants(u, ConsCopyable) && t.some(u, propReachesCell) {
+			return none, "a value of the type parameter `" + t.String(x) + "`, which may stand for a type that holds a cell"
+		}
+	case KindFunc:
+		return none, "a function value, which may hold anything"
+	case KindPointer:
+		return into("what the pointer owns", n.elem)
+	case KindArray, KindSlice:
+		return into("an element", n.elem)
+	case KindOptional:
+		return into("", n.elem)
+	case KindMap:
+		if steps, end := into("a key", n.key); end != "" {
+			return steps, end
+		}
+		return into("an entry", n.elem)
+	case KindResult:
+		if steps, end := into("", n.elem); end != "" {
+			return steps, end
+		}
+		return into("the error", n.key)
+	case KindInterface:
+		if n.count == 0 {
+			return none, "a value of the interface type `" + t.String(x) + "`, which may hold anything"
+		}
+		for i := 0; i < int(n.count); i++ {
+			if steps, end := into("", t.elems[int(n.first)+i]); end != "" {
+				return steps, end
+			}
+		}
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			if steps, end := into("", t.elems[int(n.first)+i]); end != "" {
+				return steps, end
+			}
+		}
+	case KindStruct:
+		if n.cell {
+			return none, "`" + t.String(x) + "`, a cell"
+		}
+		for i := 0; i < int(n.count); i++ {
+			field := t.fields[int(n.first)+i]
+			if steps, end := into("the field `"+field.Name+"`", field.Type); end != "" {
+				return steps, end
+			}
+		}
+	}
+	return none, ""
+}
+
+// ReachesCell reports whether there is such a way.
+func (t Table) ReachesCell(x Type) bool {
+	_, end := t.WayToCell(x)
+	return end != ""
+}

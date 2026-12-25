@@ -1,0 +1,119 @@
+error[E0810]: `p` is given another place while a deferred function literal uses it
+  at fail/lending_to_deferred_calls_and_literals.cb:29:6
+   |
+28 |     defer func() { p.n = 2 }()
+   |                    ~~~ the deferred function literal uses `p.n` here, when the function returns
+29 |     p = &b.At(1)
+   |         ^^^^^^^^ `p` is given another place here
+30 |     p.n = 3
+31 | }
+   | ~ the deferred function literal runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: a deferred function literal runs when the function returns, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `p` as it is
+help: or name in the literal the variable that owns the value, in place of the borrow: the literal then uses that variable as it is when the function returns
+
+error[E0812]: `b.items` is changed while `p` borrows from `b` for writing
+  at fail/lending_to_deferred_calls_and_literals.cb:36:2
+   |
+34 |     p := &b.At(0)
+   |           ~ the result of `b.At(0)` borrows `b` here, to write through it
+35 |     defer set(&p)
+36 |     b.items = append(b.items, leaf{})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `b.items` is changed here
+37 | }
+   | ~ a deferred call uses `p` here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
+help: reach the value through `p` from here to the end of the function: the deferred call uses `p` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `b.nums` is changed while `w` borrows from `b`
+  at fail/lending_to_deferred_calls_and_literals.cb:49:2
+   |
+47 |     w := b.Nums()
+   |          ~ the result of `b.Nums()` borrows `b` here
+48 |     defer func() { println(len(w)) }()
+49 |     b.nums = append(b.nums, 1)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ `b.nums` is changed here
+50 | }
+   | ~ a deferred call uses `w` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
+help: make the change before `w` is declared: the deferred call uses `w` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `b.nums` is changed while the result of `b.Nums()` borrows from `b`
+  at fail/lending_to_deferred_calls_and_literals.cb:54:3
+   |
+53 |     for x := range &b.Nums() {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~ the loop walks the result of `b.Nums()`, and needs it until its last turn
+   |                     ~ the result of `b.Nums()` borrows `b` here
+54 |         b.nums = append(b.nums, x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ `b.nums` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
+help: gather in a variable of its own what is to be changed, and change `b.nums` after the loop
+
+error[E0812]: `b` is lent for writing while `f` captures it for writing
+  at fail/lending_to_deferred_calls_and_literals.cb:60:8
+   |
+59 |     f := func() { b.At(0).n = 3 }
+   |                   ~ the function literal writes `b` here
+60 |     p := &b.At(1)
+   |           ^ `b` is lent for writing here
+61 |     f()
+   |     ~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0812]: `b.nums` is changed while `f` borrows from `b` for writing
+  at fail/lending_to_deferred_calls_and_literals.cb:68:2
+   |
+66 |     p := &b.At(1)
+   |           ~ the result of `b.At(1)` borrows `b` here, to write through it
+67 |     f := func() { p.n = 3 }
+68 |     b.nums = append(b.nums, 1)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ `b.nums` is changed here
+69 |     f()
+   |     ~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `f` was made from `p`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0812]: `b.nums` is changed while the result of `b.At(0)` borrows from `b` for writing
+  at fail/lending_to_deferred_calls_and_literals.cb:74:2
+   |
+73 |     defer set(&b.At(0))
+   |                ~ the result of `b.At(0)` borrows `b` here, to write through it
+74 |     b.nums = append(b.nums, 1)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ `b.nums` is changed here
+75 | }
+   | ~ a deferred call uses the result of `b.At(0)` here, when the function returns
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or defer a function literal, `defer func() { ... }()`, which calls `b.At(0)` itself when the function returns
+
+error[E0812]: `b` is lent for writing while the result of `b.At(0)` borrows from it for writing
+  at fail/lending_to_deferred_calls_and_literals.cb:78:18
+   |
+78 |     swap(&b.At(0), &b.At(1))
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ the result of `b.At(0)` is used here, after that
+   |           ~ the result of `b.At(0)` borrows `b` here, to write through it
+   |                     ^ `b` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
+help: the caller cannot tell that the two calls lend two different places. Change both in one function that takes `b` with `inout`: there they are written as places of the parameter itself, as in `swap(&p.items[0], &p.items[1])`, and cb sees which places they are
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

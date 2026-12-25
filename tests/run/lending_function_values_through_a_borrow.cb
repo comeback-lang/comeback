@@ -1,0 +1,109 @@
+// A function value that borrows from a parameter is returned through a local borrow of a part
+// of it, through what another call lends, and through a borrow that was given several places.
+package main
+
+import "iter"
+
+type row struct {
+	kids []int
+	name string
+}
+
+func (r row) Show() (func()) from r { return func() { println(r.name, len(r.kids)) } }
+
+func (r row) All() iter.Seq[int] from r {
+	return func(yield func(int) bool) {
+		for _, k := range r.kids {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+func (r inout row) Bump() (mutating func()) from r { return func() { r.kids = append(r.kids, 1) } }
+
+type table struct{ rows []row }
+
+func (t table) At(i int) row from t { return t.rows[i] }
+
+func (t inout table) Ref(i int) row from t { return t.rows[i] }
+
+func (t table) Find(name string) row? from t {
+	for _, r := range &t.rows {
+		if r.name == name {
+			return r
+		}
+	}
+	return none
+}
+
+func (t table) A(i int) (func()) from t { return t.At(i).Show() }
+
+func (t table) B(i int) (func()) from t {
+	r := &t.rows[i]
+	return r.Show()
+}
+
+func (t table) C(name string) (func()) from t {
+	if r := t.Find(name) {
+		return r.Show()
+	}
+	return func() { println("no row", name) }
+}
+
+func (t inout table) D(i int) (mutating func()) from t { return t.Ref(i).Bump() }
+
+func (t table) Kids(i int) iter.Seq[int] from t {
+	r := t.At(0)
+	r = t.At(i)
+	return r.All()
+}
+
+func from(xs []int) iter.Seq[int] from xs {
+	return func(yield func(int) bool) {
+		for _, x := range xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func (r row) After(n int) iter.Seq[int] from r {
+	w := r.kids[1:]
+	for range n {
+		w = w[1:]
+	}
+	return from(w)
+}
+
+func (t table) E(i int) (func()) from t {
+	r := &t.rows[0]
+	for k := 0; ; k++ {
+		if k == i {
+			return r.Show()
+		}
+		r = &t.rows[k+1]
+	}
+}
+
+func main() {
+	t := table{rows: []row{row{kids: []int{1, 2}, name: "one"}, row{kids: []int{3}, name: "two"}}}
+	t.A(0)()
+	t.B(1)()
+	t.C("two")()
+	t.C("three")()
+	d := t.D(1)
+	d()
+	d()
+	for k := range t.Kids(1) {
+		print(k, " ")
+	}
+	println()
+	t.E(1)()
+	for k := range t.rows[1].After(1) {
+		print(k, " ")
+	}
+	println()
+}

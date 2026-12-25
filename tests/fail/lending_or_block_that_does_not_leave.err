@@ -1,0 +1,56 @@
+error[E1502]: the block of this `or` cannot give a value to return instead: `Default` lends the caller a place
+  at fail/lending_or_block_that_does_not_leave.cb:14:67
+   |
+14 | func (t table) Default(k string) row from t { return t.by[k] or { t.def } }
+   |                                                      ~~~~~~~ what `t.by[k]` holds is lent, where it is
+   |                                                                   ^^^^^ this would be moved out of `t`
+   |
+note: a place that is lent has an owner. When there is none to lend, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: to lend this place where `t.by[k]` has none, return it
+   |
+14 | func (t table) Default(k string) row from t { return t.by[k] or { return t.def } }
+   |                                                                   ++++++
+
+error[E1502]: the block of this `or` cannot give a value to return instead: `Count` lends the caller a place
+  at fail/lending_or_block_that_does_not_leave.cb:16:64
+   |
+16 | func (t table) Count(k string) int from t { return t.n[k] or { 0 } }
+   |                                                    ~~~~~~ what `t.n[k]` holds is lent, where it is
+   |                                                                ^ nothing would own the value of this block
+   |
+note: a place that is lent has an owner. When there is none to lend, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: to lend another place where `t.n[k]` has none, return that in the block: `or { return ... }`
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `int? from t`
+
+error[E0508]: this `or` block must leave: `Silent` lends the caller a place
+  at fail/lending_or_block_that_does_not_leave.cb:18:66
+   |
+18 | func (t table) Silent(k string) row from t { return t.by[k] or { println("no") } }
+   |                                                     ~~~~~~~ what `t.by[k]` holds is lent, where it is
+   |                                                                  ^^^^^^^^^^^^^ the block ends after this, without leaving
+   |
+help: leave the block with `return`, `break`, `continue` or `panic`
+
+error[E1502]: the block of this `or` cannot give a value to return instead: `Fresh` lends the caller a place
+  at fail/lending_or_block_that_does_not_leave.cb:20:65
+   |
+20 | func (t table) Fresh(k string) row from t { return t.by[k] or { row{} } }
+   |                                                    ~~~~~~~ what `t.by[k]` holds is lent, where it is
+   |                                                                 ^^^^^ nothing would own the value of this block
+   |
+note: a place that is lent has an owner. When there is none to lend, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: to lend another place where `t.by[k]` has none, return that in the block: `or { return ... }`
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `row? from t`
+
+error[E1502]: the block of this `or` cannot give a value to use instead of what `t.Get("a")` lends
+  at fail/lending_or_block_that_does_not_leave.cb:26:21
+   |
+26 |     r := t.Get("a") or { row{} }
+   |          ~~~~~~~~~~ this lends a `row` that stays where it is
+   |                        ^^^^^^^^^ nothing would own the value of this block
+   |
+note: a `row` holds a slice, which makes it a move type, so what is lent is used where it is, and no copy of it is made. Without it, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: to go on with another value where there is none, test for it: `if v := t.Get("a") { ... } else { ... }`
+help: or keep a value of its own in both ways: `var v row = ...`, and `if found := t.Get("a") { v = clone(found) }`
+
+cb: found 5 errors; run `cb explain E1502` to read more about the first

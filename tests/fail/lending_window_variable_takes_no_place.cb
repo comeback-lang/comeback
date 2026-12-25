@@ -1,0 +1,21 @@
+// A variable that holds a window is given another one with `=`. An owner cannot be given what
+// a call lends, and a borrow is given another place with `&`.
+package main
+
+func At[T any](xs []T, i int) T from xs { return xs[i] }
+
+func Ref[T any](xs inout []T, i int) T from xs { return xs[i] }
+
+func a(xs []int) int { return len(xs) }
+
+func main() {
+	ys := [][]int{[]int{1}, []int{2, 3}}
+	o := []int{1}
+	o = At(ys, 0)
+	v := &Ref(&ys, 0)
+	v = At(ys, 1)
+	v[0] = 3
+	var u []int
+	u = At(ys, 1)
+	println(a(o), u[0])
+}

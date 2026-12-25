@@ -1,0 +1,30 @@
+package main
+
+type table struct{ rows [][]int }
+
+func (t inout table) Row(i int) []int from t { return t.rows[i] }
+
+func (t inout table) Named(i int) []int? from t {
+	if i < 0 {
+		return none
+	}
+	return t.rows[i]
+}
+
+func pair() ([]int, []int) { return []int{1}, []int{2} }
+
+func main() {
+	t := table{rows: [][]int{{1}, {2}}}
+	// A window is a part of what the table owns: a slice of its own has no place there.
+	t.Row(0) = []int{3, 4}
+	t.Row(0), t.Row(1) = pair()
+	if r := &t.Named(0) {
+		r = append(r, 5)
+	}
+	if r := &t.Named(1) {
+		r = []int{6}
+	}
+	// The elements are written where they are.
+	t.Row(0)[0] = 7
+	println(len(t.rows[0]))
+}

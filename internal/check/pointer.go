@@ -378,6 +378,7 @@ func (c *checker) cloneCall(node int32) operand {
 		})
 		return invalid()
 	}
+	c.ask(arg, askClone, 0)
 	x := c.argument(arg)
 	if x.mode == modeType {
 		return c.badArgument(arg, "`clone` copies a value, and `"+c.text(arg)+"` is a type", "a value is expected here", []string{}, []string{})

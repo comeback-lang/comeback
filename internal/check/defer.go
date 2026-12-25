@@ -230,6 +230,17 @@ func (c *checker) resultsNamed(f Func, node int32, by Func) {
 		},
 		Notes: []string{"a panic ends the function before any `return` is done, so after a recovery the function returns what its named results hold"},
 	}
+	if src := c.info.Source(f); src != 0 {
+		// A result that borrows has no name, and nothing stands for a place that was
+		// not found.
+		from := "`" + c.info.Objects[src].Name + "`"
+		d.Message = name + " can recover from a panic, and has nothing to return then: its result borrows from " + from
+		d.Related[1].Text = "this is lent from " + from
+		d.Notes = []string{"a panic ends the function before any `return` is done, and a result that borrows from " + from + " has no name which could hold one: after a recovery there would be nothing to return"}
+		d.Help = []string{"recover in a function around this one: one that calls " + name + ", uses what it lends, and returns values of its own"}
+		c.report(d)
+		return
+	}
 	// The names that the fix gives are new to the function.
 	text := c.tree.Text(f.Decl)
 	fresh := func(want string) string {

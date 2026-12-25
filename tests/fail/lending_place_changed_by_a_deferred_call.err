@@ -1,0 +1,26 @@
+error[E0812]: `t` is changed while it is borrowed for writing
+  at fail/lending_place_changed_by_a_deferred_call.cb:16:8
+   |
+16 |     defer t.unlock()
+   |           ^ `t` is changed here, by a deferred call: it runs after the place to return was found
+17 |     return t.rows[i]
+   |     ~~~~~~~~~~~~~~~~ the place is returned here, and the caller uses it after that
+   |            ~~~~~~~~~ `t.rows` is borrowed here, to write through it
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+error[E0812]: `t.rows` is changed while `r` borrows from it for writing
+  at fail/lending_place_changed_by_a_deferred_call.cb:22:17
+   |
+21 |     r := &t.rows[0]
+   |          ~~~~~~~~~~ `r` borrows `t.rows` here, to write through it
+22 |     defer func() { t.rows = []row{} }()
+   |                    ^^^^^^ `t.rows` is changed here, by a deferred call: it runs after the place to return was found
+23 |     return r
+   |     ~~~~~~~~ the place is returned here, and the caller uses it after that
+   |
+note: what a function with a `from` clause returns stays lent up to the `return`, and past the deferred calls, which run before the caller has it: until then no other name changes the value it is a place of
+help: do this in the function itself, before the place is found: a deferred call runs when the place to return is already there
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

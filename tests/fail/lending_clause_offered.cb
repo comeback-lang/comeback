@@ -1,0 +1,73 @@
+package main
+
+type entry struct {
+	name string
+	data []byte
+}
+
+type far struct{}
+
+func (f far) Error() string { return "far" }
+
+type table struct {
+	rows []entry
+	by   map[string]entry
+	one  entry
+	two  entry
+	some entry?
+}
+
+func (t table) Field() entry { return t.one }
+
+func (t table) Element(k int) entry { return t.rows[k] }
+
+func (t table) Local(i int) entry {
+	q := &t.rows[i]
+	return q
+}
+
+func (t table) Find(name string) entry? {
+	for _, r := range &t.rows {
+		if r.name == name {
+			return r
+		}
+	}
+	return none
+}
+
+func (t table) Named(name string) entry? { return t.by[name] }
+
+func (t table) Some() entry? { return t.some }
+
+func (t inout table) Rows() []entry { return t.rows }
+
+func tail(xs []int) []int { return xs[1:] }
+
+func tail2(xs []int) []int {
+	w := &xs[1:]
+	return w
+}
+
+func (t table) Fails(i int) entry ! error {
+	if i > 3 {
+		return far{}
+	}
+	return t.rows[i]
+}
+
+func whole(t table) table { return t }
+
+func (t table) Values() (entry, bool) { return t.two, true }
+
+func open[T any](xs []T) T { return xs[0] }
+
+type box[T any] struct{ v T }
+
+func (b inout box[T]) Get() T { return b.v }
+
+func (t table) Mine() entry {
+	return entry{}
+}
+
+func main() {
+}

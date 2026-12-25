@@ -1,0 +1,71 @@
+error[E0502]: `t.by[k]` may be absent, and `Get` lends a `row` that is there
+  at fail/lending_place_that_may_be_absent.cb:15:50
+   |
+15 | func (t table) Get(k string) row from t { return t.by[k] }
+   |                                  ~~~~~~ what `Get` returns borrows from `t`
+   |                                                  ^^^^^^^ this is a `row?`: a `row`, or nothing
+   |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to leave the function where there is none, say so behind the place: `t.by[k] or { panic("...") }`
+help: to let the caller see that there may be none, declare the result `row?`
+   |
+15 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                 +
+
+error[E0502]: `t.n[k]` may be absent, and `Count` lends an `int` that is there
+  at fail/lending_place_that_may_be_absent.cb:17:52
+   |
+17 | func (t table) Count(k string) int from t { return t.n[k] }
+   |                                    ~~~~~~ what `Count` returns borrows from `t`
+   |                                                    ^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to leave the function where there is none, say so behind the place: `t.n[k] or { panic("...") }`
+help: to let the caller see that there may be none, declare the result `int?`
+   |
+17 | func (t table) Count(k string) int? from t { return t.n[k] }
+   |                                   +
+
+error[E0502]: `t.some` may be absent, and `Some` lends a `row` that is there
+  at fail/lending_place_that_may_be_absent.cb:19:43
+   |
+19 | func (t table) Some() row from t { return t.some }
+   |                           ~~~~~~ what `Some` returns borrows from `t`
+   |                                           ^^^^^^ this is a `row?`: a `row`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to leave the function where there is none, say so behind the place: `t.some or { panic("...") }`
+help: to let the caller see that there may be none, declare the result `row?`
+   |
+19 | func (t table) Some() row? from t { return t.some }
+   |                          +
+
+error[E0502]: `t.lists[k]` may be absent, and `List` lends a `[]int` that is there
+  at fail/lending_place_that_may_be_absent.cb:21:53
+   |
+21 | func (t table) List(k string) []int from t { return t.lists[k] }
+   |                                     ~~~~~~ what `List` returns borrows from `t`
+   |                                                     ^^^^^^^^^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to leave the function where there is none, say so behind the place: `t.lists[k] or { panic("...") }`
+help: to let the caller see that there may be none, declare the result `[]int?`
+   |
+21 | func (t table) List(k string) []int? from t { return t.lists[k] }
+   |                                    +
+
+error[E0501]: `none` cannot be stored in the result of `Empty`, which is `[]int`
+  at fail/lending_place_that_may_be_absent.cb:23:46
+   |
+23 | func (t table) Empty() []int from t { return none }
+   |                        ~~~~~ the result of `Empty` is declared here
+   |                                              ^^^^ a `[]int` is always there
+   |
+note: `none` is the absent value of an optional type, written `T?`
+help: if the result of `Empty` may be absent, declare it as `[]int?`
+help: or where there are no elements to lend, return `[]int{}`: that is a window of nothing
+
+cb: found 5 errors; run `cb explain E0502` to read more about the first

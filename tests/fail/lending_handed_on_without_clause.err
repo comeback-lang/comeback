@@ -1,0 +1,87 @@
+error[E1502]: `t.Get("first")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_handed_on_without_clause.cb:23:35
+   |
+17 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+23 | func first(t table) row? { return t.Get("first") }
+   |                                   ^^^^^^^^^^^^^^ this has to be unwrapped here, or be returned by a function that lends it as well
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `row` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.Get("first") or { ... }`
+help: or run a block only when it is there: `if v := t.Get("first") { ... }`
+help: to hand on what `t.Get("first")` lends, say in the signature what it borrows from
+   |
+23 | func first(t table) row? from t { return t.Get("first") }
+   |                          ++++++
+
+error[E1502]: `t.At("second")` lends a `row` that stays in `t`, and it may hold an error
+  at fail/lending_handed_on_without_clause.cb:25:45
+   |
+19 | func (t table) At(k string) row ! missing from t { return t.by[k] or { return missing{} } }
+   |                                           ~~~~~~ what `At` returns borrows from `t`
+  ...
+25 | func second(t table) row ! missing { return t.At("second") }
+   |                                             ^^^^^^^^^^^^^^ this has to be unwrapped here, or be returned by a function that lends it as well
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `row` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.At("second") or { ... }`
+help: or run one block when it is there and another for the error: `if v := t.At("second") { ... } else { ... }`
+help: to hand on what `t.At("second")` lends, say in the signature what it borrows from
+   |
+25 | func second(t table) row ! missing from t { return t.At("second") }
+   |                                    ++++++
+
+error[E1502]: `t.List("third")` lends a `[]int` that stays in `t`, and it may be absent
+  at fail/lending_handed_on_without_clause.cb:27:37
+   |
+21 | func (t table) List(k string) []int? from t { return t.lists[k] }
+   |                                      ~~~~~~ what `List` returns borrows from `t`
+  ...
+27 | func third(t table) []int? { return t.List("third") }
+   |                                     ^^^^^^^^^^^^^^^ this has to be unwrapped here, or be returned by a function that lends it as well
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a slice is a move type, so no copy of it is made either
+help: say what happens without it: `t.List("third") or { ... }`
+help: or run a block only when it is there: `if v := t.List("third") { ... }`
+help: to hand on what `t.List("third")` lends, say in the signature what it borrows from
+   |
+27 | func third(t table) []int? from t { return t.List("third") }
+   |                            ++++++
+
+error[E0804]: `xs` is a window and cannot be stored in a `[]int?`
+  at fail/lending_handed_on_without_clause.cb:31:10
+   |
+30 |     if xs := &t.lists["fourth"] {
+   |        ~~ `xs` holds a window
+31 |         return xs
+   |                ^^ this refers to elements that `t` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `t`, say so in the signature
+   |
+29 | func fourth(t table) []int? from t {
+   |                             ++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+31 |         return clone(xs)
+   |                ++++++  +
+
+error[E1502]: `t.Get("fifth")` lends a `row` that stays in `t`, and it may be absent
+  at fail/lending_handed_on_without_clause.cb:38:9
+   |
+17 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+38 |     return t.Get("fifth")
+   |            ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `row` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.Get("fifth") or { ... }`
+help: or run a block only when it is there: `if v := t.Get("fifth") { ... }`
+
+cb: found 5 errors; run `cb explain E1502` to read more about the first

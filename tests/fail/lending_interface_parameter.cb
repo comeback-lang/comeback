@@ -1,0 +1,27 @@
+package main
+
+type shape interface {
+	Area() int
+	inout Grow()
+}
+
+func f(x inout shape) shape from x { return x }
+
+func g(x inout var shape) shape from x { return x }
+
+func h(x shape) shape from x { return x }
+
+func k(x inout any) shape? from x {
+	if s := &x.(shape) {
+		return s
+	}
+	return none
+}
+
+func two(a []int, b []int) []int from a, b { return a }
+
+func odd(a box) []int from c { return a.xs }
+
+type box struct{ xs []int }
+
+func main() {}

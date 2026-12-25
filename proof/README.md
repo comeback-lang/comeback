@@ -45,6 +45,9 @@ What is not proven:
   `unsafe`, and what panics and `recover` add to MIR are out of scope for now: the model
   calls a function that uses them out of scope, and says why. Drop elaboration, the frees
   and drop flags it writes, is a later part.
+* A place that a call lends is out of scope too: a function with a `from` clause that returns
+  a borrow of a place of its parameter, and every function that calls one. The other
+  functions of such a program are judged as those of any program are.
 * `cb`'s own code. The model is proven, and the compiler is tested against it.
 
 `Axioms.lean` checks that every declaration of the library rests on Lean's own three

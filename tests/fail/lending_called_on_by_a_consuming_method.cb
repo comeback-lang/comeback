@@ -1,0 +1,19 @@
+package main
+
+type conn struct{ names []string }
+
+func (c sink conn) Close() { println(len(c.names)) }
+
+type pool struct{ conns []conn }
+
+func (p pool) At(i int) conn from p { return p.conns[i] }
+
+func (p inout pool) Ref(i int) conn from p { return p.conns[i] }
+
+func main() {
+	p := pool{conns: []conn{conn{}, conn{}}}
+	p.At(0).Close()
+	c := p.At(1)
+	c.Close()
+	p.Ref(0).Close()
+}

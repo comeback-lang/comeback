@@ -698,6 +698,7 @@ theorem statement_sim {c : Ctx} {st : Stmt} {s : State} {a a' : AState} {u : Uni
     rw [Array.forM_eq_list] at h ⊢
     exact endLocals_sim st.locals.toList r h
   case drop => cases h
+  case held => cases h
   case swap =>
     refine Sim.apply_kept (R := fun _ _ => True) ?_ h
     refine Sim.bind (resolve_Sim K0) fun t T s1 a1 k1 ht => ?_

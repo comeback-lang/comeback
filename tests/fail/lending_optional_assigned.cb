@@ -1,0 +1,21 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct {
+	some row?
+	by   map[string]row
+}
+
+func (t inout table) Some() row? from t { return t.some }
+
+func (t inout table) At(k string) row ! error from t { return t.by[k] or { panic("no such row") } }
+
+func main() {
+	t := table{some: none, by: map[string]row{}}
+	t.Some() = row{n: 1}
+	t.At("a") = row{n: 2}
+}

@@ -1,0 +1,94 @@
+error[E0804]: `Bump(&b.Tail())` borrows the window `b.Tail()`, which is gone when `called` returns
+  at fail/lent_window_held_for_writing_returned.cb:25:9
+   |
+15 | func Bump(xs inout []int) (mutating func()) from xs {
+   |                                             ~~~~~~~ what `Bump` returns borrows from `xs`
+  ...
+25 |     return Bump(&b.Tail())
+   |            ^^^^^^^^^^^^^^^ this function value refers to the window `b.Tail()`
+   |                  ~~~~~~~~ `b.Tail()` is a window: `called` holds its start and its length until it returns
+   |
+note: a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `called`, and does not
+help: return a function literal that makes the window each time it runs: it takes `b.Tail()` there, calls `Bump` with it, and uses the result
+
+error[E0804]: `f` borrows the window `tail`, which is gone when `calledByName` returns
+  at fail/lent_window_held_for_writing_returned.cb:31:9
+   |
+15 | func Bump(xs inout []int) (mutating func()) from xs {
+   |                                             ~~~~~~~ what `Bump` returns borrows from `xs`
+  ...
+30 |     f := Bump(&tail)
+   |     ~ `f` holds the result of `Bump(&tail)`
+   |                ~~~~ `tail` is a window: `calledByName` holds its start and its length until it returns
+31 |     return f
+   |            ^ this function value refers to the window `tail`
+   |
+note: a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `calledByName`, and does not
+help: return a function literal that makes the window each time it runs: it takes `b.Tail()` there, calls `Bump` with it, and uses the result
+
+error[E0804]: `Bump(&r)` borrows the window `r`, which is gone when `borrowed` returns
+  at fail/lent_window_held_for_writing_returned.cb:38:9
+   |
+15 | func Bump(xs inout []int) (mutating func()) from xs {
+   |                                             ~~~~~~~ what `Bump` returns borrows from `xs`
+  ...
+38 |     return Bump(&r)
+   |            ^^^^^^^^ this function value refers to the window `r`
+   |                  ~ `r` is a window: `borrowed` holds its start and its length until it returns
+   |
+note: a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `borrowed`, and does not
+help: return a function literal that makes the window each time it runs: it takes `b.bytes[1:]` there, calls `Bump` with it, and uses the result
+
+error[E0804]: `Bump(&r)` borrows the window `r`, which is gone when `rebound` returns
+  at fail/lent_window_held_for_writing_returned.cb:48:9
+   |
+15 | func Bump(xs inout []int) (mutating func()) from xs {
+   |                                             ~~~~~~~ what `Bump` returns borrows from `xs`
+  ...
+48 |     return Bump(&r)
+   |            ^^^^^^^^ this function value refers to the window `r`
+   |                  ~ `r` is a window: `rebound` holds its start and its length until it returns
+   |
+note: a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `rebound`, and does not
+help: return a function literal that makes the window each time it runs: it takes `b.rows[0][1:]` there, calls `Bump` with it, and uses the result
+
+error[E0804]: `Bump(&row)` borrows the window `row`, which is gone when `moved` returns
+  at fail/lent_window_held_for_writing_returned.cb:57:9
+   |
+15 | func Bump(xs inout []int) (mutating func()) from xs {
+   |                                             ~~~~~~~ what `Bump` returns borrows from `xs`
+  ...
+57 |     return Bump(&row)
+   |            ^^^^^^^^^^ this function value refers to the window `row`
+   |                  ~~~ `row` is a window: `moved` holds its start and its length until it returns
+   |
+note: a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `moved`, and does not
+help: return a function literal that makes the window each time it runs: it takes `row[1:]` there, calls `Bump` with it, and uses the result
+
+error[E0804]: `Bump(&w)` borrows the window `w`, which is gone when `found` returns
+  at fail/lent_window_held_for_writing_returned.cb:64:10
+   |
+15 | func Bump(xs inout []int) (mutating func()) from xs {
+   |                                             ~~~~~~~ what `Bump` returns borrows from `xs`
+  ...
+64 |         return Bump(&w)
+   |                ^^^^^^^^ this function value refers to the window `w`
+   |                      ~ `w` is a window: `found` holds its start and its length until it returns
+   |
+note: a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `found`, and does not
+help: return a function literal that makes the window each time it runs: it takes `row[1:]` there, calls `Bump` with it, and uses the result
+
+error[E0804]: `w.Bump()` borrows the window `w`, which is gone when `method` returns
+  at fail/lent_window_held_for_writing_returned.cb:71:9
+   |
+10 | func (l inout List) Bump() (mutating func()) from l {
+   |                                              ~~~~~~ what `Bump` returns borrows from `l`
+  ...
+71 |     return w.Bump()
+   |            ^^^^^^^^ this function value refers to the window `w`
+   |            ~ `w` is a window: `method` holds its start and its length until it returns
+   |
+note: a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `method`, and does not
+help: return a function literal that makes the window each time it runs: it takes `l[1:]` there, calls `Bump` with it, and uses the result
+
+cb: found 7 errors; run `cb explain E0804` to read more about the first

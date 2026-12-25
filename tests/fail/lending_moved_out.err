@@ -1,0 +1,85 @@
+error[E0701]: `c.Get(0)` cannot be stored in a literal: that would move it out of `c`, which `c.Get(0)` only lends
+  at fail/lending_moved_out.cb:39:16
+   |
+39 |     return box{e: c.Get(0)}
+   |                   ^^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.Get(0))`
+
+error[E0701]: `c.At(1)` cannot be passed to parameter `e` of `keep`, which is `sink`: that would move it out of `c`, which `c.At(1)` only lends
+  at fail/lending_moved_out.cb:43:7
+   |
+43 |     keep(c.At(1))
+   |          ^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.At(1))`
+help: to take the value and leave another in its place, write `replace(&c.At(1), ...)`
+
+error[E0701]: `c.Get(2)` cannot be returned: that would move it out of `c`, which `c.Get(2)` only lends
+  at fail/lending_moved_out.cb:47:9
+   |
+47 |     return c.Get(2)
+   |            ^^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.Get(2))`
+help: to lend the caller an `entry` that stays in `c`, say so in the signature
+   |
+46 | func returned(c cache) entry from c {
+   |                              ++++++
+
+error[E0701]: `c.Get(3)` cannot be stored in `all`: that would move it out of `c`, which `c.Get(3)` only lends
+  at fail/lending_moved_out.cb:51:20
+   |
+51 |     all = append(all, c.Get(3))
+   |                       ^^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.Get(3))`
+
+error[E0701]: `e` cannot be passed to parameter `e` of `keep`, which is `sink`: that would move it out of `c.Get(4)`, which `e` only borrows
+  at fail/lending_moved_out.cb:56:7
+   |
+56 |     keep(e)
+   |          ^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(e)`
+
+error[E0804]: `c.Row(5)` is a window and cannot be stored in a literal
+  at fail/lending_moved_out.cb:60:28
+   |
+60 |     return box{e: entry{data: c.Row(5)}}
+   |                               ^^^^^^^^ this refers to elements that `c` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+60 |     return box{e: entry{data: clone(c.Row(5))}}
+   |                               ++++++        +
+
+error[E0701]: `c.Get(7)` cannot be stored in `c.At(6)`: that would move it out of `c`, which `c.Get(7)` only lends
+  at fail/lending_moved_out.cb:64:12
+   |
+64 |     c.At(6) = c.Get(7)
+   |               ^^^^^^^^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.Get(7))`
+
+error[E0701]: `e` cannot be stored in `c.At(8)`: that would move it out of the parameter `e`, which the caller lent
+  at fail/lending_moved_out.cb:65:12
+   |
+63 | func exchanged(c inout cache, e entry) {
+   |                               ~ `e` is declared in the default mode, which borrows it from the caller
+64 |     c.At(6) = c.Get(7)
+65 |     c.At(8) = e
+   |               ^ an `entry` is moved, not copied
+   |
+note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(e)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 8 errors; run `cb explain E0701` to read more about the first

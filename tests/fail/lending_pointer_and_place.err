@@ -1,0 +1,38 @@
+error[E0402]: `l.head` is of type `*node`, but `Head` lends a `node`
+  at fail/lending_pointer_and_place.cb:14:43
+   |
+14 | func (l list) Head() node from l { return l.head }
+   |                           ~~~~~~ what `Head` returns borrows from `l`
+   |                                           ^^^^^^ this is the pointer, and not what it owns
+   |
+help: to lend what the pointer owns, name that
+   |
+14 | func (l list) Head() node from l { return *l.head }
+   |                                           +
+
+error[E0402]: `l.last` is of type `node`, but the result of `Last` is `*node`
+  at fail/lending_pointer_and_place.cb:16:44
+   |
+16 | func (l list) Last() *node from l { return l.last }
+   |                            ~~~~~~ what `Last` returns borrows from `l`
+   |                                            ^^^^^^ expected `*node`, found `node`
+   |
+note: a pointer owns a value that lives on the heap. A place that is lent is written with its own type, and the `from` clause says that the caller gets the place itself, and no copy
+help: to lend the caller the place, declare the result with its type
+   |
+16 | func (l list) Last() *node from l { return l.last }
+   |                      -
+
+error[E0402]: `n` is of type `*node`, but `owned` lends a `node`
+  at fail/lending_pointer_and_place.cb:18:42
+   |
+18 | func owned(n *node) node from n { return n }
+   |                          ~~~~~~ what `owned` returns borrows from `n`
+   |                                          ^ this is the pointer, and not what it owns
+   |
+help: to lend what the pointer owns, name that
+   |
+18 | func owned(n *node) node from n { return *n }
+   |                                          +
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

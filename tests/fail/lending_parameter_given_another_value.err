@@ -1,0 +1,49 @@
+error[E0804]: `xs` is given a window of `ys`, and `other` may return only what borrows from `xs`
+  at fail/lending_parameter_given_another_value.cb:18:7
+   |
+17 | func other(xs []int, ys []int) []int from xs {
+   |                                      ~~~~~~~ what `other` returns borrows from `xs`
+18 |     xs = ys
+   |          ^^ this comes from `ys`, which the `from` clause does not name
+   |
+note: the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of `ys` is lent for the call alone: it may change or go away while the result is still used. So `xs` may move its ends, as in `xs = xs[1:]`, and stands for a window of nothing else
+help: where only this function reads the elements, use `ys` itself, and leave `xs` as it is
+help: where the result is to read them, let the caller choose what it passes as `xs`
+
+error[E0410]: `p.a` is assigned, but the parameter `p` is read only
+  at fail/lending_parameter_given_another_value.cb:23:2
+   |
+22 | func k1(p pair) int from p {
+   |         ~ `p` is declared in the default mode, which borrows it for reading
+   |                     ~~~~~~ what `k1` returns borrows from `p`
+23 |     p.a = 3
+   |     ^^^ this would change what the caller lent
+   |
+note: what the function returns is a place of `p`, so the function is lent the caller's value itself, also of a type that is copied everywhere else; only the mode `inout` lets it change that
+help: to change the caller's value, declare the parameter `inout`: `p inout pair`; the caller then passes it with `&`
+
+error[E0410]: `p` is assigned, but the parameter `p` is read only
+  at fail/lending_parameter_given_another_value.cb:28:2
+   |
+27 | func k2(p pair) int from p {
+   |         ~ `p` is declared in the default mode, which borrows it for reading
+   |                     ~~~~~~ what `k2` returns borrows from `p`
+28 |     p = pair{1, 2}
+   |     ^ this would change what the caller lent
+   |
+note: what the function returns is a place of `p`, so the function is lent the caller's value itself, also of a type that is copied everywhere else; only the mode `inout` lets it change that
+help: to change the caller's value, declare the parameter `inout`: `p inout pair`; the caller then passes it with `&`
+
+error[E0410]: `&p.b` lends `p.b` for writing, but the parameter `p` is read only
+  at fail/lending_parameter_given_another_value.cb:35:7
+   |
+34 | func k3(p pair) int from p {
+   |         ~ `p` is declared in the default mode, which borrows it for reading
+   |                     ~~~~~~ what `k3` returns borrows from `p`
+35 |     bump(&p.b)
+   |          ^^^^ this would change what the caller lent
+   |
+note: what the function returns is a place of `p`, so the function is lent the caller's value itself, also of a type that is copied everywhere else; only the mode `inout` lets it change that
+help: to change the caller's value, declare the parameter `inout`: `p inout pair`; the caller then passes it with `&`
+
+cb: found 4 errors; run `cb explain E0804` to read more about the first

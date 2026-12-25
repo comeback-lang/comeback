@@ -1,0 +1,150 @@
+error[E0812]: `l.items` is changed while `t` borrows from `l` for writing
+  at fail/lending_borrow_used_after_change.cb:50:2
+   |
+49 |     t := &l.at(1)
+   |           ~ the result of `l.at(1)` borrows `l` here, to write through it
+50 |     l.items = append(l.items, "x")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `l.items` is changed here
+51 |     t = "changed to be long enough"
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `t` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `l`, and which place is not known here, so that all of `l` stays lent from the call to the last use of what is returned
+help: use `t` for the last time before this, or reach the value through `t` until then
+
+error[E0812]: `root.kids` is changed while `cur` borrows from it for writing
+  at fail/lending_borrow_used_after_change.cb:60:2
+   |
+56 |     cur := &root
+   |            ~~~~~ `cur` borrows from `root.kids` here, to write through it
+57 |     for i := 0; i < 2; i++ {
+58 |         cur = &cur.kid(0)
+   |                ~~~ `cur` is written through here, while it borrows from `root.kids`
+59 |     }
+60 |     root.kids = []node{}
+   |     ^^^^^^^^^^^^^^^^^^^^ `root.kids` is changed here
+61 |     cur.name = "z"
+   |     ~~~~~~~~~~~~~~ `cur` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `cur` for the last time before this, or reach the value through `cur` until then
+
+error[E0810]: `l.head` is changed while `t` borrows from `l`
+  at fail/lending_borrow_used_after_change.cb:67:2
+   |
+66 |     t := &l.title()
+   |           ~ the result of `l.title()` borrows `l` here
+67 |     l.head = "another that is long enough"
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `l.head` is changed here
+68 |     println(t)
+   |             ~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `l`, and which place is not known here, so that all of `l` stays lent from the call to the last use of what is returned
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is changed while the result of `rows(xs, 0)` borrows from it
+  at fail/lending_borrow_used_after_change.cb:74:3
+   |
+73 |     for _, x := range rows(xs, 0) {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the loop walks the result of `rows(xs, 0)`, and needs it until its last turn
+   |                            ~~ the result of `rows(xs, 0)` borrows `xs` here
+74 |         xs = append(xs, x)
+   |         ^^^^^^^^^^^^^^^^^^ `xs` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `xs`, and which place is not known here, so that all of `xs` stays lent from the call to the last use of what is returned
+help: gather in a variable of its own what is to be changed, and change `xs` after the loop
+
+error[E0811]: `l` is moved while `t` borrows from it
+  at fail/lending_borrow_used_after_change.cb:81:6
+   |
+80 |     t := &l.title()
+   |           ~ the result of `l.title()` borrows `l` here
+81 |     eat(l)
+   |         ^ `l` is moved here
+82 |     println(t)
+   |             ~ `t` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there is declared with a `from` clause: it returns a place of `l`, and which place is not known here, so that all of `l` stays lent from the call to the last use of what is returned
+help: use `t` for the last time before `l` is moved: a borrow ends where it is last used
+
+error[E0810]: `l.items` is changed while `t` borrows from `l`
+  at fail/lending_borrow_used_after_change.cb:88:2
+   |
+87 |     t := &l.find(1) or { return }
+   |           ~ the result of `l.find(1)` borrows `l` here
+88 |     l.items = []string{}
+   |     ^^^^^^^^^^^^^^^^^^^^ `l.items` is changed here
+89 |     println(t)
+   |             ~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `l`, and which place is not known here, so that all of `l` stays lent from the call to the last use of what is returned
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/lending_borrow_used_after_change.cb:104:13
+    |
+104 |         r = &rows(ys, 0)
+    |                   ^^ the result of `rows(ys, 0)` borrows `ys` here
+105 |     }
+    |     ~ `ys` is freed here, where its scope ends
+106 |     println(r[0])
+    |             ~~~~ and `r` is used here, after that
+    |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: the function that is called there is declared with a `from` clause: it returns a place of `ys`, and which place is not known here, so that all of `ys` stays lent from the call to the last use of what is returned
+help: declare `ys` where `r` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+error[E0812]: `l` is lent for writing while `a` borrows from it for writing
+  at fail/lending_borrow_used_after_change.cb:112:8
+    |
+111 |     a := &l.at(0)
+    |           ~ the result of `l.at(0)` borrows `l` here, to write through it
+112 |     b := &l.at(1)
+    |           ^ `l` is lent for writing here
+113 |     a = "a new one that is long"
+    |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `a` is written through here, after that
+    |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `l`, and which place is not known here, so that all of `l` stays lent from the call to the last use of what is returned
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+error[E0810]: `xs` is changed while `r` borrows from it
+  at fail/lending_borrow_used_after_change.cb:120:2
+    |
+119 |     r := &rows(xs, 0)
+    |                ~~ the result of `rows(xs, 0)` borrows `xs` here
+120 |     xs = append(xs, "c")
+    |     ^^^^^^^^^^^^^^^^^^^^ `xs` is changed here
+121 |     println(r[0])
+    |             ~~~~ `r` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `xs`, and which place is not known here, so that all of `xs` stays lent from the call to the last use of what is returned
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `l.head` is changed while `f` borrows from `l`
+  at fail/lending_borrow_used_after_change.cb:128:2
+    |
+126 |     t := &l.title()
+    |           ~ the result of `l.title()` borrows `l` here
+127 |     f := func() { println(t) }
+128 |     l.head = "x"
+    |     ^^^^^^^^^^^^ `l.head` is changed here
+129 |     f()
+    |     ~~~ `f` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` was made from `t`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there is declared with a `from` clause: it returns a place of `l`, and which place is not known here, so that all of `l` stays lent from the call to the last use of what is returned
+help: use `f` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 10 errors; run `cb explain E0812` to read more about the first

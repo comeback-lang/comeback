@@ -277,6 +277,9 @@ func (c *checker) notAPlace(operand int32) {
 func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 	entry := c.strip(x.node)
 	n := c.tree.Node(entry)
+	if x.root != 0 && c.returning != 0 && c.returning == entry && c.clauseTold(x.root, "returned") {
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.MovedOutOfPlace,
 		Message: "`" + c.text(entry) + "` cannot be read as a value: that would move the entry out of the map `" + c.text(n.A) + "`",
@@ -291,6 +294,9 @@ func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 		d.Help = append(d.Help, "to look at the entry where it is, borrow it in a variable of its own, `v := &"+c.text(entry)+" or { ... }`, and use `v`")
 	} else {
 		d.Help = append(d.Help, "to look at the entry where it is, borrow it: `&"+c.text(entry)+" or { ... }`, or `if v := &"+c.text(entry)+" { ... }`")
+	}
+	if fixes := c.placeClause(x.node, x); len(fixes) > 0 {
+		d.Help, d.Fixes = []string{}, append(d.Fixes, fixes...)
 	}
 	d.Help = append(d.Help, "to take the entry out of the map, write `delete("+c.text(n.A)+", "+c.text(n.B)+")`, which yields it as an optional")
 	c.report(d)
@@ -465,8 +471,11 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 	}
 	// Whether the place is lent to a parameter of a function type that only calls it.
 	called := c.usedAs(n.A) == useLent
+	if unwrap {
+		c.opens = inner
+	}
 	x := c.expr(n.A)
-	c.ampFor = 0
+	c.ampFor, c.opens = 0, 0
 	if kind == syntax.NodeOr && x.mode == modeVar && T.IsNothing(x.typ) {
 		place := c.text(c.tree.Node(inner).A)
 		c.report(diag.Diagnostic{
@@ -867,6 +876,9 @@ func (c *checker) keptType(from types.Type, to types.Type) string {
 func (c *checker) ownsSlice(x operand, t types.Type, value int32, name string, ro bool) bool {
 	if c.info.Types.Under(t) != types.KindSlice || x.window || x.lent != 0 || ro || name == "" || name == "_" {
 		return false
+	}
+	if x.called != 0 && c.info.Objects[c.info.Implicit[x.called]].Window {
+		return false // the optional or the result of a call that lends a window
 	}
 	inner := c.strip(c.operandOf(value))
 	if c.tree.Node(inner).Kind == syntax.NodeOr {
@@ -2536,6 +2548,10 @@ func (c *checker) movable(x operand) (bool, string) {
 	switch {
 	case o.Func == -1:
 		return false, "the package variable " + name
+	case o.call != 0 && o.Source != 0:
+		return false, "`" + c.asWritten(o.Source) + "`, which " + name + " only lends"
+	case o.call != 0:
+		return false, "the place that " + name + " only lends"
 	case o.Borrow && o.From != 0:
 		return false, "`" + c.borrowedPlace(o.From) + "`, which " + name + " only borrows"
 	case o.Borrow:
@@ -2883,15 +2899,8 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	o := Object{}
 	if x.root != 0 {
 		o = c.info.Objects[x.root]
-		for fi := c.fn; fi >= 0; fi = c.info.Funcs[fi].Outer {
-			if c.info.Funcs[fi].Waits == x.root {
-				// The signature says that the result borrows from this parameter,
-				// and was told that cb does not compile that yet.
-				return
-			}
-			if !c.info.Funcs[fi].Lit {
-				break
-			}
+		if c.clauseTold(x.root, how) {
+			return
 		}
 	}
 	d := diag.Diagnostic{
@@ -2932,6 +2941,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to store a copy of its own, write `clone("+place+")`")
 	}
 	inLiteral := c.captured(x.root)
+	if how == "returned" && !inLiteral {
+		d.Fixes = append(d.Fixes, c.placeClause(x.node, x)...)
+		help = append(help, c.calledInPlace(x)...)
+	}
 	switch {
 	case inLiteral && how == capturing && c.inLoopBody():
 		d.Notes = append(d.Notes, "the body of a loop over a function is called for every turn, so a function literal in it cannot take over a variable of the function around the loop: the next turn would find nothing")
@@ -3165,6 +3178,7 @@ type local struct {
 	lit    int32 // the function literal it is declared from, plus one
 	bound  int32 // the method value it is declared from, plus one
 	seen   bool  // with borrow: an interface value that is lent the place it was declared from
+	reads  bool  // bound to what a call lends, without `&`: see Object.reads
 	// lenders is what the function value that the variable is declared from borrows
 	// from, for the result of a call of a function with `from`.
 	lenders []lender
@@ -3282,7 +3296,7 @@ func (c *checker) rootOf(node int32) int32 {
 			}
 			node = n.A
 		default:
-			return 0
+			return c.lentAt(node)
 		}
 	}
 }
@@ -3502,8 +3516,12 @@ func (c *checker) spreadWrites() {
 // does not. name is the variable when it is declared here from `&value`: it can then
 // hold the value itself.
 func (c *checker) rooted(x operand, value int32, window bool, name string) bool {
-	if x.root != 0 {
+	if x.root != 0 && (c.info.Objects[x.root].call == 0 || !c.info.Objects[x.root].rootless) {
 		return true
+	}
+	if x.root != 0 {
+		c.lentByTemporary(value, x.root)
+		return false
 	}
 	if c.behindRaw(value) != 0 || c.rawWindow(value) {
 		// Storage behind a raw pointer does not end with the statement. When it
@@ -3575,6 +3593,14 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 	if typed && !c.expected(&x, declared, "variable `"+name+"`") {
 		return x, local{}
 	}
+	if x.called != 0 && x.mode == modeVar && !T.IsCopy(x.typ) && (!typed || declared == x.typ) {
+		// What a call lends is read where it is: the variable is bound to the place.
+		if !c.rooted(x, value, x.window, "") {
+			return invalid(), local{}
+		}
+		window := T.Under(x.typ) == types.KindSlice
+		return x, local{borrow: !window, window: window, ro: true, reads: true}
+	}
 	c.single(&x)
 	if !typed {
 		c.defaultType(&x)
@@ -3607,7 +3633,7 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 // variable declares a local variable of a kind. from is the value it is declared from,
 // and root the variable that value is part of.
 func (c *checker) variable(ident int32, t types.Type, kind local, from int32, root int32) int32 {
-	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, cutAt: kind.cutAt, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
+	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, cutAt: kind.cutAt, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, reads: kind.reads, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
 	c.declare(obj)
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
@@ -3635,6 +3661,10 @@ func (c *checker) standsFor(obj int32, value int32) {
 // frozenLocal reports a write through a local that depends on something read only.
 func (c *checker) frozenLocal(node int32, root int32, action string) {
 	o := c.info.Objects[root]
+	if o.call != 0 {
+		c.frozenCall(node, root, action)
+		return
+	}
 	c.sealedTold(root)
 	// The write is what the variable was for: it is not reported as unused as well.
 	c.info.Objects[root].Used = true
@@ -3648,6 +3678,8 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		Primary: diag.Label{Span: c.span(node), Text: "this would change what `" + o.Name + "` only reads"},
 	}
 	switch {
+	case o.reads:
+		c.boundToRead(&d, o)
 	case c.locked(o.Source):
 		so := c.info.Objects[o.Source]
 		so.Name = c.asWritten(o.Source)
@@ -3657,6 +3689,9 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		}
 		if so.Param {
 			what = "the " + c.what(o.Source) + " `" + so.Name + "`, which the caller lent for reading"
+		}
+		if so.call != 0 {
+			what = "what `" + so.Name + "` lends for reading"
 		}
 		here := strings.Replace(what, ",", " here,", 1)
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` " + pick(o.Borrow, "borrows from ", "is a window of ") + what}}
@@ -3671,6 +3706,9 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 			}
 		}
 		d.Notes = []string{"what can be done through a borrow or a window is what can be done to the place it was made from"}
+		if call := c.readCall(o.Source); call != 0 {
+			c.callReads(&d, call)
+		}
 		if so.Param && so.Mode == types.ModeDefault {
 			d.Help = []string{"to change what the caller lent, declare the " + c.what(o.Source) + " `" + so.Name + "` in the mode `inout`"}
 		}
@@ -3716,13 +3754,32 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 	if bare := c.bare(node); o.Borrow && c.tree.Node(bare).Kind == syntax.NodeIdent && c.info.Ref[bare] == root {
 		// `cur = cur.next`: the whole borrow is assigned, which may be meant to move
 		// the borrow on to another place. That is written with `&`.
-		help := []string{"to make `" + o.Name + "` borrow another place from here on, lend it that place: `" + o.Name + " = &...`. Without `&` an assignment writes to the place that `" + o.Name + "` borrows"}
+		does := "borrow"
+		if o.reads {
+			does = "read"
+		}
+		help := []string{"to make `" + o.Name + "` " + does + " another place from here on, lend it that place: `" + o.Name + " = &...`. Without `&` an assignment writes to the place that `" + o.Name + "` borrows"}
 		for _, other := range d.Help {
 			help = append(help, other)
 		}
 		d.Help = help
 	}
 	c.report(d)
+}
+
+// clauseTold reports whether a value that starts at the variable root, and that is used as how
+// says, needs no message: the signature says that the result borrows, and its clause was
+// reported.
+func (c *checker) clauseTold(root int32, how string) bool {
+	for fi := c.fn; fi >= 0; fi = c.info.Funcs[fi].Outer {
+		if waits := c.info.Funcs[fi].Waits; waits != 0 && (waits == root || waits < 0 && how == "returned" && c.info.Objects[root].Param) {
+			return true
+		}
+		if !c.info.Funcs[fi].Lit {
+			break
+		}
+	}
+	return false
 }
 
 // escapes reports a window that is put where only a value that owns its storage may
@@ -3735,18 +3792,17 @@ func (c *checker) escapes(x operand, how string) {
 	for root != 0 && c.info.Objects[root].Window && c.info.Objects[root].Source != 0 {
 		root = c.info.Objects[root].Source
 	}
-	lent := false
+	if root != 0 && c.clauseTold(root, how) {
+		return
+	}
 	behind := c.rawWindow(x.node)
 	if root != 0 && c.info.Objects[root].Window && c.info.Objects[root].From != 0 && c.rawWindow(c.info.Objects[root].From) {
 		behind = true // a variable that holds a window `unsafe.Slice` made
 	}
 	if root != 0 {
 		owner = "`" + c.info.Objects[root].Name + "`"
-		if o := c.info.Objects[root]; o.Param && o.Mode != types.ModeSink {
-			lent = true
-			if T.Under(o.Type) == types.KindSlice {
-				owner = "the caller of this function"
-			}
+		if o := c.info.Objects[root]; o.Param && o.Mode != types.ModeSink && T.Under(o.Type) == types.KindSlice {
+			owner = "the caller of this function"
 		}
 	}
 	// A variable that stands for the place it was declared from is a borrow of the
@@ -3756,7 +3812,7 @@ func (c *checker) escapes(x operand, how string) {
 		Code:    diag.DependentEscapes,
 		Message: "`" + text + "` is " + pick(stands, "a borrow", "a window") + " and cannot be " + how,
 		Primary: diag.Label{Span: c.span(x.node), Text: "this refers to " + pick(stands, "a slice", "elements") + " that " + owner + " owns"},
-		Notes:   []string{"a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"},
+		Notes:   []string{"a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"},
 	}
 	if behind {
 		d.Primary.Text = "this refers to elements behind a raw pointer, which a window does not own"
@@ -3767,11 +3823,9 @@ func (c *checker) escapes(x operand, how string) {
 		}
 	}
 	if stands {
-		d.Notes = []string{"a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"}
+		d.Notes = []string{"a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"}
 	}
-	if how == "returned" && lent {
-		d.Notes = append(d.Notes, "a function that returns a window of what it was lent says so in its signature with `from`, which arrives with a later version of cb")
-	}
+	d.Fixes = append(d.Fixes, c.placeClause(x.node, x)...)
 	switch {
 	case stands:
 		// A copy is not what a borrow of the whole slice is for.
@@ -3783,7 +3837,7 @@ func (c *checker) escapes(x operand, how string) {
 			text = c.tree.Text(c.operandOf(x.node))
 		}
 		if copied, ok := c.cloneText(x.node, x.typ, text); ok {
-			d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"}}
+			d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(x.node), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"})
 		} else {
 			// A type with a cleanup method is not cloned.
 			d.Help = []string{"`" + c.typeName(x.typ) + "` has a cleanup method, so `clone` makes no second value of it: use a value that owns its elements, made where the type's package makes them"}
@@ -3831,7 +3885,7 @@ func (c *checker) kindMismatch(l int32, obj int32, x operand, value int32) {
 		d.Primary = diag.Label{Span: c.span(value), Text: "nothing would own this slice"}
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` holds a window"}}
 		d.Notes = []string{"a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does"}
-		if x.mode == modeVar && x.root != 0 && c.tree.Node(c.bare(value)).Kind != syntax.NodeCall {
+		if kind := c.tree.Node(c.bare(value)).Kind; x.mode == modeVar && x.root != 0 && kind != syntax.NodeCall && kind != syntax.NodeOr {
 			end := c.span(value).End
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "[:]", Text: "to look at `" + c.text(value) + "` through `" + o.Name + "`, take a window of it"}}
 		} else {
@@ -3910,6 +3964,9 @@ func (c *checker) rebind(l int32, r int32) bool {
 		return false
 	}
 	if o.Borrow && !c.isBorrow(r) {
+		if o.reads && c.mayLend(r) {
+			return c.readsAnother(l, r, obj)
+		}
 		return false // the value is written through the borrow
 	}
 	c.lhs(l)
@@ -4024,6 +4081,11 @@ func (c *checker) rebind(l int32, r int32) bool {
 	}
 	if _, seen := c.kept[before.lent]; before.lent != 0 && !seen && c.tree.Node(c.bare(r)).Kind == syntax.NodeIdent {
 		c.kept[before.lent] = c.span(r)
+	}
+	if before.called != 0 && before.mode == modeVar && !before.window && T.Under(before.typ) == types.KindSlice {
+		// The place of a slice that a call lends: the variable is a window of the slice
+		// that is there, as one that is declared from the call is.
+		before.window, before.ro = true, c.sealed(before.root, r)
 	}
 	if !(before.window && T.Under(before.typ) == types.KindSlice) {
 		// A slice that owns its elements.

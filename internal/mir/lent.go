@@ -236,6 +236,11 @@ func replaces(p Program, carried [][]bool) [][]bool {
 				case StmtSwap:
 					mark(s.Dest)
 					mark(s.Base)
+				case StmtBorrow:
+					// The caller may give the place that it is lent another value.
+					if t := PlaceType(p, f, s.Dest); p.Types.Writes(t) && !p.Types.HoldsBits(t) {
+						mark(s.Base)
+					}
 				case StmtDrop:
 					mark(s.Base)
 				case StmtAssign:

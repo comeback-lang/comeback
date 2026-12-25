@@ -10,6 +10,10 @@ error[E0701]: `a` cannot be returned: that would move it out of the parameter `a
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(a)`
 help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `a`, say so in the signature
+  |
+6 | func longest(a []int, b []int) []int from a {
+  |                                      ++++++
 
 error[E0701]: `b` cannot be returned: that would move it out of the parameter `b`, which the caller lent
   at fail/slice_parameter_returned.cb:10:9
@@ -23,5 +27,9 @@ error[E0701]: `b` cannot be returned: that would move it out of the parameter `b
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(b)`
 help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `b`, say so in the signature
+   |
+ 6 | func longest(a []int, b []int) []int from b {
+   |                                      ++++++
 
 cb: found 2 errors; run `cb explain E0701` to read more about the first

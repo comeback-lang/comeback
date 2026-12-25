@@ -1,0 +1,108 @@
+package main
+
+// A function value that writes a slice holds the place that has the slice. Such a place is
+// reached through borrows, windows and calls, and stays where the caller has it.
+
+type Block struct {
+	bytes []int
+	rows  [][]int
+}
+
+func Bump(xs inout []int) (mutating func()) from xs {
+	return func() { xs[0]++ }
+}
+
+func Same[T any](x T) T from x {
+	return x
+}
+
+func (b inout Block) Row(i int) [][]int from b {
+	return b.rows[i:i+1]
+}
+
+// A variable that stands for an element, and a borrow of a field that is given one.
+func element(b inout Block, i int) (mutating func()) from b {
+	row := &b.rows[i]
+	return Bump(&row)
+}
+
+func either(b inout Block, deep bool) (mutating func()) from b {
+	r := &b.bytes
+	if deep {
+		r = &b.rows[0]
+	}
+	return Bump(&r)
+}
+
+// The elements of a window are places of the slice, however the window is reached.
+func inWindow(b inout Block) (mutating func()) from b {
+	w := &b.rows[1:]
+	return Bump(&w[0])
+}
+
+func inCalled(b inout Block) (mutating func()) from b {
+	return Bump(&b.Row(1)[0])
+}
+
+func inLoop(b inout Block) (mutating func()) from b {
+	w := &b.rows[1:]
+	for _, row := range &w {
+		return Bump(&row)
+	}
+	return Bump(&b.bytes)
+}
+
+// A window that is lent on whole gives a window: what is returned has the elements.
+func rest(xs []int) []int from xs {
+	w := xs[1:]
+	return Same(w)
+}
+
+func over(n int) int {
+	a := [64]int{}
+	for i := range a {
+		a[i] = n + i
+	}
+	return a[7]
+}
+
+func show(b Block) {
+	println(over(0), b.bytes[0], b.rows[0][0], b.rows[1][0], len(rest(b.bytes)), rest(b.bytes)[0])
+}
+
+func main() {
+	b := Block{bytes: []int{1, 2, 3}, rows: [][]int{[]int{10}, []int{20}}}
+	{
+		f := element(&b, 0)
+		println(over(1))
+		f()
+	}
+	show(b)
+	{
+		f := either(&b, true)
+		println(over(2))
+		f()
+	}
+	{
+		f := either(&b, false)
+		println(over(3))
+		f()
+	}
+	show(b)
+	{
+		f := inWindow(&b)
+		println(over(4))
+		f()
+	}
+	{
+		f := inCalled(&b)
+		println(over(5))
+		f()
+	}
+	{
+		f := inLoop(&b)
+		println(over(6))
+		f()
+	}
+	show(b)
+}

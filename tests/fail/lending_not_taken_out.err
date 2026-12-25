@@ -1,0 +1,98 @@
+error[E1502]: `c.Find(0)` lends an `entry` that stays in `c`, and it may be absent
+  at fail/lending_not_taken_out.cb:38:7
+   |
+20 | func (c cache) Find(i int) entry? from c {
+   |                                   ~~~~~~ what `Find` returns borrows from `c`
+  ...
+38 |     e := c.Find(0)
+   |          ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: an `entry` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `c.Find(0) or { ... }`
+help: or run a block only when it is there: `if v := c.Find(0) { ... }`
+
+error[E1502]: `c.Find(1)` lends an `entry` that stays in `c`, and it may be absent
+  at fail/lending_not_taken_out.cb:43:7
+   |
+20 | func (c cache) Find(i int) entry? from c {
+   |                                   ~~~~~~ what `Find` returns borrows from `c`
+  ...
+43 |     show(c.Find(1))
+   |          ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: an `entry` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `c.Find(1) or { ... }`
+help: or run a block only when it is there: `if v := c.Find(1) { ... }`
+
+error[E0502]: `c.Find(2)` may be absent, and `First` lends an `entry` that is there
+  at fail/lending_not_taken_out.cb:48:46
+   |
+20 | func (c cache) Find(i int) entry? from c {
+   |                ~~~~ `Find` is declared to return `entry?`
+  ...
+48 | func (c cache) First() entry from c { return c.Find(2) }
+   |                              ~~~~~~ what `First` returns borrows from `c`
+   |                                              ^^^^^^^^^ this is an `entry?`: an `entry`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to leave the function where there is none, say so behind the place: `c.Find(2) or { panic("...") }`
+help: to let the caller see that there may be none, declare the result `entry?`
+   |
+48 | func (c cache) First() entry? from c { return c.Find(2) }
+   |                             +
+
+error[E0502]: `c.Find(i)` may be absent, and `Failing` lends an `entry` that is there
+  at fail/lending_not_taken_out.cb:50:61
+   |
+20 | func (c cache) Find(i int) entry? from c {
+   |                ~~~~ `Find` is declared to return `entry?`
+  ...
+50 | func (c cache) Failing(i int) entry ! error from c { return c.Find(i) }
+   |                                             ~~~~~~ what `Failing` returns borrows from `c`
+   |                                                             ^^^^^^^^^ this is an `entry?`: an `entry`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to leave the function where there is none, say so behind the place: `c.Find(i) or { panic("...") }`
+
+error[E1502]: `c.Must(3)` lends an `entry` that stays in `c`, and it may hold an error
+  at fail/lending_not_taken_out.cb:53:7
+   |
+27 | func (c cache) Must(i int) entry ! error from c { return c.rows[i] }
+   |                                          ~~~~~~ what `Must` returns borrows from `c`
+  ...
+53 |     e := c.Must(3)
+   |          ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: an `entry` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `c.Must(3) or { ... }`
+help: or run one block when it is there and another for the error: `if v := c.Must(3) { ... } else { ... }`
+
+error[E1502]: `c.Find(4)` lends an `entry` that stays in `c`, and it may be absent
+  at fail/lending_not_taken_out.cb:57:31
+   |
+20 | func (c cache) Find(i int) entry? from c {
+   |                                   ~~~~~~ what `Find` returns borrows from `c`
+  ...
+57 | func field(c cache) { println(c.Find(4).name) }
+   |                               ^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: an `entry` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `c.Find(4) or { ... }`
+help: or run a block only when it is there: `if v := c.Find(4) { ... }`
+
+error[E1502]: the block of this `or` cannot give a value to use instead of what `c.Find(5)` lends
+  at fail/lending_not_taken_out.cb:60:20
+   |
+60 |     e := c.Find(5) or { entry{} }
+   |          ~~~~~~~~~ this lends an `entry` that stays where it is
+   |                       ^^^^^^^^^^^ nothing would own the value of this block
+   |
+note: an `entry` holds a slice, which makes it a move type, so what is lent is used where it is, and no copy of it is made. Without it, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: to go on with another value where there is none, test for it: `if v := c.Find(5) { ... } else { ... }`
+help: or keep a value of its own in both ways: `var v entry = ...`, and `if found := c.Find(5) { v = clone(found) }`
+
+cb: found 7 errors; run `cb explain E1502` to read more about the first

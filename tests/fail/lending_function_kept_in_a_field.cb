@@ -1,0 +1,12 @@
+package main
+
+type box struct {
+	hooks [](func(int) int)
+	one   func(int) int
+}
+
+func (b box) Hook(i int) (func(int) int) from b { return b.hooks[i] }
+
+func (b box) One() func(int) int { return b.one }
+
+func main() {}

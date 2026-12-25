@@ -9,5 +9,9 @@ error[E0701]: `Bytes(p.data)` cannot be returned: that would move it out of the 
 note: a `Bytes` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(p.data)`
 help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `p`, say so in the signature
+  |
+7 | func payload(p Packet) Bytes from p {
+  |                              ++++++
 
 cb: found 1 error; run `cb explain E0701` to read more about it

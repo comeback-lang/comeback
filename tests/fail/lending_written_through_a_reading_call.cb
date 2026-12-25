@@ -1,0 +1,86 @@
+package main
+
+type entry struct {
+	name string
+	data []int
+	hits int
+}
+
+type cache struct {
+	rows []entry
+	n    int
+}
+
+func (c cache) Get(i int) entry from c { return c.rows[i] }
+
+func (c inout cache) At(i int) entry from c { return c.rows[i] }
+
+func (c cache) Row(i int) []int from c { return c.rows[i].data }
+
+func (c cache) Find(i int) entry? from c {
+	if i < len(c.rows) {
+		return c.rows[i]
+	}
+	return none
+}
+
+func (c cache) Must(i int) entry ! error from c { return c.rows[i] }
+
+func (c cache) Count(i int) int from c { return c.rows[i].hits }
+
+func keep(e sink entry) {}
+
+func hit(e inout entry) { e.hits++ }
+
+type step mutating func() int
+
+func Nth[T any](xs []T, i int) T from xs { return xs[i] }
+
+func assigned(c inout cache) { c.Get(0).hits = 1 }
+
+func whole(c inout cache) { c.Get(1) = entry{} }
+
+func counted(c inout cache) { c.Count(2) += 1 }
+
+func lent(c inout cache) { hit(&c.Get(3)) }
+
+func bound(c inout cache) {
+	e := &c.Get(4)
+	e.hits++
+}
+
+func read(c inout cache) {
+	sixth := c.At(5)
+	sixth.hits++
+}
+
+func element(c inout cache) { c.Row(6)[0] = 1 }
+
+func ranged(c inout cache) {
+	for _, n := range &c.Row(7) {
+		n = 1
+	}
+}
+
+func absent(c inout cache) {
+	if e := &c.Find(8) {
+		e.hits = 2
+	}
+}
+
+func called(s inout []step) int { return Nth(s, 9)() }
+
+func held(s inout []step) int {
+	f := &Nth(s, 10)
+	return f()
+}
+
+func deeper(c inout cache) {
+	e := &c.Get(11)
+	d := &e.data
+	d[0] = 3
+}
+
+func (c inout cache) Again(i int) entry from c { return c.Get(i) }
+
+func main() {}

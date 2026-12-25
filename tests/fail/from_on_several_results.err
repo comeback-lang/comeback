@@ -1,0 +1,29 @@
+error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
+  at fail/from_on_several_results.cb:13:42
+   |
+13 | func (t table) Get(k string) (row, bool) from t { panic("not written") }
+   |                                          ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: to say whether there is one, declare one result that may be absent, and return `none` where there is nothing to lend: `row? from t`
+
+error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
+  at fail/from_on_several_results.cb:15:39
+   |
+15 | func (t table) At(i int) (row, error) from t { panic("not written") }
+   |                                       ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a function that can fail says so with `!`, and returns the error in place of the result: `row ! error from t`
+
+error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
+  at fail/from_on_several_results.cb:17:48
+   |
+17 | func (t table) Pair(i int, j int) (row, []row) from t { panic("not written") }
+   |                                                ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: this version of cb accepts the clause on a function with one result
+help: to lend several places at once, take a function that is given them, as in `use func(row, []row)`, and call that
+
+cb: found 3 errors; run `cb explain E0199` to read more about the first

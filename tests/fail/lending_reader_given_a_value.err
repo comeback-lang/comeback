@@ -1,0 +1,42 @@
+error[E0805]: `r` reads a place that something else owns, and cannot be given `clone(t.one)`, a value of its own
+  at fail/lending_reader_given_a_value.cb:18:6
+   |
+17 |     r := t.At(0)
+   |     ~ `r` is bound to a place here, since what it is declared from lends one
+18 |     r = clone(t.one)
+   |         ^^^^^^^^^^^^ nothing would own this value
+   |
+note: a variable that is declared from a call which lends a place is bound to that place: it owns nothing, and with `=` it is given another place to read
+help: hold the value in a variable of its own: `var other row = clone(t.one)`
+
+error[E0410]: `q` is assigned, but `q` is a borrow that cannot be written through
+  at fail/lending_reader_given_a_value.cb:24:2
+   |
+12 | func (t table) At(i int) row from t { return t.rows[i] }
+   |                              ~~~~~~ what `At` returns borrows from `t`
+  ...
+23 |     q := t.At(0)
+   |     ~ `q` is bound to what the call lends without `&`, which is to read it
+24 |     q = t.one
+   |     ^ this would change what `q` only reads
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `At` takes `t` in the default mode, which lends it for reading
+help: to make `q` read another place from here on, lend it that place: `q = &...`. Without `&` an assignment writes to the place that `q` borrows
+help: to write through `q`, declare the receiver `t` of `At` in the mode `inout`, and bind `q` with `&` in front of the call
+
+error[E0410]: `w` is assigned, but `w` is a borrow that cannot be written through
+  at fail/lending_reader_given_a_value.cb:30:2
+   |
+29 |     w := t.Ref(0)
+   |     ~ `w` is bound to what the call lends without `&`, which is to read it
+30 |     w = t.one
+   |     ^ this would change what `w` only reads
+   |
+note: a function with a `from` clause lends a place that stays where it is. A variable that is declared from the call reads that place, and one that is declared with `&` before the call can be written through: the `&` shows that the write reaches another value
+help: to make `w` read another place from here on, lend it that place: `w = &...`. Without `&` an assignment writes to the place that `w` borrows
+help: to write through `w`, bind it with `&`
+   |
+29 |     w := &t.Ref(0)
+   |          +
+
+cb: found 3 errors; run `cb explain E0805` to read more about the first

@@ -322,11 +322,11 @@ func (c *checker) copies() {
 		}
 		st := make([]bool, len(list))
 		copy(st, in[b])
-		lent := []uint64{}
+		lent := held{}
 		later := [][]bool{}
 		if follows && ls.reached[b] {
-			lent = make([]uint64, len(ls.holders)*ls.words)
-			copy(lent, ls.in[b])
+			lent = ls.nothing()
+			lent.load(ls.in[b])
 			later = make([][]bool, len(block.Stmts)+1)
 			live := ls.after(b)
 			for j := len(block.Stmts); j >= 0; j-- {
@@ -337,7 +337,7 @@ func (c *checker) copies() {
 			}
 		}
 		for j := 0; j <= len(block.Stmts); j++ {
-			if len(lent) > 0 {
+			if lent.words > 0 {
 				for _, id := range made[b][j] {
 					k := list[id]
 					for lid, l := range ls.list {
@@ -348,14 +348,14 @@ func (c *checker) copies() {
 						if !k.writes && !writes {
 							continue // a copy that is only read, and a variable that is only read
 						}
-						span, user, _ := ls.next(lent, later[j], ls.defines(b, j), int32(lid), b, j)
+						span, user, _ := ls.next(&lent, later[j], ls.defines(b, j), int32(lid), b, j)
 						if user < 0 {
 							continue
 						}
 						found = append(found, strayed{copy: id, how: useThrough, span: span, via: l.via, writes: writes, made: l.span, user: user})
 					}
 				}
-				ls.step(lent, b, j)
+				ls.step(&lent, b, j)
 			}
 			if j == len(block.Stmts) && block.Term.Kind == mir.TermReturn {
 				// A named result is read where the function returns.

@@ -1,0 +1,141 @@
+package main
+
+// A value that is seen as an interface type, as `&x.(I)` sees it, is a value of its own. The
+// elements of a slice, the entries of a map and what a pointer owns lie outside of it: a
+// borrow of them stays good when the next one is made in its place.
+
+type shower interface{ Show() }
+
+type names []string
+
+func (n names) Show() { println("names", len(n)) }
+
+type small struct{ n int }
+
+func (s small) Show() { println("small", s.n) }
+
+type node struct{ value *int }
+
+func (n node) Show() { println("node", *n.value) }
+
+type dict struct{ m map[string]string }
+
+func (d dict) Show() { println("dict", len(d.m)) }
+
+type big struct {
+	n    int
+	name string
+	rest names
+}
+
+func (b big) Show() { println("big", b.n) }
+
+func show(s shower) { s.Show() }
+
+func each(xs []any) {
+	word, value := "none", 0
+	w, v, m := &word, &value, &word
+	rest := names{}
+	r := rest[:]
+	for i, x := range &xs {
+		if s := &x.(shower) {
+			if n := &s.(names) {
+				if i == 0 {
+					w = &n[1]
+					r = n[1:]
+				}
+			}
+			if n := &s.(node) {
+				if i == 2 {
+					v = &*n.value
+				}
+			}
+			if d := &s.(dict) {
+				if e := &d.m["k"] {
+					m = &e
+				}
+			}
+		}
+	}
+	println(w, len(r), r[0], v, m)
+}
+
+func deferred(xs []any) {
+	for _, x := range &xs {
+		if s := &x.(shower) {
+			// What is deferred has the value itself, and not the variable.
+			defer show(s)
+			defer s.Show()
+			if t := &s.(small) {
+				defer show(t)
+				defer t.Show()
+			}
+			if d := &s.(dict) {
+				defer show(d)
+			}
+		}
+	}
+	println("deferred")
+}
+
+// In one turn of the loop the borrow is used while the value is there.
+func inTurn(xs []any) int {
+	sum := 0
+	for _, x := range &xs {
+		best := &sum
+		if s := &x.(shower) {
+			if t := &s.(small) {
+				best = &t.n
+			}
+			if b := &s.(big) {
+				best = &b.n
+			}
+			sum += best
+		}
+	}
+	return sum
+}
+
+type holder struct {
+	first any
+	next  any
+	by    map[string]any
+}
+
+func (h holder) Small() small? from h {
+	if r := &h.first.(small) {
+		return r
+	}
+	switch b := &h.next.(type) {
+	case small:
+		return b
+	default:
+		return none
+	}
+}
+
+func (h inout holder) Named(name string) small? from h {
+	if x := &h.by[name] {
+		if r := &x.(small) {
+			return r
+		}
+	}
+	return none
+}
+
+func main() {
+	xs := []any{names{"a", "b"}, names{"c", "d", "e"}, node{value: new(5)}, node{value: new(6)}, dict{m: map[string]string{"k": "found"}}}
+	each(xs)
+	deferred([]any{small{n: 7}, small{n: 8}, names{"x"}, dict{m: map[string]string{}}})
+	println(inTurn([]any{small{n: 7}, small{n: 8}, big{n: 9, name: "nine"}}))
+	h := holder{first: big{n: 1}, next: small{n: 2}, by: map[string]any{"a": small{n: 3}}}
+	if s := h.Small() {
+		println(s.n)
+	}
+	if s := &h.Named("a") {
+		s.n += 10
+	}
+	if s := h.Named("a") {
+		s.Show()
+	}
+}

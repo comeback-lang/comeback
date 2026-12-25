@@ -1,0 +1,72 @@
+package main
+
+// A value of a copy type is copied out of the place that a call lends before the statement
+// does anything else, so the owner is free to be changed by the same statement.
+
+type stack[T copyable] struct{ items []T }
+
+func (s stack[T]) Top() T from s { return s.items[len(s.items)-1] }
+
+func (s inout stack[T]) TopRef() T from s { return s.items[len(s.items)-1] }
+
+func (s stack[T]) At(i int) T from s { return s.items[i] }
+
+func (s inout stack[T]) Push(x T) { s.items = append(s.items, x) }
+
+func (s inout stack[T]) Pair(x T, y T) {
+	s.items = append(s.items, x)
+	s.items = append(s.items, y)
+}
+
+type point struct{ x, y int }
+
+type path struct {
+	points stack[point]
+	names  stack[string]
+	count  int
+}
+
+func (p path) Last() point from p { return p.points.Top() }
+
+func (p path) Find(n int) point? from p {
+	if n < len(p.points.items) {
+		return p.points.items[n]
+	}
+	return none
+}
+
+func (p inout path) Add(q point) {
+	p.points.Push(q)
+	p.count++
+}
+
+func main() {
+	s := stack[int]{items: []int{1}}
+	s.Push(s.Top())
+	s.Push(s.Top() + s.At(0))
+	s.Pair(s.Top(), s.At(1))
+	s.items = append(s.items, s.Top())
+	s.items = append(s.items, s.At(0), s.At(2))
+	s.items[0] = s.Top()
+	s.items[s.At(1)] = 9
+	s.TopRef() += 5
+	for _, x := range s.items {
+		print(x, " ")
+	}
+	println()
+
+	p := path{}
+	p.Add(point{x: 1, y: 2})
+	p.Add(p.Last())
+	p.Add(point{x: p.Last().y, y: p.Last().x})
+	p.Add(p.Find(0) or { point{} })
+	p.Add(p.Find(9) or { point{x: -1, y: -1} })
+	p.count = p.Last().x
+	p.names.Push("a name that is long enough")
+	p.names.Push(p.names.Top())
+	p.names.Push(p.names.At(0) + "!")
+	for _, q := range p.points.items {
+		println(q.x, q.y)
+	}
+	println(p.count, len(p.names.items), p.names.Top())
+}

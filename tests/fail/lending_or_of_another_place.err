@@ -1,0 +1,81 @@
+error[E1501]: `o.by[k] or { panic("none") }` is no place of `t`, and `Other` returns only what it lends from there
+  at fail/lending_or_of_another_place.cb:20:61
+   |
+20 | func (t table) Other(o table, k string) row from t { return o.by[k] or { panic("none") } }
+   |                      ~ the parameter `o` is not what the clause names
+   |                                             ~~~~~~ what `Other` returns borrows from `t`
+   |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a place of `o`, which the caller lent only while `Other` runs
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: where every `return` gives a place of `o`, name that in the clause: `from o`
+help: to choose between places of two parameters, return what tells them apart, and let the caller choose
+
+error[E1501]: `read() or { return t.def }` is no place of `t`, and `Made` returns only what it lends from there
+  at fail/lending_or_of_another_place.cb:22:43
+   |
+22 | func (t table) Made() row from t { return read() or { return t.def } }
+   |                           ~~~~~~ what `Made` returns borrows from `t`
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ this value is made here, and nobody would own it once `Made` has returned
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `t` is returned
+
+error[E1501]: `mine or { return t.def }` is no place of `t`, and `Local` returns only what it lends from there
+  at fail/lending_or_of_another_place.cb:26:9
+   |
+24 | func (t table) Local() row from t {
+   |                            ~~~~~~ what `Local` returns borrows from `t`
+25 |     mine := read()
+   |     ~~~~ `mine` is declared here
+26 |     return mine or { return t.def }
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^ `mine` belongs to `Local`, and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `t.held.(shape) or { panic("no shape") }` is no place of `t`, and `Shape` returns only what it lends from there
+  at fail/lending_or_of_another_place.cb:29:46
+   |
+29 | func (t table) Shape() shape from t { return t.held.(shape) or { panic("no shape") } }
+   |                              ~~~~~~ what `Shape` returns borrows from `t`
+   |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `shape` is made here, which belongs to `Shape` and is gone when the function returns
+   |
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `t`
+help: to lend what `t.held` holds, ask `t.held` itself for a type that is no interface, as `&t.held.(T)` does, and return what that finds
+
+error[E0801]: `return` takes no `&` in `Marked`, which lends a place
+  at fail/lending_or_of_another_place.cb:31:53
+   |
+31 | func (t table) Marked(k string) row from t { return &t.by[k] or { panic("no such row") } }
+   |                                     ~~~~~~ what `Marked` returns borrows from `t`
+   |                                                     ^ the signature says already that the result is a borrow
+   |
+help: remove the `&`
+   |
+31 | func (t table) Marked(k string) row from t { return &t.by[k] or { panic("no such row") } }
+   |                                                     -
+
+error[E0801]: `return` takes no `&` in `Whole`, which lends a place
+  at fail/lending_or_of_another_place.cb:33:44
+   |
+33 | func (t table) Whole() row from t { return &t.def }
+   |                            ~~~~~~ what `Whole` returns borrows from `t`
+   |                                            ^ the signature says already that the result is a borrow
+   |
+help: remove the `&`
+   |
+33 | func (t table) Whole() row from t { return &t.def }
+   |                                            -
+
+error[E0701]: `t.by[k]` cannot be read as a value: that would move the entry out of the map `t.by`
+  at fail/lending_or_of_another_place.cb:35:59
+   |
+35 | func (t table) Copied(k string) row from t { return clone(t.by[k]) or { return t.def } }
+   |                                                           ^^^^^^^ a `row` is moved, not copied
+   |
+note: a `row` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it: `&t.by[k] or { ... }`, or `if v := &t.by[k] { ... }`
+help: to take the entry out of the map, write `delete(t.by, k)`, which yields it as an optional
+
+cb: found 7 errors; run `cb explain E1501` to read more about the first

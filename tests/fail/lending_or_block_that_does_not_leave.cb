@@ -1,0 +1,28 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct {
+	by  map[string]row
+	def row
+	n   map[string]int
+}
+
+func (t table) Default(k string) row from t { return t.by[k] or { t.def } }
+
+func (t table) Count(k string) int from t { return t.n[k] or { 0 } }
+
+func (t table) Silent(k string) row from t { return t.by[k] or { println("no") } }
+
+func (t table) Fresh(k string) row from t { return t.by[k] or { row{} } }
+
+func (t table) Get(k string) row? from t { return t.by[k] }
+
+func main() {
+	t := table{by: map[string]row{}, def: row{n: 1}, n: map[string]int{}}
+	r := t.Get("a") or { row{} }
+	println(r.n)
+}

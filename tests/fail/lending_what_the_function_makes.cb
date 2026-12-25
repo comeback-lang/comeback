@@ -1,0 +1,56 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type table struct {
+	rows  []row
+	n     int
+	name  string
+	lists [][]int
+}
+
+func grown(t table) row { return clone(t.rows[0]) }
+
+func (t inout table) New(i int) row from t {
+	if i >= len(t.rows) {
+		return row{}
+	}
+	return t.rows[i]
+}
+
+func (t table) Clone(i int) row from t { return clone(t.rows[i]) }
+
+func (t table) Grown() row from t { return grown(t) }
+
+func (t table) Zero(i int) int from t {
+	if i > 3 {
+		return 0
+	}
+	return t.n
+}
+
+func (t table) Len() int from t { return len(t.rows) }
+
+func (t table) Initial() string from t { return t.name[:1] }
+
+func (t table) Made(i int) []int from t {
+	if i < len(t.lists) {
+		return t.lists[i]
+	}
+	return make([]int, 0)
+}
+
+func (t table) Positive() []int from t {
+	out := []int{}
+	for _, r := range &t.rows {
+		if r.n > 0 {
+			out = append(out, r.n)
+		}
+	}
+	return out
+}
+
+func main() {}

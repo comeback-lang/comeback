@@ -722,8 +722,16 @@ func (c *freeCheck) stmt(s Stmt) {
 	case StmtDelete:
 		c.read(s.Base)
 		c.operand(s.A)
-	case StmtClear, StmtBorrow:
+	case StmtClear:
 		c.read(s.Base)
+	case StmtBorrow:
+		c.read(s.Base)
+		if !s.Dest.Global && c.p.Types.HoldsBorrow(c.f.Locals[s.Dest.Root].Type) {
+			// The borrow is the value of the local, for the caller of the function.
+			c.put(s.Dest, false, false, false)
+		}
+	case StmtHeld:
+		c.read(s.Dest)
 	case StmtSwap:
 		c.read(s.Dest)
 		c.read(s.Base)

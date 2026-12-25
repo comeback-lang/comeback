@@ -1,0 +1,19 @@
+package main
+
+type ints interface{ ~[]int }
+
+// A result that is a type parameter is the place that holds a whole value of it, for every
+// type that it stands for.
+func tail[A ints](a A) A from a {
+	part := a[1:]
+	return part
+}
+
+func all[B ints](b B) B from b { return b }
+
+func rest[C ints](c C) C from c { return c[1:] }
+
+func main() {
+	xs := []int{1, 2, 3}
+	println(tail(xs)[0], rest(xs)[1], all(xs)[0])
+}

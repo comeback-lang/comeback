@@ -1,0 +1,86 @@
+package main
+
+// Windows that are lent, the empty one that a function writes where there is nothing to
+// lend, and loops that go on while a call lends something.
+
+type page struct {
+	rows  [][]int
+	names []string
+	at    int
+}
+
+func (p page) Row(i int) []int from p {
+	if i >= len(p.rows) {
+		return []int{}
+	}
+	return p.rows[i]
+}
+
+func (p inout page) Edit(i int) []int from p {
+	if i >= len(p.rows) {
+		return []int{}
+	}
+	return p.rows[i]
+}
+
+func (p page) Try(i int) []int? from p {
+	if i == 9 {
+		return []int{}
+	}
+	if i >= len(p.rows) {
+		return none
+	}
+	return p.rows[i]
+}
+
+func (p page) Must(i int) []int ! error from p {
+	if i >= len(p.rows) {
+		return []int{}
+	}
+	return p.rows[i]
+}
+
+func (p inout page) Next() string? from p {
+	if p.at == len(p.names) {
+		return none
+	}
+	p.at++
+	return p.names[p.at-1]
+}
+
+func (p inout page) NextRow() []int? from p {
+	if p.at == len(p.rows) {
+		return none
+	}
+	p.at++
+	return p.rows[p.at-1]
+}
+
+func main() {
+	p := page{rows: [][]int{[]int{1, 2}, []int{3}}, names: []string{"a", "b"}}
+	println(len(p.Row(0)), len(p.Row(1)), len(p.Row(2)))
+	for _, n := range &p.Edit(0) {
+		n += 1
+	}
+	for _, n := range &p.Edit(7) {
+		n += 1
+	}
+	a := p.Try(9) or { return }
+	b := &p.Must(1) or { return }
+	c := p.Must(5) or { return }
+	println(len(a), len(b), len(c), p.rows[0][0])
+	for s := p.Next() {
+		println(s)
+	}
+	p.at = 0
+	for s := &p.Next() {
+		s = "x"
+	}
+	println(p.names[0], p.names[1])
+	p.at = 0
+	for r := &p.NextRow() {
+		r[0] = 9
+		println(len(r))
+	}
+	println(p.rows[0][0], p.rows[1][0])
+}

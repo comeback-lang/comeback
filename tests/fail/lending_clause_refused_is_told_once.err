@@ -1,0 +1,59 @@
+error[E0826]: the result of `At` has nothing to borrow from `i`, which is copied
+  at fail/lending_clause_refused_is_told_once.cb:17:35
+   |
+17 | func (t table) At(i int) row from i { return t.rows[i] }
+   |                   ~~~~~ the function gets a copy of its own here
+   |                                   ^ `i` has the type `int`, which has no parts
+   |
+note: a number, a boolean, a string, a value of an enum and a raw pointer have no part that could be lent: the function returns a copy, and the caller's variable stays free
+help: to lend the caller a place of `t`, name that
+   |
+17 | func (t table) At(i int) row from t { return t.rows[i] }
+   |                                   ~
+
+error[E0822]: `from` names `table`, which is no parameter of `Of`
+  at fail/lending_clause_refused_is_told_once.cb:19:35
+   |
+19 | func (t table) Of(i int) row from table { return t.rows[i] }
+   |                                   ^^^^^ no parameter and no receiver of `Of` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `t`
+   |
+19 | func (t table) Of(i int) row from table { return t.rows[i] }
+   |                                    ----
+
+error[E0199]: `from` clauses on an optional that is returned by a function which can fail are not supported yet
+  at fail/lending_clause_refused_is_told_once.cb:21:43
+   |
+21 | func (t table) Get(k string) row? ! error from t { return t.by[k] }
+   |                                           ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: let an error stand for the value that is missing, and declare the result without the `?`
+
+error[E0823]: the result of `first` borrows from more than one parameter
+  at fail/lending_clause_refused_is_told_once.cb:23:42
+   |
+23 | func first(a []row, b []row) row from a, b { return a[0] }
+   |                                       ~ the result borrows from `a`
+   |                                          ^ a second source
+   |
+note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
+help: to choose between places of two parameters, return what tells them apart, as a `bool`, and let the caller choose
+help: where every `return` gives a place of the same one, name that one alone
+
+error[E0826]: the result of `tail` has nothing to borrow from `n`, which is copied
+  at fail/lending_clause_refused_is_told_once.cb:25:39
+   |
+25 | func tail(xs []int, n int) []int from n { return xs[n:] }
+   |                     ~~~~~ the function gets a copy of its own here
+   |                                       ^ `n` has the type `int`, which has no parts
+   |
+note: a number, a boolean, a string, a value of an enum and a raw pointer have no part that could be lent: the function returns a copy, and the caller's variable stays free
+help: to lend the caller a place of `xs`, name that
+   |
+25 | func tail(xs []int, n int) []int from xs { return xs[n:] }
+   |                                       ~~
+
+cb: found 5 errors; run `cb explain E0826` to read more about the first

@@ -1,0 +1,37 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+}
+
+type shape interface{ Area() int }
+
+func (r row) Area() int { return r.n }
+
+type table struct {
+	by   map[string]row
+	def  row
+	held any
+}
+
+func read() row? { return row{n: 1} }
+
+func (t table) Other(o table, k string) row from t { return o.by[k] or { panic("none") } }
+
+func (t table) Made() row from t { return read() or { return t.def } }
+
+func (t table) Local() row from t {
+	mine := read()
+	return mine or { return t.def }
+}
+
+func (t table) Shape() shape from t { return t.held.(shape) or { panic("no shape") } }
+
+func (t table) Marked(k string) row from t { return &t.by[k] or { panic("no such row") } }
+
+func (t table) Whole() row from t { return &t.def }
+
+func (t table) Copied(k string) row from t { return clone(t.by[k]) or { return t.def } }
+
+func main() {}

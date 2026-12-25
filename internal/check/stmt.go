@@ -161,6 +161,7 @@ func (c *checker) statement(node int32) {
 			c.closeScope()
 			return
 		}
+		c.ask(n.B, askWhether, 0)
 		x := c.expr(n.B)
 		c.condition(&x, "if")
 		c.stmt(n.C)
@@ -174,6 +175,7 @@ func (c *checker) statement(node int32) {
 			c.header(n.A)
 		}
 		if n.B != 0 {
+			c.ask(n.B, askWhether, 0)
 			x := c.expr(n.B)
 			c.condition(&x, "for")
 		}
@@ -191,7 +193,13 @@ func (c *checker) statement(node int32) {
 	case syntax.NodeTypeSwitch:
 		c.typeSwitch(node, label)
 	case syntax.NodeReturn:
+		returned := c.returned
+		c.returned = 0
+		if list := c.tree.Node(node).A; c.tree.ListLen(list) == 1 {
+			c.returned = c.strip(c.tree.ListAt(list, 0))
+		}
 		c.returnStmt(node)
+		c.returned = returned
 	case syntax.NodeBreak, syntax.NodeContinue:
 		c.branch(node)
 	case syntax.NodeFallthrough:
@@ -309,9 +317,22 @@ func (c *checker) place(x *operand, node int32, action string) bool {
 		c.wrote(x.root, node)
 		return true
 	}
-	c.notAssignable(node, *x)
+	if call := c.strip(node); c.tree.Node(call).Kind != syntax.NodeCall || !c.lendsBroken(call) {
+		c.notAssignable(node, *x)
+	}
 	x.mode = modeInvalid
 	return false
+}
+
+// lendsBroken reports whether a call is one of a function that lends a place, and gives none
+// all the same: what is wrong with the call has been reported.
+func (c *checker) lendsBroken(call int32) bool {
+	of := c.info.Calls[call]
+	if of.Kind != CallFunc && of.Kind != CallMethod || c.info.Implicit[call] != 0 {
+		return false
+	}
+	f := c.info.Funcs[of.Func]
+	return c.info.Source(f) != 0 && c.info.Lends(f) && !f.Fails && c.info.Types.Lends(f.Sig)&types.LendsMaybe == 0
 }
 
 // notAssignable reports an expression on the left of an assignment that is not a place.
@@ -351,9 +372,21 @@ func (c *checker) notAssignable(node int32, x operand) {
 		d.Primary.Text = "this is a builtin function"
 	case n.Kind == syntax.NodeCall:
 		d.Primary.Text = "the result of a call is a value, not a place"
-	case n.Kind == syntax.NodeSelector || n.Kind == syntax.NodeIndex:
+	case n.Kind == syntax.NodeSelector || n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeOr:
 		d.Primary.Text = "this is part of a value that no variable holds"
+		if n.Kind == syntax.NodeOr {
+			d.Primary.Text = "this is a value that no variable holds"
+		}
 		d.Notes = []string{"the value is gone when the statement ends, so nothing could read what was assigned"}
+		base := c.lentIn(inner)
+		if or := c.tree.Node(base); or.Kind == syntax.NodeOr && c.rootOf(or.A) != 0 {
+			// What an optional in a variable holds, copied out of it by the `or`.
+			d.Primary.Text = "this is part of a copy that the `or` made"
+			if base == inner {
+				d.Primary.Text = "this is a copy that the `or` made"
+			}
+			d.Help = []string{"to change the value where it is, declare a local variable for the borrow, `v := &" + c.unwrappedText(base) + "` with a block that leaves, and assign through `v`"}
+		}
 	}
 	c.report(d)
 }
@@ -381,9 +414,17 @@ func (c *checker) target(node int32) (operand, bool) {
 			}
 		}
 	}
+	if c.tree.Node(inner).Kind == syntax.NodeCall {
+		c.opens = inner
+	}
 	x := c.lhs(node)
+	c.opens = 0
 	if x.mode == modeInvalid {
 		return x, false
+	}
+	if c.tree.Node(inner).Kind == syntax.NodeCall && c.info.Aux[inner] == CallOpened {
+		c.optionalNotLent(node, inner)
+		return invalid(), false
 	}
 	if c.receiverRenewed(node, "this assigns `"+c.text(node)+"` as a whole") {
 		return invalid(), false
@@ -396,8 +437,13 @@ func (c *checker) target(node int32) (operand, bool) {
 
 // wholeWindow reports an assignment to an `inout` parameter that is a slice: a window
 // of the caller's slice, whose elements can be written and whose length cannot change.
+// The window that a call lends is no other: what was assigned would be lost with it.
 func (c *checker) wholeWindow(l int32, x operand, value int32) bool {
 	inner := c.strip(l)
+	if x.window && c.lentAt(inner) != 0 {
+		c.lentWindowGiven(l, inner)
+		return true
+	}
 	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
 		return false
 	}
@@ -619,11 +665,11 @@ func (c *checker) wantedVars() {
 // take it. value is the call.
 func (c *checker) takesOwner(l int32, x operand, value int32) bool {
 	inner := c.strip(l)
-	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
-		return false
-	}
 	if c.wholeWindow(l, x, 0) {
 		return true
+	}
+	if c.tree.Node(inner).Kind != syntax.NodeIdent || x.root == 0 {
+		return false
 	}
 	o := c.info.Objects[x.root]
 	if o.undecided {
@@ -677,6 +723,7 @@ func (c *checker) assignment(node int32) {
 			blanks = append(blanks, blank)
 		}
 		value := c.tree.ListAt(n.B, 0)
+		c.ask(value, askTwo, n.A)
 		x := c.expr(value)
 		if !c.several(&x, n.A, value, "place") {
 			return
@@ -859,17 +906,40 @@ type reach struct {
 	// the place where that borrow is given another place; 0 when there is none.
 	via   int32
 	again int32
+	// from is a borrow whose own place is not known, an object, and tail the steps from
+	// there: a borrow stands for one place while a statement runs, so two places that are
+	// written through it are compared from there. from is 0 where the steps are not known.
+	from int32
+	tail string
 	// text is the place as the program would write it without a borrow.
 	text string
+}
+
+// step returns the place that is one step further than r.
+func (r reach) step(s string) reach {
+	r.path, r.tail = r.path+s, r.tail+s
+	return r
+}
+
+// anchored returns the place that the borrow obj stands for, where the steps to it are not
+// known: what is written through the borrow is compared from there.
+func (r reach) anchored(obj int32) reach {
+	if r.loose && r.from == 0 {
+		r.from, r.tail = obj, ""
+	}
+	return r
 }
 
 // covers reports whether an assignment to the place may change what the expression
 // that p describes yields: the two are one place, or p is found through it. A place
 // that is not known covers every other; one that is found through a borrow which is
 // not known is covered by such a place only, since a write to what that borrow stands
-// for, made any other way while it is in use, is refused by the aliasing rule.
+// for, made any other way while it is in use, is refused by the aliasing rule. Two places
+// that are written through one such borrow are compared from there.
 func (r reach) covers(p reach) bool {
 	switch {
+	case r.from != 0 && r.from == p.from:
+		return strings.HasPrefix(p.tail, r.tail)
 	case r.root < 0 || p.root < 0:
 		return false
 	case r.root == 0:
@@ -896,43 +966,41 @@ func (c *checker) reachOf(node int32) reach {
 			return reach{root: obj, text: o.Name}
 		}
 		if at := c.givenPlace(o.Name); at != 0 {
-			return reach{loose: true, via: node, again: at}
+			return reach{loose: true, via: node, again: at}.anchored(obj)
 		}
 		if o.From != 0 {
 			if r := c.reachOf(o.From); r.root >= 0 {
 				if r.via == 0 || r.again == 0 {
 					r.via = node
 				}
-				return r
+				return r.anchored(obj)
 			}
 		}
 		if o.Source != 0 {
-			return reach{root: o.Source, loose: true, via: node}
+			return reach{root: o.Source, loose: true, via: node}.anchored(obj)
 		}
 		return reach{root: obj, text: o.Name}
 	case n.Kind == syntax.NodeUnary && n.Op == syntax.And:
 		return c.reachOf(n.A)
 	case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
-		r := c.reachOf(n.A)
-		r.path += "*;"
+		r := c.reachOf(n.A).step("*;")
 		r.text = "*" + r.text
 		return r
 	case n.Kind == syntax.NodeSelector:
 		r := c.reachOf(n.A)
 		if T.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindPointer {
-			r.path += "*;"
+			r = r.step("*;")
 		}
-		r.path += "." + c.tree.Name(n.B) + ";"
+		r = r.step("." + c.tree.Name(n.B) + ";")
 		r.text = operandText(r.text) + "." + c.tree.Name(n.B)
 		return r
 	case n.Kind == syntax.NodeIndex:
-		r := c.reachOf(n.A)
-		r.path += "[];"
+		r := c.reachOf(n.A).step("[];")
 		r.text = operandText(r.text) + "[" + c.text(n.B) + "]"
 		return r
 	case n.Kind == syntax.NodeSlice:
 		r := c.reachOf(n.A)
-		r.loose = true
+		r.loose, r.from = true, 0
 		return r
 	}
 	return reach{root: -1}
@@ -1146,6 +1214,11 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 			Notes:   []string{"where Go would return a second value that says whether there is one, " + c.yieldsOptional(value) + "; the optional type `" + c.typeName(x.typ) + "` says so"},
 			Help:    []string{"`if v := " + c.text(value) + " { ... } else { ... }` runs the first block when the value is there, and `" + c.text(value) + " or { ... }` gives a value to use when it is not"},
 		})
+		return false
+	case x.mode == modeValue && nl == 2 && c.tree.Node(c.strip(value)).Kind == syntax.NodeCall && (T.Under(x.typ) == types.KindOptional || T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) != types.KindTuple):
+		d := c.oneWithNone(value, x.typ, names)
+		c.origin(&d, value, x.typ)
+		c.report(d)
 		return false
 	case x.mode == modeValue && T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) == types.KindTuple && T.Count(T.Value(x.typ)) == nl:
 		c.mayBeAbsent(*x, "`"+c.text(value)+"` may hold an error instead of its "+strconv.Itoa(nl)+" values", false)
@@ -1470,6 +1543,7 @@ func (c *checker) shortDecl(node int32) {
 		}
 	case nr == 1:
 		value := c.tree.ListAt(n.B, 0)
+		c.ask(value, askTwo, n.A)
 		x := c.expr(value)
 		if c.several(&x, n.A, value, "variable") {
 			for i := 0; i < nl; i++ {
@@ -1582,7 +1656,7 @@ func (c *checker) exprStmt(node int32) {
 			unused("the result of this conversion is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
 		case call.Kind == CallBuiltin && !acts(call.Builtin):
 			unused("the result of `"+builtinNames[call.Builtin]+"` is not used", "this computes a value and drops it", []string{"assign it to a variable, or remove the statement"})
-		case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
+		case (x.mode == modeValue || x.called != 0) && c.carried(x.typ) != types.Invalid:
 			c.ignoredError(n.A, x)
 		}
 	case syntax.NodeOr:
@@ -1899,7 +1973,11 @@ func (c *checker) rangeStmt(node int32, label string) {
 	}
 	held := len(c.ranging)
 	if x.mode != modeInvalid && x.root != 0 && (T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap) {
-		c.ranging = append(c.ranging, ranged{root: x.root, over: over, fn: c.fn, isMap: T.Under(x.typ) == types.KindMap})
+		r := ranged{root: x.root, over: over, fn: c.fn, isMap: T.Under(x.typ) == types.KindMap}
+		if count > 0 {
+			r.key = c.tree.ListAt(n.A, 0)
+		}
+		c.ranging = append(c.ranging, r)
 	}
 	c.targets = append(c.targets, target{node: node, label: label, loop: true, fn: c.fn})
 	c.stmt(n.C)
@@ -1919,6 +1997,7 @@ type ranged struct {
 	over  int32 // the place
 	fn    int32 // the function the loop is in
 	isMap bool
+	key   int32 // the name that the loop gives the index or the key, or 0
 }
 
 // placePath returns the path of a place from its variable: one entry for every field,
@@ -2490,6 +2569,10 @@ func (c *checker) returnStmt(node int32) {
 	f := c.info.Funcs[fn]
 	decl := c.tree.Node(f.Decl)
 	count, results := c.tree.ListLen(n.A), len(f.Results)
+	if count == 1 && c.info.Lends(f) {
+		c.returnPlace(c.tree.ListAt(n.A, 0), fn)
+		return
+	}
 	if f.Fails {
 		c.returnResult(node)
 		return
@@ -2564,11 +2647,11 @@ func (c *checker) returnStmt(node int32) {
 			}
 			x := c.expr(c.tree.ListAt(n.A, i))
 			c.useNode = 0
-			c.returning, c.returningTo = outer, outerTo
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(fn, i))
 			c.noWindow(x, "returned")
 			c.given(before, &x, "returned")
+			c.returning, c.returningTo = outer, outerTo
 		}
 	case count == 1:
 		value := c.tree.ListAt(n.A, 0)

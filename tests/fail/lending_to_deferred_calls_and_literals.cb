@@ -1,0 +1,81 @@
+package main
+
+type leaf struct {
+	n int
+	s string
+	k []int
+}
+
+type box struct {
+	items []leaf
+	hooks [](func(int) int)
+	nums  []int
+}
+
+func (b inout box) At(i int) leaf from b { return b.items[i] }
+
+func (b box) Peek(i int) leaf from b { return b.items[i] }
+
+func (b box) Nums() []int from b { return b.nums }
+
+
+func show(l leaf) { println(l.n) }
+
+func set(l inout leaf) { l.n = 1 }
+
+func again(b inout box) {
+	p := &b.At(0)
+	defer func() { p.n = 2 }()
+	p = &b.At(1)
+	p.n = 3
+}
+
+func again2(b inout box) {
+	p := &b.At(0)
+	defer set(&p)
+	b.items = append(b.items, leaf{})
+}
+
+func again3(b box) {
+	p := &b.Peek(0)
+	defer show(p)
+	p = &b.Peek(1)
+	show(p)
+}
+
+func again4(b inout box) {
+	w := b.Nums()
+	defer func() { println(len(w)) }()
+	b.nums = append(b.nums, 1)
+}
+
+func again5(b inout box) {
+	for x := range &b.Nums() {
+		b.nums = append(b.nums, x)
+	}
+}
+
+func again6(b inout box) {
+	f := func() { b.At(0).n = 3 }
+	p := &b.At(1)
+	f()
+	p.n = 3
+}
+
+func again7(b inout box) {
+	p := &b.At(1)
+	f := func() { p.n = 3 }
+	b.nums = append(b.nums, 1)
+	f()
+}
+
+func again8(b inout box) {
+	defer set(&b.At(0))
+	b.nums = append(b.nums, 1)
+}
+
+func again9(b inout box) {
+	swap(&b.At(0), &b.At(1))
+}
+
+func main() {}

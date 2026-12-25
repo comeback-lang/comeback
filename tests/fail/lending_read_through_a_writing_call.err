@@ -1,0 +1,34 @@
+error[E0410]: `At` lends a place of its receiver to write to, but the parameter `t` is read only
+  at fail/lending_read_through_a_writing_call.cb:19:34
+   |
+13 | func (t inout table) At(i int) row from t { return t.rows[i] }
+   |               ~~~~~ `At` takes its receiver by `inout`
+  ...
+19 | func total(t table) int { return t.At(0).n }
+   |            ~ `t` is declared in the default mode, which borrows it for reading
+   |                                  ^ what the caller lent to read could be changed through this
+   |
+note: a `table` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to read, call a method that lends its receiver's places and takes the receiver in the default mode
+help: to change the caller's value, declare the parameter `inout`: `t inout table`; the caller then passes it with `&`
+
+error[E0422]: `t.List(0)` is a window and cannot grow
+  at fail/lending_read_through_a_writing_call.cb:23:21
+   |
+23 |     t.List(0) = append(t.List(0), 2)
+   |                        ^^^^^^^^^ `t.List(0)` holds a window
+   |
+note: a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
+help: to grow the slice itself, append to it in a function that takes `t inout table`, where the slice is a place of `t`: what `List` returns is a window, which may be a part of a slice
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(t.List(0))`
+
+error[E0206]: `t.Fill` takes 1 argument, but none was given
+  at fail/lending_read_through_a_writing_call.cb:24:9
+   |
+17 | func (t inout table) Fill(i int) int from t { return t.lists[0][i] }
+   |                          ~~~~~~~~~~~~~~~~~~ `t.Fill` declares 1 parameter
+  ...
+24 |     t.Fill() = 1
+   |            ^ an argument for `i` is missing
+
+cb: found 3 errors; run `cb explain E0410` to read more about the first

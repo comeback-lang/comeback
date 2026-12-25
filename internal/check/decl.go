@@ -1610,7 +1610,11 @@ func (c *checker) signature(fi int32) {
 	if index, ok := c.fromClause(fi, f, resultTypes); ok {
 		// The mark is part of the type, and is kept nowhere else: see types.Borrowing
 		// and Info.Source.
-		f.Sig = c.info.Types.Borrowing(f.Sig, index)
+		how := types.Lending(0)
+		if len(resultTypes) == 1 && resultTypes[0] != types.Invalid {
+			how = c.info.Types.LendingOf(resultTypes[0])
+		}
+		f.Sig = c.info.Types.Borrowing(f.Sig, index, how)
 		if src := c.info.Source(f); src != 0 && c.info.Objects[src].Mode == types.ModeSink {
 			// The function value that an adapter takes over may borrow, and the
 			// adapter cannot know: inside, it is a value that does.
@@ -1618,6 +1622,11 @@ func (c *checker) signature(fi int32) {
 		}
 	}
 	f.Waits = c.info.Funcs[fi].Waits
+	if _, borrows := c.info.Types.Borrows(f.Sig); sig.E != 0 && !borrows && f.Waits == 0 {
+		// The clause was refused, and the message said why: what the body returns is not
+		// measured against a signature that the program did not write.
+		f.Waits = -1
+	}
 	c.info.Funcs[fi] = f
 	if f.Method && f.RecvType != types.Invalid && c.sound(fi) {
 		c.info.Types.SetMethodSig(f.RecvType, f.Name, f.Sig)

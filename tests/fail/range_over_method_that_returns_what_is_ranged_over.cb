@@ -1,0 +1,20 @@
+package main
+
+type set struct {
+	items []int
+	names map[string]int
+}
+
+func (s set) Items() []int from s { return s.items }
+
+func (s set) Names() map[string]int from s { return s.names }
+
+func main() {
+	s := set{items: []int{1}, names: map[string]int{}}
+	for _, v := range s.Items {
+		println(v)
+	}
+	for k := range s.Names {
+		println(k)
+	}
+}

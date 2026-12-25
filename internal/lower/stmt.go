@@ -218,11 +218,17 @@ func (l *lowerer) cutUnder(value int32) (int32, bool) {
 // written without it is a value like another, which the variable takes the bits of.
 func (l *lowerer) depend(obj int32, value int32) bool {
 	inner, ok := l.borrowOf(value)
-	if !ok {
-		return false
-	}
 	o := l.obj(obj)
 	span := l.span(value)
+	if !ok {
+		if borrows(o) && l.lentPlace(value) {
+			// What a call lends is read where it is, also without `&`.
+			place, _ := l.commit(l.pathFor(value, o.Written))
+			l.refer(obj, place, span)
+			return true
+		}
+		return false
+	}
 	if window, ok := l.cutUnder(value); ok {
 		c := l.cut(window)
 		c.write = o.Written
@@ -395,6 +401,8 @@ func (l *lowerer) isPlace(node int32) bool {
 		return l.placeUnder(n.A)
 	case syntax.NodeUnary:
 		return n.Op == syntax.Mul && l.placeUnder(n.A)
+	case syntax.NodeCall, syntax.NodeOr:
+		return l.lentPlace(node)
 	}
 	return false
 }
@@ -491,7 +499,7 @@ func (l *lowerer) assignment(node int32) {
 			// that holds a window is given another window. `u = value` without `&`
 			// writes through the borrow, as an assignment to the place would.
 			o := l.obj(obj)
-			if _, amp := l.borrowOf(rhs); amp || windows(o) || o.Param {
+			if _, amp := l.borrowOf(rhs); amp || windows(o) || o.Param || borrows(o) && o.ReadOnly && l.lentPlace(rhs) {
 				if !l.depend(obj, rhs) {
 					v := l.value(rhs, o.Type)
 					if windows(o) {
@@ -575,7 +583,8 @@ func (l *lowerer) assignment(node int32) {
 				continue
 			}
 			if obj := l.dependent(l.tree.ListAt(n.A, i)); obj != 0 {
-				if inner, amp := l.borrowOf(rhs); amp {
+				inner, amp := l.borrowOf(rhs)
+				if amp || borrows(l.obj(obj)) && l.lentPlace(rhs) && (l.obj(obj).ReadOnly || l.declares(l.tree.ListAt(n.A, i))) {
 					o := l.obj(obj)
 					bound[i] = obj
 					if window, ok := l.cutUnder(rhs); ok {
@@ -1146,6 +1155,10 @@ func (l *lowerer) switchStmt(node int32) {
 // returnStmt lowers a `return`. A named result that is returned in its own position stays
 // where it is (stays).
 func (l *lowerer) returnStmt(node int32) {
+	if fi := l.returner(); fi >= 0 && l.info.Lends(l.info.Funcs[fi]) {
+		l.returnLent(node)
+		return
+	}
 	if l.fails() {
 		l.returnFailing(node)
 		return

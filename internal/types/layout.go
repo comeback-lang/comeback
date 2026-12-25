@@ -201,6 +201,11 @@ func (t Table) lay(u Type, l Layout) extent {
 		return row([]extent{pointer, word, word})
 	case KindMap, KindPointer, KindRaw:
 		return pointer
+	case KindBorrow:
+		if n.bits {
+			return t.extent(n.elem, l)
+		}
+		return pointer
 	case KindEnum:
 		// A closed enum is stored as the integer type under it.
 		return t.extent(n.elem, l)
@@ -223,8 +228,8 @@ func (t Table) lay(u Type, l Layout) extent {
 		}
 		return row(parts)
 	case KindOptional:
-		if t.Under(n.elem) == KindPointer {
-			// A pointer is never null, so the null pointer stands for none.
+		if t.Null(u) {
+			// The address is never null, so the null pointer stands for none.
 			return pointer
 		}
 		return row([]extent{{size: 1, align: 1}, t.extent(n.elem, l)})

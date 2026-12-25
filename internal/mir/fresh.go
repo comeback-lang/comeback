@@ -152,6 +152,9 @@ func (v *verifier) fresh() {
 		cur := in[i]
 		for j, s := range b.Stmts {
 			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
+			if s.Kind == StmtHeld {
+				continue // it names what the call before it was lent, and reaches nothing
+			}
 			v.usable(s.Dest, cur, guarded, s.Kind == StmtAssign || s.Kind == StmtSwap)
 			v.usable(s.Base, cur, guarded, true)
 			v.usableOperand(s.A, cur, guarded)

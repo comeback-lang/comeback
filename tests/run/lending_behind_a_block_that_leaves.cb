@@ -1,0 +1,114 @@
+package main
+
+type row struct {
+	n    int
+	kids []int
+	name string
+}
+
+type table struct {
+	by    map[string]row
+	lists map[string][]int
+	n     map[string]int
+	opt   row?
+	def   row
+	zero  int
+	held  any
+	res   int ! error
+	deep  row??
+	next  *table?
+}
+
+func (t table) Must(k string) row from t {
+	return t.by[k] or { panic("no such row") }
+}
+
+func (t inout table) Ref(k string) row from t {
+	if _ := t.by[k] {
+	} else {
+		t.by[k] = row{n: 0, kids: []int{}, name: "new"}
+	}
+	return t.by[k] or { panic("gone") }
+}
+
+func (t inout table) Opt() row from t {
+	return t.opt or { return t.def }
+}
+
+func (t inout table) Count(k string) int from t {
+	return t.n[k] or { return t.zero }
+}
+
+func (t table) List(k string) []int from t {
+	return t.lists[k] or { return []int{} }
+}
+
+func (t inout table) ListRef(k string) []int from t {
+	return (t.lists[k] or { panic("no list") })
+}
+
+func (t table) Maybe(k string) row? from t {
+	return t.by[k] or {
+		if k == "d" {
+			return t.def
+		}
+		return none
+	}
+}
+
+func (t table) Maybe2(k string) row? from t {
+	return t.by[k] or return
+}
+
+func (t table) Held() row from t {
+	return t.held.(row) or { return t.def }
+}
+
+func (t inout table) First(ks ...string) row from t {
+	for _, k := range ks {
+		return t.by[k] or { continue }
+	}
+	return t.def
+}
+
+func (t inout table) Last() table from t {
+	n := &t.next or { return t }
+	return *n
+}
+
+func At[K comparable, V any](m inout map[K]V, k K) V from m {
+	return m[k] or { panic("no key") }
+}
+
+func main() {
+	t := table{by: map[string]row{}, lists: map[string][]int{}, n: map[string]int{"a": 1}, opt: none, def: row{n: 5, kids: []int{1}, name: "def"}, zero: 0, held: none2(), res: 3, deep: none, next: none}
+	t.Ref("a").n = 4
+	t.Ref("b").n = 2
+	v := &t.Ref("a")
+	v.kids = append(v.kids, 7)
+	println(t.Must("a").n, len(t.Must("a").kids), t.Must("b").name)
+	t.Opt().n++
+	println(t.def.n)
+	t.opt = row{n: 1, kids: []int{}, name: "opt"}
+	t.Opt().n++
+	println(t.def.n, t.Opt().n)
+	t.Count("a") += 10
+	t.Count("z") += 3
+	println(t.n["a"] or { 0 }, t.zero, t.Count("q"))
+	t.lists["x"] = []int{1, 2, 3}
+	t.ListRef("x")[1] = 20
+	println(t.List("x")[1], len(t.List("y")))
+	if r := t.Maybe("d") {
+		println(r.name)
+	}
+	println(t.Maybe("e") == none, t.Maybe2("a") != none)
+	println(t.Held().name)
+	t.First("no", "b", "a").name = "first"
+	println(t.Must("b").name)
+	m := map[string][]int{"k": []int{1}}
+	w := &At(&m, "k")
+	w = append(w, 2)
+	println(len(At(&m, "k")), t.Last().n["a"] or { 0 })
+}
+
+func none2() any { return row{n: 9, kids: []int{2}, name: "held"} }

@@ -1,0 +1,40 @@
+error[E0411]: comeback has no two value form of `t.Get("a")`
+  at fail/lending_with_a_second_value.cb:33:11
+   |
+17 | func (t table) Get(k string) row? from t { return t.by[k] }
+   |                                   ~~~~~~ what `Get` returns borrows from `t`
+  ...
+33 |     r, ok := t.Get("a")
+   |     ~~~~~ 2 names
+   |              ^^^^^^^^^^ this lends one `row`, which may be absent
+   |
+note: where Go would return a second value that says whether there is one, the type of the result does: `row?`
+help: `if v := t.Get("a") { ... } else { ... }` runs the first block when there is one, and `v := t.Get("a") or { return }` goes on only then
+
+error[E0411]: comeback has no two value form of `t.At(1)`
+  at fail/lending_with_a_second_value.cb:34:12
+   |
+19 | func (t table) At(i int) row ! missing from t {
+   |                                        ~~~~~~ what `At` returns borrows from `t`
+  ...
+34 |     s, err := t.At(1)
+   |     ~~~~~~ 2 names
+   |               ^^^^^^^ this lends one `row`, or gives an error
+   |
+note: where Go would return the error as a second value, the type of the result says that there may be one: `row ! missing`
+help: `if v := t.At(1) { ... } else { ... }` runs the first block when there is one, and the second sees the error as `err`; `v := t.At(1) or { return }` goes on only without an error
+
+error[E0411]: comeback has no two value form of `t.Size("a")`
+  at fail/lending_with_a_second_value.cb:35:14
+   |
+26 | func (t table) Size(k string) int? from t {
+   |                ~~~~ `Size` is declared to return `int?`
+  ...
+35 |     n, there := t.Size("a")
+   |     ~~~~~~~~ 2 names
+   |                 ^^^^^^^^^^^ this yields one value of type `int?`, which may be absent
+   |
+note: where Go would return a second value that says whether there is one, the type of the result does: `int?`
+help: `if v := t.Size("a") { ... } else { ... }` runs the first block when there is one, and `v := t.Size("a") or { return }` goes on only then
+
+cb: found 3 errors; run `cb explain E0411` to read more about the first

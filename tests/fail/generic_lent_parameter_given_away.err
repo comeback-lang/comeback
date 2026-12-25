@@ -9,6 +9,10 @@ error[E0701]: `a` cannot be returned: that would move it out of the parameter `a
 note: `A` stands for any type its constraint admits, and its constraint does not say `copyable`, so an `A` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the parameter `sink`
 help: let the constraint say what is needed: with `A copyable` an `A` is copied, and with `A cloneable` a copy of its own is made by `clone(a)`
+help: to lend the caller an `A` that stays in `a`, say so in the signature
+  |
+5 | func back[A any](a A) A from a {
+  |                         ++++++
 
 error[E0701]: `b` cannot be stored in `bs`: that would move it out of the parameter `b`, which the caller lent
   at fail/generic_lent_parameter_given_away.cb:11:18

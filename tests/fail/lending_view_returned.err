@@ -1,0 +1,60 @@
+error[E1501]: `r` is no place of `a`, and `seen` returns only what it lends from there
+  at fail/lending_view_returned.cb:32:11
+   |
+29 | func seen(a any) small? from a {
+   |                         ~~~~~~ what `seen` returns borrows from `a`
+30 |     if s := &a.(shower) {
+   |             ~~~~~~~~~~~ `s` is given a value here that shows what another one holds as a `shower`
+31 |         if r := &s.(small) {
+32 |             return r
+   |                    ^ this is reached through `s`, which belongs to `seen` and is gone when the function returns
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `a`, and neither is what is reached through it
+help: to lend what `a` holds, ask `a` itself for a type that is no interface, as `&a.(T)` does, and return what that finds
+
+error[E1501]: `r.n` is no place of `a`, and `count` returns only what it lends from there
+  at fail/lending_view_returned.cb:41:11
+   |
+38 | func count(a any) int? from a {
+   |                        ~~~~~~ what `count` returns borrows from `a`
+39 |     if s := &a.(shower) {
+   |             ~~~~~~~~~~~ `s` is given a value here that shows what another one holds as a `shower`
+40 |         if r := &s.(small) {
+41 |             return r.n
+   |                    ^^^ this is reached through `s`, which belongs to `count` and is gone when the function returns
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `a`, and neither is what is reached through it
+help: to lend what `a` holds, ask `a` itself for a type that is no interface, as `&a.(T)` does, and return what that finds
+
+error[E1501]: `r` is no place of `h`, and `inSwitch` returns only what it lends from there
+  at fail/lending_view_returned.cb:51:11
+   |
+47 | func inSwitch(h holder) wide? from h {
+   |                               ~~~~~~ what `inSwitch` returns borrows from `h`
+48 |     switch s := &h.first.(type) {
+   |                 ~~~~~~~~~~~~~~~ `s` is given a value here that shows what another one holds as a `shower`
+  ...
+51 |             return r
+   |                    ^ this is reached through `s`, which belongs to `inSwitch` and is gone when the function returns
+   |
+note: a result `from h` is lent and not given: the caller uses it where it is, in `h`, and frees nothing. So what is returned is a place of `h`: the parameter itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `h`, and neither is what is reached through it
+help: to lend what `h.first` holds, ask `h.first` itself for a type that is no interface, as `&h.first.(T)` does, and return what that finds
+
+error[E1501]: `s` is no place of `h`, and `shown` returns only what it lends from there
+  at fail/lending_view_returned.cb:60:9
+   |
+58 | func shown(h holder, i int) shower from h {
+   |                                    ~~~~~~ what `shown` returns borrows from `h`
+59 |     var s shower = &h.parts[i]
+   |                    ~~~~~~~~~~~ `s` is given a value here that shows what another one holds as a `shower`
+60 |     return s
+   |            ^ `s` belongs to `shown`, and is gone when the function returns
+   |
+note: a result `from h` is lent and not given: the caller uses it where it is, in `h`, and frees nothing. So what is returned is a place of `h`: the parameter itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `h`, and neither is what is reached through it
+help: to lend the place itself, declare the result `small from h` and return `h.parts[i]`
+
+cb: found 4 errors; run `cb explain E1501` to read more about the first

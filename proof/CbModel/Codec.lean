@@ -13,7 +13,8 @@ field the reader drops, misreads or invents shows there as a difference.
 
 The reader is strict. A record that lacks a field, a field of the wrong kind, a name that
 names nothing, a format other than `comeback-mir`, or a version other than the one the
-model knows, is refused with the path of what is wrong.
+model knows, is refused with the path of what is wrong. One field may be missing: `cb` writes
+`lends` of a function type only where it is not `0`, and a `0` that is written is refused.
 -/
 
 namespace CbModel.Codec
@@ -59,6 +60,14 @@ def readInt (j : Json) : Read Int :=
   match j.getInt? with
   | .ok i => .ok i
   | .error _ => fail "an integer is expected"
+
+/-- Reads the number `key` of an object, a field that `cb` writes only where it is not `0`. -/
+def getOrZero (j : Json) (key : String) : Read Int :=
+  match j.getObjVal? key with
+  | .ok v => within key do
+    let i ← readInt v
+    if i == 0 then fail "0 is expected to be left out" else return i
+  | .error _ => return 0
 
 def readBool (j : Json) : Read Bool :=
   match j with
@@ -157,11 +166,12 @@ def LocalKind.ofName? : String → Option LocalKind
 
 def ProjKind.name : ProjKind → String
   | .field => "field" | .index => "index" | .payload => "payload"
-  | .concrete => "concrete" | .deref => "deref"
+  | .concrete => "concrete" | .deref => "deref" | .lent => "lent"
 
 def ProjKind.ofName? : String → Option ProjKind
   | "field" => some .field | "index" => some .index | "payload" => some .payload
-  | "concrete" => some .concrete | "deref" => some .deref | _ => Option.none
+  | "concrete" => some .concrete | "deref" => some .deref | "lent" => some .lent
+  | _ => Option.none
 
 def OperandKind.name : OperandKind → String
   | .none => "none" | .const => "const" | .copy => "copy" | .zero => "zero"
@@ -181,11 +191,13 @@ def PassKind.ofName? : String → Option PassKind
 def StmtKind.name : StmtKind → String
   | .assign => "assign" | .print => "print" | .delete => "delete" | .clear => "clear"
   | .borrow => "borrow" | .«end» => "end" | .drop => "drop" | .swap => "swap"
+  | .held => "held"
 
 def StmtKind.ofName? : String → Option StmtKind
   | "assign" => some .assign | "print" => some .print | "delete" => some .delete
   | "clear" => some .clear | "borrow" => some .borrow | "end" => some .«end»
-  | "drop" => some .drop | "swap" => some .swap | _ => Option.none
+  | "drop" => some .drop | "swap" => some .swap | "held" => some .held
+  | _ => Option.none
 
 def RvalueKind.name : RvalueKind → String
   | .use => "use" | .unary => "unary" | .binary => "binary" | .convert => "convert"
@@ -356,13 +368,16 @@ def readTypeEntry (j : Json) : Read TypeEntry := do
   | "optional" => return .optional (← get j "elem" readInt)
   | "pointer" => return .pointer (← get j "elem" readInt)
   | "raw" => return .raw (← get j "elem" readInt)
+  | "borrow" =>
+    return .borrow (← get j "elem" readInt) (← get j "writes" readBool) (← get j "bits" readBool)
   | "map" => return .map (← get j "key" readInt) (← get j "value" readInt)
   | "result" => return .result (← get j "value" readInt) (← get j "err" readInt)
   | "tuple" => return .tuple (← get j "elems" (readArray readInt))
   | "struct" => return .struct (← get j "cell" readBool) (← get j "fields" (readArray readField))
   | "func" =>
     return .func (← get j "params" (readArray readParam)) (← get j "variadic" readBool)
-      (← get j "results" readInt) (← get j "mutating" readBool) (← get j "borrows" readInt)
+      (← get j "results" readInt) (← get j "mutating" readBool)
+      { source := ← get j "borrows" readInt, lends := ← getOrZero j "lends" }
   | "interface" =>
     return .interface (← get j "methods" (readArray readIMethod))
       (← get j "members" (readArray readInt))
@@ -383,15 +398,19 @@ def writeTypeEntry : TypeEntry → Json
   | .optional elem => Json.mkObj [("kind", .str "optional"), ("elem", int elem)]
   | .pointer elem => Json.mkObj [("kind", .str "pointer"), ("elem", int elem)]
   | .raw elem => Json.mkObj [("kind", .str "raw"), ("elem", int elem)]
+  | .borrow elem writes bits =>
+    Json.mkObj [("kind", .str "borrow"), ("elem", int elem), ("writes", .bool writes),
+      ("bits", .bool bits)]
   | .map key value => Json.mkObj [("kind", .str "map"), ("key", int key), ("value", int value)]
   | .result value err => Json.mkObj [("kind", .str "result"), ("value", int value), ("err", int err)]
   | .tuple elems => Json.mkObj [("kind", .str "tuple"), ("elems", ints elems)]
   | .struct cell fields =>
     Json.mkObj [("kind", .str "struct"), ("cell", .bool cell), ("fields", .arr (fields.map writeField))]
   | .func params variadic results mutating borrows =>
-    Json.mkObj [("kind", .str "func"), ("params", .arr (params.map writeParam)),
+    Json.mkObj ([("kind", .str "func"), ("params", .arr (params.map writeParam)),
       ("variadic", .bool variadic), ("results", int results), ("mutating", .bool mutating),
-      ("borrows", int borrows)]
+      ("borrows", int borrows.source)] ++
+      if borrows.lends == 0 then [] else [("lends", int borrows.lends)])
   | .interface methods members =>
     Json.mkObj [("kind", .str "interface"), ("methods", .arr (methods.map writeIMethod)),
       ("members", ints members)]
