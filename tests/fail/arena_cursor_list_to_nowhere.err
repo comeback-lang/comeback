@@ -1,0 +1,45 @@
+error[E1510]: the link `uses` cannot be followed: `NoLists` has no field that is an `arena.Log[arena.Ref[Node]]`
+  at fail/arena_cursor_list_to_nowhere.cb:34:11
+   |
+ 9 |     uses arena.Span[arena.Ref[Node]]
+   |     ~~~~ `uses` is declared here
+  ...
+34 |     return n.uses.Len()
+   |              ^^^^ `uses` is an `arena.Span[arena.Ref[Node]]`
+   |
+note: a Span of Refs is read through a cursor as the list of what they lead to: the Refs lie in the one field of the graph that is an `arena.Log` of such Refs, and the values in the one that is a Log of their type
+note: the Logs of `NoLists` have values of the types `Node` and `Tag`
+help: `(*n).uses` reads the Span itself, which the Log that it is of can be asked with
+
+error[E1510]: the link `uses` cannot be followed: `TwoLists` has 2 fields that are an `arena.Log[arena.Ref[Node]]`
+  at fail/arena_cursor_list_to_nowhere.cb:38:17
+   |
+ 9 |     uses arena.Span[arena.Ref[Node]]
+   |     ~~~~ `uses` is declared here
+  ...
+24 |     users arena.Log[arena.Ref[Node]]
+   |     ~~~~~ `users` is one
+25 |     kids  arena.Log[arena.Ref[Node]]
+   |     ~~~~ `kids` is one
+  ...
+38 |     return clone(n.uses.Get(0).name)
+   |                    ^^^^ `uses` is an `arena.Span[arena.Ref[Node]]`
+   |
+note: a Span of Refs is read through a cursor as the list of what they lead to: the Refs lie in the one field of the graph that is an `arena.Log` of such Refs, and the values in the one that is a Log of their type
+help: keep all of these Refs in one Log: a Span says which part of it is meant
+help: `(*n).uses` reads the Span itself, which the Log that it is of can be asked with
+
+error[E1510]: the link `tags` cannot be followed: `NoTags` has no field that is an `arena.Log[Tag]`
+  at fail/arena_cursor_list_to_nowhere.cb:42:11
+   |
+10 |     tags arena.Span[arena.Ref[Tag]]
+   |     ~~~~ `tags` is declared here
+  ...
+42 |     return n.tags.Len()
+   |              ^^^^ `tags` is an `arena.Span[arena.Ref[Tag]]`
+   |
+note: a Span of Refs is read through a cursor as the list of what they lead to: the Refs lie in the one field of the graph that is an `arena.Log` of such Refs, and the values in the one that is a Log of their type
+note: the Logs of `NoTags` have values of the types `Node` and `arena.Ref[Tag]`
+help: `(*n).tags` reads the Span itself, which the Log that it is of can be asked with
+
+cb: found 3 errors; run `cb explain E1510` to read more about the first

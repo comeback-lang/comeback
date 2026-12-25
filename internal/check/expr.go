@@ -55,6 +55,12 @@ func (c *checker) between(from int32, to int32, text string) source.Span {
 
 // expr checks an expression and records what it learned about it.
 func (c *checker) expr(node int32) operand {
+	if len(c.readAs) > 0 {
+		if x, ok := c.readAs[node]; ok {
+			delete(c.readAs, node)
+			return x
+		}
+	}
 	c.qualify(node)
 	x := c.exprNode(node)
 	x.node = node
@@ -84,6 +90,11 @@ func (c *checker) exprNode(node int32) operand {
 	n := c.tree.Node(node)
 	switch n.Kind {
 	case syntax.NodeIdent:
+		if len(c.madeNames) > 0 {
+			if g, ok := c.madeNames[node]; ok {
+				return c.givenName(node, g)
+			}
+		}
 		return c.ident(node)
 	case syntax.NodeInt:
 		v, ok := constant.ParseInt(c.tree.Text(node))
@@ -163,6 +174,9 @@ func (c *checker) exprNode(node int32) operand {
 			return c.compareNone(node, x, y)
 		}
 		if n.Op == syntax.Equal || n.Op == syntax.NotEqual {
+			if z, ok := c.cursorsCompared(node, x, y); ok {
+				return z
+			}
 			c.nilCompared(node, x, n.B, n.Op == syntax.Equal)
 			c.nilCompared(node, y, n.A, n.Op == syntax.Equal)
 		}
@@ -829,6 +843,10 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		d.Notes = []string{"one value can only be the error here: " + c.a(T.Err(target))}
 	}
 	switch {
+	case c.cursorWanted(&d, node, target):
+		// A cursor where a Ref is stored, or where the value is asked for.
+	case c.cursorAsked(&d, node, target):
+		// A Ref where a cursor is asked for.
 	case c.refWanted(&d, node, target):
 		// A number where a Ref of an arena is asked for.
 	case c.sharedWanted(&d, node, target):
@@ -1009,6 +1027,9 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.optionalsApartWrong(*x, target, context, decl)
 	case c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound && !c.unsaid(x.typ, target):
 		c.mayBeAbsentIn(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false, !c.lendsWindow, c.mayMiss(*x, target, context))
+	case T.Kind(x.typ) == types.KindOptional && c.cursorAt(T.Elem(x.typ), target):
+		// `show(n.next)`, where a cursor is passed as the value that it is at.
+		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
 	case T.IsDynamic(target):
 		c.doesNotImplement(*x, x.typ, target, context, decl)
 	case c.unsaid(x.typ, target):
@@ -2271,6 +2292,18 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 		return []string{c.a(typ) + " can be compared when " + name + " can, and " + name + " stands for every type its constraint admits, also for one that has no `==`"},
 			[]string{"give " + name + " the constraint `comparable`" + c.inPlace(p)}
 	}
+	at, held := typ, T.Kind(typ) == types.KindOptional
+	if held {
+		at = T.Elem(typ)
+	}
+	if _, _, ok := c.cursorOf(at); ok {
+		if held {
+			return []string{"`==` asks of two cursors whether they are the same place of the same graph; an optional of `" + c.typeName(at) + "`, a type that is declared over a cursor, has no `==`"},
+				[]string{"take the cursor out first, as in `if q := ... { ... }`, and compare that"}
+		}
+		return []string{"`==` and `!=` ask of two cursors whether they are the same place of the same graph; a `switch` does not compare them"},
+			[]string{"compare them in an `if`, as in `if n == a { ... } else if n == b { ... }`"}
+	}
 	switch {
 	case T.Under(typ) == types.KindArray && T.IsView(T.Elem(T.Underlying(typ))) && c.refersTo(T.Elem(T.Underlying(typ))):
 		notes, _ := c.noEquality(T.Elem(T.Underlying(typ)))
@@ -2464,6 +2497,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			c.starWanted(&d, pair[0].node, pair[0].typ, false, func(elem types.Type) bool {
 				return elem == other.typ || T.IsUntyped(other.typ) && c.way(other, elem).state == wayFound
 			})
+			c.cursorBeside(&d, pair[0], other)
 		}
 		// A number beside a union that lists closed enums: it is none of their members
 		// by itself.
@@ -2859,7 +2893,9 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		if n.Flag&syntax.FlagVariadic != 0 {
 			d.Message = "a conversion takes one value, and `...` cannot spread a slice into it"
 		}
-		if count > 1 && T.Under(target) == types.KindStruct {
+		if made := c.cursorMade(target, c.valuesIn(n.B)); len(made) > 0 {
+			d.Help = made
+		} else if count > 1 && T.Under(target) == types.KindStruct {
 			d.Help = []string{"to build " + c.a(target) + " from its parts, write a literal with braces: `" + c.text(n.A) + "{...}`"}
 		}
 		c.report(d)

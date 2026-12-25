@@ -104,6 +104,15 @@ The features themselves are described, with programs, in the pages of the
   `arena.Span[Node]`, a run of nodes that were added together. What is learned about the graph
   later is kept beside it, in an `arena.Table`: `uses.AtOr(r, 0) += 1`. A link that may be
   absent is an `arena.Ref[Node]?`.
+* Code that walks a graph reads as it does in Go, `for n.kind == Name { n = n.parent or {
+  return false } }`, where `n` is a cursor. An `arena.Cursor[File, Node]` is a place in a
+  `File`, a struct that has the Logs of its values as fields. It has the fields and the
+  methods of the `Node` that it is at, and a field that is a link reads as a cursor of what
+  the link leads to: `n.parent`, declared as an `arena.Ref[Node]?`, is the cursor of the
+  parent or none, and a loop over `n.kids.All()` gives the cursors of the children. `*n` is
+  the node itself. `arena.CursorOf(file, r)` makes a cursor of a Ref and `arena.RefOf(n)`
+  gives the Ref back, which is what a graph and a map keep: a cursor borrows the file, so
+  nothing changes the file while the cursor is in use.
 * `for v := next() { ... }` runs while an optional holds a value, beside `if v := opt`.
 * A package variable is written while the program starts, by its own value and by `init`
   functions, and is read only from the moment `main` runs.

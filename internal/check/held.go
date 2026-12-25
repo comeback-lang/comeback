@@ -57,6 +57,7 @@ func (c *checker) holdPackages() {
 		case "arena":
 			// The package has files, and one name beside those that they declare.
 			put(Object{Kind: ObjBuiltin, Name: "typeName", Builtin: BuiltinTypeName})
+			put(Object{Kind: ObjBuiltin, Name: "logOffset", Builtin: BuiltinLogOffset})
 		}
 	}
 }
@@ -377,6 +378,12 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 			return invalid()
 		}
 		return operand{mode: modeValue, typ: types.String}
+	case BuiltinLogOffset:
+		// Known for each instance too.
+		if !c.builtinCount(node, 2, 2) || c.measured(arg(0)).mode == modeInvalid || c.measured(arg(1)).mode == modeInvalid {
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: types.Uintptr}
 	case BuiltinSizeof, BuiltinAlignof:
 		if !c.builtinCount(node, 1, 1) {
 			return invalid()

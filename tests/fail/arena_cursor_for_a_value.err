@@ -1,0 +1,133 @@
+error[E0606]: `arena.Cursor[File, Node]` does not implement `Named`: it has no method `Loud`
+  at fail/arena_cursor_for_a_value.cb:60:7
+   |
+34 |     Loud() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Loud() string`
+  ...
+41 | func loud(n Named) {
+   |           ~ parameter `n` of `loud` is declared here
+  ...
+60 |     loud(n)
+   |          ^ this is of type `arena.Cursor[File, Node]`, and parameter `n` of `loud` is a `Named`
+   |
+note: a cursor has the methods of the value that it is at, and is no such value itself
+help: use the value, `*n`, which a parameter is lent where it is; one that is kept is a copy, `clone(*n)`
+
+error[E0402]: `n` is of type `arena.Cursor[File, Node]`, but parameter `n` of `keep` is `Node`
+  at fail/arena_cursor_for_a_value.cb:61:7
+   |
+45 | func keep(n sink Node) {
+   |           ~ parameter `n` of `keep` is declared here
+  ...
+61 |     keep(n)
+   |          ^ expected `Node`, found `arena.Cursor[File, Node]`
+   |
+note: the value stays in the graph, which a cursor only reads
+help: make a copy of the value
+   |
+61 |     keep(clone(*n))
+   |          +++++++ +
+
+error[E0402]: `n` is of type `arena.Cursor[File, Node]`, but parameter `ns` of `all` is `Node`
+  at fail/arena_cursor_for_a_value.cb:62:6
+   |
+49 | func all(ns ...Node) {
+   |          ~~ parameter `ns` of `all` is declared here
+  ...
+62 |     all(n)
+   |         ^ expected `Node`, found `arena.Cursor[File, Node]`
+   |
+note: the value stays in the graph, which a cursor only reads
+help: make a copy of the value
+   |
+62 |     all(clone(*n))
+   |         +++++++ +
+
+error[E1503]: `arena.Cursor[File, Node]` cannot be given for the type parameter `T` of `each`
+  at fail/arena_cursor_for_a_value.cb:63:7
+   |
+63 |     each(n)
+   |          ^ an `arena.Cursor[File, Node]` refers to values that live elsewhere
+  at cb:arena/cursor.cb:51:6
+   |
+51 | type Cursor[G any, T any] view struct {
+   |      ~~~~~~ `arena.Cursor[File, Node]` is declared here, as a `view struct`
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; code that is written for every type may store the value in a struct, in a map or behind a pointer
+note: `T` is `arena.Cursor[File, Node]` in this call: cb worked it out from this argument
+help: keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+help: `*n` is the value that the cursor is at, where that is what `each` works on
+
+error[E0402]: `n` is of type `arena.Cursor[File, Node]`, but variable `m` is `Node`
+  at fail/arena_cursor_for_a_value.cb:64:15
+   |
+64 |     var m Node = n
+   |           ~~~~ variable `m` is declared here
+   |                  ^ expected `Node`, found `arena.Cursor[File, Node]`
+   |
+note: the value stays in the graph, which a cursor only reads
+help: make a copy of the value
+   |
+64 |     var m Node = clone(*n)
+   |                  +++++++ +
+
+error[E0403]: the operator `<` is not defined on `arena.Cursor[File, Node]`
+  at fail/arena_cursor_for_a_value.cb:65:20
+   |
+65 |     println(m.name, n < n)
+   |                     ~ this is `arena.Cursor[File, Node]`
+   |                       ^ `<` works on numbers and strings
+
+error[E0422]: `println` cannot write `text`, which is of type `arena.Cursor[struct{ texts arena.Log[string] }, string]`
+  at fail/arena_cursor_for_a_value.cb:70:10
+   |
+70 |     println(text)
+   |             ^^^^ not a number, a string or a boolean
+   |
+note: a cursor has the fields and the methods of the value that it is at; everything else is done with the value, which `*` names
+help: use the value that the cursor is at
+   |
+70 |     println(*text)
+   |             +
+
+error[E0422]: `len` cannot be applied to `text`, which is of type `arena.Cursor[struct{ texts arena.Log[string] }, string]`
+  at fail/arena_cursor_for_a_value.cb:71:14
+   |
+71 |     println(len(text), text == "t", text + "u")
+   |                 ^^^^ this has no length
+   |
+note: a cursor has the fields and the methods of the value that it is at; everything else is done with the value, which `*` names
+help: use the value that the cursor is at
+   |
+71 |     println(len(*text), text == "t", text + "u")
+   |                 +
+
+error[E0401]: `text == "t"` mixes two types: `arena.Cursor[struct{ texts arena.Log[string] }, string]` and a string
+  at fail/arena_cursor_for_a_value.cb:71:26
+   |
+71 |     println(len(text), text == "t", text + "u")
+   |                        ~~~~ this is `arena.Cursor[struct{ texts arena.Log[string] }, string]`
+   |                             ^^ `==` needs both sides to be of one type
+   |                                ~~~ this is a string
+   |
+note: a cursor has the fields and the methods of the value that it is at; everything else is done with the value, which `*` names
+help: use the value that the cursor is at
+   |
+71 |     println(len(text), *text == "t", text + "u")
+   |                        +
+
+error[E0401]: `text + "u"` mixes two types: `arena.Cursor[struct{ texts arena.Log[string] }, string]` and a string
+  at fail/arena_cursor_for_a_value.cb:71:39
+   |
+71 |     println(len(text), text == "t", text + "u")
+   |                                     ~~~~ this is `arena.Cursor[struct{ texts arena.Log[string] }, string]`
+   |                                          ^ `+` needs both sides to be of one type
+   |                                            ~~~ this is a string
+   |
+note: a cursor has the fields and the methods of the value that it is at; everything else is done with the value, which `*` names
+help: use the value that the cursor is at
+   |
+71 |     println(len(text), text == "t", *text + "u")
+   |                                     +
+
+cb: found 10 errors; run `cb explain E0606` to read more about the first

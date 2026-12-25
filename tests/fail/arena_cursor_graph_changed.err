@@ -1,0 +1,151 @@
+error[E0810]: `f.nodes` is lent for writing while `n` borrows from `f`
+  at fail/arena_cursor_graph_changed.cb:36:2
+   |
+35 |     n := arena.CursorOf(f, r)
+   |                         ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+36 |     f.nodes.Push(Node{name: "b"})
+   |     ^^^^^^^ `f.nodes` is lent for writing here: the call may change it
+37 |     println(n.name)
+   |             ~ `n` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: use `n` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+error[E0810]: `f.nodes` is lent for writing while `p` borrows from `f`
+  at fail/arena_cursor_graph_changed.cb:42:2
+   |
+41 |     p := arena.CursorOf(f, r).parent or return
+   |                         ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+42 |     f.nodes.At(r).kind = 3
+   |     ^^^^^^^ `f.nodes` is lent for writing here: the call may change it
+43 |     println(p.name)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+error[E0810]: `f.nodes` is lent for writing while `tags` borrows from `f`
+  at fail/arena_cursor_graph_changed.cb:49:2
+   |
+47 |     n := arena.CursorOf(f, r)
+   |                         ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+48 |     tags := &n.tags
+49 |     f.nodes.At(r).tags = []string{}
+   |     ^^^^^^^ `f.nodes` is lent for writing here: the call may change it
+50 |     println(len(tags))
+   |                 ~~~~ `tags` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `tags` was made from `n`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: use `tags` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+error[E0810]: `f.nodes` is changed by the body of the loop while the result of `arena.CursorOf(f, r)` borrows from `f`
+  at fail/arena_cursor_graph_changed.cb:55:3
+   |
+54 |     for _, k := range arena.CursorOf(f, r).kids.All() {
+   |                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the loop uses the result of `arena.CursorOf(f, r)` here, and runs its body from inside that use
+   |                                      ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+55 |         f.nodes.At(arena.RefOf(k)).kind = 3
+   |         ^^^^^^^ `f.nodes` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: loop over the Refs, which borrow nothing: `kids := (*arena.CursorOf(f, r)).kids` before the loop, and `for r := range kids.Refs() { ... }`, with a cursor made in each turn, by `arena.CursorOf`
+
+error[E0810]: `f.nodes` is changed by the body of the loop while the result of `arena.CursorOf(f, r)` borrows from `f`
+  at fail/arena_cursor_graph_changed.cb:65:3
+   |
+64 |     for _, k := range kidsOf(arena.CursorOf(f, r)).All() {
+   |                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the loop uses the result of `arena.CursorOf(f, r)` here, and runs its body from inside that use
+   |                                             ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+65 |         f.nodes.At(arena.RefOf(k)).kind = 3
+   |         ^^^^^^^ `f.nodes` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: gather the Refs of the places in a loop of its own first, with `arena.RefOf`, which returns what borrows nothing, and make the change in a second loop, over those
+
+error[E0810]: `f.nodes` is changed by the body of the loop while the result of `arena.CursorOf(f, r)` borrows from `f`
+  at fail/arena_cursor_graph_changed.cb:77:3
+   |
+75 |     s := Shown{kids: arena.CursorOf(f, r).kids, title: "all"}
+   |                                     ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+76 |     for _, k := range s.kids.All() {
+   |                       ~~~~~~~~~~~~ the loop uses the result of `arena.CursorOf(f, r)` here, and runs its body from inside that use
+77 |         f.nodes.At(arena.RefOf(k)).kind = 3
+   |         ^^^^^^^ `f.nodes` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: gather the Refs of the places in a loop of its own first, with `arena.RefOf`, which returns what borrows nothing, and make the change in a second loop, over those
+
+error[E0810]: `f.nodes` is lent for writing while `n` borrows from `f`
+  at fail/arena_cursor_graph_changed.cb:85:3
+   |
+83 |     n := arena.CursorOf(f, r)
+   |                         ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+84 |     for i := range n.kids.Len() {
+85 |         f.nodes.At(arena.RefOf(n.kids.Get(i))).kind = 3
+   |         ^^^^^^^ `f.nodes` is lent for writing here: the call may change it
+   |                                ~ `n` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: use `n` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+error[E0813]: `f` does not live as long as the borrow of it
+  at fail/arena_cursor_graph_changed.cb:93:22
+   |
+93 |         n = arena.CursorOf(f, r)
+   |                            ^ the result of `arena.CursorOf(f, r)` borrows `f` here
+94 |     }
+   |     ~ `f` is freed here, where its scope ends
+95 |     if m := n {
+   |             ~ and `n` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: declare `f` where `n` is declared, so that it lives as long
+help: or keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+error[E0811]: `f` is moved while `n` borrows from it
+  at fail/arena_cursor_graph_changed.cb:102:7
+    |
+101 |     n := arena.CursorOf(f, r)
+    |                         ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+102 |     g := f
+    |          ^ `f` is moved here
+103 |     println(n.name, g.nodes.Len())
+    |             ~ `n` is used here, after that
+    |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: use `n` for the last time before `f` is moved: a borrow ends where it is last used
+
+error[E0810]: `f` is lent for writing while the result of `arena.CursorOf(f, r)` borrows from it
+  at fail/arena_cursor_graph_changed.cb:120:7
+    |
+120 |     lent(&f, arena.CursorOf(f, r))
+    |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `arena.CursorOf(f, r)` is used here, by the same statement
+    |          ^^ `f` is lent for writing here: the call may change it
+    |                             ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: let the function take the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and the function makes a cursor of it with `arena.CursorOf` where it reads
+
+cb: found 10 errors; run `cb explain E0810` to read more about the first

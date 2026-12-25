@@ -151,7 +151,7 @@ func (l Log[T]) Len() int {
 // It panics when r is out of range, which no Ref is that this Log gave.
 func (l Log[T]) Get(r Ref[T]) T from l {
 	if int(r.index) >= len(l.items) {
-		panic(l.missing("Ref " + digits(uint64(r.index))))
+		l.outside(r)
 	}
 	return l.items[r.index]
 }
@@ -163,7 +163,7 @@ func (l Log[T]) Get(r Ref[T]) T from l {
 // It panics when r is out of range, which no Ref is that this Log gave.
 func (l inout Log[T]) At(r Ref[T]) T from l {
 	if int(r.index) >= len(l.items) {
-		panic(l.missing("Ref " + digits(uint64(r.index))))
+		l.outside(r)
 	}
 	return l.items[r.index]
 }
@@ -185,9 +185,20 @@ func (l Log[T]) Lookup(r Ref[T]) T? from l {
 func (l Log[T]) Items(s Span[T]) []T from l {
 	end := int(s.start) + int(s.count)
 	if end > len(l.items) {
-		panic(l.missing("Span of " + digits(uint64(s.count)) + " values from " + digits(uint64(s.start))))
+		l.beyond(s)
 	}
 	return l.items[s.start:end]
+}
+
+// outside panics for a Ref that is out of range. It is a function of its own so that a lookup,
+// which is a comparison and a read, is small enough to be put in the place of its call.
+func (l Log[T]) outside(r Ref[T]) {
+	panic(l.missing("Ref " + digits(uint64(r.index))))
+}
+
+// beyond panics for a Span that is out of range, as outside does for a Ref.
+func (l Log[T]) beyond(s Span[T]) {
+	panic(l.missing("Span of " + digits(uint64(s.count)) + " values from " + digits(uint64(s.start))))
 }
 
 // missing returns what a lookup says that finds nothing.

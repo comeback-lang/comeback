@@ -168,7 +168,7 @@ func (c *checker) numberHelp(t types.Type, node int32, key string) []string {
 	text, by, lends := c.receiverText(node), types.Invalid, []string{}
 	r := c.freeName("r", "ref", "at")
 	for _, name := range c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
-		if T.Count(sig) != 1 || sel.Method.Name != "Get" && sel.Method.Name != "At" && sel.Method.Name != "Ref" {
+		if T.Count(sig) != 1 || T.IsInteger(T.At(sig, 0)) && sel.Method.Name != "Ref" || sel.Method.Name != "Get" && sel.Method.Name != "At" && sel.Method.Name != "Ref" {
 			return false
 		}
 		if sel.Method.Name != "Ref" {
@@ -366,7 +366,7 @@ func (c *checker) loopHelp(t types.Type, node int32) []string {
 		return sel.Method.Mode == types.ModeDefault && T.Count(sig) == 0 && T.Count(T.Results(sig)) == 1 && c.rangeable(T.Underlying(T.At(T.Results(sig), 0)))
 	}) {
 		if name == "All" {
-			help = append(help, "`range "+text+".All()` lends each value to read it")
+			help = append(help, c.allHelp(t, text))
 		}
 	}
 	if name := c.changingLoop(t); name != "" {
@@ -384,6 +384,25 @@ func (c *checker) loopHelp(t types.Type, node int32) []string {
 		}
 	}
 	return help
+}
+
+// allHelp says what a loop over the method `All` of a value of type t gives. text is the value.
+func (c *checker) allHelp(t types.Type, text string) string {
+	T := &c.info.Types
+	if sel := T.LookupFrom(t, "All", c.at); sel.Kind == types.MethodSel && T.Count(T.Results(c.methodSig(sel))) == 1 {
+		if of := T.Underlying(T.At(T.Results(c.methodSig(sel)), 0)); T.Kind(of) == types.KindFunc && T.Count(of) == 1 && T.Count(T.Underlying(T.At(of, 0))) == 2 {
+			first := T.At(T.Underlying(T.At(of, 0)), 0)
+			i, what := c.freeName("i", "at", "place"), "place"
+			if !T.IsInteger(first) {
+				i, what = c.freeName("r", "ref", "at"), "`"+c.typeName(first)+"`"
+				if !c.isRef(first) {
+					i = c.freeName("h", "handle", "at")
+				}
+			}
+			return "`for " + i + ", " + c.freeName("v", "x", "value") + " := range " + text + ".All()` gives each " + what + ", and lends the value there to read it"
+		}
+	}
+	return "`range " + text + ".All()` lends each value to read it"
 }
 
 // changingLoop returns the name of a method of t that a loop ranges over itself, and whose

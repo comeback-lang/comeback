@@ -6,6 +6,7 @@ const (
 	arenaValues = "Escape hatches: an arena owns its values"
 	arenaLends  = "Escape hatches: an arena lends its values"
 	arenaLogs   = "Escape hatches: Logs and Refs"
+	arenaPlaces = "Escape hatches: cursors"
 )
 
 // arenaRules has a row for each thing that a program relies on in the generational arena of the
@@ -123,6 +124,76 @@ var arenaRules = []bodyRule{
 			{"arena_log_changed_by_its_refs", "if v := t.Remove(root) {"},
 		},
 		fails: []string{"arena_log_used_as_a_slice", "arena_log_value_kept", "arena_log_by_the_habits_of_go"},
+	},
+	{
+		section: arenaPlaces, rule: "A cursor has the fields and the methods of the value that it is at, those that an embedded struct gives too, and nothing of its own is in the way. A field that is a Ref, a Span of the type of a Log or a Span of Refs, or an optional Ref, is read as a cursor, or as a list of cursors",
+		accepts: []use{
+			{"arena_cursor_reads", "println(n.name, n.line, n.Title(\"the \"), len(n.name))"}, {"arena_cursor_reads", "for i, s := range n.body.All() {\n\t\tprintln(i, s.text, s.node.name, s.node.line)"},
+			{"arena_cursor_reads", "println(n.body.Len(), n.body.Get(1).text, n.args.Get(1).name)"}, {"arena_cursor_reads", "println((n.owner or return).name)"},
+			{"arena_cursor_of_another_package", "arena.CursorOf"},
+		},
+		fails: []string{"arena_cursor_names", "arena_cursor_of_a_hidden_log"},
+	},
+	{
+		section: arenaPlaces, rule: "`*n` is the value itself, whose links are Refs, and it is lent where a parameter asks for a value of the type. For everything else that a value does the program writes `*n`",
+		accepts: []use{
+			{"arena_cursor_reads", "println((*n).next == y, (*n).args.Len(), arena.RefOf(n) == z)"}, {"arena_cursor_reads", "show(*n)\n\tshow(n)"},
+		},
+		fails: []string{"arena_cursor_for_a_value", "arena_cursor_value_moved_out", "arena_cursor_not_as_a_value"},
+	},
+	{
+		section: arenaPlaces, rule: "What is read through a cursor, or compared with one, is no call: the length of an array is a constant there, and a place that is found with it is the same place where it is written twice",
+		accepts: []use{
+			{"arena_cursor_in_a_place", "rows[(n.next or return).at] = append(rows[(n.next or return).at], 7)"}, {"arena_cursor_in_a_place", "const N = len(n.owner.marks)"},
+			{"arena_cursor_in_a_place", "same[n.owner == m] = append(same[n.owner == m], 1)"}, {"arena_cursor_of_a_declared_type", "found[at.value] = append(found[at.value], 6)"},
+		},
+		fails: []string{"arena_cursor_in_a_place"},
+	},
+	{
+		section: arenaPlaces, rule: "`CursorOf` makes a cursor of a Ref where the field of the Log can be named, `Follow` leads from a cursor to a Ref that it does not read itself, and `RefOf` gives the Ref back, which is what a graph keeps",
+		accepts: []use{
+			{"arena_cursor_reads", "println(arena.Follow(n, to).name)"}, {"arena_cursor_misses", "arena.CursorOf(g, far)"},
+		},
+		fails: []string{"arena_cursor_of_a_hidden_log", "arena_cursor_for_a_ref", "arena_cursor_for_a_ref_in_a_long_line", "arena_cursor_arguments"},
+	},
+	{
+		section: arenaPlaces, rule: "A graph is a struct that has exactly one field which is a Log of the type that a cursor is at. A generic graph is held to it for all of its type arguments, and a type parameter is no graph: what is read there without following a link is read",
+		accepts: []use{
+			{"arena_cursor_of_a_generic_graph", "arena.CursorOf(g, "}, {"arena_cursor_of_a_generic_graph", "func keyOf[G any](v arena.Cursor[G, Vertex[bool]]) bool {"},
+			{"arena_cursor_of_logs_that_differ", "type Index[K any] struct {\n\tkeys    arena.Log[K]\n\tentries arena.Log[Entry[K]]"},
+			{"arena_cursor_of_logs_that_differ", "type Plot[N Number] struct {\n\tpoints arena.Log[N]\n\tlabels arena.Log[Label]"},
+			{"arena_cursor_of_logs_that_differ", "type Scale[N Number] struct {\n\tstep   N\n\tlabels arena.Log[Label]"},
+			{"arena_cursor_of_logs_that_differ", "type Marked[K any, Id comparable, C copyable, S Shown, P Point] struct"},
+			{"arena_cursor_of_logs_that_differ", "type Apart[A interface { int }, B interface { string | []int }] struct"},
+		},
+		fails: []string{"arena_cursor_of_no_graph", "arena_cursor_of_two_logs", "arena_cursor_link_to_nowhere", "arena_cursor_list_to_nowhere", "arena_cursor_of_a_type_parameter"},
+	},
+	{
+		section: arenaPlaces, rule: "Two cursors are equal when they are the same place of the same graph",
+		accepts: []use{
+			{"arena_cursor_compared", "for at != whole {"}, {"arena_cursor_compared", "n.parent == l, l == n.parent"},
+			{"arena_cursor_compared", "arena.CursorOf(u, other) == arena.CursorOf(t, root)"},
+		},
+		fails: []string{"arena_cursor_for_a_ref", "arena_cursor_not_as_a_value"},
+	},
+	{
+		section: arenaPlaces, rule: "A cursor is a view: it borrows the whole graph for reading, is kept where a view is, and what is read through it is lent from the graph and stays when the cursor is gone",
+		accepts: []use{
+			{"arena_cursor_kept_and_passed", "[]At{"}, {"arena_cursor_reads", "func up(n NodeAt) NodeAt? from n {"},
+		},
+		fails: []string{"arena_cursor_kept", "arena_cursor_graph_changed", "arena_cursor_written_through", "arena_cursor_of_a_loop_kept", "arena_cursor_of_a_loop_returned"},
+	},
+	{
+		section: arenaPlaces, rule: "A type that is declared over a cursor reads as the cursor does and has methods of its own. What a link reads as is a cursor of the package, and a conversion puts it under the type",
+		accepts:     []use{{"arena_cursor_of_a_declared_type", "type Place arena.Cursor["}, {"arena_cursor_of_a_declared_type", "type LabelAt[K any] arena.Cursor[Labels[K], Label[K]]"}, {"arena_cursor_of_a_declared_type", "arena.RefOf(p) == c, arena.Follow(q, a).value"}},
+		onlyAccepts: "what the type refuses is what every declared type refuses, and what every cursor does",
+	},
+	{
+		section: arenaPlaces, rule: "A Ref that is out of range panics where a cursor is made of it, or where the link that has it is read",
+		accepts: []use{
+			{"arena_cursor_misses", "says(\"a link\", func() { println(n.next == none) })"}, {"arena_cursor_misses", "n.uses.Get(1) == n"},
+		},
+		onlyAccepts: "a Ref does not know its Log, so what is out of range is seen when the program runs",
 	},
 }
 

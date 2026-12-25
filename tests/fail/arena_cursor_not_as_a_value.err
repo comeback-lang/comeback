@@ -1,0 +1,56 @@
+error[E0702]: `clone` cannot copy an `arena.Cursor[File, Node]`
+  at fail/arena_cursor_not_as_a_value.cb:29:15
+   |
+29 |     return clone(n)
+   |                  ^ this cannot be copied
+   |
+note: a cursor borrows the graph, and what can be copied is the value that it is at
+help: copy the value that the cursor is at
+   |
+29 |     return clone(*n)
+   |                  +
+
+error[E0605]: `n` is of type `arena.Cursor[File, Node]`, so there is no type to ask for
+  at fail/arena_cursor_not_as_a_value.cb:33:15
+   |
+33 |     switch v := n.(type) {
+   |                 ~ the type of this is known when the program is compiled
+   |                  ^^^^^^^ a type switch asks which type a union or an interface value holds
+
+error[E0425]: a `switch` compares its value with each `case`, and values of type `arena.Cursor[File, Node]` cannot be compared
+  at fail/arena_cursor_not_as_a_value.cb:42:9
+   |
+42 |     switch n {
+   |            ^ a `switch` over an `arena.Cursor[File, Node]` is not supported
+   |
+note: `==` and `!=` ask of two cursors whether they are the same place of the same graph; a `switch` does not compare them
+help: compare them in an `if`, as in `if n == a { ... } else if n == b { ... }`
+
+error[E0425]: this `case` is compared with `n.parent` using `==`, and values of type `arena.Cursor[File, Node]?` cannot be compared
+  at fail/arena_cursor_not_as_a_value.cb:55:7
+   |
+52 |     switch n.parent {
+   |            ~~~~~~~~ this is `arena.Cursor[File, Node]?`
+  ...
+55 |     case a:
+   |          ^ a `switch` over an `arena.Cursor[File, Node]?` is not supported
+   |
+note: `==` and `!=` ask of two cursors whether they are the same place of the same graph; a `switch` does not compare them
+help: compare them in an `if`, as in `if n.parent == a { ... }`
+
+error[E0606]: `arena.Cursor[File, Node]` does not implement `Ranked`: it has no method `Rank`
+  at fail/arena_cursor_not_as_a_value.cb:62:14
+   |
+25 |     Rank() int
+   |     ~~~~~~~~~~ the interface asks for `Rank() int`
+  ...
+62 |     return rank(n)
+   |                 ^ this is of type `arena.Cursor[File, Node]`, and parameter `r` of `rank` is a `Ranked`
+  ...
+65 | func rank(r Ranked) int { return r.Rank() }
+   |           ~ parameter `r` of `rank` is declared here
+   |
+note: a cursor has the methods of the value that it is at, and is no such value itself
+help: use the value, `*n`
+
+cb: found 5 errors; run `cb explain E0702` to read more about the first

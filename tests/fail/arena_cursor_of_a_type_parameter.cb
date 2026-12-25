@@ -1,0 +1,35 @@
+// A type parameter is no graph, also where its constraint lists some: which Log a link leads to is
+// read from the one struct that has it.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	next arena.Ref[Node]?
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type Draft struct {
+	nodes arena.Log[Node]
+}
+
+type Graph interface { File | Draft }
+
+func made[G Graph](g G, r arena.Ref[Node]) string {
+	return clone(arena.CursorOf(g, r).name)
+}
+
+func second[G Graph](n arena.Cursor[G, Node]) string {
+	return clone((n.next or { return "" }).name)
+}
+
+func main() {
+	f, d := File{}, Draft{}
+	r := f.nodes.Push(Node{name: "a"})
+	println(made(f, r), second(arena.CursorOf(f, r)))
+	_ = d.nodes.Push(Node{name: "b"})
+}

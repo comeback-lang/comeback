@@ -123,7 +123,13 @@ func (c *checker) viewOut(t types.Type, value int32) bool {
 		if item := c.itemIn(value); item != "" {
 			help = "`" + item + "` is an item of the loop, and what it borrows may be gone after its turn: keep what finds it again, such as its number, leave the loop with `break`, and make the view again after the loop"
 		}
-		c.notYet(c.span(value), "views, returned from inside a loop over a function,", []string{help, "or loop over a method that gives one item at a time, `for x := it.next() { ... }`: its signature says what the item borrows from, and what is returned may refer to that"})
+		says := []string{help, "or loop over a method that gives one item at a time, `for x := it.next() { ... }`: its signature says what the item borrows from, and what is returned may refer to that"}
+		if item := c.itemIn(value); item != "" {
+			if places := c.loopedByPlace(c.info.Funcs[c.fn].Range, item); len(places) > 0 {
+				says = places
+			}
+		}
+		c.notYet(c.span(value), "views, returned from inside a loop over a function,", says)
 	}
 	return true
 }

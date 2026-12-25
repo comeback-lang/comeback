@@ -1,0 +1,29 @@
+error[E1503]: the field `at` of `Holder`, which is no view, cannot hold a view
+  at fail/arena_cursor_kept.cb:35:5
+   |
+35 |     at arena.Cursor[File, Node]
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere
+  at cb:arena/cursor.cb:51:6
+   |
+51 | type Cursor[G any, T any] view struct {
+   |      ~~~~~~ `arena.Cursor[File, Node]` is declared here, as a `view struct`
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a struct that is no view can be kept anywhere, and for any time
+help: keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+help: or declare `Holder` as a view as well, `type Holder view struct { ... }`: it is then held to the same rules as `arena.Cursor[File, Node]`
+
+error[E1503]: a map cannot hold views
+  at fail/arena_cursor_kept.cb:39:18
+   |
+39 |     m := map[string]At{}
+   |                     ^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere
+  at cb:arena/cursor.cb:51:6
+   |
+51 | type Cursor[G any, T any] view struct {
+   |      ~~~~~~ `arena.Cursor[File, Node]` is declared here, as a `view struct`
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a map can be kept anywhere, and for any time
+help: keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+help: or keep the views in a slice, and in the map the number that each has there
+
+cb: found 2 errors; run `cb explain E1503` to read more about the first

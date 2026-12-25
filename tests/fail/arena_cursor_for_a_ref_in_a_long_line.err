@@ -1,0 +1,31 @@
+error[E0402]: `theFirstOneWithThisName(theFirstOneWi...` is of type `arena.Cursor[File, Node]`, but the result of `one` is `arena.Ref[Node]`
+  at fail/arena_cursor_for_a_ref_in_a_long_line.cb:32:9
+   |
+31 | func one(n At) arena.Ref[Node] {
+   |                ~~~~~~~~~~~~~~~ the result of `one` is declared here
+32 |     return theFirstOneWithThisName(theFirstOneWithThisName(n, "a name of some length"), "another name of some length")
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `arena.Ref[Node]`, found `arena.Cursor[File, Node]`
+   |
+note: a cursor is a view, which borrows the graph; what a graph, a map or a slice keeps of a place in it is the Ref
+help: take the Ref of the value
+   |
+32 |     return arena.RefOf(theFirstOneWithThisName(theFirstOneWithThisName(n, "a name of some length"), "another name of som...
+   |            ++++++++++++                                                                                                 +++
+
+error[E0402]: `theFirstOneWithThisName( ...` is of type `arena.Cursor[File, Node]`, but the result of `two` is `arena.Ref[Node]`
+  at fail/arena_cursor_for_a_ref_in_a_long_line.cb:36:9
+   |
+35 | func two(n At) arena.Ref[Node] {
+   |                ~~~~~~~~~~~~~~~ the result of `two` is declared here
+36 |     return theFirstOneWithThisName(
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^ expected `arena.Ref[Node]`, found `arena.Cursor[File, Node]`
+   |
+note: a cursor is a view, which borrows the graph; what a graph, a map or a slice keeps of a place in it is the Ref
+help: take the Ref of the value
+   |
+36 |     return arena.RefOf(theFirstOneWithThisName(
+   |            ++++++++++++
+39 |     ).first)
+   |            +
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

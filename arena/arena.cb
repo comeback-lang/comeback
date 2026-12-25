@@ -35,6 +35,15 @@
 //	println(nodes.Get(first).name)
 //
 // What is learned about such a graph later is kept beside it, in a [Table].
+//
+// Code that walks a graph needs the graph at hand to find what a Ref names. A [Cursor] is a
+// place in a graph that has both. It reads as the value that it is at, and a field that is a
+// Ref reads as the cursor of what it names:
+//
+//	n := arena.CursorOf(file, r)
+//	for n.kind == Name {
+//		n = n.parent or { return false }
+//	}
 package arena
 
 import "iter"

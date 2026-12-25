@@ -211,6 +211,7 @@ const (
 	ViewGiven             = "E1507"
 	ViewOfItself          = "E1508"
 	SharedWritten         = "E1509"
+	NoLogInGraph          = "E1510"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -8125,6 +8126,41 @@ The variable cfg is then the owner of another value, and other still reads the f
 Where every change makes a new value in this way, the owners that kept the old one go on
 reading what they had. A value that several owners change in place needs a lock around it,
 which this version of cb does not have yet.
+`},
+	{NoLogInGraph, "a cursor of a graph that has no Log for it", `
+An arena.Cursor[G, T] is a place in a graph: a struct of the type G that has the Logs of
+its values as fields. A link that is read through it, as a field of the type arena.Ref[U]
+is, is followed in the one field of G that is an arena.Log[U]. A list of links, a field of
+the type arena.Span[arena.Ref[U]], needs the Log that the links lie in as well, an
+arena.Log[arena.Ref[U]].
+
+Example of the mistake:
+
+    type File struct {
+        nodes arena.Log[Node]
+    }
+
+    type Node struct {
+        name   string
+        symbol arena.Ref[Symbol]
+    }
+
+    func show(n arena.Cursor[File, Node]) {
+        println(n.symbol.name)   no field of File has a Symbol
+    }
+
+Add the Log to the graph, or read the Ref itself and ask the Log that it is of:
+
+    println(symbols.Get((*n).symbol).name)
+
+where symbols is that Log.
+
+The mistake is also told of a graph that has two Logs of one type, since a Ref does not
+say which of them it is of: a type of its own for the values of one of them, as in type
+Comment Node, tells the two apart, and lists of links all lie in one Log. No cursor is made
+in a graph whose type is a type parameter, since its fields are not known. And where the
+field of the Log is not exported, a cursor is made by the package of the graph only, which
+exports a function that returns one where others are to have it.
 `},
 }
 

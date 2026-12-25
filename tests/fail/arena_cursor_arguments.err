@@ -1,0 +1,86 @@
+error[E0402]: `r` is a Ref already, and `RefOf` returns the one of a cursor
+  at fail/arena_cursor_arguments.cb:27:22
+   |
+27 |     println(arena.RefOf(r) == r)
+   |                         ^ this is an `arena.Ref[Node]`
+   |
+help: use the Ref
+   |
+27 |     println(r == r)
+   |             ~
+
+error[E0402]: `Follow` takes a cursor first and then the Ref, and `r` is an `arena.Ref[Node]`
+  at fail/arena_cursor_arguments.cb:28:23
+   |
+28 |     println(arena.Follow(r, n).name)
+   |                          ^ the Ref stands where a cursor is asked for
+   |
+help: write them in the other order
+   |
+28 |     println(arena.Follow(n, r).name)
+   |                          ~~~~
+
+error[E1510]: `n` is a cursor, and `CursorOf` takes the graph itself
+  at fail/arena_cursor_arguments.cb:29:25
+   |
+29 |     println(arena.CursorOf(n, r).name)
+   |                            ^ this is an `arena.Cursor[File, Node]`, a place in a graph
+   |
+note: a cursor borrows its graph, so every Ref of the graph is followed from it
+help: follow the Ref in the graph of `n`
+   |
+29 |     println(arena.Follow(n, r).name)
+   |                   ~~~~~~
+
+error[E0402]: `f` is a graph, and `Follow` goes on from a cursor in one
+  at fail/arena_cursor_arguments.cb:33:23
+   |
+33 |     println(arena.Follow(f, r).name)
+   |                          ^ this is a `File`
+   |
+help: make a cursor of the Ref in the graph
+   |
+33 |     println(arena.CursorOf(f, r).name)
+   |                   ~~~~~~~~
+
+error[E0402]: `CursorOf` takes the graph first and then the Ref, and `r` is an `arena.Ref[Node]`
+  at fail/arena_cursor_arguments.cb:34:25
+   |
+34 |     println(arena.CursorOf(r, f).name)
+   |                            ^ the Ref stands where the graph is asked for
+   |
+help: write them in the other order
+   |
+34 |     println(arena.CursorOf(f, r).name)
+   |                            ~~~~
+
+error[E0402]: `0` is a number, and `CursorOf` takes the Ref of a value
+  at fail/arena_cursor_arguments.cb:35:28
+   |
+35 |     println(arena.CursorOf(f, 0).name)
+   |                               ^ this does not say of which type the value is
+   |
+help: for an index that was kept as a number, as in a file, `arena.RefFrom[T](0)` makes the Ref again, with the type of the value in place of `T`
+
+error[E0502]: `f` may be absent, but `CursorOf` takes the graph
+  at fail/arena_cursor_arguments.cb:39:25
+   |
+38 | func absent(f File?, l Lent, r arena.Ref[Node]) {
+   |             ~ `f` is declared here, as a `File?`
+39 |     println(arena.CursorOf(f, r).name)
+   |                            ^ this is a `File?`: a `File`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &f or return` leaves the function when there is no value
+help: or write `if v := &f { ... }`, which runs only when the value is there, and borrows it
+
+error[E1510]: a cursor needs a graph, a struct that has Logs as fields, and `l` is a `Lent`
+  at fail/arena_cursor_arguments.cb:40:25
+   |
+40 |     println(arena.CursorOf(l, r).name)
+   |                            ^ `Lent` is a view, which only borrows what its fields show
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+help: lend the struct that has the Log itself
+
+cb: found 8 errors; run `cb explain E0402` to read more about the first

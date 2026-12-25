@@ -1,0 +1,215 @@
+package arena
+
+import (
+	"iter"
+	"unsafe"
+)
+
+// Cursor is a place in a graph: a value of the type T in one of the Logs of a graph of the type
+// G, and the graph that it is part of. It is a view, which borrows the graph and owns nothing,
+// so nothing changes the graph while a cursor is in use.
+//
+// The graph is any struct that has the Logs of its values as fields:
+//
+//	type File struct {
+//		nodes   arena.Log[Node]
+//		symbols arena.Log[Symbol]
+//	}
+//
+//	type Node struct {
+//		kind   Kind
+//		parent arena.Ref[Node]?
+//		symbol arena.Ref[Symbol]?
+//		kids   arena.Span[Node]
+//	}
+//
+// A cursor has the fields and the methods of the value. A field that is a link is read as a
+// cursor of what it leads to, so a graph is walked as one of pointers is:
+//
+//	func IsPart(node arena.Cursor[File, Node]) bool {
+//		n := node
+//		for n.kind == Name {
+//			n = n.parent or { return false }
+//		}
+//		return n.kind == Query
+//	}
+//
+// A field of the type Ref[U] reads as a Cursor[G, U], one of the type Ref[U]? as a
+// Cursor[G, U]?, one of the type Span[U] as an [Items] and one of the type Span[Ref[U]] as a
+// [Links]. Each link is followed in the one field of G that is a Log[U]; a list of links lies in
+// a Log of its own, the one field that is a Log[Ref[U]]. A Ref that is no field of the value
+// itself, such as an element of a slice, a value of a map, a field of a struct that the value
+// has, or one that a pointer in the Log leads to, stays a Ref, which [Follow] follows.
+//
+// *n is the value itself, whose fields are what they are declared to be: (*n).parent is the
+// Ref. A cursor is passed as it is where a parameter reads a T; one with a mode takes a copy of
+// *n. Two cursors are equal when they are the same place of the same graph. A cursor only reads:
+// a value is changed through [Log.At], with the Ref that [RefOf] returns.
+//
+// A type that is declared over a cursor, as in type Place arena.Cursor[File, Node], reads as the
+// cursor does, and has methods of its own.
+type Cursor[G any, T any] view struct {
+	graph G
+	ref   Ref[T]
+}
+
+// CursorOf returns the cursor of the value that r names in g. The one field of G that is a
+// Log[T] has to be one that the caller can name: a cursor reads all that its links lead to, so a
+// package that keeps its Logs to itself decides who gets one.
+//
+// # Panics
+//
+// It panics when r is out of range, as [Log.Get] does.
+func CursorOf[G any, T any](g G, r Ref[T]) Cursor[G, T] from g {
+	if int(r.index) >= logIn(g, r).Len() {
+		logIn(g, r).outside(r)
+	}
+	return Cursor[G, T]{graph: g, ref: r}
+}
+
+// Follow returns the cursor of the value that r names in the graph of c, for a Ref that was not
+// read from a field of c: one that was kept in a map, or an element of a slice.
+//
+// # Panics
+//
+// It panics when r is out of range, as [Log.Get] does.
+func Follow[G any, T any, U any](c Cursor[G, T], r Ref[U]) Cursor[G, U] from c {
+	return CursorOf(c.graph, r)
+}
+
+// RefOf returns the Ref of the value that a cursor is at. It is what a graph and a map keep.
+func RefOf[G any, T any](c Cursor[G, T]) Ref[T] {
+	return c.ref
+}
+
+// Items is a run of values in a graph, which a field of the type Span[T] reads as. It is a view,
+// as a [Cursor] is.
+type Items[G any, T any] view struct {
+	graph G
+	span  Span[T]
+}
+
+// Len returns the number of values.
+func (s Items[G, T]) Len() int {
+	return s.span.Len()
+}
+
+// Get returns the cursor of the value at place i, counted from 0.
+//
+// # Panics
+//
+// It panics when i is no place of the run, and when the run is out of range, as one that was made
+// for another graph may be.
+func (s Items[G, T]) Get(i int) Cursor[G, T] from s {
+	return CursorOf(s.graph, s.span.Ref(i))
+}
+
+// All ranges over the places and the cursors of the values. Such a cursor is lent for one turn of
+// the loop; Get returns one that lasts as long as the graph is lent.
+func (s Items[G, T]) All() iter.Seq2[int, Cursor[G, T]] from s {
+	return func(yield func(int, Cursor[G, T]) bool) {
+		for i := range s.Len() {
+			if !yield(i, s.Get(i)) {
+				return
+			}
+		}
+	}
+}
+
+// Links is a list of links in a graph, which a field of the type Span[Ref[T]] reads as. It is a
+// view, as a [Cursor] is, and has the values that the links lead to. The graph has the links in
+// the one field that is a Log[Ref[T]], and the values in the one that is a Log[T].
+type Links[G any, T any] view struct {
+	graph G
+	span  Span[Ref[T]]
+}
+
+// Len returns the number of links.
+func (s Links[G, T]) Len() int {
+	return s.span.Len()
+}
+
+// Get returns the cursor of the value that the link at place i leads to, counted from 0.
+//
+// # Panics
+//
+// It panics when i is no place of the list, and when the list or the link there is out of range.
+func (s Links[G, T]) Get(i int) Cursor[G, T] from s {
+	return CursorOf(s.graph, element(CursorOf(s.graph, s.span.Ref(i))))
+}
+
+// All ranges over the places and the cursors of the values that the links lead to, each lent for
+// one turn of the loop, as [Items.All] does.
+func (s Links[G, T]) All() iter.Seq2[int, Cursor[G, T]] from s {
+	return func(yield func(int, Cursor[G, T]) bool) {
+		for i := range s.Len() {
+			if !yield(i, s.Get(i)) {
+				return
+			}
+		}
+	}
+}
+
+// ---- What cb writes for a cursor
+
+// logIn lends the one field of g that is a Log[T]. logOffset is where it lies in g, in bytes.
+func logIn[G any, T any](g G, r Ref[T]) Log[T] from g {
+	at := logOffset(g, r)
+	if at&1 != 0 {
+		// What cb says for a graph that has no such field, or several. It lets no cursor of one
+		// be made.
+		panic("arena: a cursor of a graph that has no Log for it")
+	}
+	unsafe {
+		return *unsafe.Ptr[Log[T]](unsafe.Pointer(unsafe.Add(unsafe.Ptr[byte](unsafe.Pointer(unsafe.Addr(&g))), int(at))))
+	}
+}
+
+// element lends the value that a cursor is at. It is *c, and what the fields and the methods
+// of c are read from.
+func element[G any, T any](c Cursor[G, T]) T from c {
+	return logIn(c.graph, c.ref).items[c.ref.index]
+}
+
+// field lends the field of the value at c that lies at an offset, in bytes, and has the type F.
+func field[G any, T any, F any](c Cursor[G, T], at uintptr) F from c {
+	v := element(c)
+	unsafe {
+		return *unsafe.Ptr[F](unsafe.Pointer(unsafe.Add(unsafe.Ptr[byte](unsafe.Pointer(unsafe.Addr(&v))), int(at))))
+	}
+}
+
+// link is a field of the type Ref[U] that is read through a cursor.
+func link[G any, T any, U any](c Cursor[G, T], at uintptr) Cursor[G, U] from c {
+	return CursorOf(c.graph, field[G, T, Ref[U]](c, at))
+}
+
+// linkMaybe is a field of the type Ref[U]? that is read through a cursor.
+func linkMaybe[G any, T any, U any](c Cursor[G, T], at uintptr) Cursor[G, U]? from c {
+	r := field[G, T, Ref[U]?](c, at) or { return none }
+	return CursorOf(c.graph, r)
+}
+
+// items is a field of the type Span[U] that is read through a cursor.
+func items[G any, T any, U any](c Cursor[G, T], at uintptr) Items[G, U] from c {
+	return Items[G, U]{graph: c.graph, span: field[G, T, Span[U]](c, at)}
+}
+
+// links is a field of the type Span[Ref[U]] that is read through a cursor.
+func links[G any, T any, U any](c Cursor[G, T], at uintptr) Links[G, U] from c {
+	return Links[G, U]{graph: c.graph, span: field[G, T, Span[Ref[U]]](c, at)}
+}
+
+// same is a == b for two cursors: the same place of the same graph.
+func same[G any, T any](a Cursor[G, T], b Cursor[G, T]) bool {
+	return a.ref == b.ref && unsafe.Addr(&a.graph) == unsafe.Addr(&b.graph)
+}
+
+// sameMaybe is a == b where one of them, or each, may be none.
+func sameMaybe[G any, T any](a Cursor[G, T]?, b Cursor[G, T]?) bool {
+	if x := a {
+		y := b or { return false }
+		return same(x, y)
+	}
+	return b == none
+}

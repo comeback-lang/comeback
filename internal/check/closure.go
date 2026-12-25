@@ -991,6 +991,10 @@ func (c *checker) takenWhole(list []Capture) []Capture {
 // a move type.
 const capturing = "captured by a function literal that escapes"
 
+// methodHeld starts what cannotMove is told when a method value, which follows it, captures the
+// value that the method is called on.
+const methodHeld = "captured by the method value `"
+
 // rootIdent returns the identifier at the bottom of a place.
 func (c *checker) rootIdent(node int32) int32 {
 	for {
@@ -1133,7 +1137,7 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	if use != useLent && !held {
 		// The function value owns its receiver: a copy of it, or the value itself.
 		if x.window && c.info.Types.Under(x.typ) == types.KindSlice {
-			c.noWindow(x, "captured by the method value `"+c.text(node)+"`")
+			c.noWindow(x, methodHeld+c.text(node)+"`")
 			return invalid()
 		}
 		if c.info.Types.HoldsBorrow(x.typ) {
@@ -1144,7 +1148,7 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		y.node = n.A
 		if c.sharedHeld(node) != 0 && !c.info.Types.IsCopy(x.typ) {
 			c.info.Aux[node] = ValueShares
-		} else if !c.consume(&y, "captured by the method value `"+c.text(node)+"`") {
+		} else if !c.consume(&y, methodHeld+c.text(node)+"`") {
 			return invalid()
 		}
 	}
@@ -1206,7 +1210,7 @@ func (c *checker) unbind(obj int32, at int32) {
 	}
 	fn := c.fn
 	c.fn = o.Func // the receiver is taken where the method value is written
-	c.consume(&y, "captured by the method value `"+c.text(node)+"`")
+	c.consume(&y, methodHeld+c.text(node)+"`")
 	c.fn = fn
 }
 
@@ -1400,6 +1404,13 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 	case c.locked(f.root) && c.readCall(f.root) != 0:
 		// What a call lends for reading, or a variable that is bound to it.
 		call := c.readCall(f.root)
+		if cursor := c.cursorRead(call); cursor != 0 {
+			d.Message = "`" + c.text(node) + "` cannot be " + doing + ": a cursor only reads the graph"
+			d.Help = []string{"where the function that is kept there changes nothing it captured, its type is written without `mutating`"}
+			d.Help = append(d.Help, c.cursorWrites(c.info.TypeOf[c.strip(cursor)], c.text(cursor))...)
+			c.report(d)
+			return false
+		}
 		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": what `" + c.text(call) + "` returns is lent for reading"
 		if o.call == 0 {
 			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is bound to what the call lends"}}

@@ -1,0 +1,28 @@
+// An optional says nothing about a type parameter that what it holds would say.
+package main
+
+type Box[T any] struct {
+	value T
+}
+
+func open[T copyable](b Box[T]) T {
+	return b.value
+}
+
+func first[K copyable](xs []K) K {
+	return xs[0]
+}
+
+func count[T copyable](bs ...Box[T]) int {
+	return len(bs)
+}
+
+func main() {
+	b := Box[int]{value: 3}
+	var m Box[int]? = b
+	println(open(m))
+	var xs []int? = none
+	println(first(xs))
+	println(count(b, m))
+	println(count(m))
+}

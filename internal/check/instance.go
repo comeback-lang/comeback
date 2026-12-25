@@ -110,6 +110,9 @@ func (c *checker) instanceOf(node int32, gfi int32, args []int32) operand {
 		// known when the instances are (see instances).
 		c.use(c.info.Funcs[inst].Object)
 	}
+	if !called && !c.graphKnown(node, inst, false) {
+		return invalid()
+	}
 	return operand{mode: modeFunc, typ: c.info.Funcs[inst].Sig, obj: c.info.Funcs[inst].Object}
 }
 

@@ -213,10 +213,25 @@ func (e *emitter) counted(text string) string {
 
 // site returns the record of a call of the function being emitted, written at span.
 func (e *emitter) site(span source.Span, marks int) string {
-	if e.hidden || e.f.Made || e.f.Pkg == e.flight.held {
+	if e.hidden || e.f.Made || e.f.Pkg == e.flight.held || forCursor(e.f.Name) {
 		return e.record("", "", 0, 0, marks|markHidden)
 	}
 	return e.placed(span, marks)
+}
+
+// forCursor reports whether a function is one of package `arena` that only cb calls, to read a
+// value through a cursor: the program wrote the name of a field, and never that of the function.
+func forCursor(name string) bool {
+	private, ok := strings.CutPrefix(name, "arena.")
+	if !ok {
+		return false
+	}
+	private, _, _ = strings.Cut(private, "[")
+	switch private {
+	case "element", "field", "link", "linkMaybe", "items", "links":
+		return true
+	}
+	return false
 }
 
 // placed is site for a call that a trace shows whatever the function is.

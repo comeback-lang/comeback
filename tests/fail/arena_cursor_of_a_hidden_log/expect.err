@@ -1,0 +1,65 @@
+error[E1510]: a cursor of `ast.File` is made by `example.com/app/ast` only: the field that has the `arena.Log[ast.Node]` is not exported
+  at fail/arena_cursor_of_a_hidden_log/main.cb:12:25
+   |
+12 |     println(arena.CursorOf(f, r).Text)
+   |                            ^ `nodes` of this value can be used inside `example.com/app/ast` only
+   |
+note: whoever has a cursor can read all that its links lead to, so a cursor is made where the field of the Log can be named
+help: `example.com/app/ast` has the method `Node` of `ast.File`, which returns one
+
+error[E0910]: the field `hidden` of `ast.Node` is not exported
+  at fail/arena_cursor_of_a_hidden_log/main.cb:15:12
+   |
+15 |     println(n.hidden == none, n.text)
+   |               ^^^^^^ this field can be used inside `example.com/app/ast` only
+  at fail/arena_cursor_of_a_hidden_log/ast/ast.cb:25:2
+   |
+25 |     hidden NodeRef?
+   |     ~~~~~~ `hidden` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this field from other packages, name it `Hidden` where it is declared
+
+error[E0219]: `ast.Node` has no field or method `text`
+  at fail/arena_cursor_of_a_hidden_log/main.cb:15:30
+   |
+15 |     println(n.hidden == none, n.text)
+   |                                 ^^^^ nothing in `ast.Node` has this name
+  at fail/arena_cursor_of_a_hidden_log/ast/ast.cb:21:6
+   |
+21 | type Node struct {
+   |      ~~~~ `ast.Node` is declared here
+   |
+help: a field or method with a similar name exists
+   |
+15 |     println(n.hidden == none, n.Text)
+   |                                 ~
+
+error[E1510]: a cursor of `ast.Index[string]` is made by `example.com/app/ast` only: the field that has the `arena.Log[ast.Entry[string]]` is not exported
+  at fail/arena_cursor_of_a_hidden_log/main.cb:18:25
+   |
+18 |     println(arena.CursorOf(x, e).Key)
+   |                            ^ `entries` of this value can be used inside `example.com/app/ast` only
+   |
+note: whoever has a cursor can read all that its links lead to, so a cursor is made where the field of the Log can be named
+help: `example.com/app/ast` exports no function that returns one: it is written there, as in `func (g Index[K]) Place(r arena.Ref[Entry[K]]) arena.Cursor[Index[K], Entry[K]] from g`
+
+error[E1510]: a cursor of `ast.Scopes` is made by `example.com/app/ast` only: the field that has the `arena.Log[ast.Scope]` is not exported
+  at fail/arena_cursor_of_a_hidden_log/main.cb:20:25
+   |
+20 |     println(arena.CursorOf(s, arena.RefFrom[ast.Scope](0)).Outer == none)
+   |                            ^ `all` of this value can be used inside `example.com/app/ast` only
+   |
+note: whoever has a cursor can read all that its links lead to, so a cursor is made where the field of the Log can be named
+help: `example.com/app/ast` has the method `First` of `ast.Scopes`, which returns one
+
+error[E1510]: a cursor of `ast.Tagged[string, int]` is made by `example.com/app/ast` only: the field that has the `arena.Log[ast.Entry[string]]` is not exported
+  at fail/arena_cursor_of_a_hidden_log/main.cb:22:25
+   |
+22 |     println(arena.CursorOf(t, e).Key)
+   |                            ^ `entries` of this value can be used inside `example.com/app/ast` only
+   |
+note: whoever has a cursor can read all that its links lead to, so a cursor is made where the field of the Log can be named
+help: `example.com/app/ast` exports no function that returns one: it is written there, for a graph whose type arguments are known, since an `ast.Tagged[K, V]` may have more than one `arena.Log[ast.Entry[K]]`
+
+cb: found 6 errors; run `cb explain E1510` to read more about the first

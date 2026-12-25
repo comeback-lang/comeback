@@ -1,0 +1,39 @@
+// Package ast is a tree.
+package ast
+
+import "arena"
+
+type Kind enum uint8 {
+	Name
+	Call
+}
+
+type File struct {
+	Path  string
+	nodes arena.Log[Node]
+	Marks arena.Log[Mark]
+}
+
+type NodeRef = arena.Ref[Node]
+
+type NodeAt = arena.Cursor[File, Node]
+
+type Node struct {
+	Kind   Kind
+	Text   string
+	Parent NodeRef?
+	hidden NodeRef?
+	Mark   arena.Ref[Mark]?
+}
+
+type Mark struct {
+	Line int
+}
+
+func (n Node) Loud() string { return n.Text + "!" }
+
+func (f File) Node(r NodeRef) NodeAt from f { return arena.CursorOf(f, r) }
+
+func (f inout File) Add(n sink Node) NodeRef { return f.nodes.Push(n) }
+
+func Hidden(n NodeAt) NodeAt? from n { return n.hidden }

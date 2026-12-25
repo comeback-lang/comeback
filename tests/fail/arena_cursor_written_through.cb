@@ -1,0 +1,63 @@
+// A cursor only reads the graph.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+	run    (func(int) int)?
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func change(n At) {
+	n.kind = 3
+	n.kind++
+	n.parent = none
+	n.tags[0] = "x"
+	n.tags = append(n.tags, "y")
+	n.Rename("b")
+	*n = Node{name: "c"}
+}
+
+func borrow(n At) {
+	k := &n.kind
+	k = 3
+}
+
+func rename(n inout Node) {
+	n.name = "d"
+}
+
+func pass(n At) {
+	rename(n)
+}
+
+func main() {
+	f := File{}
+	n := arena.CursorOf(f, f.nodes.Push(Node{name: "a"}))
+	change(n)
+	borrow(n)
+	pass(n)
+}

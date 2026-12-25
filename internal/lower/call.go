@@ -1367,6 +1367,22 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvClone, A: l.read(x, span)}, span)}
 	case check.BuiltinTypeName:
 		return []mir.Operand{mir.Const(constant.MakeString(T.String(l.typeOf(arg(0)))), types.String)}
+	case check.BuiltinLogOffset:
+		// The checker makes sure that there is such a field wherever a cursor is made. A
+		// function with type parameters may still be asked for with a graph that has none,
+		// as one that is handed no cursor: it gets a number that no field lies at.
+		offset, ok := l.info.LogOffset(l.typeOf(arg(0)), T.TypeArgs(l.typeOf(arg(1)))[0])
+		if !ok {
+			offset = 1
+		}
+		return []mir.Operand{mir.Const(constant.MakeInt(constant.FromInt64(offset)), types.Uintptr)}
+	case check.BuiltinFieldOffset:
+		in, offset := l.typeOf(n.A), int64(0)
+		for _, field := range l.selection(l.info.Sel[node]).Path {
+			offset += T.Offset(in, int(field), l.info.Layout)
+			in = T.Field(in, int(field)).Type
+		}
+		return []mir.Operand{mir.Const(constant.MakeInt(constant.FromInt64(offset)), types.Uintptr)}
 	case check.BuiltinSizeof, check.BuiltinAlignof:
 		// A constant wherever the type is known when the program is checked. In a
 		// function with type parameters it is known for each instance, which is here;

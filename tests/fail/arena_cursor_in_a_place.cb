@@ -1,0 +1,34 @@
+// A call that the program writes is one, also where it stands in what is compared with a cursor.
+package main
+
+import "arena"
+
+type Node struct {
+	at   int
+	kids arena.Span[Node]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+	flags arena.Log[bool]
+}
+
+func main() {
+	f := File{}
+	on := arena.CursorOf(f, f.flags.Push(true))
+	calls := 0
+	next := func() arena.Ref[bool] { calls++; return arena.RefFrom[bool](0) }
+
+	said := map[bool][]int{}
+	said[on == arena.Follow(on, next())] = append(said[on == arena.Follow(on, next())], 1)
+
+	threes := map[bool][3]int{}
+	const N = len(threes[on == arena.Follow(on, next())] or { [3]int{} })
+	println(calls, N)
+}
+
+func kid(n arena.Cursor[File, Node]) {
+	rows := [][]int{[]int{1}, []int{2}}
+	rows[n.kids.Get(0).at] = append(rows[n.kids.Get(0).at], 5)
+	println(len(rows))
+}

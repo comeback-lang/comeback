@@ -1,0 +1,81 @@
+// A cursor needs a graph: a struct that has one Log of the values that the cursor is at.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+	run    (func(int) int)?
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+type Outer struct {
+	file    File
+	symbols arena.Log[Symbol]
+}
+
+type Shown view struct {
+	nodes arena.Log[Node]
+}
+
+func pointer(f *File, r arena.Ref[Node]) {
+	println(arena.CursorOf(f, r).name)
+}
+
+func log(f File, r arena.Ref[Node]) {
+	println(arena.CursorOf(f.nodes, r).name)
+}
+
+func outer(o Outer, r arena.Ref[Node]) {
+	println(arena.CursorOf(o, r).name)
+}
+
+func number(i int, r arena.Ref[Node]) {
+	println(arena.CursorOf(i, r).name)
+}
+
+func parameter[G any](g G, r arena.Ref[Node]) {
+	println(arena.CursorOf(g, r).name)
+}
+
+func followed(n At, r arena.Ref[Symbol]) {
+	println(arena.Follow(n, r).name)
+}
+
+func value() {
+	make := arena.CursorOf[int, Node]
+	println(make(1, arena.RefFrom[Node](0)).name)
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a"})
+	pointer(new(File{}), r)
+	log(f, r)
+	outer(Outer{}, r)
+	number(1, r)
+	parameter(f, r)
+	value()
+}

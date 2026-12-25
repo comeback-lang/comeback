@@ -51,6 +51,7 @@ func (c *checker) pointee(x operand) operand {
 func (c *checker) deref(node int32) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
+	was := c.readFor()
 	x := c.expr(n.A)
 	if x.mode == modeType {
 		return operand{mode: modeType, typ: T.Pointer(x.typ)}
@@ -59,6 +60,9 @@ func (c *checker) deref(node int32) operand {
 	c.defaultType(&x)
 	if x.mode == modeInvalid {
 		return invalid()
+	}
+	if _, _, ok := c.cursorOf(x.typ); ok && !c.inArena() {
+		return c.atCursor(node, x, was)
 	}
 	if T.Points(x.typ) {
 		return c.pointee(x)
@@ -70,6 +74,10 @@ func (c *checker) deref(node int32) operand {
 			c.crossing(node, n.A, crossDeref)
 		}
 		return y
+	}
+	if _, _, ok := c.cursorOf(T.Elem(x.typ)); ok && T.Kind(x.typ) == types.KindOptional {
+		c.mayBeAbsent(x, "`*` reads the value that a cursor is at, and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
+		return invalid()
 	}
 	if c.wraps(x.typ) && T.Points(T.Elem(x.typ)) {
 		c.mayBeAbsent(x, "`*` reads what "+pick(T.IsShared(T.Elem(x.typ)), "is shared", "a pointer owns")+", and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
@@ -424,6 +432,12 @@ func (c *checker) cloneCall(node int32) operand {
 			Message: "`clone` cannot copy " + c.a(x.typ),
 			Primary: diag.Label{Span: c.span(arg), Text: "this cannot be copied"},
 			Notes:   []string{why},
+		}
+		if _, of, ok := c.cursorOf(x.typ); ok && c.cloneable(of) && c.uncloneable(of, map[types.Type]bool{}) == "" {
+			d.Notes = []string{"a cursor borrows the graph, and what can be copied is the value that it is at"}
+			d.Fixes = []diag.Fix{{Span: c.span(arg), Replacement: "*" + c.enclose(arg), Text: "copy the value that the cursor is at"}}
+			c.report(d)
+			return invalid()
 		}
 		if view := c.viewIn(x.typ); c.anyView && T.IsView(view) {
 			d.Related = c.viewDeclared(view)

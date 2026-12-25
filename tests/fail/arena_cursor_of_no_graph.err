@@ -1,0 +1,68 @@
+error[E1510]: a cursor needs a graph, a struct that has Logs as fields, and `f` is a `*File`
+  at fail/arena_cursor_of_no_graph.cb:44:25
+   |
+44 |     println(arena.CursorOf(f, r).name)
+   |                            ^ this is a pointer, and the graph is what it leads to
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+help: lend the graph itself
+   |
+44 |     println(arena.CursorOf(*f, r).name)
+   |                            +
+
+error[E1510]: a cursor needs a graph, a struct that has Logs as fields, and `f.nodes` is an `arena.Log[Node]`
+  at fail/arena_cursor_of_no_graph.cb:48:25
+   |
+48 |     println(arena.CursorOf(f.nodes, r).name)
+   |                            ^^^^^^^ this is a Log alone
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+help: declare the graph, as in `type Graph struct { nodes arena.Log[Node] }`, and lend that
+help: or read the value without a cursor: `f.nodes.Get(r)` lends it
+
+error[E1510]: `Outer` has no field that is an `arena.Log[Node]`, so it has no value that such a cursor could be at
+  at fail/arena_cursor_of_no_graph.cb:52:25
+   |
+52 |     println(arena.CursorOf(o, r).name)
+   |                            ^ no Log of `Node` in this graph
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: the Logs of `Outer` have values of the type `Symbol`
+help: the field `file` has such a Log: a cursor can be made of that field, and follows links inside it
+
+error[E1510]: a cursor needs a graph, a struct that has Logs as fields, and `i` is an `int`
+  at fail/arena_cursor_of_no_graph.cb:56:25
+   |
+56 |     println(arena.CursorOf(i, r).name)
+   |                            ^ `int` is no struct
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+
+error[E1510]: a cursor needs a graph whose fields are known, and `G` is a type parameter
+  at fail/arena_cursor_of_no_graph.cb:60:25
+   |
+60 |     println(arena.CursorOf(g, r).name)
+   |                            ^ any type may stand for `G` here
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: a function with type parameters is checked once, for all of its type arguments, so the field has to be known where it is written
+help: write the function for the type of the graph, or let it take the Log alone, as in `nodes arena.Log[Node]`
+
+error[E1510]: `File` has no field that is an `arena.Log[Symbol]`, so it has no value that such a cursor could be at
+  at fail/arena_cursor_of_no_graph.cb:64:23
+   |
+64 |     println(arena.Follow(n, r).name)
+   |                          ^ no Log of `Symbol` in this graph
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: the Logs of `File` have values of the type `Node`
+
+error[E1510]: a cursor needs a graph, a struct that has Logs as fields, and this one is an `int`
+  at fail/arena_cursor_of_no_graph.cb:68:10
+   |
+68 |     make := arena.CursorOf[int, Node]
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^ `int` is no struct
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+
+cb: found 7 errors; run `cb explain E1510` to read more about the first

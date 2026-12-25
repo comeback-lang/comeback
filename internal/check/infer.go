@@ -565,6 +565,11 @@ func (c *checker) instanceFor(x *operand, want types.Type, open []types.Type, wh
 	if !c.info.Funcs[inst].Open {
 		c.use(c.info.Funcs[inst].Object)
 	}
+	if !c.graphKnown(x.node, inst, false) {
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return false
+	}
 	// The name is of the type of the instance, also where it is written in
 	// parentheses.
 	for at := x.node; ; at = c.tree.Node(at).A {
@@ -761,6 +766,16 @@ func (c *checker) listWith(d genericDecl, bound []types.Type, last int) string {
 	return strings.Join(parts, ", ")
 }
 
+// saidByHeld reports whether a value of the type held would say the type parameters that a
+// parameter p, of the type want, has in its type.
+func (c *checker) saidByHeld(want types.Type, held types.Type, params []types.Type, bound []types.Type, p Object) bool {
+	if c.info.Types.IsParam(want) {
+		return false
+	}
+	said, fixed := types.CopyOf(bound), make([]bool, len(params))
+	return c.info.Types.Unify(want, held, params, said, fixed, c.saysLoosely(p))
+}
+
 // notInferred reports a call whose arguments leave a type parameter open.
 func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []types.Type, missing []int, misfit []int, args []operand, said []int, given int, parts types.Type) {
 	T := &c.info.Types
@@ -883,6 +898,12 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + pick(p.Whole, "inout var ", "inout ") + ptype + "`"})
 			r.Notes = append(r.Notes, "`&` lends the place itself, and a place has one type: the function writes a `"+ptype+"` back into it. So for an `inout` parameter nothing is converted, and `"+c.typeName(have)+"` says what `"+name+"` is only where it is written as `"+ptype+"` is")
 			r.Help = []string{"lend a variable whose type is written as `" + ptype + "` is; the type arguments in brackets would not change " + pick(amp, "what `"+c.text(where)+"` lends", "what is lent")}
+		case parts == types.Invalid && at >= 0 && at < len(args) && c.cursorForRef(&r, args[at], p.Type):
+			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})
+		case parts == types.Invalid && at >= 0 && at < len(args) && p.Mode != types.ModeInout && T.Under(have) == types.KindOptional && T.Under(want) != types.KindOptional && c.saidByHeld(want, T.Elem(T.Underlying(have)), d.params, bound, p):
+			// What the optional holds would say it: that it may be absent is the mistake.
+			c.mayBeAbsent(args[at], "`"+c.text(where)+"` "+c.lost(have)+", but parameter `"+p.Name+"` of `"+g.Name+"` is `"+pick(want == p.Type, ptype, c.typeName(want))+"`", false)
+			return
 		case have != types.Invalid:
 			r.Primary = diag.Label{Span: c.span(where), Text: lead + " `" + c.typeName(have) + "`, which is not built as `" + c.typeName(want) + "` is"}
 			r.Related = append(r.Related, diag.Label{Span: c.span(p.Ident), Text: "parameter `" + p.Name + "` is declared as `" + ptype + "`"})

@@ -568,7 +568,13 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		return
 	}
 	if fn != c.fn {
-		c.notYet(c.span(value), "places that are lent to the caller, returned from inside a loop over a function,", []string{"leave the loop first, as with `break`, and return the place after the loop"})
+		says := []string{"leave the loop first, as with `break`, and return the place after the loop"}
+		if item := c.itemIn(value); item != "" {
+			if places := c.loopedByPlace(c.info.Funcs[c.fn].Range, item); len(places) > 0 {
+				says = places
+			}
+		}
+		c.notYet(c.span(value), "places that are lent to the caller, returned from inside a loop over a function,", says)
 		return
 	}
 	if raw {
@@ -1674,6 +1680,10 @@ func (c *checker) givenTo(call int32, f Func) []int32 {
 // frozenCall reports a write to what a call lends for reading.
 func (c *checker) frozenCall(node int32, root int32, action string) {
 	call := c.info.Objects[root].call
+	if cursor := c.cursorRead(call); cursor != 0 {
+		c.throughWritten(node, cursor, action)
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.ReadOnly,
 		Message: action + ", but what `" + c.text(call) + "` returns is lent for reading",
@@ -1712,6 +1722,11 @@ func (c *checker) lentGrown(root int32) []string {
 // callReads gives a message the words of a call that lends for reading: where the function
 // is declared so, and how it would lend for writing.
 func (c *checker) callReads(d *diag.Diagnostic, call int32) {
+	if cursor := c.cursorRead(call); cursor != 0 {
+		d.Notes = append(d.Notes, "a cursor borrows the whole graph for reading, and other cursors may be at the same value")
+		d.Help = append(d.Help, c.cursorWrites(c.info.TypeOf[c.strip(cursor)], c.text(cursor))...)
+		return
+	}
 	fi := c.info.Calls[call].Func
 	f := c.info.Funcs[fi]
 	by := c.whoLends(call)

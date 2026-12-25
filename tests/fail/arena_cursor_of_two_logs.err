@@ -1,0 +1,138 @@
+error[E1510]: `Two` has 2 fields that are an `arena.Log[Node]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:66:25
+   |
+35 |     first  arena.Log[Node]
+   |     ~~~~~ `first` is one
+36 |     second arena.Log[Node]
+   |     ~~~~~~ `second` is one
+  ...
+66 |     println(arena.CursorOf(t, r).name)
+   |                            ^ `first` and `second` may each have the value
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+help: give the values of one of them a type of their own, as in `type Other Node`: a Ref then says by its type which Log it is of
+
+error[E1510]: `Pair[A, B]` may have more than one `arena.Log[Item[A]]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:71:24
+   |
+45 |     as arena.Log[Item[A]]
+   |     ~~ `as` is one
+46 |     bs arena.Log[Item[B]]
+   |     ~~ `bs` is one for some type arguments
+  ...
+71 |     return arena.CursorOf(p, r).next == none
+   |                           ^ `as` and `bs` may each have the value
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: which of the fields is meant depends on the type arguments, and a function with type parameters is checked once, for all of them
+help: write the function for a graph whose type arguments are known, or let it take the Log itself, as in `nodes arena.Log[Item[A]]`
+
+error[E1510]: `Kept[L]` may have more than one `arena.Log[Node]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:75:24
+   |
+51 |     extra L
+   |     ~~~~~ `extra` is one for some type arguments
+52 |     nodes arena.Log[Node]
+   |     ~~~~~ `nodes` is one
+  ...
+75 |     return arena.CursorOf(k, r).name
+   |                           ^ `nodes` and `extra` may each have the value
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: which of the fields is meant depends on the type arguments, and a function with type parameters is checked once, for all of them
+help: write the function for a graph whose type arguments are known, or let it take the Log itself, as in `nodes arena.Log[Node]`
+
+error[E1510]: the link `parent` cannot be followed: `Kept[L]` may have more than one `arena.Log[Node]`
+  at fail/arena_cursor_of_two_logs.cb:79:11
+   |
+ 9 |     parent arena.Ref[Node]?
+   |     ~~~~~~ `parent` is declared here
+  ...
+51 |     extra L
+   |     ~~~~~ `extra` is one for some type arguments
+52 |     nodes arena.Log[Node]
+   |     ~~~~~ `nodes` is one
+  ...
+79 |     return n.parent == none
+   |              ^^^^^^ `parent` is an `arena.Ref[Node]?`
+   |
+note: a field that is a link is read through a cursor as the cursor of what it leads to: the link is followed in the one field of the graph that is an `arena.Log` of that type
+note: which of the fields is meant depends on the type arguments, and a function with type parameters is checked once, for all of them
+help: write the function for a graph whose type arguments are known, or let it take the Log itself, as in `nodes arena.Log[Node]`
+help: `(*n).parent` reads the Ref itself, which the Log that it is of can be asked with
+
+error[E1510]: `Mixed[K]` may have more than one `arena.Log[Symbol]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:83:24
+   |
+56 |     keys    arena.Log[K]
+   |     ~~~~ `keys` is one for some type arguments
+57 |     symbols arena.Log[Symbol]
+   |     ~~~~~~~ `symbols` is one
+  ...
+83 |     return arena.CursorOf(m, r).name
+   |                           ^ `symbols` and `keys` may each have the value
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: which of the fields is meant depends on the type arguments, and a function with type parameters is checked once, for all of them
+help: write the function for a graph whose type arguments are known, or let it take the Log itself, as in `nodes arena.Log[Symbol]`
+
+error[E1510]: `Halves[K]` has 2 fields that are an `arena.Log[Item[K]]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:87:24
+   |
+61 |     left  arena.Log[Item[K]]
+   |     ~~~~ `left` is one
+62 |     right arena.Log[Item[K]]
+   |     ~~~~~ `right` is one
+  ...
+87 |     return arena.CursorOf(h, r).next == none
+   |                           ^ `left` and `right` may each have the value
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+help: give the values of one of them a type of their own: a Ref then says by its type which Log it is of
+
+error[E1510]: `Cloned[K, L]` may have more than one `arena.Log[Item[K]]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:98:24
+   |
+93 |     extra L
+   |     ~~~~~ `extra` is one for some type arguments
+94 |     items arena.Log[Item[K]]
+   |     ~~~~~ `items` is one
+  ...
+98 |     return arena.CursorOf(c, r).next == none
+   |                           ^ `items` and `extra` may each have the value
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: which of the fields is meant depends on the type arguments, and a function with type parameters is checked once, for all of them
+help: write the function for a graph whose type arguments are known, or let it take the Log itself, as in `nodes arena.Log[Item[K]]`
+
+error[E1510]: `Counted[K, L]` may have more than one `arena.Log[Item[K]]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:107:24
+    |
+102 |     extra L
+    |     ~~~~~ `extra` is one for some type arguments
+103 |     items arena.Log[Item[K]]
+    |     ~~~~~ `items` is one
+   ...
+107 |     return arena.CursorOf(c, r).next == none
+    |                           ^ `items` and `extra` may each have the value
+    |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: which of the fields is meant depends on the type arguments, and a function with type parameters is checked once, for all of them
+help: write the function for a graph whose type arguments are known, or let it take the Log itself, as in `nodes arena.Log[Item[K]]`
+
+error[E1510]: `Shared[A, B]` may have more than one `arena.Log[Item[A]]`, so a cursor cannot tell which one a Ref is of
+  at fail/arena_cursor_of_two_logs.cb:117:24
+    |
+112 |     as arena.Log[Item[A]]
+    |     ~~ `as` is one
+113 |     bs arena.Log[Item[B]]
+    |     ~~ `bs` is one for some type arguments
+   ...
+117 |     return arena.CursorOf(s, r).next == none
+    |                           ^ `as` and `bs` may each have the value
+    |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: which of the fields is meant depends on the type arguments, and a function with type parameters is checked once, for all of them
+help: write the function for a graph whose type arguments are known, or let it take the Log itself, as in `nodes arena.Log[Item[A]]`
+
+cb: found 9 errors; run `cb explain E1510` to read more about the first

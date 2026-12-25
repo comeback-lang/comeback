@@ -368,6 +368,10 @@ func (c *checker) notAssignable(node int32, x operand) {
 	T := &c.info.Types
 	inner := c.strip(node)
 	n := c.tree.Node(inner)
+	if cursor := c.cursorRead(inner); cursor != 0 {
+		c.throughWritten(node, cursor, "`"+c.text(node)+"` is assigned")
+		return
+	}
 	if by := c.sharedOn(node); by != 0 && x.mode != modeConst {
 		// Of a value that no variable holds: other owners may read what this one shares.
 		c.sharedWritten(node, by, "`"+c.text(node)+"` is assigned")
@@ -2178,6 +2182,19 @@ func (c *checker) heldByLoop(node int32, x operand) bool {
 	return false
 }
 
+// notCompared says of a type that a `switch` over its values is refused.
+func (c *checker) notCompared(t types.Type) string {
+	T := &c.info.Types
+	at := t
+	if T.Kind(at) == types.KindOptional {
+		at = T.Elem(at)
+	}
+	if _, _, ok := c.cursorOf(at); ok {
+		return "a `switch` over " + c.a(t) + " is not supported"
+	}
+	return "`==` is not defined on `" + c.typeName(t) + "`"
+}
+
 func (c *checker) switchStmt(node int32, label string) {
 	T := &c.info.Types
 	n := c.tree.Node(node)
@@ -2199,7 +2216,7 @@ func (c *checker) switchStmt(node int32, label string) {
 			d := diag.Diagnostic{
 				Code:    diag.NotComparable,
 				Message: "a `switch` compares its value with each `case`, and values of type `" + c.typeName(tag.typ) + "` cannot be compared",
-				Primary: diag.Label{Span: c.span(n.B), Text: "`==` is not defined on `" + c.typeName(tag.typ) + "`"},
+				Primary: diag.Label{Span: c.span(n.B), Text: c.notCompared(tag.typ)},
 			}
 			d.Notes, d.Help = c.noEquality(tag.typ)
 			if T.Points(tag.typ) && T.Comparable(T.Elem(T.Underlying(tag.typ))) {
@@ -2279,14 +2296,19 @@ func (c *checker) switchStmt(node int32, label string) {
 				continue
 			}
 			if noneOnly {
-				held := c.typeName(T.Elem(tag.typ))
+				notes := []string{"an optional can be compared when the type it holds can, and `" + c.typeName(T.Elem(tag.typ)) + "` cannot: slices and maps have no `==`"}
+				help := []string{"`case none` is the one case such a `switch` can have; to look at the value, take it out first with `if v := " + c.tree.Text(n.B) + "`"}
+				if _, _, ok := c.cursorOf(T.Elem(tag.typ)); ok {
+					notes, _ = c.noEquality(T.Elem(tag.typ))
+					help = []string{"compare them in an `if`, as in `if " + c.tree.Text(n.B) + " == " + c.tree.Text(v) + " { ... }`"}
+				}
 				c.report(diag.Diagnostic{
 					Code:    diag.NotComparable,
 					Message: "this `case` is compared with `" + c.text(n.B) + "` using `==`, and values of type `" + c.typeName(tag.typ) + "` cannot be compared",
-					Primary: diag.Label{Span: c.span(v), Text: "`==` is not defined on `" + c.typeName(tag.typ) + "`"},
+					Primary: diag.Label{Span: c.span(v), Text: c.notCompared(tag.typ)},
 					Related: []diag.Label{{Span: c.span(n.B), Text: "this is " + c.kindOf(tag)}},
-					Notes:   []string{"an optional can be compared when the type it holds can, and `" + held + "` cannot: slices and maps have no `==`"},
-					Help:    []string{"`case none` is the one case such a `switch` can have; to look at the value, take it out first with `if v := " + c.tree.Text(n.B) + "`"},
+					Notes:   notes,
+					Help:    help,
 				})
 				c.defaultType(&x)
 				tag.mode = modeInvalid

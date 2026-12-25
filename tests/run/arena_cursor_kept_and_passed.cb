@@ -1,0 +1,117 @@
+// A cursor is a view: it is kept in variables and in slices, passed, returned and captured, and what
+// is read through it is lent from the graph.
+package main
+
+import "arena"
+
+type Data interface {
+	int | Leaf | []string
+}
+
+type Leaf struct {
+	text string
+}
+
+type Node struct {
+	kind   int
+	name   string
+	data   Data
+	parent arena.Ref[Node]?
+	tags   []string
+	pos    [2]int
+	extra  *Leaf
+	run    (func(int) int)?
+	byName map[string]int
+}
+
+func (n Node) Title() string from n { return n.name }
+
+func (n Node) Count(m int) int { return len(n.tags) + m }
+
+type File struct {
+	nodes arena.Log[Node]
+	ints  arena.Log[int]
+	texts arena.Log[string]
+	kinds arena.Table[Node, int]
+}
+
+type At = arena.Cursor[File, Node]
+
+func show(n Node, m int) { println("show", n.name, m) }
+
+func twice(n Node, o Node) { println("twice", n.name, o.name) }
+
+func pick(a At, b At, first bool) At from (a, b) {
+	if first {
+		return a
+	}
+	return b
+}
+
+func each(n At, f func(n At)) {
+	f(n)
+	if p := n.parent {
+		each(p, f)
+	}
+}
+
+func main() {
+	f := File{}
+	a := f.nodes.Push(Node{name: "a", data: 7, tags: []string{"t1", "t2"}, pos: [2]int{3, 4}, extra: new(Leaf{text: "ex"}), run: func(x int) int { return x * 2 }, byName: map[string]int{"k": 5}})
+	b := f.nodes.Push(Node{name: "b", data: Leaf{text: "leaf"}, parent: a, extra: new(Leaf{text: "ey"}), byName: map[string]int{}})
+	i := f.ints.Push(41)
+	t := f.texts.Push("text")
+	f.kinds.Set(a, 9)
+
+	n := arena.CursorOf(f, b)
+	m := arena.CursorOf(f, a)
+	defer show(n, 1)
+	defer println(m.name)
+	g := func() string { return clone(n.name) }
+	println(g())
+	h := func(k int) int { return m.Count(k) }
+	println(h(3), m.Title())
+	switch v := &m.data.(type) {
+	case int:
+		println("int", v)
+	case Leaf:
+		println("leaf", v.text)
+	case []string:
+		println(len(v))
+	}
+	if l := n.data.(Leaf) {
+		println(l.text)
+	}
+	for _, s := range m.tags {
+		print(s, " ")
+	}
+	println(m.tags[1], m.pos[1], m.extra.text, len(m.tags), m.byName["k"] or { 0 })
+	if r := &m.run {
+		println(r(4))
+	}
+	twice(n, m)
+	println(pick(n, m, false).name, (pick(n, m, true).parent or { return }).name)
+	each(n, func(x At) { print(x.name, ";") })
+	println()
+	queue := []At{n, m}
+	queue = append(queue, n.parent or { return })
+	for _, q := range queue {
+		print(q.name, q == m, " ")
+	}
+	println(len(queue))
+	k := arena.CursorOf(f, i)
+	println(*k + 1, *k == 41, *arena.Follow(k, t), len(*arena.Follow(k, t)))
+	println(f.kinds.Get(arena.RefOf(m)) or { 0 })
+	var none2 At? = none
+	println(none2 == n.parent, n.parent != none, n.parent == m, m == n.parent, none2 == none)
+	w := &n.name
+	println(w, (*n).parent == a, arena.RefOf(n).Index())
+	x := *m
+	println(x.name, x.kind)
+	c := n
+	c = c.parent or { c }
+	println(c.name)
+	other := File{}
+	oa := other.nodes.Push(Node{name: "a2", data: 7, extra: new(Leaf{text: "ex"}), byName: map[string]int{}})
+	println(arena.CursorOf(other, oa) == m, oa == a)
+}

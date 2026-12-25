@@ -16,6 +16,9 @@ type File struct {
 //go:embed arena.cb
 var arenaText string
 
+//go:embed cursor.cb
+var cursorText string
+
 //go:embed log.cb
 var logText string
 
@@ -24,6 +27,7 @@ var logText string
 func Files() []File {
 	return []File{
 		{Name: "arena.cb", Text: arenaText},
+		{Name: "cursor.cb", Text: cursorText},
 		{Name: "log.cb", Text: logText},
 	}
 }

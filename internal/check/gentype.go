@@ -120,6 +120,9 @@ func (c *checker) bareType(node int32, obj int32) {
 		Notes:   []string{"a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type"},
 		Help:    []string{"write the type arguments in brackets: `" + c.text(node) + "[" + list + "]`, with " + each},
 	}
+	if o.Name == "Cursor" && c.at >= 0 && c.isArena(obj) {
+		d.Help = append(d.Help, "or make a cursor, with `"+c.arenaName()+".CursorOf(g, r)`, of a graph and the Ref of a value in it")
+	}
 	if c.depth > 0 && c.fn < 0 {
 		// `type Names = List`: another name for the type with its parameters. Inside a
 		// function no type takes type parameters yet.

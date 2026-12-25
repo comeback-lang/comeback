@@ -1,0 +1,49 @@
+// What the functions of cursors are given in place of a graph, of a cursor and of a Ref.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	first  arena.Ref[Node]
+	kids   arena.Span[Node]
+	uses   arena.Span[arena.Ref[Node]]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+	refs  arena.Log[arena.Ref[Node]]
+}
+
+type At = arena.Cursor[File, Node]
+
+type Lent view struct {
+	nodes arena.Log[Node]
+}
+
+func refs(r arena.Ref[Node], n At) {
+	println(arena.RefOf(r) == r)
+	println(arena.Follow(r, n).name)
+	println(arena.CursorOf(n, r).name)
+}
+
+func graphs(f File, r arena.Ref[Node]) {
+	println(arena.Follow(f, r).name)
+	println(arena.CursorOf(r, f).name)
+	println(arena.CursorOf(f, 0).name)
+}
+
+func absent(f File?, l Lent, r arena.Ref[Node]) {
+	println(arena.CursorOf(f, r).name)
+	println(arena.CursorOf(l, r).name)
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a", first: arena.RefFrom[Node](0)})
+	refs(r, arena.CursorOf(f, r))
+	graphs(f, r)
+	absent(f, Lent{nodes: f.nodes}, r)
+}

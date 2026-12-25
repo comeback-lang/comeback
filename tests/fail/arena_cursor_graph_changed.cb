@@ -1,0 +1,123 @@
+// The graph stays as it is for as long as a cursor of it is in use.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+	run    (func(int) int)?
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func added(f inout File, r arena.Ref[Node]) {
+	n := arena.CursorOf(f, r)
+	f.nodes.Push(Node{name: "b"})
+	println(n.name)
+}
+
+func linked(f inout File, r arena.Ref[Node]) {
+	p := arena.CursorOf(f, r).parent or return
+	f.nodes.At(r).kind = 3
+	println(p.name)
+}
+
+func borrowed(f inout File, r arena.Ref[Node]) {
+	n := arena.CursorOf(f, r)
+	tags := &n.tags
+	f.nodes.At(r).tags = []string{}
+	println(len(tags))
+}
+
+func looped(f inout File, r arena.Ref[Node]) {
+	for _, k := range arena.CursorOf(f, r).kids.All() {
+		f.nodes.At(arena.RefOf(k)).kind = 3
+	}
+}
+
+func kidsOf(n At) arena.Items[File, Node] from n {
+	return n.kids
+}
+
+func loopedByCall(f inout File, r arena.Ref[Node]) {
+	for _, k := range kidsOf(arena.CursorOf(f, r)).All() {
+		f.nodes.At(arena.RefOf(k)).kind = 3
+	}
+}
+
+type Shown view struct {
+	kids  arena.Items[File, Node]
+	title string
+}
+
+func loopedByField(f inout File, r arena.Ref[Node]) {
+	s := Shown{kids: arena.CursorOf(f, r).kids, title: "all"}
+	for _, k := range s.kids.All() {
+		f.nodes.At(arena.RefOf(k)).kind = 3
+	}
+	println(s.title)
+}
+
+func loopedOver(f inout File, r arena.Ref[Node]) {
+	n := arena.CursorOf(f, r)
+	for i := range n.kids.Len() {
+		f.nodes.At(arena.RefOf(n.kids.Get(i))).kind = 3
+	}
+}
+
+func outlived(r arena.Ref[Node]) {
+	var n At? = none
+	if r.Index() == 0 {
+		f := File{}
+		n = arena.CursorOf(f, r)
+	}
+	if m := n {
+		println(m.name)
+	}
+}
+
+func moved(f sink File, r arena.Ref[Node]) {
+	n := arena.CursorOf(f, r)
+	g := f
+	println(n.name, g.nodes.Len())
+}
+
+func lent(f inout File, n At) {
+	f.nodes.Push(Node{name: clone(n.name)})
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a"})
+	added(&f, r)
+	linked(&f, r)
+	borrowed(&f, r)
+	looped(&f, r)
+	loopedByCall(&f, r)
+	loopedByField(&f, r)
+	loopedOver(&f, r)
+	lent(&f, arena.CursorOf(f, r))
+	outlived(r)
+	moved(f, r)
+}

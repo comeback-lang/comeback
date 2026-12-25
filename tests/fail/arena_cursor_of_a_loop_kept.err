@@ -1,0 +1,21 @@
+error[E1507]: an item of a loop over a function is kept in `best` after its turn
+  at fail/arena_cursor_of_a_loop_kept.cb:26:11
+   |
+26 |             best = k
+   |                    ^ this may refer to what `k` borrows
+   |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over the places, and take each cursor with `Get`, which borrows from the graph and not from the turn: `for i := range n.kids.Len() { k := n.kids.Get(i) ... }`
+help: keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+error[E1507]: an item of a loop over a function is kept in `work` after its turn
+  at fail/arena_cursor_of_a_loop_kept.cb:36:4
+   |
+36 |             work = append(work, k)
+   |             ^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `k` borrows
+   |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over the places, and take each cursor with `Get`, which borrows from the graph and not from the turn: `for i := range work[i].uses.Len() { k := work[i].uses.Get(i) ... }`
+help: keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+cb: found 2 errors; run `cb explain E1507` to read more about the first

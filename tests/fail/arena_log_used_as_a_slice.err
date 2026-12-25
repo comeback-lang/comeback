@@ -31,7 +31,7 @@ error[E0421]: `nodes` is of type `arena.Log[Node]`, which a loop cannot range ov
 14 |     for r, n := range nodes {
    |                       ^^^^^ not a number, a string, an array, a slice, a map or a function
    |
-help: `range nodes.All()` lends each value to read it
+help: `for r, v := range nodes.All()` gives each `arena.Ref[Node]`, and lends the value there to read it
 help: `range nodes.Each` lends each value to change it
 help: `range nodes.Refs()` gives the Ref of each value and borrows nothing, so the loop may call what changes the Log
 

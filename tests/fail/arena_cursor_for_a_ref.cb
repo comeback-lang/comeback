@@ -1,0 +1,53 @@
+// A graph and a map keep Refs: a cursor is a view, and a link that is read is a cursor already.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+	run    (func(int) int)?
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func link(f inout File, r arena.Ref[Node], s arena.Ref[Node]) {
+	n := arena.CursorOf(f, r)
+	println(n == s, n.parent == s)
+	f.nodes.At(r).parent = arena.CursorOf(f, s)
+	f.nodes.At(s).parent = arena.CursorOf(f, r).parent
+}
+
+func read(f File, r arena.Ref[Node]) {
+	n := arena.CursorOf(f, r)
+	p := n.parent or return
+	println(f.nodes.Get(p).name, arena.CursorOf(f, n.parent) == none)
+	println(arena.Follow(n, p).name)
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a"})
+	link(&f, r, r)
+	read(f, r)
+}

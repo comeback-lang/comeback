@@ -1,0 +1,51 @@
+error[E0701]: `*n` cannot be returned: that would move it out of the graph, which `n` only reads
+  at fail/arena_cursor_value_moved_out.cb:24:9
+   |
+24 |     return *n
+   |            ^^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(*n)`
+
+error[E0701]: `n.tags` cannot be returned: that would move it out of the graph, which `n` only reads
+  at fail/arena_cursor_value_moved_out.cb:28:9
+   |
+28 |     return n.tags
+   |            ^^^^^^ a `[]string` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(n.tags)`
+
+error[E0701]: `*n` cannot be stored in a literal: that would move it out of the graph, which `n` only reads
+  at fail/arena_cursor_value_moved_out.cb:32:15
+   |
+32 |     xs := []Node{*n}
+   |                  ^^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(*n)`
+
+error[E0701]: `n.tags` cannot be stored in the new variable `tags`: that would move it out of the graph, which `n` only reads
+  at fail/arena_cursor_value_moved_out.cb:37:10
+   |
+37 |     tags := n.tags
+   |             ^^^^^^ a `[]string` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(n.tags)`
+help: to look at the value where it is, borrow it
+   |
+37 |     tags := &n.tags
+   |             +
+
+error[E0701]: `*n` cannot be captured by the method value `n.Title`: that would move it out of the graph, which `n` only reads
+  at fail/arena_cursor_value_moved_out.cb:42:11
+   |
+42 |     title := n.Title
+   |              ^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(*n)`
+help: or write a function literal that calls the method: it holds the cursor, and borrows the graph as that does
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

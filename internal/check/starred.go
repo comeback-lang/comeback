@@ -23,14 +23,23 @@ func starNote(shared bool) string {
 // with an index or a call. It reports whether it did.
 func (c *checker) starWanted(d *diag.Diagnostic, node int32, t types.Type, enclosed bool, takes func(elem types.Type) bool) bool {
 	T := &c.info.Types
-	if t == types.Invalid || !T.Points(t) || !takes(T.Elem(T.Underlying(t))) {
-		return false
-	}
-	shared := T.IsShared(t)
 	text := "*" + c.enclose(node)
 	if enclosed {
 		text = "(" + text + ")"
 	}
+	if _, of, ok := c.cursorOf(t); ok {
+		if !takes(of) {
+			return false
+		}
+		d.Notes = []string{"a cursor has the fields and the methods of the value that it is at; everything else is done with the value, which `*` names"}
+		d.Help = []string{}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: text, Text: "use the value that the cursor is at"}}
+		return true
+	}
+	if t == types.Invalid || !T.Points(t) || !takes(T.Elem(T.Underlying(t))) {
+		return false
+	}
+	shared := T.IsShared(t)
 	d.Notes = []string{starNote(shared)}
 	d.Help = []string{}
 	d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: text, Text: "use the value that " + pick(shared, "is shared", "the pointer owns")}}

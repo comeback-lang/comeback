@@ -772,7 +772,11 @@ func (c *checker) breaks(ls loans, x clash) {
 			if l.span == x.acc.span {
 				// The next turn of a loop makes the same call: there is one place, which goes on.
 				d.Help = []string{keep, "or use " + whose + " for the last time before the call is made again: a borrow ends where it is last used"}
-			} else if t := c.f.Locals[l.holder].Type; c.hasOwn(c.viewOf(t)) {
+			} else if again := c.overRefs(x.use); again != "" {
+				d.Help = append(d.Help, "or "+again)
+			} else if t := c.f.Locals[l.holder].Type; c.isCursor(c.viewOf(t)) {
+				d.Help = append(d.Help, "or "+keepRef)
+			} else if c.hasOwn(c.viewOf(t)) {
 				d.Help = append(d.Help, "or keep a value that owns its data, which the method `Own` of `"+c.p.Types.String(c.viewOf(t))+"` returns")
 			} else if c.p.Types.Under(t) == types.KindSlice && !c.p.Types.HoldsBorrow(c.p.Types.Elem(c.p.Types.Underlying(t))) {
 				d.Help = append(d.Help, "or keep a copy of the elements, which `clone` makes")
@@ -990,7 +994,7 @@ func (c *checker) ownedForm(x clash, l loan, help []string) []string {
 		return out
 	}
 	views := func(t types.Type) bool { return T.HoldsBorrow(t) && !T.IsBorrow(t) }
-	held, rows := false, false
+	held, rows, cursor := false, false, false
 	see := func(t types.Type) {
 		held = held || views(t)
 		rows = rows || views(t) && !T.IsView(t)
@@ -998,8 +1002,10 @@ func (c *checker) ownedForm(x clash, l loan, help []string) []string {
 	switch {
 	case x.user < 0:
 		see(c.f.Locals[l.holder].Type)
+		cursor = c.isCursor(c.viewOf(c.f.Locals[l.holder].Type))
 	case !c.isDeferHolder(x.user):
 		see(c.f.Locals[x.user].Type)
+		cursor = c.isCursor(c.viewOf(c.f.Locals[x.user].Type))
 	default:
 		for _, block := range c.f.Blocks {
 			for _, s := range block.Stmts {
@@ -1025,6 +1031,11 @@ func (c *checker) ownedForm(x clash, l loan, help []string) []string {
 		switch h {
 		case keepOwned:
 			h = "or keep " + form
+			if again := c.overRefs(x.use); again != "" {
+				h = "or " + again
+			} else if cursor {
+				h = "or " + keepRef
+			}
 		case deferOwned, deferCopied:
 			h = "or give the deferred call " + form
 		case deferCloned:
@@ -1383,7 +1394,16 @@ func (c *checker) lentByCall(x clash, l loan, what string, deferred bool) []stri
 	}
 	if t := c.f.Blocks[x.block].Term; call != "" && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && t.Span.Start < l.carrier.Start && l.carrier.End <= t.Span.End {
 		// `one(&xs, tail(xs))`: a variable for what the call lends would hold the same borrow.
+		if c.isCursor(c.viewOf(c.heldBy(x, l))) {
+			return []string{"let the function take the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and the function makes a cursor of it with `arena.CursorOf` where it reads"}
+		}
 		return []string{"give the call a value of its own in place of `" + call + "`: a copy or a `clone`, made before the call"}
+	}
+	if again := c.overRefs(x.use); again != "" {
+		return []string{again}
+	}
+	if c.isCursor(c.itemOf(c.heldBy(x, l))) {
+		return []string{"gather the Refs of the places in a loop of its own first, with `arena.RefOf`, which returns what borrows nothing, and make the change in a second loop, over those"}
 	}
 	return []string{"compute the value that needs " + what + " first, in a statement of its own, and use the variable that holds it in this one"}
 }

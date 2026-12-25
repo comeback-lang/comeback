@@ -1,0 +1,72 @@
+// What a program does with a value, or with a pointer to one, and not with a cursor.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	first  arena.Ref[Node]
+	kids   arena.Span[Node]
+	uses   arena.Span[arena.Ref[Node]]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+	refs  arena.Log[arena.Ref[Node]]
+}
+
+type At = arena.Cursor[File, Node]
+
+func (n Node) Rank() int { return n.kind }
+
+type Ranked interface {
+	Rank() int
+}
+
+func copied(n At) Node {
+	return clone(n)
+}
+
+func asked(n At) int {
+	switch v := n.(type) {
+	case Node:
+		return v.kind
+	default:
+		return 0
+	}
+}
+
+func among(n At, a At, b At) int {
+	switch n {
+	case a:
+		return 1
+	case b:
+		return 2
+	}
+	return 0
+}
+
+func above(n At, a At) int {
+	switch n.parent {
+	case none:
+		return 0
+	case a:
+		return 1
+	}
+	return 2
+}
+
+func ranked(n At) int {
+	return rank(n)
+}
+
+func rank(r Ranked) int { return r.Rank() }
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a", first: arena.RefFrom[Node](0)})
+	n := arena.CursorOf(f, r)
+	println(copied(n).name, asked(n), among(n, n, n), above(n, n), ranked(n))
+}

@@ -1,0 +1,70 @@
+// Package ast is a tree.
+package ast
+
+import "arena"
+
+type Kind enum uint8 {
+	Name
+	Call
+}
+
+type File struct {
+	Path  string
+	nodes arena.Log[Node]
+	Marks arena.Log[Mark]
+}
+
+type NodeRef = arena.Ref[Node]
+
+type NodeAt = arena.Cursor[File, Node]
+
+type Node struct {
+	Kind   Kind
+	Text   string
+	Parent NodeRef?
+	hidden NodeRef?
+	Mark   arena.Ref[Mark]?
+}
+
+type Mark struct {
+	Line int
+}
+
+func (n Node) Loud() string { return n.Text + "!" }
+
+func (f File) Node(r NodeRef) NodeAt from f { return arena.CursorOf(f, r) }
+
+func (f inout File) Add(n sink Node) NodeRef { return f.nodes.Push(n) }
+
+// The Log of a graph that has type parameters.
+type Entry[K any] struct {
+	Key  K
+	Next arena.Ref[Entry[K]]?
+}
+
+type Index[K any] struct {
+	entries arena.Log[Entry[K]]
+}
+
+func (x inout Index[K]) Add(e sink Entry[K]) arena.Ref[Entry[K]] { return x.entries.Push(e) }
+
+// A type of the package that is declared over a cursor is one too.
+type Scope struct {
+	Outer arena.Ref[Scope]?
+}
+
+type Scopes struct {
+	all arena.Log[Scope]
+}
+
+type ScopeAt arena.Cursor[Scopes, Scope]
+
+func (s Scopes) First() ScopeAt from s { return ScopeAt(arena.CursorOf(s, arena.RefFrom[Scope](0))) }
+
+// Another field of a graph may be a Log of the same type, for some type arguments.
+type Tagged[K any, V any] struct {
+	Tag     V
+	entries arena.Log[Entry[K]]
+}
+
+func Hidden(n NodeAt) NodeAt? from n { return n.hidden }

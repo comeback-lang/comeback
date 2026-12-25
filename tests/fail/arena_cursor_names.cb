@@ -1,0 +1,62 @@
+// What a cursor has is what the value has: nothing of the cursor itself is in the way.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+	run    (func(int) int)?
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+type Exit arena.Cursor[File, Node]
+
+func names(n At) {
+	println(n.nam, n.Titel())
+	println(n.graph, n.ref)
+	println(n.parent.name)
+}
+
+func ofRef(r arena.Ref[Node]) {
+	println(r.Indx(), r.name, r.kinds)
+}
+
+func literal(f File, r arena.Ref[Node]) string {
+	n := At{graph: f, ref: r}
+	return clone(n.name)
+}
+
+func literalOver(r arena.Ref[Node]) string {
+	n := Exit{ref: r}
+	return clone(n.name)
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a"})
+	names(arena.CursorOf(f, r))
+	ofRef(r)
+	println(literal(f, r), literalOver(r))
+}

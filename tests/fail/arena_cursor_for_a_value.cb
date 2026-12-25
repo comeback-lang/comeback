@@ -1,0 +1,72 @@
+// A cursor has the fields and the methods of the value, and is not the value.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+type Named interface {
+	Loud() string
+}
+
+func (n Node) Loud() string {
+	return n.name + "!"
+}
+
+func loud(n Named) {
+	println(n.Loud())
+}
+
+func keep(n sink Node) {
+	println(n.name)
+}
+
+func all(ns ...Node) {
+	println(len(ns))
+}
+
+func each[T Named](x T) {
+	println(x.Loud())
+}
+
+func main() {
+	f := File{}
+	n := arena.CursorOf(f, f.nodes.Push(Node{name: "a"}))
+	loud(n)
+	keep(n)
+	all(n)
+	each(n)
+	var m Node = n
+	println(m.name, n < n)
+	names := struct {
+		texts arena.Log[string]
+	}{}
+	text := arena.CursorOf(names, names.texts.Push("t"))
+	println(text)
+	println(len(text), text == "t", text + "u")
+}

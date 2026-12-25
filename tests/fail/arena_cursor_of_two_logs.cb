@@ -1,0 +1,125 @@
+// A Ref does not say which of two Logs of one type it is of.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+	run    (func(int) int)?
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+type Two struct {
+	first  arena.Log[Node]
+	second arena.Log[Node]
+}
+
+type Item[K any] struct {
+	key  K
+	next arena.Ref[Item[K]]?
+}
+
+type Pair[A any, B any] struct {
+	as arena.Log[Item[A]]
+	bs arena.Log[Item[B]]
+}
+
+// A type parameter may stand for a Log as well.
+type Kept[L any] struct {
+	extra L
+	nodes arena.Log[Node]
+}
+
+type Mixed[K any] struct {
+	keys    arena.Log[K]
+	symbols arena.Log[Symbol]
+}
+
+type Halves[K any] struct {
+	left  arena.Log[Item[K]]
+	right arena.Log[Item[K]]
+}
+
+func two(t Two, r arena.Ref[Node]) {
+	println(arena.CursorOf(t, r).name)
+}
+
+// Of a Pair[int, int] nobody could say which Log the Ref is of.
+func pair[A any, B any](p Pair[A, B], r arena.Ref[Item[A]]) bool {
+	return arena.CursorOf(p, r).next == none
+}
+
+func kept[L any](k Kept[L], r arena.Ref[Node]) string from k {
+	return arena.CursorOf(k, r).name
+}
+
+func above[L any](n arena.Cursor[Kept[L], Node]) bool {
+	return n.parent == none
+}
+
+func mixed[K any](m Mixed[K], r arena.Ref[Symbol]) string from m {
+	return arena.CursorOf(m, r).name
+}
+
+func half[K any](h Halves[K], r arena.Ref[Item[K]]) bool {
+	return arena.CursorOf(h, r).next == none
+}
+
+// A constraint that asks for a property which the Log has for some type arguments admits it, and
+// so does one that asks for one of its methods.
+type Cloned[K any, L cloneable] struct {
+	extra L
+	items arena.Log[Item[K]]
+}
+
+func cloned[K any, L cloneable](c Cloned[K, L], r arena.Ref[Item[K]]) bool {
+	return arena.CursorOf(c, r).next == none
+}
+
+type Counted[K any, L interface { Len() int }] struct {
+	extra L
+	items arena.Log[Item[K]]
+}
+
+func counted[K any, L interface { Len() int }](c Counted[K, L], r arena.Ref[Item[K]]) bool {
+	return arena.CursorOf(c, r).next == none
+}
+
+// Both constraints admit an int.
+type Shared[A interface { int | string }, B interface { ~int }] struct {
+	as arena.Log[Item[A]]
+	bs arena.Log[Item[B]]
+}
+
+func shares[A interface { int | string }, B interface { ~int }](s Shared[A, B], r arena.Ref[Item[A]]) bool {
+	return arena.CursorOf(s, r).next == none
+}
+
+func main() {
+	t := Two{}
+	two(t, t.first.Push(Node{name: "a"}))
+	p := Pair[int, string]{}
+	println(pair(p, p.as.Push(Item[int]{key: 1})))
+}

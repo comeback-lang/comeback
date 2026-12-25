@@ -1402,7 +1402,9 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 			why = "the methods of `" + d.name + "` are written for every type, and may store the value in a struct, in a map or behind a pointer"
 		}
 		help := []string{}
-		if !d.isType {
+		if _, _, ok := c.cursorOf(arg); ok && !d.isType && c.info.TypeOf[c.strip(node)] == arg {
+			help = append(help, "`*"+c.enclose(node)+"` is the value that the cursor is at, where that is what `"+d.name+"` works on")
+		} else if !d.isType {
 			help = append(help, "where nothing is kept, as in an adapter of a sequence, write a function for the view itself: one that has the type `"+name+"` where `"+d.name+"` has `"+param+"`")
 		}
 		c.viewRefused(c.span(node), arg, "`"+name+"` cannot be given for the type parameter `"+param+"` of `"+d.name+"`", why, help...)

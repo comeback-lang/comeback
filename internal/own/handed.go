@@ -618,7 +618,9 @@ func (c *checker) itemKept(d *diag.Diagnostic, name string, what string, at int3
 	if c.f.Loop {
 		d.Message = "an item of a loop over a function is kept in " + name + " after its turn"
 		d.Notes = []string{"the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there"}
-		if next, on := c.oneAtATime(item.Type); next != "" {
+		if places := c.byPlace(pickName(item.Name, "k")); places != "" {
+			d.Help = append(d.Help, places)
+		} else if next, on := c.oneAtATime(item.Type); next != "" {
 			d.Help = append(d.Help, "loop over the items that `"+next+"` gives one at a time, `for "+pickName(item.Name, "x")+" := "+on+"."+next+"() { ... }`: its signature says what they borrow from, and they may be kept for as long as that is there")
 		} else {
 			d.Help = append(d.Help, "loop over something that is no function: a slice, or a method that gives one item at a time, `for "+pickName(item.Name, "x")+" := it.next() { ... }`, whose signature says what the item borrows from")
@@ -628,7 +630,9 @@ func (c *checker) itemKept(d *diag.Diagnostic, name string, what string, at int3
 	if b := c.p.Types.Borrowed(view); b != types.Invalid {
 		view = c.p.Types.Elem(b)
 	}
-	if c.hasOwn(view) && item.Name != "" {
+	if c.isCursor(view) {
+		d.Help = append(d.Help, keepRef)
+	} else if c.hasOwn(view) && item.Name != "" {
 		d.Help = append(d.Help, "keep a value that owns its data: `"+item.Name+".Own()`")
 	} else if c.hasOwn(kept) {
 		d.Help = append(d.Help, "keep a value that owns its data, which the method `Own` of `"+c.p.Types.String(kept)+"` returns")
@@ -648,6 +652,8 @@ func (c *checker) keeping(l loan) string {
 	}
 	t := c.f.Locals[l.holder].Type
 	switch view := c.viewOf(t); {
+	case c.isCursor(view):
+		return "to come back to the place past this, " + keepRef
 	case c.hasOwn(view):
 		return "to keep the data past this, keep a value that owns it, which the method `Own` of `" + T.String(view) + "` returns"
 	case T.HoldsBorrow(t) && T.IsView(view):
@@ -670,6 +676,111 @@ func (c *checker) hasOwn(view types.Type) bool {
 		}
 	}
 	return false
+}
+
+// keepRef is the help for a cursor of package `arena` that is kept for too long.
+const keepRef = "keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again"
+
+// isCursor reports whether a type is a cursor of package `arena`.
+func (c *checker) isCursor(t types.Type) bool {
+	T := c.p.Types
+	if !T.IsView(t) || T.Origin(t) == types.Invalid || T.Name(T.Origin(t)) != "Cursor" {
+		return false
+	}
+	pkg := T.Package(t)
+	return pkg >= 0 && int(pkg) < len(T.Packages()) && T.Packages()[pkg] == "arena"
+}
+
+// listLooped returns how the program writes the list, of what a cursor reads as one, over whose
+// `All` a loop ranges: `n.kids` for `n.kids.All()`, which stands at a span of the function f. It
+// returns "" for every other expression, and reports whether the list has links.
+func (c *checker) listLooped(f mir.Func, at source.Span) (string, bool) {
+	for _, block := range f.Blocks {
+		t := block.Term
+		if t.Kind != mir.TermCall || t.Span != at || t.Func < 0 || int(t.Func) >= len(c.p.Funcs) {
+			continue
+		}
+		name, text := c.p.Funcs[t.Func].Name, c.p.File.Text[at.Start:at.End]
+		items, links := strings.HasPrefix(name, "arena.Items["), strings.HasPrefix(name, "arena.Links[")
+		if (items || links) && strings.HasSuffix(name, ".All") && strings.HasSuffix(text, ".All()") {
+			return strings.TrimSuffix(text, ".All()"), links
+		}
+	}
+	return "", false
+}
+
+// overRefs says how a loop over the values of a Span, which are read through a cursor, is
+// written for a body that changes the graph: over the Refs, which borrow nothing. use is what
+// the loop ranges over. It returns "" for a loop over anything else, also over such a list that a
+// function returns or that a field holds, which does not say what Span it was read from.
+func (c *checker) overRefs(use source.Span) string {
+	list, links := c.listLooped(c.f, use)
+	at := strings.LastIndex(list, ".")
+	if links || at <= 0 || !c.readsLink(source.Span{Start: use.Start, End: use.Start + len(list)}) {
+		return ""
+	}
+	name := list[at+1:]
+	return "loop over the Refs, which borrow nothing: `" + name + " := (*" + list[:at] + ")." + name + "` before the loop, and `for r := range " + name + ".Refs() { ... }`, with a cursor made in each turn, by `arena.CursorOf`"
+}
+
+// readsLink reports whether what stands at a span of the function reads a Span through a cursor:
+// a call of `items` of package `arena`, which the program does not write.
+func (c *checker) readsLink(at source.Span) bool {
+	for _, block := range c.f.Blocks {
+		if t := block.Term; t.Kind == mir.TermCall && t.Span == at && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) && strings.HasPrefix(c.p.Funcs[t.Func].Name, "arena.items[") {
+			return true
+		}
+	}
+	return false
+}
+
+// byPlace says how the cursors of a loop over the `All` of a list are kept past their turn: they
+// are taken from the list by their place. The function that is checked is the body of the loop,
+// and item how it names what it is given. It returns "" for a loop over anything else.
+func (c *checker) byPlace(item string) string {
+	for _, f := range c.p.Funcs {
+		for _, block := range f.Blocks {
+			t := block.Term
+			if len(t.Args) == 0 || !c.givesBody(f, t.Args[len(t.Args)-1].Value) {
+				continue
+			}
+			for _, made := range f.Blocks {
+				if at := made.Term.Span; made.Term.Kind != mir.TermCall || at.Start < t.Span.Start || t.Span.End < at.End {
+					continue // not what the loop ranges over
+				}
+				if list, _ := c.listLooped(f, made.Term.Span); list != "" {
+					return "loop over the places, and take each cursor with `Get`, which borrows from the graph and not from the turn: `for i := range " + list + ".Len() { " + item + " := " + list + ".Get(i) ... }`"
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// heldBy returns the type of what a borrow is held in where it meets something else: of the
+// local that uses it there, or else of the one that it was made for.
+func (c *checker) heldBy(x clash, l loan) types.Type {
+	switch {
+	case x.user >= 0:
+		return c.f.Locals[x.user].Type
+	case l.holder >= 0:
+		return c.f.Locals[l.holder].Type
+	}
+	return types.Invalid
+}
+
+// itemOf returns the type of the last thing that a function over which a loop ranges gives the
+// body for each turn, or Invalid where a type is no such function.
+func (c *checker) itemOf(t types.Type) types.Type {
+	T := c.p.Types
+	if T.Under(t) != types.KindFunc || T.Count(T.Underlying(t)) != 1 {
+		return types.Invalid
+	}
+	body := T.Underlying(T.At(T.Underlying(t), 0))
+	if T.Kind(body) != types.KindFunc || T.Count(body) == 0 {
+		return types.Invalid
+	}
+	return T.At(body, T.Count(body)-1)
 }
 
 // viewOf returns the view that a type is, or that a value of the type may hold.

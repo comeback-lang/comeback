@@ -3,9 +3,9 @@ error[E0402]: `h` is of type `arena.Handle[Edge]`, but parameter `h` of `nodes.G
     |
  15 |     n := nodes.Get(h) or { return "" }
     |                    ^ expected `arena.Handle[Node]`, found `arena.Handle[Edge]`
-  at cb:arena/arena.cb:118:23
+  at cb:arena/arena.cb:127:23
     |
-118 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+127 | func (a Arena[T]) Get(h Handle[T]) T? from a {
     |                       ~ parameter `h` of `nodes.Get` is declared here
     |
 note: `arena.Handle[Edge]` and `arena.Handle[Node]` are instances of one type for different type arguments, and a value of the one is no value of the other
@@ -15,9 +15,9 @@ error[E1404]: `arena.Handle` is no type without its type arguments
    |
 20 |     var h arena.Handle = arena.Handle[Node]{}
    |           ^^^^^^^^^^^^ `Handle` of what?
-  at cb:arena/arena.cb:48:6
+  at cb:arena/arena.cb:57:6
    |
-48 | type Handle[T any] struct {
+57 | type Handle[T any] struct {
    |      ~~~~~~ `Handle` is declared with 1 type parameter here
    |
 note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
@@ -28,9 +28,9 @@ error[E0910]: the field `slot` of `arena.Handle[Node]` is not exported
    |
 21 |     k := arena.Handle[Node]{slot: 1, generation: 1}
    |                             ^^^^ this field can be used inside `arena` only
-  at cb:arena/arena.cb:49:2
+  at cb:arena/arena.cb:58:2
    |
-49 |     slot       uint32
+58 |     slot       uint32
    |     ~~~~ `slot` is declared here: a name that starts with a lower case letter belongs to its package
    |
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
@@ -41,9 +41,9 @@ error[E0910]: the field `generation` of `arena.Handle[Node]` is not exported
    |
 21 |     k := arena.Handle[Node]{slot: 1, generation: 1}
    |                                      ^^^^^^^^^^ this field can be used inside `arena` only
-  at cb:arena/arena.cb:50:2
+  at cb:arena/arena.cb:59:2
    |
-50 |     generation uint32
+59 |     generation uint32
    |     ~~~~~~~~~~ `generation` is declared here: a name that starts with a lower case letter belongs to its package
    |
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package

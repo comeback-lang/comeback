@@ -1,0 +1,64 @@
+// The graph, and the values in it, may be instances: the Log of a link is found for each.
+package main
+
+import "arena"
+
+type Graph[K any] struct {
+	count int
+	edges arena.Log[Edge[K]]
+	nodes arena.Log[Vertex[K]]
+}
+
+type Vertex[K any] struct {
+	small byte
+	key   K
+	out   arena.Span[Edge[K]]
+}
+
+type Edge[K any] struct {
+	weight K
+	to     arena.Ref[Vertex[K]]
+}
+
+func reach[K any](v arena.Cursor[Graph[K], Vertex[K]], depth int, visit func(k K)) {
+	visit(v.key)
+	if depth == 0 {
+		return
+	}
+	for _, e := range v.out.All() {
+		visit(e.weight)
+		reach(e.to, depth-1, visit)
+	}
+}
+
+type Other struct {
+	edges arena.Log[Edge[bool]]
+	pad   byte
+	nodes arena.Log[Vertex[bool]]
+}
+
+// keyOf reads no link, so it needs no word on what the graph is.
+func keyOf[G any](v arena.Cursor[G, Vertex[bool]]) bool {
+	return v.key
+}
+
+func main() {
+	g := Graph[int]{}
+	r1 := g.nodes.Push(Vertex[int]{key: 1})
+	r2 := g.nodes.Push(Vertex[int]{key: 2})
+	g.nodes.At(r1).out = g.edges.PushAll([]Edge[int]{Edge[int]{weight: 10, to: r2}, Edge[int]{weight: 20, to: r1}})
+	sum := 0
+	reach(arena.CursorOf(g, r1), 2, func(k int) { sum += k })
+	println(sum)
+	h := Graph[string]{}
+	s1 := h.nodes.Push(Vertex[string]{key: "one"})
+	h.nodes.At(s1).out = h.edges.PushAll([]Edge[string]{Edge[string]{weight: "w", to: s1}})
+	reach(arena.CursorOf(h, s1), 1, func(k string) { print(k, " ") })
+	println()
+	o := Other{}
+	t1 := o.nodes.Push(Vertex[bool]{key: true})
+	println(keyOf(arena.CursorOf(o, t1)))
+	b := Graph[bool]{}
+	t2 := b.nodes.Push(Vertex[bool]{key: false})
+	println(keyOf(arena.CursorOf(b, t2)))
+}

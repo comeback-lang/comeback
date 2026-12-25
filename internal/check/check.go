@@ -97,6 +97,13 @@ const (
 	// BuiltinTypeName is the name of the type of its operand, for a message. Only the
 	// package `arena` that comes with cb has it, under the name `typeName`.
 	BuiltinTypeName
+	// BuiltinLogOffset is where the one field that is a `Log[T]` lies in a value of the type
+	// of its first operand, in bytes, where the second one is a `Ref[T]`. Only the package
+	// `arena` has it, under the name `logOffset`.
+	BuiltinLogOffset
+	// BuiltinFieldOffset is where a field lies in a struct, in bytes: one that is read
+	// through a cursor. The checker writes the call, which has the selection of the field.
+	BuiltinFieldOffset
 )
 
 var builtinNames = []string{
@@ -115,7 +122,7 @@ var builtinNames = []string{
 	BuiltinAtomicSwap: "unsafe.AtomicSwap", BuiltinAtomicCompareAndSwap: "unsafe.AtomicCompareAndSwap",
 	BuiltinAtomicAdd: "unsafe.AtomicAdd", BuiltinAtomicAnd: "unsafe.AtomicAnd",
 	BuiltinAtomicOr: "unsafe.AtomicOr", BuiltinErrno: "c.Errno",
-	BuiltinTypeName: "typeName",
+	BuiltinTypeName: "typeName", BuiltinLogOffset: "logOffset", BuiltinFieldOffset: "fieldOffset",
 }
 
 // Object is something a name refers to: a constant, a variable, a type, a function or
@@ -1230,6 +1237,10 @@ type checker struct {
 	// first ones of its type arguments, as in `Convert[int](x)`, those type arguments:
 	// the call works out the rest.
 	partial map[int32][]types.Type
+	// madeNames is what each identifier stands for that the checker wrote, and readAs what an
+	// expression was read as that is part of one that the checker wrote (see already).
+	madeNames map[int32]wroteFunc
+	readAs    map[int32]operand
 	// infersLater are the checks of worked out type arguments that were asked for
 	// before every declaration was read.
 	infersLater []inferCheck
@@ -1439,7 +1450,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(lists, tree.Lists)
 	tree.Lists = lists
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, sharedSaid: map[string]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, parts: map[int32]callParts{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, sharedSaid: map[string]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, madeNames: map[int32]wroteFunc{}, readAs: map[int32]operand{}, parts: map[int32]callParts{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1544,6 +1555,7 @@ func (c *checker) report(d diag.Diagnostic) {
 		return
 	}
 	c.aboutPart(&d)
+	c.withoutMade(&d)
 	c.hiddenHelp(&d)
 	c.diags = append(c.diags, d)
 }
@@ -2212,7 +2224,7 @@ func (c *checker) similar(name string, typed bool) (string, string, bool) {
 				continue
 			}
 			d := distance(name, candidate)
-			if d <= limit && (!found || d < bestDistance) {
+			if d <= limit && (2*d <= max(len(name), len(candidate)) || strings.EqualFold(name, candidate)) && (!found || d < bestDistance) {
 				best, bestKind, bestDistance, found = candidate, c.what(c.scopes[s].names[candidate]), d, true
 			}
 		}
@@ -2251,7 +2263,7 @@ func closest(name string, candidates []string) (string, bool) {
 			continue // too short to guess from
 		}
 		d := distance(name, candidate)
-		if d <= limit && (!found || d < bestDistance) {
+		if d <= limit && (2*d <= max(len(name), len(candidate)) || strings.EqualFold(name, candidate)) && (!found || d < bestDistance) {
 			best, bestDistance, found = candidate, d, true
 		}
 	}

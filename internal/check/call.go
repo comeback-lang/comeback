@@ -60,6 +60,9 @@ func (c *checker) call(node int32) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	}
+	if g, ok := c.madeNames[n.A]; ok && g.fn < 0 && g.as == types.Invalid {
+		return c.measuredField(node, n.A, g)
+	}
 	// How the value of the call is used, for a call whose result borrows.
 	use := c.usedAs(node)
 	opened := c.opens == node || use == useDropped
@@ -67,6 +70,9 @@ func (c *checker) call(node int32) operand {
 	f := c.expr(n.A)
 	c.useNode = 0
 	x := c.callAs(node, f)
+	if _, _, ok := c.cursorOf(x.typ); ok && x.mode == modeValue && c.info.Calls[node].Kind == CallFunc && !c.graphKnown(c.tree.ListAt(n.B, 0), c.info.Calls[node].Func, true) {
+		return invalid()
+	}
 	if x.mode == modeValue && c.info.Types.Kind(x.typ) == types.KindTuple && c.info.Types.Borrows(c.info.Funcs[c.info.Calls[node].Func].Sig) {
 		return c.partsOfCall(node, x)
 	}
@@ -363,6 +369,9 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	}
 	worked := inference{bound: []types.Type{}, said: []int{}}
 	template := fi
+	if infer && nargs == nparams && c.cursorArgs(node, fi, args) {
+		return invalid()
+	}
 	if infer && c.countsFit(node, args, nparams, variadic) {
 		worked = c.infer(node, fi, written, args)
 		if !worked.ok {
@@ -518,6 +527,9 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		}
 		if args[i].mode == modeInvalid {
 			c.nilStored(args[i].node, t, context, decl)
+		}
+		if !variadic || i < nparams-1 {
+			c.lentAsElement(node, i, &args[i], c.paramMode(fi, i), t)
 		}
 		c.partNow = 0
 		if arg := args[i].node; arg != 0 && c.tree.Node(arg).Kind == syntax.NodePart {
@@ -877,10 +889,13 @@ func (c *checker) size(node int32, what string) int64 {
 }
 
 // pure reports whether an expression has no call in it, so that evaluating it does
-// nothing but yield its value.
+// nothing but yield its value. What is read through a cursor, or compared, is a call that
+// the checker wrote, which does no more than that either.
 func (c *checker) pure(node int32) bool {
-	if c.tree.Node(node).Kind == syntax.NodeCall {
-		return false
+	if n := c.tree.Node(node); n.Kind == syntax.NodeCall {
+		if _, made := c.madeNames[n.A]; !made {
+			return false
+		}
 	}
 	for _, child := range c.tree.Children(node) {
 		if !c.pure(child) {
@@ -1496,6 +1511,14 @@ func (c *checker) appendCall(node int32) operand {
 			c.rest(n.B, 1)
 			return invalid()
 		}
+		if cursor := c.cursorRead(c.strip(c.lentIn(first))); cursor != 0 {
+			// The same. The place on the left has not been read as one of a cursor yet.
+			if target == 0 || c.text(target) != c.text(first) {
+				c.throughWritten(first, cursor, "`append` takes over `"+c.text(first)+"`")
+			}
+			c.rest(n.B, 1)
+			return invalid()
+		}
 		if s.root != 0 && c.readOnly(s.root) {
 			// When the result goes back to the same place, the assignment has said it.
 			if target == 0 || !c.samePlace(target, first) {
@@ -1699,6 +1722,11 @@ func (c *checker) sameTree(a int32, b int32) bool {
 		return false
 	}
 	if len(ca) == 0 {
+		wa, given := c.madeNames[a]
+		if wb, also := c.madeNames[b]; given && also && wa.sel.Kind == types.NotFound {
+			// The span of a name that the checker wrote is the one of what was read.
+			return wa.fn == wb.fn && wa.as == wb.as
+		}
 		return c.tree.Text(a) == c.tree.Text(b)
 	}
 	for i := range ca {

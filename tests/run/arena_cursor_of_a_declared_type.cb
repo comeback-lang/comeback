@@ -1,0 +1,94 @@
+// A type that is declared over a cursor reads as the cursor does and has methods of its own. What a
+// link reads as is a cursor of the package, which a conversion shows under the type.
+package main
+
+import "arena"
+
+type Kind enum uint8 {
+	Num
+	Add
+}
+
+type Node struct {
+	kind  Kind
+	value int
+	pair  [2]int
+	left  arena.Ref[Node]?
+	right arena.Ref[Node]?
+	kids  arena.Span[Node]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type Place arena.Cursor[File, Node]
+
+type Again Place
+
+func (p Place) Eval() int {
+	switch p.kind {
+	case Num:
+		return p.value
+	case Add:
+		l := p.left or { return 0 }
+		r := p.right or { return 0 }
+		return Place(l).Eval() + Place(r).Eval()
+	}
+}
+
+func (p Place) value2() int { return p.value * 2 }
+
+// A graph of labels of any type, and the place in one.
+type Label[K any] struct {
+	key  K
+	next arena.Ref[Label[K]]?
+}
+
+type Labels[K any] struct {
+	all arena.Log[Label[K]]
+}
+
+type LabelAt[K any] arena.Cursor[Labels[K], Label[K]]
+
+func (l LabelAt[K]) Rest() int {
+	n := l.next or { return 0 }
+	return 1 + LabelAt[K](n).Rest()
+}
+
+func lastKey(l LabelAt[string]) string from l {
+	at := l
+	for {
+		at = LabelAt[string](at.next or { return at.key })
+	}
+}
+
+func read(n Node) int { return n.value }
+
+func main() {
+	f := File{}
+	a := f.nodes.Push(Node{kind: Num, value: 3})
+	b := f.nodes.Push(Node{kind: Num, value: 4})
+	c := f.nodes.Push(Node{kind: Add, left: a, right: b})
+	p := Place(arena.CursorOf(f, c))
+	println(p.Eval(), p.value2(), p == p, p.kids.Len(), read(p), (*p).value)
+	q := Again(p)
+	println(q.value, (q.right or { return }).value)
+
+	// The functions of the package take it as the cursor that it is.
+	println(arena.RefOf(p) == c, arena.Follow(q, a).value)
+
+	// What is read through it is no call, so the place can be written twice.
+	const N = len(p.pair)
+	found := [][]int{[]int{1}, []int{2}, []int{3}, []int{4, 5}}
+	at := Place(arena.CursorOf(f, a))
+	found[at.value] = append(found[at.value], 6)
+	found[at.value] = found[at.value][:2]
+	println(N, len(found[3]), found[3][1])
+
+	g := Labels[string]{}
+	one := g.all.Push(Label[string]{key: "one"})
+	two := g.all.Push(Label[string]{key: "two", next: one})
+	l := LabelAt[string](arena.CursorOf(g, two))
+	println(l.key, l.Rest(), lastKey(l), arena.RefOf(l) == two, l == l)
+}

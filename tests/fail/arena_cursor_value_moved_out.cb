@@ -1,0 +1,53 @@
+// What is read through a cursor stays in the graph: it is copied with clone, or looked at where it
+// is.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	tags []string
+	next arena.Ref[Node]?
+}
+
+func (n Node) Title() string {
+	return "the " + n.name
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func returned(n At) Node {
+	return *n
+}
+
+func part(n At) []string {
+	return n.tags
+}
+
+func stored(n At) {
+	xs := []Node{*n}
+	println(len(xs))
+}
+
+func kept(n At) {
+	tags := n.tags
+	println(len(tags))
+}
+
+func held(n At) {
+	title := n.Title
+	println(title(), (n.next or return).tags[0])
+}
+
+func main() {
+	f := File{}
+	n := arena.CursorOf(f, f.nodes.Push(Node{name: "a"}))
+	println(returned(n).name, len(part(n)))
+	stored(n)
+	kept(n)
+	held(n)
+}

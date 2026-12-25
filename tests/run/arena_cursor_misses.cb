@@ -1,0 +1,40 @@
+// A Ref that is out of range panics where a cursor is made of it, or where the link is read.
+package main
+
+import "arena"
+
+type Node struct {
+	next arena.Ref[Node]?
+	kids arena.Span[Node]
+	uses arena.Span[arena.Ref[Node]]
+}
+
+type Graph struct {
+	nodes arena.Log[Node]
+	links arena.Log[arena.Ref[Node]]
+}
+
+func says(what string, f func()) {
+	defer func() {
+		if recover() != none {
+			println(what, "panics")
+		}
+	}()
+	f()
+	println(what)
+}
+
+func main() {
+	far := arena.RefFrom[Node](9)
+	g := Graph{}
+	links := g.links.PushAll([]arena.Ref[Node]{far})
+	r := g.nodes.Push(Node{next: far, uses: links})
+	n := arena.CursorOf(g, r)
+	says("a link", func() { println(n.next == none) })
+	says("CursorOf", func() { println(arena.CursorOf(g, far) == n) })
+	says("Follow", func() { println(arena.Follow(n, far) == n) })
+	says("a list of links", func() { println(n.uses.Get(0) == n) })
+	says("a place outside", func() { println(n.kids.Get(0) == n) })
+	says("a place outside of the links", func() { println(n.uses.Get(1) == n) })
+	says("reading the Ref", func() { println((*n).next == far, n.uses.Len()) })
+}

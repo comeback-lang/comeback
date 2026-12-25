@@ -1,0 +1,119 @@
+// A cursor is a place in a graph: a field that is a link is read as the cursor of what it leads
+// to, every other field and every method as those of the value.
+package main
+
+import "arena"
+
+type Pos struct {
+	line  int
+	owner arena.Ref[Node]?
+}
+
+type Node struct {
+	pad  byte
+	Pos
+	name string
+	args arena.Span[arena.Ref[Node]]
+	body arena.Span[Stmt]
+	next arena.Ref[Node]?
+	in   Inner
+}
+
+type Inner struct {
+	to    arena.Ref[Node]?
+	marks [3]int
+}
+
+type Stmt struct {
+	text string
+	node arena.Ref[Node]
+}
+
+type File struct {
+	id    int
+	nodes arena.Log[Node]
+	refs  arena.Log[arena.Ref[Node]]
+	stmts arena.Log[Stmt]
+}
+
+type NodeAt = arena.Cursor[File, Node]
+
+func (f File) At(r arena.Ref[Node]) NodeAt from f {
+	return arena.CursorOf(f, r)
+}
+
+func total(n NodeAt) int {
+	sum := n.line
+	for _, a := range n.args.All() {
+		sum += total(a)
+	}
+	return sum
+}
+
+func last(n NodeAt) NodeAt from n {
+	at := n
+	for {
+		at = at.next or { break }
+	}
+	return at
+}
+
+func up(n NodeAt) NodeAt? from n {
+	return n.owner
+}
+
+func firstArg(n NodeAt) string {
+	if n.args.Len() == 0 {
+		return "none"
+	}
+	return n.args.Get(0).name
+}
+
+func (n Node) Title(before string) string {
+	return before + n.name
+}
+
+func show(n Node) {
+	println("a Node:", n.name, n.line)
+}
+
+func main() {
+	f := File{}
+	x := f.nodes.Push(Node{name: "x", Pos: Pos{line: 1}})
+	y := f.nodes.Push(Node{name: "y", Pos: Pos{line: 2, owner: x}, next: x})
+	args := f.refs.PushAll([]arena.Ref[Node]{x, y})
+	body := f.stmts.PushAll([]Stmt{Stmt{text: "s1", node: x}, Stmt{text: "s2", node: y}})
+	z := f.nodes.Push(Node{name: "z", Pos: Pos{line: 10, owner: y}, args: args, body: body, next: y, in: Inner{to: x, marks: [3]int{1, 2, 3}}})
+
+	n := f.At(z)
+	println(n.name, n.line, n.Title("the "), len(n.name))
+	println(total(n), last(n).name, firstArg(n), firstArg(f.At(x)))
+	for i, s := range n.body.All() {
+		println(i, s.text, s.node.name, s.node.line)
+	}
+	println(n.body.Len(), n.body.Get(1).text, n.args.Get(1).name)
+
+	// What an embedded struct has is read as the fields of the value are.
+	if u := up(n) {
+		println("up", u.name)
+		if v := u.owner {
+			println("and up", v.name, v.owner == none)
+		}
+	}
+	println((n.owner or return).name)
+
+	// A link in a field that is a struct is what it is declared as, and is followed by hand.
+	if to := n.in.to {
+		println(arena.Follow(n, to).name)
+	}
+
+	// The length of an array is a constant, through a cursor as well.
+	const marks = len(n.in.marks)
+	println(marks, [marks]int{1, 2, 3} == n.in.marks)
+
+	// *n is the value: its links are the Refs, and it is lent where a Node is expected.
+	println((*n).next == y, (*n).args.Len(), arena.RefOf(n) == z)
+	show(*n)
+	show(n)
+	show(n.next or return)
+}

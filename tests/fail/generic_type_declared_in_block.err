@@ -52,11 +52,8 @@ error[E0201]: undefined name `Set`
   at fail/generic_type_declared_in_block.cb:14:8
    |
 14 |     var d Set[int]
-   |           ^^^ nothing with this name is declared
+   |           ^^^ no type with this name is declared
    |
-help: a type with a similar name exists
-   |
-14 |     var d int[int]
-   |           ~~
+help: check the spelling, or declare a type with this name
 
 cb: found 6 errors; run `cb explain E0199` to read more about the first

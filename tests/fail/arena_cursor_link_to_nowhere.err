@@ -1,0 +1,27 @@
+error[E1510]: the link `symbol` cannot be followed: `File` has no field that is an `arena.Log[Symbol]`
+  at fail/arena_cursor_link_to_nowhere.cb:35:12
+   |
+10 |     symbol arena.Ref[Symbol]?
+   |     ~~~~~~ `symbol` is declared here
+  ...
+35 |     if s := n.symbol {
+   |               ^^^^^^ `symbol` is an `arena.Ref[Symbol]?`
+   |
+note: a field that is a link is read through a cursor as the cursor of what it leads to: the link is followed in the one field of the graph that is an `arena.Log` of that type
+note: the Logs of `File` have values of the type `Node`
+help: `(*n).symbol` reads the Ref itself, which the Log that it is of can be asked with
+
+error[E1510]: the link `parent` cannot be followed here: the graph is of the type parameter `G`, whose fields are not known
+  at fail/arena_cursor_link_to_nowhere.cb:41:13
+   |
+ 9 |     parent arena.Ref[Node]?
+   |     ~~~~~~ `parent` is declared here
+  ...
+41 |     println((n.parent or return).name)
+   |                ^^^^^^ `parent` is an `arena.Ref[Node]?`
+   |
+note: a field that is a link is read through a cursor as the cursor of what it leads to: the link is followed in the one field of the graph that is an `arena.Log` of that type
+help: write the function for the type of the graph
+help: `(*n).parent` reads the Ref itself, which the Log that it is of can be asked with
+
+cb: found 2 errors; run `cb explain E1510` to read more about the first

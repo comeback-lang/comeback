@@ -1,0 +1,24 @@
+error[E1510]: a cursor needs a graph whose fields are known, and `G` is a type parameter
+  at fail/arena_cursor_of_a_type_parameter.cb:23:30
+   |
+23 |     return clone(arena.CursorOf(g, r).name)
+   |                                 ^ any type may stand for `G` here
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: a function with type parameters is checked once, for all of its type arguments, so the field has to be known where it is written
+help: write the function for the type of the graph, or let it take the Log alone, as in `nodes arena.Log[Node]`
+
+error[E1510]: the link `next` cannot be followed here: the graph is of the type parameter `G`, whose fields are not known
+  at fail/arena_cursor_of_a_type_parameter.cb:27:18
+   |
+ 9 |     next arena.Ref[Node]?
+   |     ~~~~ `next` is declared here
+  ...
+27 |     return clone((n.next or { return "" }).name)
+   |                     ^^^^ `next` is an `arena.Ref[Node]?`
+   |
+note: a field that is a link is read through a cursor as the cursor of what it leads to: the link is followed in the one field of the graph that is an `arena.Log` of that type
+help: write the function for the type of the graph
+help: `(*n).next` reads the Ref itself, which the Log that it is of can be asked with
+
+cb: found 2 errors; run `cb explain E1510` to read more about the first

@@ -1,0 +1,124 @@
+error[E0219]: `Node` has no field or method `nam`
+  at fail/arena_cursor_names.cb:37:12
+   |
+ 6 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+37 |     println(n.nam, n.Titel())
+   |               ^^^ nothing in `Node` has this name
+   |
+help: a field or method with a similar name exists
+   |
+37 |     println(n.name, n.Titel())
+   |                  +
+
+error[E0219]: `Node` has no field or method `Titel`
+  at fail/arena_cursor_names.cb:37:19
+   |
+ 6 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+37 |     println(n.nam, n.Titel())
+   |                      ^^^^^ nothing in `Node` has this name
+   |
+help: a field or method with a similar name exists
+   |
+37 |     println(n.nam, n.Title())
+   |                         ~~
+
+error[E0219]: `Node` has no field or method `graph`
+  at fail/arena_cursor_names.cb:38:12
+   |
+ 6 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+38 |     println(n.graph, n.ref)
+   |               ^^^^^ nothing in `Node` has this name
+   |
+note: `n` is a cursor, which has the fields and the methods of the value that it is at, and none of its own
+help: the graph is what the cursor was made of; from the cursor, `arena.Follow(n, r)` leads to whatever a Ref `r` names in it
+
+error[E0219]: `Node` has no field or method `ref`
+  at fail/arena_cursor_names.cb:38:21
+   |
+ 6 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+38 |     println(n.graph, n.ref)
+   |                        ^^^ nothing in `Node` has this name
+   |
+note: `n` is a cursor, which has the fields and the methods of the value that it is at, and none of its own
+help: `arena.RefOf(n)` returns the Ref of the value
+
+error[E0502]: `n.parent.name` reads from `n.parent`, which may be absent
+  at fail/arena_cursor_names.cb:39:10
+   |
+39 |     println(n.parent.name)
+   |             ^^^^^^^^ this is an `arena.Cursor[File, Node]?`: an `arena.Cursor[File, Node]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n.parent or { ... }` gives a value to use in its place, and `if v := n.parent { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+39 |     println((n.parent or return).name)
+   |             +         ++++++++++
+
+error[E0219]: `arena.Ref[Node]` has no field or method `Indx`
+  at fail/arena_cursor_names.cb:43:12
+   |
+43 |     println(r.Indx(), r.name, r.kinds)
+   |               ^^^^ nothing in `arena.Ref[Node]` has this name
+  at cb:arena/log.cb:15:6
+   |
+15 | type Ref[T any] struct {
+   |      ~~~ `arena.Ref[Node]` is declared here
+   |
+help: a field or method with a similar name exists
+   |
+43 |     println(r.Index(), r.name, r.kinds)
+   |                  +
+
+error[E0219]: `arena.Ref[Node]` has no field or method `name`
+  at fail/arena_cursor_names.cb:43:22
+   |
+43 |     println(r.Indx(), r.name, r.kinds)
+   |                         ^^^^ nothing in `arena.Ref[Node]` has this name
+  at cb:arena/log.cb:15:6
+   |
+15 | type Ref[T any] struct {
+   |      ~~~ `arena.Ref[Node]` is declared here
+   |
+note: a Ref is the name of a value, and has none of its fields and methods
+help: `arena.Follow(n, r)` is the cursor of the value in the graph of a cursor `n`, and `Get(r)` of the Log lends the value
+
+error[E0219]: `arena.Ref[Node]` has no field or method `kinds`
+  at fail/arena_cursor_names.cb:43:30
+   |
+43 |     println(r.Indx(), r.name, r.kinds)
+   |                                 ^^^^^ nothing in `arena.Ref[Node]` has this name
+  at cb:arena/log.cb:15:6
+   |
+15 | type Ref[T any] struct {
+   |      ~~~ `arena.Ref[Node]` is declared here
+   |
+note: a Ref is the name of a value, and has none of its fields and methods
+help: `arena.Follow(n, r)` is the cursor of the value in the graph of a cursor `n`, and `Get(r)` of the Log lends the value
+
+error[E0910]: a literal of `arena.Cursor[File, Node]` cannot be written: the fields of a cursor are not exported
+  at fail/arena_cursor_names.cb:47:10
+   |
+47 |     n := At{graph: f, ref: r}
+   |             ^^^^^ what a cursor has as fields can be used inside `arena` only
+   |
+help: a cursor is made by `arena.CursorOf(g, r)`, of a graph and the Ref of a value in it
+
+error[E0910]: a literal of `Exit` cannot be written: the fields of a cursor are not exported
+  at fail/arena_cursor_names.cb:52:12
+   |
+52 |     n := Exit{ref: r}
+   |               ^^^ what a cursor has as fields can be used inside `arena` only
+   |
+help: a cursor is made by `arena.CursorOf(g, r)`, of a graph and the Ref of a value in it
+help: `Exit(arena.CursorOf(g, r))` makes an `Exit` of it
+
+cb: found 10 errors; run `cb explain E0219` to read more about the first

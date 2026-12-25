@@ -112,9 +112,9 @@ error[E0409]: `uses.At(r)` cannot be assigned to: `At` lends the `int` that is t
     |
  31 |     uses.At(r)++
     |     ^^^^^^^^^^ there may be no `int` here to write to
-  at cb:arena/log.cb:264:44
+  at cb:arena/log.cb:275:44
     |
-264 | func (t inout Table[T, V]) At(r Ref[T]) V? from t {
+275 | func (t inout Table[T, V]) At(r Ref[T]) V? from t {
     |                                            ~~~~~~ what `At` returns borrows from `t`
     |
 note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
@@ -126,9 +126,9 @@ error[E0409]: `uses.Get(r)` cannot be assigned to: `Get` lends the `int` that is
     |
  32 |     uses.Get(r) += 1
     |     ^^^^^^^^^^^ there may be no `int` here to write to
-  at cb:arena/log.cb:256:39
+  at cb:arena/log.cb:267:39
     |
-256 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
+267 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
     |                                       ~~~~~~ what `Get` returns borrows from `t`
     |
 note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
@@ -140,9 +140,9 @@ error[E0219]: `arena.Table[Node, int]` has no field or method `Delete`
     |
  33 |     uses.Delete(r)
     |          ^^^^^^ nothing in `arena.Table[Node, int]` has this name
-  at cb:arena/log.cb:251:6
+  at cb:arena/log.cb:262:6
     |
-251 | type Table[T any, V any] struct {
+262 | type Table[T any, V any] struct {
     |      ~~~~~ `arena.Table[Node, int]` is declared here
     |
 help: that is what `Remove` does here
@@ -155,9 +155,9 @@ error[E0501]: `none` cannot be stored in parameter `v` of `uses.Set`, which is `
     |
  34 |     uses.Set(r, none)
     |                 ^^^^ an `int` is always there
-  at cb:arena/log.cb:272:42
+  at cb:arena/log.cb:283:42
     |
-272 | func (t inout Table[T, V]) Set(r Ref[T], v sink V) {
+283 | func (t inout Table[T, V]) Set(r Ref[T], v sink V) {
     |                                          ~ parameter `v` of `uses.Set` is declared here
     |
 note: `none` is the absent value of an optional type, written `T?`

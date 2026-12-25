@@ -1,0 +1,32 @@
+error[E0423]: the result of `append` must be assigned back to `said[on == arena.Follow(on, next())]`
+  at fail/arena_cursor_in_a_place.cb:23:41
+   |
+23 |     said[on == arena.Follow(on, next())] = append(said[on == arena.Follow(on, next())], 1)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ this is computed on its own, and may name another place
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `said[on == arena.Follow(on, next())]` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `said[on == arena.Follow(on, next())]` contains a call, and cb does not assume that two calls return the same value
+help: compute the result of the call once, into a variable, and use the variable in both places
+
+error[E0406]: the value of constant `N` is not constant
+  at fail/arena_cursor_in_a_place.cb:26:12
+   |
+26 |     const N = len(threes[on == arena.Follow(on, next())] or { [3]int{} })
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is computed when the program runs
+   |
+note: the value of a constant is known when the program is compiled: it is built from literals, other constants and operators
+help: declare `N` with `var` instead of `const`
+
+error[E0423]: the result of `append` must be assigned back to `rows[n.kids.Get(0).at]`
+  at fail/arena_cursor_in_a_place.cb:32:27
+   |
+32 |     rows[n.kids.Get(0).at] = append(rows[n.kids.Get(0).at], 5)
+   |     ~~~~~~~~~~~~~~~~~~~~~~ this is computed on its own, and may name another place
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `rows[n.kids.Get(0).at]` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `rows[n.kids.Get(0).at]` contains a call, and cb does not assume that two calls return the same value
+help: compute the result of the call once, into a variable, and use the variable in both places
+
+cb: found 3 errors; run `cb explain E0423` to read more about the first

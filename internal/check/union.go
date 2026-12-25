@@ -1237,6 +1237,11 @@ func (c *checker) doesNotImplement(x operand, v types.Type, target types.Type, c
 		// The value it holds may still be of a type that has the method.
 		d.Help = append(d.Help, "to ask whether the value it holds is "+c.a(target)+", write a type assertion: `"+c.enclose(x.node)+".("+c.typeName(target)+")` yields `"+c.typeName(T.Optional(target))+"`")
 	}
+	if _, of, ok := c.cursorOf(v); ok && c.way(typed(of), target).state == wayFound {
+		text := "*" + c.enclose(x.node)
+		d.Notes = []string{"a cursor has the methods of the value that it is at, and is no such value itself"}
+		d.Help = []string{"use the value, `" + text + "`" + pick(c.info.Types.IsCopy(of), "", ", which a parameter is lent where it is"+pick(c.info.Types.Cloneable(of), "; one that is kept is a copy, `clone("+text+")`", ""))}
+	}
 	if decl != 0 {
 		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: context + " is declared here"})
 	}
@@ -1446,6 +1451,7 @@ func (c *checker) notAUnion(x operand, at source.Span, what string) {
 			d.Related = append(d.Related, label)
 		}
 	}
+	c.starWanted(&d, x.node, x.typ, true, func(elem types.Type) bool { return c.info.Types.Under(elem) == types.KindInterface })
 	c.report(d)
 }
 
@@ -1632,11 +1638,12 @@ func (c *checker) typeSwitch(node int32, label string) {
 		c.notAPlace(value)
 		amp = false
 	}
-	taken := false
+	taken, refused := false, false
 	if x.mode != modeInvalid {
 		c.complete(x.typ)
 		if T.Under(x.typ) != types.KindInterface {
 			c.notAUnion(x, source.Span{Start: c.span(value).End, End: c.span(guard).End}, "a type switch")
+			refused = true
 			x.mode = modeInvalid
 		}
 	}
@@ -1827,7 +1834,8 @@ func (c *checker) typeSwitch(node int32, label string) {
 			c.info.Aux[node] = 2
 		}
 	}
-	if exhaustive {
+	if exhaustive || refused {
+		// One that was refused is taken to cover every value: whether it does is not known.
 		c.info.Aux[node] = 1
 	}
 	c.leaveTarget()

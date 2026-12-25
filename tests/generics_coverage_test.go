@@ -433,9 +433,9 @@ var inferenceRules = []bodyRule{
 		fails:   []string{"inference_function_kept_where_type_is_no_function"},
 	},
 	{
-		section: inference, rule: "For a parameter `T?` an optional says what it holds and any other value says its own type; `none` says nothing. An optional is not taken as the value of a parameter `T??`, and a function is not taken as a value of an optional of a type with a cleanup method: the messages offer the type arguments or the conversion",
+		section: inference, rule: "For a parameter `T?` an optional says what it holds and any other value says its own type; `none` says nothing. An optional is not taken as the value of a parameter `T??`, and a function is not taken as a value of an optional of a type with a cleanup method: the messages offer the type arguments or the conversion. Where the parameter is no optional, an argument that is one is unwrapped first",
 		accepts: []use{{"inference_optional_parameters", "Or(o, 1)"}, {"inference_optional_parameters", "Or(none, 3)"}, {"inference_optional_parameters", "Has(7)"}, {"inference_optional_parameters", "OrElse(held, Res{name: \"second\"})"}, {"inference_optional_parameters", "Has(g)"}},
-		fails:   []string{"inference_argument_says_nothing", "inference_optional_argument_says_what_it_holds", "inference_cleanup_type_through_optional"},
+		fails:   []string{"inference_argument_says_nothing", "inference_optional_argument_says_what_it_holds", "inference_cleanup_type_through_optional", "inference_argument_may_be_absent"},
 	},
 	{
 		section: inference, rule: "`&v` for an `inout` parameter says the type of `v` with no conversion, and the call moves and lends as the call of any function. For a parameter of a function type that only calls what it is lent, `&v` says what a value would: through the step a function value may take, and under the other name of its form",

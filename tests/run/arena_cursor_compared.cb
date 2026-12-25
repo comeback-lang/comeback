@@ -1,0 +1,45 @@
+// Two cursors are equal when they are the same place of the same graph.
+package main
+
+import "arena"
+
+type Node struct {
+	name   string
+	parent arena.Ref[Node]?
+}
+
+type Tree struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[Tree, Node]
+
+// inside reports whether n is a part of whole, as Go code over a tree of pointers does.
+func inside(n At, whole At) bool {
+	at := n
+	for at != whole {
+		at = at.parent or { return false }
+	}
+	return true
+}
+
+func main() {
+	t := Tree{}
+	root := t.nodes.Push(Node{name: "root"})
+	left := t.nodes.Push(Node{name: "left", parent: root})
+	right := t.nodes.Push(Node{name: "right", parent: root})
+	leaf := t.nodes.Push(Node{name: "leaf", parent: left})
+	l, r, n := arena.CursorOf(t, left), arena.CursorOf(t, right), arena.CursorOf(t, leaf)
+	println(l == r, l != r, l == l, l == arena.CursorOf(t, left))
+	println(inside(n, l), inside(n, r), inside(n, n))
+
+	// One of them, or each, may be none.
+	println(l.parent == r.parent, n.parent == l, l == n.parent, n.parent != r)
+	top := l.parent or return
+	println(top.parent == none, top.parent == l, top.parent == top.parent, none == l.parent)
+
+	// The same Ref in another graph is another place.
+	u := Tree{}
+	other := u.nodes.Push(Node{name: "root"})
+	println(other == root, arena.CursorOf(u, other) == arena.CursorOf(t, root))
+}

@@ -51,9 +51,9 @@ error[E0409]: `notes.Get(r)` cannot be assigned to: `Get` lends the `[]string` t
     |
  28 |     notes.Get(r) = []string{"y"}
     |     ^^^^^^^^^^^^ there may be no `[]string` here to write to
-  at cb:arena/log.cb:256:39
+  at cb:arena/log.cb:267:39
     |
-256 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
+267 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
     |                                       ~~~~~~ what `Get` returns borrows from `t`
     |
 note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`

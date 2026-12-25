@@ -1,0 +1,49 @@
+// A link that is read through a cursor is followed in the graph, which needs a Log for it.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	symbol arena.Ref[Symbol]?
+	kids   arena.Span[Node]
+	tags   []string
+	run    (func(int) int)?
+}
+
+func (n Node) Title() string from n {
+	return n.name
+}
+
+func (n inout Node) Rename(name string) {
+	n.name = clone(name)
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func symbol(n At) {
+	if s := n.symbol {
+		println(s.name)
+	}
+}
+
+func up[G any](n arena.Cursor[G, Node]) {
+	println((n.parent or return).name)
+}
+
+func main() {
+	f := File{}
+	n := arena.CursorOf(f, f.nodes.Push(Node{name: "a"}))
+	symbol(n)
+	up(n)
+}

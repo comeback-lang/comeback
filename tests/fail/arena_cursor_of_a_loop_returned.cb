@@ -1,0 +1,35 @@
+// A loop over `All` calls a function for each turn, which returns no view of its own.
+package main
+
+import "arena"
+
+type Node struct {
+	kind   int
+	name   string
+	parent arena.Ref[Node]?
+	first  arena.Ref[Node]
+	kids   arena.Span[Node]
+	uses   arena.Span[arena.Ref[Node]]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+	refs  arena.Log[arena.Ref[Node]]
+}
+
+type At = arena.Cursor[File, Node]
+
+func named(n At, name string) At? from n {
+	for _, k := range n.kids.All() {
+		if k.name == name {
+			return k
+		}
+	}
+	return none
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a", first: arena.RefFrom[Node](0)})
+	println(named(arena.CursorOf(f, r), "b") == none)
+}

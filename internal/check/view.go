@@ -301,7 +301,11 @@ func (c *checker) viewRefused(at source.Span, t types.Type, message string, why 
 		Related: c.viewDeclared(view),
 		Notes:   []string{"a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; " + why},
 	}
-	if owned, ok := c.ownedForm(view); ok {
+	if _, _, ok := c.cursorOf(view); ok {
+		d.Help = append(d.Help, "keep the Ref of the place, which `"+c.arenaName()+".RefOf` returns of a cursor: it borrows nothing, and `"+c.arenaName()+".CursorOf` makes a cursor of it again")
+	} else if c.isSpanRead(view) {
+		d.Help = append(d.Help, "keep the Span itself, which borrows nothing: `(*n).kids` for a field `kids` that is read through a cursor `n`")
+	} else if owned, ok := c.ownedForm(view); ok {
 		d.Help = append(d.Help, "to keep the data, store "+c.a(owned)+", which the method `Own` of `"+c.typeName(view)+"` returns")
 	} else {
 		d.Help = append(d.Help, "to keep the data, declare a struct that owns it, and give `"+c.typeName(view)+"` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`")
@@ -310,6 +314,13 @@ func (c *checker) viewRefused(at source.Span, t types.Type, message string, why 
 		d.Help = append(d.Help, h)
 	}
 	c.report(d)
+}
+
+// isSpanRead reports whether a view is what a cursor reads a Span as.
+func (c *checker) isSpanRead(view types.Type) bool {
+	_, items := c.info.ofArena(view, "Items")
+	_, links := c.info.ofArena(view, "Links")
+	return items || links
 }
 
 // viewsAtTop reports the package variables that hold a view, and the methods that a view

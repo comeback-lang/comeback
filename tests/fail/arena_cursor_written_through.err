@@ -1,0 +1,89 @@
+error[E0410]: `n.kind` is assigned, but a cursor only reads the graph
+  at fail/arena_cursor_written_through.cb:35:2
+   |
+35 |     n.kind = 3
+   |     ^^^^^^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0410]: `n.kind` is changed, but a cursor only reads the graph
+  at fail/arena_cursor_written_through.cb:36:2
+   |
+36 |     n.kind++
+   |     ^^^^^^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0410]: `n.parent` is assigned, but a cursor only reads the graph
+  at fail/arena_cursor_written_through.cb:37:2
+   |
+37 |     n.parent = none
+   |     ^^^^^^^^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0410]: `n.tags[0]` is assigned, but a cursor only reads the graph
+  at fail/arena_cursor_written_through.cb:38:2
+   |
+38 |     n.tags[0] = "x"
+   |     ^^^^^^^^^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0410]: `n.tags` is assigned, but a cursor only reads the graph
+  at fail/arena_cursor_written_through.cb:39:2
+   |
+39 |     n.tags = append(n.tags, "y")
+   |     ^^^^^^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0410]: `Rename` changes its receiver, but a cursor only reads the graph
+  at fail/arena_cursor_written_through.cb:40:2
+   |
+40 |     n.Rename("b")
+   |     ^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0410]: `*n` is assigned, but a cursor only reads the graph
+  at fail/arena_cursor_written_through.cb:41:2
+   |
+41 |     *n = Node{name: "c"}
+   |     ^^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0410]: `k` is assigned, but `k` is a borrow that cannot be written through
+  at fail/arena_cursor_written_through.cb:46:2
+   |
+45 |     k := &n.kind
+   |     ~ `k` borrows from what `n` lends for reading
+46 |     k = 3
+   |     ^ this would change what `k` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: to make `k` borrow another place from here on, lend it that place: `k = &...`. Without `&` an assignment writes to the place that `k` borrows
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0402]: `n` is of type `arena.Cursor[File, Node]`, but parameter `n` of `rename` is `Node`
+  at fail/arena_cursor_written_through.cb:54:9
+   |
+49 | func rename(n inout Node) {
+   |             ~ parameter `n` of `rename` is declared here
+  ...
+54 |     rename(n)
+   |            ^ expected `Node`, found `arena.Cursor[File, Node]`
+   |
+note: a cursor only reads the graph, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+cb: found 9 errors; run `cb explain E0410` to read more about the first

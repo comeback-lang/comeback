@@ -1,0 +1,100 @@
+error[E0401]: `n == s` mixes two types: `arena.Cursor[File, Node]` and `arena.Ref[Node]`
+  at fail/arena_cursor_for_a_ref.cb:36:12
+   |
+36 |     println(n == s, n.parent == s)
+   |             ~ this is `arena.Cursor[File, Node]`
+   |               ^^ `==` needs both sides to be of one type
+   |                  ~ this is `arena.Ref[Node]`
+   |
+note: a cursor is a place in a graph, and a Ref is what the graph keeps of it
+help: compare the Refs
+   |
+36 |     println(arena.RefOf(n) == s, n.parent == s)
+   |             ++++++++++++ +
+
+error[E0401]: `n.parent == s` mixes two types: `arena.Cursor[File, Node]?` and `arena.Ref[Node]`
+  at fail/arena_cursor_for_a_ref.cb:36:27
+   |
+36 |     println(n == s, n.parent == s)
+   |                     ~~~~~~~~ this is `arena.Cursor[File, Node]?`
+   |                              ^^ `==` needs both sides to be of one type
+   |                                 ~ this is `arena.Ref[Node]`
+   |
+note: a cursor is a place in a graph, and a Ref is what the graph keeps of it
+help: compare the Refs: the value itself has the Ref
+   |
+36 |     println(n == s, (*n).parent == s)
+   |                     ~~~~
+
+error[E0402]: `arena.CursorOf(f, s)` is of type `arena.Cursor[File, Node]`, but `f.nodes.At(r).parent` is `arena.Ref[Node]?`
+  at fail/arena_cursor_for_a_ref.cb:37:25
+   |
+37 |     f.nodes.At(r).parent = arena.CursorOf(f, s)
+   |                            ^^^^^^^^^^^^^^^^^^^^ expected `arena.Ref[Node]?`, found `arena.Cursor[File, Node]`
+   |
+note: a cursor is a view, which borrows the graph; what a graph, a map or a slice keeps of a place in it is the Ref
+help: take the Ref of the value
+   |
+37 |     f.nodes.At(r).parent = arena.RefOf(arena.CursorOf(f, s))
+   |                            ++++++++++++                    +
+
+error[E0402]: `arena.CursorOf(f, r).parent` is of type `arena.Cursor[File, Node]?`, but `f.nodes.At(s).parent` is `arena.Ref[Node]?`
+  at fail/arena_cursor_for_a_ref.cb:38:25
+   |
+38 |     f.nodes.At(s).parent = arena.CursorOf(f, r).parent
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is an `arena.Cursor[File, Node]?`, and a Ref is asked for
+   |
+note: a link that is read through a cursor is a cursor already, of what the link leads to
+help: read the Ref itself, from the value
+   |
+38 |     f.nodes.At(s).parent = (*arena.CursorOf(f, r)).parent
+   |                            ~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0402]: `p` is of type `arena.Cursor[File, Node]`, but parameter `r` of `f.nodes.Get` is `arena.Ref[Node]`
+  at fail/arena_cursor_for_a_ref.cb:44:22
+    |
+ 44 |     println(f.nodes.Get(p).name, arena.CursorOf(f, n.parent) == none)
+    |                         ^ expected `arena.Ref[Node]`, found `arena.Cursor[File, Node]`
+  at cb:arena/log.cb:152:21
+    |
+152 | func (l Log[T]) Get(r Ref[T]) T from l {
+    |                     ~ parameter `r` of `f.nodes.Get` is declared here
+    |
+note: a cursor is a view, which borrows the graph; what a graph, a map or a slice keeps of a place in it is the Ref
+help: take the Ref of the value
+    |
+ 44 |     println(f.nodes.Get(arena.RefOf(p)).name, arena.CursorOf(f, n.parent) == none)
+    |                         ++++++++++++ +
+
+error[E1409]: cb cannot work out the type argument `T` of `CursorOf` from this call
+  at fail/arena_cursor_for_a_ref.cb:44:49
+   |
+44 |     println(f.nodes.Get(p).name, arena.CursorOf(f, n.parent) == none)
+   |                                                    ^^^^^^^^ this is an `arena.Cursor[File, Node]?`, and a Ref is asked for
+  at cb:arena/cursor.cb:63:22
+   |
+63 | func CursorOf[G any, T any](g G, r Ref[T]) Cursor[G, T] from g {
+   |                      ~ `T` is declared here
+   |                                  ~ parameter `r` is declared as `arena.Ref[T]`
+   |
+note: a link that is read through a cursor is a cursor already, of what the link leads to
+help: the Ref itself is read from the value: `(*n).parent`, which may be none too
+
+error[E1409]: cb cannot work out the type argument `U` of `Follow` from this call
+  at fail/arena_cursor_for_a_ref.cb:45:26
+   |
+45 |     println(arena.Follow(n, p).name)
+   |                             ^ this is an `arena.Cursor[File, Node]`, and a Ref is asked for
+  at cb:arena/cursor.cb:76:27
+   |
+76 | func Follow[G any, T any, U any](c Cursor[G, T], r Ref[U]) Cursor[G, U] from c {
+   |                           ~ `U` is declared here
+   |                                                  ~ parameter `r` is declared as `arena.Ref[U]`
+   |
+note: a link that is read through a cursor is a cursor already, of what the link leads to
+help: take the Ref of the value
+   |
+45 |     println(arena.Follow(n, arena.RefOf(p)).name)
+   |                             ++++++++++++ +
+
+cb: found 7 errors; run `cb explain E0401` to read more about the first

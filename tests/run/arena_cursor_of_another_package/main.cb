@@ -1,0 +1,33 @@
+package main
+
+import (
+	"arena"
+	"example.com/app/ast"
+)
+
+type Both struct {
+	file ast.File
+	refs arena.Log[ast.NodeRef]
+}
+
+func up(n ast.NodeAt) ast.NodeAt from n {
+	at := n
+	for {
+		at = at.Parent or { break }
+	}
+	return at
+}
+
+func main() {
+	f := ast.File{Path: "p"}
+	m := f.Marks.Push(ast.Mark{Line: 7})
+	a := f.Add(ast.Node{Kind: ast.Call, Text: "a", Mark: m})
+	b := f.Add(ast.Node{Kind: ast.Name, Text: "b", Parent: a})
+	n := f.Node(b)
+	println(n.Text, up(n).Text, n.Loud(), (n.Parent or return).Loud())
+	if k := up(n).Mark {
+		println(k.Line)
+	}
+	println(ast.Hidden(n) == none, arena.CursorOf(f, m).Line)
+	println(arena.Follow(n, a).Text)
+}

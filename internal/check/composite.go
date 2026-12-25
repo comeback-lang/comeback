@@ -19,6 +19,7 @@ func (c *checker) selector(node int32) operand {
 	if c.refusedName[node] {
 		return invalid() // a name of another package that was reported
 	}
+	was := c.readFor()
 	n := c.tree.Node(node)
 	name := c.tree.Name(n.B)
 	called := c.usedAs(node) == useCalled
@@ -66,6 +67,9 @@ func (c *checker) selector(node int32) operand {
 		return invalid()
 	}
 	c.complete(x.typ)
+	if _, _, ok := c.cursorOf(x.typ); ok && !c.inArena() && T.LookupFrom(x.typ, name, c.at).Kind != types.MethodSel {
+		return c.throughCursor(node, x, was)
+	}
 	raw := false
 	if T.Points(x.typ) {
 		// Fields and methods are reached through the pointer, as in Go, and through a
@@ -372,6 +376,10 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		c.noSuchNameInParam(node, t, name)
 		return
 	}
+	if on := c.info.TypeOf[c.strip(c.tree.Node(node).A)]; literal == "" && T.Points(on) && T.IsView(T.Elem(T.Underlying(on))) {
+		// A pointer to a view: that there is none was reported where its type is written.
+		return
+	}
 	candidates := T.Names(t, c.at)
 	what := "field or method"
 	if literal != "" {
@@ -400,6 +408,8 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		d.Code = diag.CellUse
 		d.Primary.Text = "a cell does not show what it holds"
 		d.Notes, d.Help = c.cellIs(c.tree.Node(node).A)
+	case literal == "" && c.notOfCursor(&d, node, name):
+		// `n.Ref()`, which a function of package `arena` does.
 	case literal == "" && c.calledOtherwise(&d, at, t, name):
 		// `nodes.Add(n)` on an `arena.Log`, where `At` is the closest name.
 	case found:
@@ -1000,6 +1010,11 @@ func (c *checker) index(node int32) operand {
 	}
 	c.shapeless(&d, indexed, "an index", "~[]int", why)
 	d.Help = append(d.Help, c.lookupHelp(x.typ, n.A, by, c.text(n.B))...)
+	if _, _, ok := c.cursorOf(x.typ); ok {
+		c.starWanted(&d, n.A, x.typ, true, func(elem types.Type) bool {
+			return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice, types.KindMap)
+		})
+	}
 	if T.IsRaw(x.typ) {
 		u := c.unsafeName()
 		d.Notes = []string{"a raw pointer is an address and nothing more: it does not know how many elements lie there, so no index can be checked against it"}
@@ -1348,6 +1363,9 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 	case count == 0:
 		ok = c.unset(node, t, map[int]int32{})
 	case keyed == count:
+		if c.cursorLiteral(n, t) {
+			return false
+		}
 		first := map[int]int32{}
 		for i := 0; i < count; i++ {
 			e := c.tree.ListAt(n.B, i)
@@ -1381,6 +1399,7 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 			}
 			if f := T.Field(t, at); c.hidden(name, f.Pkg) {
 				c.hiddenMember(en.A, name, t, f.Pkg, "field", c.fieldDecl(t, types.Selection{}, name))
+				first[at] = en.A // it is not left out
 				x := c.expr(en.B)
 				c.single(&x)
 				ok = false
@@ -1461,6 +1480,9 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 				d.Help = []string{"name the fields that are exported, as in `" + written + "{" + strings.Join(exported, ", ") + "}`; the others start at their zero value"}
 			} else {
 				d.Help = []string{"`" + written + "` exports no field: use what package `" + c.info.Packages[f.Pkg].Name + "` offers to make a value of it"}
+			}
+			if made := c.cursorMade(t, c.valuesIn(n.B)); len(made) > 0 {
+				d.Help = made
 			}
 			c.report(d)
 			c.elementsOnly(n.B)
@@ -1578,6 +1600,9 @@ func (c *checker) unset(node int32, t types.Type, set map[int]int32) bool {
 		if c.hidden(f.Name, f.Pkg) {
 			// The field cannot be named here: only its package makes such a value.
 			help = "`" + f.Name + "` is not exported, so a literal of `" + c.typeName(t) + "` cannot be written outside package `" + c.info.Packages[f.Pkg].Name + "`: use what that package offers to make the value"
+		}
+		if made := c.cursorMade(t, []int32{}); len(made) > 0 {
+			help = made[0]
 		}
 		ok = false
 		if T.Lent(f) {

@@ -1,0 +1,50 @@
+// A list of links lies in a Log of its own: the graph has one Log of the Refs and one of the
+// values that they lead to.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	uses arena.Span[arena.Ref[Node]]
+	tags arena.Span[arena.Ref[Tag]]
+}
+
+type Tag struct {
+	name string
+}
+
+type NoLists struct {
+	nodes arena.Log[Node]
+	tags  arena.Log[Tag]
+}
+
+type TwoLists struct {
+	nodes arena.Log[Node]
+	users arena.Log[arena.Ref[Node]]
+	kids  arena.Log[arena.Ref[Node]]
+}
+
+type NoTags struct {
+	nodes arena.Log[Node]
+	lists arena.Log[arena.Ref[Tag]]
+}
+
+func lists(n arena.Cursor[NoLists, Node]) int {
+	return n.uses.Len()
+}
+
+func which(n arena.Cursor[TwoLists, Node]) string {
+	return clone(n.uses.Get(0).name)
+}
+
+func tags(n arena.Cursor[NoTags, Node]) int {
+	return n.tags.Len()
+}
+
+func main() {
+	a, b, c := NoLists{}, TwoLists{}, NoTags{}
+	println(lists(arena.CursorOf(a, a.nodes.Push(Node{name: "a"}))))
+	println(which(arena.CursorOf(b, b.nodes.Push(Node{name: "b"}))))
+	println(tags(arena.CursorOf(c, c.nodes.Push(Node{name: "c"}))))
+}

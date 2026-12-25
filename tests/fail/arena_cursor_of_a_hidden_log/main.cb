@@ -1,0 +1,23 @@
+// A cursor is made where the Log can be named, and is followed everywhere.
+package main
+
+import (
+	"arena"
+	"example.com/app/ast"
+)
+
+func main() {
+	f := ast.File{Path: "p"}
+	r := f.Add(ast.Node{Kind: ast.Call, Text: "a"})
+	println(arena.CursorOf(f, r).Text)
+	n := f.Node(r)
+	println(arena.Follow(n, r).Text, n.Parent == none)
+	println(n.hidden == none, n.text)
+	x := ast.Index[string]{}
+	e := x.Add(ast.Entry[string]{Key: "a"})
+	println(arena.CursorOf(x, e).Key)
+	s := ast.Scopes{}
+	println(arena.CursorOf(s, arena.RefFrom[ast.Scope](0)).Outer == none)
+	t := ast.Tagged[string, int]{Tag: 1}
+	println(arena.CursorOf(t, e).Key)
+}

@@ -2648,6 +2648,8 @@ func (c *checker) movable(x operand) (bool, string) {
 		return false, "the package variable " + name
 	case o.field != 0:
 		return false, "what " + name + " borrows"
+	case o.call != 0 && c.cursorRead(o.call) != 0:
+		return false, "the graph, which `" + c.text(c.cursorRead(o.call)) + "` only reads"
 	case o.call != 0 && o.Source != 0:
 		return false, "`" + c.asWritten(o.Source) + "`, which " + name + " only lends"
 	case o.call != 0:
@@ -2983,6 +2985,14 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// What a method is called on through a raw pointer: the place is `*p`.
 		text, place = c.starred(x.node), c.starred(x.node)
 	}
+	cursor := c.wholeRead(c.bare(x.node))
+	if cursor != 0 {
+		// The value that a cursor is at, which the program may have named by the cursor.
+		place = "*" + c.enclose(cursor)
+		if text == c.text(cursor) {
+			text = place
+		}
+	}
 	if c.deferring != 0 && c.fn >= 0 && c.info.Funcs[c.fn].Decl == c.deferring && c.captured(x.root) && how != capturing && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
 		// A deferred function literal runs once, so it may take over a variable it
 		// captured (ruling of 2026-12-12). This version of cb does not build that
@@ -3043,6 +3053,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to give the function a copy of its own, make it before the literal and use that inside: `mine := clone("+place+")`")
 	} else if c.cloneable(x.typ) {
 		help = append(help, "to store a copy of its own, write `clone("+place+")`")
+	}
+	if strings.HasPrefix(how, methodHeld) && o.call != 0 && c.cursorRead(o.call) != 0 {
+		help = append(help, "or write a function literal that calls the method: it holds the cursor, and borrows the graph as that does")
 	}
 	if name, by := c.takenOutBy(x.root); name != "" {
 		help = append(help, "to take the value out, call `"+name+"` in place of `"+by+"`: it gives the value to the caller")

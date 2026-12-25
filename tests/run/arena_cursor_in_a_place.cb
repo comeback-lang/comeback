@@ -1,0 +1,51 @@
+// What is read through a cursor, or compared, is no call: a place that is found with it can be
+// written twice, and the length of an array is a constant.
+package main
+
+import "arena"
+
+type Node struct {
+	at    int
+	name  string
+	marks [3]int
+	owner arena.Ref[Node]
+	next  arena.Ref[Node]?
+	kids  arena.Span[Node]
+}
+
+type File struct {
+	nodes arena.Log[Node]
+	flags arena.Log[bool]
+}
+
+func main() {
+	f := File{}
+	zero := arena.RefFrom[Node](0)
+	a := f.nodes.Push(Node{at: 1, name: "a", owner: zero})
+	b := f.nodes.Push(Node{at: 0, name: "b", owner: a, next: a})
+	n, m := arena.CursorOf(f, b), arena.CursorOf(f, a)
+
+	rows := [][]int{[]int{1}, []int{2}}
+	rows[n.at] = append(rows[n.at], 5)
+	rows[n.owner.at] = append(rows[n.owner.at], 6)
+	rows[(n.next or return).at] = append(rows[(n.next or return).at], 7)
+	rows[(n.owner).at] = rows[n.owner.at][:2]
+	println(rows[0][0], rows[0][1], rows[1][0], rows[1][1], len(rows[1]))
+
+	named := map[string][]int{}
+	named[n.owner.name] = append(named[n.owner.name], 1)
+	named[n.owner.name] = append(named[n.owner.name], 2)
+	if v := &named["a"] {
+		println(len(named), len(v))
+	}
+
+	same := map[bool][]int{}
+	same[n.owner == m] = append(same[n.owner == m], 1)
+	same[n.next != m] = append(same[n.next != m], 2)
+	if v := &same[true] {
+		println(len(same), len(v))
+	}
+
+	const N = len(n.owner.marks)
+	println(N)
+}

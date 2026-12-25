@@ -434,7 +434,7 @@ func (c *checker) nothingNamed(node int32) bool {
 	if c.tree.Node(node).Kind != syntax.NodeIdent || c.lookup(c.tree.Name(node)) != 0 || c.isLeftOut(c.tree.Name(node)) {
 		return false
 	}
-	c.undefined(node)
+	c.undefinedType(node)
 	return true
 }
 

@@ -1,0 +1,130 @@
+// Two Logs of a generic graph are never one where no type arguments make their types one: a type
+// parameter is no part of itself, and it stands only for what its constraint admits.
+package main
+
+import "arena"
+
+type Number interface { ~int | ~float64 }
+
+type Entry[K any] struct {
+	key  arena.Ref[K]
+	next arena.Ref[Entry[K]]?
+	more arena.Span[arena.Ref[Entry[K]]]
+}
+
+type Index[K any] struct {
+	keys    arena.Log[K]
+	entries arena.Log[Entry[K]]
+	lists   arena.Log[arena.Ref[Entry[K]]]
+}
+
+func (x Index[K]) At(r arena.Ref[Entry[K]]) arena.Cursor[Index[K], Entry[K]] from x {
+	return arena.CursorOf(x, r)
+}
+
+func length[K any](e arena.Cursor[Index[K], Entry[K]]) int {
+	n := e.next or { return 1 }
+	return 1 + length(n) + e.more.Len()
+}
+
+type Label struct {
+	text string
+}
+
+type Plot[N Number] struct {
+	points arena.Log[N]
+	labels arena.Log[Label]
+	pairs  arena.Log[[2]N]
+}
+
+// The constraint of N admits no Log either.
+type Scale[N Number] struct {
+	step   N
+	labels arena.Log[Label]
+}
+
+func scaled[N Number](s Scale[N], at arena.Ref[Label]) string from s {
+	return arena.CursorOf(s, at).text
+}
+
+type Two[A any, B any] struct {
+	a A
+	b B
+}
+
+type Box[T any] struct {
+	value T
+}
+
+// One type would have to be the Box of itself.
+type Boxed[A any, B any] struct {
+	in  arena.Log[Two[A, Box[A]]]
+	out arena.Log[Two[B, B]]
+}
+
+func boxed[A any, B any](x Boxed[A, B], r arena.Ref[Two[B, B]]) bool {
+	return arena.CursorOf(x, r) == arena.CursorOf(x, r)
+}
+
+// No Log is what these constraints ask for: it is not compared, not copied, has no Show, and is
+// built of other fields.
+type Shown interface { Show() string }
+
+type Point interface { ~struct { x int } }
+
+type Marked[K any, Id comparable, C copyable, S Shown, P Point] struct {
+	root    Id
+	copied  C
+	shown   S
+	point   P
+	entries arena.Log[Entry[K]]
+}
+
+func marked[K any, Id comparable, C copyable, S Shown, P Point](m Marked[K, Id, C, S, P], r arena.Ref[Entry[K]]) bool {
+	n := arena.CursorOf(m, r)
+	return (n.next or { return true }) == n
+}
+
+// Two type parameters whose constraints share no type are never one.
+type Apart[A interface { int }, B interface { string | []int }] struct {
+	as arena.Log[Box[A]]
+	bs arena.Log[Box[B]]
+}
+
+func apart[A interface { int }, B interface { string | []int }](x Apart[A, B], r arena.Ref[Box[A]]) A {
+	return arena.CursorOf(x, r).value
+}
+
+type Name string
+
+func (n Name) Show() string { return clone(string(n)) }
+
+type Spot struct { x int }
+
+func labelled[N Number](p Plot[N], at arena.Ref[Label], pair arena.Ref[[2]N]) string from p {
+	println(arena.CursorOf(p, pair) == arena.CursorOf(p, pair))
+	return arena.CursorOf(p, at).text
+}
+
+func main() {
+	x := Index[string]{}
+	a := x.entries.Push(Entry[string]{key: x.keys.Push("last")})
+	b := x.entries.Push(Entry[string]{key: x.keys.Push("first"), next: a, more: x.lists.PushAll([]arena.Ref[Entry[string]]{a})})
+	println(length(x.At(b)), *x.At(b).key, x.At(b).more.Get(0) == x.At(a))
+	p := Plot[float64]{}
+	_ = p.points.Push(1.5)
+	at, pair := p.labels.Push(Label{text: "peak"}), p.pairs.Push([2]float64{1, 2})
+	println(labelled(p, at, pair))
+	s := Scale[int]{step: 2}
+	peak := s.labels.Push(Label{text: "step"})
+	println(scaled(s, peak))
+	t := Boxed[int, int]{}
+	two := t.out.Push(Two[int, int]{a: 1, b: 2})
+	println(boxed(t, two))
+	m := Marked[int, string, bool, Name, Spot]{root: "m", copied: true, shown: "s", point: Spot{x: 1}}
+	last := m.entries.Push(Entry[int]{key: arena.RefFrom[int](0)})
+	println(marked(m, last), m.shown.Show())
+	apart2 := Apart[int, string]{}
+	seven := apart2.as.Push(Box[int]{value: 7})
+	println(apart(apart2, seven))
+}

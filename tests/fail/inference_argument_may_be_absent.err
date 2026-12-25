@@ -1,0 +1,64 @@
+error[E0502]: `m` may be absent, but parameter `b` of `open` is `Box[T]`
+  at fail/inference_argument_may_be_absent.cb:23:15
+   |
+22 |     var m Box[int]? = b
+   |         ~ `m` is declared here, as a `Box[int]?`
+23 |     println(open(m))
+   |                  ^ this is a `Box[int]?`: a `Box[int]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `m or { ... }` gives a value to use in its place, and `if v := m { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+23 |     println(open(m or return))
+   |                    +++++++++
+
+error[E0502]: `xs` may be absent, but parameter `xs` of `first` is `[]K`
+  at fail/inference_argument_may_be_absent.cb:25:16
+   |
+24 |     var xs []int? = none
+   |         ~~ `xs` is declared here, as a `[]int?`
+25 |     println(first(xs))
+   |                   ^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `xs or { ... }` gives a value to use in its place, and `if v := xs { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+25 |     println(first(xs or return))
+   |                      +++++++++
+
+error[E0502]: `m` may be absent, but parameter `bs` of `count` is `Box[int]`
+  at fail/inference_argument_may_be_absent.cb:26:19
+   |
+22 |     var m Box[int]? = b
+   |         ~ `m` is declared here, as a `Box[int]?`
+  ...
+26 |     println(count(b, m))
+   |                      ^ this is a `Box[int]?`: a `Box[int]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+note: `T` is `int` in this call: cb worked it out from `b`, the first argument that says what `T` is
+help: `m or { ... }` gives a value to use in its place, and `if v := m { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+26 |     println(count(b, m or return))
+   |                        +++++++++
+
+error[E0502]: `m` may be absent, but parameter `bs` of `count` is `Box[T]`
+  at fail/inference_argument_may_be_absent.cb:27:16
+   |
+22 |     var m Box[int]? = b
+   |         ~ `m` is declared here, as a `Box[int]?`
+  ...
+27 |     println(count(m))
+   |                   ^ this is a `Box[int]?`: a `Box[int]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `m or { ... }` gives a value to use in its place, and `if v := m { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+27 |     println(count(m or return))
+   |                     +++++++++
+
+cb: found 4 errors; run `cb explain E0502` to read more about the first
