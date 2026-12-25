@@ -150,7 +150,7 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 6 | [Unsafe](doc/milestones/06-unsafe.md), with closed enums | done |
 | 7 | [Panics and recover](doc/milestones/07-panics-and-recover.md) | done |
 | 8 | [Generics](doc/milestones/08-generics.md), with range over functions and iterators that borrow | done |
-| 9 | Views and sharing | |
+| 9 | [Views and sharing](doc/milestones/09-views-and-sharing.md), with arenas, logs and cursors | done |
 | 10 | Runtime | |
 | 11 | C interop and stack protection | |
 | 12 | Netpoller and timers | |
@@ -161,14 +161,11 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 17 | Self hosting | |
 
 Not there yet: a standard library, of which only the packages `iter` and `arena` are here,
-the packages of other modules, goroutines and channels, and views, which are structs whose
-fields are windows and borrows. Until views arrive a function returns values it owns, or
-one place of what it was given, as an accessor of a container does, or a function value
-that borrows from it, as an iterator does. Smaller limits of this version: a deferred
-`clear`, `delete`, `copy`, `pop` or `swap` has to be wrapped in a function literal, and a
-function of C takes no struct by value, has no `...` parameters and is not declared
-`extern blocking` yet. `print` and `println` write no member of a closed enum, whose name
-`fmt` will write: `println(int(s))` writes its number.
+the packages of other modules, and goroutines and channels. Smaller limits of this version:
+a deferred `clear`, `delete`, `copy`, `pop` or `swap` has to be wrapped in a function
+literal, and a function of C takes no struct by value, has no `...` parameters and is not
+declared `extern blocking` yet. `print` and `println` write no member of a closed enum,
+whose name `fmt` will write: `println(int(s))` writes its number.
 
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken

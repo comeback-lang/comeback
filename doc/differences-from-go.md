@@ -83,6 +83,15 @@ The features themselves are described, with programs, in the pages of the
   until the last use of the place, all of it, since the caller does not know which part was
   returned. With `T?` or `T ! E` as the result the function lends a place or says that there
   is none: `r := &t.Find(name) or { return }`.
+* A struct whose fields are parts of a buffer that somebody else owns, as a row of a page or
+  a token of a file is in Go, is declared as a `view struct`:
+  `type Row view struct { key []byte; value []byte }`. A field borrows the value that it is
+  given, and one marked `sink` owns it. A function returns a view of what it was lent, as in
+  `func (p Page) Row(i int) Row`, and while the row is in use the page is not changed. A view
+  is held by a variable, a parameter, a result or another view, by itself or in a slice, an
+  array or an optional, and by nothing that is kept for longer: no field of another struct,
+  no map and no interface value. What is to be kept is copied, by a method that returns a
+  struct with values of its own.
 * A value that several parts of a program read, which Go keeps behind a pointer that is
   copied, is a shared value: `cfg := shared(Config{...})` has the type `shared Config`, a
   copy of it is one more owner, and the last owner frees the value. Fields and methods are
