@@ -182,6 +182,14 @@ type reach struct {
 	// one way. Two places whose facts cannot both hold are never met on one way,
 	// whatever the places are.
 	facts []int32
+	// kin has the results by which the place was reached, of calls that return several places
+	// of what they are lent, the first call first: two numbers for each of them, one that
+	// stands for the call and the local that has the result. The function that was called
+	// answers for it that the places it returns share nothing, so a write to one of them, or
+	// to what was made from it, leaves what was made from another as it is. some is set where
+	// more calls follow that the list does not name.
+	kin  []int32
+	some bool
 	// made has the borrows the place was reached through, the nearest one last, with where
 	// each of them stood then.
 	made []stand
@@ -624,6 +632,65 @@ func apart(a reach, b reach) bool {
 	return since(a, b) || since(b, a)
 }
 
+// maxKin is how many calls the list of the results by which a place was reached names. In a
+// loop the list ends where the ways into the loop part, so only calls that are written one
+// after the other, each on what the one before lent, make a long one. Past the end of a list the
+// pass takes two places for ones that may share nothing, and says nothing of them.
+const maxKin = 32
+
+// byResult returns a reach as one that was reached through a result of a call that returns
+// several places.
+func byResult(r reach, call int32, result int32) reach {
+	if r.some || len(r.kin) >= 2*maxKin {
+		r.some = true
+		return r
+	}
+	kin := []int32{}
+	kin = append(kin, r.kin...)
+	kin = append(kin, call, result)
+	r.kin = kin
+	return r
+}
+
+// bothKin gives a reach the results that two reaches were both reached by.
+func bothKin(one reach, other reach) reach {
+	if sameKin(one, other) {
+		return one
+	}
+	kin := []int32{}
+	for i := 0; i < len(one.kin) && i < len(other.kin) && one.kin[i] == other.kin[i] && one.kin[i+1] == other.kin[i+1]; i += 2 {
+		kin = append(kin, one.kin[i], one.kin[i+1])
+	}
+	one.kin, one.some = kin, true
+	return one
+}
+
+// sameKin reports whether two reaches were reached by the same results.
+func sameKin(a reach, b reach) bool {
+	return a.some == b.some && sameFacts(a.kin, b.kin)
+}
+
+// besides reports whether two reaches were reached by two results of one call, or may have
+// been, as far as the pass knows. The two are then of places that share nothing. The first
+// call that is not the same for both decides: before it, both are of one place.
+func besides(a reach, b reach) bool {
+	for i := 0; ; i += 2 {
+		if (i >= len(a.kin) && !a.some) || (i >= len(b.kin) && !b.some) {
+			// One of them is what the other was made from, or was reached beside it.
+			return false
+		}
+		if i >= len(a.kin) || i >= len(b.kin) {
+			return true
+		}
+		if a.kin[i] != b.kin[i] {
+			return false
+		}
+		if a.kin[i+1] != b.kin[i+1] {
+			return true
+		}
+	}
+}
+
 // unsure reports whether two reaches were both reached through one borrow, and it is not
 // known of one of them where the borrow stood then, or of both. Their places may be of two
 // ways through the function, and do not tell that the two meet.
@@ -859,6 +926,9 @@ func struck(target reach, r reach) bool {
 		// What a view of the caller borrows is no part of the view.
 		return false
 	}
+	if besides(target, r) {
+		return false
+	}
 	shared := false
 	for i, w := range target.made {
 		for j, m := range r.made {
@@ -966,6 +1036,9 @@ type staleCheck struct {
 	f      Func
 	number []int32 // by local: its number among the dependent locals, or -1
 	deps   []int32
+	// calls has, by local, a number that stands for the call which gives the local one of
+	// several results, or -1.
+	calls []int32
 	// beside is, by dependent local, the number that stands for what the views borrow
 	// which the local refers to, or -1.
 	beside []int32
@@ -1063,7 +1136,7 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 		for m := 0; m < count && fits; m++ {
 			asked := T.IMethod(u, m)
 			sel := T.LookupFrom(x, asked.Name, asked.Pkg)
-			if sel.Kind != types.MethodSel || !stands(T, sel.Method.Sig, asked.Sig) || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
+			if sel.Kind != types.MethodSel || !Stands(T, sel.Method.Sig, asked.Sig) || sel.Method.Mode > asked.Mode || (sel.Method.Whole && !asked.Whole) {
 				fits = false
 			}
 			if sel.Kind == types.MethodSel && (sel.Method.Unsafe || sel.Method.Own > 0) {
@@ -1093,18 +1166,21 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 	return funcs, true
 }
 
-// stands reports whether a method with the signature have is the method that an
+// Stands reports whether a method with the signature have is the method that an
 // interface type lists with the signature asked: the same signature, or one from which
 // asked differs only in parameters that it takes by `inout var` and have by `inout`.
 // Who calls through the interface then lends the variable itself, which a method that
 // takes `inout` can always be given. The types package has the same rule for the
-// checker; it is written here a second time, for the third pass alone.
-func stands(T types.Table, have types.Type, asked types.Type) bool {
+// checker; it is written here a second time, for the passes that check what it accepted.
+func Stands(T types.Table, have types.Type, asked types.Type) bool {
 	if have == asked {
 		return true
 	}
 	if T.Kind(have) != types.KindFunc || T.Kind(asked) != types.KindFunc || T.IsMutating(have) != T.IsMutating(asked) {
 		return false
+	}
+	if !T.SameLending(have, asked) {
+		return false // who calls keeps in use what the listed clause names, and nothing else
 	}
 	if T.Count(have) != T.Count(asked) || T.Variadic(have) != T.Variadic(asked) || T.Results(have) != T.Results(asked) {
 		return false
@@ -1129,7 +1205,7 @@ func takenAs(T types.Table, x types.Type, iface types.Type) bool {
 	u := T.Underlying(iface)
 	for m := 0; m < T.NumIMethods(u); m++ {
 		asked := T.IMethod(u, m)
-		if sel := T.LookupFrom(x, asked.Name, asked.Pkg); sel.Kind == types.MethodSel && !stands(T, sel.Method.Sig, asked.Sig) {
+		if sel := T.LookupFrom(x, asked.Name, asked.Pkg); sel.Kind == types.MethodSel && !Stands(T, sel.Method.Sig, asked.Sig) {
 			return false
 		}
 	}
@@ -1353,13 +1429,24 @@ func (c *staleCheck) unnamedIn(i int, arg Arg, uses []bool) {
 }
 
 func newStaleCheck(p Program, f Func) *staleCheck {
-	c := &staleCheck{p: p, f: f, number: []int32{}, deps: []int32{}, beside: []int32{}, waiters: [][]int32{}, in: [][]blockState{}, origin: [][]int32{}, goes: [][]int32{}, dirty: [][]bool{}, sees: [][]int32{}, said: map[string]bool{}, before: map[int64]bool{}, problems: []string{}}
+	c := &staleCheck{p: p, f: f, number: []int32{}, deps: []int32{}, calls: []int32{}, beside: []int32{}, waiters: [][]int32{}, in: [][]blockState{}, origin: [][]int32{}, goes: [][]int32{}, dirty: [][]bool{}, sees: [][]int32{}, said: map[string]bool{}, before: map[int64]bool{}, problems: []string{}}
 	for i, l := range f.Locals {
 		if (l.Dependent || l.Ref) && l.Kind != LocalParam || p.Types.HoldsBorrow(l.Type) {
 			c.number = append(c.number, int32(len(c.deps)))
 			c.deps = append(c.deps, int32(i))
 		} else {
 			c.number = append(c.number, -1)
+		}
+	}
+	for range f.Locals {
+		c.calls = append(c.calls, -1)
+	}
+	for _, b := range f.Blocks {
+		if b.Term.Kind != TermCall && b.Term.Kind != TermCallMethod && b.Term.Kind != TermCallValue || len(b.Term.Dests) < 2 {
+			continue
+		}
+		for _, dest := range b.Term.Dests {
+			c.calls[dest.Root] = b.Term.Dests[0].Root
 		}
 	}
 	for range c.deps {
@@ -1634,7 +1721,7 @@ func alikeSteps(a Place, b Place) int {
 // followed to its end: a write to the place, or to what it is a part of, changes it,
 // and of a write to a part of it the pass does not say that it does.
 func loose(r reach, k int) reach {
-	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, made: []stand{}, tail: []Proj{}}
+	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, kin: r.kin, some: r.some, made: []stand{}, tail: []Proj{}}
 	for i := 0; i < k && i < len(r.place.Proj); i++ {
 		out.place.Proj = append(out.place.Proj, r.place.Proj[i])
 	}
@@ -1808,7 +1895,7 @@ func sameTold(a reach, b reach) bool {
 
 // same reports whether two reaches are the same in everything the pass keeps of them.
 func same(a reach, b reach) bool {
-	if !onePlace(a, b) || a.writes != b.writes || a.sum != b.sum || len(a.made) != len(b.made) || len(a.tail) != len(b.tail) || !sameFacts(a.facts, b.facts) {
+	if !onePlace(a, b) || !sameKin(a, b) || a.writes != b.writes || a.sum != b.sum || len(a.made) != len(b.made) || len(a.tail) != len(b.tail) || !sameFacts(a.facts, b.facts) {
 		return false
 	}
 	for i := range a.made {
@@ -1825,7 +1912,9 @@ func same(a reach, b reach) bool {
 func both(one reach, other reach) (reach, bool) {
 	made := told(one, other)
 	facts := bothFacts(one.facts, other.facts)
-	changed := !one.sum || !sameMade(made, one.made) || (other.writes && !one.writes) || !sameFacts(facts, one.facts)
+	kin := bothKin(one, other)
+	changed := !one.sum || !sameMade(made, one.made) || (other.writes && !one.writes) || !sameFacts(facts, one.facts) || !sameKin(kin, one)
+	one.kin, one.some = kin.kin, kin.some
 	one.facts = facts
 	one.made, one.tail = trimmed(made, one.tail)
 	one.writes = one.writes || other.writes
@@ -1888,7 +1977,7 @@ func known(b *reaches, r reach) (bool, bool) {
 		if !onePlace(have, r) {
 			continue
 		}
-		if !have.sum && !r.sum && sameTold(have, r) {
+		if !have.sum && !r.sum && sameKin(have, r) && sameTold(have, r) {
 			facts := bothFacts(have.facts, r.facts)
 			if (r.writes && !have.writes) || !sameFacts(facts, have.facts) {
 				b.reach[i].writes = have.writes || r.writes
@@ -1909,7 +1998,7 @@ func known(b *reaches, r reach) (bool, bool) {
 	if count == 1 && b.reach[at].sum && !(r.writes && !b.reach[at].writes) {
 		// The place is kept in one reach already. Where every borrow of its list tells
 		// the same of the new reach, it stays as it is.
-		kept := sameFacts(bothFacts(b.reach[at].facts, r.facts), b.reach[at].facts)
+		kept := sameFacts(bothFacts(b.reach[at].facts, r.facts), b.reach[at].facts) && sameKin(bothKin(b.reach[at], r), b.reach[at])
 		for i := 0; i < len(b.reach[at].made) && kept; i++ {
 			kept = tells(b.reach[at], i, r)
 		}
@@ -2058,6 +2147,20 @@ func extend(r reach, steps []Proj) reach {
 	return reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: proj}, hold: r.hold}
 }
 
+// oneResult says of what a local borrows that takes one of several results of a call, that the
+// place was reached by that result.
+func (c *staleCheck) oneResult(local int32, made []reach) []reach {
+	call := c.calls[local]
+	if call < 0 {
+		return made
+	}
+	out := []reach{}
+	for _, r := range made {
+		out = append(out, byResult(r, call, local))
+	}
+	return out
+}
+
 // lentSlice reports whether a local stands for a slice: its type is one, or its value is a
 // borrow that leads to one.
 func (c *staleCheck) lentSlice(local int32) bool {
@@ -2152,6 +2255,8 @@ func (c *staleCheck) resolve(place Place, more []Proj) ([]reach, int32, bool) {
 		}
 		// What is reached through a place is met on the ways the place is met on.
 		e.facts = r.facts
+		// What is made from one result of a call is no part of the others either.
+		e.kin, e.some = r.kin, r.some
 		if !c.st[d].many && !e.deep {
 			e.made = through(r.made, d, len(r.place.Proj), false, 0)
 		}
@@ -2552,7 +2657,7 @@ func (c *staleCheck) called(place Place) {
 	written := []reach{}
 	for _, r := range c.st[d].reach {
 		if r.writes {
-			written = append(written, reach{place: r.place, deep: r.deep, any: r.any, by: r.by, led: r.led, back: r.back, facts: r.facts, made: r.made, tail: r.tail})
+			written = append(written, reach{place: r.place, deep: r.deep, any: r.any, by: r.by, led: r.led, back: r.back, facts: r.facts, kin: r.kin, some: r.some, made: r.made, tail: r.tail})
 		}
 	}
 	c.changed(reaches{reach: written, many: c.st[d].many, parts: c.st[d].parts, none: c.st[d].none}, d, -1)
@@ -2868,14 +2973,14 @@ func (c *staleCheck) lentBits(place Place) bool {
 // slice that was lent for writing is not among them: the function may change its
 // elements, and replace it when it was lent whole.
 //
-// The parameter that From names is given elements of its own slice and of no other: the
+// A parameter that From names is given elements of its own slice and of no other: the
 // callers keep that argument lent for as long as they use the result, and every other one
 // until the function returns.
 func (c *staleCheck) ofCaller(s Stmt) bool {
 	if s.Kind != StmtAssign || s.Rv != RvUse || s.A.Kind != OperandCopy {
 		return false
 	}
-	named := c.f.From != 0 && int(c.f.From) <= len(c.f.Params) && c.f.Params[c.f.From-1] == s.Dest.Root
+	named := c.f.Names(s.Dest.Root)
 	if c.callersWindow(s.A.Place) {
 		return !named || s.A.Place.Root == s.Dest.Root
 	}
@@ -2957,6 +3062,12 @@ func (c *staleCheck) shares(x reaches, b Place) ([]reach, bool) {
 		// them, on every way, and not to one or another of them.
 		y = reaches{reach: c.st[d].reach, many: true, parts: c.st[d].parts, none: c.st[d].none}
 	}
+	return meeting(x, y)
+}
+
+// meeting returns a reach of one value and a reach of another that are one place, or of which
+// one is a part of the other, on a way on which both values refer to them.
+func meeting(x reaches, y reaches) ([]reach, bool) {
 	for _, p := range x.reach {
 		for _, q := range y.reach {
 			if (p.deep && !p.any) || (q.deep && !q.any) {
@@ -3042,7 +3153,7 @@ func (c *staleCheck) alone(args []Arg, called bool, later bool, whole func(i int
 			written.many, written.parts, written.none = c.st[d].many, c.st[d].parts, c.st[d].none
 			for _, r := range c.st[d].reach {
 				if r.writes {
-					written.reach = append(written.reach, reach{place: r.place, deep: r.deep, any: r.any, facts: r.facts, made: r.made})
+					written.reach = append(written.reach, reach{place: r.place, deep: r.deep, any: r.any, facts: r.facts, kin: r.kin, some: r.some, made: r.made})
 				}
 			}
 		}
@@ -3199,9 +3310,8 @@ func (c *staleCheck) holder(place Place) bool {
 	return !place.Global && c.p.Types.HoldsBorrow(c.f.Locals[place.Root].Type) && !c.refersToViews(place.Root)
 }
 
-// handsOut checks what the function lends its caller as it returns: a place of the parameter
-// that From names, and of nothing else. The caller holds that parameter alone for as long
-// as it uses the result.
+// handsOut checks what the function lends its caller as it returns: a place of what From
+// names, and of nothing else. The caller holds that alone for as long as it uses the result.
 func (c *staleCheck) handsOut(result int32) {
 	c.lentOut(result, -1)
 }
@@ -3210,23 +3320,82 @@ func (c *staleCheck) handsOut(result int32) {
 // local is the carrier of it, and -1 where the local is the result itself.
 func (c *staleCheck) lentOut(local int32, owner int32) {
 	d := c.number[local]
-	if d < 0 || c.st[d].lost || c.f.From < 1 || int(c.f.From) > len(c.f.Params) {
+	named := c.f.Named()
+	if d < 0 || c.st[d].lost || len(named) == 0 {
 		return
 	}
-	source := c.f.Params[c.f.From-1]
-	foreign := len(c.st[d].reach) == 0 && c.st[d].blind && !c.view(local) && owner < 0
+	// Storage behind a raw pointer has no owner that this pass knows: that it is part of what
+	// the function was lent is what the `unsafe` block around it says.
+	foreign := false
 	for _, r := range c.st[d].reach {
 		if owner >= 0 && !r.place.Global && r.place.Root == owner {
 			continue
 		}
-		// A view lends what it borrows, and itself only where the clause says so.
-		own := c.view(source) && !c.f.FromSelf && !crosses(r.place)
-		// A slice that was lent by its bits lies in a local of the function.
-		foreign = foreign || r.place.Global || r.place.Root != source || own || r.slot
+		foreign = foreign || !c.lentByClause(r)
 	}
 	if foreign {
-		c.say("foreign", "the result leads to a place that _"+strconv.Itoa(int(source))+" did not lend")
+		names := ""
+		for i, param := range named {
+			if i > 0 {
+				names += " and "
+			}
+			names += "_" + strconv.Itoa(int(param))
+		}
+		c.say("foreign", "the result leads to a place that "+names+" did not lend")
 	}
+}
+
+// handsApart checks the results of a function against each other, where the caller may write
+// through what it is lent: a write through one of them must leave the others as they are, and
+// besides takes that from the function that was called.
+func (c *staleCheck) handsApart() {
+	if len(c.f.Results) < 2 || !c.f.LendsToWrite(c.p.Types) {
+		return
+	}
+	for i, one := range c.f.Results {
+		a := c.number[one]
+		if a < 0 || c.st[a].lost || !c.holder(LocalPlace(one)) || c.view(one) {
+			continue // a value of its own, or one that nothing is written through
+		}
+		for j, other := range c.f.Results {
+			b := c.number[other]
+			if j == i || b < 0 || c.st[b].lost || !c.holder(LocalPlace(other)) {
+				continue
+			}
+			if _, met := meeting(c.st[a], c.st[b]); met {
+				c.say("results", "the caller may write through the result _"+strconv.Itoa(int(one))+", and the result _"+strconv.Itoa(int(other))+" reaches the same value")
+				return
+			}
+		}
+	}
+}
+
+// lentByClause reports whether what a reach refers to is a part of what From names.
+func (c *staleCheck) lentByClause(r reach) bool {
+	// A slice that was lent by its bits lies in a local of the function.
+	if r.place.Global || r.slot {
+		return false
+	}
+	for _, s := range c.f.From {
+		if s.At < 0 || s.At >= len(c.f.Params) || c.f.Params[s.At] != r.place.Root || !Under(r.place, s.Path) {
+			continue
+		}
+		// A view lends what it borrows, and itself only where the clause says so.
+		if s.Self || !c.view(r.place.Root) || crosses(r.place) {
+			return true
+		}
+	}
+	return false
+}
+
+// Under reports whether a place lies in the part of its local that a path of fields leads to.
+func Under(place Place, path []int32) bool {
+	for i, field := range path {
+		if i >= len(place.Proj) || place.Proj[i].Kind != ProjField || place.Proj[i].Field != field {
+			return false
+		}
+	}
+	return true
 }
 
 // carriesOut is handsOut for a function value that borrows: its carrier, which is made before
@@ -3384,22 +3553,40 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// view borrows as well.
 			more, by, fine = c.resolve(Lent(s.Base), []Proj{})
 		}
-		c.bind(s.Dest.Root, anyPart(made), through, ok, false)
+		if s.Flag {
+			// The call borrows from this argument as well.
+			c.also(s.Dest.Root, c.oneResult(s.Dest.Root, anyPart(made)), through, ok)
+		} else {
+			c.bind(s.Dest.Root, c.oneResult(s.Dest.Root, anyPart(made)), through, ok, false)
+		}
 		c.seated(s)
 		if len(more) > 0 || !fine {
-			c.also(s.Dest.Root, anyPart(more), by, fine)
+			c.also(s.Dest.Root, c.oneResult(s.Dest.Root, anyPart(more)), by, fine)
 		}
 		if !c.lendsViews(s.Dest.Root) {
 			return
 		}
-		if at := PlaceType(c.p, c.f, s.Base); T.HoldsBorrow(at) && !T.IsBorrow(at) {
-			// The views in what the call lends are some of those in what it was lent.
-			views, from, known := c.resolve(Lent(s.Base), []Proj{})
-			c.bindAt(c.beside[c.wholeDep(s.Dest)], anyPart(views), from, known, false)
-			c.st[c.beside[c.wholeDep(s.Dest)]].many = from >= 0 && c.st[from].many
+		if !ViewsLent(c.p, c.f, c.block, s.Dest) {
+			c.besideAll(s.Dest.Root)
 			return
 		}
-		c.besideAll(s.Dest.Root)
+		// The views in what the call lends are some of those in what it was lent. Where it was
+		// lent several things, each of them that has views adds what those borrow, and one
+		// that has none adds nothing.
+		beside := c.beside[c.wholeDep(s.Dest)]
+		has := HasViews(c.p, c.f, s.Base)
+		views, from, known := []reach{}, int32(-1), true
+		if has {
+			views, from, known = c.resolve(Lent(s.Base), []Proj{})
+			views = c.oneResult(s.Dest.Root, anyPart(views))
+		}
+		switch {
+		case !s.Flag:
+			c.bindAt(beside, views, from, known, false)
+			c.st[beside].many = from >= 0 && c.st[from].many
+		case has:
+			c.alsoAt(beside, views, from, known)
+		}
 		return
 	}
 	// An assignment.
@@ -3679,6 +3866,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 				c.carriesOut(r)
 			}
 		}
+		c.handsApart()
 	case TermGoto:
 		edge(t.Then)
 	case TermBranch, TermIs:
@@ -4212,7 +4400,7 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 		for _, r := range b.reach {
 			found := false
 			for _, o := range a.reach {
-				found = found || (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+				found = found || (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && sameKin(o, r) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false

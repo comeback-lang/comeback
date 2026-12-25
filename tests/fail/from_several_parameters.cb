@@ -2,8 +2,37 @@ package main
 
 import "iter"
 
-func Zip(a []int, b []int) iter.Seq[int] from (a, b) {
+type Row view struct {
+	Key []byte
+}
+
+func longer(a []byte, b []byte) []byte from (a, b, a) {
+	if len(a) > len(b) {
+		return a[:]
+	}
+	return b[:]
+}
+
+func later(a Row, b Row) Row from (a, b, &a) {
+	if len(a.Key) > len(b.Key) {
+		return a
+	}
+	return b
+}
+
+func pick(a []Row, b []Row) []Row from (&a, b) {
+	if len(a) > len(b) {
+		return a[:]
+	}
+	return b[:]
+}
+
+func Without(seq sink iter.Seq[int], skip []int) iter.Seq[int] from (seq, skip) {
 	return func(yield func(int) bool) {}
+}
+
+func Calls(next func() int, xs []int) (func() int) from (next, xs) {
+	return func() int { return len(xs) }
 }
 
 func main() {}

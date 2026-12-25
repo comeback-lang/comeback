@@ -15,12 +15,13 @@ const (
 // what an interface that lists such a method lends.
 var fromRules = []bodyRule{
 	{
-		section: fromClause, rule: "A declared function or method whose one result is a function value may end its signature with `from p`, where `p` is its receiver or one of its parameters: one name, after the result, and after the parentheses of a result that is a function type written out",
+		section: fromClause, rule: "A declared function or method whose one result is a function value may end its signature with `from p`, where `p` is its receiver or one of its parameters: after the result, and after the parentheses of a result that is a function type written out. `from (a, b)` lists several",
 		accepts: []use{
 			{"from_constructors_and_adapters", "func (s Set[E]) All() iter.Seq[E] from s {"},
 			{"from_constructors_and_adapters", "func Keys[V any](m map[string]V) iter.Seq[string] from m {"},
 			{"from_plain_function_type_entered_twice", "func (s Set) All() (func(yield func([]int) bool)) from s {"},
 			{"from_set_with_all_as_in_go", "func (s Set[E]) All() iter.Seq[E] from s {"}, {"from_set_with_all_as_in_go", "same := Collect(odd.All())"},
+			{"lending_from_several_parameters", "func (e inout Entry) adder(by []int) (mutating func()) from (e, by) {"},
 		},
 		fails: []string{
 			"from_names_no_parameter", "from_names_no_parameter_of_one", "from_names_receiver_without_name", "from_names_result",
@@ -28,11 +29,21 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
+		section: fromClause, rule: "The clause may name a field, as `from s.items`, and several. The function value then borrows the fields that it uses and nothing else of `s`, and the caller changes the rest meanwhile. A field of a type that is copied, which the literal only reads, is copied into it",
+		accepts: []use{
+			{"from_a_field", "func (s set) All() iter.Seq[int] from s.items {"}, {"from_a_field", "func (s inout set) setter() (mutating func(i, v int)) from s.items {"},
+			{"from_a_field", "return func() int { return s.hits + len(s.items) }"}, {"from_a_field", "func (s inout set) mover() (mutating func()) from (s.items, s.spare) {"},
+			{"from_a_field", "func (t tree) All() iter.Seq[int] from t.left.items { return t.left.All() }"}, {"from_a_field", "func use(f func(s set) (func() int) from s.items) {"},
+			{"from_a_field", "s.hits += v"},
+		},
+		fails: []string{"from_a_field_returned", "from_a_field_through_a_borrow", "from_a_field_held", "from_field_written_wrong"},
+	},
+	{
 		section: fromClause, rule: "The clause stands on a declaration with one result of a function type and without a name, or on a function type or a function literal of that form. On a function value of a function that can fail, and on a result that has a name, it waits for a later version, and the message says what is accepted today. A result that is no function value is a place, by the rules on results that borrow",
 		accepts: []use{{"from_constructors_and_adapters", "func Backward[E any](xs []E) iter.Seq2[int, E] from xs {"}},
 		fails: []string{
 			"from_on_function_type", "from_on_function_literal", "from_on_function_that_fails",
-			"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place",
+			"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place", "from_clause_written_wrong", "from_without_its_result",
 		},
 	},
 	{
@@ -82,6 +93,7 @@ var fromRules = []bodyRule{
 		section: fromListed, rule: "The clause is part of what is listed: a type has the method where its own names the receiver for `receiver`, and the same parameter for a parameter. What a method lends that is listed as `inout` can be written through, so the method that implements it has an `inout` receiver. A constraint asks a type argument for the same, a union each member, and an assertion the value that it finds",
 		accepts: []use{
 			{"from_listed_places", "var s Source = table()"}, {"from_listed_places", "func (l At2) Pick(ys []int) int from ys { return ys[l.i] }"},
+			{"from_union_hands_on_views_and_fields", "both(r Row, b []byte) (func() int) from (b, r)"}, {"from_union_hands_on_views_and_fields", "add(l inout Log) (mutating func(string)) from (l.lines, l.name)"},
 			{"from_listed_in_unions", "At(i int) Entry from receiver"}, {"from_listed_in_unions", "func pick[S Source](s S, i int) Entry from s { return s.At(i) }"},
 			{"from_listed_assertions", "a.(Cell)"}, {"from_method_found_by_no_assertion", "if l := &a.(Lister) {"},
 		},

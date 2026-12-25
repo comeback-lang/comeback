@@ -11,8 +11,12 @@ error[E0804]: `r.Show()` borrows from `r`, and `a` may return only what borrows 
 18 |     return r.Show()
    |            ^^^^^^^^ this function value borrows from `r`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+help: let the result borrow from `o`, and name that in the clause: the caller then keeps it in use for as long as it uses the function value
+   |
+16 | func (t table) a(o table, i int) (func()) from o {
+   |                                                ~
 
 error[E0804]: `o.At(i).Show()` borrows from `o.At(i)`, and `b` may return only what borrows from `t`
   at fail/lending_function_value_of_another_value.cb:21:59
@@ -25,8 +29,12 @@ error[E0804]: `o.At(i).Show()` borrows from `o.At(i)`, and `b` may return only w
    |                                           ~~~~~~ what `b` returns borrows from `t`
    |                                                           ^^^^^^^^^^^^^^ this function value borrows from `o.At(i)`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+help: let the result borrow from `o`, and name that in the clause: the caller then keeps it in use for as long as it uses the function value
+   |
+21 | func (t table) b(o table, i int) (func()) from o { return o.At(i).Show() }
+   |                                                ~
 
 error[E0804]: `at.Show()` borrows from `at`, and `c` may return only what borrows from `t`
   at fail/lending_function_value_of_another_value.cb:27:11
@@ -41,8 +49,12 @@ error[E0804]: `at.Show()` borrows from `at`, and `c` may return only what borrow
 27 |             return at.Show()
    |                    ^^^^^^^^^ this function value borrows from `at`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+help: let the result borrow from `o` as well: the caller then keeps both in use for as long as it uses the function value
+   |
+23 | func (t table) c(o table, i int) (func()) from (t, o) {
+   |                                                ~~~~~~
 
 error[E0804]: `part.Show()` borrows from `part`, and `d` may return only what borrows from `t`
   at fail/lending_function_value_of_another_value.cb:36:9
@@ -58,7 +70,7 @@ error[E0804]: `part.Show()` borrows from `part`, and `d` may return only what bo
 36 |     return part.Show()
    |            ^^^^^^^^^^^ this function value borrows from `part`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
 
 error[E0804]: `r.Show()` borrows from `r`, and `e` may return only what borrows from `t`
@@ -74,7 +86,7 @@ error[E0804]: `r.Show()` borrows from `r`, and `e` may return only what borrows 
 41 |     return r.Show()
    |            ^^^^^^^^ this function value borrows from `r`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
 
 error[E0804]: `q.Show()` borrows from `q`, and `f` may return only what borrows from `t`
@@ -90,7 +102,11 @@ error[E0804]: `q.Show()` borrows from `q`, and `f` may return only what borrows 
 47 |         return q.Show()
    |                ^^^^^^^^ this function value borrows from `q`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `t` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+help: let the result borrow from `x` as well: the caller then keeps both in use for as long as it uses the function value
+   |
+44 | func (t table) f(x any) (func()) from (t, x) {
+   |                                       ~~~~~~
 
 cb: found 6 errors; run `cb explain E0804` to read more about the first

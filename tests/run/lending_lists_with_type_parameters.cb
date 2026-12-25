@@ -1,0 +1,77 @@
+package main
+
+type Box[T any] struct {
+	a    T
+	list []T
+	n    int
+}
+
+func longer[T any](a []T, b []T) []T from (a, b) {
+	if len(a) > len(b) {
+		return a
+	}
+	return b
+}
+
+func parts[T any](x Box[T], y []T) ([]T, T, int) from (x.list, x.a, y) {
+	if x.n > 1 {
+		return x.list, x.a, x.n
+	}
+	return y, x.a, 0
+}
+
+type Pick[T any] func(a []T, b []T) []T from (a, b)
+
+type Has[T any] struct {
+	f func(a []T, b []T) []T from (a, b)
+}
+
+func (h Has[T]) call(a []T, b []T) []T from (a, b) {
+	return h.f(a, b)
+}
+
+type Lister[T any] interface {
+	list(a []T, b []T) ([]T, []T) from (a, b)
+}
+
+type Swapped struct {
+	n int
+}
+
+func (s Swapped) list(a []int, b []int) ([]int, []int) from (a, b) {
+	return b, a
+}
+
+func apply[T any](f func(a []T, b []T) []T from (a, b), a []T, b []T) int {
+	return len(f(a, b))
+}
+
+func through[T any](l Lister[T], a []T, b []T) int {
+	x, y := l.list(a, b)
+	return 10*len(x) + len(y)
+}
+
+func held[T any, L Lister[T]](l L, a []T, b []T) int {
+	x, y := l.list(a, b)
+	return 10*len(x) + len(y)
+}
+
+type Entry struct {
+	name string
+	hits []int
+}
+
+func main() {
+	xs, ys := []int{1, 2}, []int{3}
+	println(len(longer(xs, ys)), apply(longer[int], xs, ys))
+	println(through[int](Swapped{n: 1}, xs, ys), held[int](Swapped{n: 1}, xs, ys))
+	var p Pick[int] = longer[int]
+	println(p(xs, ys)[1])
+	h := Has[int]{f: longer[int]}
+	println(h.call(ys, xs)[0])
+	b := Box[Entry]{a: Entry{name: "a"}, list: []Entry{Entry{name: "c"}}, n: 5}
+	empty := []Entry{}
+	l, a, n := parts(b, empty)
+	b.n = 6
+	println(l[0].name, a.name, n, b.n)
+}

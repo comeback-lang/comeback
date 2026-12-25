@@ -1,0 +1,26 @@
+package main
+
+type Reader struct {
+	buf  []byte
+	rest []byte
+	n    int
+}
+
+func (r inout Reader) next() []byte from r.buf {
+	q := &r
+	q.n++
+	return q.buf
+}
+
+func (r Reader) either() []byte from (r.buf, r.rest) {
+	q := &r
+	if q.n > 1 {
+		return r.rest
+	}
+	return q.buf
+}
+
+func main() {
+	r := Reader{buf: []byte("abc"), rest: []byte("de")}
+	println(len(r.next()), len(r.either()))
+}

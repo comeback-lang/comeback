@@ -1,0 +1,7 @@
+package main
+
+func element(r Reader) []byte from r.list[0] {
+}
+
+func called(r Reader) []byte from r.all() {
+}

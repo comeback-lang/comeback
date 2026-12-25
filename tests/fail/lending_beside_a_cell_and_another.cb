@@ -1,0 +1,162 @@
+package main
+
+import "unsafe"
+
+// Slot keeps bytes that a method replaces without `inout`.
+type Slot struct {
+	b unsafe.Cell[[]byte]
+}
+
+func (s Slot) Set(text string) {
+	p := unsafe.CellData(&s.b)
+	unsafe {
+		*p = []byte(text)
+	}
+}
+
+func (s inout Slot) Bytes() []byte from s {
+	p := unsafe.CellData(&s.b)
+	unsafe {
+		return (*p)[:]
+	}
+}
+
+type Row view struct {
+	Key []byte
+}
+
+// Kept is a view that owns the slot.
+type Kept view struct {
+	s sink Slot
+}
+
+func (k inout Kept) Bytes() []byte from &k {
+	return k.s.Bytes()
+}
+
+type Pair struct {
+	s Slot
+	n int
+}
+
+func pick(s inout Slot, x []byte) []byte from (s, x) {
+	if len(x) > 9 {
+		return x
+	}
+	return s.Bytes()
+}
+
+func last(x []byte, s inout Slot) []byte from (x, s) {
+	return s.Bytes()
+}
+
+func row(s inout Slot, x []byte) (int, Row) from (s, x) {
+	return 1, Row{Key: s.Bytes()}
+}
+
+func field(p inout Pair, x []byte) []byte from (p.s, x) {
+	return p.s.Bytes()
+}
+
+func made(s inout Slot, x []byte) (mutating func() int) from (s, x) {
+	return func() int { return len(s.Bytes()) + len(x) }
+}
+
+type Picker func(s inout Slot, x []byte) []byte from (s, x)
+
+type Source interface {
+	inout Pick(x []byte) []byte from (receiver, x)
+}
+
+func (s inout Slot) Pick(x []byte) []byte from (s, x) {
+	return pick(&s, x)
+}
+
+func newSlot() Slot {
+	return Slot{b: unsafe.Cell[[]byte]([]byte("abcdef"))}
+}
+
+func first() {
+	s, x := newSlot(), []byte("x")
+	w := pick(&s, x)
+	s.Set("another text, and a longer one")
+	println(string(w))
+}
+
+func second() {
+	s, x := newSlot(), []byte("x")
+	w := last(x, &s)
+	s.Set("another text, and a longer one")
+	println(string(w))
+}
+
+func third() {
+	s, x := newSlot(), []byte("x")
+	_, r := row(&s, x)
+	s.Set("another text, and a longer one")
+	println(string(r.Key))
+}
+
+func fourth() {
+	p, x := Pair{s: newSlot()}, []byte("x")
+	w := field(&p, x)
+	p.s.Set("another text, and a longer one")
+	println(p.n, string(w))
+}
+
+func fifth() {
+	s, x := newSlot(), []byte("x")
+	f := made(&s, x)
+	s.Set("another text, and a longer one")
+	println(f())
+}
+
+func sixth(p Picker) {
+	s, x := newSlot(), []byte("x")
+	w := p(&s, x)
+	s.Set("another text, and a longer one")
+	println(string(w))
+}
+
+func seventh() {
+	s, x := newSlot(), []byte("x")
+	for _, b := range pick(&s, x) {
+		s.Set("another text, and a longer one")
+		println(b)
+	}
+}
+
+func eighth() {
+	k := Kept{s: newSlot()}
+	w := k.Bytes()
+	k.s.Set("another text, and a longer one")
+	println(string(w))
+}
+
+func ninth(s inout Slot, x []byte) []byte from (s, x) {
+	w := pick(&s, x)
+	s.Set("another text, and a longer one")
+	return w
+}
+
+func tenth(i inout Source) {
+	x := []byte("x")
+	w := i.Pick(x)
+	println(len(i.Pick(x)))
+	println(string(w))
+}
+
+func main() {
+	first()
+	second()
+	third()
+	fourth()
+	fifth()
+	sixth(pick)
+	seventh()
+	eighth()
+	s := newSlot()
+	println(len(ninth(&s, []byte("y"))))
+	var i Source = newSlot()
+	tenth(&i)
+}

@@ -1,0 +1,25 @@
+package main
+
+type Row view struct {
+	key []byte
+}
+
+func join(a []byte, b []byte) Row from a {
+	if len(a) > 1 {
+		return Row{key: a}
+	}
+	return Row{key: b}
+}
+
+func last(a inout []byte, b []byte) Row from a {
+	r := Row{key: a}
+	for len(r.key) > 3 {
+		r = Row{key: b}
+	}
+	return r
+}
+
+func main() {
+	a := []byte("a")
+	println(len(join(a, a).key), len(last(&a, []byte("b")).key))
+}

@@ -1,0 +1,134 @@
+// A function may lend several places at once. Each result is a borrow of its own, and what the
+// clause names stays lent until the last of them has been used.
+package main
+
+import "unsafe"
+
+type Node struct {
+	name string
+	kids []Node
+}
+
+type Tree struct {
+	left  Node
+	right Node
+	count int
+	bytes []byte
+}
+
+func (t inout Tree) Sides() (Node, Node) from t { return t.left, t.right }
+
+// A result that is copied is a value of the caller's own.
+func (t Tree) Look() (Node, int, []byte) from t { return t.right, t.count, t.bytes[1:] }
+
+func (t inout Tree) SidesOf(turned bool) (Node, Node) from t {
+	if turned {
+		l, r := &t.Sides()
+		return r, l
+	}
+	return t.Sides()
+}
+
+// The compiler takes two windows of one slice as places that overlap, so a function that
+// divides a slice says with `unsafe` that they do not.
+func splitAt[T any](s inout []T, i int) ([]T, []T) from s {
+	if i < 0 || i > len(s) {
+		panic("the index is out of range")
+	}
+	p, n := unsafe.SliceData(&s), len(s)
+	unsafe { return unsafe.Slice(p, i), unsafe.Slice(unsafe.Add(p, i), n-i) }
+}
+
+// Two elements of one slice, for writing.
+func two[T any](s inout []T, i int, j int) (T, T) from s {
+	if i == j {
+		panic("one element was asked for twice")
+	}
+	a, b := unsafe.Addr(&s[i]), unsafe.Addr(&s[j])
+	unsafe { return *a, *b }
+}
+
+func firstRest(xs []int) (int, []int) from xs { return xs[0], xs[1:] }
+
+type Pair[A any, B any] struct {
+	a A
+	b B
+}
+
+func (p inout Pair[A, B]) Parts() (A, B) from p { return p.a, p.b }
+
+type Sided interface {
+	inout Sides() (Node, Node) from receiver
+}
+
+func rename(s inout Sided, by string) {
+	l, r := &s.Sides()
+	l.name += by
+	r.name = l.name + r.name
+}
+
+func show(n Node, count int, b []byte) { println("shown", n.name, count, string(b)) }
+
+func sum(xs []int) int {
+	n := 0
+	for x := range xs {
+		n += xs[x]
+	}
+	return n
+}
+
+func main() {
+	t := Tree{left: Node{name: "l"}, right: Node{name: "r"}, count: 7, bytes: []byte("abc")}
+
+	// Bound for reading, or with `&` for writing.
+	n, count, b := t.Look()
+	println(n.name, count, string(b))
+	l, r := &t.Sides()
+	l.name = "left"
+	r.kids = append(r.kids, Node{name: "kid"})
+	swap(&l.kids, &r.kids)
+	println(t.left.name, len(t.left.kids), len(t.right.kids))
+
+	// A name is given one of them, and `_` takes what is not needed.
+	_, count, _ = t.Look()
+	n, _, _ = t.Look()
+	println(count, n.name)
+	show(t.Look())
+
+	// The other one goes on after the first was used for the last time.
+	l, r = &t.SidesOf(true)
+	l.name = "right"
+	println(r.name)
+	rename(&t, "!")
+	println(t.left.name, t.right.name)
+
+	xs := []int{1, 2, 3, 4, 5}
+	a, z := &splitAt(&xs, 2)
+	a[0], z[0] = z[0], a[0]
+	println(sum(a), sum(z), xs[0], xs[2])
+	first, rest := firstRest(xs)
+	for len(rest) > 0 {
+		print(first, " ")
+		first, rest = firstRest(rest)
+	}
+	println(first)
+
+	words := []string{"b", "a"}
+	x, y := &two(&words, 0, 1)
+	if x > y {
+		swap(&x, &y)
+	}
+	println(words[0], words[1])
+
+	// A result of the type of a type parameter is the place of its value.
+	p := Pair[int, []string]{a: 1, b: []string{}}
+	k, list := &p.Parts()
+	k += 4
+	list = append(list, "x")
+	list = append(list, "y")
+	println(p.a, len(p.b))
+	look := splitAt[int]
+	c, d := &look(&xs, 1)
+	c[0] = d[0]
+	println(xs[0] == xs[1], len(d))
+}

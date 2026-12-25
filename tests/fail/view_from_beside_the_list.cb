@@ -1,0 +1,42 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Lexer view struct {
+	src []byte
+	buf sink []byte
+}
+
+func longest(a []byte, b []byte, c []byte) Row from (a, b) {
+	best := Row{Key: a}
+	if len(b) > len(a) {
+		best = Row{Key: b}
+	}
+	if len(c) > len(best.Key) {
+		best = Row{Key: c}
+	}
+	return best
+}
+
+func own(a []byte, b []byte) Row from (a, b) {
+	made := []byte("made")
+	if len(a) > len(b) {
+		return Row{Key: made}
+	}
+	return Row{Key: b}
+}
+
+func ofItself(l Lexer, b []byte) Row from (l, b) {
+	if len(b) > 0 {
+		return Row{Key: b}
+	}
+	return Row{Key: l.buf}
+}
+
+func sizes(a Row, b Row, c Row) (func() int) from (a, b) {
+	return func() int { return len(a.Key) + len(c.Key) }
+}
+
+func main() {}

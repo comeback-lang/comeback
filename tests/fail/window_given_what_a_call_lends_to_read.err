@@ -1,0 +1,17 @@
+error[E0410]: `a` is a window to write through, and `m.row(0)` is a read only window
+  at fail/window_given_what_a_call_lends_to_read.cb:14:6
+   |
+ 7 | func (m M) row(i int) []int from m { return m.rows[i] }
+   |                             ~~~~~~ what `row` returns borrows from `m`
+  ...
+12 |     a := &xs[1:]
+   |     ~ `a` holds a window that is made with `&`, to write through
+13 |     a[0] = 5
+14 |     a = m.row(0)
+   |         ^^^^^^^^ nothing can be written through this
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `row` takes `m` in the default mode, which lends it for reading
+help: declare a second variable for the window that is only read
+help: to write through what the call returns, declare the receiver `m` of `row` in the mode `inout`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

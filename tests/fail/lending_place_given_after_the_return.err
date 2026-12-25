@@ -12,8 +12,10 @@ error[E1501]: `r` is no place of `t`, and `either` returns only what it lends fr
    |             ~~~~~~~~~~~~~~ `r` is given a place of `other` here
    |
 note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the parameter itself, or a field, an element or a window of it
-help: where every `return` gives a place of `other`, name that in the clause: `from other`
-help: to choose between places of two parameters, return what tells them apart, and let the caller choose
+help: to return places of `other` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+ 8 | func either(t inout table, other inout table, n int) string from (t, other) {
+   |                                                                  ~~~~~~~~~~
 
 error[E1501]: `r` is no place of `t`, and `byCall` returns only what it lends from there
   at fail/lending_place_given_after_the_return.cb:22:11
@@ -26,7 +28,9 @@ error[E1501]: `r` is no place of `t`, and `byCall` returns only what it lends fr
    |                    ^ this is a place of `other`, which the caller lent only while `byCall` runs
    |
 note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the parameter itself, or a field, an element or a window of it
-help: where every `return` gives a place of `other`, name that in the clause: `from other`
-help: to choose between places of two parameters, return what tells them apart, and let the caller choose
+help: to return places of `other` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+18 | func byCall(t inout table, other inout table, n int) string from (t, other) {
+   |                                                                  ~~~~~~~~~~
 
 cb: found 2 errors; run `cb explain E1501` to read more about the first

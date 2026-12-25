@@ -997,13 +997,20 @@ func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type,
 		if a, b := c.heldPair(found, target); T.Kind(T.Underlying(a)) == types.KindFunc && T.Kind(T.Underlying(b)) == types.KindFunc && !T.SameLending(T.Underlying(a), T.Underlying(b)) {
 			// A function with type parameters lends the place that holds the value,
 			// whatever its type is, which no type that a program writes says.
-			held := "`" + c.typeName(c.info.lentValue(T.Underlying(b))) + "`"
+			i, how := c.apartAt(T.Underlying(a), T.Underlying(b))
+			if how&types.LendsPlace != 0 {
+				note, help := c.placeApart(T.Underlying(a), T.Underlying(b), i, "a function of the type that was found", "a function of the type that is expected")
+				d.Notes = append(d.Notes, note)
+				d.Help = append(d.Help, help)
+				return true
+			}
+			held := "`" + c.typeName(c.info.lentValue(T.Underlying(b), i)) + "`"
 			d.Notes = append(d.Notes,
 				"the two types are written alike, and they are two types: where the result is declared with a type parameter, the function lends the place that holds the whole "+held+", which can be given another value there",
 				"a function whose result is declared as "+held+" lends no such place: of a slice it lends a window, which may be a part of the slice",
 			)
-			if T.Lends(T.Underlying(b))&types.LendsWhole != 0 {
-				d.Help = append(d.Help, "a function that declares its result with a type parameter lends such a place for every type: `func pick[E any](xs []E, i int) E from xs { return xs[i] }`, passed as `pick["+c.typeName(c.info.lentValue(T.Underlying(b)))+"]`")
+			if T.Lends(T.Underlying(b), i)&types.LendsWhole != 0 {
+				d.Help = append(d.Help, "a function that declares its result with a type parameter lends such a place for every type: `func pick[E any](xs []E, i int) E from xs { return xs[i] }`, passed as `pick["+c.typeName(c.info.lentValue(T.Underlying(b), i))+"]`")
 			} else {
 				d.Help = append(d.Help, "a function that is declared for "+held+" itself, without a type parameter, is of the type that is written")
 			}

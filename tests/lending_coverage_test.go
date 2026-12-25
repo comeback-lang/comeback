@@ -16,13 +16,50 @@ const (
 // their own.
 var lendingRules = []bodyRule{
 	{
-		section: lendClause, rule: "A declared function or method with one result that has no name may end its signature with `from p`. The result is then a place in what `p` names: `p` itself, a field, an element, an entry of a map, what a pointer owns, or a window of a slice",
+		section: lendClause, rule: "A declared function or method whose results have no names may end its signature with `from p`. A result is then a place in what `p` names: `p` itself, a field, an element, an entry of a map, what a pointer owns, or a window of a slice",
 		accepts: []use{
 			{"lending_places", "func (d drawing) Title() string from d { return d.title }"}, {"lending_places", "func (d drawing) Best() part from d { return *d.best }"},
 			{"lending_places", "func (d drawing) Self() drawing from d { return d }"}, {"lending_places", "func (d inout drawing) RestRef() []int from d { return d.rest[1:3] }"},
 			{"lending_optional_places", "func (t inout table) NamedRef(name string) entry? from t { return t.names[name] }"},
 		},
-		fails: []string{"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place", "lending_clause_refused_is_told_once", "lending_pointer_and_place", "from_on_function_type", "from_on_function_literal", "from_several_parameters"},
+		fails: []string{"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place", "lending_clause_refused_is_told_once", "from_without_its_result", "lending_pointer_and_place", "from_on_function_type", "from_on_function_literal", "from_several_parameters"},
+	},
+	{
+		section: lendClause, rule: "Among several results, one whose type is copied is a value of the caller's own, a view borrows, and each other is a place of its own; one of them at least borrows. An optional, an error and a function value do not stand among them yet",
+		accepts: []use{
+			{"lending_several_results", "func (t inout Tree) Sides() (Node, Node) from t { return t.left, t.right }"}, {"lending_several_results", "func (t Tree) Look() (Node, int, []byte) from t { return t.right, t.count, t.bytes[1:] }"},
+			{"lending_several_results", "func (p inout Pair[A, B]) Parts() (A, B) from p { return p.a, p.b }"}, {"lending_several_results", "inout Sides() (Node, Node) from receiver"},
+			{"view_among_several_results", "func next(b []byte) (Row, []byte) from b {"},
+		},
+		fails: []string{"from_on_several_results", "lending_several_results_misused", "lending_several_results_told_once"},
+	},
+	{
+		section: lendClause, rule: "`from (a, b)` lists parameters that a result may borrow from. The order of the names says nothing, each stands there once, and a function value that is taken over stands alone. A result is lent for writing where every one of them is `inout`",
+		accepts: []use{
+			{"lending_from_several_parameters", "func longer(a []int, b []int) []int from (a, b) {"}, {"lending_from_several_parameters", "func busier(a inout Entry, b inout Entry) Entry from (a, b) {"},
+			{"lending_from_several_parameters", "func (e Entry) among(others []Entry, name string) Entry ! Missing from (e, others) {"},
+			{"lending_from_several_parameters", "func zip(a []int, b []int) (iter.Seq2[int, int]) from (a, b) {"}, {"lending_from_several_parameters", "Choose(other Entry) Entry from (receiver, other)"},
+			{"lending_from_several_parameters", "type Pick func(a []int, b []int) []int from (a, b)"},
+			{"lending_from_several_parameters", "func inOrder(a inout []int, b inout []int) ([]int, []int) from (a, b) {"},
+			{"lending_lists_with_type_parameters", "func parts[T any](x Box[T], y []T) ([]T, T, int) from (x.list, x.a, y) {"}, {"lending_lists_with_type_parameters", "list(a []T, b []T) ([]T, []T) from (a, b)"},
+		},
+		fails: []string{"from_several_parameters", "lending_beside_the_list", "lending_from_another_variable", "from_clause_written_wrong", "lending_lists_with_type_parameters_held"},
+	},
+	{
+		section: lendClause, rule: "A string is lent from where a string lies, as an element of `[]string`. None refers to the bytes that it is made from, so a clause for a string is refused where nothing that it names holds one: a string is copied freely, and nothing would keep the bytes lent for as long",
+		accepts: []use{{"lending_a_field", "func (r inout reader) line(i int) string from r.log { return r.log[i] }"}},
+		fails:   []string{"lending_a_string_made_of_bytes"},
+	},
+	{
+		section: lendClause, rule: "A name in the clause may lead to a field: `from r.buf`. The fields on the way are fields of structs, with no pointer, index or call between them. Inside, what is returned comes from that field; at the call that field alone stays lent. The path is a part of the type of the function",
+		accepts: []use{
+			{"lending_a_field", "func (r reader) pending() []byte from r.buf { return r.buf[r.r:r.w] }"}, {"lending_a_field", "func (r inout reader) free() []byte from r.buf { return r.buf[r.w:] }"},
+			{"lending_a_field", "func (r reader) both() ([]byte, []string) from (r.buf, r.log) { return r.pending(), r.log[:] }"}, {"lending_a_field", "func pick(r reader, b []byte, own bool) []byte from (r.buf, b) {"},
+			{"lending_a_field", "func (c conn) head() []byte from c.buf { return c.pending() }"}, {"lending_a_field", "func (s server) head() []byte from s.first.buf { return s.first.head() }"},
+			{"lending_a_field", "rest(r reader) []byte from r.buf\n}"}, {"lending_a_field", "func through(c rested, f func(r reader) []byte from r.buf) {"},
+			{"lending_a_field", "fill(&r.r, r.pending())"},
+		},
+		fails: []string{"lending_a_field_returned", "from_a_field_through_a_borrow", "lending_a_field_held", "lending_a_field_misnamed", "lending_a_field_and_a_parameter", "lending_a_field_and_interfaces", "lending_a_field_of_another_package", "from_field_written_wrong"},
 	},
 	{
 		section: lendClause, rule: "A function may lend a place or nothing, with `T?`, and a place or an error, with `T ! E`. The error is a value of its own, which the caller gets. An optional that can also fail waits for a later version",
@@ -39,15 +76,16 @@ var lendingRules = []bodyRule{
 			{"lending_places", "d.PartRef(0).at = point{x: 100, y: 200}"}, {"lending_places", "d.SizeRef() = point{x: 31, y: 40}"},
 			{"lending_places", "swap(&d.PartsRef()[0], &p2)"}, {"lending_through_conversions", "t.Row2(1)[1] = 8"},
 		},
-		fails: []string{"lending_written_through_a_reading_call", "lending_read_through_a_writing_call", "lending_interface_parameter"},
+		fails: []string{"lending_written_through_a_reading_call", "window_given_what_a_call_lends_to_read", "lending_read_through_a_writing_call", "lending_interface_parameter"},
 	},
 	{
 		section: lendClause, rule: "A result whose type is a type parameter is the place that holds a value of it, for every type that the parameter stands for: a slice that can grow, a function that is called and given another value. A declared slice is a window. In a body with type parameters a window is no such place",
 		accepts: []use{
 			{"lending_with_type_parameters", "from"}, {"lending_places_that_hold_functions", "Mut(&fs, 0) = func(n int) int { return 0 }"},
 			{"lending_places_that_hold_functions", "l.Last() = func(n int) int { return n * 3 }"},
+			{"lending_several_results_of_instances", "f = two[Entry]"}, {"lending_several_results_of_instances", "if _ := &x.(Windows) {"},
 		},
-		fails: []string{"lending_window_for_a_type_parameter"},
+		fails: []string{"lending_window_for_a_type_parameter", "lending_several_results_of_another_type"},
 	},
 	{
 		section: lendInside, rule: "`return` lends a place of `p`, with no `&`. A value of the function's own, a copy of a place, and a place of another parameter are refused, and the message shows where the copy was made. An empty window is written `[]T{}`",
@@ -56,6 +94,20 @@ var lendingRules = []bodyRule{
 			{"lending_optional_places", "if e := &t.Find(a) {\n\t\treturn e\n\t}"},
 		},
 		fails: []string{"lending_no_place_of_the_parameter", "lending_what_the_function_makes", "lending_value_of_a_loop", "lending_value_made_around_a_place", "lending_place_given_after_the_return", "lending_copied_variable_that_changes"},
+	},
+	{
+		section: lendInside, rule: "The places that one `return` lends for writing share nothing, since the caller holds them all at once. Two elements and two windows of one slice are taken to overlap, whatever their indices are; places that are only read may overlap. A value that the same `return` computes from what it has lent for writing is computed before it",
+		accepts: []use{
+			{"lending_several_results", "return r, l"}, {"lending_several_results", "return t.Sides()"}, {"view_among_several_results", "b[min(end+1, len(b)):]"},
+		},
+		fails: []string{"lending_several_results_held", "lending_value_made_after_a_place"},
+	},
+	{
+		section: lendInside, rule: "Nothing says what a place belongs to that is reached through a raw pointer. A `return` in an `unsafe` block lends such a place, and the author answers for it that it is part of what the clause names. A variable that stands for the place is not returned",
+		accepts: []use{
+			{"lending_several_results", "unsafe { return unsafe.Slice(p, i), unsafe.Slice(unsafe.Add(p, i), n-i) }"}, {"lending_several_results", "unsafe { return *a, *b }"},
+		},
+		fails: []string{"lending_behind_a_raw_pointer"},
 	},
 	{
 		section: lendInside, rule: "The body of a loop over a function leaves the function with `none`, with an error or by `or return`. A place is returned after the loop",
@@ -141,6 +193,15 @@ var lendingRules = []bodyRule{
 		fails: []string{"lending_written_through_a_reading_call", "lending_reader_given_a_value"},
 	},
 	{
+		section: lendCalls, rule: "Several variables are declared from one call: each is bound to the place that it is given, for reading, or for writing where the call has an `&` before it. `_` takes what is not needed, and a call may pass what it is lent straight on to parameters that only read",
+		accepts: []use{
+			{"lending_several_results", "n, count, b := t.Look()"}, {"lending_several_results", "l, r := &t.Sides()"}, {"lending_several_results", "_, count, _ = t.Look()"},
+			{"lending_several_results", "l, r = &t.SidesOf(true)"}, {"lending_several_results", "show(t.Look())"}, {"lending_several_results", "first, rest = firstRest(rest)"},
+			{"view_among_several_results", "if r, ok := cut(text, '='); ok {"},
+		},
+		fails: []string{"lending_several_results_misused"},
+	},
+	{
 		section: lendCalls, rule: "What may be absent is taken out where the call is, with `or`, `if` or a loop. The block of an `or` leaves, unless the value is of a copy type. The optional itself is held only where the value is copied",
 		accepts: []use{
 			{"lending_optional_places", "r := &t.FindRef(\"two\") or { return }"}, {"lending_optional_places", "println(t.Count(\"a\") or { 0 }, t.Count(\"b\") or { 7 })"},
@@ -167,16 +228,24 @@ var lendingRules = []bodyRule{
 		fails: []string{"lending_source_used_while_lent", "lending_borrow_used_after_change", "lending_grown_through_two_calls", "lending_two_arguments_that_overlap", "lending_two_places_for_one_statement", "lending_two_places_read_through_a_writing_call"},
 	},
 	{
+		section: lendHeld, rule: "Of several places that one call lends, the last one that is used says how long the source stays lent. Where the clause lists several parameters, each of them stays lent, for writing where the result can be written through, and none is lent twice to one call",
+		accepts: []use{
+			{"lending_several_results", "first, rest := firstRest(xs)"}, {"lending_from_several_parameters", "x = append(x, 9)"}, {"lending_from_several_parameters", "best = longer(best, rows[i])"},
+			{"lending_from_several_parameters", "busier(&a, &b).hits[0] = 5"},
+		},
+		fails: []string{"lending_several_results_held", "lending_from_several_parameters_held", "overlapping_windows_in_one_call"},
+	},
+	{
 		section: lendHeld, rule: "A deferred call that is lent the place keeps the source lent until the function returns, and a function literal that uses it does so until its own last use",
 		accepts: []use{{"lending_beside_other_uses", "defer rename(&g.At(0, 0), \"renamed at the end\")"}, {"lending_beside_other_uses", "defer show(g.RowRef(0)[0])"}},
 		fails:   []string{"lending_to_deferred_calls_and_literals", "lending_place_changed_by_a_deferred_call"},
 	},
 	{
-		section: lendHeld, rule: "A source that is `inout`, and that a cell can be reached from, is held alone also where the place is only read, since what a cell guards changes through a borrow for reading. What a raw pointer leads to is no such cell, for no function lends a place behind one",
+		section: lendHeld, rule: "A source that is `inout`, and that a cell can be reached from, is held alone also where the place is only read, by itself or beside other sources, since what a cell guards changes through a borrow for reading. What a raw pointer leads to is no such cell: who lends a place behind one answers for it",
 		accepts: []use{
 			{"lending_beside_a_type_without_cells", "s := &b.at()\n\tprintln(b.n)\n\tprintln(s)"}, {"lending_beside_a_raw_pointer", "r := &name(&h)\n\tprintln(h.q)\n\tprintln(r)"},
 		},
-		fails: []string{"lending_beside_a_cell"},
+		fails: []string{"lending_beside_a_cell", "lending_beside_a_cell_and_another"},
 	},
 	{
 		section: lendHeld, rule: "A borrow is an address that is never null, for a type without size too, and an optional of one is the address with null for `none`. A panic in the function, or while the place is lent, leaves the source whole",

@@ -1,0 +1,17 @@
+package main
+
+type reader struct {
+	list [][]byte
+}
+
+func (r reader) all() [][]byte from r { return r.list[:] }
+
+func element(r reader) []byte from r.list[0] { return r.list[0] }
+
+func called(r reader) [][]byte from r.all() { return r.list[:] }
+
+func open(r reader) [][]byte from r. { return r.list[:] }
+
+func openInList(r reader, b [][]byte) [][]byte from (r., b) { return r.list[:] }
+
+func main() {}

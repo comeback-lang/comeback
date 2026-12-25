@@ -1,0 +1,35 @@
+error[E1501]: `join` returns a borrow of `b`, and its result borrows from `a` alone
+  at fail/view_from_one_of_two_ways.cb:11:2
+   |
+ 7 | func join(a []byte, b []byte) Row from a {
+   |                                   ~~~~~~ the result borrows from `a`
+  ...
+11 |     return Row{key: b}
+   |     ^^^^^^^^^^^^^^^^^^ this may refer to `b`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `a` and nothing else
+help: say that the result borrows from `b` as well: the caller then keeps both in use for as long as it uses the result
+   |
+ 7 | func join(a []byte, b []byte) Row from (a, b) {
+   |                                        ~~~~~~
+
+error[E1501]: `last` returns a borrow of `b`, and its result borrows from `a` alone
+  at fail/view_from_one_of_two_ways.cb:19:2
+   |
+14 | func last(a inout []byte, b []byte) Row from a {
+   |                                         ~~~~~~ the result borrows from `a`
+  ...
+17 |         r = Row{key: b}
+   |                      ~ `b` is borrowed here
+18 |     }
+19 |     return r
+   |     ^^^^^^^^ this may refer to `b`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `a` and nothing else
+help: return a value that owns what it holds, made with `clone`
+help: say that the result borrows from `b` as well: the caller then keeps both in use for as long as it uses the result
+   |
+14 | func last(a inout []byte, b []byte) Row from (a, b) {
+   |                                              ~~~~~~
+
+cb: found 2 errors; run `cb explain E1501` to read more about the first

@@ -1,0 +1,52 @@
+error[E0101]: expected `{`, found identifier `from`
+  at fail/from_clause_written_wrong.cb:3:46
+  |
+3 | func twice(a []byte, b []byte) []byte from a from b { return a }
+  |                                              ^^^^ the body of the function must start here
+  |
+help: one clause names everything that the result may borrow from, in parentheses
+  |
+3 | func twice(a []byte, b []byte) []byte from (a, b) { return a }
+  |                                            ~~~~~~
+
+error[E0101]: several names after `from` stand in parentheses
+  at fail/from_clause_written_wrong.cb:5:48
+  |
+5 | type Pick func(a []byte, b []byte) []byte from a, b
+  |                                           ~~~~ `from` says which parameter the result borrows from
+  |                                                ^^^^ a list without parentheses
+  |
+note: in a list of parameters, a comma after the clause of a function type starts the next parameter
+help: put the names in parentheses
+  |
+5 | type Pick func(a []byte, b []byte) []byte from (a, b)
+  |                                                +    +
+
+error[E0101]: expected `)`, found end of line
+  at fail/from_clause_written_wrong.cb:9:3
+  |
+7 | func lines(a []byte, b []byte) []byte from (
+  |                                            ~ the list starts here
+8 |     a,
+9 |     b
+  |      ^ the names after `from` end here
+  |
+help: in a list that goes over several lines, a comma stands behind the last name as well
+  |
+9 |     b,
+  |      +
+
+error[E0101]: the `from` clause of `below` stands on a line of its own
+  at fail/from_clause_written_wrong.cb:15:2
+   |
+14 | func below(a []byte, b []byte) []byte
+   | ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the end of this line ends the signature
+15 |     from (a, b) {
+   |     ^^^^ this belongs to the line on which the signature ends
+   |
+help: write the clause behind the result
+   |
+14 | func below(a []byte, b []byte) []byte from (a, b) {
+   |                                      ~
+
+cb: found 4 errors; run `cb explain E0101` to read more about the first

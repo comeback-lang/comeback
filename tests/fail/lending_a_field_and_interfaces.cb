@@ -1,0 +1,44 @@
+package main
+
+type Reader struct {
+	buf []byte
+	pos int
+}
+
+func (r Reader) pending() []byte from r.buf { return r.buf[r.pos:] }
+
+// An interface names the whole of the value that a method is called on.
+type Pending interface {
+	pending() []byte from receiver
+}
+
+type Unsaid interface {
+	pending() []byte
+}
+
+type Two struct {
+	a []byte
+	b []byte
+}
+
+func (t Two) pick(b []byte) []byte from (t.a, b) {
+	if len(b) == 0 {
+		return t.a
+	}
+	return b
+}
+
+type Picks interface {
+	pick(b []byte) []byte from b
+}
+
+func show(p Pending) { println(len(p.pending())) }
+
+func main() {
+	r := Reader{buf: []byte("ab")}
+	show(r)
+	var u Unsaid = Reader{}
+	println(len(u.pending()))
+	var p Picks = Two{}
+	println(len(p.pick([]byte("a"))))
+}

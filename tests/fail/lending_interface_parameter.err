@@ -23,16 +23,17 @@ note: a result `from x` is lent and not given: the caller uses it where it is, i
 note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `x`, and neither is what is reached through it
 help: to lend what `x` holds, ask `x` itself for a type that is no interface, as `&x.(T)` does, and return what that finds
 
-error[E0823]: the result of `two` borrows from more than one parameter
+error[E0822]: `from` names `c`, which is no parameter of `two`
   at fail/lending_interface_parameter.cb:21:43
    |
-21 | func two(a []int, b []int) []int from (a, b) { return a }
-   |                                        ~ the result borrows from `a`
-   |                                           ^ a second source
+21 | func two(a []int, b []int) []int from (a, c) { return a }
+   |                                           ^ no parameter and no receiver of `two` has this name
    |
-note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
-help: to choose between places of two parameters, return what tells them apart, as a `bool`, and let the caller choose
-help: where every `return` gives a place of the same one, name that one alone
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `b`
+   |
+21 | func two(a []int, b []int) []int from (a, b) { return a }
+   |                                           ~
 
 error[E0822]: `from` names `c`, which is no parameter of `odd`
   at fail/lending_interface_parameter.cb:23:28

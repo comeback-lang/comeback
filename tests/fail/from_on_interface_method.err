@@ -44,24 +44,26 @@ note: a result borrows from what the caller still owns; a method that is listed 
 help: to lend the caller a part of the value, list the method without `sink`, or as `inout` where the caller is to write through the result
 help: to give the caller a value of its own, remove the clause
 
-error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
-  at fail/from_on_interface_method.cb:32:23
+error[E0824]: `Two` returns nothing that could borrow from `receiver`
+  at fail/from_on_interface_method.cb:32:19
    |
-32 |     Two() (Entry, Entry) from receiver
-   |                          ^^^^^^^^^^^^^ not supported by this version of cb
+32 |     Two() (int, int) from receiver
+   |                      ^^^^^^^^^^^^^ each of the 2 results is copied
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: this version of cb accepts the clause on a function with one result
-help: to lend several places at once, take a function that is given them, as in `use func(Entry, Entry)`, and call that
+note: among several results, one whose type is copied is a value of the caller's own, and a view or a value of any other type borrows from what the clause names
+help: remove the clause
+   |
+32 |     Two() (int, int) from receiver
+   |                      -------------
 
-error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
+error[E0199]: `from` clauses on a result with a name are not supported yet
   at fail/from_on_interface_method.cb:33:20
    |
 33 |     Named() (e Entry) from receiver
    |                       ^^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: this version of cb accepts the clause on a result without a name: `Entry from receiver`
+help: this version of cb accepts the clause on results that have no name: `Entry from receiver`
 
 error[E0824]: `None` returns nothing that could borrow from `receiver`
   at fail/from_on_interface_method.cb:34:9
@@ -69,7 +71,7 @@ error[E0824]: `None` returns nothing that could borrow from `receiver`
 34 |     None() from receiver
    |            ^^^^^^^^^^^^^ `from` speaks of the result, and `None` has none
    |
-note: `from` says that what a function returns borrows from one of its parameters; a parameter that the function only reads or changes needs no clause
+note: `from` says that what a function returns borrows from its parameters; a parameter that the function only reads or changes needs no clause
 help: remove the clause
    |
 34 |     None() from receiver

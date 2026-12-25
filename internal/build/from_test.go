@@ -9,6 +9,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/target"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // borrowingText has every form of a function value that borrows: a constructor, an
@@ -198,10 +199,10 @@ func TestSecondNetHoldsLoweringToTheRulesOfFrom(t *testing.T) {
 			f.Locals[f.Results[0]].Carried = false
 		}, "the result of a function with a `from` clause is not marked"},
 		{"a constructor that lost its clause", func(t *testing.T, p *mir.Program) {
-			p.Funcs[funcNamed(t, *p, "main.Set.All")].From = 0
+			p.Funcs[funcNamed(t, *p, "main.Set.All")].From = []types.Source{}
 		}, "in a function without a `from` clause"},
 		{"a clause that names a parameter the function does not have", func(t *testing.T, p *mir.Program) {
-			p.Funcs[funcNamed(t, *p, "main.Set.All")].From = 3
+			p.Funcs[funcNamed(t, *p, "main.Set.All")].From = []types.Source{{At: 2}}
 		}, "a parameter that it does not have"},
 		{"the sequence of an adapter without the mark", func(t *testing.T, p *mir.Program) {
 			f := p.Funcs[funcNamed(t, *p, "main.Twice")]
@@ -700,5 +701,160 @@ func TestSecondNetRefusesAWindowThatGoesWithTheFunction(t *testing.T) {
 		if !found {
 			t.Errorf("%s: the verifier does not say %q; it says %q", c.fn, c.wants, problems)
 		}
+	}
+}
+
+// fieldText has functions whose clause names a field: one that returns a function value for
+// reading, one for writing, one that lends a place, and one that hands on what another call
+// made. The caller holds each result in a variable.
+const fieldText = `package main
+
+type Set struct {
+	items []int
+	spare []int
+}
+
+func (s Set) All() (func() int) from s.items {
+	return func() int {
+		return len(s.items)
+	}
+}
+
+func (s inout Set) Setter() (mutating func(v int)) from s.items {
+	return func(v int) {
+		s.items[0] = v
+	}
+}
+
+func (s Set) Rest() []int from s.items {
+	return s.items[1:]
+}
+
+type Two struct {
+	left, right Set
+}
+
+func (t Two) All() (func() int) from t.left.items {
+	return t.left.All()
+}
+
+// These three are called by nothing: a mistake in a clause is for the function itself to show.
+func reads(s Set) (func() int) from s.items {
+	return func() int {
+		return len(s.items)
+	}
+}
+
+func writes(s inout Set) (mutating func(v int)) from s.items {
+	return func(v int) {
+		s.items[0] = v
+	}
+}
+
+func lends(s Set) []int from s.items {
+	return s.items[1:]
+}
+
+func main() {
+	s := Set{items: []int{1, 2}}
+	all := s.All()
+	println(all())
+	set := s.Setter()
+	set(4)
+	rest := s.Rest()
+	println(len(rest))
+}
+`
+
+// TestSecondNetHoldsAFieldOfTheClause plants the mistakes by which a result that borrows from
+// one field could be taken for one that borrows from another, on each side of the call, and
+// checks that the verifier says so. The caller changes the other fields while it uses the
+// result, so a mistake here would leave the result with storage that is gone.
+func TestSecondNetHoldsAFieldOfTheClause(t *testing.T) {
+	const items, spare = 0, 1
+	good := loweredText(t, fieldText)
+	if problems := mir.Verify(good); len(problems) != 0 {
+		t.Fatalf("the program as it is: %q", problems)
+	}
+	if problems := mir.VerifyBorrows(drop.Elaborate(good)); len(problems) != 0 {
+		t.Fatalf("the program as it is: %q", problems)
+	}
+	// of accepts a statement that refers to a field of a variable.
+	of := func(kind mir.StmtKind, mut bool) func(s mir.Stmt) bool {
+		return func(s mir.Stmt) bool {
+			return s.Kind == kind && s.Mut == mut && len(s.Base.Proj) == 1 && s.Base.Proj[0].Field == items
+		}
+	}
+	other := func(fn string, what string, accept func(s mir.Stmt) bool, step int) func(t *testing.T, p *mir.Program) {
+		return func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, fn)]
+			b, i := stmtWhere(t, f, what, accept)
+			f.Blocks[b].Stmts[i].Base.Proj[step].Field = spare
+		}
+	}
+	// changed gives a field of `s` in main another value, after what a call lent is held.
+	changed := func(field int32) func(t *testing.T, p *mir.Program) {
+		return func(t *testing.T, p *mir.Program) {
+			f := &p.Funcs[funcNamed(t, *p, "main.main")]
+			b, i := stmtWhere(t, *f, "what a call lent", of(mir.StmtHeld, false))
+			held := f.Blocks[b].Stmts[i]
+			at := held.Base
+			at.Proj = []mir.Proj{at.Proj[0]}
+			at.Proj[0].Field = field
+			stmts := append([]mir.Stmt{}, f.Blocks[b].Stmts[:i+1]...)
+			stmts = append(stmts, mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: at, A: mir.Zero(mir.PlaceType(*p, *f, at)), Drops: true, Span: held.Span})
+			stmts = append(stmts, f.Blocks[b].Stmts[i+1:]...)
+			f.Blocks[b].Stmts = stmts
+		}
+	}
+	named := func(fn string) func(t *testing.T, p *mir.Program) {
+		return func(t *testing.T, p *mir.Program) {
+			p.Funcs[funcNamed(t, *p, fn)].From = []types.Source{{At: 0, Path: []int32{spare}}}
+		}
+	}
+	const stands = "borrows from is no temporary that stands for a place"
+	const outside = "the result leads to a place that _0 did not lend"
+	cases := []struct {
+		name  string
+		stale bool // VerifyBorrows is asked, and not Verify
+		harm  func(t *testing.T, p *mir.Program)
+		wants string
+	}{
+		{"what is held for a call that reads", false, other("main.main", "the field that is held", of(mir.StmtBorrow, false), 0), stands},
+		{"what is held for a call that writes", false, other("main.main", "the field that is held", of(mir.StmtBorrow, true), 0), stands},
+		{"what a place is said to borrow from", false, other("main.main", "what a call lent", of(mir.StmtHeld, false), 0), "is said to borrow from another place than the one that the call lends"},
+		{"the clause of a function that returns a function value", true, named("main.reads"), outside},
+		{"the clause of one that writes", true, named("main.writes"), outside},
+		{"the clause of one that lends a place", true, named("main.lends"), outside},
+		{"what is handed on", false, other("main.Two.All", "the field that is held", func(s mir.Stmt) bool {
+			return s.Kind == mir.StmtBorrow && len(s.Base.Proj) == 2
+		}, 1), stands},
+		{"the field given another value while it is lent", true, changed(items), "is used after what it borrows was changed, moved or freed"},
+		{"another field given another value", true, changed(spare), ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := loweredText(t, fieldText)
+			c.harm(t, &p)
+			problems := mir.Verify(p)
+			if c.stale {
+				if len(problems) > 0 {
+					t.Errorf("the first pass already says %q", problems)
+				}
+				problems = mir.VerifyBorrows(drop.Elaborate(p))
+			}
+			if c.wants == "" {
+				if len(problems) > 0 {
+					t.Errorf("the program is right, and the pass says %q", problems)
+				}
+				return
+			}
+			for _, problem := range problems {
+				if strings.Contains(problem, c.wants) {
+					return
+				}
+			}
+			t.Errorf("the pass does not say %q; it says %q", c.wants, problems)
+		})
 	}
 }

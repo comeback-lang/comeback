@@ -4,7 +4,7 @@ error[E1506]: the result of `longer` could borrow from `a` or `b`
 12 | func longer(a []byte, b []byte) Row {
    |                                 ^^^ a `Row` refers to values that live elsewhere
    |
-note: with one parameter that a view could refer to, the signature needs no more. With several it names the one that stays lent for as long as the caller uses the result
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
 help: when it refers to `a`, say so
    |
 12 | func longer(a []byte, b []byte) Row from a {
@@ -13,6 +13,10 @@ help: when it refers to `b`, say so
    |
 12 | func longer(a []byte, b []byte) Row from b {
    |                                     ++++++
+help: when it may refer to either, name both
+   |
+12 | func longer(a []byte, b []byte) Row from (a, b) {
+   |                                     +++++++++++
 
 error[E1506]: the result of `after` could borrow from `o` or `prefix`
   at fail/view_source_left_open.cb:19:37
@@ -20,7 +24,7 @@ error[E1506]: the result of `after` could borrow from `o` or `prefix`
 19 | func (o Owned) after(prefix []byte) Row? { return Row{Key: o.b[len(prefix):]} }
    |                                     ^^^^ a `Row` refers to values that live elsewhere
    |
-note: with one parameter that a view could refer to, the signature needs no more. With several it names the one that stays lent for as long as the caller uses the result
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
 help: when it refers to `o`, say so
    |
 19 | func (o Owned) after(prefix []byte) Row? from o { return Row{Key: o.b[len(prefix):]} }
@@ -29,6 +33,10 @@ help: when it refers to `prefix`, say so
    |
 19 | func (o Owned) after(prefix []byte) Row? from prefix { return Row{Key: o.b[len(prefix):]} }
    |                                          +++++++++++
+help: when it may refer to either, name both
+   |
+19 | func (o Owned) after(prefix []byte) Row? from (o, prefix) { return Row{Key: o.b[len(prefix):]} }
+   |                                          ++++++++++++++++
 
 error[E1506]: the signature of `empty` does not say what its result borrows from
   at fail/view_source_left_open.cb:21:19

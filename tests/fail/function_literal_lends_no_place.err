@@ -50,8 +50,10 @@ error[E1501]: `q[0]` is no place of `p`, and the function literal returns only w
    |                                                            ^^^^ this is a place of `q`, which the caller lent only while the function literal runs
    |
 note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
-help: where every `return` gives a place of `q`, name that in the clause: `from q`
-help: to choose between places of two parameters, return what tells them apart, and let the caller choose
+help: to lend the caller a place of `q`, name that
+   |
+21 |     f5 := func(p []Entry, q []Entry) Entry from q { return q[0] }
+   |                                                 ~
 
 error[E0502]: `m["a"]` may be absent, and the function literal lends an `Entry` that is there
   at fail/function_literal_lends_no_place.cb:22:55

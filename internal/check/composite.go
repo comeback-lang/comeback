@@ -258,23 +258,7 @@ func (c *checker) selector(node int32) operand {
 		}
 		return operand{mode: modeMethod, typ: sel.Asked.Sig, obj: c.info.Funcs[sel.Asked.Func].Object}
 	case types.Ambiguous:
-		// Name the embedded fields that lead to the name.
-		ways := []string{}
-		for i := 0; i < T.NumFields(x.typ); i++ {
-			if f := T.Field(x.typ, i); f.Embedded && T.LookupFrom(f.Type, name, c.at).Kind != types.NotFound {
-				ways = append(ways, "`"+c.text(n.A)+"."+f.Name+"."+name+"`")
-			}
-		}
-		d := diag.Diagnostic{
-			Code:    diag.AmbiguousSelector,
-			Message: "`" + c.text(node) + "` is ambiguous: more than one embedded field of `" + c.typeName(x.typ) + "` has `" + name + "`",
-			Primary: diag.Label{Span: c.span(n.B), Text: "which `" + name + "` is meant?"},
-			Notes:   []string{"a name is promoted from an embedded field only when no other embedded field at the same depth has it"},
-		}
-		if len(ways) > 1 {
-			d.Help = []string{"name the embedded field: " + choice(ways)}
-		}
-		c.report(d)
+		c.ambiguousName(node, x.typ, name)
 	case types.SinkNotPromoted:
 		// Spell out the path to the field that has the method.
 		path, t := "", x.typ
@@ -342,6 +326,28 @@ func (c *checker) isRefused(t types.Type) bool {
 	}
 	obj := c.info.Ref[c.tree.Node(T.Decl(t)).A]
 	return obj != 0 && c.info.Objects[obj].Type == types.Invalid
+}
+
+// ambiguousName reports a selector whose name several embedded fields of a type have, and names
+// the fields that lead to it.
+func (c *checker) ambiguousName(node int32, t types.Type, name string) {
+	T := &c.info.Types
+	ways := []string{}
+	for i := 0; i < T.NumFields(t); i++ {
+		if f := T.Field(t, i); f.Embedded && T.LookupFrom(f.Type, name, c.at).Kind != types.NotFound {
+			ways = append(ways, "`"+c.text(c.tree.Node(node).A)+"."+f.Name+"."+name+"`")
+		}
+	}
+	d := diag.Diagnostic{
+		Code:    diag.AmbiguousSelector,
+		Message: "`" + c.text(node) + "` is ambiguous: more than one embedded field of `" + c.typeName(t) + "` has `" + name + "`",
+		Primary: diag.Label{Span: c.span(c.tree.Node(node).B), Text: "which `" + name + "` is meant?"},
+		Notes:   []string{"a name is promoted from an embedded field only when no other embedded field at the same depth has it"},
+	}
+	if len(ways) > 1 {
+		d.Help = []string{"name the embedded field: " + choice(ways)}
+	}
+	c.report(d)
 }
 
 // noSuchName reports a selector, or a key of a struct literal, that names nothing in

@@ -17,13 +17,13 @@ import (
 // that stands for a place or that holds a window, as a variable declared with `&` has. From
 // there on the place is lowered like any other.
 
-// lentType returns the type of what a function that lends yields: the borrow, in the optional
-// or the result that the function is declared to return.
-func (l *lowerer) lentType(cf check.Func) types.Type {
+// lentType returns the type of what a function that lends yields as its result i: the borrow, in
+// the optional or the result that the function is declared to return.
+func (l *lowerer) lentType(cf check.Func, i int) types.Type {
 	T := &l.info.Types
-	held := l.lentOf(cf)
-	t := T.Borrow(held, l.info.LendsToWrite(cf), l.info.LendsWindow(cf, held))
-	if T.Lends(cf.Sig)&types.LendsMaybe != 0 {
+	held := l.info.Lent(cf, l.obj(cf.Results[i]).Type)
+	t := T.Borrow(held, l.info.LendsToWrite(cf), l.info.LendsWindow(cf, i, held))
+	if T.Lends(cf.Sig, i)&types.LendsMaybe != 0 {
 		t = T.Optional(t)
 	}
 	if cf.Fails {
@@ -43,28 +43,33 @@ func (l *lowerer) lentOf(cf check.Func) types.Type {
 func (l *lowerer) passTo(cf check.Func, obj int32) mir.PassKind {
 	pass := l.passOf(obj)
 	o := l.obj(obj)
-	if o.Mode != types.ModeDefault || l.info.Source(cf) != obj || len(cf.Results) != 1 {
+	if o.Mode != types.ModeDefault || !l.info.Names(cf, obj) {
 		return pass
 	}
-	if l.info.Types.LentWhole(o.Type, l.obj(cf.Results[0]).Type, l.info.Types.Lends(cf.Sig)) {
-		return mir.PassRef
+	T := l.info.Types
+	for i, r := range cf.Results {
+		how, t := T.Lends(cf.Sig, i), l.obj(r).Type
+		if len(cf.Results) > 1 && how&types.LendsPlace == 0 && !T.HoldsBorrow(t) {
+			continue // a value that borrows nothing
+		}
+		if T.LentWhole(o.Type, l.info.NamesSelf(cf, obj), t, how) {
+			return mir.PassRef
+		}
 	}
 	return pass
 }
 
 // yieldsView reports whether a function returns a view, or a value that may hold one.
 func (l *lowerer) yieldsView(cf check.Func) bool {
-	if len(cf.Results) != 1 || l.info.Source(cf) == 0 {
+	if !l.info.Types.Borrows(cf.Sig) {
 		return false
 	}
-	t := l.obj(cf.Results[0]).Type
-	return t != types.Invalid && l.info.Types.HoldsBorrow(t)
-}
-
-// fromSelf reports whether the `from` clause of a function names the variable that holds a
-// view, as `from &p` does.
-func (l *lowerer) fromSelf(cf check.Func) bool {
-	return l.info.Types.Lends(cf.Sig)&types.LendsSelf != 0
+	for _, r := range cf.Results {
+		if t := l.obj(r).Type; t != types.Invalid && l.info.Types.HoldsBorrow(t) {
+			return true
+		}
+	}
+	return false
 }
 
 // clause returns where the `from` clause of a function stands, or where one would.
@@ -140,8 +145,12 @@ func looks(pass mir.PassKind) bool {
 }
 
 // lentCall returns the function that a call expression calls, when it lends the caller a
-// place, and whether that is so.
+// place, and whether that is so. For one of several values of a call it says that of the value.
 func (l *lowerer) lentCall(node int32) (check.Func, bool) {
+	if n := l.tree.Node(node); n.Kind == syntax.NodePart {
+		cf := l.info.Funcs[l.callOf(l.strip(n.A)).Func]
+		return cf, l.info.LendsAt(cf, int(n.B))
+	}
 	if l.tree.Node(node).Kind != syntax.NodeCall {
 		return check.Func{}, false
 	}
@@ -164,7 +173,21 @@ func (l *lowerer) lentPlace(node int32) bool {
 		return ok && l.info.Aux[node] != check.OrFallback
 	}
 	cf, ok := l.lentCall(node)
-	return ok && !cf.Fails && l.info.Types.Lends(cf.Sig)&types.LendsMaybe == 0
+	if n.Kind == syntax.NodePart {
+		return ok
+	}
+	return ok && len(cf.Results) == 1 && !cf.Fails && l.info.Types.Lends(cf.Sig, 0)&types.LendsMaybe == 0
+}
+
+// partOf returns one of the values of a call that returns several. The call is made where the
+// first of them stands.
+func (l *lowerer) partOf(node int32) mir.Operand {
+	n := l.tree.Node(node)
+	call := l.strip(n.A)
+	if n.B == 0 {
+		l.parts[call] = l.call(call)
+	}
+	return l.parts[call][n.B]
 }
 
 // writesLent reports whether what a call lends is written through. The checker found it from
@@ -189,11 +212,9 @@ func (l *lowerer) led(p mir.Place, b types.Type, write bool, span source.Span) m
 		l.leads[local] = true
 		return mir.Copy(mir.LocalPlace(local), held)
 	}
-	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: held, Dependent: true, Span: span})
-	local := int32(len(l.f.Locals) - 1)
-	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(local), Base: mir.Lent(p), Mut: write, Span: span})
-	l.leads[local] = true
-	return mir.Copy(mir.LocalPlace(local), held)
+	o := l.bitsOf(mir.Lent(p), held, write, span)
+	l.leads[o.Place.Root] = true
+	return o
 }
 
 // unlent returns a value that is read from a place which a call lends, copied out of there
@@ -208,35 +229,32 @@ func (l *lowerer) unlent(o mir.Operand, span source.Span) mir.Operand {
 	return mir.Copy(l.hold(o, span), o.Type)
 }
 
-// says adds, after a call that yields a borrow, the statement that says what is borrowed: the
-// place that the call was lent for the parameter which the `from` clause names.
+// says adds, after a call that yields borrows, the statements that say what is borrowed: for
+// each of them the place that the call was lent for every parameter which the `from` clause
+// names.
 func (l *lowerer) says(t mir.Term) {
-	T := l.info.Types
-	if len(t.Dests) != 1 || !T.HoldsBorrow(l.f.Locals[t.Dests[0].Root].Type) {
-		return
+	now := l.typed()
+	for _, dest := range now.HeldAfter(l.f, t) {
+		yields := now.Yields(t)
+		if len(yields) == 0 {
+			broken("a call that yields a borrow of nothing it is given")
+		}
+		for i, callee := range yields {
+			span := t.Span
+			if at := t.Args[callee.Arg].Value.Span; at.End > at.Start {
+				span = at
+			}
+			l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: dest, Base: callee.Named(t), Mut: now.Types.LentToWrite(l.f.Locals[dest.Root].Type), Flag: i > 0, Span: span})
+		}
 	}
-	callee, ok := l.yielded(t)
-	if !ok {
-		broken("a call that yields a borrow of nothing it is given")
-	}
-	arg := t.Args[callee.Arg]
-	span := t.Span
-	if arg.Value.Span.End > arg.Value.Span.Start {
-		span = arg.Value.Span
-	}
-	base := arg.Value.Place
-	if callee.Viewed && !callee.Self {
-		base = mir.Lent(base) // what the view borrows, and nothing of the view
-	}
-	l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: t.Dests[0], Base: base, Mut: T.Writes(T.Borrowed(l.f.Locals[t.Dests[0].Root].Type)), Span: span})
 }
 
-// yielded returns what a call says of its result (see mir.Yields).
-func (l *lowerer) yielded(t mir.Term) (mir.Yield, bool) {
-	// The program gets its types when lowering ends; the question needs them now.
+// typed returns the program as it is so far, for the questions that ask for its types: it
+// gets them when lowering ends.
+func (l *lowerer) typed() mir.Program {
 	now := l.prog
 	now.Types = l.info.Types
-	return now.Yields(t)
+	return now
 }
 
 // lentResult returns the value of a call that lends a place, which the call put in the local
@@ -286,6 +304,33 @@ func (l *lowerer) takenOut(node int32, local int32, t types.Type, alt int, span 
 
 // ---- Returning a place
 
+// returnSeveral lowers a `return` of a function that returns several values, of which some are
+// places that it lends its caller.
+func (l *lowerer) returnSeveral(node int32) {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	span := n.Span
+	cf := l.self(l.returner())
+	results, values := l.rets(), []mir.Operand{}
+	for i, res := range results {
+		value, t := l.tree.ListAt(n.A, i), l.f.Locals[res].Type
+		if l.info.LendsAt(cf, i) {
+			l.lend(res, t, l.placeOut(value, t, T.Writes(t)), l.span(value))
+			values = append(values, mir.Operand{})
+			continue
+		}
+		values = append(values, l.fix(l.value(value, t), span))
+	}
+	for i, res := range results {
+		if !l.info.LendsAt(cf, i) {
+			v := values[i]
+			v.Type = l.f.Locals[res].Type
+			l.use(mir.LocalPlace(res), v, span)
+		}
+	}
+	l.leave(span)
+}
+
 // returnLent lowers a `return` of a function that lends its caller a place.
 func (l *lowerer) returnLent(node int32) {
 	T := &l.info.Types
@@ -328,6 +373,15 @@ func (l *lowerer) returnLent(node int32) {
 		l.leave(span)
 		return
 	}
+	l.lend(res, b, l.placeOut(value, b, write), l.span(value))
+	l.leave(span)
+}
+
+// placeOut returns the place that a function lends its caller as the borrow of type b, for the
+// value of a `return`.
+func (l *lowerer) placeOut(value int32, b types.Type, write bool) mir.Place {
+	T := &l.info.Types
+	inner, span := l.strip(value), l.span(value)
 	place := mir.Place{}
 	window, cuts := l.windowUnder(inner)
 	switch lit := l.tree.Node(inner); {
@@ -350,8 +404,7 @@ func (l *lowerer) returnLent(node int32) {
 	default:
 		place, _ = l.commit(l.pathFor(value, write))
 	}
-	l.lend(res, b, place, l.span(value))
-	l.leave(span)
+	return place
 }
 
 // opensInto reports whether a value that is returned by a function that lends is an optional
@@ -363,7 +416,7 @@ func (l *lowerer) opensInto(node int32, cf check.Func) bool {
 	if other, ok := l.lentCall(node); ok && l.info.Aux[node] == check.CallOpened {
 		return cf.Fails == other.Fails && !l.lentPlace(node)
 	}
-	if T.Lends(cf.Sig)&types.LendsMaybe == 0 {
+	if T.Lends(cf.Sig, 0)&types.LendsMaybe == 0 {
 		return false
 	}
 	if n.Kind == syntax.NodeIndex && l.under(l.typeOf(n.A)) == types.KindMap {

@@ -1,28 +1,19 @@
-error[E0199]: views among several results, or in a result with a name, are not supported yet
-  at fail/view_not_compiled_yet.cb:9:9
+error[E0199]: views in a result with a name are not supported yet
+  at fail/view_not_compiled_yet.cb:9:11
   |
-9 | func two(b []byte) (Row, int) { return Row{Key: b}, 1 }
-  |         ^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+9 | func named(b []byte) (r Row) { return Row{Key: b} }
+  |           ^^^^^^^^^^^^^^^^^^ not supported by this version of cb
   |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare one result without a name: a `view struct` may have a field for each value that belongs together
-
-error[E0199]: views among several results, or in a result with a name, are not supported yet
-  at fail/view_not_compiled_yet.cb:11:11
-   |
-11 | func named(b []byte) (r Row) { return Row{Key: b} }
-   |           ^^^^^^^^^^^^^^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare one result without a name: a `view struct` may have a field for each value that belongs together
+help: declare the results without names
 
 error[E0199]: views, returned from inside a loop over a function, are not supported yet
-  at fail/view_not_compiled_yet.cb:26:11
+  at fail/view_not_compiled_yet.cb:24:11
    |
-26 |             return Row{Key: b[i:]}
+24 |             return Row{Key: b[i:]}
    |                    ^^^^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: leave the loop first, as with `break`, and return the view after the loop
 
-cb: found 3 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E0199` to read more about the first

@@ -1,0 +1,56 @@
+package main
+
+type head struct {
+	names []string
+	n     int
+}
+
+type names view struct {
+	list []string
+	more []string
+}
+
+type reader struct {
+	head
+	buf  []byte
+	next *reader
+	last head?
+}
+
+func (r reader) size() int { return len(r.buf) }
+
+func noSuchField(r reader) []byte from r.bufs { return r.buf[:] }
+
+func method(r reader) []byte from r.size { return r.buf[:] }
+
+func throughPointer(r reader) []byte from r.next.buf { return r.next.buf[:] }
+
+func pointer(r *reader) []byte from r.buf { return r.buf[:] }
+
+func throughOptional(r reader) []string from r.last.names { return r.names[:] }
+
+func ofNumber(r reader) []byte from r.n.x { return r.buf[:] }
+
+func ofSlice(b []byte) []byte from b.len { return b }
+
+func ofView(v names) []string from v.list { return v.list }
+
+func (v names) first() string from v.list { return v.list[0] }
+
+// One name holds the other.
+func wholeAndField(r reader) []byte from (r, r.buf) { return r.buf[:] }
+
+func fieldAndWhole(r reader) []string from (r.names, r.head) { return r.names[:] }
+
+func twice(r reader) []byte from (r.buf, r.buf) { return r.buf[:] }
+
+func byAnotherWay(r reader) []string from (r.names, r.head.names) { return r.names[:] }
+
+// `&` is for a view.
+func withAmpersand(r inout reader) []byte from &r.buf { return r.buf[:] }
+
+type rested interface {
+	rest() []byte from receiver.buf
+}
+
+func main() {}

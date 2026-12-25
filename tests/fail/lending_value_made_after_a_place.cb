@@ -1,0 +1,50 @@
+package main
+
+type Reader struct {
+	buf  []byte
+	name string
+	n    int
+}
+
+func (r inout Reader) reset() int {
+	r.buf = []byte("new")
+	return r.n
+}
+
+func (r inout Reader) at(i int) string from r {
+	return r.name
+}
+
+func (r inout Reader) one() ([]byte, int) from r {
+	return r.buf, r.reset()
+}
+
+func (r inout Reader) two() (Reader, int) from r {
+	return r, r.n
+}
+
+func (r inout Reader) three() (int, []byte, int, string) from r {
+	return 1, r.buf, len(r.buf), ", ("
+}
+
+func (r inout Reader) four() ([]byte, bool) from r {
+	return r.buf[:], r.reset() > 1
+}
+
+func (r inout Reader) five() ([]byte, Reader) from r {
+	return r.buf, r
+}
+
+func main() {
+	r := Reader{n: 1}
+	b, n := r.one()
+	println(len(b), n)
+	c, m := r.two()
+	println(c.n, m)
+	_, d, k, _ := r.three()
+	println(len(d), k)
+	e, ok := r.four()
+	println(len(e), ok)
+	g, h := r.five()
+	println(len(g), h.n)
+}

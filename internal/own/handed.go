@@ -104,11 +104,134 @@ func (c *checker) borrowedAt(l loan, at source.Span) []diag.Label {
 
 // lender returns the label that shows what a result borrows from by the signature.
 func (c *checker) lender(param int32) diag.Label {
-	name := "`" + c.f.Locals[param].Name + "`"
 	if c.clauseWritten() {
-		return diag.Label{Span: c.f.Clause, Text: "the result borrows from " + name}
+		return diag.Label{Span: c.f.Clause, Text: "the result borrows from " + c.lenders("and")}
 	}
-	return diag.Label{Span: c.f.Locals[param].Span, Text: "with no `from` clause, the result borrows from " + name + ", the one parameter that it can borrow from"}
+	return diag.Label{Span: c.f.Locals[param].Span, Text: "with no `from` clause, the result borrows from `" + c.f.Locals[param].Name + "`, the one parameter that it can borrow from"}
+}
+
+// lenders names what the signature says that the result borrows from, with a word before the
+// last of several.
+func (c *checker) lenders(word string) string {
+	text := ""
+	for i, s := range c.f.From {
+		switch {
+		case i > 0 && i == len(c.f.From)-1:
+			text += " " + word + " "
+		case i > 0:
+			text += ", "
+		}
+		text += "`" + c.sourceName(s) + "`"
+	}
+	return text
+}
+
+// sourceName writes what a clause names as a program does: "r", or "r.buf".
+func (c *checker) sourceName(s types.Source) string {
+	local := c.f.Locals[c.f.Params[s.At]]
+	return local.Name + c.p.Types.PathText(local.Type, s.Path)
+}
+
+// returnsOnce reports whether the function has one `return` statement alone.
+func (c *checker) returnsOnce() bool {
+	count := 0
+	for _, block := range c.f.Blocks {
+		if block.Term.Kind == mir.TermReturn {
+			count++
+		}
+	}
+	return count == 1
+}
+
+// besideSource returns the field of a parameter that a place lies in, as a clause would name it
+// beside those that the clause of the function names, or nothing where the place leads into no
+// field, or is what one of those lies in.
+func (c *checker) besideSource(place mir.Place) string {
+	T := c.p.Types
+	most := 0
+	for _, s := range c.f.From {
+		if c.f.Params[s.At] == place.Root {
+			most = max(most, len(s.Path))
+		}
+	}
+	path, t := []int32{}, c.f.Locals[place.Root].Type
+	for i := 0; i < len(place.Proj) && i < most && place.Proj[i].Kind == mir.ProjField && T.Under(t) == types.KindStruct; i++ {
+		field := T.Field(t, int(place.Proj[i].Field))
+		if field.Pkg != c.f.Pkg && !types.Exported(field.Name) {
+			break // the field cannot be named here
+		}
+		path = append(path, place.Proj[i].Field)
+		t = field.Type
+	}
+	if len(path) == 0 {
+		return ""
+	}
+	for _, s := range c.f.From {
+		inside := c.f.Params[s.At] == place.Root
+		for i := 0; i < len(path) && inside; i++ {
+			inside = i < len(s.Path) && path[i] == s.Path[i]
+		}
+		if inside {
+			return ""
+		}
+	}
+	return c.sourceName(types.Source{At: c.sourceIndex(place.Root), Path: path})
+}
+
+// sourceIndex returns the place of a parameter among those of the function.
+func (c *checker) sourceIndex(param int32) int {
+	for i, p := range c.f.Params {
+		if p == param {
+			return i
+		}
+	}
+	return -1
+}
+
+// clauseNames writes what a clause names: what that of the function does, with more after it
+// where that is not empty. The parameter lent, where it is one of them, is lent by its
+// variable. A window of views lends each slice of views that is named alike.
+func (c *checker) clauseNames(lent int32, more string) string {
+	T, names, count := c.p.Types, "", 0
+	window := lent >= 0 && !T.IsView(c.f.Locals[lent].Type)
+	for _, s := range c.f.From {
+		param := c.f.Params[s.At]
+		if count > 0 {
+			names += ", "
+		}
+		if s.Self || param == lent && len(s.Path) == 0 || window && T.HoldsBorrow(c.f.Locals[param].Type) {
+			names += "&"
+		}
+		names += c.sourceName(s)
+		count++
+	}
+	if more != "" {
+		names += ", " + more
+		count++
+	}
+	if count == 1 {
+		return names
+	}
+	return "(" + names + ")"
+}
+
+// widened returns the change that makes the clause name the parameter other as well, or nothing
+// where it can not: a function stands alone.
+func (c *checker) widened(other int32) []diag.Fix {
+	T, local := c.p.Types, c.f.Locals[other]
+	if local.Kind != mir.LocalParam || local.Name == "" || local.Name == "_" || c.f.Captured(other) || T.Under(local.Type) == types.KindFunc {
+		return []diag.Fix{}
+	}
+	each := "both"
+	for _, param := range c.f.Named() {
+		if l := c.f.Locals[param]; T.Under(l.Type) == types.KindFunc {
+			return []diag.Fix{}
+		}
+	}
+	if len(c.f.Named()) > 1 {
+		each = "all of them"
+	}
+	return c.clauseFix(c.clauseNames(-1, local.Name), "say that the result borrows from `"+local.Name+"` as well: the caller then keeps "+each+" in use for as long as it uses the result")
 }
 
 // borrowsReturned reports whether the function returns a function value that borrows.
@@ -124,11 +247,7 @@ func (c *checker) usedIn(l loan, at source.Span) []diag.Label {
 			if s.Kind != mir.StmtBorrow || !leads(s.Base) || s.Base.Global || s.Span.Start < at.Start || s.Span.End > at.End {
 				continue
 			}
-			next := j + 1
-			for next < len(block.Stmts) && block.Stmts[next].Kind == mir.StmtBorrow {
-				next++
-			}
-			if next == len(block.Stmts) || block.Stmts[next].Kind != mir.StmtAssign || block.Stmts[next].Rv != mir.RvClosure {
+			if !captures(block, j) {
 				continue // for the result of a call
 			}
 			view := s.Base.Root
@@ -145,6 +264,28 @@ func (c *checker) usedIn(l loan, at source.Span) []diag.Label {
 		}
 	}
 	return []diag.Label{}
+}
+
+// captures reports whether the borrow that a block makes at index i is one of those that a
+// function literal captures: they stand in a row in front of it.
+func captures(block mir.Block, i int) bool {
+	for i < len(block.Stmts) && block.Stmts[i].Kind == mir.StmtBorrow {
+		i++
+	}
+	return i < len(block.Stmts) && block.Stmts[i].Kind == mir.StmtAssign && block.Stmts[i].Rv == mir.RvClosure
+}
+
+// ofLiteral reports whether a loan is of a place that a function literal captures, and not of
+// one that a call is lent.
+func (c *checker) ofLiteral(l loan) bool {
+	for _, block := range c.f.Blocks {
+		for i, s := range block.Stmts {
+			if s.Kind == mir.StmtBorrow && s.Span == l.span && captures(block, i) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // clauseWritten reports whether the function has its `from` clause in the source.
@@ -169,12 +310,13 @@ func (c *checker) returnedElse(ls loans, x clash) {
 	l := ls.list[x.loan]
 	param := c.f.Locals[x.user]
 	name, fn := "`"+param.Name+"`", c.shown()
+	named, whole := c.lenders("and"), c.clauseNames(x.user, "")
 	whose, what := c.source(l)
 	related := c.borrowedAt(l, x.acc.span)
 	related = append(related, c.lender(x.user))
 	d := diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
-		Message: fn + " returns a borrow of " + what + ", and its result borrows from " + name + " alone",
+		Message: fn + " returns a borrow of " + what + ", and its result borrows from " + named + " alone",
 		Primary: diag.Label{Span: x.acc.span, Text: "this may refer to " + what},
 		Related: related,
 	}
@@ -188,6 +330,23 @@ func (c *checker) returnedElse(ls loans, x clash) {
 		d.Notes = c.windowNote(l)
 		d.Notes = append(d.Notes, "a slice is passed as a window too: the caller keeps the elements, and the start and the length that "+what+" has are the function's own")
 		d.Help = []string{"make the view in the function literal that is returned: the literal has " + what + " for itself"}
+	case !l.place.Global && l.place.Root == x.user && !ls.view(x.user):
+		// Another part of a parameter of which the clause names one.
+		d.Notes = []string{"a clause that names a field lends that alone: the caller may change the rest of " + name + " while it uses the result"}
+		if part := c.besideSource(l.place); part != "" {
+			more, text := c.clauseNames(-1, part), "name `"+part+"` as well"
+			if !x.mixed && len(c.f.From) == 1 && c.returnsOnce() {
+				more, text = part, "name `"+part+"`"
+			}
+			d.Fixes = c.clauseFix(more, text)
+		} else if len(c.f.From) == 1 {
+			d.Fixes = c.clauseFix(param.Name, "lend the whole of "+name+": the caller then leaves all of it alone for as long as it uses the result")
+			if len(l.place.Proj) == 0 && len(c.f.From[0].Path) > 0 && !c.borrowsReturned() {
+				d.Help = []string{"return " + named + " by that name: what is reached through a borrow of the whole of " + name + " counts as any part of it"}
+			}
+			break
+		}
+		d.Help = []string{"to lend the whole of " + name + ", write `from " + param.Name + "`: the caller then leaves all of it alone for as long as it uses the result"}
 	case !l.place.Global && l.place.Root == x.user:
 		d.Message = fn + " returns a borrow of " + what + ", which the view " + name + " holds itself, and its result borrows what " + name + " borrows"
 		d.Notes = []string{"a view may be copied, moved or gone while what it borrows is still there: a result `from " + param.Name + "` may be used for as long as that is there, and so it cannot refer to the view"}
@@ -201,14 +360,14 @@ func (c *checker) returnedElse(ls loans, x clash) {
 		if !param.Ref && !param.Dependent && !c.p.Types.IsCopy(param.Type) {
 			// The function was given the view: what that holds itself is gone when it returns.
 			d.Notes = []string{name + " is declared `sink`: it belongs to " + fn + ", and what it holds itself is gone when the function returns"}
-			d.Help = []string{"to lend the caller a part of " + name + ", take it in the default mode, or with `inout`, and name it with `&` in the clause: `from &" + param.Name + "`", "or let what is returned own its part: a field that is marked `sink` takes the value over"}
+			d.Help = []string{"to lend the caller a part of " + name + ", take it in the default mode, or with `inout`, and name it with `&` in the clause: `from " + whole + "`", "or let what is returned own its part: a field that is marked `sink` takes the value over"}
 			break
 		}
 		lent := "the view"
 		if !c.p.Types.IsView(param.Type) {
 			lent = name
 		}
-		d.Fixes = c.clauseFix("&"+param.Name, "lend "+lent+" itself as well: the caller then keeps "+name+" where it is for as long as it uses the result")
+		d.Fixes = c.clauseFix(whole, "lend "+lent+" itself as well: the caller then keeps "+name+" where it is for as long as it uses the result")
 		for _, r := range c.f.Results {
 			// A value that is copied anyway need not be lent.
 			if held := c.p.Types.Borrowed(c.f.Locals[r].Type); c.clauseWritten() && held != types.Invalid && c.p.Types.IsCopy(c.p.Types.Elem(held)) {
@@ -217,7 +376,7 @@ func (c *checker) returnedElse(ls loans, x clash) {
 		}
 	case whose == fromOwn:
 		d.Message = fn + " returns a borrow of " + what + ", which is gone when the function returns"
-		d.Notes = []string{"what is returned is lent by " + name + " and not given: it refers to what the caller has already"}
+		d.Notes = []string{"what is returned is lent by " + c.lenders("or") + " and not given: it refers to what the caller has already"}
 		d.Notes = append(d.Notes, c.windowNote(l)...)
 		if local := c.f.Locals[l.place.Root]; local.Kind == mir.LocalParam && c.p.Types.IsCopy(local.Type) {
 			d.Notes = append(d.Notes, "`"+local.Name+"` is of a type that is copied: the function has a copy of its own, which nothing outside refers to")
@@ -228,16 +387,31 @@ func (c *checker) returnedElse(ls loans, x clash) {
 			d.Help = append(d.Help, "or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied")
 		}
 	case x.mixed:
-		d.Notes = []string{"the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is " + name + " and nothing else"}
-		d.Help = []string{"a result borrows from one parameter: where it may refer to one of two, return a value that owns what it holds, made with `clone`"}
+		d.Notes = []string{"the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is " + named + " and nothing else"}
+		if l.place.Global {
+			d.Help = []string{"return what refers to " + named + " alone, or a value that owns what it holds, made with `clone`"}
+			break
+		}
+		d.Fixes = c.widened(l.place.Root)
+		d.Help = []string{"return a value that owns what it holds, made with `clone`"}
 	case whose == fromGlobal:
 		d.Notes = []string{"the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: nothing there would keep the program from changing the package variable in the meantime"}
-		d.Help = []string{"return what refers to " + name + " alone"}
+		d.Help = []string{"return what refers to " + named + " alone"}
 	default:
-		d.Notes = []string{"the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is " + name + " and nothing else"}
+		d.Notes = []string{"the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is " + named + " and nothing else"}
 		if !l.place.Global && c.f.Captured(l.place.Root) {
 			d.Notes = append(d.Notes, "`"+other+"` belongs to the function around the literal: whoever calls the literal knows what it passes, and nothing of what the literal captures")
 			d.Help = []string{"give the literal a parameter that `" + other + "` is passed to, and name that one in the clause", "or return a value that owns what it holds, made with `clone`"}
+			break
+		}
+		if !l.place.Global && (len(c.f.Named()) > 1 || !c.returnsOnce()) {
+			d.Fixes = c.widened(l.place.Root)
+			if len(d.Fixes) > 0 || len(c.f.Named()) > 1 {
+				break
+			}
+			if other != "" && other != "_" {
+				d.Help = []string{"where every `return` borrows from `" + other + "`, name that in the clause: `from " + other + "`"}
+			}
 			break
 		}
 		if other != "" && other != "_" {
@@ -247,6 +421,9 @@ func (c *checker) returnedElse(ls loans, x clash) {
 	if c.borrowsReturned() {
 		d.Message = strings.Replace(d.Message, " returns a borrow of ", " returns a function value that borrows ", 1)
 		d.Related = append(d.Related, c.usedIn(l, x.acc.span)...)
+		if within := l.span; !l.entry && within.End > within.Start && within != x.acc.span && x.acc.span.Start <= within.Start && within.End <= x.acc.span.End && !l.place.Global && l.place.Root == x.user && !ls.view(x.user) && c.ofLiteral(l) {
+			d.Related = append(d.Related, diag.Label{Span: within, Text: "the function literal uses " + c.quoted(l.place, l.span) + " here"})
+		}
 		switch {
 		case l.place.Root == x.user && len(d.Help) == 2:
 			d.Help[1] = "or return a function literal that uses " + name + " itself: the literal then takes it over"
@@ -254,7 +431,7 @@ func (c *checker) returnedElse(ls loans, x clash) {
 		case whose == fromOwn && len(d.Help) > 0 && l.place.Root != x.user:
 			d.Help = []string{"to hand out what the function makes, let a function literal own it: capture " + c.quoted(l.place, l.span) + " in the literal that is returned, and make the view of it there"}
 		case x.mixed && l.place.Root != x.user:
-			d.Help = []string{"a result borrows from one parameter: gather what is needed of the other one into a value of its own before the literal, with `clone`, and let the literal use that"}
+			d.Help = []string{"gather what is needed of " + what + " into a value of its own before the literal, with `clone`, and let the literal use that"}
 		}
 	}
 	c.diags = append(c.diags, d)
@@ -442,7 +619,7 @@ func (c *checker) oneAtATime(item types.Type) (string, string) {
 			method := c.p.Funcs[t.Func].Name
 			owner := method[:strings.LastIndex(method, ".")+1]
 			for _, other := range c.p.Funcs {
-				if !strings.HasPrefix(other.Name, owner) || strings.Contains(other.Name[len(owner):], ".") || other.From != 1 || len(other.Params) != 1 || len(other.Results) != 1 {
+				if !strings.HasPrefix(other.Name, owner) || strings.Contains(other.Name[len(owner):], ".") || len(other.From) != 1 || other.From[0].At != 0 || len(other.Params) != 1 || len(other.Results) != 1 {
 					continue
 				}
 				if r := other.Locals[other.Results[0]].Type; T.Under(r) == types.KindOptional && T.Elem(T.Underlying(r)) == item {

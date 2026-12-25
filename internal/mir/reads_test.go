@@ -164,6 +164,10 @@ func TestMethodStandsForListedOne(t *testing.T) {
 	}
 	plain, whole := sig([]bool{false}), sig([]bool{true})
 	read := table.Func([]types.Type{ints}, []types.Mode{types.ModeDefault}, []bool{false}, false, none)
+	given := table.Func([]types.Type{ints, ints}, []types.Mode{types.ModeDefault, types.ModeDefault}, []bool{false, false}, false, table.Tuple([]types.Type{ints}))
+	lends := func(sources ...types.Source) types.Type {
+		return table.Borrowing(given, types.Clause{Sources: sources, Lends: []types.Lending{0}})
+	}
 	cases := []struct {
 		name        string
 		have, asked types.Type
@@ -177,9 +181,14 @@ func TestMethodStandsForListedOne(t *testing.T) {
 		{"another mode", read, whole, false},
 		{"another count", plain, sig([]bool{false, false}), false},
 		{"with the word `mutating`", plain, table.Mutating(whole), false},
+		{"with a clause", lends(types.Source{At: 0}), lends(types.Source{At: 0}), true},
+		{"with a clause, listed without one", lends(types.Source{At: 0}), given, false},
+		{"without a clause, listed with one", given, lends(types.Source{At: 0}), false},
+		{"with a clause that names another parameter", lends(types.Source{At: 1}), lends(types.Source{At: 0}), false},
+		{"with a clause that names one parameter more", lends(types.Source{At: 0}, types.Source{At: 1}), lends(types.Source{At: 0}), false},
 	}
 	for _, c := range cases {
-		if got := stands(table, c.have, c.asked); got != c.want {
+		if got := Stands(table, c.have, c.asked); got != c.want {
 			t.Errorf("%s: stands says %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -244,6 +253,34 @@ func TestOnlyRead(t *testing.T) {
 			if got := OnlyRead(p, through, k); got != want {
 				t.Errorf("a call through `%s`, argument %d: %v, want %v", table.String(c.sig), k, got, want)
 			}
+		}
+	}
+}
+
+// TestClauseOfAFunctionValue pins that a function says what the type of its value does: the same
+// parameters, each by the same fields and with the same mark, behind what the value captured.
+func TestClauseOfAFunctionValue(t *testing.T) {
+	table := types.New()
+	ints := table.Slice(types.Int)
+	node := table.NewNamed("Node", 0)
+	table.SetUnderlying(node, table.Struct([]types.Field{{Name: "a", Type: ints}, {Name: "b", Type: ints}}))
+	plain := table.Func([]types.Type{node, node}, []types.Mode{types.ModeDefault, types.ModeDefault}, []bool{false, false}, false, table.Tuple([]types.Type{ints}))
+	sig := table.Borrowing(plain, types.Clause{Sources: []types.Source{{At: 0, Path: []int32{1}}, {At: 1}}, Lends: []types.Lending{0}})
+	for _, c := range []struct {
+		name string
+		from []types.Source
+		want bool
+	}{
+		{"the same", []types.Source{{At: 1, Path: []int32{1}}, {At: 2}}, true},
+		{"another field", []types.Source{{At: 1, Path: []int32{0}}, {At: 2}}, false},
+		{"the whole of the parameter", []types.Source{{At: 1}, {At: 2}}, false},
+		{"a field of the second as well", []types.Source{{At: 1, Path: []int32{1}}, {At: 2, Path: []int32{1}}}, false},
+		{"one parameter alone", []types.Source{{At: 1, Path: []int32{1}}}, false},
+		{"the variable itself", []types.Source{{At: 1, Path: []int32{1}}, {At: 2, Self: true}}, false},
+		{"other parameters", []types.Source{{At: 0, Path: []int32{1}}, {At: 1}}, false},
+	} {
+		if got := ClauseFits(table, Func{From: c.from}, sig, 1); got != c.want {
+			t.Errorf("%s: the clause fits: %v, want %v", c.name, got, c.want)
 		}
 	}
 }

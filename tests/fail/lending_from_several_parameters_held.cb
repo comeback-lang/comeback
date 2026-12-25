@@ -1,0 +1,106 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Entry struct {
+	name string
+	hits []int
+}
+
+func longer(a []int, b []int) []int from (a, b) {
+	if len(a) > len(b) {
+		return a[:]
+	}
+	return b[:]
+}
+
+func rowOf(a []byte, b []byte) Row from (a, b) {
+	if len(a) > len(b) {
+		return Row{Key: a}
+	}
+	return Row{Key: b}
+}
+
+func busier(a inout Entry, b inout Entry) Entry from (a, b) {
+	if len(a.hits) > len(b.hits) {
+		return a
+	}
+	return b
+}
+
+func zip(a []int, b []int) (func() int) from (a, b) {
+	return func() int { return a[0] + b[0] }
+}
+
+func addTo(a inout []int, b []int) (mutating func()) from (a, b) {
+	return func() { a[0] += b[0] }
+}
+
+func first(x inout []int, y []int) {
+	w := longer(x, y)
+	x[0] = 1
+	println(len(w))
+}
+
+func second(x []int, y inout []int) {
+	w := longer(x, y)
+	y[0] = 1
+	println(len(w))
+}
+
+func ofView(x []byte, y inout []byte) {
+	r := rowOf(x, y)
+	y[0] = 'y'
+	println(len(r.Key))
+}
+
+func written(x inout Entry, y inout Entry) {
+	e := &busier(&x, &y)
+	x.name = "x"
+	e.name = "e"
+}
+
+func sameTwice(x inout Entry) {
+	busier(&x, &x).name = "e"
+}
+
+func called(x []int, y inout []int) {
+	f := zip(x, y)
+	y[0] = 1
+	println(f())
+}
+
+func calledForWriting(x inout []int) {
+	addTo(&x, x)()
+}
+
+func deferred(x []int, y inout []int) {
+	defer println(len(longer(x, y)))
+	f := zip(x, y)
+	defer func() { println(f()) }()
+	y[0] = 1
+}
+
+func fromTurnToTurn() {
+	rows := [][]int{[]int{1}, []int{1, 2}}
+	best := rows[0][:]
+	for i := range 2 {
+		best = longer(best, rows[i])
+		rows = append(rows, []int{3})
+	}
+	println(len(best))
+}
+
+func shorterLife() {
+	x := []int{1}
+	best := x[:]
+	for i := range 2 {
+		y := []int{i, i}
+		best = longer(best, y)
+	}
+	println(len(best))
+}
+
+func main() {}

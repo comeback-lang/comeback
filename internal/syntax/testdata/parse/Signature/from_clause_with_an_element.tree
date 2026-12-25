@@ -1,0 +1,19 @@
+File package=main
+
+error[E0101]: a `from` clause names a parameter or a field of one, and nothing inside of it
+  at Signature/from_clause_with_an_element.cb:3:42
+  |
+3 | func element(r Reader) []byte from r.list[0] {
+  |                               ~~~~ `from` says which parameter the result borrows from
+  |                                          ^ the name ends before this
+  |
+note: the caller keeps lent what the clause names. Which element of a slice or a map a result refers to is found out while the program runs, so the clause names all of them: `from r.list`
+
+error[E0101]: a `from` clause names a parameter or a field of one, and nothing inside of it
+  at Signature/from_clause_with_an_element.cb:6:40
+  |
+6 | func called(r Reader) []byte from r.all() {
+  |                              ~~~~ `from` says which parameter the result borrows from
+  |                                        ^ the name ends before this
+  |
+note: the caller keeps lent what the clause names, which is a place: what a call returns is none

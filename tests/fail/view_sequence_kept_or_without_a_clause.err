@@ -74,6 +74,10 @@ note: a slice is a move type: each value has one owner, and only a whole local v
 note: the `from` clause lets what is returned borrow what `l` refers to, and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`
 help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(k)`
 help: to take the caller's value over, declare the parameter `sink`
+help: let the function value borrow from `k` as well: the caller then keeps both in use for as long as it uses the function value
+   |
+89 | func (l Leaf) With(k []int) iter.Seq[Row] from (l, k) {
+   |                                                ~~~~~~
 
 error[E0807]: a function literal that escapes cannot capture `m`, which is a `Leaf`
   at fail/view_sequence_kept_or_without_a_clause.cb:96:31

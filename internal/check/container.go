@@ -94,8 +94,7 @@ func (c *checker) lookupHelp(t types.Type, node int32, by operand, key string) [
 	for _, writes := range []bool{false, true} {
 		lent := map[string]types.Type{}
 		names := c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
-			index, lends := T.Borrows(sig)
-			if !lends || index >= 0 || (sel.Method.Mode == types.ModeInout) != writes || !c.takesKey(sig, by) {
+			if !T.OfReceiver(sig) || (sel.Method.Mode == types.ModeInout) != writes || !c.takesKey(sig, by) {
 				return false
 			}
 			lent[sel.Method.Name] = T.At(T.Results(sig), 0)
@@ -202,13 +201,12 @@ func (c *checker) twin(node int32, writes bool) (other string, does string) {
 		return "", ""
 	}
 	want := c.methodSig(called)
-	if index, lends := T.Borrows(want); !lends || index >= 0 {
+	if !T.OfReceiver(want) {
 		return "", ""
 	}
 	names := c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
 		// The two are told apart by whether what they lend can be written through.
-		from, borrows := T.Borrows(sig)
-		return borrows && from < 0 && T.Owning(sig) == T.Owning(want) && (T.Lends(sig)^T.Lends(want))&^types.LendsWrites == 0 && (sel.Method.Mode == types.ModeInout) == writes
+		return T.OfReceiver(sig) && T.Owning(sig) == T.Owning(want) && T.SameSources(sig, want) && (T.Lends(sig, 0)^T.Lends(want, 0))&^types.LendsWrites == 0 && (sel.Method.Mode == types.ModeInout) == writes
 	})
 	if len(names) == 1 {
 		other = names[0]
@@ -261,7 +259,7 @@ func (c *checker) takenOutBy(root int32) (name string, by string) {
 	}
 	want := c.methodSig(called)
 	names := c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
-		if _, lends := T.Borrows(sig); lends || sel.Method.Mode != types.ModeInout || T.Count(sig) != T.Count(want) || T.Results(sig) != T.Results(want) {
+		if T.Borrows(sig) || sel.Method.Mode != types.ModeInout || T.Count(sig) != T.Count(want) || T.Results(sig) != T.Results(want) {
 			return false
 		}
 		for i := 0; i < T.Count(sig); i++ {

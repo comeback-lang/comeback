@@ -219,32 +219,31 @@ type IMethod struct {
 
 type info struct {
 	kind     Kind
-	elem     Type    // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value; Borrow: what is borrowed
-	key      Type    // Map: the key; Result: the error
-	length   int64   // Array
-	first    int32   // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
-	count    int32   // how many of them
-	mfirst   int32   // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
-	mcount   int32   // how many of them
-	results  Type    // Func: a tuple
-	variadic bool    // Func: the last parameter is `...T`; its type here is the slice
-	mutating bool    // Func: the type is written `mutating func`
-	reads    int32   // Func: where its marks of parameters that are only read start in Table.reads, plus one
-	plain    Type    // Func: for a `mutating func` type, the same type without the word
-	borrows  int32   // Func: the result borrows from the receiver (1) or from parameter i (i+2); 0 when it borrows nothing
-	owning   Type    // Func: for a type whose result borrows, the same type without the mark
-	lending  Lending // Func: how the result that borrows does (see Lending)
-	writes   bool    // Borrow: what is borrowed may be written
-	bits     bool    // Borrow: it is a window, which holds the bits of a slice and no address
-	name     string  // Named
-	decl     int32   // Named: the syntax node of the declaration
-	pkg      int32   // Named: the package that declares it, plus one; 0 for a predeclared type
-	methods  int32   // Named: the first method in Table.methods, or -1
-	cell     bool    // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
-	view     bool    // Struct: it is a `view struct`, which may hold borrows
-	ofC      uint8   // Named: a type of package `c`, or a type defined over one (see OfC)
-	tildes   int32   // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
-	cflags   uint8   // Interface: what it says as a constraint (ConsComparable and the others)
+	elem     Type   // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value; Borrow: what is borrowed
+	key      Type   // Map: the key; Result: the error
+	length   int64  // Array
+	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
+	count    int32  // how many of them
+	mfirst   int32  // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
+	mcount   int32  // how many of them
+	results  Type   // Func: a tuple
+	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
+	mutating bool   // Func: the type is written `mutating func`
+	reads    int32  // Func: where its marks of parameters that are only read start in Table.reads, plus one
+	plain    Type   // Func: for a `mutating func` type, the same type without the word
+	clause   int32  // Func: what its `from` clause says, by its place in Table.clauses, plus one; 0 for a type without one
+	owning   Type   // Func: for a type with a clause, the same type without it
+	writes   bool   // Borrow: what is borrowed may be written
+	bits     bool   // Borrow: it is a window, which holds the bits of a slice and no address
+	name     string // Named
+	decl     int32  // Named: the syntax node of the declaration
+	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
+	methods  int32  // Named: the first method in Table.methods, or -1
+	cell     bool   // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
+	view     bool   // Struct: it is a `view struct`, which may hold borrows
+	ofC      uint8  // Named: a type of package `c`, or a type defined over one (see OfC)
+	tildes   int32  // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
+	cflags   uint8  // Interface: what it says as a constraint (ConsComparable and the others)
 	// origin is, for a named type, the declaration with type parameters that it is an
 	// instance of: the type itself for such a declaration, and Invalid for a named
 	// type without type parameters.
@@ -292,7 +291,8 @@ type Table struct {
 	wholes   []bool // beside modes: the parameter is declared `inout var`
 	reads    []bool // the parameters of a function type that are lent for reading only
 	members  []EnumMember
-	tildes   []bool // beside elems, for an interface with a `~T` term: which of its terms have the mark
+	tildes   []bool   // beside elems, for an interface with a `~T` term: which of its terms have the mark
+	clauses  []Clause // what the function types with a `from` clause say
 	interned map[string]Type
 	// asking holds the questions about the type set of a type parameter that are being
 	// answered: a constraint may name its own parameter, as in `[T ~[2]T]`, and the
@@ -642,226 +642,10 @@ func (t *Table) Mutating(x Type) Type {
 	return t.add(n, "mutating "+id(x))
 }
 
-// Borrowing returns the type of a function that is declared with `from`: the function
-// type x, whose one result borrows from parameter from, or from the receiver of the
-// method when from is -1. Whoever calls such a function holds a value that borrows from
-// an argument, so the mark is part of the type: a function with it stands for no
-// function without it, a method with it is none that an interface lists without it, and
-// no constraint is satisfied by it.
-//
-// How the result borrows is part of the mark, since a type argument would hide it: see
-// Lending.
-func (t *Table) Borrowing(x Type, from int, how Lending) Type {
-	n := t.types[x]
-	if n.kind != KindFunc || n.borrows != 0 || from < -1 || from >= int(n.count) {
-		return x
-	}
-	how = t.lendingAs(n.results, how)
-	n.borrows, n.owning, n.lending = int32(from)+2, x, how
-	return t.add(n, "from "+strconv.Itoa(from)+" "+strconv.Itoa(int(how))+" "+id(x))
-}
-
-// Lending is how the result of a function with a `from` clause borrows, for a result that
-// is no function value. It is found where the function is declared, and is kept for every
-// instance of it.
-type Lending uint8
-
-const (
-	// LendsWhole is set for a result whose type is a type parameter: it stands for the
-	// place of the caller whatever the type argument is, so that the `At` of a container
-	// of slices gives a slice that can grow. A result that is written `[]T` is a window:
-	// it is read, or written through, and never replaced.
-	LendsWhole Lending = 1 << iota
-	// LendsMaybe is set for a result that is written as an optional: it holds a borrow or
-	// nothing. For a type parameter that stands for an optional, the place that holds the
-	// optional is lent.
-	LendsMaybe
-	// LendsSelf is set for a clause that names the variable which holds a view, `from &p`: the
-	// result may refer to what the view itself holds, and not only to what the view borrows.
-	LendsSelf
-	// LendsWrites is set for a method with an `inout` receiver that lends a place of it, which
-	// can be written through. Of a parameter the mode in the type says so; of a receiver the
-	// type of a method says nothing else, and an interface that lists such a method is not
-	// implemented by one that lends the place for reading.
-	LendsWrites
-)
-
-// LendingOf returns how a result of the type x borrows where a function is declared.
-func (t Table) LendingOf(x Type) Lending {
-	how := Lending(0)
-	if u := t.Underlying(x); t.types[x].kind != KindParam && t.types[u].kind == KindOptional {
-		how, x = LendsMaybe, t.types[u].elem
-	}
-	if t.types[x].kind == KindParam {
-		how |= LendsWhole
-	}
-	return how
-}
-
-// lendingAs returns how with nothing in it that makes no difference for a function with the
-// results given. LendsWhole tells the place of a slice from a window, the place of an optional
-// from an optional that holds a borrow, and the place of a function value from one that
-// borrows. An instance whose type argument is any other type lends what a function does that
-// is written with that type, and the two have one type.
-func (t Table) lendingAs(results Type, how Lending) Lending {
-	if how&LendsWhole == 0 || t.Count(results) != 1 {
-		return how
-	}
-	held := t.At(results, 0)
-	if t.Kind(held) == KindResult {
-		held = t.Value(held)
-	}
-	if how&LendsMaybe != 0 && t.Under(held) == KindOptional {
-		held = t.Elem(t.Underlying(held))
-	}
-	if t.Kind(held) == KindParam {
-		return how
-	}
-	switch t.Under(held) {
-	case KindSlice, KindOptional, KindFunc:
-		return how
-	}
-	return how &^ LendsWhole
-}
-
-// SameLending reports whether two function types say the same of what their results borrow.
-func (t Table) SameLending(x Type, y Type) bool {
-	return t.types[x].borrows == t.types[y].borrows && t.types[x].lending == t.types[y].lending
-}
-
-// LentResults returns the results of a function type as the passes after the checker have
-// them: where the result is a place of the parameter that the type names, the borrow of it,
-// alone, in the optional or in the result that is declared. Every other function type has
-// the results that it is written with.
-func (t *Table) LentResults(x Type) Type {
-	n := t.types[x]
-	if n.kind != KindFunc || n.borrows == 0 || t.Count(n.results) != 1 {
-		return n.results
-	}
-	// A receiver stands in no function type. That of a method which an interface lists is a
-	// value of any type, and no view.
-	mode, viewed := ModeDefault, false
-	if n.lending&LendsWrites != 0 {
-		mode = ModeInout
-	}
-	if n.borrows > 1 {
-		from := int(n.borrows) - 2
-		mode, viewed = t.ParamMode(x, from), t.HoldsBorrow(t.At(x, from))
-	}
-	whole := t.At(n.results, 0)
-	held := whole
-	fails := t.Kind(whole) == KindResult
-	if fails {
-		held = t.Value(whole)
-	}
-	maybe := n.lending&LendsMaybe != 0 && t.Under(held) == KindOptional
-	inner := held
-	if maybe {
-		inner = t.Elem(t.Underlying(held))
-	}
-	switch {
-	case mode == ModeSink:
-		return n.results
-	case t.HoldsBorrow(held):
-		// A view is a value, and a slice of views too, but for a window of what the
-		// parameter holds.
-		if n.lending&LendsSelf == 0 || t.Under(inner) != KindSlice {
-			return n.results
-		}
-	case n.lending&^LendsSelf == 0 && t.Under(held) == KindFunc:
-		return n.results // a function value that borrows
-	}
-	lent := t.Borrow(inner, mode == ModeInout && !viewed, t.lendsWindow(inner, n.lending))
-	if maybe {
-		lent = t.Optional(lent)
-	}
-	if fails {
-		lent = t.Result(lent, t.Err(whole))
-	}
-	return t.Tuple([]Type{lent})
-}
-
-// lendsWindow reports whether a function that lends a place of the type held lends a window of
-// a slice, and not the place of the slice itself.
-func (t Table) lendsWindow(held Type, how Lending) bool {
-	return t.Under(held) == KindSlice && how&LendsWhole == 0
-}
-
-// LentWhole reports whether the parameter that a `from` clause names is lent where it is,
-// by its address, though a value of its type is passed on its own everywhere else: the
-// result of the function may be a part of it. param is its type, result what the function is
-// declared to return, without the error, and how what its type says of the result.
-//
-// A slice is lent as one is everywhere else, by its bits, since its elements are where they
-// are, but for a function that may return the place of the slice itself. A view is copied:
-// what is returned is a part of what it borrows, and only `from &p` says that it may be a part
-// of the view.
-func (t Table) LentWhole(param Type, result Type, how Lending) bool {
-	held := result
-	if how&LendsMaybe != 0 && t.Under(held) == KindOptional {
-		held = t.Elem(t.Underlying(held))
-	}
-	viewed := t.HoldsBorrow(result)
-	switch {
-	case !viewed && how&^LendsSelf == 0 && t.Under(result) == KindFunc:
-		// A function value that borrows: it holds the address of what it was lent, or the
-		// bits of a slice. Of a view it holds a copy, but where the clause names the view.
-		return how&LendsSelf != 0 && t.HoldsBorrow(param) && t.Under(param) != KindSlice
-	case t.HoldsBorrow(param) && how&LendsSelf == 0:
-		return false
-	case t.Under(param) != KindSlice:
-		return true
-	case viewed:
-		return t.refersTo(result, KindSlice, 0)
-	}
-	return held == param && !t.lendsWindow(held, how)
-}
-
-// ParamLentWhole reports what LentWhole does for parameter i of a function type.
-func (t Table) ParamLentWhole(x Type, i int) bool {
-	n := t.types[x]
-	if n.kind != KindFunc || int(n.borrows) != i+2 || t.Count(n.results) != 1 || t.ParamMode(x, i) != ModeDefault {
-		return false
-	}
-	result, how := t.At(n.results, 0), n.lending
-	if t.Kind(result) == KindResult {
-		result = t.Value(result)
-	}
-	// The passes after the checker have a borrow in place of what is lent (see LentResults).
-	if t.Kind(result) == KindOptional && t.Kind(t.Elem(result)) == KindBorrow {
-		result, how = t.Elem(result), how&^LendsMaybe
-	}
-	if t.Kind(result) == KindBorrow {
-		result = t.Elem(result)
-	}
-	return t.LentWhole(t.At(x, i), result, how)
-}
-
-// Lends returns how the result of a function type borrows (see Borrows).
-func (t Table) Lends(x Type) Lending {
-	if x == Invalid {
-		return 0
-	}
-	return t.types[x].lending
-}
-
-// Borrows reports whether x is the type of a function whose result borrows from one of
-// its parameters, and which: the index of the parameter, or -1 for the receiver.
-func (t Table) Borrows(x Type) (int, bool) {
-	if x == Invalid {
-		return 0, false
-	}
-	n := t.types[x]
-	if n.kind != KindFunc || n.borrows == 0 {
-		return 0, false
-	}
-	return int(n.borrows) - 2, true
-}
-
 // Owning returns a function type without the mark of Borrowing: the type itself when it
 // has none. For any other type it returns the type.
 func (t Table) Owning(x Type) Type {
-	if n := t.types[x]; n.kind == KindFunc && n.borrows != 0 {
+	if n := t.types[x]; n.kind == KindFunc && n.clause != 0 {
 		return n.owning
 	}
 	return x
@@ -1221,6 +1005,34 @@ func (t Table) Borrowed(x Type) Type {
 	return Invalid
 }
 
+// BorrowsOf returns every borrow that a value of x is or may hold, as an optional, a result
+// and the results of a function that can fail do, but for those in a view.
+func (t Table) BorrowsOf(x Type) []Type {
+	list := []Type{}
+	switch n := t.types[x]; n.kind {
+	case KindBorrow:
+		list = append(list, x)
+	case KindOptional, KindResult:
+		return t.BorrowsOf(n.elem)
+	case KindTuple:
+		for i := 0; i < int(n.count); i++ {
+			more := t.BorrowsOf(t.elems[int(n.first)+i])
+			list = append(list, more...)
+		}
+	}
+	return list
+}
+
+// LentToWrite reports whether a value of x holds such a borrow that is written through.
+func (t Table) LentToWrite(x Type) bool {
+	for _, b := range t.BorrowsOf(x) {
+		if t.Writes(b) {
+			return true
+		}
+	}
+	return false
+}
+
 // Null reports whether x is an optional of what is an address and never null, a pointer or
 // a borrow: the null pointer stands for none then.
 func (t Table) Null(x Type) bool {
@@ -1268,6 +1080,50 @@ func (t Table) CellElem(x Type) Type {
 // IsCell reports whether x is an `unsafe.Cell[T]`, or a type defined over one.
 func (t Table) IsCell(x Type) bool {
 	return x != Invalid && t.types[t.Underlying(x)].cell
+}
+
+// MayHoldString reports whether a string may lie in a value of a type, or behind it, where a
+// function that is lent the value could find it: also where the type does not say so, as in an
+// interface value.
+func (t Table) MayHoldString(x Type) bool {
+	return t.leadsTo(x, map[Type]bool{}, func(at Type) bool {
+		switch t.Under(at) {
+		case KindBool, KindEnum, KindSlice, KindArray, KindOptional, KindPointer, KindMap, KindStruct:
+			return false
+		}
+		return !t.IsNumeric(at)
+	})
+}
+
+// HoldsBytes reports whether a slice of bytes lies in a value of a type, or behind it.
+func (t Table) HoldsBytes(x Type) bool {
+	return t.leadsTo(x, map[Type]bool{}, func(at Type) bool {
+		return t.Under(at) == KindSlice && t.Underlying(t.Elem(t.Underlying(at))) == Uint8
+	})
+}
+
+// leadsTo reports whether a value of a type is one that is asked for, or has one in it or
+// behind it: in a field, an element, or what a pointer leads to. The keys of a map are left
+// out, since a map lends none.
+func (t Table) leadsTo(x Type, seen map[Type]bool, asked func(at Type) bool) bool {
+	if seen[x] {
+		return false
+	}
+	seen[x] = true
+	if asked(x) {
+		return true
+	}
+	switch t.Under(x) {
+	case KindSlice, KindArray, KindOptional, KindPointer, KindMap:
+		return t.leadsTo(t.Elem(t.Underlying(x)), seen, asked)
+	case KindStruct:
+		for i := 0; i < t.NumFields(t.Underlying(x)); i++ {
+			if t.leadsTo(t.Field(t.Underlying(x), i).Type, seen, asked) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // HoldsCell reports whether a value of x holds a cell in its own bytes: it is one, or
@@ -1924,14 +1780,17 @@ func (t Table) signature(x Type, brief bool, listed bool) string {
 	// A mode follows a name, so a type that has one names its parameters `_`. So does
 	// one with a clause, but for the parameter that the clause names.
 	parts := []string{}
-	clause := t.clauseText(x, listed)
+	clause, named := t.clauseText(x, listed), false
+	for _, s := range t.Sources(x) {
+		named = named || s.At >= 0 && clause != ""
+	}
 	for i := 0; i < int(n.count); i++ {
 		p := t.elems[int(n.first)+i]
 		lead, name := "", "_ "
-		if int(n.borrows) == i+2 && clause != "" {
-			name = "p "
+		if called := t.namedParam(x, i); clause != "" && called != "" {
+			name = called + " "
 		}
-		if n.mfirst >= 0 || n.borrows > 1 && clause != "" {
+		if n.mfirst >= 0 || named {
 			lead = name
 		}
 		if n.mfirst >= 0 {
@@ -1975,6 +1834,12 @@ func (t Table) Listed(name string, sig Type) string {
 	return name + strings.TrimPrefix(t.signature(sig, false, true), "func")
 }
 
+// ListedOn writes the same for a method that is declared on the type recv, whose receiver has the
+// name on: `At(int) Row from r.rows`.
+func (t Table) ListedOn(name string, sig Type, on string, recv Type) string {
+	return strings.TrimSuffix(t.Listed(name, sig), t.clauseText(sig, true)) + t.clauseOn(sig, true, on, recv)
+}
+
 // endsInFunc reports whether the text of a type ends in a function type, which would take a
 // `from` clause that stands behind it for its own.
 func (t Table) endsInFunc(x Type) bool {
@@ -1985,39 +1850,6 @@ func (t Table) endsInFunc(x Type) bool {
 		return t.endsInFunc(t.Elem(x))
 	}
 	return false
-}
-
-// clauseText returns the `from` clause of a function type as a program writes it, or nothing
-// where the type has none, or where it needs none: the result is a view, and a view can refer
-// to one parameter alone. With listed set the type is that of a method which an interface
-// lists: a view could refer to the value that it is called on, too.
-func (t Table) clauseText(x Type, listed bool) string {
-	n := t.types[x]
-	if n.kind != KindFunc || n.borrows == 0 {
-		return ""
-	}
-	could := 0
-	for i := 0; i < int(n.count); i++ {
-		p := t.elems[int(n.first)+i]
-		mode := t.ParamMode(x, i)
-		if t.HoldsBorrow(p) || !t.IsCopy(p) && mode != ModeSink && t.Under(p) != KindFunc {
-			could++
-		}
-	}
-	self := ""
-	if n.lending&LendsSelf != 0 {
-		self = "&"
-	}
-	if listed || n.borrows == 1 {
-		could++
-	}
-	switch {
-	case could == 1 && self == "" && t.Count(n.results) == 1 && t.HoldsBorrow(t.At(n.results, 0)):
-		return ""
-	case n.borrows == 1:
-		return " from " + self + "receiver"
-	}
-	return " from " + self + "p"
 }
 
 // ---- Predicates. Each looks at the underlying type.
@@ -2837,7 +2669,7 @@ func (t Table) Backend() Table {
 		kept.fields = append(kept.fields, f)
 	}
 	for i, n := range t.types {
-		if n.kind != KindFunc || n.borrows == 0 {
+		if n.kind != KindFunc || n.clause == 0 {
 			continue
 		}
 		if shared {

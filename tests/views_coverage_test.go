@@ -96,13 +96,31 @@ var viewRules = []bodyRule{
 		fails:   []string{"view_of_its_own_storage"},
 	},
 	{
-		section: viewReturned, rule: "A result that is a view borrows from the one parameter that it can borrow from, and the signature needs no clause then. With several such parameters `from p` names one, and with none the result has nothing to refer to",
+		section: viewReturned, rule: "A result that is a view borrows from the one parameter that it can borrow from, and the signature needs no clause then. With several such parameters `from p` names one and `from (a, b)` lists several, and with none the result has nothing to refer to",
 		accepts: []use{
 			{"view_records_of_a_page", "func (p Page) Row(i int) Row {"}, {"view_optional_and_failing", "func part(b []byte, from int, to int) Part? {"},
 			{"view_optional_and_failing", "func must(b []byte, n int) Part ! TooShort {"}, {"view_with_type_parameters", "func (t Table[K, V]) Find(k K) Entry[K, V]? from t {"},
 			{"view_moves_on_in_its_input", "func (c inout Cursor) back(was Cursor) Cursor from c {"},
+			{"view_among_several_results", "func orElse(r Row, b []byte) Row from (r, b) {"}, {"view_among_several_results", "func (c Cell) text(b []byte, whole bool) []byte from (&c, b) {"},
 		},
 		fails: []string{"view_source_left_open", "view_of_a_copied_parameter", "view_that_refers_to_nothing"},
+	},
+	{
+		section: viewReturned, rule: "The clause may name a field of the parameter. The view then borrows from there alone, and the rest of the value is changed while the view is used. The parameter is a struct that is no view: what a view borrows is held for the view as a whole",
+		accepts: []use{
+			{"view_from_a_field", "func (h head) list(from int) list from h.names { return list{of: h.names, from: from} }"}, {"view_from_a_field", "func (l inout lexer) next() token? from l.src {"},
+			{"view_from_a_field", "func (r request) part(path bool) (token, int) from (r.raw, r.path) {"}, {"view_from_a_field", "func collect(h head) []token from h.raw {"},
+			{"view_from_a_field", "lex.pos += 1"},
+		},
+		fails: []string{"view_from_a_field_held", "lending_a_field_misnamed"},
+	},
+	{
+		section: viewReturned, rule: "A view may be one of several results. Without a clause the views borrow, by the same rule, and every other result is a value that the caller comes to own; with one, each result borrows whose type is not copied",
+		accepts: []use{
+			{"view_among_several_results", "func cut(b []byte, sep byte) (Row, bool) {"}, {"view_among_several_results", "func (p Page) First() (Row, []int) {"},
+			{"view_beside_a_function_value", "func counted(b []byte) (Row, mutating func() int) {"}, {"view_among_several_results", "func (p Page) Halves() (Row, Row) {"}, {"view_among_several_results", "func next(b []byte) (Row, []byte) from b {"},
+		},
+		fails: []string{"view_and_its_neighbours_returned", "view_beside_a_value_to_own", "view_beside_a_function_value_that_borrows"},
 	},
 	{
 		section: viewReturned, rule: "A method that an interface lists may return a view. It borrows from the value that the method is called on, named `receiver`, or from a parameter, and the clause may be left out where the view can refer to one of them alone. A type implements it with a method whose view borrows from the same",
@@ -113,9 +131,9 @@ var viewRules = []bodyRule{
 		fails: []string{"view_from_listed_source_changed", "view_listed_with_unclear_source"},
 	},
 	{
-		section: viewReturned, rule: "Every borrow in what is returned refers to what the named parameter lends: a borrow of another parameter, of a variable of the function or of a package variable is refused at the `return`",
+		section: viewReturned, rule: "Every borrow in what is returned refers to what the named parameters lend: a borrow of another parameter, of a variable of the function or of a package variable is refused at the `return`",
 		accepts: []use{{"view_records_of_a_page", "best = r"}, {"view_tokenizer", "ahead := l\n\treturn ahead.next()"}, {"view_of_a_slice_that_moved_its_ends", "rows = rows[1:]\n\treturn Of[[]int]{x: rows[0]}"}},
-		fails:   []string{"view_returned_from_elsewhere", "view_returned_of_a_local_copy", "view_lends_itself_from_a_local", "view_source_of_other_package"},
+		fails:   []string{"view_from_beside_the_list", "view_from_one_of_two_ways", "view_returned_from_elsewhere", "view_returned_of_a_local_copy", "view_lends_itself_from_a_local", "view_source_of_other_package"},
 	},
 	{
 		section: viewReturned, rule: "A parameter that is a view lends what the view refers to, so the view may change while the result is used. `from &p` lends the view as well: the result may refer to what the view holds itself, and the view then stays as it is",
@@ -176,6 +194,7 @@ var viewRules = []bodyRule{
 	{
 		section: viewRows, rule: "A view that is copied out of a window which a call lends borrows what the view there does, and not the place where it stood. The window itself, and a borrow of an element, hold that place. A window owns nothing, and is cloned where a slice of its own is asked for",
 		accepts: []use{
+			{"view_copied_out_of_a_window_of_several_sources", "r := both(rows, more)[0]\n\trows = append(rows, Row{}, Row{}, Row{})"}, {"view_copied_out_of_a_window_of_several_sources", "r := w[0]\n\ty[0] = 'k'"},
 			{"view_copied_out_of_a_window", "for _, r := range p.All() {\n\t\tif r.Key[0] == c {\n\t\t\treturn r"}, {"view_copied_out_of_a_window", "func (p Page) key(i int) []byte from p { return p.All()[i].Key }"},
 			{"view_copied_out_of_a_window", "z := tail(tail(xs))[i%2]\n\t\txs = append(xs, Row{Key: z.Key, n: z.n + 10})"},
 		},

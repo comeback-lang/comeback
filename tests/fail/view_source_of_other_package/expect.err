@@ -7,7 +7,11 @@ error[E1501]: `other` returns a borrow of `by`, and its result borrows from `buf
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `by`
   |
 note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `buf` and nothing else
-help: a result borrows from one parameter: where it may refer to one of two, return a value that owns what it holds, made with `clone`
+help: return a value that owns what it holds, made with `clone`
+help: say that the result borrows from `by` as well: the caller then keeps both in use for as long as it uses the result
+  |
+5 | func other(buf []byte, by []byte) wire.Header from (buf, by) {
+  |                                                    ~~~~~~~~~
 
 error[E1507]: `Log.keep` stores a borrow of `l.buf` in `r`, and nothing tells the caller of it
   at fail/view_source_of_other_package/main.cb:9:48

@@ -78,7 +78,7 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 		return o
 	case syntax.NodeSlice:
 		return l.window(node)
-	case syntax.NodeCall, syntax.NodeOr:
+	case syntax.NodeCall, syntax.NodeOr, syntax.NodePart:
 		results := l.call(node)
 		if len(results) != 1 {
 			broken("an expression with " + plural(len(results)) + " where one value is needed")

@@ -1,0 +1,79 @@
+error[E1501]: `set.spares` returns a function value that borrows `s.spare`, and its result borrows from `s.items` alone
+  at fail/from_a_field_returned.cb:25:2
+   |
+24 | func (s set) spares() (func() int) from s.items {
+   |                                    ~~~~~~~~~~~~ the result borrows from `s.items`
+25 |     return func() int { return len(s.spare) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `s.spare`
+   |                                    ~~~~~~~ the function literal uses `s.spare` here
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `s` while it uses the result
+help: to lend the whole of `s`, write `from s`: the caller then leaves all of it alone for as long as it uses the result
+help: name `s.spare`
+   |
+24 | func (s set) spares() (func() int) from s.spare {
+   |                                           ~~~~~
+
+error[E1501]: `set.both` returns a function value that borrows `s.spare`, and its result borrows from `s.items` alone
+  at fail/from_a_field_returned.cb:29:2
+   |
+28 | func (s set) both() (func() int) from s.items {
+   |                                  ~~~~~~~~~~~~ the result borrows from `s.items`
+29 |     return func() int { return len(s.items) + len(s.spare) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `s.spare`
+   |                                                   ~~~~~~~ the function literal uses `s.spare` here
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `s` while it uses the result
+help: to lend the whole of `s`, write `from s`: the caller then leaves all of it alone for as long as it uses the result
+help: name `s.spare` as well
+   |
+28 | func (s set) both() (func() int) from (s.items, s.spare) {
+   |                                       ~~~~~~~~~~~~~~~~~~
+
+error[E1501]: `set.whole` returns a function value that borrows `s`, and its result borrows from `s.items` alone
+  at fail/from_a_field_returned.cb:33:2
+   |
+32 | func (s set) whole() (func() int) from s.items {
+   |                                   ~~~~~~~~~~~~ the result borrows from `s.items`
+33 |     return func() int { return size(s) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `s`
+   |                                     ~ the function literal uses `s` here
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `s` while it uses the result
+help: lend the whole of `s`: the caller then leaves all of it alone for as long as it uses the result
+   |
+32 | func (s set) whole() (func() int) from s.items {
+   |                                         ------
+
+error[E1501]: `tree.All` returns a function value that borrows `t.right.items`, and its result borrows from `t.left` alone
+  at fail/from_a_field_returned.cb:40:49
+   |
+40 | func (t tree) All() iter.Seq[int] from t.left { return t.right.All() }
+   |                                   ~~~~~~~~~~~ the result borrows from `t.left`
+   |                                                 ^^^^^^^^^^^^^^^^^^^^ this may refer to `t.right.items`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `t` while it uses the result
+help: to lend the whole of `t`, write `from t`: the caller then leaves all of it alone for as long as it uses the result
+help: name `t.right`
+   |
+40 | func (t tree) All() iter.Seq[int] from t.right { return t.right.All() }
+   |                                          ~~~~
+
+error[E1501]: `tree.held` returns a function value that borrows `t.right.items`, and its result borrows from `t.left.items` alone
+  at fail/from_a_field_returned.cb:44:2
+   |
+42 | func (t tree) held() iter.Seq[int] from t.left.items {
+   |                                    ~~~~~~~~~~~~~~~~~ the result borrows from `t.left.items`
+43 |     all := t.right.All()
+   |            ~~~~~~~ `t.right.items` is borrowed here
+44 |     return all
+   |     ^^^^^^^^^^ this may refer to `t.right.items`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `t` while it uses the result
+help: to lend the whole of `t`, write `from t`: the caller then leaves all of it alone for as long as it uses the result
+help: name `t.right.items`
+   |
+42 | func (t tree) held() iter.Seq[int] from t.right.items {
+   |                                           ~~~~
+
+cb: found 5 errors; run `cb explain E1501` to read more about the first

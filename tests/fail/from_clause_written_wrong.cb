@@ -1,0 +1,19 @@
+package main
+
+func twice(a []byte, b []byte) []byte from a from b { return a }
+
+type Pick func(a []byte, b []byte) []byte from a, b
+
+func lines(a []byte, b []byte) []byte from (
+	a,
+	b
+) {
+	return a
+}
+
+func below(a []byte, b []byte) []byte
+	from (a, b) {
+	return a
+}
+
+func main() {}

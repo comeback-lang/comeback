@@ -1,0 +1,40 @@
+package main
+
+func fill(to inout []int, from []int) {
+	for i := range min(len(to), len(from)) {
+		to[i] = from[i]
+	}
+}
+
+func both(a inout []int, b inout []int) { a[0], b[0] = 1, 2 }
+
+func pick(a inout []int, b inout []int) []int from (a, b) {
+	if len(a) > len(b) {
+		return a[:]
+	}
+	return b[:]
+}
+
+func each(a inout []int, b inout []int) (mutating func()) from (a, b) {
+	return func() { a[0], b[0] = b[0], a[0] }
+}
+
+type Table struct {
+	rows []int
+	size int
+}
+
+func (t inout Table) take(xs []int) { t.size = len(xs) }
+
+func main() {
+	xs := []int{1, 2, 3}
+	both(&xs[:1], &xs[1:])
+	fill(&xs[:1], xs[1:])
+	fill(&xs, xs[1:])
+	println(len(pick(&xs[:1], &xs[1:])))
+	each(&xs[:1], &xs[1:])()
+	f := each(&xs, &xs)
+	f()
+	t := Table{rows: []int{1}}
+	t.take(t.rows[:1])
+}

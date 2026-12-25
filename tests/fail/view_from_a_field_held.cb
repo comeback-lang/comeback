@@ -1,0 +1,57 @@
+package main
+
+type token view struct {
+	text []byte
+}
+
+type lexer struct {
+	src  []byte
+	more []byte
+	pos  int
+}
+
+func (l lexer) token() token from l.src { return token{text: l.src[l.pos:]} }
+
+func (l inout lexer) next() token? from l.src {
+	l.pos++
+	if l.pos == len(l.src) {
+		return none
+	}
+	return token{text: l.src[l.pos:]}
+}
+
+func (l lexer) wrong() token from l.src { return token{text: l.more} }
+
+func (l lexer) other() token from l.more { return l.token() }
+
+func (l lexer) whole(more bool) token from l.more {
+	t := token{text: l.more}
+	if more {
+		t.text = l.src
+	}
+	return t
+}
+
+func changed() {
+	l := lexer{src: []byte("ab")}
+	t := l.token()
+	l.src = []byte{}
+	println(len(t.text))
+}
+
+// `next` takes the lexer with `inout`, and may change all of it.
+func second() {
+	l := lexer{src: []byte("ab")}
+	t := l.next() or { return }
+	u := l.next() or { return }
+	println(len(t.text), len(u.text))
+}
+
+func inLoop() {
+	l := lexer{src: []byte("ab")}
+	for t := l.next() {
+		l.src = clone(t.text)
+	}
+}
+
+func main() {}

@@ -109,6 +109,10 @@ func (t Table) Clone() Table {
 		c.modes = append(c.modes, x)
 	}
 	c.wholes, c.reads, c.tildes = copyBools(t.wholes), copyBools(t.reads), copyBools(t.tildes)
+	c.clauses = []Clause{}
+	for _, x := range t.clauses {
+		c.clauses = append(c.clauses, x)
+	}
 	c.members = []EnumMember{}
 	for _, x := range t.members {
 		c.members = append(c.members, x)

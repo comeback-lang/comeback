@@ -1,0 +1,94 @@
+error[E1501]: `other` returns a borrow of `r.more`, and its result borrows from `r.buf` alone
+  at fail/lending_a_field_returned.cb:12:42
+   |
+12 | func other(r reader) []byte from r.buf { return r.more[1:] }
+   |                             ~~~~~~~~~~ the result borrows from `r.buf`
+   |                                          ^^^^^^^^^^^^^^^^^ this may refer to `r.more`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `r` while it uses the result
+help: to lend the whole of `r`, write `from r`: the caller then leaves all of it alone for as long as it uses the result
+help: name `r.more`
+   |
+12 | func other(r reader) []byte from r.more { return r.more[1:] }
+   |                                    ~~~~
+
+error[E1501]: `either` returns a borrow of `r.more`, and its result borrows from `r.buf` alone
+  at fail/lending_a_field_returned.cb:17:3
+   |
+15 | func either(r reader, more bool) []byte from r.buf {
+   |                                         ~~~~~~~~~~ the result borrows from `r.buf`
+16 |     if more {
+17 |         return r.more[:]
+   |         ^^^^^^^^^^^^^^^^ this may refer to `r.more`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `r` while it uses the result
+help: to lend the whole of `r`, write `from r`: the caller then leaves all of it alone for as long as it uses the result
+help: name `r.more` as well
+   |
+15 | func either(r reader, more bool) []byte from (r.buf, r.more) {
+   |                                              ~~~~~~~~~~~~~~~
+
+error[E1501]: `held` returns a borrow of `r.more`, and its result borrows from `r.buf` alone
+  at fail/lending_a_field_returned.cb:28:2
+   |
+23 | func held(r reader) []byte from r.buf {
+   |                            ~~~~~~~~~~ the result borrows from `r.buf`
+  ...
+26 |         b = r.more[:]
+   |             ~~~~~~~~~ `r.more` is borrowed here
+27 |     }
+28 |     return b
+   |     ^^^^^^^^ this may refer to `r.more`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `r` while it uses the result
+help: to lend the whole of `r`, write `from r`: the caller then leaves all of it alone for as long as it uses the result
+help: name `r.more` as well
+   |
+23 | func held(r reader) []byte from (r.buf, r.more) {
+   |                                 ~~~~~~~~~~~~~~~
+
+error[E1501]: `handed` returns a borrow of `r.buf`, and its result borrows from `r.more` alone
+  at fail/lending_a_field_returned.cb:32:44
+   |
+32 | func handed(r reader) []byte from r.more { return r.pending() }
+   |                              ~~~~~~~~~~~ the result borrows from `r.more`
+   |                                            ^^^^^^^^^^^^^^^^^^ this may refer to `r.buf`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `r` while it uses the result
+help: to lend the whole of `r`, write `from r`: the caller then leaves all of it alone for as long as it uses the result
+help: name `r.buf`
+   |
+32 | func handed(r reader) []byte from r.buf { return r.pending() }
+   |                                     ~~~
+
+error[E1501]: `tree.deep` returns a borrow of `t.right.buf`, and its result borrows from `t.left.buf` alone
+  at fail/lending_a_field_returned.cb:38:47
+   |
+38 | func (t tree) deep() []byte from t.left.buf { return t.right.pending() }
+   |                             ~~~~~~~~~~~~~~~ the result borrows from `t.left.buf`
+   |                                               ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `t.right.buf`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `t` while it uses the result
+help: to lend the whole of `t`, write `from t`: the caller then leaves all of it alone for as long as it uses the result
+help: name `t.right.buf`
+   |
+38 | func (t tree) deep() []byte from t.right.buf { return t.right.pending() }
+   |                                    ~~~~
+
+error[E1501]: `node.at` returns a borrow of `n.kids`, and its result borrows from `n.val` alone
+  at fail/lending_a_field_returned.cb:49:2
+   |
+45 | func (n node) at(depth int) []int from n.val {
+   |                                   ~~~~~~~~~~ the result borrows from `n.val`
+  ...
+49 |     return n.kids[0].at(depth - 1)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `n.kids`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `n` while it uses the result
+help: to lend the whole of `n`, write `from n`: the caller then leaves all of it alone for as long as it uses the result
+help: name `n.kids` as well
+   |
+45 | func (n node) at(depth int) []int from (n.val, n.kids) {
+   |                                        ~~~~~~~~~~~~~~~
+
+cb: found 6 errors; run `cb explain E1501` to read more about the first

@@ -1,0 +1,75 @@
+error[E0701]: `p.free` cannot be returned: that would move it out of the receiver `p`, which the caller lent
+  at fail/view_and_its_neighbours_returned.cb:13:63
+   |
+13 | func (p Page) First() (Row, []int) { return Row{Key: p.data}, p.free }
+   |       ~ `p` is declared in the default mode, which borrows it from the caller
+   |                                                               ^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.free)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `p`, say so in the signature
+   |
+13 | func (p Page) First() (Row, []int) from p { return Row{Key: p.data}, p.free }
+   |                                    ++++++
+
+error[E0804]: `b[1:]` is a window and cannot be returned
+  at fail/view_and_its_neighbours_returned.cb:15:62
+   |
+15 | func parts(b []byte) (Row, []byte) { return Row{Key: b[:1]}, b[1:] }
+   |                                                              ^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `b`, say so in the signature
+   |
+15 | func parts(b []byte) (Row, []byte) from b { return Row{Key: b[:1]}, b[1:] }
+   |                                    ++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+15 | func parts(b []byte) (Row, []byte) { return Row{Key: b[:1]}, clone(b[1:]) }
+   |                                                              ++++++     +
+
+error[E1501]: `clone(p.free)` is no place of `p`, and `Last` returns only what it lends from there
+  at fail/view_and_its_neighbours_returned.cb:18:69
+   |
+18 | func (p Page) Last() (Row, []int) from p { return Row{Key: p.data}, clone(p.free) }
+   |                                   ~~~~~~ what `Last` returns borrows from `p`
+   |                                                                     ^^^^^^^^^^^^^ this value is made here, and nobody would own it once `Last` has returned
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the receiver itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `p` is returned
+help: to lend the caller the place itself, leave out `clone`
+   |
+18 | func (p Page) Last() (Row, []int) from p { return Row{Key: p.data}, p.free }
+   |                                                                     ~~~~~~
+
+error[E1506]: the result of `both` could borrow from `a` or `b`
+  at fail/view_and_its_neighbours_returned.cb:21:32
+   |
+21 | func both(a []byte, b []byte) (Row, int) { return Row{Key: a}, len(b) }
+   |                                ^^^ a `Row` refers to values that live elsewhere
+   |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
+help: when it refers to `a`, say so
+   |
+21 | func both(a []byte, b []byte) (Row, int) from a { return Row{Key: a}, len(b) }
+   |                                          ++++++
+help: when it refers to `b`, say so
+   |
+21 | func both(a []byte, b []byte) (Row, int) from b { return Row{Key: a}, len(b) }
+   |                                          ++++++
+help: when it may refer to either, name both
+   |
+21 | func both(a []byte, b []byte) (Row, int) from (a, b) { return Row{Key: a}, len(b) }
+   |                                          +++++++++++
+
+error[E1506]: the signature of `nothing` does not say what its result borrows from
+  at fail/view_and_its_neighbours_returned.cb:23:22
+   |
+23 | func nothing(n int) (Row, int) { return Row{Key: []byte{}}, n }
+   |                      ^^^ a `Row` refers to values that live elsewhere, and nothing is lent to `nothing`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+help: take what the view refers to as a parameter
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

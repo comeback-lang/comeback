@@ -20,7 +20,7 @@ func (t table) Of(i int) row from table { return t.rows[i] }
 
 func (t table) Get(k string) row? ! error from t { return t.by[k] }
 
-func first(a []row, b []row) row from (a, b) { return a[0] }
+func first(a []row, b []row) row from (a, b, a) { return a[0] }
 
 func tail(xs []int, n int) []int from n { return xs[n:] }
 

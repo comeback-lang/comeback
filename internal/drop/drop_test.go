@@ -222,9 +222,12 @@ func TestElaborationKeepsWhatAFunctionIs(t *testing.T) {
 		case reflect.Struct:
 			field.Set(reflect.ValueOf(source.Span{Start: 3, End: 9}))
 		case reflect.Slice:
-			if field.Type().Elem().Kind() == reflect.Int32 {
+			switch field.Interface().(type) {
+			case []int32:
 				field.Set(reflect.ValueOf([]int32{7})) // a list of locals
-			} else {
+			case []types.Source:
+				field.Set(reflect.ValueOf([]types.Source{{At: 0, Self: true, Path: []int32{1}}}))
+			default:
 				field.Set(reflect.ValueOf([]source.Span{{Start: 3, End: 9}}))
 			}
 		default:

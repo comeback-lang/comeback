@@ -1,0 +1,108 @@
+error[E0199]: calls that lend a place, as the value of several package variables, are not supported yet
+  at fail/lending_several_results_misused.cb:24:19
+   |
+24 | var left, right = root.Look()
+   |                   ^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the variables without a value, and give them theirs in the function `init`
+
+error[E0802]: parameter `a` of `exchange` is `inout`, so it takes a variable, and result 1 of `t.Sides()` is no variable
+  at fail/lending_several_results_misused.cb:28:11
+   |
+18 | func exchange(a inout Node, b inout Node) { swap(&a, &b) }
+   |               ~ declared `inout` here
+  ...
+28 |     exchange(t.Sides())
+   |              ^^^^^^^^^ the results of this call become the arguments
+   |
+note: an `inout` parameter borrows the caller's value for writing, and the argument is written with `&`, which shows where the call is made that the value may come back changed
+help: give the results names first, with `&` in front of the call, and pass them one by one: `p, q := &t.Sides()`
+
+error[E0410]: `l.name` is assigned, but `l` is a borrow that cannot be written through
+  at fail/lending_several_results_misused.cb:30:2
+   |
+29 |     l, r := t.Sides()
+   |     ~ `l` is bound to what the call lends without `&`, which is to read it
+30 |     l.name = "l"
+   |     ^^^^^^ this would change what `l` only reads
+   |
+note: a function with a `from` clause lends a place that stays where it is. A variable that is declared from the call reads that place, and one that is declared with `&` before the call can be written through: the `&` shows that the write reaches another value
+help: to write through `l`, bind it with `&`
+   |
+29 |     l, r := &t.Sides()
+   |             +
+
+error[E0411]: `t.Sides()` returns 2 values, but there are 3 variables on the left
+  at fail/lending_several_results_misused.cb:32:14
+   |
+32 |     x, y, z := &t.Sides()
+   |     ~~~~~~~ 3 variables
+   |                 ^^^^^^^^^ returns `(Node, Node)`
+   |
+help: give every value a place, and use `_` for a value that is not needed
+
+error[E0410]: `n.name` is assigned, but `n` is a borrow that cannot be written through
+  at fail/lending_several_results_misused.cb:34:2
+   |
+16 | func (t Tree) Look() (Node, int) from t { return t.right, t.count }
+   |                                  ~~~~~~ what `Look` returns borrows from `t`
+  ...
+33 |     n, _ := &t.Look()
+   |     ~ `n` borrows from what `t.Look()` lends for reading
+34 |     n.name = "n"
+   |     ^^^^^^ this would change what `n` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Look` takes `t` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the receiver `t` of `Look` in the mode `inout`
+
+error[E0701]: result 1 of `t.Look()` cannot be stored in `other.left`: that would move it out of `t`, which `t.Look()` only lends
+  at fail/lending_several_results_misused.cb:36:28
+   |
+36 |     other.left, other.count = t.Look()
+   |                               ^^^^^^^^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: give the values names first: `p, q := t.Look()`
+help: to store a copy of its own, write `clone(p)`
+
+error[E0206]: `adopt` takes 1 argument, but 2 were given
+  at fail/lending_several_results_misused.cb:38:8
+   |
+20 | func adopt(n sink Node) { println(n.name) }
+   |           ~~~~~~~~~~~~~ `adopt` declares 1 parameter
+  ...
+38 |     adopt(t.Look())
+   |           ^^^^^^^^ `t.Look()` returns 2 values
+
+error[E0428]: `t.Look()` returns 2 values, and one is needed here
+  at fail/lending_several_results_misused.cb:39:14
+   |
+39 |     println(len(t.Look()))
+   |                 ^^^^^^^^ this call yields 2 values: `(Node, int)`
+   |
+help: take the values apart first, as in `p, q := t.Look()`
+
+error[E0701]: `k` cannot be stored in `kept`: that would move it out of `t.Look()`, which `k` only borrows
+  at fail/lending_several_results_misused.cb:42:22
+   |
+42 |     kept = append(kept, k)
+   |                         ^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(k)`
+
+error[E0813]: `Tree{}.Look()` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_several_results_misused.cb:43:10
+   |
+16 | func (t Tree) Look() (Node, int) from t { return t.right, t.count }
+   |                                  ~~~~~~ what `Look` returns borrows from `t`
+  ...
+43 |     a, b := Tree{}.Look()
+   |             ^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the function with that: `items := Tree{}`
+
+cb: found 10 errors; run `cb explain E0199` to read more about the first

@@ -170,6 +170,8 @@ func (c *checker) exprNode(node int32) operand {
 		return c.binaryOp(node, n.Op, x, y)
 	case syntax.NodeCall:
 		return c.call(node)
+	case syntax.NodePart:
+		return c.part(node)
 	case syntax.NodeSelector:
 		return c.selector(node)
 	case syntax.NodeIndex:
@@ -441,7 +443,7 @@ func (c *checker) single(x *operand) {
 			Code:    diag.MultipleValues,
 			Message: "`" + c.text(x.node) + "` returns " + strconv.Itoa(T.Count(x.typ)) + " values, and one is needed here",
 			Primary: diag.Label{Span: c.span(x.node), Text: "this call yields " + strconv.Itoa(T.Count(x.typ)) + " values: `" + c.typeName(x.typ) + "`"},
-			Help:    []string{"take the values apart first, as in `a, b := " + c.text(x.node) + "`"},
+			Help:    []string{"take the values apart first, as in `" + c.namesFor(T.Count(x.typ)) + " := " + c.text(x.node) + "`"},
 		})
 	case modeNoValue:
 		c.noValue(x.node, "but a value is needed here")
@@ -860,7 +862,7 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 			// shows the value under it.
 			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.tree.Text(node) + ")", Text: "convert it"}}
 		}
-		if m, p, into := c.paramStep(found, target); len(d.Fixes) == 0 && len(d.Help) == 0 && m != types.Invalid && !(c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple) {
+		if m, p, into := c.paramStep(found, target); len(d.Fixes) == 0 && len(d.Help) == 0 && m != types.Invalid && !c.oneOfSeveral(node) {
 			// The step is taken from the form that every type of the set is built as.
 			d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.convName(target) + "(" + c.convName(m) + "(" + c.tree.Text(node) + "))", Text: "convert it to `" + c.typeName(m) + "`, the form that every type of `" + c.typeName(p) + "` is built as, and take the step from there"}}
 			if T.IsParam(T.Underlying(p)) {
@@ -1496,7 +1498,7 @@ func (c *checker) optionalsApartWrong(x operand, target types.Type, context stri
 	switch {
 	case c.notOurs(&d, x.typ, target):
 		// The conversion is another package's to write.
-	case c.tree.Node(c.strip(x.node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(x.node)]) == types.KindTuple:
+	case c.oneOfSeveral(x.node):
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(x.typ) + "`: `" + c.convName(target) + "(...)`"}
 	default:
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
@@ -1521,7 +1523,7 @@ func (c *checker) paramRelabels(node int32, found types.Type, target types.Type)
 	if pkg, _ := c.keptBy(found, target); pkg >= 0 {
 		return false
 	}
-	return !(c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple)
+	return !c.oneOfSeveral(node)
 }
 
 // paramStep returns the type that a value of type v is converted to first, on its way
@@ -1670,7 +1672,7 @@ func (c *checker) renamedApartWrong(x operand, target types.Type, context string
 		c.report(d)
 		return
 	}
-	if c.tree.Node(c.strip(x.node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(x.node)]) == types.KindTuple {
+	if c.oneOfSeveral(x.node) {
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(x.typ) + "`: `" + c.convName(target) + "(...)`"}
 	} else {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
@@ -1879,9 +1881,9 @@ func (c *checker) unaryOf(node int32) operand {
 			d.Notes = []string{"comeback has no pointers to variables, fields or elements: " + c.a(T.Pointer(x.typ)) + " owns a value that lives on the heap, and is made with `new`"}
 			d.Fixes = []diag.Fix{}
 			d.Help = []string{"to hand out the value itself, declare the result `" + result + "` and return `" + place + "`: a value of a copy type is copied, and one of a move type is cloned, or taken out with `replace`"}
-			if from := c.lentParam(x, n.A); from != 0 && !(T.Kind(c.returningTo) == types.KindOptional && c.info.Funcs[c.fn].Fails) {
+			if from := c.lentParams(x, n.A); len(from) == 1 && !(T.Kind(c.returningTo) == types.KindOptional && c.info.Funcs[c.fn].Fails) {
 				// What the program asks for is what the clause says.
-				d.Help = []string{"to lend the caller the value where it is, declare the result `" + result + " from " + c.info.Objects[from].Name + "` and return `" + place + "`"}
+				d.Help = []string{"to lend the caller the value where it is, declare the result `" + result + " from " + c.info.Objects[from[0]].Name + "` and return `" + place + "`"}
 				if T.IsCopy(x.typ) {
 					d.Help = append(d.Help, "to give the caller a value of its own, declare the result `"+result+"` and return `"+place+"`, which is a copy")
 				} else if c.cloneable(x.typ) {

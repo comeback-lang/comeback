@@ -28,6 +28,7 @@ func (c *checker) stmtList(list int32) {
 // innermost one that is no block, which is what a fix puts in an `unsafe` block.
 func (c *checker) stmt(node int32) {
 	outer := c.inStmt
+	c.partNow = 0
 	n := c.tree.Node(node)
 	switch {
 	case n.Kind == syntax.NodeBlock || n.Kind == syntax.NodeUnsafe || n.Kind == syntax.NodeLabeled:
@@ -332,7 +333,7 @@ func (c *checker) lendsBroken(call int32) bool {
 		return false
 	}
 	f := c.info.Funcs[of.Func]
-	return c.info.Source(f) != 0 && c.info.Lends(f) && !f.Fails && c.info.Types.Lends(f.Sig)&types.LendsMaybe == 0
+	return c.info.Source(f) != 0 && c.info.Lends(f) && !f.Fails && c.info.Types.Lends(f.Sig, 0)&types.LendsMaybe == 0
 }
 
 // notAssignable reports an expression on the left of an assignment that is not a place.
@@ -664,8 +665,8 @@ func (c *checker) wantedVars() {
 
 // takesOwner checks a place on the left of an assignment that takes one of the values
 // of a call: such a value owns what it holds, so a variable that holds a window cannot
-// take it. value is the call.
-func (c *checker) takesOwner(l int32, x operand, value int32) bool {
+// take it. value is the call, and at says which of its values it is.
+func (c *checker) takesOwner(l int32, x operand, value int32, at int) bool {
 	inner := c.strip(l)
 	if c.wholeWindow(l, x, 0) {
 		return true
@@ -685,8 +686,19 @@ func (c *checker) takesOwner(l int32, x operand, value int32) bool {
 		c.stood = append(c.stood, stoodUse{obj: x.root, node: inner})
 		return false
 	}
-	c.kindMismatch(l, x.root, operand{mode: modeValue, typ: o.Type, node: value}, value)
+	c.kindMismatch(l, x.root, operand{mode: modeValue, typ: o.Type, node: value}, value, "result "+strconv.Itoa(at+1)+" of `"+c.text(value)+"`")
 	return true
+}
+
+// readWindow reports whether the left side of an assignment is a variable that holds a window
+// to read through, and that stands for no place.
+func (c *checker) readWindow(l int32) bool {
+	l = c.strip(l)
+	if c.tree.Node(l).Kind != syntax.NodeIdent {
+		return false
+	}
+	o := c.info.Objects[c.lookup(c.tree.Name(l))]
+	return o.Kind == ObjVar && o.Window && o.ReadOnly && !o.Param && !o.Stands
 }
 
 // contextOf names the left side of an assignment for a message about types, and
@@ -717,21 +729,32 @@ func (c *checker) assignment(node int32) {
 			c.assignOne(c.tree.ListAt(n.A, i), c.tree.ListAt(n.B, i))
 		}
 	case nr == 1:
+		value := c.tree.ListAt(n.B, 0)
+		c.ask(value, askTwo, n.A)
+		x, rewritten := c.severalFrom(node, n, value)
+		if rewritten {
+			c.assignment(node)
+			return
+		}
 		lefts := []operand{}
 		blanks := []bool{}
 		for i := 0; i < nl; i++ {
-			x, blank := c.target(c.tree.ListAt(n.A, i))
-			lefts = append(lefts, x)
+			if l := c.tree.ListAt(n.A, i); x.mode == modeValue && c.readWindow(l) {
+				// It takes no value that owns anything, also where it is made with `&`.
+				c.takesOwner(l, c.lhs(l), value, i)
+				lefts = append(lefts, invalid())
+				blanks = append(blanks, false)
+				continue
+			}
+			left, blank := c.target(c.tree.ListAt(n.A, i))
+			lefts = append(lefts, left)
 			blanks = append(blanks, blank)
 		}
-		value := c.tree.ListAt(n.B, 0)
-		c.ask(value, askTwo, n.A)
-		x := c.expr(value)
 		if !c.several(&x, n.A, value, "place") {
 			return
 		}
 		for i := 0; i < nl; i++ {
-			if blanks[i] || lefts[i].mode == modeInvalid || c.takesOwner(c.tree.ListAt(n.A, i), lefts[i], value) || c.lentInterface(c.tree.ListAt(n.A, i), lefts[i], "given another value") {
+			if blanks[i] || lefts[i].mode == modeInvalid || c.takesOwner(c.tree.ListAt(n.A, i), lefts[i], value, i) || c.lentInterface(c.tree.ListAt(n.A, i), lefts[i], "given another value") {
 				continue
 			}
 			context, decl := c.contextOf(c.tree.ListAt(n.A, i))
@@ -1184,6 +1207,9 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 	T := &c.info.Types
 	nl := c.tree.ListLen(names)
 	left := source.Span{Start: c.span(c.tree.ListAt(names, 0)).Start, End: c.span(c.tree.ListAt(names, nl-1)).End}
+	if x.parts != 0 && c.isBorrow(value) {
+		value = c.operandOf(value)
+	}
 	switch {
 	case x.mode == modeInvalid:
 		return false
@@ -1347,7 +1373,7 @@ func (c *checker) assignValue(l int32, r int32) {
 					c.rebind(l, r)
 					return
 				}
-				c.kindMismatch(l, c.info.Ref[inner], x, r)
+				c.kindMismatch(l, c.info.Ref[inner], x, r, c.valueText(r))
 				return
 			}
 			how := "stored in `" + c.text(l) + "`"
@@ -1476,7 +1502,11 @@ func (c *checker) localVar(spec int32) {
 	if n.B != 0 {
 		declared = c.typ(n.B)
 	}
-	result, kinds, roots := c.initializers(n.A, declared, n.B, n.C, []int32{})
+	result, kinds, roots, values := c.initializers(n.A, declared, n.B, n.C, []int32{})
+	if values != n.C {
+		n.C = values
+		c.tree.Nodes[spec] = n
+	}
 	paired := c.tree.ListLen(n.A) == c.tree.ListLen(n.C)
 	for k := 0; k < c.tree.ListLen(n.A); k++ {
 		ident := c.tree.ListAt(n.A, k)
@@ -1555,7 +1585,11 @@ func (c *checker) shortDecl(node int32) {
 	case nr == 1:
 		value := c.tree.ListAt(n.B, 0)
 		c.ask(value, askTwo, n.A)
-		x := c.expr(value)
+		x, rewritten := c.severalFrom(node, n, value)
+		if rewritten {
+			c.shortDecl(node)
+			return
+		}
 		if c.several(&x, n.A, value, "variable") {
 			for i := 0; i < nl; i++ {
 				part := T.At(x.typ, i)
@@ -1602,7 +1636,9 @@ func (c *checker) shortDecl(node int32) {
 					x.mode = modeConst
 					c.notAssignable(l, x)
 				case o.Type != types.Invalid:
-					if c.place(&x, l, "`"+o.Name+"` is assigned") && nr == 1 && !c.takesOwner(l, x, c.tree.ListAt(n.B, 0)) {
+					if nr == 1 && c.readWindow(l) {
+						c.takesOwner(l, x, c.tree.ListAt(n.B, 0), i)
+					} else if c.place(&x, l, "`"+o.Name+"` is assigned") && nr == 1 && !c.takesOwner(l, x, c.tree.ListAt(n.B, 0), i) {
 						// One value of a call is a whole value, as in an assignment.
 						c.lentInterface(l, x, "given another value")
 					}
@@ -2591,7 +2627,10 @@ func (c *checker) returnStmt(node int32) {
 	f := c.info.Funcs[fn]
 	decl := c.tree.Node(f.Decl)
 	count, results := c.tree.ListLen(n.A), len(f.Results)
-	if count == 1 && c.info.Lends(f) {
+	nth, with, said := c.nth, c.returnedWith, c.clauseSaid
+	defer func() { c.nth, c.returnedWith, c.clauseSaid = nth, with, said }()
+	c.nth, c.returnedWith, c.clauseSaid = 0, n.A, diag.Fix{}
+	if count == 1 && results == 1 && c.info.Lends(f) {
 		c.returnPlace(c.tree.ListAt(n.A, 0), fn)
 		return
 	}
@@ -2651,9 +2690,24 @@ func (c *checker) returnStmt(node int32) {
 			end := c.span(decl.B).End
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: " " + c.typeName(list[0].typ), Text: "declare the result"}}
 		}
+		if clause := c.tree.Node(decl.B).E; clause != 0 {
+			// `func (r Reader) pending() from r.buf`: the result was forgotten.
+			d.Related = append(d.Related, diag.Label{Span: c.span(clause), Text: "the clause says what the result borrows from"})
+			d.Fixes = []diag.Fix{}
+			if at := c.span(clause).Start; count == 1 && list[0].mode != modeInvalid && list[0].mode != modeNone && !T.IsUntyped(list[0].typ) {
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: c.typeName(list[0].typ) + " ", Text: "declare the result in front of the clause"}}
+			} else {
+				d.Help = []string{"declare the result in front of the clause"}
+			}
+		}
 		c.report(d)
 	case count == results:
 		for i := 0; i < count; i++ {
+			c.nth, c.returned = i, c.strip(c.tree.ListAt(n.A, i))
+			if results > 1 && c.info.LendsAt(f, i) {
+				c.returnPlace(c.tree.ListAt(n.A, i), fn)
+				continue
+			}
 			context := "the result of " + f.shown()
 			if results > 1 {
 				context = "result " + strconv.Itoa(i+1) + " of " + f.shown()
@@ -2680,6 +2734,12 @@ func (c *checker) returnStmt(node int32) {
 	case count == 1:
 		value := c.tree.ListAt(n.A, 0)
 		x := c.expr(value)
+		if parts, ok := c.partsFor(x, results, 0, 0); ok {
+			n.A = parts
+			c.tree.Nodes[node] = n
+			c.returnStmt(node)
+			return
+		}
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results {
 			for i := 0; i < results; i++ {
 				if c.viewOut(c.info.Objects[f.Results[i]].Type, value) {

@@ -1,0 +1,84 @@
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/lending_several_results_held.cb:20:70
+   |
+20 | func written(xs inout []int) ([]int, []int) from xs { return xs[:2], xs[1:] }
+   |                                                              ~~~~~~ `xs` is lent to the caller here
+   |                                                                      ^^^^^^ `xs` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/lending_several_results_held.cb:22:69
+   |
+22 | func (t inout Tree) Inside() (Node, []Node) from t { return t.left, t.left.kids[:] }
+   |                                                             ~~~~~~ `t.left` is lent to the caller here
+   |                                                                     ^^^^^^^^^^^^^^ `t.left.kids` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+error[E0810]: `xs` is changed while `b` borrows from it
+  at fail/lending_several_results_held.cb:34:2
+   |
+32 |     a, b := halves(xs)
+   |                    ~~ the result of `halves(xs)` borrows `xs` here
+33 |     println(len(a))
+34 |     xs = append(xs, 3)
+   |     ^^^^^^^^^^^^^^^^^^ `xs` is changed here
+35 |     println(len(b))
+   |                 ~ `b` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `xs`, and which place is not known here, so that all of `xs` stays lent from the call to the last use of what is returned
+help: use `b` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `t.count` is read while `r` borrows from `t` for writing
+  at fail/lending_several_results_held.cb:41:10
+   |
+39 |     l, r := &t.Sides()
+   |              ~ the result of `t.Sides()` borrows `t` here, to write through it
+40 |     l.name = "l"
+41 |     println(t.count)
+   |             ^^^^^^^ `t.count` is read here
+42 |     r.name = "r"
+   |     ~~~~~~~~~~~~ `r` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `r` for the last time before this, or reach the value through `r` until then
+
+error[E0810]: `t.left.name` is changed while `n` borrows from `t`
+  at fail/lending_several_results_held.cb:47:2
+   |
+46 |     n, count := t.Look()
+   |                 ~ the result of `t.Look()` borrows `t` here
+47 |     t.left.name = "left"
+   |     ^^^^^^^^^^^^^^^^^^^^ `t.left.name` is changed here
+48 |     println(n.name, count)
+   |             ~~~~~~ `n` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `n` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: `line` does not live as long as the borrow of it
+  at fail/lending_several_results_held.cb:57:18
+   |
+57 |         last, _ = next(line)
+   |                        ^^^^ the result of `next(line)` borrows `line` here
+58 |     }
+   |     ~ `line` is freed here, where its scope ends
+59 |     return clone(last.Key)
+   |                  ~~~~~~~~ and `last` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: the function that is called there returns a view of `line`, and what the view refers to is not known here, so that all of `line` stays lent from the call to the last use of the view
+help: declare `line` where `last` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+cb: found 6 errors; run `cb explain E0812` to read more about the first

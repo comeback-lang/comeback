@@ -67,7 +67,10 @@ func (c *checker) call(node int32) operand {
 	f := c.expr(n.A)
 	c.useNode = 0
 	x := c.callAs(node, f)
-	if len(x.lenders) == 1 && x.lenders[0].call == node && c.info.Lends(c.info.Funcs[c.info.Calls[node].Func]) {
+	if x.mode == modeValue && c.info.Types.Kind(x.typ) == types.KindTuple && c.info.Types.Borrows(c.info.Funcs[c.info.Calls[node].Func].Sig) {
+		return c.partsOfCall(node, x)
+	}
+	if len(x.lenders) > 0 && x.lenders[0].call == node && c.info.Lends(c.info.Funcs[c.info.Calls[node].Func]) {
 		return c.placeOfCall(node, x, opened)
 	}
 	if len(x.lenders) > 0 {
@@ -324,6 +327,11 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			}
 			x := c.argument(arg)
 			c.useNode = 0
+			if x.parts != 0 && nargs == 1 && n.Flag&syntax.FlagVariadic == 0 && c.takesParts(f, T.Count(x.typ), variadic) {
+				n.B, _ = c.partsFor(x, T.Count(x.typ), 0, 0)
+				c.tree.Nodes[node] = n
+				return c.argumentsFor(node, fi, infer, written)
+			}
 			if nparams > 0 && c.info.Objects[f.Params[min(i, nparams-1)]].Mode != types.ModeInout {
 				c.borrowThroughLocal(arg, before)
 			}
@@ -414,6 +422,10 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		for i := 0; i < count; i++ {
 			t, context, decl := c.parameter(fi, name, i)
 			if c.paramMode(fi, i) == types.ModeInout {
+				if args[0].parts != 0 {
+					c.partsLentOn(args[0], i, context, decl)
+					return result
+				}
 				d := diag.Diagnostic{
 					Code:    diag.MissingBorrow,
 					Message: context + " is `inout`, so it takes a variable, and result " + strconv.Itoa(i+1) + " of `" + c.text(args[0].node) + "` is no variable",
@@ -474,13 +486,18 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	}
 
 	if nargs != nparams && !(variadic && nargs >= nparams-1) {
+		if arg := c.tree.ListAt(n.B, 0); nargs == 1 && args[0].mode == modeInvalid && c.isBorrow(arg) && c.oneOfSeveral(c.operandOf(arg)) {
+			// `&` in front of a call that gives all the arguments was reported.
+			return result
+		}
 		c.argumentCount(node, fi, nargs, "")
 		for i := range args {
 			c.discard(&args[i])
 		}
-		if nargs == 0 && f.Sig != types.Invalid && c.rangeable(f.Sig) {
+		if nargs == 0 && f.Sig != types.Invalid && c.rangeable(f.Sig) || c.info.Source(f) != 0 {
 			// The report offered the function itself: that the call has no value is
-			// not said on top of it.
+			// not said on top of it. Nor is it said of a call that lends a place that
+			// it lends none, where it does not say of what.
 			result.mode = modeInvalid
 		}
 		return result
@@ -492,6 +509,10 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		had := args[i].typ
 		if args[i].mode == modeInvalid || args[i].mode == modeNone {
 			had = types.Invalid
+		}
+		c.partNow = 0
+		if arg := args[i].node; arg != 0 && c.tree.Node(arg).Kind == syntax.NodePart {
+			c.partNow = arg
 		}
 		// The values of a `...` parameter are stored in a new slice.
 		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, variadic && i >= nparams-1, c.paramOf(fi, i))
@@ -651,7 +672,7 @@ func (c *checker) readOnly(obj int32) bool {
 // function names it: `from p` lends the caller what the view borrows, and not the view.
 func (c *checker) copied(obj int32) bool {
 	o, T := c.info.Objects[obj], &c.info.Types
-	return T.HoldsBorrow(o.Type) && T.IsCopy(o.Type) && T.Lends(c.info.Funcs[o.Func].Sig)&types.LendsSelf == 0
+	return T.HoldsBorrow(o.Type) && T.IsCopy(o.Type) && !c.info.NamesSelf(c.info.Funcs[o.Func], obj)
 }
 
 // moves says why a type is a move type, as a clause: "a slice is a move type", "a

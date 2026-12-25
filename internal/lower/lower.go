@@ -117,6 +117,8 @@ type lowerer struct {
 	// leads has the temporaries that stand for a place which a call lends, or that hold the
 	// window it lends.
 	leads map[int32]bool
+	// parts has the values of the calls that return several of which some borrow, by the call.
+	parts map[int32][]mir.Operand
 	// kept has what the value that a return statement gave a result borrows from: the
 	// result is lent with it up to the return itself (see leave).
 	kept []carried
@@ -208,6 +210,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
+	l.parts = map[int32][]mir.Operand{}
 	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
@@ -534,22 +537,22 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	for _, obj := range cf.Params {
 		f.Params = append(f.Params, add(obj, mir.LocalParam))
 	}
-	if src := l.info.Source(cf); src != 0 {
+	f.From = []types.Source{}
+	for _, src := range l.info.Sources(cf) {
 		// What the function returns borrows: from the argument of this parameter
 		// where it is lent, and from what the argument borrowed from where the
 		// function takes it over.
 		at := len(caps)
-		if src != cf.Recv || !cf.Method {
+		if src.Obj != cf.Recv || !cf.Method {
 			for i, obj := range cf.Params {
-				if obj == src {
+				if obj == src.Obj {
 					at = len(f.Params) - len(cf.Params) + i
 				}
 			}
 		}
-		f.From = int32(at + 1)
-		f.FromSelf = l.fromSelf(cf)
+		f.From = append(f.From, types.Source{At: at, Self: src.Self, Path: src.Path})
 		f.Clause = l.clause(cf)
-		if l.obj(src).Mode == types.ModeSink && !l.info.Types.HoldsBorrow(l.obj(src).Type) {
+		if l.obj(src.Obj).Mode == types.ModeSink && !l.info.Types.HoldsBorrow(l.obj(src.Obj).Type) {
 			f.Locals[f.Params[at]].Carried = true
 		}
 	}
@@ -559,9 +562,9 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Params = append(f.Params, int32(len(f.Locals)-1))
 	}
 	f.Stops = cf.Recovery != 0
-	if l.info.Lends(cf) {
+	if l.info.Lends(cf) && len(cf.Results) == 1 {
 		// The place that is lent, or none, or an error.
-		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalResult, Type: l.lentType(cf), Span: f.Span})
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalResult, Type: l.lentType(cf, 0), Span: f.Span})
 		f.Results = append(f.Results, int32(len(f.Locals)-1))
 		return f
 	}
@@ -577,10 +580,14 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Results = append(f.Results, int32(len(f.Locals)-1))
 		return f
 	}
-	for _, obj := range cf.Results {
-		f.Results = append(f.Results, add(obj, mir.LocalResult))
+	for i, obj := range cf.Results {
+		at := add(obj, mir.LocalResult)
+		if l.info.LendsAt(cf, i) {
+			f.Locals[at].Type = l.lentType(cf, i)
+		}
+		f.Results = append(f.Results, at)
 	}
-	if f.From != 0 && len(f.Results) == 1 && !l.info.Types.HoldsBorrow(f.Locals[f.Results[0]].Type) {
+	if len(f.From) > 0 && len(f.Results) == 1 && !l.info.Types.HoldsBorrow(f.Locals[f.Results[0]].Type) {
 		f.Locals[f.Results[0]].Carried = true
 	}
 	return f
@@ -637,6 +644,7 @@ func (l *lowerer) body(fi int32) {
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
+	l.parts = map[int32][]mir.Operand{}
 	l.outs = []int32{}
 	l.sites = []int32{}
 	at := len(l.caps)
@@ -670,7 +678,11 @@ func (l *lowerer) body(fi int32) {
 	l.cur = l.block()
 	span := l.f.Span
 	l.open(true)
-	if src := l.info.Source(cf); src != 0 && l.obj(src).Cut && l.passTo(cf, src) == mir.PassRef && l.info.Types.Under(l.obj(src).Type) == types.KindSlice {
+	for _, named := range l.info.Sources(cf) {
+		src := named.Obj
+		if !l.obj(src).Cut || l.passTo(cf, src) != mir.PassRef || l.info.Types.Under(l.obj(src).Type) != types.KindSlice {
+			continue
+		}
 		// The place of the slice is the caller's, and what the function gives another window
 		// is a variable of its own.
 		o, at := l.obj(src), l.span(l.obj(src).Ident)
@@ -772,6 +784,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
+	l.parts = map[int32][]mir.Operand{}
 	l.cur = l.block()
 	placed := false
 	for _, g := range l.info.Globals {
@@ -1113,10 +1126,16 @@ func (l *lowerer) windowOf(v mir.Operand, write bool, span source.Span) mir.Oper
 	if v.Span.End > v.Span.Start {
 		span = v.Span
 	}
-	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: v.Type, Dependent: true, Span: span})
+	return l.bitsOf(v.Place, v.Type, write, span)
+}
+
+// bitsOf returns a temporary that holds the bits of the slice in a place, a window of all its
+// elements, to write through where write is set.
+func (l *lowerer) bitsOf(p mir.Place, t types.Type, write bool, span source.Span) mir.Operand {
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Dependent: true, Span: span})
 	local := int32(len(l.f.Locals) - 1)
-	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(local), Base: v.Place, Mut: write, Span: span})
-	return mir.Copy(mir.LocalPlace(local), v.Type)
+	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(local), Base: p, Mut: write, Span: span})
+	return mir.Copy(mir.LocalPlace(local), t)
 }
 
 // compute adds an assignment of an rvalue to a new temporary and returns the

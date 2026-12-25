@@ -1,29 +1,74 @@
-error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
-  at fail/from_on_several_results.cb:13:42
+error[E1501]: `row{}` is no place of `t`, and `Get` returns only what it lends from there
+  at fail/from_on_several_results.cb:19:9
    |
-13 | func (t table) Get(k string) (row, bool) from t { panic("not written") }
-   |                                          ^^^^^^ not supported by this version of cb
+15 | func (t table) Get(k string) (row, bool) from t {
+   |                                          ~~~~~~ what `Get` returns borrows from `t`
+  ...
+19 |     return row{}, false
+   |            ^^^^^ this value is made here, and nobody would own it once `Get` has returned
    |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
 help: to say whether there is one, declare one result that may be absent, and return `none` where there is nothing to lend: `row? from t`
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `t` is returned
 
-error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
-  at fail/from_on_several_results.cb:15:39
+error[E0199]: `from` clauses on an error that is one of several results are not supported yet
+  at fail/from_on_several_results.cb:22:40
    |
-15 | func (t table) At(i int) (row, error) from t { panic("not written") }
-   |                                       ^^^^^^ not supported by this version of cb
+22 | func (t table) At(i int) (row, error?) from t { return t.rows[i], none }
+   |                                        ^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: a function that can fail says so with `!`, and returns the error in place of the result: `row ! error from t`
+help: a function that can fail says so with `!`, and returns the error in place of its result: `row ! error from t`
 
-error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
-  at fail/from_on_several_results.cb:17:48
+error[E0824]: `Size` returns nothing that could borrow from `t`
+  at fail/from_on_several_results.cb:24:34
    |
-17 | func (t table) Pair(i int, j int) (row, []row) from t { panic("not written") }
-   |                                                ^^^^^^ not supported by this version of cb
+24 | func (t table) Size() (int, int) from t { return len(t.rows), len(t.by) }
+   |                                  ^^^^^^ each of the 2 results is copied
+   |
+note: among several results, one whose type is copied is a value of the caller's own, and a view or a value of any other type borrows from what the clause names
+help: remove the clause
+   |
+24 | func (t table) Size() (int, int) from t { return len(t.rows), len(t.by) }
+   |                                  ------
+
+error[E0199]: `from` clauses on an optional that is one of several results, and that lends a place, are not supported yet
+  at fail/from_on_several_results.cb:26:36
+   |
+26 | func (t table) First() (row?, int) from t { return t.by["a"], 1 }
+   |                                    ^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
-help: this version of cb accepts the clause on a function with one result
-help: to lend several places at once, take a function that is given them, as in `use func(row, []row)`, and call that
+help: declare one result: a `view struct` may have a field for each value that belongs together
 
-cb: found 3 errors; run `cb explain E0199` to read more about the first
+error[E0199]: `from` clauses on a function value that is one of several results are not supported yet
+  at fail/from_on_several_results.cb:28:41
+   |
+28 | func (t table) Each() (func() int, int) from t {
+   |                                         ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: return the function value alone: what the other results say can be asked of another function
+
+error[E0199]: `from` clauses on several results of a function which can fail are not supported yet
+  at fail/from_on_several_results.cb:32:49
+   |
+32 | func (t table) Pair(i int) (row, []int) ! error from t { return t.rows[i], t.rows[i].kids }
+   |                                                 ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare one result: a `view struct` may have a field for each value that belongs together
+
+error[E0824]: the function type returns nothing that could borrow from `xs`
+  at fail/from_on_several_results.cb:34:37
+   |
+34 | type Walk func(xs []int) (int, int) from xs
+   |                                     ^^^^^^^ each of the 2 results is copied
+   |
+note: among several results, one whose type is copied is a value of the caller's own, and a view or a value of any other type borrows from what the clause names
+help: remove the clause
+   |
+34 | type Walk func(xs []int) (int, int) from xs
+   |                                     -------
+
+cb: found 7 errors; run `cb explain E1501` to read more about the first

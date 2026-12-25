@@ -521,6 +521,11 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 		c.setType(node, types.Invalid)
 		return invalid()
 	}
+	if x.parts != 0 {
+		c.severalBorrowed(x)
+		c.setType(node, types.Invalid)
+		return invalid()
+	}
 	c.single(&x)
 	switch {
 	case x.mode == modeInvalid:
@@ -3011,7 +3016,11 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	inLiteral := c.captured(x.root)
 	if how == "returned" && !inLiteral {
-		d.Fixes = append(d.Fixes, c.placeClause(x.node, x)...)
+		fixes := c.placeClause(x.node, x)
+		if c.clauseAgain(fixes) {
+			return
+		}
+		d.Fixes = append(d.Fixes, fixes...)
 		if fix, ok := c.lendsRows(x.node, x.root); ok {
 			d.Fixes = append(d.Fixes, fix)
 		}
@@ -3904,6 +3913,18 @@ func (c *checker) clauseTold(root int32, how string) bool {
 	return false
 }
 
+// clauseAgain reports whether the clause that a message is about to propose for one of several
+// values of a `return` is the one that was proposed for another of them: the signature lacks it
+// once, and that is told once.
+func (c *checker) clauseAgain(fixes []diag.Fix) bool {
+	if len(fixes) == 0 {
+		return false
+	}
+	again := c.nth > 0 && fixes[0].Span == c.clauseSaid.Span && fixes[0].Replacement == c.clauseSaid.Replacement
+	c.clauseSaid = fixes[0]
+	return again
+}
+
 // escapes reports a window that is put where only a value that owns its storage may
 // go. how says what happens to it: "returned", "stored in a literal".
 func (c *checker) escapes(x operand, how string) {
@@ -3949,7 +3970,11 @@ func (c *checker) escapes(x operand, how string) {
 	if stands {
 		d.Notes = []string{"a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"}
 	}
-	d.Fixes = append(d.Fixes, c.placeClause(x.node, x)...)
+	fixes := c.placeClause(x.node, x)
+	if c.clauseAgain(fixes) {
+		return
+	}
+	d.Fixes = append(d.Fixes, fixes...)
 	if fix, ok := c.lendsRows(x.node, root); ok {
 		d.Fixes = append(d.Fixes, fix)
 	}
@@ -4002,24 +4027,33 @@ func (c *checker) cloneText(node int32, t types.Type, text string) (string, bool
 	return c.tree.Text(n.A) + "(clone(" + c.tree.Text(arg) + "))", true
 }
 
+// valueText names a value for a message: what is written, or one of the values of a call that
+// returns several.
+func (c *checker) valueText(value int32) string {
+	if n := c.tree.Node(value); n.Kind == syntax.NodePart {
+		return "result " + strconv.Itoa(int(n.B)+1) + " of `" + c.text(value) + "`"
+	}
+	return "`" + c.text(value) + "`"
+}
+
 // kindMismatch reports a value of one kind assigned to a variable of the other: a
-// variable holds a value it owns, or a window, for its whole life.
-func (c *checker) kindMismatch(l int32, obj int32, x operand, value int32) {
+// variable holds a value it owns, or a window, for its whole life. what names the value.
+func (c *checker) kindMismatch(l int32, obj int32, x operand, value int32, what string) {
 	o := c.info.Objects[obj]
 	d := diag.Diagnostic{Code: diag.OwnerOrWindow}
 	if o.Window {
-		d.Message = "`" + o.Name + "` holds a window, and `" + c.text(value) + "` is a slice that owns its elements"
+		d.Message = "`" + o.Name + "` holds a window, and " + what + " is a slice that owns its elements"
 		d.Primary = diag.Label{Span: c.span(value), Text: "nothing would own this slice"}
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` holds a window"}}
 		d.Notes = []string{"a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does"}
-		if kind := c.tree.Node(c.bare(value)).Kind; x.mode == modeVar && x.root != 0 && kind != syntax.NodeCall && kind != syntax.NodeOr {
+		if kind := c.tree.Node(c.bare(value)).Kind; x.mode == modeVar && x.root != 0 && kind != syntax.NodeCall && kind != syntax.NodeOr && kind != syntax.NodePart {
 			end := c.span(value).End
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "[:]", Text: "to look at `" + c.text(value) + "` through `" + o.Name + "`, take a window of it"}}
 		} else {
 			d.Help = []string{"store the slice in a variable of its own, and take a window of that"}
 		}
 	} else {
-		d.Message = "`" + o.Name + "` owns its elements, and `" + c.text(value) + "` is a window"
+		d.Message = "`" + o.Name + "` owns its elements, and " + what + " is a window"
 		d.Primary = diag.Label{Span: c.span(value), Text: "this refers to elements that something else owns"}
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared as an owner"}}
 		d.Notes = []string{"a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does"}
@@ -4222,7 +4256,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 			c.changes(obj, l, changeAssign)
 			return true
 		}
-		c.kindMismatch(l, obj, before, r)
+		c.kindMismatch(l, obj, before, r, c.valueText(r))
 		return true
 	}
 	if c.captured(obj) {
@@ -4373,17 +4407,17 @@ func (c *checker) lentBeside(other int32, param int32) bool {
 	return !c.besideSource(other, param) && c.lentForCall(other, param)
 }
 
-// besideSource reports whether a slice parameter is the one that the `from` clause of
+// besideSource reports whether a slice parameter is one that the `from` clause of
 // its function names, and other is another variable that the caller lent for the call.
 func (c *checker) besideSource(other int32, param int32) bool {
 	return other != param && c.isSource(param) && c.lentForCall(other, param)
 }
 
-// isSource reports whether a variable is the parameter that the `from` clause of its
+// isSource reports whether a variable is a parameter that the `from` clause of its
 // function names.
 func (c *checker) isSource(param int32) bool {
 	o := c.info.Objects[param]
-	return o.Func != -1 && c.info.Source(c.info.Funcs[o.Func]) == param
+	return o.Func != -1 && c.info.Names(c.info.Funcs[o.Func], param)
 }
 
 // lentForCall is the first half of lentBeside: what the caller keeps unchanged for as
@@ -4764,8 +4798,15 @@ func (c *checker) readOnlyWindow(obj int32, r int32, root int32) {
 	switch {
 	case c.locked(root):
 		so := c.info.Objects[root]
-		d.Related = append(d.Related, diag.Label{Span: c.span(so.Ident), Text: "`" + so.Name + "` is read only"})
-		d.Help = []string{"declare a second variable for the window that is only read"}
+		if so.call != 0 {
+			d.Notes = []string{}
+			c.callReads(&d, so.call)
+		} else if so.Ident != 0 {
+			d.Related = append(d.Related, diag.Label{Span: c.span(so.Ident), Text: "`" + so.Name + "` is read only"})
+		}
+		help := []string{"declare a second variable for the window that is only read"}
+		help = append(help, d.Help...)
+		d.Help = help
 	case c.tree.Node(c.bare(r)).Kind == syntax.NodeSlice && !c.isBorrow(r):
 		at := c.span(r).Start
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "make the window with `&`"}}

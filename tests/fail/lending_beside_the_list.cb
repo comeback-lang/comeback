@@ -1,0 +1,67 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func longer(a []byte, b []byte) []byte from (a, b) {
+	if len(a) > len(b) {
+		return a[:]
+	}
+	return b[:]
+}
+
+func zip(a []int, b []int) (func() int) from (a, b) {
+	return func() int { return a[0] + b[0] }
+}
+
+// A third one that the clause leaves out.
+func longest(a []byte, b []byte, c []byte) []byte from (a, b) {
+	if len(c) > len(b) {
+		return c[:]
+	}
+	return longer(a, b)
+}
+
+func first(a []byte, b []byte) []byte from a {
+	if len(b) == 0 {
+		return a[:]
+	}
+	return longer(a, b)
+}
+
+// One `return`: the clause names the wrong one.
+func second(a []byte, b []byte) []byte from a { return b[1:] }
+
+func sum(a []int, b []int, c []int) (func() int) from (a, b) {
+	return func() int { return a[0] + b[0] + c[0] }
+}
+
+func handed(a []int, b []int) (func() int) from a { return zip(a, b) }
+
+func local(a []int) (func() int) from a {
+	b := []int{1}
+	return zip(a, b)
+}
+
+// What is read and what is written do not lend one result for writing.
+func mixed(a inout []int, b []int) []int from (a, b) {
+	if len(b) > 0 {
+		return b[:]
+	}
+	return a[:]
+}
+
+func write(xs inout []int, ys []int) {
+	w := &mixed(&xs, ys)
+	w[0] = 1
+}
+
+// Without a clause.
+func none1(a []byte, b []byte) []byte { return longer(a, b) }
+
+func none2(a []int, b []int) (func() int) { return zip(a, b) }
+
+func none3(a []byte, b []byte) Row { return Row{Key: longer(a, b)} }
+
+func main() {}

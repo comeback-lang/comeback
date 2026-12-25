@@ -63,7 +63,7 @@ func lending() (Program, lendingTypes) {
 	measureFirst, checkFirst := checked(4, 3)
 	at := Func{
 		Name:    "main.At",
-		From:    1,
+		From:    []types.Source{{At: 0}},
 		Params:  []int32{0},
 		Results: []int32{1},
 		Locals: []Local{
@@ -86,7 +86,7 @@ func lending() (Program, lendingTypes) {
 	}
 	first := Func{
 		Name:    "main.First",
-		From:    1,
+		From:    []types.Source{{At: 0}},
 		Params:  []int32{0, 1},
 		Results: []int32{2},
 		Locals: []Local{
@@ -213,7 +213,7 @@ func TestLentPlacesAreHeld(t *testing.T) {
 
 		// What a function lends.
 		{"no parameter that is borrowed from", first, "has no parameter that it borrows from", func(p *Program, lt lendingTypes) {
-			p.Funcs[ldAt].From = 0
+			p.Funcs[ldAt].From = []types.Source{}
 		}},
 		{"a parameter that the function takes over", first, "a function returns a borrow from a parameter that it takes over", func(p *Program, lt lendingTypes) {
 			p.Funcs[ldAt].Locals[0].Ref, p.Funcs[ldAt].Locals[0].Dependent = false, false

@@ -1024,6 +1024,14 @@ func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 		tok := p.tok()
 		switch {
 		case p.quiet:
+		case tok.Kind == Semicolon && p.isWord(p.peek(), "from"):
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "the `from` clause of `" + p.tree.Name(name) + "` stands on a line of its own",
+				Primary: diag.Label{Span: p.peek().Span, Text: "this belongs to the line on which the signature ends"},
+				Related: []diag.Label{{Span: source.Span{Start: start, End: signatureEnd}, Text: "the end of this line ends the signature"}},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: signatureEnd, End: p.peek().Span.Start}, Replacement: " ", Text: "write the clause behind the result"}},
+			})
 		case tok.Kind == Semicolon || tok.Kind == EOF:
 			p.fail(diag.Diagnostic{
 				Code:    diag.UnexpectedToken,
@@ -1038,6 +1046,13 @@ func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 			}
 			sig := p.tree.Nodes[signature]
 			switch {
+			case sig.E != 0 && p.isWord(tok, "from"):
+				d.Help = []string{"one clause names everything that the result may borrow from, in parentheses: `from (a, b)`"}
+				if named := p.tree.Nodes[sig.E]; p.peek().Kind == Ident && p.peekAt(2).Kind == LeftBrace && p.tree.ListLen(named.A) == 1 {
+					first := p.file.Slice(p.tree.Nodes[p.tree.ListAt(named.A, 0)].Span)
+					d.Help = []string{}
+					d.Fixes = []diag.Fix{{Span: source.Span{Start: named.Span.Start, End: p.peek().Span.End}, Replacement: "from (" + first + ", " + p.file.Slice(p.peek().Span) + ")", Text: "one clause names everything that the result may borrow from, in parentheses"}}
+				}
 			case sig.E != 0 && tok.Kind == Question:
 				d.Help = []string{"the clause ends the signature, and stands behind the whole result: `Row? from t`"}
 			case sig.E != 0 && tok.Kind == Not:
@@ -1220,7 +1235,8 @@ func (p *parser) signatureOf(declared bool) (int32, bool, bool) {
 }
 
 // fromClause parses the `from` clause that ends a signature: the word, and the name of
-// the parameter or the receiver that the result borrows from, or several in parentheses.
+// the parameter or the receiver that the result borrows from, or of a field in it, as in
+// `from r.buf`, or several in parentheses.
 // Without them a comma would belong to the clause or to the list that the signature stands
 // in, as in `func f(g func(a []byte) []byte from a, b []byte)`. Where it can only belong to
 // the clause, declared is set, and the message says what is missing.
@@ -1252,13 +1268,12 @@ func (p *parser) fromClause(declared bool) (int32, bool) {
 			})
 			return 0, false
 		}
-		names = append(names, p.ident())
-		p.tree.Nodes[names[len(names)-1]].Flag |= lent
-		if p.tok().Kind == Period {
-			// `from s.items`: a part of a parameter as the source.
-			p.unsupportedWithHelp(source.Span{Start: word.Span.Start, End: p.through().End}, "`from` clauses that name a part of a parameter", []string{"name the parameter itself: `from " + p.tree.Name(names[len(names)-1]) + "`; the result then borrows the whole of it"})
+		named, ok := p.sourceName(word)
+		if !ok {
 			return 0, false
 		}
+		p.tree.Nodes[named].Flag |= lent
+		names = append(names, named)
 		if p.tok().Kind != Comma || !listed && !(declared && (p.peek().Kind == Ident || p.peek().Kind == And)) && !p.namesOfLiteral() {
 			break
 		}
@@ -1284,12 +1299,50 @@ func (p *parser) fromClause(declared bool) (int32, bool) {
 		if p.tok().Kind != RightParen {
 			d := p.expected("`)`", "the names after `from` end here")
 			d.Related = append(d.Related, diag.Label{Span: open, Text: "the list starts here"})
+			if end := p.toks[p.pos-1].Span.End; p.tok().Kind == Semicolon {
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: ",", Text: "in a list that goes over several lines, a comma stands behind the last name as well"}}
+			}
 			p.fail(d)
 			return 0, false
 		}
 		p.advance()
 	}
 	return p.add(Node{Kind: NodeFrom, Span: p.span(word.Span.Start), A: p.addList(names)}), true
+}
+
+// sourceName parses a name of a `from` clause, which stands after word: the parameter, and the
+// fields that lead to the part of it that is lent, as a selector.
+func (p *parser) sourceName(word Token) (int32, bool) {
+	start := p.tok().Span.Start
+	node := p.ident()
+	for p.tok().Kind == Period && p.peek().Kind == Ident {
+		p.advance()
+		field := p.ident()
+		node = p.add(Node{Kind: NodeSelector, Span: p.span(start), A: node, B: field})
+	}
+	tok := p.tok()
+	if tok.Kind != Period && (tok.Kind != LeftBracket && tok.Kind != LeftParen || tok.Span.Start != p.previousEnd(0)) {
+		return node, true
+	}
+	span := p.span(start)
+	name := p.file.Slice(span)
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a `from` clause names a parameter or a field of one, and nothing inside of it",
+		Primary: diag.Label{Span: tok.Span, Text: "the name ends before this"},
+		Related: []diag.Label{{Span: word.Span, Text: "`from` says which parameter the result borrows from"}},
+		Notes:   []string{"the caller keeps lent what the clause names. Which element of a slice or a map a result refers to is found out while the program runs, so the clause names all of them: `from " + name + "`"},
+	}
+	switch tok.Kind {
+	case Period:
+		d.Message = "the name of a field goes after the `.` in a `from` clause"
+		d.Primary = diag.Label{Span: p.peek().Span, Text: "expected a name here, found " + p.describe(p.peek())}
+		d.Notes = []string{"`from r.buf` names a field of the parameter `r`: the result borrows from there, and the rest of `r` stays free"}
+	case LeftParen:
+		d.Notes = []string{"the caller keeps lent what the clause names, which is a place: what a call returns is none"}
+	}
+	p.fail(d)
+	return 0, false
 }
 
 // namesOfLiteral reports whether a comma behind a name of a `from` clause goes on with names of
@@ -1306,8 +1359,15 @@ func (p *parser) namesOfLiteral() bool {
 			return false
 		}
 		n++
+		for p.peekAt(n).Kind == Period && p.peekAt(n+1).Kind == Ident {
+			n += 2
+		}
 	}
-	return n > 0 && p.peekAt(n).Kind == LeftBrace
+	switch p.peekAt(n).Kind {
+	case LeftBrace, Semicolon, EOF, Assign:
+		return n > 0
+	}
+	return false
 }
 
 // clauseOfDeclaration reports a `from` clause that was meant for the declaration name

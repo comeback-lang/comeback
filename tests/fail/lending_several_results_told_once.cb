@@ -1,0 +1,43 @@
+package main
+
+type M struct {
+	a []int
+	b []int
+}
+
+func (m M) look(i int) ([]int, []int) from m { return m.a, m.b }
+
+func (m M) one() []int from m { return m.a }
+
+func mk() M { return M{a: []int{1}, b: []int{2}} }
+
+// The signature lacks one clause.
+func split(b []byte, i int) ([]byte, []byte) { return b[:i], b[i:] }
+
+func handed(m M) ([]int, []int) { return m.look(0) }
+
+func called(k M, i int) ([]int, []int) { return k.one(), k.b[:i] }
+
+func among(k M, m M) ([]int, []int) from k { return m.look(0) }
+
+// Nothing among several results is lent or missing.
+func cut(line []byte) ([]byte, []byte, bool) from line {
+	for i := range line {
+		if line[i] == ':' {
+			return line[:i], line[i+1:], true
+		}
+	}
+	return none, []byte{}, false
+}
+
+func all(line []byte) ([]byte, []byte, error) from line { return line[:1], line[1:], none }
+
+func main() {
+	x, y := mk().look(0)
+	println(len(x), len(y))
+	m := mk()
+	a := []int{7}
+	b := []int{8}
+	a, b = m.look(0)
+	println(len(a), len(b))
+}

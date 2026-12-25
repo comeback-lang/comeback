@@ -21,7 +21,11 @@ error[E1501]: `rows2` returns a function value that borrows what `m` borrows, an
    |                                               ~ the function literal holds `m`, and with it what `m` borrows
    |
 note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `l` and nothing else
-help: a result borrows from one parameter: gather what is needed of the other one into a value of its own before the literal, with `clone`, and let the literal use that
+help: gather what is needed of what `m` borrows into a value of its own before the literal, with `clone`, and let the literal use that
+help: say that the result borrows from `m` as well: the caller then keeps both in use for as long as it uses the result
+   |
+72 | func rows2(l Leaf, m Leaf) iter.Seq[Row] from (l, m) {
+   |                                               ~~~~~~
 
 error[E1501]: `rows3` returns a function value that borrows `b`, which is gone when the function returns
   at fail/view_sequence_from_something_else.cb:80:2
@@ -73,10 +77,10 @@ error[E1501]: `rows4` returns a function value that borrows what `m` borrows, an
    |     ^^^^^^^^^^^^^^ this may refer to what `m` borrows
    |
 note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `l` and nothing else
-help: say that the result borrows from `m`, if that is what is meant
+help: say that the result borrows from `m` as well: the caller then keeps both in use for as long as it uses the result
    |
-94 | func rows4(l Leaf, m Leaf, all bool) iter.Seq[Row] from m {
-   |                                                         ~
+94 | func rows4(l Leaf, m Leaf, all bool) iter.Seq[Row] from (l, m) {
+   |                                                         ~~~~~~
 
 error[E1501]: `rows5` returns a function value that borrows `own`, which is gone when the function returns
   at fail/view_sequence_from_something_else.cb:104:2

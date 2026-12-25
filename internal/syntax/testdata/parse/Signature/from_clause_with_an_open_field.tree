@@ -1,0 +1,19 @@
+File package=main
+
+error[E0101]: the name of a field goes after the `.` in a `from` clause
+  at Signature/from_clause_with_an_open_field.cb:3:36
+  |
+3 | func open(r Reader) []byte from r. {
+  |                            ~~~~ `from` says which parameter the result borrows from
+  |                                    ^ expected a name here, found `{`
+  |
+note: `from r.buf` names a field of the parameter `r`: the result borrows from there, and the rest of `r` stays free
+
+error[E0101]: the name of a field goes after the `.` in a `from` clause
+  at Signature/from_clause_with_an_open_field.cb:6:48
+  |
+6 | func inList(r Reader, b []byte) []byte from (r., b) {
+  |                                        ~~~~ `from` says which parameter the result borrows from
+  |                                                ^ expected a name here, found `,`
+  |
+note: `from r.buf` names a field of the parameter `r`: the result borrows from there, and the rest of `r` stays free

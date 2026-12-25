@@ -1,0 +1,102 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Log struct {
+	lines []string
+	name  string
+	n     int
+}
+
+type Short struct {
+	list []int
+}
+
+type Long struct {
+	pad  string
+	list []int
+}
+
+// Maker is a union: a call finds the method of the member by a switch, and hands on what it
+// returns.
+type Maker interface {
+	Short | Long
+	size(r Row) (func() int) from r
+	both(r Row, b []byte) (func() int) from (b, r)
+	add(l inout Log) (mutating func(string)) from (l.lines, l.name)
+	tell(l inout Log) (mutating func(string) int) from (receiver, l.lines)
+}
+
+func (s Short) size(r Row) (func() int) from r {
+	return func() int { return len(r.Key) }
+}
+
+func (s Short) both(r Row, b []byte) (func() int) from (b, r) {
+	return func() int { return len(r.Key) + len(b) }
+}
+
+func (s Short) add(l inout Log) (mutating func(string)) from (l.lines, l.name) {
+	return func(text string) {
+		l.lines = append(l.lines, text)
+		l.name = text
+	}
+}
+
+func (s Short) tell(l inout Log) (mutating func(string) int) from (s, l.lines) {
+	return func(text string) int {
+		l.lines = append(l.lines, text)
+		return len(s.list)
+	}
+}
+
+func (g Long) size(r Row) (func() int) from r {
+	return func() int { return 10 * len(r.Key) }
+}
+
+func (g Long) both(r Row, b []byte) (func() int) from (b, r) {
+	return func() int { return 10*len(r.Key) + len(b) }
+}
+
+func (g Long) add(l inout Log) (mutating func(string)) from (l.lines, l.name) {
+	times := 0
+	return func(text string) {
+		times++
+		l.lines = append(l.lines, text, text)
+		l.name = text + " again"
+		println("time", times)
+	}
+}
+
+func (g Long) tell(l inout Log) (mutating func(string) int) from (g, l.lines) {
+	return func(text string) int {
+		l.lines = append(l.lines, text, text)
+		return len(g.pad) + len(g.list)
+	}
+}
+
+func use(m Maker) {
+	b, c := []byte("abc"), []byte("de")
+	size := m.size(Row{Key: b})
+	c = append(c, 'f')
+	println(size(), len(c))
+	both := m.both(Row{Key: b[1:]}, c)
+	println(both())
+	b, c = []byte{}, []byte{}
+	l := Log{name: "none"}
+	add := m.add(&l)
+	l.n = 4
+	add("x")
+	add("y")
+	println(l.name, len(l.lines), l.n, len(b)+len(c))
+	tell := m.tell(&l)
+	l.name = "changed"
+	tell("z")
+	println(tell("z"), len(l.lines), l.name)
+}
+
+func main() {
+	use(Short{list: []int{7}})
+	use(Long{pad: "ab", list: []int{1, 2, 3}})
+}

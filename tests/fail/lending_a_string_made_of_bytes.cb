@@ -1,0 +1,35 @@
+package main
+
+type Page struct {
+	data []byte
+	n    int
+}
+
+type Msg struct {
+	data  []byte
+	title string
+}
+
+func name(b []byte) string from b { return string(b[1:]) }
+
+func (p Page) title() string from p { return string(p.data) }
+
+func (p Page) field() string? from p.data {
+	if p.n == 0 {
+		return none
+	}
+	return string(p.data)
+}
+
+func longer(a []byte, b []byte) string from (a, b) { return string(a) }
+
+type Namer interface {
+	Name(b []byte) string from b
+}
+
+type Decode func(b []byte) string from b
+
+// A `Msg` has a string that could be lent, and this is another one.
+func (m Msg) Title() string from m { return string(m.data) }
+
+func main() {}

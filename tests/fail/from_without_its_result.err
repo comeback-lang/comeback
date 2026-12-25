@@ -1,0 +1,49 @@
+error[E0413]: `pending` has no result, but this `return` gives 1 value
+  at fail/from_without_its_result.cb:9:47
+  |
+9 | func (r Reader) pending() from r.buf { return r.buf }
+  |                 ~~~~~~~ `pending` is declared here without a result
+  |                           ~~~~~~~~~~ the clause says what the result borrows from
+  |                                               ^^^^^ unexpected
+  |
+help: declare the result in front of the clause
+  |
+9 | func (r Reader) pending() []uint8 from r.buf { return r.buf }
+  |                           +++++++
+
+error[E0413]: `at` has no result, but this `return` gives 1 value
+  at fail/from_without_its_result.cb:11:38
+   |
+11 | func (r Reader) at() from r { return r.pos }
+   |                 ~~ `at` is declared here without a result
+   |                      ~~~~~~ the clause says what the result borrows from
+   |                                      ^^^^^ unexpected
+   |
+help: declare the result in front of the clause
+   |
+11 | func (r Reader) at() int from r { return r.pos }
+   |                      +++
+
+error[E0824]: `none` returns nothing that could borrow from `r`
+  at fail/from_without_its_result.cb:13:24
+   |
+13 | func (r Reader) none() from r {}
+   |                        ^^^^^^ `from` speaks of the result, and `none` has none
+   |
+note: `from` says that what a function returns borrows from its parameters; a parameter that the function only reads or changes needs no clause
+help: remove the clause
+   |
+13 | func (r Reader) none() from r {}
+   |                        ------
+
+error[E0413]: `two` has no result, but this `return` gives 2 values
+  at fail/from_without_its_result.cb:15:39
+   |
+15 | func (r Reader) two() from r { return 1, r.buf }
+   |                 ~~~ `two` is declared here without a result
+   |                       ~~~~~~ the clause says what the result borrows from
+   |                                       ^^^^^^^^ unexpected
+   |
+help: declare the result in front of the clause
+
+cb: found 4 errors; run `cb explain E0413` to read more about the first

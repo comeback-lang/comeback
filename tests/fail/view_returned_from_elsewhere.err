@@ -50,7 +50,11 @@ error[E1501]: `either` returns a borrow of `c`, and its result borrows from `b` 
    |     ^^^^^^^^ this may refer to `c`
    |
 note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `b` and nothing else
-help: a result borrows from one parameter: where it may refer to one of two, return a value that owns what it holds, made with `clone`
+help: return a value that owns what it holds, made with `clone`
+help: say that the result borrows from `c` as well: the caller then keeps both in use for as long as it uses the result
+   |
+24 | func either(b []byte, c []byte) Row from (b, c) {
+   |                                          ~~~~~~
 
 error[E1501]: `ofGlobal` returns a borrow of the package variable `global`, and its result borrows from `b` alone
   at fail/view_returned_from_elsewhere.cb:32:38

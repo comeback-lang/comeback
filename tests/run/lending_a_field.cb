@@ -1,0 +1,194 @@
+// A clause may name a field of a parameter: the result borrows from that field alone, and the
+// caller goes on changing the rest of the value while it uses the result.
+package main
+
+type reader struct {
+	buf  []byte
+	r, w int
+	log  []string
+}
+
+func (r reader) pending() []byte from r.buf { return r.buf[r.r:r.w] }
+
+func (r inout reader) free() []byte from r.buf { return r.buf[r.w:] }
+
+func (r inout reader) line(i int) string from r.log { return r.log[i] }
+
+// A number can be lent as well.
+func (r inout reader) start() int from r.r { return r.r }
+
+// What is lent by a function that names the field, or by one that names a part of it, is returned.
+func rest(r reader) []byte from r.buf {
+	b := r.pending()
+	for len(b) > 2 {
+		b = b[1:]
+	}
+	return b
+}
+
+func (r reader) first() []byte? from r.buf {
+	if r.r == r.w {
+		return none
+	}
+	return r.buf[r.r : r.r+1]
+}
+
+type empty struct{}
+
+func (e empty) Error() string { return "empty" }
+
+func (r reader) must() []byte ! error from r.buf { return r.first() or { return empty{} } }
+
+// Several fields, a field beside another parameter, and several results.
+func (r reader) both() ([]byte, []string) from (r.buf, r.log) { return r.pending(), r.log[:] }
+
+func (r reader) counted() ([]byte, int) from r.buf { return r.pending(), r.w - r.r }
+
+func pick(r reader, b []byte, own bool) []byte from (r.buf, b) {
+	if own {
+		return r.pending()
+	}
+	return b
+}
+
+// A path leads through several structs, and an embedded one may be left out of it.
+type conn struct {
+	reader
+	id int
+}
+
+type server struct {
+	first conn
+	name  string
+}
+
+func (c conn) head() []byte from c.buf { return c.pending() }
+
+func (s server) head() []byte from s.first.buf { return s.first.head() }
+
+type node struct {
+	kids []node
+	val  []int
+	name string
+}
+
+func (n node) at(depth int) []int from (n.val, n.kids) {
+	if depth == 0 {
+		return n.val[:]
+	}
+	return n.kids[0].at(depth - 1)
+}
+
+type box[T any] struct {
+	list []T
+	hits int
+}
+
+func (b box[T]) at(i int) T from b.list { return b.list[i] }
+
+// The field is part of the type of a function, and of a method that an interface lists.
+type rested interface {
+	rest(r reader) []byte from r.buf
+}
+
+type cutter struct{ n int }
+
+func (c cutter) rest(r reader) []byte from r.buf { return r.buf[c.n:] }
+
+func through(c rested, f func(r reader) []byte from r.buf) {
+	r := made()
+	a, b := c.rest(r), f(r)
+	r.w = 0
+	println(len(a), len(b), r.w)
+}
+
+func generic[C rested](c C) {
+	r := made()
+	a := c.rest(r)
+	r.w = 0
+	println(len(a), r.w)
+}
+
+func made() reader { return reader{buf: []byte("abcd"), w: 3, log: []string{"x", "y"}} }
+
+func fill(n inout int, b []byte) { n += len(b) - 2 }
+
+func show(b []byte) { println("deferred", len(b)) }
+
+func main() {
+	r := made()
+	p := r.pending()
+	r.r = 1
+	r.log = append(r.log, "z")
+	println(len(p), r.r, len(r.log))
+
+	w := &r.free()
+	w[0] = '!'
+	r.w += len(w)
+	println(string(r.buf), r.w)
+
+	r.line(0) = "first"
+	l := &r.line(1)
+	l = "second"
+	r.w = 3
+	println(r.log[0], r.log[1])
+	r.start() = 0
+
+	// One field is changed by a call that is given what another one lends.
+	fill(&r.r, r.pending())
+	println(r.r, len(rest(r)))
+	for i, b := range r.pending() {
+		r.r = i + 2
+		print(int(b), " ")
+	}
+	println(r.r)
+
+	if f := r.first() {
+		r.r = 3
+		println(f[0], r.first() == none)
+	}
+	r.r = 1
+	m := r.must() or { return }
+	r.r = 3
+	println(len(m))
+	e := r.must() or err {
+		println(err.Error())
+		more()
+		return
+	}
+	println(len(e))
+}
+
+func more() {
+	r := made()
+	b, log := r.both()
+	c, n := r.counted()
+	r.r, r.w = n-1, n
+	println(len(b), len(log), len(c), r.r)
+	other := []byte("abcde")
+	x, y := pick(r, other, true), pick(r, other, false)
+	r.w = 0
+	println(len(x), len(y))
+
+	s := server{first: conn{reader: made(), id: 1}, name: "s"}
+	h := s.head()
+	s.name, s.first.id, s.first.r = "t", 2, 2
+	println(len(h), s.name, s.first.id, len(s.head()))
+
+	tree := node{kids: []node{node{val: []int{1, 2}}}, name: "a"}
+	v := tree.at(1)
+	tree.name = "b"
+	println(len(v), tree.name)
+
+	names := box[string]{list: []string{"p", "q"}}
+	q := &names.at(1)
+	names.hits++
+	println(q, names.hits)
+
+	through(cutter{n: 1}, rest)
+	generic(cutter{n: 2})
+
+	r.r, r.w = 1, 4
+	defer show(r.pending())
+	r.r = 4
+}

@@ -1,0 +1,145 @@
+// A result may borrow from one of several parameters: the clause lists them, and the caller
+// keeps all of them lent while it uses the result.
+package main
+
+import "iter"
+
+type Entry struct {
+	name string
+	hits []int
+}
+
+func longer(a []int, b []int) []int from (a, b) {
+	if len(a) > len(b) {
+		return a[:]
+	}
+	return b[:]
+}
+
+func longest(a []int, b []int, c []int) []int from (a, b, c) {
+	return longer(longer(a, b), c)
+}
+
+// Each of them is lent for writing, so the result is too.
+func busier(a inout Entry, b inout Entry) Entry from (a, b) {
+	if len(b.hits) > len(a.hits) {
+		return b
+	}
+	return a
+}
+
+func find(a []Entry, b []Entry, name string) Entry? from (a, b) {
+	for _, e := range &a {
+		if e.name == name {
+			return e
+		}
+	}
+	for _, e := range &b {
+		if e.name == name {
+			return e
+		}
+	}
+	return none
+}
+
+type Missing struct{ name string }
+
+func (m Missing) Error() string { return "no entry " + m.name }
+
+func (e Entry) among(others []Entry, name string) Entry ! Missing from (e, others) {
+	if e.name == name {
+		return e
+	}
+	return find(others, others, name) or { return Missing{name: name} }
+}
+
+// A function value borrows from both.
+func zip(a []int, b []int) (iter.Seq2[int, int]) from (a, b) {
+	return func(yield func(int, int) bool) {
+		for i := range min(len(a), len(b)) {
+			if !yield(a[i], b[i]) {
+				return
+			}
+		}
+	}
+}
+
+func (e inout Entry) adder(by []int) (mutating func()) from (e, by) {
+	return func() { e.hits = append(e.hits, by[len(e.hits)%len(by)]) }
+}
+
+// Two results that borrow from two parameters.
+func inOrder(a inout []int, b inout []int) ([]int, []int) from (a, b) {
+	if len(a) > len(b) {
+		return b[:], a[:]
+	}
+	return a[:], b[:]
+}
+
+type Chooser interface {
+	Choose(other Entry) Entry from (receiver, other)
+}
+
+func (e Entry) Choose(other Entry) Entry from (e, other) {
+	if e.name < other.name {
+		return e
+	}
+	return other
+}
+
+func least(c Chooser, e Entry) string { return clone(c.Choose(e).name) }
+
+type Pick func(a []int, b []int) []int from (a, b)
+
+func use(pick Pick, a []int, b []int) int { return len(pick(a, b)) }
+
+func main() {
+	x, y, z := []int{1, 2}, []int{3}, []int{4, 5, 6}
+	w := longer(x, y)
+	println(len(w), w[1], len(longest(x, y, z)))
+	x = append(x, 9) // `w` is not used again
+	println(use(longer, x, z), len(longer(y, []int{1, 2, 3, 4})))
+
+	// The one that is better so far stays lent from turn to turn.
+	rows := [][]int{[]int{1}, []int{1, 2, 3}, []int{1, 2}}
+	best := rows[0][:]
+	for i := range len(rows) {
+		best = longer(best, rows[i])
+	}
+	println(len(best))
+
+	a, b := Entry{name: "a"}, Entry{name: "b", hits: []int{1}}
+	busier(&a, &b).hits[0] = 5
+	e := &busier(&a, &b)
+	e.hits = append(e.hits, 6)
+	println(len(a.hits), len(b.hits), b.hits[0])
+
+	list, more := []Entry{a}, []Entry{b}
+	if f := find(list, more, "b") {
+		println(f.name, len(f.hits))
+	}
+	println(find(list, more, "c") == none)
+	println((list[0].among(more, "b") or { return }).name)
+	q := list[0].among(more, "z") or err {
+		println(err.Error())
+		println(least(list[0], more[0]))
+		run(&list[0])
+		return
+	}
+	println(q.name)
+}
+
+func run(e inout Entry) {
+	xs, ys := []int{1, 2, 3}, []int{10, 20}
+	for i, j := range zip(xs, ys) {
+		print(i*j, " ")
+	}
+	println()
+	add := e.adder(xs)
+	add()
+	add()
+	println(e.hits[0], e.hits[1])
+	s, l := &inOrder(&xs, &ys)
+	s[0], l[0] = 7, 8
+	println(xs[0], ys[0])
+}

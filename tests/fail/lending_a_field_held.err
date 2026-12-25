@@ -1,0 +1,145 @@
+error[E0810]: `r.buf` is changed while `p` borrows from it
+  at fail/lending_a_field_held.cb:26:2
+   |
+25 |     p := r.pending()
+   |          ~ the result of `r.pending()` borrows `r.buf` here
+26 |     r.buf = []byte{}
+   |     ^^^^^^^^^^^^^^^^ `r.buf` is changed here
+27 |     use(p)
+   |         ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r` is changed while `p` borrows from `r.buf`
+  at fail/lending_a_field_held.cb:33:2
+   |
+32 |     p := r.pending()
+   |          ~ the result of `r.pending()` borrows `r.buf` here
+33 |     r = reader{}
+   |     ^^^^^^^^^^^^ `r` is changed here
+34 |     use(p)
+   |         ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `r` is moved while `p` borrows from `r.buf`
+  at fail/lending_a_field_held.cb:40:6
+   |
+39 |     p := r.pending()
+   |          ~ the result of `r.pending()` borrows `r.buf` here
+40 |     eat(r)
+   |         ^ `r` is moved here
+41 |     use(p)
+   |         ~ `p` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: use `p` for the last time before `r` is moved: a borrow ends where it is last used
+
+error[E0810]: `r` is lent for writing while `p` borrows from `r.buf`
+  at fail/lending_a_field_held.cb:48:6
+   |
+47 |     p := r.pending()
+   |          ~ the result of `r.pending()` borrows `r.buf` here
+48 |     use(r.free())
+   |         ^ `r` is lent for writing here: the call may change it
+49 |     use(p)
+   |         ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: to look at two places at once, find them with a function that takes `r` in the default mode: the one that is called here takes it with `inout`, so the call may change `r`
+help: or use `p` for the last time before this: a borrow ends where it is last used
+
+error[E0812]: `r.buf` is read while `w` borrows from it for writing
+  at fail/lending_a_field_held.cb:55:11
+   |
+54 |     w := &r.free()
+   |           ~ the result of `r.free()` borrows `r.buf` here, to write through it
+55 |     n := len(r.buf)
+   |              ^^^^^ `r.buf` is read here
+56 |     w[0] = byte(n)
+   |     ~~~~ `w` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: use `w` for the last time before this, or reach the value through `w` until then
+
+error[E0810]: `r.more` is changed while `q` borrows from it
+  at fail/lending_a_field_held.cb:63:2
+   |
+61 |     p, q := r.both()
+   |             ~ the result of `r.both()` borrows `r.more` here
+62 |     use(p)
+63 |     r.more = []byte{}
+   |     ^^^^^^^^^^^^^^^^^ `r.more` is changed here
+64 |     use(q)
+   |         ~ `q` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.more`, and which place is not known here, so that all of `r.more` stays lent from the call to the last use of what is returned
+help: use `q` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r.buf` is changed while the result of `r.pending()` borrows from it
+  at fail/lending_a_field_held.cb:70:3
+   |
+69 |     for _, b := range r.pending() {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the loop walks the result of `r.pending()`, and needs it until its last turn
+   |                       ~ the result of `r.pending()` borrows `r.buf` here
+70 |         r.buf = append(r.buf, b)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ `r.buf` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: gather in a variable of its own what is to be changed, and change `r.buf` after the loop
+
+error[E0810]: `r.buf` is lent for writing while the result of `r.pending()` borrows from it
+  at fail/lending_a_field_held.cb:76:24
+   |
+76 |     copyInto(r.pending(), &r.buf)
+   |              ~ the result of `r.pending()` borrows `r.buf` here
+   |              ~~~~~~~~~~~ the result of `r.pending()` is used here, by the same statement
+   |                           ^^^^^^ `r.buf` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: give the call a value of its own in place of `r.pending()`: a copy or a `clone`, made before the call
+
+error[E0810]: `r.buf` is changed while the result of `r.pending()` borrows from it
+  at fail/lending_a_field_held.cb:82:2
+   |
+81 |     defer use(r.pending())
+   |               ~ the result of `r.pending()` borrows `r.buf` here
+82 |     r.buf = []byte{}
+   |     ^^^^^^^^^^^^^^^^ `r.buf` is changed here
+83 | }
+   | ~ a deferred call uses the result of `r.pending()` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or defer a function literal, `defer func() { ... }()`, which calls `r.pending()` itself when the function returns
+
+error[E0810]: `r.buf` is changed while `p` borrows from it
+  at fail/lending_a_field_held.cb:88:2
+   |
+87 |     p := f(r)
+   |            ~ the result of `f(r)` borrows `r.buf` here
+88 |     r.buf = []byte{}
+   |     ^^^^^^^^^^^^^^^^ `r.buf` is changed here
+89 |     use(p)
+   |         ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r.buf`, and which place is not known here, so that all of `r.buf` stays lent from the call to the last use of what is returned
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 10 errors; run `cb explain E0810` to read more about the first

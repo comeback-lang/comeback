@@ -12,7 +12,7 @@ error[E0804]: `Values(w)` borrows from `w`, and `get` may return only what borro
 70 |     return Values(w)
    |            ^^^^^^^^^ this function value borrows from `w`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `s` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `s` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
 
 cb: found 1 error; run `cb explain E0804` to read more about it

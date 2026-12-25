@@ -1,0 +1,32 @@
+package main
+
+func made(n int) ([]int, int) { return []int{n}, n }
+
+type list struct {
+	of []int
+}
+
+func (l list) parts() ([]int, int) from l { return l.of[1:], len(l.of) }
+
+func read(xs []int) {
+	v, n := xs[1:], 1
+	v, n = made(2)
+	println(len(v), n)
+	v, m := made(2)
+	println(len(v), m)
+}
+
+func written(xs inout []int) {
+	v, n := &xs[1:], 1
+	v, n = made(2)
+	println(len(v), n)
+}
+
+// The other way: a window is no value of its own.
+func owned(l list) {
+	mine, n := []int{1}, 1
+	mine, n = l.parts()
+	println(len(mine), n)
+}
+
+func main() {}

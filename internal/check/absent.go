@@ -481,8 +481,17 @@ func (c *checker) noneNotOptional(x operand, target types.Type, context string, 
 		d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(c.info.Types.Optional(target)) + "`"}
 	}
 	if c.returning != 0 && c.returning == c.strip(x.node) && c.fn >= 0 {
-		if f := c.info.Funcs[c.fn]; c.info.Source(f) != 0 && c.info.LendsWindow(f, target) {
-			d.Help = append(d.Help, "or "+c.nothingToLend(c.fn))
+		f := c.info.Funcs[c.fn]
+		if f.Waits != 0 && target == c.info.Error {
+			return // `(row, error) from t`, which was reported: with `!`, nothing is returned here
+		}
+		if c.info.Source(f) != 0 && c.info.LendsWindow(f, c.nth, target) {
+			if len(f.Results) > 1 {
+				// None among several results lends a place or nothing.
+				d.Help = []string{c.nothingToLend(c.fn)}
+			} else {
+				d.Help = append(d.Help, "or "+c.nothingToLend(c.fn))
+			}
 		}
 	}
 	c.report(d)
@@ -1634,7 +1643,6 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 func (c *checker) valueForPlace(node int32, at int32, y operand) {
 	fn := c.returnsFrom()
 	f := c.info.Funcs[fn]
-	src := c.info.Source(f)
 	n := c.tree.Node(node)
 	d := diag.Diagnostic{
 		Code:    diag.LentNotOpened,
@@ -1643,11 +1651,11 @@ func (c *checker) valueForPlace(node int32, at int32, y operand) {
 		Related: []diag.Label{{Span: c.span(n.A), Text: "what `" + c.text(n.A) + "` holds is lent, where it is"}},
 		Notes:   []string{"a place that is lent has an owner. When there is none to lend, the block has to leave: with `return`, `break`, `continue` or a call of `panic`"},
 	}
-	if _, ok := c.startsAt(y.root, src); ok && (y.mode == modeVar || y.window) {
+	if _, ok := c.startsAt(y.root, c.info.SourceVars(f)...); ok && (y.mode == modeVar || y.window) {
 		start := c.span(at).Start
-		d.Primary.Text = "this would be a copy, and no place of `" + c.info.Objects[src].Name + "`"
+		d.Primary.Text = "this would be a copy, and no place of " + c.lentOf(f)
 		if !c.info.Types.IsCopy(y.typ) {
-			d.Primary.Text = "this would be moved out of `" + c.info.Objects[src].Name + "`"
+			d.Primary.Text = "this would be moved out of " + c.lentOf(f)
 		}
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "return ", Text: "to lend this place where `" + c.text(n.A) + "` has none, return it"}}
 	} else {

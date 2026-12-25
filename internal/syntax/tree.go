@@ -24,7 +24,7 @@ const (
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeSignature // parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them; the `from` clause, when there is one
 	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`
-	NodeFrom      // the `from` clause of a signature: the names of the parameters that the result borrows from
+	NodeFrom      // the `from` clause of a signature: the names of the parameters that the result borrows from, or selectors that name fields in them
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses
 	NodeConstSpec
 	NodeVarDecl
@@ -109,6 +109,12 @@ const (
 	NodeTypeAssert // `x.(T)`; the type is absent for the `x.(type)` of a type switch
 	NodeFuncLit    // a function literal
 
+	// NodePart is one of the values of a call that returns several, by its place among
+	// them in B. The parser makes none. The checker writes `a, b := f(x)` as `a, b := p, q`,
+	// with the two parts of the call, where the values borrow from an argument: each is
+	// then what one value of its own would be. The call is a child of its first part.
+	NodePart
+
 	nodeKindCount
 )
 
@@ -177,6 +183,8 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"", "n:signature"}
 	case NodeFuncLit:
 		return [5]string{"", "n:signature", "n:body"}
+	case NodePart:
+		return [5]string{"n:call"}
 	case NodeResultType:
 		return [5]string{"n:value", "n:error"}
 	case NodeInterfaceType, NodeUnion:
@@ -266,6 +274,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeSelector: "Selector", NodeIndex: "Index", NodeSlice: "Slice",
 	NodeCompositeLit: "CompositeLit", NodeKeyValue: "KeyValue",
 	NodeOr: "Or", NodeTypeAssert: "TypeAssert", NodeFuncLit: "FuncLit",
+	NodePart: "Part",
 }
 
 // String returns the name of a node kind, as the tree dump prints it.
@@ -356,6 +365,9 @@ func (t Tree) Children(index int32) []int32 {
 	n := t.Nodes[index]
 	fields := [5]int32{n.A, n.B, n.C, n.D, n.E}
 	children := []int32{}
+	if n.Kind == NodePart && n.B != 0 {
+		return children
+	}
 	for i, what := range layout(n.Kind) {
 		switch {
 		case strings.HasPrefix(what, "n:"):

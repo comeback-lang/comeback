@@ -418,7 +418,7 @@ func (l *lowerer) isPlace(node int32) bool {
 		return l.placeUnder(n.A)
 	case syntax.NodeUnary:
 		return n.Op == syntax.Mul && l.placeUnder(n.A)
-	case syntax.NodeCall, syntax.NodeOr:
+	case syntax.NodeCall, syntax.NodeOr, syntax.NodePart:
 		return l.lentPlace(node)
 	}
 	return false
@@ -610,8 +610,10 @@ func (l *lowerer) assignment(node int32) {
 						v := l.slice(c)
 						v.Type = l.typeOf(inner)
 						values = append(values, v)
+					} else if place, t := l.commit(l.pathFor(rhs, o.Written)); windows(o) {
+						// The window that a call lends: the variable takes its bits.
+						values = append(values, l.bitsOf(place, t, o.Written, span))
 					} else {
-						place, t := l.commit(l.pathFor(rhs, o.Written))
 						values = append(values, mir.Copy(mir.LocalPlace(l.stand(place, t, o.Written, span)), t))
 					}
 					grows = append(grows, false)
@@ -1173,7 +1175,11 @@ func (l *lowerer) switchStmt(node int32) {
 // where it is (stays).
 func (l *lowerer) returnStmt(node int32) {
 	if fi := l.returner(); fi >= 0 && l.info.Lends(l.info.Funcs[fi]) {
-		l.returnLent(node)
+		if len(l.info.Funcs[fi].Results) > 1 {
+			l.returnSeveral(node)
+		} else {
+			l.returnLent(node)
+		}
 		return
 	}
 	if l.fails() {

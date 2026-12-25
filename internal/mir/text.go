@@ -122,11 +122,22 @@ func FuncText(p Program, f Func) string {
 	if f.Carrier {
 		b.WriteString("carrier ")
 	}
-	if f.From != 0 {
-		if f.FromSelf {
-			b.WriteString("from &_" + strconv.Itoa(int(f.Params[f.From-1])) + " ")
+	if len(f.From) > 0 {
+		names := []string{}
+		for _, s := range f.From {
+			name := "_" + strconv.Itoa(int(f.Params[s.At]))
+			if s.Self {
+				name = "&" + name
+			}
+			for _, field := range s.Path {
+				name += "." + strconv.Itoa(int(field))
+			}
+			names = append(names, name)
+		}
+		if len(names) == 1 {
+			b.WriteString("from " + names[0] + " ")
 		} else {
-			b.WriteString("from _" + strconv.Itoa(int(f.Params[f.From-1])) + " ")
+			b.WriteString("from (" + strings.Join(names, ", ") + ") ")
 		}
 	}
 	b.WriteString("func " + f.Name + "(" + list(f.Params) + ")")
@@ -238,10 +249,14 @@ func stmtText(p Program, f Func, s Stmt) string {
 		}
 		return placeText(p, f, s.Dest) + " = &" + placeText(p, f, s.Base)
 	case StmtHeld:
-		if s.Mut {
-			return placeText(p, f, s.Dest) + " held by mut " + placeText(p, f, s.Base)
+		by := " held by "
+		if s.Flag {
+			by = " held too by "
 		}
-		return placeText(p, f, s.Dest) + " held by " + placeText(p, f, s.Base)
+		if s.Mut {
+			by += "mut "
+		}
+		return placeText(p, f, s.Dest) + by + placeText(p, f, s.Base)
 	case StmtEnd:
 		parts := []string{}
 		for _, l := range s.Locals {

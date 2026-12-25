@@ -65,29 +65,37 @@ func (v *verifier) borrowing() {
 	whole := func(p Place) bool {
 		return marked(p) && len(p.Proj) == 0
 	}
-	// The parameter that From names, or -1.
-	named := int32(-1)
+	// The parameters that From names, where the result is a function value.
+	named, taken := []int32{}, false
 	v.where = "signature"
-	if f.From != 0 && !f.LendsPlace(*T) {
-		if int(f.From) > len(f.Params) || len(f.Results) != 1 {
-			v.fail("a function whose result borrows from a parameter that it does not have, or which has not one result")
-			return
+	if len(f.From) > 0 && !f.LendsPlace(*T) {
+		for _, s := range f.From {
+			if s.At < 0 || s.At >= len(f.Params) || len(f.Results) != 1 {
+				v.fail("a function whose result borrows from a parameter that it does not have, or which has not one result")
+				return
+			}
 		}
-		named = f.Params[f.From-1]
+		named = f.Named()
 		if !f.Locals[f.Results[0]].Carried {
 			v.fail("the result of a function with a `from` clause is not marked as a value that borrows")
 		}
-		// A parameter that is taken over holds a function value, and has the mark; one
-		// that is lent has not. A parameter of a copy type is neither: in an instance
-		// of a function with type parameters the result then borrows a value that the
-		// function has to itself, and the caller keeps its argument lent all the same.
-		p := f.Locals[named]
-		lent := p.Ref || p.Dependent
-		if p.Carried && lent {
-			v.fail("the parameter that `from` names is lent, and marked as a value that the function takes over")
+		for _, param := range named {
+			// A parameter that is taken over holds a function value, and has the mark; one
+			// that is lent has not. A parameter of a copy type is neither: in an instance
+			// of a function with type parameters the result then borrows a value that the
+			// function has to itself, and the caller keeps its argument lent all the same.
+			p := f.Locals[param]
+			lent := p.Ref || p.Dependent
+			taken = taken || p.Carried
+			if p.Carried && lent {
+				v.fail("the parameter that `from` names is lent, and marked as a value that the function takes over")
+			}
+			if !p.Carried && !lent && T.Under(p.Type) == types.KindFunc && !T.IsCopy(p.Type) {
+				v.fail("the parameter that `from` names is a function value that the function takes over, without the mark")
+			}
 		}
-		if !p.Carried && !lent && T.Under(p.Type) == types.KindFunc && !T.IsCopy(p.Type) {
-			v.fail("the parameter that `from` names is a function value that the function takes over, without the mark")
+		if taken && len(f.From) != 1 {
+			v.fail("a function takes over the function value that its result borrows from, and names something else as well")
 		}
 	}
 	if f.Carrier && (f.Captures < 1 || len(f.Params) < int(f.Captures)) {
@@ -106,10 +114,10 @@ func (v *verifier) borrowing() {
 		if (l.Ref || l.Dependent) && !captured {
 			v.fail("a local that owns nothing is marked as the owner of a function value that borrows")
 		}
-		if l.Kind == LocalParam && !captured && int32(i) != named {
+		if l.Kind == LocalParam && !captured && (len(named) == 0 || !f.Names(int32(i))) {
 			v.fail("a parameter is marked as a function value that borrows, and no `from` clause names it")
 		}
-		if l.Kind == LocalResult && named < 0 {
+		if l.Kind == LocalResult && len(named) == 0 {
 			v.fail("a result is marked as a function value that borrows, in a function without a `from` clause")
 		}
 	}
@@ -148,6 +156,38 @@ func (v *verifier) borrowing() {
 				return 0, false
 			}
 			if samePlace(s.Base, Lent(place)) && !s.Dest.Global && len(s.Dest.Proj) == 0 {
+				return s.Dest.Root, true
+			}
+		}
+		return 0, false
+	}
+	// partly returns the temporary that stands for the part of an argument which the clause of
+	// the callee names, for the carrier of what a call yields. One for reading is made right
+	// before the call. The call is lent the argument whole, so one for writing is made right
+	// after it.
+	partly := func(b int, t Term, part Place, write bool) (int32, bool) {
+		at, stmts := b, f.Blocks[b].Stmts
+		if write {
+			if int(t.Then) < 0 || int(t.Then) >= len(f.Blocks) {
+				return 0, false
+			}
+			at = int(t.Then)
+			at, _ = v.after(at, 0)
+			stmts = f.Blocks[at].Stmts
+		}
+		for i := range stmts {
+			j := i
+			if !write {
+				j = len(stmts) - 1 - i
+			}
+			s := stmts[j]
+			if flag(s) {
+				continue
+			}
+			if s.Kind != StmtBorrow {
+				return 0, false
+			}
+			if samePlace(s.Base, part) && s.Mut == write && !s.Dest.Global && len(s.Dest.Proj) == 0 {
 				return s.Dest.Root, true
 			}
 		}
@@ -276,11 +316,11 @@ func (v *verifier) borrowing() {
 							switch {
 							case !ok:
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed by a function value that owns its environment, and is no temporary that stands for a place")
-							case named < 0 || f.Locals[named].Carried:
+							case len(named) == 0 || taken:
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed by a function value that owns its environment, in a function whose `from` clause names no parameter that is lent")
 							case !v.standsFor(at, named, map[int32]bool{}):
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed by a function value that owns its environment, and is no place of the parameter that `from` names")
-							case !(f.Locals[named].Ref || f.Locals[named].Dependent) && (param.Borrow == BorrowWrite || T.HoldsCell(param.Type)):
+							case v.standsForValue(at, named) && (param.Borrow == BorrowWrite || T.HoldsCell(param.Type)):
 								// The environment would hold the address of a slot in
 								// the frame of this function, which ends with it.
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed where it is by a function value that owns its environment, and the parameter that `from` names is a value of this function")
@@ -380,17 +420,23 @@ func (v *verifier) borrowing() {
 			admitted++ // called where it is
 		}
 		// The argument that a function with From takes for the parameter it names.
-		taken := -1
+		over := -1
 		sources := []int32{}
 		from := int32(-1)
 		borrows := false
 		if t.Kind == TermCall && int(t.Func) >= 0 && int(t.Func) < len(v.p.Funcs) {
-			if callee := v.p.Funcs[t.Func]; callee.From != 0 && int(callee.From) > len(t.Args) {
-				v.fail("the call of " + callee.Name + " has no argument for the parameter that its `from` clause names")
+			callee := v.p.Funcs[t.Func]
+			for _, s := range callee.From {
+				if s.At >= len(t.Args) {
+					v.fail("the call of " + callee.Name + " has no argument for the parameter that its `from` clause names")
+				}
 			}
 		}
-		if callee, ok := v.p.Yields(t); ok {
-			if k := callee.Arg; len(t.Dests) == 1 && !T.HoldsBorrow(PlaceType(v.p, f, t.Dests[0])) {
+		if yields := v.p.Yields(t); len(yields) > 0 {
+			value := len(t.Dests) == 1 && !T.HoldsBorrow(PlaceType(v.p, f, t.Dests[0]))
+			for i := 0; i < len(yields) && value; i++ {
+				callee := yields[i]
+				k := callee.Arg
 				arg := t.Args[k]
 				switch {
 				case callee.Viewed && !callee.Self:
@@ -405,7 +451,7 @@ func (v *verifier) borrowing() {
 					// An adapter: the result borrows from what the argument borrowed
 					// from.
 					if arg.Value.Kind == OperandMove && whole(arg.Value.Place) {
-						taken = k
+						over = k
 						admitted++
 						borrows = true
 						from = arg.Value.Place.Root
@@ -414,6 +460,9 @@ func (v *verifier) borrowing() {
 					// A constructor: the result borrows from the argument.
 					borrows = true
 					at, ok := stands(arg.Value)
+					if len(callee.Path) > 0 {
+						at, ok = partly(b, t, callee.Named(t), arg.Pass == PassInout)
+					}
 					if !ok {
 						v.fail("the argument that the result of " + callee.Name + " borrows from is no temporary that stands for a place")
 					} else {
@@ -422,12 +471,12 @@ func (v *verifier) borrowing() {
 				}
 			}
 			if borrows && (len(t.Dests) != 1 || !whole(t.Dests[0])) {
-				v.fail("the result of " + callee.Name + " borrows, and is put in a place that is not marked as one that holds such a value")
+				v.fail("the result of " + yields[0].Name + " borrows, and is put in a place that is not marked as one that holds such a value")
 			}
 		}
 		if calls {
 			for k, arg := range t.Args {
-				if k != taken && lentParam(arg.Value) && (arg.Pass == PassLend || t.Kind == TermCall && v.capturedCarried(t.Func, k, arg.Pass)) {
+				if k != over && lentParam(arg.Value) && (arg.Pass == PassLend || t.Kind == TermCall && v.capturedCarried(t.Func, k, arg.Pass)) {
 					admitted++ // lent where it is, or captured by a literal that is called where it is written
 				}
 			}
@@ -461,7 +510,7 @@ func (v *verifier) borrowing() {
 				if v.standsBehind(source) {
 					continue // the pass on borrows knows what a view borrows
 				}
-				if named < 0 || f.Locals[named].Carried || !v.standsFor(source, named, map[int32]bool{}) {
+				if len(named) == 0 || taken || !v.standsFor(source, named, map[int32]bool{}) {
 					v.fail("the function returns a function value that borrows from _" + strconv.Itoa(int(source)) + ", which is no place of the parameter that `from` names")
 				}
 				if written[source] && v.ownWindow(source, 0) {
@@ -498,7 +547,7 @@ func (v *verifier) borrowing() {
 		// Drop elaboration sets the flags of what the statement gave a value first,
 		// in a block of its own where the statement is a call.
 		for hops := 0; hops < 4 && block >= 0 && block < len(f.Blocks); hops++ {
-			for stmt < len(f.Blocks[block].Stmts) && v.setsFlag(f.Blocks[block].Stmts[stmt]) {
+			for stmt < len(f.Blocks[block].Stmts) && (v.setsFlag(f.Blocks[block].Stmts[stmt]) || at.stmt < 0 && makesOne(f.Blocks[block].Stmts[stmt], needed[local])) {
 				stmt++
 			}
 			if stmt < len(f.Blocks[block].Stmts) || f.Blocks[block].Term.Kind != TermGoto {
@@ -536,6 +585,20 @@ func (v *verifier) borrowing() {
 			v.fail("a carrier is made of an owner that is given no value")
 		}
 	}
+}
+
+// makesOne reports whether a statement makes one of the temporaries that a function value
+// borrows from: the part of an argument that was lent for writing.
+func makesOne(s Stmt, sources []int32) bool {
+	if s.Kind != StmtBorrow || s.Dest.Global || len(s.Dest.Proj) > 0 {
+		return false
+	}
+	for _, source := range sources {
+		if s.Dest.Root == source {
+			return true
+		}
+	}
+	return false
 }
 
 // standsBehind reports whether a temporary stands for what a view borrows, which is no place.
@@ -801,15 +864,31 @@ func (v *verifier) ownWindow(local int32, depth int) bool {
 	return false
 }
 
-// standsFor reports whether a local that owns nothing holds a place of the parameter
+// standsForValue reports whether a local stands for a place of a parameter that is a value of
+// the function's own, among those that a clause names.
+func (v *verifier) standsForValue(local int32, named []int32) bool {
+	for _, param := range named {
+		if p := v.f.Locals[param]; !p.Ref && !p.Dependent && v.standsFor(local, []int32{param}, map[int32]bool{}) {
+			return true
+		}
+	}
+	return false
+}
+
+// standsFor reports whether a local that owns nothing holds a place of one of the parameters
 // named, or the bits of one: it is that parameter, or it is given what it holds from places
 // that are rooted at locals which do, every time that it is given something. What another
 // function lends is a part of the place that the call was lent. A local that is made of
 // itself, as one that walks down a tree is, goes on from what it held.
-func (v *verifier) standsFor(local int32, named int32, seen map[int32]bool) bool {
+func (v *verifier) standsFor(local int32, named []int32, seen map[int32]bool) bool {
 	f := v.f
-	if local == named || seen[local] {
+	if seen[local] {
 		return true
+	}
+	for _, param := range named {
+		if local == param {
+			return true
+		}
 	}
 	if int(local) < 0 || int(local) >= len(f.Locals) {
 		return false

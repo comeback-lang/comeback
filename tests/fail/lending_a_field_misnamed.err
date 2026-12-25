@@ -1,0 +1,175 @@
+error[E0219]: `reader` has no field or method `bufs`
+  at fail/lending_a_field_misnamed.cb:22:42
+   |
+13 | type reader struct {
+   |      ~~~~~~ `reader` is declared here
+  ...
+22 | func noSuchField(r reader) []byte from r.bufs { return r.buf[:] }
+   |                                          ^^^^ nothing in `reader` has this name
+   |
+help: a field or method with a similar name exists
+   |
+22 | func noSuchField(r reader) []byte from r.bufs { return r.buf[:] }
+   |                                             -
+
+error[E0822]: `from` names `r.size`, which is a method
+  at fail/lending_a_field_misnamed.cb:24:37
+   |
+24 | func method(r reader) []byte from r.size { return r.buf[:] }
+   |                                     ^^^^ `size` is a method of `reader`
+   |
+note: `from` names what the caller keeps lent: a parameter, the receiver, or a field of one
+help: name `r`: the result may then refer to anything in it
+   |
+24 | func method(r reader) []byte from r.size { return r.buf[:] }
+   |                                    -----
+
+error[E0822]: `from` names `r.next.buf`, which is no field of a struct: `r.next` is a pointer
+  at fail/lending_a_field_misnamed.cb:26:43
+   |
+26 | func throughPointer(r reader) []byte from r.next.buf { return r.next.buf[:] }
+   |                                           ^^^^^^ this is a `*reader`
+   |
+note: what the clause names is lent where it lies in the parameter. The fields that lead there are fields of structs, one in the other: what a pointer leads to lies elsewhere
+help: name `r.next`: the result may then refer to anything in it
+   |
+26 | func throughPointer(r reader) []byte from r.next.buf { return r.next.buf[:] }
+   |                                                 ----
+
+error[E0822]: `from` names `r.buf`, which is no field of a struct: `r` is a pointer
+  at fail/lending_a_field_misnamed.cb:28:37
+   |
+28 | func pointer(r *reader) []byte from r.buf { return r.buf[:] }
+   |                                     ^ this is a `*reader`
+   |
+note: what the clause names is lent where it lies in the parameter. The fields that lead there are fields of structs, one in the other: what a pointer leads to lies elsewhere
+help: name `r`: the result may then refer to anything in it
+   |
+28 | func pointer(r *reader) []byte from r.buf { return r.buf[:] }
+   |                                      ----
+
+error[E0822]: `from` names `r.last.names`, which is no field of a struct: `r.last` is an optional
+  at fail/lending_a_field_misnamed.cb:30:46
+   |
+30 | func throughOptional(r reader) []string from r.last.names { return r.names[:] }
+   |                                              ^^^^^^ this is a `head?`
+   |
+note: what the clause names is lent where it lies in the parameter. The fields that lead there are fields of structs, one in the other: an optional may hold nothing
+help: name `r.last`: the result may then refer to anything in it
+   |
+30 | func throughOptional(r reader) []string from r.last.names { return r.names[:] }
+   |                                                    ------
+
+error[E0219]: `int` has no field or method `x`
+  at fail/lending_a_field_misnamed.cb:32:41
+   |
+32 | func ofNumber(r reader) []byte from r.n.x { return r.buf[:] }
+   |                                         ^ nothing in `int` has this name
+   |
+note: `int` has no fields and no methods
+
+error[E0219]: `[]uint8` has no field or method `len`
+  at fail/lending_a_field_misnamed.cb:34:38
+   |
+34 | func ofSlice(b []byte) []byte from b.len { return b }
+   |                                      ^^^ nothing in `[]uint8` has this name
+   |
+note: `[]uint8` has no fields and no methods
+help: `len` is a function: `len(b)`
+
+error[E0199]: `from` clauses that name a field of a view are not supported yet
+  at fail/lending_a_field_misnamed.cb:36:36
+   |
+36 | func ofView(v names) []string from v.list { return v.list }
+   |                                    ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: name the view: `from v`. The result then borrows what any field of the view does
+
+error[E0199]: `from` clauses that name a field of a view are not supported yet
+  at fail/lending_a_field_misnamed.cb:38:36
+   |
+38 | func (v names) first() string from v.list { return v.list[0] }
+   |                                    ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: name the view: `from v`. The result then borrows what any field of the view does
+
+error[E0823]: the `from` clause of `wholeAndField` names `r` and `r.buf`, which is a part of it
+  at fail/lending_a_field_misnamed.cb:41:46
+   |
+41 | func wholeAndField(r reader) []byte from (r, r.buf) { return r.buf[:] }
+   |                                           ~ `r` is named here
+   |                                              ^^^^^ `r.buf` is named with `r` already
+   |
+note: `from r` lends all of `r`, with each field in it. A clause that names fields lends those alone, and the caller may use the others meanwhile
+help: leave out `r.buf`
+   |
+41 | func wholeAndField(r reader) []byte from r { return r.buf[:] }
+   |                                          ~
+
+error[E0823]: the `from` clause of `fieldAndWhole` names `r.head` and `r.names`, which is a part of it
+  at fail/lending_a_field_misnamed.cb:43:54
+   |
+43 | func fieldAndWhole(r reader) []string from (r.names, r.head) { return r.names[:] }
+   |                                             ~~~~~~~ `r.names` is named here
+   |                                                      ^^^^^^ this names `r.names` as well
+   |
+note: `from r.head` lends all of `r.head`, with each field in it. A clause that names fields lends those alone, and the caller may use the others meanwhile
+help: keep `r.head`
+   |
+43 | func fieldAndWhole(r reader) []string from r.head { return r.names[:] }
+   |                                            ~~~~~~
+
+error[E0823]: the `from` clause of `twice` names `r.buf` twice
+  at fail/lending_a_field_misnamed.cb:45:42
+   |
+45 | func twice(r reader) []byte from (r.buf, r.buf) { return r.buf[:] }
+   |                                   ~~~~~ it is named here first
+   |                                          ^^^^^ `r.buf` is named again
+   |
+note: each name in the list says that the results may borrow from one more parameter, so none stands there a second time
+help: leave out `r.buf`
+   |
+45 | func twice(r reader) []byte from r.buf { return r.buf[:] }
+   |                                  ~~~~~
+
+error[E0823]: the `from` clause of `byAnotherWay` names `r.head.names` twice
+  at fail/lending_a_field_misnamed.cb:47:53
+   |
+47 | func byAnotherWay(r reader) []string from (r.names, r.head.names) { return r.names[:] }
+   |                                            ~~~~~~~ it is named here first
+   |                                                     ^^^^^^^^^^^^ `r.head.names` is named again
+   |
+note: each name in the list says that the results may borrow from one more parameter, so none stands there a second time
+help: leave out `r.head.names`
+   |
+47 | func byAnotherWay(r reader) []string from r.names { return r.names[:] }
+   |                                           ~~~~~~~
+
+error[E0801]: `&` in a `from` clause names a variable that holds a view, and `r.buf` holds a `[]uint8`
+  at fail/lending_a_field_misnamed.cb:50:48
+   |
+50 | func withAmpersand(r inout reader) []byte from &r.buf { return r.buf[:] }
+   |                    ~~~~~~~~~~~~~~ the parameter is declared here
+   |                                                ^ `from r.buf` lends all of it already
+   |
+note: `from p` names what `p` borrows where `p` is a view, and `from &p` also what the view holds itself. A value that is no view is lent as a whole by its name alone
+help: remove the `&`
+   |
+50 | func withAmpersand(r inout reader) []byte from &r.buf { return r.buf[:] }
+   |                                                -
+
+error[E0822]: `from` names a field of `receiver`, and an interface knows of none
+  at fail/lending_a_field_misnamed.cb:53:30
+   |
+53 |     rest() []byte from receiver.buf
+   |                                 ^^^ the type of the value that `rest` is called on is not known here
+   |
+note: `receiver` stands for a value of any type that has the method, and each has fields of its own
+help: name `receiver`: the result may then refer to anything in it
+   |
+53 |     rest() []byte from receiver.buf
+   |                                ----
+
+cb: found 15 errors; run `cb explain E0219` to read more about the first

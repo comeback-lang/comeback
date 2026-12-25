@@ -1,0 +1,112 @@
+// A view may be one of several results, and may borrow from one of several parameters.
+package main
+
+type Row view struct {
+	Key []byte
+	Val []byte
+}
+
+type Page struct {
+	data []byte
+	size int
+	free []int
+}
+
+// The row and the rest are both places of `b`: with a clause, a result that is a slice is a
+// window.
+func next(b []byte) (Row, []byte) from b {
+	end := index(b, '\n')
+	line := b[:end]
+	at := index(line, '=')
+	return Row{Key: line[:at], Val: line[min(at+1, len(line)):]}, b[min(end+1, len(b)):]
+}
+
+// As in Go, where the last result says whether there was one. A result that is copied is a
+// value, and only the views borrow.
+func cut(b []byte, sep byte) (Row, bool) {
+	at := index(b, sep)
+	if at == len(b) {
+		return Row{Key: b, Val: b[at:]}, false
+	}
+	return Row{Key: b[:at], Val: b[at+1:]}, true
+}
+
+func index(b []byte, c byte) int {
+	for i, x := range b {
+		if x == c {
+			return i
+		}
+	}
+	return len(b)
+}
+
+// Without a clause only the view borrows: the slice is one that the caller comes to own.
+func (p Page) First() (Row, []int) {
+	return Row{Key: p.data[:p.size], Val: p.data[p.size:]}, clone(p.free)
+}
+
+// The two rows borrow the same page.
+func (p Page) Halves() (Row, Row) {
+	return Row{Key: p.data[:1], Val: p.data[1:p.size]}, Row{Key: p.data[p.size:], Val: p.data[:0]}
+}
+
+// A view that borrows from what another view does, or from the bytes beside it.
+func orElse(r Row, b []byte) Row from (r, b) {
+	if len(r.Key) > 0 {
+		return r
+	}
+	return Row{Key: b, Val: b}
+}
+
+// The variable of a view is lent as well: the row refers to the number that it holds.
+type Cell view struct {
+	of  []byte
+	pad [4]byte
+}
+
+func (c Cell) text(b []byte, whole bool) []byte from (&c, b) {
+	if whole {
+		return b[:]
+	}
+	return c.pad[:2]
+}
+
+func put(r Row) { print(string(r.Key), ":", string(r.Val), " ") }
+
+func main() {
+	text := []byte("a=1\nbb=22\nccc")
+	rest := text[:]
+	for len(rest) > 0 {
+		r, more := next(rest)
+		put(r)
+		rest = more
+	}
+	println()
+
+	if r, ok := cut(text, '='); ok {
+		put(r)
+	}
+	r, ok := cut(text, '#')
+	println(len(r.Key), ok)
+
+	p := Page{data: []byte("xyz"), size: 2, free: []int{4, 5}}
+	first, free := p.First()
+	free = append(free, 6)
+	put(first)
+	p.free = append(p.free, 7)
+	println(len(free), len(p.free))
+	a, b := p.Halves()
+	put(a)
+	put(b)
+	println()
+
+	none1 := Row{Key: text[:0], Val: text[:0]}
+	other := []byte("other")
+	best := orElse(none1, other)
+	put(best)
+	best = orElse(best, text)
+	put(best)
+	println()
+	c := Cell{of: text, pad: [4]byte{'p', 'q', 'r', 's'}}
+	println(string(c.text(other, true)), string(c.text(other, false)))
+}

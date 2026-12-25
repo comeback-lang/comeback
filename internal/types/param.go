@@ -440,9 +440,9 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			reads = append(reads, !plainly && t.ParamReads(x, i) || read)
 		}
 		made := t.Reading(t.Func(elems, modes, wholes, n.variadic, t.remake(n.results, params, args, plainly)), reads)
-		if n.borrows != 0 {
-			// The result of the function borrows whatever the type arguments are.
-			made = t.Borrowing(made, int(n.borrows)-2, n.lending)
+		if clause, ok := t.Clause(x); ok {
+			// What the function returns borrows whatever the type arguments are.
+			made = t.Borrowing(made, clause)
 		}
 		return made
 	case KindStruct:

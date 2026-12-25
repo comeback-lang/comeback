@@ -946,7 +946,7 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
-	if c.tree.Node(c.strip(node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(node)]) == types.KindTuple {
+	if c.oneOfSeveral(node) {
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(v) + "`: `" + c.convName(target) + "(...)`"}
 	} else if c.notOurs(&d, v, target) {
 		// The conversion is another package's to write.

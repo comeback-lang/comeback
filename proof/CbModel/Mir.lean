@@ -75,6 +75,23 @@ structure EnumMember where
   value : Int
   deriving Repr, BEq, Inhabited
 
+/-- One thing that a clause names: a parameter, counted as `Borrowing.source` counts it, and
+the fields that lead from there to what is lent, which are none for the whole of it. `self` is
+set where the parameter holds what borrows, and the clause names the variable that has it. -/
+structure ClauseSource where
+  param : Int
+  self : Bool
+  path : Array Int
+  deriving Repr, BEq, Inhabited
+
+/-- What a clause says that names several things or a field, or that stands on several
+results: each source, and for each result how it borrows. `4` is in that sum where the result
+is a place that the caller is lent, and not a value of its own. -/
+structure Clause where
+  sources : Array ClauseSource
+  lends : Array Int
+  deriving Repr, BEq, Inhabited
+
 /-- What the result of a function type borrows. `source` says from what: `0` is nothing, `1`
 the receiver of the method, and `i + 2` parameter `i`. `lends` says how a result borrows that
 is no function value. It is a sum: `1` is in it where the result is written as a type
@@ -83,6 +100,7 @@ the result is written as an optional, and holds a borrow or nothing. -/
 structure Borrowing where
   source : Int
   lends : Int
+  clause : Option Clause
   deriving Repr, BEq, Inhabited
 
 /-- One entry of the table of types, by its structure. A function type is `mutating` where it

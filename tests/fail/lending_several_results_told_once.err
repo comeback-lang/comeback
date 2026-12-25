@@ -1,0 +1,121 @@
+error[E0804]: `b[:i]` is a window and cannot be returned
+  at fail/lending_several_results_told_once.cb:15:55
+   |
+15 | func split(b []byte, i int) ([]byte, []byte) { return b[:i], b[i:] }
+   |                                                       ^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `b`, say so in the signature
+   |
+15 | func split(b []byte, i int) ([]byte, []byte) from b { return b[:i], b[i:] }
+   |                                              ++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+15 | func split(b []byte, i int) ([]byte, []byte) { return clone(b[:i]), b[i:] }
+   |                                                       ++++++     +
+
+error[E0804]: result 1 of `m.look(0)` is a window and cannot be returned
+  at fail/lending_several_results_told_once.cb:17:42
+   |
+17 | func handed(m M) ([]int, []int) { return m.look(0) }
+   |                                          ^^^^^^^^^ this refers to elements that `m` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: give the values names first: `a, b := m.look(0)`
+help: to keep the elements, copy them into a slice of their own: `clone(a)`
+help: to lend the caller elements that stay in `m`, say so in the signature
+   |
+17 | func handed(m M) ([]int, []int) from m { return m.look(0) }
+   |                                 ++++++
+
+error[E0804]: `k.one()` is a window and cannot be returned
+  at fail/lending_several_results_told_once.cb:19:49
+   |
+19 | func called(k M, i int) ([]int, []int) { return k.one(), k.b[:i] }
+   |                                                 ^^^^^^^ this refers to elements that `k` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `k`, say so in the signature
+   |
+19 | func called(k M, i int) ([]int, []int) from k { return k.one(), k.b[:i] }
+   |                                        ++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+19 | func called(k M, i int) ([]int, []int) { return clone(k.one()), k.b[:i] }
+   |                                                 ++++++       +
+
+error[E1501]: result 1 of `m.look(0)` is no place of `k`, and `among` returns only what it lends from there
+  at fail/lending_several_results_told_once.cb:21:53
+   |
+21 | func among(k M, m M) ([]int, []int) from k { return m.look(0) }
+   |                 ~ the parameter `m` is not what the clause names
+   |                                     ~~~~~~ what `among` returns borrows from `k`
+   |                                                     ^^^^^^^^^ this is a place of `m`, which the caller lent only while `among` runs
+   |
+note: a result `from k` is lent and not given: the caller uses it where it is, in `k`, and frees nothing. So what is returned is a place of `k`: the parameter itself, or a field, an element or a window of it
+help: to return places of `m` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+21 | func among(k M, m M) ([]int, []int) from (k, m) { return m.look(0) }
+   |                                          ~~~~~~
+
+error[E0501]: `none` cannot be stored in result 1 of `cut`, which is `[]uint8`
+  at fail/lending_several_results_told_once.cb:30:9
+   |
+24 | func cut(line []byte) ([]byte, []byte, bool) from line {
+   |                        ~~~~~~ result 1 of `cut` is declared here
+  ...
+30 |     return none, []byte{}, false
+   |            ^^^^ a `[]uint8` is always there
+   |
+note: `none` is the absent value of an optional type, written `T?`
+help: where there are no elements to lend, return `[]byte{}`: that is a window of nothing
+
+error[E0199]: `from` clauses on an error that is one of several results are not supported yet
+  at fail/lending_several_results_told_once.cb:33:47
+   |
+33 | func all(line []byte) ([]byte, []byte, error) from line { return line[:1], line[1:], none }
+   |                                               ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: a function that can fail says so with `!`, and returns the error in place of its result: declare one, a `view struct` with a field for each of the other values
+
+error[E0813]: `mk().look(0)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/lending_several_results_told_once.cb:36:10
+   |
+ 8 | func (m M) look(i int) ([]int, []int) from m { return m.a, m.b }
+   |                                       ~~~~~~ what `look` returns borrows from `m`
+  ...
+36 |     x, y := mk().look(0)
+   |             ^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the function with that: `items := mk()`
+
+error[E0805]: `a` owns its elements, and result 1 of `m.look(0)` is a window
+  at fail/lending_several_results_told_once.cb:41:9
+   |
+39 |     a := []int{7}
+   |     ~ `a` is declared as an owner
+40 |     b := []int{8}
+41 |     a, b = m.look(0)
+   |            ^^^^^^^^^ this refers to elements that something else owns
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: give the values names first: `p, q := m.look(0)`
+help: to keep the elements, copy them into a slice of their own: `clone(p)`
+help: to look at the elements without a copy, declare a new variable for the window
+
+error[E0805]: `b` owns its elements, and result 2 of `m.look(0)` is a window
+  at fail/lending_several_results_told_once.cb:41:9
+   |
+40 |     b := []int{8}
+   |     ~ `b` is declared as an owner
+41 |     a, b = m.look(0)
+   |            ^^^^^^^^^ this refers to elements that something else owns
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: give the values names first: `p, q := m.look(0)`
+help: to keep the elements, copy them into a slice of their own: `clone(q)`
+help: to look at the elements without a copy, declare a new variable for the window
+
+cb: found 9 errors; run `cb explain E0804` to read more about the first

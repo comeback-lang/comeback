@@ -1,0 +1,78 @@
+error[E1501]: `lexer.wrong` returns a borrow of `l.more`, and its result borrows from `l.src` alone
+  at fail/view_from_a_field_held.cb:23:43
+   |
+23 | func (l lexer) wrong() token from l.src { return token{text: l.more} }
+   |                              ~~~~~~~~~~ the result borrows from `l.src`
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `l.more`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `l` while it uses the result
+help: to lend the whole of `l`, write `from l`: the caller then leaves all of it alone for as long as it uses the result
+help: name `l.more`
+   |
+23 | func (l lexer) wrong() token from l.more { return token{text: l.more} }
+   |                                     ~~~~
+
+error[E1501]: `lexer.other` returns a borrow of `l.src`, and its result borrows from `l.more` alone
+  at fail/view_from_a_field_held.cb:25:44
+   |
+25 | func (l lexer) other() token from l.more { return l.token() }
+   |                              ~~~~~~~~~~~ the result borrows from `l.more`
+   |                                            ^^^^^^^^^^^^^^^^ this may refer to `l.src`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `l` while it uses the result
+help: to lend the whole of `l`, write `from l`: the caller then leaves all of it alone for as long as it uses the result
+help: name `l.src`
+   |
+25 | func (l lexer) other() token from l.src { return l.token() }
+   |                                     ~~~
+
+error[E1501]: `lexer.whole` returns a borrow of `l.src`, and its result borrows from `l.more` alone
+  at fail/view_from_a_field_held.cb:32:2
+   |
+27 | func (l lexer) whole(more bool) token from l.more {
+   |                                       ~~~~~~~~~~~ the result borrows from `l.more`
+  ...
+30 |         t.text = l.src
+   |                  ~~~~~ `l.src` is borrowed here
+31 |     }
+32 |     return t
+   |     ^^^^^^^^ this may refer to `l.src`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `l` while it uses the result
+help: to lend the whole of `l`, write `from l`: the caller then leaves all of it alone for as long as it uses the result
+help: name `l.src` as well
+   |
+27 | func (l lexer) whole(more bool) token from (l.more, l.src) {
+   |                                            ~~~~~~~~~~~~~~~
+
+error[E0810]: `l.src` is changed while `t` borrows from it
+  at fail/view_from_a_field_held.cb:38:2
+   |
+37 |     t := l.token()
+   |          ~ the result of `l.token()` borrows `l.src` here
+38 |     l.src = []byte{}
+   |     ^^^^^^^^^^^^^^^^ `l.src` is changed here
+39 |     println(len(t.text))
+   |                 ~~~~~~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `l.src`, and what the view refers to is not known here, so that all of `l.src` stays lent from the call to the last use of the view
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `l` is lent for writing while `t` borrows from `l.src`
+  at fail/view_from_a_field_held.cb:46:7
+   |
+45 |     t := l.next() or { return }
+   |          ~ the result of `l.next()` borrows `l.src` here
+46 |     u := l.next() or { return }
+   |          ^ `l` is lent for writing here: the call may change it
+47 |     println(len(t.text), len(u.text))
+   |                 ~~~~~~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `l.src`, and what the view refers to is not known here, so that all of `l.src` stays lent from the call to the last use of the view
+help: to look at two places at once, find them with a function that takes `l` in the default mode: the one that is called here takes it with `inout`, so the call may change `l`
+help: or use `t` for the last time before this: a borrow ends where it is last used
+
+cb: found 5 errors; run `cb explain E1501` to read more about the first

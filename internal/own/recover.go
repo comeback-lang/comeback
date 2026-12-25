@@ -162,6 +162,48 @@ func returning(file source.File, at source.Span) bool {
 	return strings.HasPrefix(strings.TrimLeft(text[last+1:], " \t"), "return ")
 }
 
+// valueAt returns which value of a `return` a span lies in, from 0, and how many values the
+// statement has. The text of the statement is walked from its start: MIR has no place for a
+// value that is made there and copied.
+func valueAt(text string, at int) (int, int) {
+	depth, count, found := 0, 1, 0
+	for i := 0; i < len(text); i++ {
+		if i == at {
+			found = count - 1
+		}
+		switch b := text[i]; b {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				count++
+			}
+		case '"', '\'', '`':
+			for i++; i < len(text) && text[i] != b; i++ {
+				if text[i] == '\\' && b != '`' {
+					i++
+				}
+			}
+		case '/':
+			if i+1 < len(text) && text[i+1] == '/' {
+				for i < len(text) && text[i] != '\n' {
+					i++
+				}
+			}
+		}
+	}
+	return found, count
+}
+
+// lentResult reports whether what stands at a span of a `return` statement is made for a
+// result that the function lends its caller, and not for one that is a value of its own.
+func (c *checker) lentResult(use source.Span, at source.Span) bool {
+	i, count := valueAt(c.p.File.Slice(use), at.Start-use.Start)
+	return count != len(c.f.Results) || c.p.Types.HoldsBorrow(c.f.Locals[c.f.Results[i]].Type)
+}
+
 // isResult reports whether a local is a named result of the function. In a function that can
 // fail those are the variables after its parameters, one for each value of its result.
 func (c *checker) isResult(local int32) bool {

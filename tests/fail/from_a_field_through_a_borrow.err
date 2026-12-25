@@ -1,0 +1,33 @@
+error[E1501]: `Reader.next` returns a borrow of `r`, and its result borrows from `r.buf` alone
+  at fail/from_a_field_through_a_borrow.cb:12:2
+   |
+ 9 | func (r inout Reader) next() []byte from r.buf {
+   |                                     ~~~~~~~~~~ the result borrows from `r.buf`
+10 |     q := &r
+   |          ~~ `r` is borrowed here
+11 |     q.n++
+12 |     return q.buf
+   |     ^^^^^^^^^^^^ this may refer to `r`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `r` while it uses the result
+help: return `r.buf` by that name: what is reached through a borrow of the whole of `r` counts as any part of it
+help: lend the whole of `r`: the caller then leaves all of it alone for as long as it uses the result
+   |
+ 9 | func (r inout Reader) next() []byte from r.buf {
+   |                                           ----
+
+error[E1501]: `Reader.either` returns a borrow of `r`, and its result borrows from `r.buf` and `r.rest` alone
+  at fail/from_a_field_through_a_borrow.cb:20:2
+   |
+15 | func (r Reader) either() []byte from (r.buf, r.rest) {
+   |                                 ~~~~~~~~~~~~~~~~~~~~ the result borrows from `r.buf` and `r.rest`
+16 |     q := &r
+   |          ~~ `r` is borrowed here
+  ...
+20 |     return q.buf
+   |     ^^^^^^^^^^^^ this may refer to `r`
+   |
+note: a clause that names a field lends that alone: the caller may change the rest of `r` while it uses the result
+help: to lend the whole of `r`, write `from r`: the caller then leaves all of it alone for as long as it uses the result
+
+cb: found 2 errors; run `cb explain E1501` to read more about the first

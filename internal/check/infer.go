@@ -1197,9 +1197,7 @@ func (c *checker) sameMarks(want types.Type, have types.Type, step bool) bool {
 	if T.IsMutating(want) != T.IsMutating(have) && !(step && T.IsMutating(want)) {
 		return false
 	}
-	wb, wok := T.Borrows(want)
-	hb, hok := T.Borrows(have)
-	if wb != hb || wok != hok || T.Count(want) != T.Count(have) {
+	if !T.SameSources(want, have) || T.Count(want) != T.Count(have) {
 		return false
 	}
 	for i := 0; i < T.Count(want); i++ {

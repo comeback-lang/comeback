@@ -671,8 +671,10 @@ func (ls *loans) definesHolder(s mir.Stmt) bool {
 		return false
 	}
 	switch {
-	case s.Kind == mir.StmtBorrow, s.Kind == mir.StmtHeld:
+	case s.Kind == mir.StmtBorrow:
 		return true
+	case s.Kind == mir.StmtHeld:
+		return !s.Flag // one with Flag adds to what the statement before it says
 	case s.Kind != mir.StmtAssign:
 		return false
 	case !ls.f.Locals[s.Dest.Root].Ref:
@@ -683,6 +685,10 @@ func (ls *loans) definesHolder(s mir.Stmt) bool {
 
 // makes returns the loans a position of a block makes.
 func (ls *loans) makes(b int, j int) []loan {
+	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtHeld && !mir.HasViews(ls.p, ls.f, s.Base) && mir.ViewsLent(ls.p, ls.f, b, s.Dest) {
+		// The views in what the call lends are those of another thing that it was lent.
+		return ls.begins(b, j)
+	}
 	return ls.alongside(ls.begins(b, j))
 }
 
@@ -698,48 +704,14 @@ func (ls *loans) begins(b int, j int) []loan {
 		}
 		return out
 	}
+	if s.Kind == mir.StmtHeld && ls.whole(s.Dest) >= 0 {
+		return ls.heldBy(b, s)
+	}
 	if !ls.definesHolder(s) {
 		return ls.added(s)
 	}
 	dest := s.Dest.Root
 	ref := ls.f.Locals[dest].Ref
-	if s.Kind == mir.StmtHeld {
-		// What the call before it lends is a part of the place that the call was lent,
-		// whichever part: all of that place is borrowed.
-		l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span, via: viaResult, lends: true, byUse: true}
-		l.carrier, l.place = ls.calledFor(b, s)
-		if s.Mut && T.ReachesCell(ls.typeOf(s.Base)) {
-			// The function had the place alone, so what it returns may lie behind a cell that
-			// it did not go through, and whoever reads the place could go through the cell.
-			l.byUse = false
-		}
-		if ls.view(dest) && ls.lentAlone(b, s) {
-			// The same for a view, which is never written through.
-			l.kind, l.byUse = loanExcl, false
-		}
-		if ls.viewed(s.Base) {
-			// The call was lent the variable that holds a view: the result may refer to
-			// what the view borrows as well as to the view.
-			out = append(out, loan{kind: loanShared, place: mir.Lent(s.Base), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier})
-		}
-		if view := mir.ViewIn(ls.p, ls.f, s.Base); view >= 0 && (mir.LeadsInto(ls.p, ls.f, dest) || !ls.isSlice(s.Base)) {
-			// What the call lends may lie in the local that holds the view it was lent.
-			out = append(out, loan{kind: loanShared, place: mir.LocalPlace(view), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true})
-		}
-		if window := mir.WindowIn(ls.p, ls.f, s.Base, dest); window >= 0 {
-			// The same for the local that has the window it was lent.
-			// Who has the bits of the slice alone goes on when that local ends.
-			out = append(out, loan{kind: loanShared, place: mir.LocalPlace(window), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true, slot: true})
-			l.place = elems(s.Base)
-		}
-		out = append(out, l)
-		if at := ls.typeOf(s.Base); ls.lendsViews(dest) && T.HoldsBorrow(at) && !T.IsBorrow(at) {
-			// The views in what the call lends are some of those in what it was lent, and
-			// a copy of one borrows what it does, and not the place where it was found.
-			out = append(out, loan{kind: loanShared, place: mir.Lent(s.Base), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, second: true})
-		}
-		return out
-	}
 	if s.Kind == mir.StmtBorrow && leads(s.Base) && !T.IsBorrow(ls.typeOf(s.Base.Holding())) {
 		// What a view borrows, for the carrier of a function value that has a copy of the
 		// view.
@@ -867,6 +839,48 @@ func (ls *loans) begins(b int, j int) []loan {
 	return out
 }
 
+// heldBy returns the loans of a result of a call, for one place that the call was lent: what
+// the call lends is a part of that, whichever part, so all of it is borrowed.
+func (ls *loans) heldBy(b int, s mir.Stmt) []loan {
+	out := []loan{}
+	T := ls.p.Types
+	dest := s.Dest.Root
+	l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span, via: viaResult, lends: true, byUse: true}
+	l.carrier, l.place = ls.calledFor(b, s)
+	if s.Mut && T.ReachesCell(ls.typeOf(s.Base)) {
+		// The function had the place alone, so what it returns may lie behind a cell that
+		// it did not go through, and whoever reads the place could go through the cell.
+		l.byUse = false
+	}
+	if ls.lentAlone(b, s) {
+		// The same for a result that is only read: a view is, and so is a place that may
+		// lie in one of several sources of which another is lent for reading.
+		l.kind, l.byUse = loanExcl, false
+	}
+	if ls.viewed(s.Base) {
+		// The call was lent the variable that holds a view: the result may refer to
+		// what the view borrows as well as to the view.
+		out = append(out, loan{kind: loanShared, place: mir.Lent(s.Base), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier})
+	}
+	if view := mir.ViewIn(ls.p, ls.f, s.Base); view >= 0 && (mir.LeadsInto(ls.p, ls.f, dest) || !ls.isSlice(s.Base)) {
+		// What the call lends may lie in the local that holds the view it was lent.
+		out = append(out, loan{kind: loanShared, place: mir.LocalPlace(view), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true})
+	}
+	if window := mir.WindowIn(ls.p, ls.f, s.Base, dest); window >= 0 {
+		// The same for the local that has the window it was lent.
+		// Who has the bits of the slice alone goes on when that local ends.
+		out = append(out, loan{kind: loanShared, place: mir.LocalPlace(window), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true, slot: true})
+		l.place = elems(s.Base)
+	}
+	out = append(out, l)
+	if ls.lendsViews(dest) && mir.HasViews(ls.p, ls.f, s.Base) {
+		// The views in what the call lends are some of those in what it was lent, and
+		// a copy of one borrows what it does, and not the place where it was found.
+		out = append(out, loan{kind: loanShared, place: mir.Lent(s.Base), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, second: true})
+	}
+	return out
+}
+
 // copied returns the loan that a local gets with a copy of a borrow, or of a view: it leads where
 // that does. What a view borrows is read and never written through, whatever is done with the
 // view itself, so a copy leaves the view that it was made of free to change.
@@ -883,20 +897,34 @@ func (ls *loans) copied(o mir.Operand, holder int32, at source.Span) loan {
 // elements of it where the call has the bits of a slice.
 func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place) {
 	for _, block := range ls.f.Blocks {
-		t := block.Term
-		if len(t.Dests) != 1 || relate(t.Dests[0], held.Dest) != same {
-			continue
-		}
-		callee, ok := ls.p.Yields(t)
+		callee, ok := ls.yieldOf(block.Term, held)
 		if !ok {
 			continue
 		}
 		if ls.isSlice(held.Base) && !callee.Whole {
-			return t.Span, elems(held.Base)
+			return block.Term.Span, elems(held.Base)
 		}
-		return t.Span, held.Base
+		return block.Term.Span, held.Base
 	}
 	return held.Span, held.Base
+}
+
+// yieldOf returns what a terminator says of the argument that a StmtHeld is about, and
+// whether it is the call that fills the destination of the statement.
+func (ls *loans) yieldOf(t mir.Term, held mir.Stmt) (mir.Yield, bool) {
+	fills := false
+	for _, d := range t.Dests {
+		fills = fills || relate(d, held.Dest) == same
+	}
+	if !fills {
+		return mir.Yield{}, false
+	}
+	for _, y := range ls.p.Yields(t) {
+		if relate(y.Named(t), held.Base) == same {
+			return y, true
+		}
+	}
+	return mir.Yield{}, false
 }
 
 // at returns the loans a position of a block makes, as the analysis decided them: makes
@@ -955,7 +983,7 @@ func (ls *loans) writes(b int, j int) []through {
 		if t.Kind == mir.TermReturn {
 			// The caller may write through what it is lent for writing.
 			for _, r := range ls.lends() {
-				if T := ls.p.Types; T.Writes(T.Borrowed(ls.f.Locals[r].Type)) {
+				if ls.p.Types.LentToWrite(ls.f.Locals[r].Type) {
 					out = append(out, through{place: mir.LocalPlace(r), span: t.Span})
 				}
 			}
@@ -1093,8 +1121,10 @@ func (ls *loans) defines(b int, j int) []int32 {
 	s, ok := ls.stmtAt(b, j)
 	if !ok {
 		t := ls.f.Blocks[b].Term
-		if len(t.Dests) == 1 && ls.whole(t.Dests[0]) >= 0 && (t.Kind == mir.TermFind || ls.p.Types.HoldsBorrow(ls.typeOf(t.Dests[0]))) {
-			out = append(out, t.Dests[0].Root)
+		for _, d := range t.Dests {
+			if ls.whole(d) >= 0 && (t.Kind == mir.TermFind || ls.p.Types.HoldsBorrow(ls.typeOf(d))) {
+				out = append(out, d.Root)
+			}
 		}
 		return out
 	}
@@ -1763,6 +1793,21 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 			st.put(g.row, i, st.word(g.row, i)|word)
 		}
 	}
+	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtHeld && s.Flag && ls.whole(s.Dest) >= 0 {
+		// One more of the places that a call was lent, beside what the statement before
+		// says of the same result.
+		h := ls.number[s.Dest.Root]
+		for _, id := range ls.made[b][j] {
+			more, row := make([]uint64, w), h
+			if ls.list[id].second && ls.beside[h] >= 0 {
+				row = ls.beside[h]
+			}
+			ls.reach(st, more, id)
+			for i, word := range more {
+				st.put(row, i, st.word(row, i)|word)
+			}
+		}
+	}
 	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && ls.whole(s.Dest) >= 0 {
 		// The local of a `defer` statement holds what it held, and what this call
 		// borrows, with the loans of the holders it was reached through.
@@ -1969,6 +2014,9 @@ type clash struct {
 	stmt  int32
 	// now is set when the loan is in use by the statement itself, and not after it.
 	now bool
+	// beside is set for two operands of one call that stand in other, where the first is held
+	// by a statement of its own.
+	beside bool
 	// use is where a holder of the loan is used later, and user that holder.
 	use  source.Span
 	user int32

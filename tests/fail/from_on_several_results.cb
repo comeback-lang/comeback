@@ -8,12 +8,29 @@ type row struct {
 type table struct {
 	rows []row
 	by   map[string]row
+	none row
 }
 
-func (t table) Get(k string) (row, bool) from t { panic("not written") }
+// As in Go, where a second result says whether the first is there.
+func (t table) Get(k string) (row, bool) from t {
+	if e := &t.by[k] {
+		return e, true
+	}
+	return row{}, false
+}
 
-func (t table) At(i int) (row, error) from t { panic("not written") }
+func (t table) At(i int) (row, error?) from t { return t.rows[i], none }
 
-func (t table) Pair(i int, j int) (row, []row) from t { panic("not written") }
+func (t table) Size() (int, int) from t { return len(t.rows), len(t.by) }
+
+func (t table) First() (row?, int) from t { return t.by["a"], 1 }
+
+func (t table) Each() (func() int, int) from t {
+	return func() int { return len(t.rows) }, len(t.rows)
+}
+
+func (t table) Pair(i int) (row, []int) ! error from t { return t.rows[i], t.rows[i].kids }
+
+type Walk func(xs []int) (int, int) from xs
 
 func main() {}

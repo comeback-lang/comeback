@@ -67,7 +67,7 @@ func viewing() (Program, viewTypes) {
 	view := func(local int32) Operand { return Copy(LocalPlace(local), vt.row) }
 	of := Func{
 		Name:    "main.of",
-		From:    1,
+		From:    []types.Source{{At: 0}},
 		Params:  []int32{0},
 		Results: []int32{1},
 		Locals: []Local{
@@ -92,7 +92,7 @@ func viewing() (Program, viewTypes) {
 	}
 	next := Func{
 		Name:    "main.next",
-		From:    1,
+		From:    []types.Source{{At: 0}},
 		Params:  []int32{0},
 		Results: []int32{1},
 		Locals: []Local{
@@ -116,11 +116,10 @@ func viewing() (Program, viewTypes) {
 		}},
 	}
 	self := Func{
-		Name:     "main.self",
-		From:     1,
-		FromSelf: true,
-		Params:   []int32{0},
-		Results:  []int32{1},
+		Name:    "main.self",
+		From:    []types.Source{{At: 0, Self: true}},
+		Params:  []int32{0},
+		Results: []int32{1},
 		Locals: []Local{
 			{Kind: LocalParam, Name: "r", Type: vt.row, Ref: true, Dependent: true, ReadOnly: true},
 			{Kind: LocalResult, Type: vt.key},
@@ -251,16 +250,16 @@ func TestViewsHoldWhatTheyBorrow(t *testing.T) {
 
 		// What a function hands out.
 		{"no parameter that is borrowed from", first, "has no parameter that it borrows from", func(p *Program, vt viewTypes) {
-			p.Funcs[vwOf].From = 0
+			p.Funcs[vwOf].From = []types.Source{}
 		}},
 		{"a part of the view, where the parameter is none", first, "a function returns a part of the view that it is lent, and has a copy of the view, or no view", func(p *Program, vt viewTypes) {
-			p.Funcs[vwOf].FromSelf = true
+			p.Funcs[vwOf].From = []types.Source{{At: 0, Self: true}}
 		}},
 		{"a view of what a local of the function owns", stale, "the result leads to a place that _0 did not lend", func(p *Program, vt viewTypes) {
 			p.Funcs[vwOf].Blocks[0].Stmts[2].Base = Field(LocalPlace(4), 0)
 		}},
 		{"a part of the view, where the clause names what it borrows", stale, "the result leads to a place that _0 did not lend", func(p *Program, vt viewTypes) {
-			p.Funcs[vwSelf].FromSelf = false
+			p.Funcs[vwSelf].From = []types.Source{{At: 0}}
 		}},
 		{"a view of the caller that is given what a local of the function owns", stale, "_0, a view of the caller, is given a borrow of a place that it does not borrow already", func(p *Program, vt viewTypes) {
 			p.Funcs[vwNext].Blocks[0].Stmts[2].Base = Field(LocalPlace(4), 0)

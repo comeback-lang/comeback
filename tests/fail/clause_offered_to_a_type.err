@@ -21,7 +21,7 @@ error[E0402]: `other` is of type `func(_ []uint8, p []uint8) []uint8 from p`, bu
    |           ~~~ variable `t` is declared here
    |                 ^^^^^ expected `Two`, found `func(_ []uint8, p []uint8) []uint8 from p`
    |
-note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps the argument lent that the clause names, and leaves the others free, so neither function stands for the other
+note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps lent what the clause names, and leaves the other arguments free, so neither function stands for the other
 help: to use this function here, let the type that is expected name its second parameter after `from`
 
 cb: found 2 errors; run `cb explain E0402` to read more about the first

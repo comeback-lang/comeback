@@ -1,0 +1,22 @@
+package main
+
+type reader struct {
+	buf []byte
+	pos int
+}
+
+func apart(r reader, b []byte) []byte from r.buf {
+	if len(b) > 0 {
+		return b
+	}
+	return r.buf[r.pos:]
+}
+
+func local(r reader) []byte from r.buf {
+	b := []byte("abc")
+	return b
+}
+
+func made(r reader) []byte from r.buf { return []byte("abc") }
+
+func main() {}

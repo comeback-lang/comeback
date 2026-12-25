@@ -1,0 +1,47 @@
+package main
+
+import "iter"
+
+type set struct {
+	items []int
+	spare []int
+	hits  int
+}
+
+func (s set) All() iter.Seq[int] from s.items {
+	return func(yield func(int) bool) {
+		for _, v := range s.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func size(s set) int { return len(s.items) }
+
+// The literal uses another field, or the whole value.
+func (s set) spares() (func() int) from s.items {
+	return func() int { return len(s.spare) }
+}
+
+func (s set) both() (func() int) from s.items {
+	return func() int { return len(s.items) + len(s.spare) }
+}
+
+func (s set) whole() (func() int) from s.items {
+	return func() int { return size(s) }
+}
+
+type tree struct {
+	left, right set
+}
+
+func (t tree) All() iter.Seq[int] from t.left { return t.right.All() }
+
+func (t tree) held() iter.Seq[int] from t.left.items {
+	all := t.right.All()
+	return all
+}
+
+func main() {}

@@ -1,0 +1,72 @@
+package main
+
+type Entry struct {
+	name string
+	hits []int
+}
+
+type Box[T any] struct {
+	a T
+	b T
+}
+
+func (b Box[T]) Parts() (int, T) from b {
+	return 1, b.a
+}
+
+func (b inout Box[T]) Edit() (T, int) from b {
+	return b.a, 1
+}
+
+type Slices interface {
+	Parts() (int, []int) from receiver
+}
+
+type Editor interface {
+	inout Parts() (int, Entry) from receiver
+}
+
+func mixed[T any](b Box[T]) (T, []int) from b {
+	return b.a, []int{}
+}
+
+func ints(b Box[int]) (int, []int) from b {
+	return b.a, []int{}
+}
+
+func second[T any](b Box[T]) (int, T) from b {
+	return 1, b.b
+}
+
+func slices(b Box[[]int]) (int, []int) from b {
+	return 1, b.b
+}
+
+func named(b Box[Entry]) (string, Entry) from b {
+	return b.a.name, b.a
+}
+
+func owned(f func(b Box[Entry]) (string, Entry)) {
+	_, e := f(Box[Entry]{})
+	println(e.name)
+}
+
+func takesSlices(s Slices) {
+	_, x := s.Parts()
+	println(len(x))
+}
+
+func takesEditor(e Editor) {}
+
+func main() {
+	takesSlices(Box[[]int]{})
+	takesEditor(Box[Entry]{})
+	f := ints
+	f = mixed[int]
+	n, _ := f(Box[int]{})
+	g := slices
+	g = second[[]int]
+	m, _ := g(Box[[]int]{})
+	owned(named)
+	println(n, m)
+}

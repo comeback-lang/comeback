@@ -4393,6 +4393,13 @@ Read what is needed before the borrow is made:
 or reach the value through the borrow until its last use. For two elements of one
 slice, the builtin swap exchanges them, as swap(&xs[i], &xs[j]).
 
+The places that one return lends for writing are held together by the caller, so no two of
+them may be the same or lie in one slice, where the compiler cannot tell them apart:
+
+    func (t inout Table) Pair(i int, j int) (Row, Row) from t {
+        return t.rows[i], t.rows[j]        refused: i and j may be equal
+    }
+
 Two fields of one struct are different places, and can be borrowed for writing at the
 same time.
 
@@ -4517,6 +4524,14 @@ Give the call two values that do not overlap. Read or clone one of them first:
 
 Arguments that are only read may overlap freely, and so may two different fields of
 one struct: f(&p.x, p.y) is accepted.
+
+Two windows of one slice count as overlapping, whatever the numbers in the brackets are:
+where a window starts and ends is known when the program runs. So this is refused:
+
+    fill(&nums[:n], nums[n:])
+
+Lend the slice once, with the index where its parts meet, and let the function work on
+one part after the other.
 
 An argument of a copy type, for a parameter that has no mode or is declared sink, is a
 value and not a way to anything: the function gets its bytes, which are read before
@@ -5089,7 +5104,7 @@ An index is computed before anything is stored, as in Go, so this is accepted to
 
     i, a[i] = 2, 7                 stores 7 in a[i] for the i of before
 `},
-	{FromNamesNothing, "a from clause that names no parameter", `
+	{FromNamesNothing, "a from clause that names no parameter and no field of one", `
 A function whose result borrows from one of its parameters says so. The clause ends the
 signature and names that parameter, or the receiver. The result is a place of it, which
 the caller uses where it is, or a function value that uses it later:
@@ -5131,36 +5146,89 @@ A function type has the clause as well, and the parameter that it names then has
 
     type Lister func([]int) iter.Seq[int] from xs        becomes
     type Lister func(xs []int) iter.Seq[int] from xs
-`},
-	{FromSeveral, "a from clause that names more than one parameter", `
-The result of a function borrows from one parameter:
 
-    func Zip(a []int, b []int) iter.Seq[int] from (a, b) { ... }      refused
+The clause may name a field of the parameter, and a field of that. The result then borrows
+from the field alone, and the caller goes on using and changing the rest of the value:
 
-What the clause names stays lent for as long as the result is used. Every other
-parameter is lent only while the function runs, so the function value that is returned
-must own what it needs of it. There are two ways to do that. Take the other parameter
-with sink, so that the caller gives it away:
-
-    func Filter(seq sink iter.Seq[int], keep sink func(int) bool) iter.Seq[int] from seq
-
-Or make a value of the function's own before the function literal, and let the literal
-take that one along:
-
-    func Without(xs []int, skip []int) iter.Seq[int] from xs {
-        mine := clone(skip)
-        return func(yield func(int) bool) { ... uses xs and mine ... }
+    type Reader struct {
+        buf []byte
+        pos int
     }
 
-A result that is a place is a place of one value for the same reason. This cannot say
-which of its two arguments it lends:
+    func (r Reader) Pending() []byte from r.buf { return r.buf[r.pos:] }
 
-    func Longer(a Text, b Text) Text from (a, b) { ... }      refused
+    p := r.Pending()
+    r.pos = 0             accepted while p is used
+    r.buf = []byte{}      refused while p is used
 
-Return what tells them apart, as a number or a boolean, and let the caller choose; or
-return a value of its own, with clone, and no clause.
+Each name leads to a field of a struct, which lies in the parameter. A method is no field,
+and what is reached through a pointer, an optional or a result lies elsewhere, or may not be
+there. Name what leads to it:
+
+    func (l List) First() Item from l.head.item        becomes, where head is a pointer,
+    func (l List) First() Item from l.head
+
+The clause cannot name one element of a slice or a map: which one a result refers to is
+found out while the program runs. In an interface it names receiver as a whole, since the
+fields of the value behind it are not known.
 `},
-	{FromNothingToBorrow, "a from clause on a function that returns nothing", `
+	{FromSeveral, "a from clause whose names do not go together", `
+A result that may borrow from one of several parameters has a clause that lists them, in
+parentheses:
+
+    func longer(a []byte, b []byte) []byte from (a, b) {
+        if len(a) > len(b) {
+            return a[:]
+        }
+        return b[:]
+    }
+
+What is returned may be a place of each of them, so the caller keeps all of them lent for
+as long as it uses the result. The order of the names says nothing. A result that is lent
+for writing needs each of them inout: beside one that is only read, it is only read too.
+
+A list has each name once. This is refused:
+
+    func longer(a []byte, b []byte) []byte from (a, b, a) { ... }
+
+The clause speaks of every result of the function. Among several, one whose type is copied,
+as an int or a string, is a value of the caller's own. Any other is a place in what the
+clause names, or a view of it, and all of that stays lent until the last of them has been
+used:
+
+    func cut(line []byte, sep byte) ([]byte, []byte, bool) from line { ... }
+
+    key, value, ok := cut(line, ':')
+
+Fields of one parameter may stand in a list, and the rest of the parameter then stays free.
+A parameter beside a field of it says the same thing twice, so this is refused as well:
+
+    func (r Reader) Both() ([]byte, []byte) from (r.buf, r.spare)        accepted
+    func (r Reader) Rest() []byte from (r, r.buf)                        refused
+
+For a parameter that holds views, the clause tells two things apart. The name alone is what
+the views borrow, and with & it is the variable that has them as well. Where the result is a
+slice of views, only the second is a window of the slice. One result cannot be both:
+
+    func pick(a []Row, b []Row) []Row from (&a, b) { ... }        refused
+    func pick(a []Row, b []Row) []Row from (&a, &b) { ... }       a window of a or of b
+    func join(a []Row, b []Row) []Row from (a, b) { ... }         a slice of its own
+
+A function value that is taken over with sink stands alone in a clause. What is returned
+then borrows from what that function value borrowed from, and owns what else it needs.
+This is refused:
+
+    func filter(seq sink iter.Seq[int], skip []int) iter.Seq[int] from (seq, skip)
+
+Give the function the other value too, with sink, or make a value of the function's own
+before the literal:
+
+    func filter(seq sink iter.Seq[int], skip []int) iter.Seq[int] from seq {
+        mine := clone(skip)
+        return func(yield func(int) bool) { ... uses seq and mine ... }
+    }
+`},
+	{FromNothingToBorrow, "a from clause on a result that has nothing to borrow", `
 The clause speaks of what a function returns: it says that the result is a place of a
 parameter, or a function value that borrows from one. A function without a result has
 nothing that could borrow:
@@ -5170,6 +5238,35 @@ nothing that could borrow:
 A parameter that the function only reads, or changes through inout, needs no clause:
 it is lent for the call, and is free again when the call has returned. Remove the
 clause.
+
+A string has nothing to borrow from a slice of bytes either:
+
+    func name(b []byte) string from b { return string(b[1:]) }       refused
+
+A string is copied freely: whoever is given one may keep it for good, in a field or in a
+map, and nothing shows for how long. If it referred to the bytes of b, it would be left
+with bytes that are changed or gone. So string(b) makes a string with bytes of its own,
+and the function is declared without the clause:
+
+    func name(b []byte) string { return string(b[1:]) }
+
+To hand the bytes out without a copy, return them as what they are. The caller then keeps b
+lent for as long as it uses them, and a view may have such a field too:
+
+    func name(b []byte) []byte from b { return b[1:] }
+
+A function that is to read bytes as it reads a string takes both with a type parameter. It
+is called with the bytes, and no string is made:
+
+    func atoi[S ~string | ~[]byte](s S) int ! error { ... }
+
+    n := atoi(h.Value) or { 0 }
+
+A comparison with string(b), a switch over it, and m[string(b)] make no copy.
+
+A string that lies in what the clause names is lent as any other value is:
+
+    func (l List) At(i int) string from l { return l.names[i] }
 `},
 	{FromGiven, "a from clause that names a parameter the function is given", `
 A result borrows from what the caller still owns. A parameter that is declared sink was
@@ -5197,7 +5294,8 @@ clause then, and the caller may keep the result for as long as it likes:
         }
     }
 
-One kind of parameter is different: a function value. An adapter takes a sequence over
+Two kinds of parameters are different: a view, which borrows what the caller still has, and
+a function value, which may do so. An adapter takes a sequence over
 and returns another sequence that calls it. The sequence it was given may itself borrow,
 as the result of s.All() borrows s, and the adapter cannot know. Here sink with from
 says that the result borrows from whatever the argument borrowed from:
@@ -7563,6 +7661,16 @@ does:
         return none
     }
 
+Where the clause names a field, only what lies in that field is lent, and another field of
+the same parameter is refused as another parameter is:
+
+    func (c Cache) At(i int) Entry from c.entries {
+        if i < len(c.entries) {
+            return c.entries[i]
+        }
+        return c.spare              refused: from (c.entries, c.spare) names both
+    }
+
 A variable that is declared with a value of a copy type holds a copy, which is a place of
 the function and not of the parameter. Bind it with & to return the place:
 
@@ -7570,6 +7678,19 @@ the function and not of the parameter. Bind it with & to return the place:
     return e
 
 In a loop the & stands before what is ranged over, as in Get above.
+
+Nothing says what a place belongs to that is reached through a raw pointer. A return inside
+an unsafe block lends such a place, and the author answers for it that it is a part of what
+the clause names:
+
+    func splitAt(s inout []int, i int) ([]int, []int) from s {
+        p := unsafe.SliceData(&s)
+        n := len(s)
+        if i < 0 || i > n {
+            panic("the index is out of range")
+        }
+        unsafe { return unsafe.Slice(p, i), unsafe.Slice(unsafe.Add(p, i), n-i) }
+    }
 
 A function literal with the clause lends what it is passed. What it captured belongs to
 the function around it, and whoever calls the literal knows nothing of that: give the
@@ -7778,7 +7899,7 @@ an optional, so a variable of that type holds it:
 An empty slice or map is accepted as it is written, []byte{}: there is nothing in it that
 could be gone.
 `},
-	{ViewSource, "a view that is returned from no one parameter", `
+	{ViewSource, "a view that is returned with nothing to say what it borrows from", `
 A view that a function returns refers to something that the caller has, since what belongs
 to the function is gone when it returns. The caller must know what, to keep that in place
 for as long as it uses the view. Where one parameter alone could be meant, nothing has to be
@@ -7811,8 +7932,10 @@ the function returns a view of that one alone:
 
     func after(buf []byte, prefix []byte) Line from buf { ... }
 
-A function whose result may refer to one of two parameters returns a value that owns its
-data instead.
+Where the view may refer to either, the clause names both. The caller then keeps both in
+use for as long as it uses the view:
+
+    func longer(a []byte, b []byte) Line from (a, b) { ... }
 
 Where nothing is lent to the function there is nothing that a view could refer to: take the
 value as a parameter, in the default mode and not with sink, or return a value that owns
@@ -7823,6 +7946,18 @@ the clause says what its views refer to. With & the clause lends the slice itsel
 
     func odd(rows []Row) []Row from rows { ... }       new rows, over the same bytes
     func half(rows []Row) []Row from &rows { ... }     a window of rows
+
+Among several results the clause is about every one that is no copy: beside the view, a
+slice is then lent as well, and is not the caller's to keep. A function that makes a value
+for the caller to own returns one view that has both. A field that is marked sink owns what
+it holds:
+
+    type Found view struct {
+        line Line
+        at   sink []int
+    }
+
+    func search(buf []byte, word []byte) Found from buf { ... }
 `},
 	{ViewGiven, "a view that is given a borrow that its owner does not know of", `
 A view may be given another value to refer to where a variable holds it:

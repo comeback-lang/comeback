@@ -1,0 +1,52 @@
+error[E0812]: `r` is lent for writing after `r.buf` was lent to the caller, in the same `return`
+  at fail/lending_value_made_after_a_place.cb:19:16
+   |
+19 |     return r.buf, r.reset()
+   |            ~~~~~ `r.buf` is lent to the caller here, to be written
+   |                   ^ `r` is lent for writing here, after that
+   |
+note: the values of a `return` are made from left to right, and a place that is lent for writing is left to the caller alone from there on
+help: make this value before the `return`: hold it in a variable, and return the variable
+
+error[E0812]: `r.n` is read after `r` was lent to the caller, in the same `return`
+  at fail/lending_value_made_after_a_place.cb:23:12
+   |
+23 |     return r, r.n
+   |            ~ `r` is lent to the caller here, to be written
+   |               ^^^ `r.n` is read here, after that
+   |
+note: the values of a `return` are made from left to right, and a place that is lent for writing is left to the caller alone from there on
+help: make this value before the `return`: hold it in a variable, and return the variable
+
+error[E0812]: `r.buf` is read after `r.buf` was lent to the caller, in the same `return`
+  at fail/lending_value_made_after_a_place.cb:27:23
+   |
+27 |     return 1, r.buf, len(r.buf), ", ("
+   |               ~~~~~ `r.buf` is lent to the caller here, to be written
+   |                          ^^^^^ `r.buf` is read here, after that
+   |
+note: the values of a `return` are made from left to right, and a place that is lent for writing is left to the caller alone from there on
+help: make this value before the `return`: hold it in a variable, and return the variable
+
+error[E0812]: `r` is lent for writing after `r.buf` was lent to the caller, in the same `return`
+  at fail/lending_value_made_after_a_place.cb:31:19
+   |
+31 |     return r.buf[:], r.reset() > 1
+   |            ~~~~~~~~ `r.buf` is lent to the caller here, to be written
+   |                      ^ `r` is lent for writing here, after that
+   |
+note: the values of a `return` are made from left to right, and a place that is lent for writing is left to the caller alone from there on
+help: make this value before the `return`: hold it in a variable, and return the variable
+
+error[E0812]: two of the places that are returned here may overlap, and the caller could write through both
+  at fail/lending_value_made_after_a_place.cb:35:16
+   |
+35 |     return r.buf, r
+   |            ~~~~~ `r.buf` is lent to the caller here
+   |                   ^ `r` is lent to the caller here, at the same time
+   |
+note: the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are
+help: where the caller only reads the results, take the parameter in the default mode
+help: or return one place for each call, and let the caller use them one after the other
+
+cb: found 5 errors; run `cb explain E0812` to read more about the first

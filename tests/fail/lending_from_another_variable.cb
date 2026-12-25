@@ -1,0 +1,41 @@
+package main
+
+type Base struct {
+	buf []byte
+	n   int
+}
+
+// Another variable has the name that the clause has.
+func hidden(b Base) []byte from b.buf {
+	if b.n > 0 {
+		b := Base{buf: []byte("x"), n: 0}
+		return b.buf
+	}
+	return b.buf
+}
+
+// A list may name one that is lent for writing and one that is not.
+func longer(a inout []int, b []int) []int from a {
+	if len(a) > len(b) {
+		return a
+	}
+	return b
+}
+
+type cache struct {
+	list []Base
+}
+
+func (c cache) Find(i int) Base? from c {
+	if i >= len(c.list) {
+		return none
+	}
+	return c.list[i]
+}
+
+func (c cache) First() Base? from c { return c.Find() }
+
+func main() {
+	x := []int{1}
+	println(len(hidden(Base{})), len(longer(&x, []int{1, 2})), cache{}.First() == none)
+}

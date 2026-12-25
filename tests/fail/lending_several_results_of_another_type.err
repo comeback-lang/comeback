@@ -1,0 +1,77 @@
+error[E0606]: `Box[[]int]` does not implement `Slices`: it has the method `Parts` with another signature
+  at fail/lending_several_results_of_another_type.cb:62:14
+   |
+13 | func (b Box[T]) Parts() (int, T) from b {
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~ `Box[[]int]` has `Parts() (int, []int) from b`
+  ...
+22 |     Parts() (int, []int) from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Parts() (int, []int) from receiver`
+  ...
+54 | func takesSlices(s Slices) {
+   |                  ~ parameter `s` of `takesSlices` is declared here
+  ...
+62 |     takesSlices(Box[[]int]{})
+   |                 ^^^^^^^^^^^^ this is of type `Box[[]int]`, and parameter `s` of `takesSlices` is a `Slices`
+   |
+note: the two signatures are written alike, and they are two: where the result is declared with a type parameter, the method lends the place that holds the whole `[]int`, which can be given another value there
+note: a method whose result is declared as `[]int` lends no such place: of a slice it lends a window, which may be a part of the slice
+
+error[E0606]: `Box[Entry]` does not implement `Editor`: it has the method `Parts`, which lends a place to be read, and the caller may write through what the interface lists
+  at fail/lending_several_results_of_another_type.cb:63:14
+   |
+13 | func (b Box[T]) Parts() (int, T) from b {
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~ `Box[Entry]` has `Parts() (int, Entry) from b`
+  ...
+26 |     inout Parts() (int, Entry) from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `inout Parts() (int, Entry) from receiver`
+  ...
+59 | func takesEditor(e Editor) {}
+   |                  ~ parameter `e` of `takesEditor` is declared here
+  ...
+63 |     takesEditor(Box[Entry]{})
+   |                 ^^^^^^^^^^^^ this is of type `Box[Entry]`, and parameter `e` of `takesEditor` is an `Editor`
+   |
+note: a method that an interface lists as `inout`, with a `from` clause that names the receiver, lends a place that can be written through; a method lends such a place only when its own receiver is `inout`
+help: to let callers only read the place, list the method as `Parts() (int, Entry) from receiver` in `Editor`
+help: to lend the place for writing, declare the receiver of `Parts` `inout`
+   |
+13 | func (b inout Box[T]) Parts() (int, T) from b {
+   |         +++++
+
+error[E0402]: `mixed[int]` is of type `func(p Box[int]) (int, []int) from p`, but variable `f` is `func(p Box[int]) (int, []int) from p`
+  at fail/lending_several_results_of_another_type.cb:65:6
+   |
+64 |     f := ints
+   |     ~ variable `f` is declared here
+65 |     f = mixed[int]
+   |         ^^^^^^^^^^ expected `func(p Box[int]) (int, []int) from p`, found `func(p Box[int]) (int, []int) from p`
+   |
+note: of several results, one that is declared with a type parameter is lent as a place, for every type, and one that is declared as `int` is a value, since an `int` is copied: the two are written alike, and are two types
+help: a function that is declared for `int` itself, without a type parameter, returns a value there
+
+error[E0402]: `second[[]int]` is of type `func(p Box[[]int]) (int, []int) from p`, but variable `g` is `func(p Box[[]int]) (int, []int) from p`
+  at fail/lending_several_results_of_another_type.cb:68:6
+   |
+67 |     g := slices
+   |     ~ variable `g` is declared here
+68 |     g = second[[]int]
+   |         ^^^^^^^^^^^^^ expected `func(p Box[[]int]) (int, []int) from p`, found `func(p Box[[]int]) (int, []int) from p`
+   |
+note: the two types are written alike, and they are two types: where the result is declared with a type parameter, the function lends the place that holds the whole `[]int`, which can be given another value there
+note: a function whose result is declared as `[]int` lends no such place: of a slice it lends a window, which may be a part of the slice
+help: a function that is declared for `[]int` itself, without a type parameter, is of the type that is written
+
+error[E0402]: `named` is of type `func(p Box[Entry]) (string, Entry) from p`, but parameter `f` of `owned` is `func(Box[Entry]) (string, Entry)`
+  at fail/lending_several_results_of_another_type.cb:70:8
+   |
+49 | func owned(f func(b Box[Entry]) (string, Entry)) {
+   |            ~ parameter `f` of `owned` is declared here
+  ...
+70 |     owned(named)
+   |           ^^^^^ expected `func(Box[Entry]) (string, Entry)`, found `func(p Box[Entry]) (string, Entry) from p`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: to give the caller values to own, pass a function literal that calls `named`, and returns a `clone` of what is lent
+help: or end the function type that is expected with a `from` clause that names its first parameter: what a call returns is then lent there too
+
+cb: found 5 errors; run `cb explain E0606` to read more about the first

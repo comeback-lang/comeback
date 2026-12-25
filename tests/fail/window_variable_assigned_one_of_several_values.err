@@ -1,0 +1,48 @@
+error[E0805]: `v` holds a window, and result 1 of `made(2)` is a slice that owns its elements
+  at fail/window_variable_assigned_one_of_several_values.cb:13:9
+   |
+12 |     v, n := xs[1:], 1
+   |     ~ `v` holds a window
+13 |     v, n = made(2)
+   |            ^^^^^^^ nothing would own this slice
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: store the slice in a variable of its own, and take a window of that
+
+error[E0805]: `v` holds a window, and result 1 of `made(2)` is a slice that owns its elements
+  at fail/window_variable_assigned_one_of_several_values.cb:15:10
+   |
+12 |     v, n := xs[1:], 1
+   |     ~ `v` holds a window
+  ...
+15 |     v, m := made(2)
+   |             ^^^^^^^ nothing would own this slice
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: store the slice in a variable of its own, and take a window of that
+
+error[E0805]: `v` holds a window, and result 1 of `made(2)` is a slice that owns its elements
+  at fail/window_variable_assigned_one_of_several_values.cb:21:9
+   |
+20 |     v, n := &xs[1:], 1
+   |     ~ `v` holds a window
+21 |     v, n = made(2)
+   |            ^^^^^^^ nothing would own this slice
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: store the slice in a variable of its own, and take a window of that
+
+error[E0805]: `mine` owns its elements, and result 1 of `l.parts()` is a window
+  at fail/window_variable_assigned_one_of_several_values.cb:28:12
+   |
+27 |     mine, n := []int{1}, 1
+   |     ~~~~ `mine` is declared as an owner
+28 |     mine, n = l.parts()
+   |               ^^^^^^^^^ this refers to elements that something else owns
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: give the values names first: `a, b := l.parts()`
+help: to keep the elements, copy them into a slice of their own: `clone(a)`
+help: to look at the elements without a copy, declare a new variable for the window
+
+cb: found 4 errors; run `cb explain E0805` to read more about the first

@@ -171,6 +171,10 @@ error[E0701]: `t.two` cannot be returned: that would move it out of the receiver
 note: an `entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(t.two)`
 help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller an `entry` that stays in `t`, say so in the signature
+   |
+60 | func (t table) Values() (entry, bool) from t { return t.two, true }
+   |                                       ++++++
 
 error[E0701]: `xs[0]` cannot be returned: that would move it out of the parameter `xs`, which the caller lent
   at fail/lending_clause_offered.cb:62:37

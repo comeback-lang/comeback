@@ -315,6 +315,30 @@ func (c *checker) oneCall(a source.Span, b source.Span) bool {
 	return false
 }
 
+// operands reports whether two spans stand in what one call is given, where no other call has
+// either of them.
+func (c *checker) operands(a source.Span, b source.Span) bool {
+	if b.Start < a.End && a.Start < b.End {
+		return false // one is a part of the other
+	}
+	whole := source.Span{}
+	for pass := 0; pass < 2; pass++ {
+		for _, block := range c.f.Blocks {
+			t := block.Term
+			if t.Kind != mir.TermCall && t.Kind != mir.TermCallMethod && t.Kind != mir.TermCallValue {
+				continue
+			}
+			switch first, second := around(t.Span, a), around(t.Span, b); {
+			case pass == 0 && first && second && (whole.End == whole.Start || around(whole, t.Span)):
+				whole = t.Span
+			case pass == 1 && first != second && around(whole, t.Span):
+				return false
+			}
+		}
+	}
+	return whole.End > whole.Start
+}
+
 // comesRound reports whether a loop leads from a block of the function back to it.
 func (c *checker) comesRound(block int32) bool {
 	seen := make([]bool, len(c.f.Blocks))
@@ -465,6 +489,23 @@ func (c *checker) breaks(ls loans, x clash) {
 			c.againInLoop(ls, x, l, maker, what)
 			return
 		}
+	}
+	if holder == "" && x.acc.how != accMove && x.acc.how != accFree && (l.via == viaBorrow || l.via == viaResult) && c.operands(l.span, x.acc.span) {
+		// Two operands of one call, which borrows that nobody named: neither of them comes
+		// after the other for who wrote the call.
+		other := access{place: l.place, span: l.span, how: accLend}
+		if l.kind == loanExcl {
+			other.how = accLendMut
+		}
+		x.other, x.beside = other, true
+		switch x.acc.how {
+		case accBorrow:
+			x.acc.how = accLend
+		case accBorrowMut:
+			x.acc.how = accLendMut
+		}
+		c.overlap(ls, x)
+		return
 	}
 	who, whose, it := "it is borrowed", "the borrow", "the borrow"
 	if holder != "" {
@@ -795,16 +836,28 @@ func (c *checker) breaks(ls loans, x clash) {
 	}
 	if l.via == viaResult {
 		if l.lends {
+			// One of several that the clause names is what the result may refer to.
+			returns := "returns"
+			for _, other := range ls.list {
+				if other.via == viaResult && other.carrier == l.carrier && other.span != l.span && l.carrier.End > l.carrier.Start {
+					returns = "may return"
+					break
+				}
+			}
 			if held := c.f.Locals[l.holder].Type; c.p.Types.HoldsBorrow(held) && !c.p.Types.IsBorrow(held) {
-				d.Notes = append(d.Notes, "the function that is called there returns a view of "+lent+", and what the view refers to is not known here, so that all of "+lent+" stays lent from the call to the last use of the view")
+				d.Notes = append(d.Notes, "the function that is called there "+returns+" a view of "+lent+", and what the view refers to is not known here, so that all of "+lent+" stays lent from the call to the last use of the view")
 			} else {
-				d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: it returns a place of "+lent+", and which place is not known here, so that all of "+lent+" stays lent from the call to the last use of what is returned")
+				d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: it "+returns+" a place of "+lent+", and which place is not known here, so that all of "+lent+" stays lent from the call to the last use of what is returned")
 			}
 			if l.kind == loanExcl && !ls.wrote[x.loan].found {
 				d.Notes = append(d.Notes, c.heldAlone(l))
 			}
 		} else {
-			d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value")
+			from := "that argument"
+			if name, ok := c.variable(l.place); ok && len(l.place.Proj) > 0 {
+				from = "`" + name + "`" // a part of the argument, or a part that is the argument
+			}
+			d.Notes = append(d.Notes, "the function that is called there is declared with a `from` clause: the function value that it returns borrows from "+from+", which stays lent from the call to the last use of the function value")
 		}
 		if x.acc.captured && x.acc.loop && c.p.Types.Under(mir.PlaceType(c.p, c.f, l.place)) == types.KindMap {
 			d.Notes = append(d.Notes, "Go lets the body of a loop insert and delete entries of the map that the loop ranges over; in comeback what a loop ranges over stays as it is until the loop has ended")
@@ -850,6 +903,20 @@ func (c *checker) breaks(ls loans, x clash) {
 			}
 			d.Help = []string{"gather in a variable of its own what is to be changed, and change " + what + " after the loop"}
 		}
+	}
+	if at := ls.wrote[x.loan]; l.kind == loanExcl && d.Code == diag.UsedWhileLent && at.found && at.returned && around(x.use, l.span) && around(x.use, x.acc.span) {
+		// Two values of one `return`.
+		if !c.lentResult(x.use, x.acc.span) {
+			c.valueWords(&d, x, what, lent, l.span)
+			c.diags = append(c.diags, d)
+			return
+		}
+		d.Message = "two of the places that are returned here may overlap, and the caller could write through both"
+		d.Primary.Text = what + " is lent to the caller here, at the same time"
+		d.Related = []diag.Label{{Span: l.span, Text: lent + " is lent to the caller here"}}
+		x.use = source.Span{}
+		d.Notes = []string{"the caller holds all the results at once, and may write through each of them, so they have to be places that share nothing, as two fields of a struct do; two elements and two windows of one slice are taken to overlap, whatever their indices are"}
+		d.Help = []string{"where the caller only reads the results, take the parameter in the default mode", "or return one place for each call, and let the caller use them one after the other"}
 	}
 	if at := ls.wrote[x.loan]; at.returned && l.kind == loanExcl && holder != "" && !deferred && d.Code == diag.UsedWhileLent {
 		d.Help = []string{"do this before " + whose + " is bound to the place: what is returned stays lent up to the `return`"}
@@ -1007,6 +1074,21 @@ func (c *checker) returnedWords(d *diag.Diagnostic, x clash, whose string) {
 	}
 	d.Help = help
 	d.Notes = append(d.Notes, "what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then")
+}
+
+// valueWords gives a message about a value that a `return` makes, out of a place that it has
+// lent to the caller before, or with a change of it, words that say so. lent names what the
+// caller has, and at is where it is lent.
+func (c *checker) valueWords(d *diag.Diagnostic, x clash, what string, lent string, at source.Span) {
+	done := "is read"
+	if x.acc.how.changes() {
+		done = "is lent for writing"
+	}
+	d.Message = what + " " + done + " after " + lent + " was lent to the caller, in the same `return`"
+	d.Primary.Text = what + " " + done + " here, after that"
+	d.Related = []diag.Label{{Span: at, Text: lent + " is lent to the caller here, to be written"}}
+	d.Notes = []string{"the values of a `return` are made from left to right, and a place that is lent for writing is left to the caller alone from there on"}
+	d.Help = []string{"make this value before the `return`: hold it in a variable, and return the variable"}
 }
 
 // placeWords gives a message about a loan that a deferred call breaks the words of a place
@@ -1271,6 +1353,10 @@ func (c *checker) lentByCall(x clash, l loan, what string, deferred bool) []stri
 		// `both(a.At(0), a.At(1))`, where `At` may change `a`.
 		by := "`" + c.p.File.Text[t.Span.Start:t.Span.End] + "`"
 		return []string{"to look at two places at once, call a function that takes " + what + " in the default mode: the one that is called by " + by + " takes it with `inout`, so the call may change " + what}
+	}
+	if t := c.f.Blocks[x.block].Term; call != "" && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && t.Span.Start < l.carrier.Start && l.carrier.End <= t.Span.End {
+		// `one(&xs, tail(xs))`: a variable for what the call lends would hold the same borrow.
+		return []string{"give the call a value of its own in place of `" + call + "`: a copy or a `clone`, made before the call"}
 	}
 	return []string{"compute the value that needs " + what + " first, in a statement of its own, and use the variable that holds it in this one"}
 }
@@ -1950,6 +2036,9 @@ func (c *checker) overlap(ls loans, x clash) {
 	if !p.how.changes() {
 		p, q = q, p
 	}
+	if x.beside && q.how.changes() && q.span.Start < p.span.Start {
+		p, q = q, p // in the order of the text
+	}
 	first, second := c.quoted(p.place, p.span), c.quoted(q.place, q.span)
 	said := func(a access) string {
 		if a.called {
@@ -1960,7 +2049,7 @@ func (c *checker) overlap(ls loans, x clash) {
 	one := "one call"
 	s, isStmt := ls.stmtAt(int(x.block), int(x.stmt))
 	builtin := ""
-	if isStmt {
+	if isStmt && !x.beside {
 		one = "one statement"
 		switch {
 		case s.Kind == mir.StmtSwap:
@@ -1985,6 +2074,9 @@ func (c *checker) overlap(ls loans, x clash) {
 	d.Primary = diag.Label{Span: p.span, Text: first + " " + said(p) + " here"}
 	if q.span != p.span {
 		d.Related = []diag.Label{{Span: q.span, Text: "and " + second + " " + said(q) + " here"}}
+		if x.beside && q.span.Start < p.span.Start {
+			d.Related[0].Text = second + " " + said(q) + " here"
+		}
 	}
 	switch builtin {
 	case "swap":
@@ -2012,6 +2104,10 @@ func (c *checker) overlap(ls loans, x clash) {
 	default:
 		d.Notes = []string{"what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument"}
 		d.Help = []string{"give the call values that do not overlap: read or `clone` one of them into a variable before the call"}
+		if x.beside && c.cut(p.span) && c.cut(q.span) {
+			d.Notes = append(d.Notes, "two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs")
+			d.Help = []string{"lend the slice once, with the index where its parts meet, and let the function work on one part after the other", "or give the call a value of its own for one of them, made with `clone` before the call"}
+		}
 		if p.called || q.called {
 			// A function value that the call is lent in order to call it.
 			d.Notes = []string{"a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other"}
@@ -2050,6 +2146,13 @@ func (c *checker) overlap(ls loans, x clash) {
 		}
 	}
 	c.diags = append(c.diags, d)
+}
+
+// cut reports whether the text of an operand cuts a window of something, as `&xs[1:]` does.
+func (c *checker) cut(span source.Span) bool {
+	text := c.p.File.Slice(span)
+	open := strings.LastIndex(text, "[")
+	return open > 0 && strings.HasSuffix(text, "]") && strings.Contains(text[open:], ":")
 }
 
 // lentNamed reports a package variable that is lent for writing to a function which
@@ -2120,4 +2223,9 @@ func (c *checker) lentNamed(x clash) {
 		}
 	}
 	c.diags = append(c.diags, d)
+}
+
+// around reports whether one piece of the program lies inside another.
+func around(whole source.Span, part source.Span) bool {
+	return whole.Start <= part.Start && part.End <= whole.End
 }

@@ -1,0 +1,92 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+// both lends one of two slices of views.
+func both(a []Row, b []Row) []Row from (&a, &b) {
+	if len(a) > 0 {
+		return a
+	}
+	return b
+}
+
+// all lends a slice of views beside a slice that has none.
+func all(rows []Row, b []byte) ([]Row, []byte) from (&rows, b) {
+	return rows, b
+}
+
+func some(b []byte, rows []Row) []Row? from (b, &rows) {
+	if len(b) == 0 {
+		return none
+	}
+	return rows
+}
+
+// grown reads a view after the slice that it was found in has other elements: the view refers
+// to the bytes, and to no place in the slice.
+func grown() {
+	x := []byte("abc")
+	rows, more := []Row{Row{Key: x}}, []Row{}
+	r := both(rows, more)[0]
+	rows = append(rows, Row{}, Row{}, Row{})
+	more = append(more, r)
+	println(string(r.Key), len(rows), len(more))
+}
+
+// beside changes what the views in the window do not refer to.
+func beside() {
+	x, y := []byte("abc"), []byte("xyz")
+	rows := []Row{Row{Key: x}}
+	w, b := all(rows, y)
+	println(len(b))
+	r := w[0]
+	y[0] = 'k'
+	rows = []Row{}
+	println(string(r.Key), string(y), len(rows))
+}
+
+func maybe() {
+	x, y := []byte("abc"), []byte("xyz")
+	rows := []Row{Row{Key: x}}
+	w := some(y, rows) or {
+		return
+	}
+	r := w[0]
+	rows = append(rows, r)
+	y = []byte("other")
+	println(string(r.Key), string(y), len(rows))
+}
+
+func looped() {
+	x, z := []byte("abc"), []byte("z")
+	rows, more := []Row{Row{Key: x}, Row{Key: z}}, []Row{Row{Key: x}}
+	kept := []Row{}
+	for i := range 3 {
+		for _, r := range both(rows, more) {
+			kept = append(kept, r)
+		}
+		if i == 0 {
+			rows = append(rows, Row{Key: x[1:]})
+		}
+	}
+	more = append(more, both(kept, more)...)
+	for _, r := range more {
+		print(string(r.Key), " ")
+	}
+	println(len(kept))
+}
+
+func main() {
+	grown()
+	beside()
+	maybe()
+	looped()
+	f := both
+	x := []byte("last")
+	rows := []Row{Row{Key: x}}
+	r := f([]Row{}, rows)[0]
+	rows = []Row{}
+	println(string(r.Key), len(rows))
+}

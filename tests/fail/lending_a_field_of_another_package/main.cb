@@ -1,0 +1,9 @@
+package main
+
+import "example.com/app/lib"
+
+func public(b lib.Buf) lib.View from b.Pub { return b.View() }
+
+func main() {
+	println(len(public(lib.Buf{}).Of))
+}

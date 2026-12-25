@@ -1,0 +1,42 @@
+// What a call lends: each result is held by a temporary of its own, and `held(...)` says which
+// places of the caller it may be a part of. A result that borrows from one of two parameters is
+// held to both, and a value that is copied stands beside a view and is held to nothing.
+package main
+
+import "unsafe"
+
+type Line view struct {
+	Text []byte
+}
+
+// halves returns two windows, which count as places that share nothing.
+func halves(s inout []string) ([]string, []string) from s {
+	unsafe {
+		p := unsafe.SliceData(&s)
+		n := len(s) / 2
+		return unsafe.Slice(p, n), unsafe.Slice(unsafe.Add(p, n), len(s)-n)
+	}
+}
+
+// longer returns one of its two parameters.
+func longer(a, b []string) []string from (a, b) {
+	if len(a) > len(b) {
+		return a
+	}
+	return b
+}
+
+// cut returns a view and the number of bytes that it took.
+func cut(text []byte) (Line, int) {
+	return Line{Text: text[:1]}, 1
+}
+
+func main() {
+	names := []string{"a", "b", "c"}
+	left, right := &halves(&names)
+	swap(&left[0], &right[0])
+	println(len(longer(left, right)))
+	text := []byte("xy")
+	line, n := cut(text)
+	println(len(line.Text), n)
+}

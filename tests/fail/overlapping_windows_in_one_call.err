@@ -1,0 +1,79 @@
+error[E0814]: `xs` is lent for writing twice by one call
+  at fail/overlapping_windows_in_one_call.cb:31:8
+   |
+31 |     both(&xs[:1], &xs[1:])
+   |           ^^^^^^ `xs` is lent for writing here
+   |                    ~~~~~~ and `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
+help: or give the call a value of its own for one of them, made with `clone` before the call
+
+error[E0814]: `xs` is lent for writing and for reading by one call
+  at fail/overlapping_windows_in_one_call.cb:32:8
+   |
+32 |     fill(&xs[:1], xs[1:])
+   |           ^^^^^^ `xs` is lent for writing here
+   |                   ~~~~~~ and `xs` is lent for reading here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
+help: or give the call a value of its own for one of them, made with `clone` before the call
+
+error[E0814]: `xs` is lent for writing and for reading by one call
+  at fail/overlapping_windows_in_one_call.cb:33:7
+   |
+33 |     fill(&xs, xs[1:])
+   |          ^^^ `xs` is lent for writing here
+   |               ~~~~~~ and `xs` is lent for reading here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `xs` is lent for writing twice by one call
+  at fail/overlapping_windows_in_one_call.cb:34:20
+   |
+34 |     println(len(pick(&xs[:1], &xs[1:])))
+   |                       ^^^^^^ `xs` is lent for writing here
+   |                                ~~~~~~ and `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
+help: or give the call a value of its own for one of them, made with `clone` before the call
+
+error[E0814]: `xs` is lent for writing twice by one call
+  at fail/overlapping_windows_in_one_call.cb:35:8
+   |
+35 |     each(&xs[:1], &xs[1:])()
+   |           ^^^^^^ `xs` is lent for writing here
+   |                    ~~~~~~ and `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+note: two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs
+help: lend the slice once, with the index where its parts meet, and let the function work on one part after the other
+help: or give the call a value of its own for one of them, made with `clone` before the call
+
+error[E0814]: `xs` is lent for writing twice by one call
+  at fail/overlapping_windows_in_one_call.cb:36:12
+   |
+36 |     f := each(&xs, &xs)
+   |               ^^^ `xs` is lent for writing here
+   |                    ~~~ and `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `t` is lent for writing and `t.rows` is lent for reading by one call, and they overlap
+  at fail/overlapping_windows_in_one_call.cb:39:2
+   |
+39 |     t.take(t.rows[:1])
+   |     ^ `t` is lent for writing here
+   |            ~~~~~~~~~~ and `t.rows` is lent for reading here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 7 errors; run `cb explain E0814` to read more about the first

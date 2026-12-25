@@ -1265,7 +1265,7 @@ func (v *verifier) stmt(s Stmt) {
 			// Every method the new type asks for is one the old type asks for too.
 			for i := 0; i < T.NumIMethods(to); i++ {
 				m := T.IMethod(to, i)
-				if k := T.IMethodIndex(a, m.Name, m.Pkg); k < 0 || !stands(T, T.IMethod(a, k).Sig, m.Sig) {
+				if k := T.IMethodIndex(a, m.Name, m.Pkg); k < 0 || !Stands(T, T.IMethod(a, k).Sig, m.Sig) {
 					v.fail("a " + v.name(a) + " is taken as a " + v.name(to) + ", which asks for a method `" + m.Name + "` that it may lack")
 				}
 			}

@@ -27,9 +27,9 @@ type Giver interface {
 	sink Give() Entry from receiver
 }
 
-// The clause stands on a method whose one result is a place, a view or a function value.
+// The clause stands on a method that returns a place, a view or a function value.
 type Pair interface {
-	Two() (Entry, Entry) from receiver
+	Two() (int, int) from receiver
 	Named() (e Entry) from receiver
 	None() from receiver
 }

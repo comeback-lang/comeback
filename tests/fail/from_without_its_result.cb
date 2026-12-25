@@ -1,0 +1,17 @@
+package main
+
+type Reader struct {
+	name string
+	buf  []byte
+	pos  int
+}
+
+func (r Reader) pending() from r.buf { return r.buf }
+
+func (r Reader) at() from r { return r.pos }
+
+func (r Reader) none() from r {}
+
+func (r Reader) two() from r { return 1, r.buf }
+
+func main() {}

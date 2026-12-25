@@ -1,0 +1,90 @@
+package main
+
+type Entry struct {
+	name string
+	hits []int
+}
+
+type Box[T any] struct {
+	a T
+	b T
+	n int
+}
+
+func two[T any](b Box[T]) (T, T) from b {
+	return b.a, b.b
+}
+
+func (b Box[T]) Two() (T, T) from b {
+	return b.b, b.a
+}
+
+func (b inout Box[T]) Edit() (int, T) from b {
+	b.n++
+	return b.n, b.a
+}
+
+func written(b Box[Entry]) (Entry, Entry) from b {
+	return b.b, b.b
+}
+
+// Pairs lists the methods as they are written for an entry: an instance of the generic type has
+// them, since what it lends is a place in the same way.
+type Pairs interface {
+	Two() (Entry, Entry) from receiver
+}
+
+type Editor interface {
+	inout Edit() (int, Entry) from receiver
+}
+
+func show(p Pairs) {
+	x, y := p.Two()
+	println(x.name, y.name)
+}
+
+func edited[E Editor](e inout E) int {
+	n, x := &e.Edit()
+	x.hits = append(x.hits, n)
+	return len(x.hits)
+}
+
+// has asks while the program runs.
+func has(x any) string {
+	if p := &x.(Pairs) {
+		a, _ := p.Two()
+		return a.name
+	}
+	return "nothing"
+}
+
+func newBox() Box[Entry] {
+	return Box[Entry]{a: Entry{name: "a", hits: []int{1}}, b: Entry{name: "b"}, n: 0}
+}
+
+// Of a slice an instance lends the place that holds it, and a function that is written for the
+// slice a window. The types of the two differ, so no assertion finds the one for the other.
+type Windows interface {
+	Two() ([]int, []int) from receiver
+}
+
+func windows(x any) bool {
+	if _ := &x.(Windows) {
+		return true
+	}
+	return false
+}
+
+func main() {
+	b := newBox()
+	f := written
+	x, y := f(b)
+	println(x.name, y.name)
+	f = two[Entry]
+	x, y = f(b)
+	println(x.name, y.name)
+	show(clone(b))
+	println(has(clone(b)), has(Box[int]{a: 1, b: 2}))
+	println(edited(&b), edited(&b), b.n)
+	println(windows(Box[[]int]{a: []int{1}}), windows(b))
+}

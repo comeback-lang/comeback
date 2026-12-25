@@ -1,0 +1,81 @@
+package main
+
+type Box[T any] struct {
+	a    T
+	list []T
+}
+
+func longer[T any](a []T, b []T) []T from (a, b) {
+	if len(a) > len(b) {
+		return a
+	}
+	return b
+}
+
+func parts[T any](x Box[T], y []T) ([]T, T) from (x.list, x.a, y) {
+	if len(y) == 0 {
+		return x.list, x.a
+	}
+	return y, x.a
+}
+
+type Pick[T any] func(a []T, b []T) []T from (a, b)
+
+type Has[T any] struct {
+	f func(a []T, b []T) []T from (a, b)
+}
+
+type Lister[T any] interface {
+	list(a []T, b []T) ([]T, []T) from (a, b)
+}
+
+func called() {
+	xs, ys := []int{1, 2}, []int{3}
+	x := longer(xs, ys)
+	ys = append(ys, 1)
+	println(len(x))
+}
+
+func byType(p Pick[int]) {
+	xs, ys := []int{1, 2}, []int{3}
+	x := p(xs, ys)
+	ys = append(ys, 1)
+	println(len(x))
+}
+
+func byField(h Has[int]) {
+	xs, ys := []int{1, 2}, []int{3}
+	x := h.f(xs, ys)
+	ys = append(ys, 1)
+	println(len(x))
+}
+
+func byInterface(l Lister[int]) {
+	xs, ys := []int{1, 2}, []int{3}
+	_, y := l.list(xs, ys)
+	ys = append(ys, 1)
+	println(len(y))
+}
+
+func body[T any](xs []T, ys sink []T) int {
+	x := longer(xs, ys)
+	ys = []T{}
+	return len(x)
+}
+
+func byParts(ys sink []string) {
+	b := Box[string]{a: "a", list: []string{"b"}}
+	_, a := parts(b, ys)
+	b.a = "c"
+	l, _ := parts(b, ys)
+	ys = []string{}
+	println(a, len(l))
+}
+
+func main() {
+	called()
+	byType(longer[int])
+	byField(Has[int]{f: longer[int]})
+	println(body([]int{1}, []int{2}))
+	byParts([]string{"y"})
+}

@@ -1,0 +1,41 @@
+error[E1501]: `b` is no place of `r.buf`, and `apart` returns only what it lends from there
+  at fail/lending_a_field_and_a_parameter.cb:10:10
+   |
+ 8 | func apart(r reader, b []byte) []byte from r.buf {
+   |                      ~ the parameter `b` is not what the clause names
+   |                                       ~~~~~~~~~~ what `apart` returns borrows from `r.buf`
+ 9 |     if len(b) > 0 {
+10 |         return b
+   |                ^ this is a place of `b`, which the caller lent only while `apart` runs
+   |
+note: a result `from r.buf` is lent and not given: the caller uses it where it is, in `r`, and frees nothing. So what is returned is a place of `r.buf`: the field itself, or a field, an element or a window of it
+help: to return places of `b` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+ 8 | func apart(r reader, b []byte) []byte from (r.buf, b) {
+   |                                            ~~~~~~~~~~
+
+error[E1501]: `b` is no place of `r.buf`, and `local` returns only what it lends from there
+  at fail/lending_a_field_and_a_parameter.cb:17:9
+   |
+15 | func local(r reader) []byte from r.buf {
+   |                             ~~~~~~~~~~ what `local` returns borrows from `r.buf`
+16 |     b := []byte("abc")
+   |     ~ `b` is declared here
+17 |     return b
+   |            ^ `b` belongs to `local`, and is gone when the function returns
+   |
+note: a result `from r.buf` is lent and not given: the caller uses it where it is, in `r`, and frees nothing. So what is returned is a place of `r.buf`: the field itself, or a field, an element or a window of it
+help: where there are no elements to lend, return `[]byte{}`: that is a window of nothing
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `[]byte("abc")` is no place of `r.buf`, and `made` returns only what it lends from there
+  at fail/lending_a_field_and_a_parameter.cb:20:48
+   |
+20 | func made(r reader) []byte from r.buf { return []byte("abc") }
+   |                            ~~~~~~~~~~ what `made` returns borrows from `r.buf`
+   |                                                ^^^^^^^^^^^^^ this value is made here, and nobody would own it once `made` has returned
+   |
+note: a result `from r.buf` is lent and not given: the caller uses it where it is, in `r`, and frees nothing. So what is returned is a place of `r.buf`: the field itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `r.buf` is returned
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

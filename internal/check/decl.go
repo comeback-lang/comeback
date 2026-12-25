@@ -1117,7 +1117,7 @@ func (c *checker) resolveVarSpec(spec int32) {
 	c.depends = objs[0]
 	outer := c.fn
 	c.fn = inValue
-	result, _, _ := c.initializers(n.A, declared, n.B, n.C, objs)
+	result, _, _, _ := c.initializers(n.A, declared, n.B, n.C, objs)
 	c.fn = outer
 	for k, obj := range objs {
 		o := c.info.Objects[obj]
@@ -1195,8 +1195,10 @@ func (c *checker) borrowAs(x operand, value int32, declared types.Type, name str
 }
 
 // initializers checks the values of a `var` declaration against its names and returns
-// the type of each variable. typeNode is the type the declaration names, or 0.
-func (c *checker) initializers(names int32, declared types.Type, typeNode int32, values int32, globals []int32) ([]types.Type, []local, []int32) {
+// the type of each variable. typeNode is the type the declaration names, or 0. The list that is
+// returned last is that of the values: where they are those of one call and borrow, it has a
+// part of the call for each name.
+func (c *checker) initializers(names int32, declared types.Type, typeNode int32, values int32, globals []int32) ([]types.Type, []local, []int32, int32) {
 	typed, what := typeNode != 0, "variable"
 	nl, nr := c.tree.ListLen(names), c.tree.ListLen(values)
 	result := make([]types.Type, nl)
@@ -1207,7 +1209,7 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 	}
 	switch {
 	case nr == 0:
-		return result, kinds, roots
+		return result, kinds, roots, values
 	case nr == nl:
 		for i := 0; i < nr; i++ {
 			value := c.tree.ListAt(values, i)
@@ -1320,15 +1322,27 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 			}
 		}
 	case nr == 1:
-		value := c.tree.ListAt(values, 0)
+		value, amp := c.tree.ListAt(values, 0), int32(0)
+		if c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind == syntax.NodeCall {
+			amp, value = value, c.operandOf(value)
+		}
 		x := c.expr(value)
+		if parts, ok := c.partsFor(x, nl, names, amp); ok && len(globals) == 0 {
+			return c.initializers(names, declared, typeNode, parts, globals)
+		} else if ok && c.lendsPart(x) {
+			c.notYet(c.span(value), "calls that lend a place, as the value of several package variables,", []string{"declare the variables without a value, and give them theirs in the function `init`"})
+			x = invalid()
+		} else if amp != 0 && x.parts == 0 && x.mode != modeInvalid {
+			c.notLentAnd(amp, x)
+			x = invalid()
+		}
 		if x.mode == modeInvalid {
 			for i := 0; i < nl; i++ {
 				if !typed {
 					result[i] = types.Invalid
 				}
 			}
-			return result, kinds, roots
+			return result, kinds, roots, values
 		}
 		if x.mode != modeValue || c.info.Types.Kind(x.typ) != types.KindTuple || c.info.Types.Count(x.typ) != nl {
 			if T := &c.info.Types; x.mode == modeValue && T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) == types.KindTuple && T.Count(T.Value(x.typ)) == nl {
@@ -1342,7 +1356,7 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 					result[i] = types.Invalid
 				}
 			}
-			return result, kinds, roots
+			return result, kinds, roots, values
 		}
 		for i := 0; i < nl; i++ {
 			part := c.info.Types.At(x.typ, i)
@@ -1364,7 +1378,7 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 			}
 		}
 	}
-	return result, kinds, roots
+	return result, kinds, roots, values
 }
 
 // signature resolves the parameter and result types of a function and creates their
@@ -1627,18 +1641,14 @@ func (c *checker) signature(fi int32) {
 	if decl.Kind == syntax.NodeMethodSpec && (sig.E != 0 || c.viewResult(resultTypes) >= 0) {
 		f.Recv = c.receiverOf(fi, decl)
 	}
-	index, ok := c.fromClause(fi, f, resultTypes)
+	sources, ok := c.fromClause(fi, f, resultTypes)
 	if sig.E == 0 && !f.Extern {
-		index, ok = c.viewSource(fi, f, resultTypes)
+		sources, ok = c.viewSource(fi, f, resultTypes)
 	}
 	if ok {
-		// The mark is part of the type, and is kept nowhere else: see types.Borrowing
-		// and Info.Source.
-		plain, how := f.Sig, c.lending(sig, resultTypes)
-		f.Sig = c.info.Types.Borrowing(plain, index, how)
-		if index < 0 && c.info.Lends(f) && c.info.LendsToWrite(f) {
-			f.Sig = c.info.Types.Borrowing(plain, index, how|types.LendsWrites)
-		}
+		// The clause is part of the type, and is kept nowhere else: see types.Borrowing
+		// and Info.Sources.
+		c.withClause(&f, types.Clause{Sources: sources, Lends: c.lending(sig, sources, resultTypes)})
 		if src := c.info.Source(f); src != 0 && c.info.Objects[src].Mode == types.ModeSink && !c.info.Types.HoldsBorrow(c.info.Objects[src].Type) {
 			// The function value that an adapter takes over may borrow, and the
 			// adapter cannot know: inside, it is a value that does.
@@ -1646,7 +1656,7 @@ func (c *checker) signature(fi int32) {
 		}
 	}
 	f.Waits = c.info.Funcs[fi].Waits
-	if _, borrows := c.info.Types.Borrows(f.Sig); sig.E != 0 && !borrows && f.Waits == 0 {
+	if sig.E != 0 && !c.info.Types.Borrows(f.Sig) && f.Waits == 0 {
 		// The clause was refused, and the message said why: what the body returns is not
 		// measured against a signature that the program did not write.
 		f.Waits = -1

@@ -1,0 +1,37 @@
+error[E0101]: a `from` clause names a parameter or a field of one, and nothing inside of it
+  at fail/from_field_written_wrong.cb:9:42
+  |
+9 | func element(r reader) []byte from r.list[0] { return r.list[0] }
+  |                               ~~~~ `from` says which parameter the result borrows from
+  |                                          ^ the name ends before this
+  |
+note: the caller keeps lent what the clause names. Which element of a slice or a map a result refers to is found out while the program runs, so the clause names all of them: `from r.list`
+
+error[E0101]: a `from` clause names a parameter or a field of one, and nothing inside of it
+  at fail/from_field_written_wrong.cb:11:42
+   |
+11 | func called(r reader) [][]byte from r.all() { return r.list[:] }
+   |                                ~~~~ `from` says which parameter the result borrows from
+   |                                          ^ the name ends before this
+   |
+note: the caller keeps lent what the clause names, which is a place: what a call returns is none
+
+error[E0101]: the name of a field goes after the `.` in a `from` clause
+  at fail/from_field_written_wrong.cb:13:38
+   |
+13 | func open(r reader) [][]byte from r. { return r.list[:] }
+   |                              ~~~~ `from` says which parameter the result borrows from
+   |                                      ^ expected a name here, found `{`
+   |
+note: `from r.buf` names a field of the parameter `r`: the result borrows from there, and the rest of `r` stays free
+
+error[E0101]: the name of a field goes after the `.` in a `from` clause
+  at fail/from_field_written_wrong.cb:15:56
+   |
+15 | func openInList(r reader, b [][]byte) [][]byte from (r., b) { return r.list[:] }
+   |                                                ~~~~ `from` says which parameter the result borrows from
+   |                                                        ^ expected a name here, found `,`
+   |
+note: `from r.buf` names a field of the parameter `r`: the result borrows from there, and the rest of `r` stays free
+
+cb: found 4 errors; run `cb explain E0101` to read more about the first

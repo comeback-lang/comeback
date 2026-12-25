@@ -1,0 +1,106 @@
+// A view borrows from the field that the clause names: the rest of the value is changed while
+// the view is used.
+package main
+
+type head struct {
+	names []string
+	raw   []byte
+	n     int
+}
+
+type list view struct {
+	of   []string
+	from int
+}
+
+func (l list) at(i int) string from l { return l.of[l.from+i] }
+
+func (h head) list(from int) list from h.names { return list{of: h.names, from: from} }
+
+type token view struct {
+	text []byte
+	kind int
+}
+
+type lexer struct {
+	src []byte
+	pos int
+}
+
+// What the token borrows is what the lexer reads, and not the lexer.
+func (l inout lexer) next() token? from l.src {
+	for l.pos < len(l.src) && l.src[l.pos] == ' ' {
+		l.pos++
+	}
+	if l.pos == len(l.src) {
+		return none
+	}
+	start := l.pos
+	for l.pos < len(l.src) && l.src[l.pos] != ' ' {
+		l.pos++
+	}
+	return token{text: l.src[start:l.pos], kind: l.pos - start}
+}
+
+type request struct {
+	head
+	path []byte
+}
+
+// Two fields, one of them promoted, and a view beside a number.
+func (r request) part(path bool) (token, int) from (r.raw, r.path) {
+	if path {
+		return token{text: r.path[1:]}, r.n
+	}
+	return token{text: r.raw}, r.n
+}
+
+func handed(r request) list from r.names { return r.list(0) }
+
+func collect(h head) []token from h.raw {
+	out := []token{}
+	for i := range len(h.raw) {
+		out = append(out, token{text: h.raw[i : i+1], kind: i})
+	}
+	return out
+}
+
+func main() {
+	h := head{names: []string{"a", "b", "c"}, raw: []byte("xyz")}
+	l := h.list(1)
+	h.n = 5
+	h.raw = []byte("uvw")
+	println(l.at(0), l.at(1), h.n)
+
+	lex := lexer{src: []byte("  one three  ")}
+	first := lex.next() or { return }
+	lex.pos++
+	println(string(first.text), first.kind, lex.pos)
+	n := 0
+	for t := lex.next() {
+		n += t.kind
+		lex.pos += 1
+	}
+	println(n, lex.pos)
+
+	r := request{head: h, path: []byte("/p/q")}
+	a, x := r.part(true)
+	b, y := r.part(false)
+	r.n = 8
+	r.names = append(r.names, "d")
+	println(string(a.text), string(b.text), x, y, r.n)
+	names := handed(r)
+	r.path, r.raw = []byte{}, []byte{}
+	println(names.at(3), len(r.path))
+
+	println(len(collect(h2())))
+	k := h2()
+	parts := collect(k)
+	k.names = []string{}
+	for _, t := range &parts {
+		print(string(t.text), t.kind, " ")
+	}
+	println(len(k.names))
+}
+
+func h2() head { return head{raw: []byte("pq")} }

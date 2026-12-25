@@ -6,6 +6,7 @@ import (
 
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/own"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // valuesText declares what the programs of the tests below use beside viewsText: functions that
@@ -486,10 +487,10 @@ func asked(b []byte, es inout []entry, p page) {
 		harm  func(p *mir.Program)
 		wants string
 	}{
-		{"a function that borrows from its first parameter, as a value of a type that names the second", func(p *mir.Program) { named(p, "main.second").From = 1 }, "borrows from another parameter than"},
-		{"a function that borrows from nothing, as a value of a type that says it does", func(p *mir.Program) { named(p, "main.second").From = 0 }, "borrows from another parameter than"},
-		{"a function that lends the variable of its parameter, as a value of a type that does not say so", func(p *mir.Program) { named(p, "main.at").FromSelf = true }, "borrows from another parameter than"},
-		{"a function that lends what its parameter borrows, as a value of a type that lends more", func(p *mir.Program) { named(p, "main.self").FromSelf = false }, "borrows from another parameter than"},
+		{"a function that borrows from its first parameter, as a value of a type that names the second", func(p *mir.Program) { named(p, "main.second").From = []types.Source{{At: 0}} }, "borrows from another parameter than"},
+		{"a function that borrows from nothing, as a value of a type that says it does", func(p *mir.Program) { named(p, "main.second").From = []types.Source{} }, "borrows from another parameter than"},
+		{"a function that lends the variable of its parameter, as a value of a type that does not say so", func(p *mir.Program) { named(p, "main.at").From[0].Self = true }, "borrows from another parameter than"},
+		{"a function that lends what its parameter borrows, as a value of a type that lends more", func(p *mir.Program) { named(p, "main.self").From[0].Self = false }, "borrows from another parameter than"},
 		{"a parameter that is lent by its bits, where the type lends an address", func(p *mir.Program) {
 			f := named(p, "main.rowIn")
 			f.Locals[f.Params[0]].Ref, f.Locals[f.Params[0]].ReadOnly = false, false

@@ -249,18 +249,20 @@ type Func struct {
 	// Bound is set for the function behind a method value: its one capture is the
 	// receiver, and it calls the method with what it is given.
 	Bound bool
-	// From is set for a function that is declared with a `from` clause: the place
-	// among Params of the parameter that the clause names, plus one. What the function
-	// returns borrows from the argument of that parameter where it is lent, and from
-	// what the argument borrowed from where it is taken over. The type of the result says
+	// From has what the `from` clause of a function names, in the order of the parameters,
+	// and is empty for a function without one. The place of each (types.Source.At) is the one
+	// among Params, where what a literal captured and the receiver of a method stand too. What
+	// the function returns borrows from the argument of that parameter where it is lent, and
+	// from what the argument borrowed from where it is taken over. The type of a result says
 	// which kind of value it is: one that holds a borrow (types.HoldsBorrow) is a place
-	// that is lent to the caller, or a view, and any other is a function value
-	// (Local.Carried).
-	From int32
-	// FromSelf is set with From where the parameter is a view and the clause names the view
-	// itself, as `from &p` does: what is returned may be a part of what the view holds.
-	// Without it that is a part of what the view borrows, and stays when the view ends.
-	FromSelf bool
+	// that is lent to the caller, or a view. The one result of a function with From that
+	// holds none is a function value (Local.Carried), and among several results it is a value
+	// that borrows nothing.
+	//
+	// Self is set where the parameter is a view and the clause names the view itself, as
+	// `from &p` does: what is returned may be a part of what the view holds. Without it that
+	// is a part of what the view borrows, and stays when the view ends.
+	From []types.Source
 	// Clause is set with From: the clause as it is written, or, for one that is not, the end
 	// of the signature, where it would be. A message shows it, and nothing else reads it.
 	Clause source.Span
@@ -696,7 +698,9 @@ const (
 	// StmtHeld says what the result of the call before it borrows: Dest, the whole local
 	// that the call filled, holds borrows of parts of the place Base from here on. Base is
 	// what the call was lent for the parameter that the function names with `from`; with
-	// Mut it was lent for writing. Nothing is computed.
+	// Mut it was lent for writing. Each result that holds a borrow has a statement of its
+	// own, and one more with Flag for every further parameter that is named: Dest holds
+	// borrows of parts of that place too. Nothing is computed.
 	StmtHeld
 )
 
@@ -1009,6 +1013,25 @@ func WindowIn(p Program, f Func, place Place, into int32) int32 {
 	return -1
 }
 
+// HasViews reports whether a place holds views, which a call that is lent the place may hand on
+// in what it lends. A borrow is no such place: it leads to one.
+func HasViews(p Program, f Func, place Place) bool {
+	t := PlaceType(p, f, place)
+	return p.Types.HoldsBorrow(t) && !p.Types.IsBorrow(t)
+}
+
+// ViewsLent reports whether something that a call was lent for one of its results has views:
+// those in the result are then views of it. block is the one that the call goes on to, and dest
+// the place of the result.
+func ViewsLent(p Program, f Func, block int, dest Place) bool {
+	for _, s := range f.Blocks[block].Stmts {
+		if s.Kind == StmtHeld && s.Dest.Root == dest.Root && s.Dest.Global == dest.Global && HasViews(p, f, s.Base) {
+			return true
+		}
+	}
+	return false
+}
+
 // KeepsBits reports whether the function value that a carrier calls has the bits of the slice
 // that an argument of the carrier names: the elements have to stay for it, and the local that
 // has the slice does not. A slice that was lent for writing, and one with a cell in it, is
@@ -1075,11 +1098,75 @@ func (p Place) Holding() Place {
 	return Place{Global: p.Global, Root: p.Root, Proj: proj}
 }
 
-// LendsPlace reports whether a function lends its caller a place of the parameter that
-// From names: its result holds a borrow, or may hold one. What any other function with
-// From returns is a function value that borrows.
+// LendsPlace reports whether a function lends its caller a place of what From names: a result
+// of it holds a borrow, or may hold one. What any other function with From returns is a
+// function value that borrows.
 func (f Func) LendsPlace(table types.Table) bool {
-	return f.From != 0 && len(f.Results) == 1 && int(f.Results[0]) < len(f.Locals) && table.HoldsBorrow(f.Locals[f.Results[0]].Type)
+	for _, r := range f.Results {
+		if len(f.From) > 0 && int(r) < len(f.Locals) && table.HoldsBorrow(f.Locals[r].Type) {
+			return true
+		}
+	}
+	return false
+}
+
+// LendsToWrite reports whether what the function lends its caller can be written through: each
+// parameter that From names is lent for writing, and none of them is a view. What a view borrows
+// is read.
+func (f Func) LendsToWrite(table types.Table) bool {
+	for _, s := range f.From {
+		if s.At < 0 || s.At >= len(f.Params) {
+			return false
+		}
+		if l := f.Locals[f.Params[s.At]]; !l.Ref || l.ReadOnly || table.HoldsBorrow(l.Type) {
+			return false
+		}
+	}
+	return len(f.From) > 0
+}
+
+// Named returns the parameters that From names, each once and in their order.
+func (f Func) Named() []int32 {
+	list := []int32{}
+	for _, s := range f.From {
+		if s.At < 0 || s.At >= len(f.Params) {
+			continue
+		}
+		if param := f.Params[s.At]; len(list) == 0 || list[len(list)-1] != param {
+			list = append(list, param)
+		}
+	}
+	return list
+}
+
+// Names reports whether From names a parameter, or a part of it.
+func (f Func) Names(local int32) bool {
+	for _, param := range f.Named() {
+		if param == local {
+			return true
+		}
+	}
+	return false
+}
+
+// NamesWhole reports whether From names a parameter, and not fields of it alone.
+func (f Func) NamesWhole(local int32) bool {
+	for _, s := range f.From {
+		if len(s.Path) == 0 && s.At >= 0 && s.At < len(f.Params) && f.Params[s.At] == local {
+			return true
+		}
+	}
+	return false
+}
+
+// NamesSelf reports whether From names a parameter that holds a view by its variable.
+func (f Func) NamesSelf(local int32) bool {
+	for _, s := range f.From {
+		if s.Self && s.At >= 0 && s.At < len(f.Params) && f.Params[s.At] == local {
+			return true
+		}
+	}
+	return false
 }
 
 // Payload returns the place of what a local holds when it is one alternative.

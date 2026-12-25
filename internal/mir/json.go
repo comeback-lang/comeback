@@ -122,16 +122,21 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 			comma(b, i)
 			b.WriteString("{\"type\":" + typeJSON(t.At(x, i)) + ",\"mode\":" + quoteJSON(modeJSON(t.ParamMode(x, i))) + ",\"whole\":" + boolJSON(t.ParamWhole(x, i)) + ",\"reads\":" + boolJSON(t.ParamReads(x, i)) + "}")
 		}
-		borrows := 0
-		if from, ok := t.Borrows(x); ok {
-			borrows = from + 2
+		borrows, lends := 0, int(t.Lends(x, 0)&^types.LendsPlace)
+		if from, ok := t.SourceAt(x); ok {
+			borrows = from.At + 2
+			if from.Self {
+				lends += 4
+			}
 		}
 		b.WriteString("],\"variadic\":" + boolJSON(t.Variadic(x)) + ",\"results\":" + typeJSON(t.Results(x)))
 		b.WriteString(",\"mutating\":" + boolJSON(t.IsMutating(x)) + ",\"borrows\":" + strconv.Itoa(borrows))
-		if how := t.Lends(x); how != 0 {
-			// How a result borrows that is no function value (types.Lending).
-			b.WriteString(",\"lends\":" + strconv.Itoa(int(how)))
+		if lends != 0 {
+			// How a result borrows that is no function value (types.Lending), and 4 more where
+			// the clause names the variable that holds a view.
+			b.WriteString(",\"lends\":" + strconv.Itoa(lends))
 		}
+		writeClauseJSON(b, t, x)
 	case types.KindInterface:
 		b.WriteString(",\"methods\":[")
 		for i := 0; i < t.NumIMethods(x); i++ {
@@ -162,6 +167,33 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 		b.WriteString("]")
 	}
 	b.WriteString("}")
+}
+
+// writeClauseJSON writes what `borrows` and `lends` of a function type cannot say, which speak of
+// one parameter and one result. It is written where the clause names several, or a field, and
+// where the function returns several results: each source, with its parameter counted as
+// `borrows` counts it and the path of fields that leads to what is lent, and how each result
+// borrows. `borrows` and `lends` then speak of the first of each.
+func writeClauseJSON(b *strings.Builder, t types.Table, x types.Type) {
+	clause, _ := t.Clause(x)
+	plain := len(clause.Sources) <= 1 && len(clause.Lends) <= 1
+	for _, s := range clause.Sources {
+		plain = plain && len(s.Path) == 0
+	}
+	if plain {
+		return
+	}
+	b.WriteString(",\"clause\":{\"from\":[")
+	for i, s := range clause.Sources {
+		comma(b, i)
+		b.WriteString("{\"param\":" + strconv.Itoa(s.At+2) + ",\"self\":" + boolJSON(s.Self) + ",\"path\":" + indicesJSON(s.Path) + "}")
+	}
+	b.WriteString("],\"lends\":[")
+	for i, how := range clause.Lends {
+		comma(b, i)
+		b.WriteString(strconv.Itoa(int(how)))
+	}
+	b.WriteString("]}")
 }
 
 // writeFuncJSON writes one function with every field it has.

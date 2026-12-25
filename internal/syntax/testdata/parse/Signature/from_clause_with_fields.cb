@@ -1,0 +1,12 @@
+package main
+
+func names(m Msg) []string from m.head.names {
+}
+
+func both(r Reader, b []byte) []byte from (r.buf, b, &r.more) {
+}
+
+type Cut func(r Reader) []byte from r.buf
+
+func pick(f func(r Reader) []byte from r.buf, b []byte) []byte from b {
+}

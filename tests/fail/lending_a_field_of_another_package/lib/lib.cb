@@ -1,0 +1,14 @@
+package lib
+
+type Buf struct {
+	Pub  []byte
+	data []byte
+}
+
+func (b Buf) Data() []byte from b.data { return b.data }
+
+type View view struct {
+	Of []byte
+}
+
+func (b Buf) View() View from b.data { return View{Of: b.data} }

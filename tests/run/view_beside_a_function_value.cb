@@ -1,0 +1,31 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+// With no clause the view alone borrows. The function value beside it borrows nothing, and is
+// the caller's to keep.
+func counted(b []byte) (Row, mutating func() int) {
+	n := len(b)
+	return Row{Key: b}, func() int {
+		n++
+		return n
+	}
+}
+
+func fixed(b []byte) (func() int, Row) {
+	return func() int { return 1 }, Row{Key: b[1:]}
+}
+
+func main() {
+	b := []byte("abc")
+	r, next := counted(b)
+	println(string(r.Key))
+	b = []byte("a new text")
+	println(next(), next(), string(b))
+	one, s := fixed(b)
+	println(one(), string(s.Key))
+	_, again := counted(b)
+	println(again())
+}

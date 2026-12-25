@@ -1,0 +1,92 @@
+package main
+
+type reader struct {
+	buf  []byte
+	more []byte
+	pos  int
+}
+
+func (r reader) pending() []byte from r.buf { return r.buf[r.pos:] }
+
+func (r inout reader) free() []byte from r.buf { return r.buf[r.pos:] }
+
+func (r reader) both() ([]byte, []byte) from (r.buf, r.more) { return r.buf[:], r.more[:] }
+
+func use(b []byte) { println(len(b)) }
+
+func copyInto(a []byte, b inout []byte) { b[0] = a[0] }
+
+func eat(r sink reader) {}
+
+func made() reader { return reader{buf: []byte("abc")} }
+
+func fieldChanged() {
+	r := made()
+	p := r.pending()
+	r.buf = []byte{}
+	use(p)
+}
+
+func wholeChanged() {
+	r := made()
+	p := r.pending()
+	r = reader{}
+	use(p)
+}
+
+func moved() {
+	r := made()
+	p := r.pending()
+	eat(r)
+	use(p)
+}
+
+// The method may change all of it.
+func lentForWriting() {
+	r := made()
+	p := r.pending()
+	use(r.free())
+	use(p)
+}
+
+func readBeside() {
+	r := made()
+	w := &r.free()
+	n := len(r.buf)
+	w[0] = byte(n)
+}
+
+func oneOfTwo() {
+	r := made()
+	p, q := r.both()
+	use(p)
+	r.more = []byte{}
+	use(q)
+}
+
+func grownInLoop() {
+	r := made()
+	for _, b := range r.pending() {
+		r.buf = append(r.buf, b)
+	}
+}
+
+func inOneCall() {
+	r := made()
+	copyInto(r.pending(), &r.buf)
+}
+
+func deferred() {
+	r := made()
+	defer use(r.pending())
+	r.buf = []byte{}
+}
+
+func throughType(f func(r reader) []byte from r.buf) {
+	r := made()
+	p := f(r)
+	r.buf = []byte{}
+	use(p)
+}
+
+func main() {}

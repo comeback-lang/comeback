@@ -1,0 +1,165 @@
+from _0 func main.halves(_0 s ref []string) (_1 &inout []string, _2 &inout []string) {
+    _3 unsafe.Ptr[string]
+    _4 p unsafe.Ptr[string]
+    _5 int
+    _6 int
+    _7 n int
+    _8 unsafe.Ptr[string]
+    _9 int
+    _10 lent []string
+    _11 unsafe.Ptr[string]
+    _12 unsafe.Ptr[string]
+    _13 int
+    _14 int
+    _15 int
+    _16 lent []string
+b0:
+    _3 = data(_0)
+    _4 = _3
+    end _3
+    _5 = len(_0)
+    _6 = _5 / 2
+    _7 = _6
+    _8 = _4
+    _9 = _7
+    _10 = raw slice(_8, _9)
+    _1 = &mut _10
+    _11 = _4
+    _12 = offset(_11, _7)
+    _13 = len(_0)
+    _14 = _13 - _7
+    _15 = _14
+    _16 = raw slice(_12, _15)
+    _2 = &mut _16
+    end _12, _11, _8
+    end _7, _4
+    return
+b1:
+    unreachable
+}
+
+from (_0, _1) func main.longer(_0 a lent []string, _1 b lent []string) (_2 &[]string) {
+    _3 int
+    _4 int
+    _5 bool
+b0:
+    _3 = len(_0)
+    _4 = len(_1)
+    _5 = _3 > _4
+    branch _5, b1, b2
+b1:
+    _2 = &_0
+    return
+b2:
+    _2 = &_1
+    return
+b3:
+    goto b2
+b4:
+    unreachable
+}
+
+from _0 func main.cut(_0 text lent []uint8) (_1 Line, _2 int) {
+    _3 Line
+    _4 int
+    _5 lent []uint8
+    _6 &[]uint8
+b0:
+    _3 = zero Line
+    _4 = len(_0)
+    check high bound 1 <= _4 -> b1 unwind b3
+b1:
+    _5 = _0[0:1]
+    _6 = &_5
+    _3.Text = _6, first value
+    _1 = _3
+    _2 = 1
+    end _3
+    return
+b2:
+    unreachable
+b3:
+    end _3
+    resume
+}
+
+func main.main() {
+    _0 []string
+    _1 names []string
+    _2 left lent []string
+    _3 right lent []string
+    _4 &inout []string
+    _5 &inout []string
+    _6 lent []string
+    _7 lent []string
+    _8 lent []string
+    _9 lent []string
+    _10 int
+    _11 int
+    _12 &[]string
+    _13 lent []string
+    _14 int
+    _15 []uint8
+    _16 text []uint8
+    _17 line Line
+    _18 n int
+    _19 Line
+    _20 int
+    _21 lent []uint8
+    _22 int
+b0:
+    _0 = make([]string, 3, 3)
+    _0[0] = "a", first value
+    _0[1] = "b", first value
+    _0[2] = "c", first value
+    _1 = move _0
+    end _0
+    _4, _5 = call main.halves(&_1) -> b1 unwind b7
+b1:
+    _4 held by mut _1
+    _5 held by mut _1
+    _6 = &mut _4.^
+    _7 = &mut _5.^
+    _8 = &mut _6
+    _9 = &mut _7
+    _2 = _8
+    _3 = _9
+    _10 = len(_2)
+    check index 0 < _10 -> b2 unwind b7
+b2:
+    _11 = len(_3)
+    check index 0 < _11 -> b3 unwind b7
+b3:
+    swap _2[0], _3[0]
+    _12 = call main.longer(lend _2, lend _3) -> b4 unwind b7
+b4:
+    _12 held by _2
+    _12 held too by _3
+    _13 = &_12.^
+    _14 = len(_13)
+    println(_14)
+    _15 = []uint8("xy")
+    _16 = move _15
+    end _15
+    _19, _20 = call main.cut(lend _16) -> b5 unwind b6
+b5:
+    _19 held by _16
+    _17 = _19
+    _18 = _20
+    end _19
+    _21 = &_17.Text.^
+    _22 = len(_21)
+    println(_22, _18)
+    drop _16
+    drop _1
+    end _18, _17, _16, _1
+    return
+b6:
+    drop _16
+    end _16
+    goto b7
+b7:
+    drop _1
+    end _1
+    resume
+}

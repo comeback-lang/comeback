@@ -5,7 +5,13 @@ import "testing"
 // lends returns a function type that takes the parameters given in the modes given, and whose
 // result borrows from parameter from in the way that how says.
 func lends(T *Table, params []Type, modes []Mode, result Type, from int, how Lending) Type {
-	return T.Borrowing(T.Func(params, modes, make([]bool, len(params)), false, T.Tuple([]Type{result})), from, how)
+	return T.Borrowing(T.Func(params, modes, make([]bool, len(params)), false, T.Tuple([]Type{result})), From(from, how))
+}
+
+// lendsSelf is lends for a clause that names the variable which holds a view.
+func lendsSelf(T *Table, params []Type, modes []Mode, result Type, from int, how Lending) Type {
+	clause := Clause{Sources: []Source{{At: from, Self: true}}, Lends: []Lending{how}}
+	return T.Borrowing(T.Func(params, modes, make([]bool, len(params)), false, T.Tuple([]Type{result})), clause)
 }
 
 // TestResultsThatAFunctionTypeLends pins what the passes after the checker have for the result of
@@ -29,40 +35,44 @@ func TestResultsThatAFunctionTypeLends(t *testing.T) {
 		mode   []Mode
 		result Type
 		how    Lending
+		self   bool
 		lent   string
 		whole  bool // the parameter is the place of the argument
 		name   string
 	}{
-		{entries, read, entry, 0, "&Entry", false, "func(p []Entry) Entry from p"},
-		{entries, write, entry, 0, "&inout Entry", false, "func(p inout []Entry) Entry from p"},
-		{entry, read, ints, 0, "&[]int", true, "func(p Entry) []int from p"},
-		{entry, read, Int, 0, "&int", true, "func(p Entry) int from p"},
-		{point, read, Int, 0, "&int", true, "func(p Point) int from p"},
-		{entries, read, T.Optional(entry), LendsMaybe, "&Entry?", false, "func(p []Entry) Entry? from p"},
-		{entries, read, T.Optional(entry), 0, "&(Entry?)", false, "func(p []Entry) Entry? from p"},
-		{entries, read, T.Result(entry, bad), 0, "&Entry ! Bad", false, "func(p []Entry) Entry ! Bad from p"},
+		{entries, read, entry, 0, false, "&Entry", false, "func(p []Entry) Entry from p"},
+		{entries, write, entry, 0, false, "&inout Entry", false, "func(p inout []Entry) Entry from p"},
+		{entry, read, ints, 0, false, "&[]int", true, "func(p Entry) []int from p"},
+		{entry, read, Int, 0, false, "&int", true, "func(p Entry) int from p"},
+		{point, read, Int, 0, false, "&int", true, "func(p Point) int from p"},
+		{entries, read, T.Optional(entry), LendsMaybe, false, "&Entry?", false, "func(p []Entry) Entry? from p"},
+		{entries, read, T.Optional(entry), 0, false, "&(Entry?)", false, "func(p []Entry) Entry? from p"},
+		{entries, read, T.Result(entry, bad), 0, false, "&Entry ! Bad", false, "func(p []Entry) Entry ! Bad from p"},
 		// Of a slice a window is lent, by its bits, and the place itself where the result is
 		// declared with a type parameter.
-		{ints, read, ints, 0, "&[]int", false, "func(p []int) []int from p"},
-		{ints, read, ints, LendsWhole, "&[]int", true, "func(p []int) []int from p"},
+		{ints, read, ints, 0, false, "&[]int", false, "func(p []int) []int from p"},
+		{ints, read, ints, LendsWhole, false, "&[]int", true, "func(p []int) []int from p"},
 		// A function value that borrows is a value, and one that a type parameter stands for
 		// is a place.
-		{entry, read, call, 0, "func()", false, "func(p Entry) (func()) from p"},
-		{entry, read, call, LendsWhole, "&func()", true, "func(p Entry) (func()) from p"},
-		{entry, read, T.Slice(call), 0, "&[]func()", true, "func(p Entry) ([]func()) from p"},
-		{call, give, call, 0, "func()", false, "func(p sink func()) (func()) from p"},
+		{entry, read, call, 0, false, "func()", false, "func(p Entry) (func()) from p"},
+		{entry, read, call, LendsWhole, false, "&func()", true, "func(p Entry) (func()) from p"},
+		{entry, read, T.Slice(call), 0, false, "&[]func()", true, "func(p Entry) ([]func()) from p"},
+		{call, give, call, 0, false, "func()", false, "func(p sink func()) (func()) from p"},
 		// A view is a value, and so is a slice of views, but for a window of what the parameter
 		// holds. The clause is written where the view could refer to another parameter too.
-		{ints, read, row, 0, "Row", false, "func([]int) Row"},
-		{entry, read, row, 0, "Row", true, "func(Entry) Row"},
-		{entry, read, link, 0, "Link", true, "func(Entry) Link"},
-		{ints, read, at, 0, "At", false, "func([]int) At"},
-		{T.Slice(row), read, T.Slice(row), 0, "[]Row", false, "func([]Row) []Row"},
-		{T.Slice(row), read, T.Slice(row), LendsSelf, "&[]Row", false, "func(p []Row) []Row from &p"},
-		{row, read, ints, 0, "&[]int", false, "func(p Row) []int from p"},
-		{row, read, ints, LendsSelf, "&[]int", true, "func(p Row) []int from &p"},
+		{ints, read, row, 0, false, "Row", false, "func([]int) Row"},
+		{entry, read, row, 0, false, "Row", true, "func(Entry) Row"},
+		{entry, read, link, 0, false, "Link", true, "func(Entry) Link"},
+		{ints, read, at, 0, false, "At", false, "func([]int) At"},
+		{T.Slice(row), read, T.Slice(row), 0, false, "[]Row", false, "func([]Row) []Row"},
+		{T.Slice(row), read, T.Slice(row), 0, true, "&[]Row", false, "func(p []Row) []Row from &p"},
+		{row, read, ints, 0, false, "&[]int", false, "func(p Row) []int from p"},
+		{row, read, ints, 0, true, "&[]int", true, "func(p Row) []int from &p"},
 	} {
 		x := lends(T, []Type{r.param}, r.mode, r.result, 0, r.how)
+		if r.self {
+			x = lendsSelf(T, []Type{r.param}, r.mode, r.result, 0, r.how)
+		}
 		if got := T.String(x); got != r.name {
 			t.Errorf("`%s` is called `%s`", r.name, got)
 		}
@@ -101,7 +111,7 @@ func TestLendingOfAnInstance(t *testing.T) {
 	generic := lends(T, []Type{T.Slice(p)}, []Mode{ModeDefault}, p, 0, LendsWhole)
 	maybe := lends(T, []Type{T.Slice(p)}, []Mode{ModeDefault}, T.Optional(p), 0, LendsWhole|LendsMaybe)
 	fails := lends(T, []Type{T.Slice(p)}, []Mode{ModeDefault}, T.Result(p, bad), 0, LendsWhole)
-	if T.Lends(generic)&LendsWhole == 0 {
+	if T.Lends(generic, 0)&LendsWhole == 0 {
 		t.Errorf("a function with a type parameter does not say that it lends the whole place")
 	}
 	for _, r := range []struct {
@@ -121,6 +131,173 @@ func TestLendingOfAnInstance(t *testing.T) {
 			if (made == written) != r.same || T.SameLending(made, written) != r.same {
 				t.Errorf("`%s` made for %s and written with it are one type: %v, want %v", T.String(written), T.String(r.arg), made == written, r.same)
 			}
+		}
+	}
+}
+
+// TestLendingOfAnInstanceWithSeveralResults pins the same where the function returns more than
+// one result: each of them is told apart as the one result of a function is, and where the type
+// argument is copied, the instance lends a place and the function that is written with that type
+// returns a value.
+func TestLendingOfAnInstanceWithSeveralResults(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	p := T.NewParam("T", 0)
+	entry := named(T, "Entry", T.Struct([]Field{{Name: "keys", Type: T.Slice(Int)}}))
+	declared := func(param Type, results []Type) Type {
+		clause := Clause{Sources: []Source{{At: 0}}, Lends: []Lending{}}
+		for _, r := range results {
+			clause.Lends = append(clause.Lends, T.LendingOf(r, true, false))
+		}
+		return T.Borrowing(T.Func([]Type{param}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple(results)), clause)
+	}
+	generic := declared(T.Slice(p), []Type{Int, p, p})
+	for _, r := range []struct {
+		arg  Type
+		same bool
+	}{{entry, true}, {T.Map(String, Int), true}, {T.Pointer(entry), true}, {Int, false}, {T.Slice(Int), false}, {T.Optional(entry), false}} {
+		made, written := T.Subst(generic, []Type{p}, []Type{r.arg}), declared(T.Slice(r.arg), []Type{Int, r.arg, r.arg})
+		if (made == written) != r.same || T.SameLending(made, written) != r.same {
+			t.Errorf("`%s` made for %s and written with it are one type: %v, want %v", T.String(written), T.String(r.arg), made == written, r.same)
+		}
+	}
+}
+
+// TestSeveralResultsThatAreLent pins the same for functions with several results: one whose
+// type is copied is a value, as a view is, each other is a place, and a type parameter stands
+// for a place whatever its type argument is.
+func TestSeveralResultsThatAreLent(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	p := T.NewParam("T", 0)
+	ints := T.Slice(Int)
+	entry := named(T, "Entry", T.Struct([]Field{{Name: "keys", Type: ints}}))
+	point := named(T, "Point", T.Struct([]Field{{Name: "x", Type: Int}}))
+	row := named(T, "Row", T.ViewStruct([]Field{{Name: "keys", Type: ints, By: ints}}))
+	bad := named(T, "Bad", T.Struct([]Field{}))
+	entries := T.Slice(entry)
+	for _, r := range []struct {
+		param   Type
+		self    bool
+		mode    Mode
+		results []Type
+		by      Type // what the type parameter stands for
+		fails   bool
+		lent    string
+		whole   bool
+	}{
+		{entries, false, ModeDefault, []Type{entry, Int}, Int, false, "(&Entry, int)", false},
+		{entries, false, ModeInout, []Type{entry, point, entry}, Int, false, "(&inout Entry, Point, &inout Entry)", false},
+		{ints, false, ModeDefault, []Type{ints, ints}, Int, false, "(&[]int, &[]int)", false},
+		{ints, false, ModeDefault, []Type{row, ints}, Int, true, "(Row, &[]int) ! Bad", false},
+		{ints, false, ModeDefault, []Type{row, Int}, Int, true, "(Row, int) ! Bad", false},
+		{entry, false, ModeDefault, []Type{ints, Bool}, Int, false, "(&[]int, bool)", true},
+		{point, false, ModeDefault, []Type{Int, Int}, Int, false, "(int, int)", false},
+		{T.Slice(p), false, ModeDefault, []Type{p, Int}, Int, false, "(&int, int)", false},
+		{T.Slice(p), false, ModeInout, []Type{Int, p}, ints, false, "(int, &inout []int)", false},
+		{T.Slice(row), true, ModeDefault, []Type{T.Slice(row), row}, Int, false, "(&[]Row, Row)", false},
+		{T.Slice(row), false, ModeDefault, []Type{T.Slice(row), row}, Int, false, "([]Row, Row)", false},
+	} {
+		clause := Clause{Sources: []Source{{At: 0, Self: r.self}}, Lends: []Lending{}}
+		for _, result := range r.results {
+			clause.Lends = append(clause.Lends, T.LendingOf(result, true, r.self))
+		}
+		results := T.Tuple(r.results)
+		if r.fails {
+			results = T.Tuple([]Type{T.Result(results, bad)})
+		}
+		x := T.Borrowing(T.Func([]Type{r.param}, []Mode{r.mode}, []bool{false}, false, results), clause)
+		x = T.Subst(x, []Type{p}, []Type{r.by})
+		lent := T.LentResults(x)
+		if r.fails {
+			lent = T.At(lent, 0)
+		}
+		if got := T.String(lent); got != r.lent {
+			t.Errorf("%s: the passes after the checker have `%s`, want `%s`", T.String(x), got, r.lent)
+		}
+		B := T.Backend()
+		if B.LentResults(x) != B.Results(x) {
+			t.Errorf("%s: the results that the back end has are changed again", T.String(x))
+		}
+		for _, table := range []Table{*T, B} {
+			if got := table.ParamLentWhole(x, 0); got != r.whole {
+				t.Errorf("%s: the parameter is the place of the argument: %v, want %v", T.String(x), got, r.whole)
+			}
+		}
+	}
+}
+
+// TestNamesOfAPath pins how a part of a parameter is written: with the names that lead to it,
+// and without those of the embedded structs on the way where the name alone finds it.
+func TestNamesOfAPath(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	ints := T.Slice(Int)
+	field := func(name string, of Type) Field { return Field{Name: name, Type: of} }
+	head := named(T, "Head", T.Struct([]Field{field("n", Int), field("names", ints)}))
+	inner := named(T, "Inner", T.Struct([]Field{field("n", Int), field("buf", ints), {Name: "Head", Type: head, Embedded: true}}))
+	msg := named(T, "Msg", T.Struct([]Field{field("n", Int), {Name: "Inner", Type: inner, Embedded: true}, field("head", head)}))
+	for _, r := range []struct {
+		path []int32
+		name string
+	}{
+		{[]int32{}, ""},
+		{[]int32{0}, ".n"},
+		{[]int32{1}, ".Inner"},
+		{[]int32{1, 1}, ".buf"},
+		// Msg has an n of its own, so the one of Inner is named with the way to it.
+		{[]int32{1, 0}, ".Inner.n"},
+		{[]int32{1, 2}, ".Head"},
+		{[]int32{1, 2, 1}, ".names"},
+		{[]int32{1, 2, 0}, ".Inner.Head.n"},
+		{[]int32{2, 1}, ".head.names"},
+		{[]int32{0, 0}, ".n.?"},
+		{[]int32{7}, ".?"},
+	} {
+		if name := T.PathText(msg, r.path); name != r.name {
+			t.Errorf("the path %v is written %q, and should be %q", r.path, name, r.name)
+		}
+	}
+}
+
+// TestWhereAStringMayLie pins which types a function may find a string in, or bytes, when it is
+// lent a value of them: a type that leads back to itself ends, a key of a map is never lent, and
+// an interface value may hold anything.
+func TestWhereAStringMayLie(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	field := func(of Type) Field { return Field{Name: "f", Type: of} }
+	bytes := T.Slice(Uint8)
+	ring := T.NewNamed("Ring", 0)
+	T.SetUnderlying(ring, T.Struct([]Field{{Name: "n", Type: Int}, {Name: "next", Type: T.Pointer(ring)}}))
+	text := named(T, "Text", String)
+	octet := named(T, "Octet", Uint8)
+	for _, r := range []struct {
+		typ             Type
+		strings, octets bool
+	}{
+		{String, true, false},
+		{text, true, false},
+		{Int, false, false},
+		{Bool, false, false},
+		{bytes, false, true},
+		{T.Slice(octet), false, true},
+		{T.Slice(Int), false, false},
+		{T.Slice(bytes), false, true},
+		{T.Slice(String), true, false},
+		{T.Array(String, 2), true, false},
+		{T.Map(String, Int), false, false},
+		{T.Map(Int, T.Optional(text)), true, false},
+		{T.Pointer(T.Struct([]Field{field(bytes), field(text)})), true, true},
+		{ring, false, false},
+		{T.Slice(ring), false, false},
+		{T.Interface([]IMethod{}, []Type{}), true, false},
+	} {
+		if got := T.MayHoldString(r.typ); got != r.strings {
+			t.Errorf("%s: a string may lie in it: %v, and should be %v", T.String(r.typ), got, r.strings)
+		}
+		if got := T.HoldsBytes(r.typ); got != r.octets {
+			t.Errorf("%s: bytes lie in it: %v, and should be %v", T.String(r.typ), got, r.octets)
 		}
 	}
 }

@@ -1,0 +1,40 @@
+error[E1501]: `b.buf` is a place of another variable `b`, and `hidden` returns only what it lends from its parameter `b`
+  at fail/lending_from_another_variable.cb:12:10
+   |
+ 9 | func hidden(b Base) []byte from b.buf {
+   |                            ~~~~~~~~~~ what `hidden` returns borrows from `b.buf`
+10 |     if b.n > 0 {
+11 |         b := Base{buf: []byte("x"), n: 0}
+   |         ~ `b` is declared here
+12 |         return b.buf
+   |                ^^^^^ `b` belongs to `hidden`, and is gone when the function returns
+   |
+note: a result `from b.buf` is lent and not given: the caller uses it where it is, in `b`, and frees nothing. So what is returned is a place of `b.buf`: the field itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `b` is no place of `a`, and `longer` returns only what it lends from there
+  at fail/lending_from_another_variable.cb:22:9
+   |
+18 | func longer(a inout []int, b []int) []int from a {
+   |                            ~ the parameter `b` is not what the clause names
+   |                                           ~~~~~~ what `longer` returns borrows from `a`
+  ...
+22 |     return b
+   |            ^ this is a place of `b`, which the caller lent only while `longer` runs
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+help: to return places of `b` as well, name it too: the caller then keeps both in use for as long as it uses the result, and only reads through it, since `b` is lent for reading
+   |
+18 | func longer(a inout []int, b []int) []int from (a, b) {
+   |                                                ~~~~~~
+
+error[E0206]: `c.Find` takes 1 argument, but none was given
+  at fail/lending_from_another_variable.cb:36:53
+   |
+29 | func (c cache) Find(i int) Base? from c {
+   |                    ~~~~~~~~~~~~~~~~~~~~ `c.Find` declares 1 parameter
+  ...
+36 | func (c cache) First() Base? from c { return c.Find() }
+   |                                                     ^ an argument for `i` is missing
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

@@ -32,7 +32,7 @@ error[E0402]: `second` is of type `func(_ []Entry, p []Entry) Entry from p`, but
 52 |     lend2(second)
    |           ^^^^^^ expected `func(p []Entry, _ []Entry) Entry from p`, found `func(_ []Entry, p []Entry) Entry from p`
    |
-note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps the argument lent that the clause names, and leaves the others free, so neither function stands for the other
+note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps lent what the clause names, and leaves the other arguments free, so neither function stands for the other
 help: to use this function here, let the type that is expected name its second parameter after `from`
 
 error[E0402]: `same[[]int]` is of type `func(p []int) []int from p`, but parameter `f` of `ints` is `func(p []int) []int from p`
@@ -70,7 +70,7 @@ error[E0402]: `rowOf` is of type `func(_ []uint8, p []uint8) Row from p`, but pa
 55 |     views(rowOf)
    |           ^^^^^ expected `func(p []uint8, _ []uint8) Row from p`, found `func(_ []uint8, p []uint8) Row from p`
    |
-note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps the argument lent that the clause names, and leaves the others free, so neither function stands for the other
+note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps lent what the clause names, and leaves the other arguments free, so neither function stands for the other
 help: to use this function here, let the type that is expected name its second parameter after `from`
 
 error[E0402]: `first` is of type `func(p []Entry) Entry from p`, but parameter `f` of `maybe` is `func(p []Entry) Entry? from p`

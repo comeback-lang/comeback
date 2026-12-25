@@ -1,0 +1,25 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Page struct {
+	data []byte
+	free []int
+}
+
+// Without a clause the slice is one that the caller comes to own.
+func (p Page) First() (Row, []int) { return Row{Key: p.data}, p.free }
+
+func parts(b []byte) (Row, []byte) { return Row{Key: b[:1]}, b[1:] }
+
+// With one, the slice is a window, and nobody would own a new one.
+func (p Page) Last() (Row, []int) from p { return Row{Key: p.data}, clone(p.free) }
+
+// The view could borrow from either.
+func both(a []byte, b []byte) (Row, int) { return Row{Key: a}, len(b) }
+
+func nothing(n int) (Row, int) { return Row{Key: []byte{}}, n }
+
+func main() {}

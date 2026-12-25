@@ -1,0 +1,103 @@
+File package=main
+  FuncDecl
+    name: Ident names
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident m
+          type: Ident Msg
+      results:
+        Param
+          type: SliceType
+            element: Ident string
+      from: From
+        names:
+          Selector
+            operand: Selector
+              operand: Ident m
+              name: Ident head
+            name: Ident names
+    body: Block
+  FuncDecl
+    name: Ident both
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident r
+          type: Ident Reader
+        Param
+          names:
+            Ident b
+          type: SliceType
+            element: Ident byte
+      results:
+        Param
+          type: SliceType
+            element: Ident byte
+      from: From
+        names:
+          Selector
+            operand: Ident r
+            name: Ident buf
+          Ident b
+          Selector view
+            operand: Ident r
+            name: Ident more
+    body: Block
+  TypeDecl
+    TypeSpec
+      name: Ident Cut
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              names:
+                Ident r
+              type: Ident Reader
+          results:
+            Param
+              type: SliceType
+                element: Ident byte
+          from: From
+            names:
+              Selector
+                operand: Ident r
+                name: Ident buf
+  FuncDecl
+    name: Ident pick
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident f
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident r
+                  type: Ident Reader
+              results:
+                Param
+                  type: SliceType
+                    element: Ident byte
+              from: From
+                names:
+                  Selector
+                    operand: Ident r
+                    name: Ident buf
+        Param
+          names:
+            Ident b
+          type: SliceType
+            element: Ident byte
+      results:
+        Param
+          type: SliceType
+            element: Ident byte
+      from: From
+        names:
+          Ident b
+    body: Block

@@ -264,7 +264,7 @@ func (c *checker) yieldOf(node int32, x operand, sig types.Type) (types.Type, bo
 		}
 		return refuse("its `yield` "+returns+", and the body of a loop returns a `bool`: false says that the loop has ended, and the function must then return", []string{"declare the parameter as `yield func(...) bool`, and return when a call of it gives false"}, []diag.Fix{})
 	}
-	if _, lends := T.Borrows(y); lends {
+	if T.Borrows(y) {
 		return refuse("its `yield` returns a `bool` that borrows from what it is passed, and the body of a loop returns one of its own", []string{"declare the parameter without the clause: `yield func(...) bool`"}, []diag.Fix{})
 	}
 	return yield, true
@@ -285,7 +285,7 @@ func (c *checker) rangeable(sig types.Type) bool {
 	if T.Kind(y) != types.KindFunc || T.Variadic(y) || T.Count(y) > 2 {
 		return false
 	}
-	if _, lends := T.Borrows(y); lends {
+	if T.Borrows(y) {
 		return false
 	}
 	back := T.Results(y)

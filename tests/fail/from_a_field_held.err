@@ -1,0 +1,106 @@
+error[E0810]: `s.items` is changed while `all` borrows from it
+  at fail/from_a_field_held.cb:34:2
+   |
+33 |     all := s.All()
+   |            ~ the result of `s.All()` borrows `s.items` here
+34 |     s.items = []int{}
+   |     ^^^^^^^^^^^^^^^^^ `s.items` is changed here
+35 |     for v := range all {
+   |                    ~~~ `all` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from `s.items`, which stays lent from the call to the last use of the function value
+help: use `all` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `s` is changed while `all` borrows from it
+  at fail/from_a_field_held.cb:43:2
+   |
+42 |     all := s.All()
+   |            ~ the result of `s.All()` borrows `s.items` here
+43 |     s = set{}
+   |     ^^^^^^^^^ `s` is changed here
+44 |     for v := range all {
+   |                    ~~~ `all` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from `s.items`, which stays lent from the call to the last use of the function value
+help: use `all` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `s.items` is changed by the body of the loop while the result of `s.All()` borrows from it
+  at fail/from_a_field_held.cb:52:3
+   |
+51 |     for v := range s.All() {
+   |                    ~ the result of `s.All()` borrows `s.items` here
+   |                    ~~~~~~~ the loop uses the result of `s.All()` here, and runs its body from inside that use
+52 |         s.items = append(s.items, v)
+   |         ^^^^^^^ `s.items` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from `s.items`, which stays lent from the call to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `s.All()` is no longer used
+help: gather in a variable of its own what is to be changed, and change `s.items` after the loop
+
+error[E0812]: `s.items` is read while `f` borrows from it for writing
+  at fail/from_a_field_held.cb:60:10
+   |
+58 |     f := s.setter()
+   |          ~ the result of `s.setter()` borrows `s.items` here, to write through it
+59 |     f(0, 1)
+60 |     println(s.items[0])
+   |             ^^^^^^^^^^ `s.items` is read here
+61 |     f(1, 1)
+   |     ~~~~~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from `s.items`, which stays lent from the call to the last use of the function value
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0810]: `s.spare` is changed while `n` borrows from it
+  at fail/from_a_field_held.cb:68:2
+   |
+66 |     n := s.sizes()
+   |          ~ the result of `s.sizes()` borrows `s.spare` here
+67 |     s.hits = 1
+68 |     s.spare = []int{}
+   |     ^^^^^^^^^^^^^^^^^ `s.spare` is changed here
+69 |     println(n())
+   |             ~~~ `n` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from `s.spare`, which stays lent from the call to the last use of the function value
+help: use `n` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `list` is changed while `f` borrows from it for writing
+  at fail/from_a_field_held.cb:75:2
+   |
+74 |     f := list[0].setter()
+   |          ~~~~~~~ `f` borrows `list` here, to write through it
+75 |     list = []set{}
+   |     ^^^^^^^^^^^^^^ `list` is changed here
+76 |     f(0, 1)
+   |     ~~~~~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0810]: `s.spare` is changed while the result of `s.sizes()` borrows from it
+  at fail/from_a_field_held.cb:83:2
+   |
+81 |     f := s.sizes()
+   |          ~ the result of `s.sizes()` borrows `s.spare` here
+82 |     defer f()
+83 |     s.spare = []int{}
+   |     ^^^^^^^^^^^^^^^^^ `s.spare` is changed here
+84 | }
+   | ~ a deferred call uses the result of `s.sizes()` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from `s.spare`, which stays lent from the call to the last use of the function value
+help: make the change before the result of `s.sizes()` is declared: the deferred call uses the result of `s.sizes()` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

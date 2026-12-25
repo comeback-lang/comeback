@@ -6,8 +6,6 @@ type Row view struct {
 
 func (r Row) Len() int { return len(r.Key) }
 
-func two(b []byte) (Row, int) { return Row{Key: b}, 1 }
-
 func named(b []byte) (r Row) { return Row{Key: b} }
 
 func each(b []byte, f func(Row)) { f(Row{Key: b}) }

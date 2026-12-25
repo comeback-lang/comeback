@@ -531,7 +531,7 @@ func forward(local int32, t types.Type, pass mir.PassKind) mir.Arg {
 // from the parameter, a temporary stands for it, as it does in a call that a program makes.
 func (l *lowerer) forwarded(ps []int32, i int, pass mir.PassKind, span source.Span) mir.Arg {
 	arg := forward(ps[i], l.f.Locals[ps[i]].Type, pass)
-	if l.f.From != int32(i)+1 || pass == mir.PassCopy || pass == mir.PassMove || !l.f.Locals[l.f.Results[0]].Carried {
+	if !l.f.NamesWhole(ps[i]) || pass == mir.PassCopy || pass == mir.PassMove || !l.f.Locals[l.f.Results[0]].Carried {
 		return arg
 	}
 	at := l.stand(arg.Value.Place, arg.Value.Type, pass == mir.PassInout, span)
@@ -543,22 +543,50 @@ func (l *lowerer) forwarded(ps []int32, i int, pass mir.PassKind, span source.Sp
 // it has several, and returns what that yields: where it is a function value that borrows, the
 // result stays lent with the argument it borrows from up to the return.
 func (l *lowerer) handsOn(t mir.Term) {
-	l.invoke(t)
-	if l.f.From == 0 || !l.f.Locals[l.f.Results[0]].Carried {
+	if len(l.f.From) == 0 || !l.f.Locals[l.f.Results[0]].Carried {
+		l.invoke(t)
 		return
 	}
-	callee, ok := l.yielded(t)
-	if !ok {
+	now := l.typed()
+	yields := now.Yields(t)
+	if len(yields) == 0 {
 		broken("a call that yields a function value which borrows from nothing it is given")
 	}
-	source := t.Args[callee.Arg]
-	switch source.Pass {
-	case mir.PassMove, mir.PassCopy:
-		return // taken over: the caller knows what it borrowed from
-	case mir.PassLend:
-		source.Pass = mir.PassRef
+	sources, after := []mir.Arg{}, []lentPart{}
+	for _, callee := range yields {
+		if len(callee.Path) == 0 {
+			if on := t.Args[callee.Arg].Value; callee.Viewed && !callee.Self && on.Reads() {
+				// The argument is a view, and the result borrows what that does.
+				sources = append(sources, l.behind(on.Place, on.Type, t.Span))
+			}
+			continue
+		}
+		if part := l.partLent(&t.Args[callee.Arg], callee.Path, t.Span); part.write {
+			after = append(after, part)
+		} else {
+			sources = append(sources, l.partHeld(part))
+		}
 	}
-	l.carry(t.Dests[0].Root, []mir.Arg{source}, t.Span)
+	l.invoke(t)
+	for _, part := range after {
+		sources = append(sources, l.partHeld(part))
+	}
+	for _, callee := range yields {
+		source := t.Args[callee.Arg]
+		if len(callee.Path) > 0 || callee.Viewed && !callee.Self && source.Value.Reads() {
+			continue
+		}
+		switch source.Pass {
+		case mir.PassMove, mir.PassCopy:
+			continue // taken over: the caller knows what it borrowed from
+		case mir.PassLend:
+			source.Pass = mir.PassRef
+		}
+		sources = append(sources, source)
+	}
+	if len(sources) > 0 {
+		l.carry(t.Dests[0].Root, sources, t.Span)
+	}
 }
 
 // methodValue lowers `x.M` that is not called: a function value that holds x. The
@@ -672,7 +700,7 @@ func (l *lowerer) unionMethod(ut types.Type, asked types.IMethod, span source.Sp
 	switch {
 	case asked.Mode == types.ModeInout:
 		pass = mir.PassInout
-	case l.info.Source(callee) == callee.Recv:
+	case l.info.Names(callee, callee.Recv):
 		pass = mir.PassRef
 	case T.IsCopy(ut):
 		pass = mir.PassCopy
@@ -730,13 +758,17 @@ func (l *lowerer) paramsOf(callee check.Func) ([]mir.Local, []mir.PassKind) {
 func (l *lowerer) resultsOf(callee check.Func) []types.Type {
 	results := []types.Type{}
 	switch {
-	case l.info.Lends(callee):
-		results = append(results, l.lentType(callee))
+	case len(callee.Results) == 1 && l.info.Lends(callee):
+		results = append(results, l.lentType(callee, 0))
 	case callee.Fails:
 		results = append(results, l.resultType(callee))
 	default:
-		for _, obj := range callee.Results {
-			results = append(results, l.obj(obj).Type)
+		for i, obj := range callee.Results {
+			t := l.obj(obj).Type
+			if l.info.LendsAt(callee, i) {
+				t = l.lentType(callee, i)
+			}
+			results = append(results, t)
 		}
 	}
 	return results
@@ -770,8 +802,7 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, co
 			place = mir.Field(place, int(field))
 		}
 		pass := l.passTo(method, method.Recv)
-		src := l.info.Source(method)
-		if src != 0 && src == method.Recv {
+		if l.info.Names(method, method.Recv) {
 			// What the result borrows from: a temporary stands for the member, which is
 			// known here and not where the call has returned.
 			place = mir.LocalPlace(l.stand(place, l.obj(method.Recv).Type, pass == mir.PassInout, span))
@@ -788,7 +819,7 @@ func (l *lowerer) dispatch(held int32, ut types.Type, name string, pkg int32, co
 			l.dead()
 		}
 		t := mir.Term{Kind: mir.TermCall, Func: l.funcAt[own.Method.Func], Args: args, Dests: dests, Then: done, Span: span}
-		if src == 0 {
+		if !l.info.Types.Borrows(method.Sig) {
 			l.end(t)
 			continue
 		}
@@ -878,9 +909,11 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, lead int32, sig types.Type, body func(params []int32, results []int32)) int32 {
 	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
-	from, ok := l.info.Types.Borrows(sig)
-	if ok && lead+int32(from)+1 > captures {
-		f.From, f.FromSelf = lead+int32(from)+1, l.info.Types.Lends(sig)&types.LendsSelf != 0
+	f.From = []types.Source{}
+	for _, s := range l.info.Types.Sources(sig) {
+		if at := int(lead) + s.At; at >= int(captures) {
+			f.From = append(f.From, types.Source{At: at, Self: s.Self, Path: s.Path})
+		}
 	}
 	for _, p := range params {
 		p.Kind, p.Span = mir.LocalParam, span
@@ -891,11 +924,13 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalResult, Type: t, Span: span})
 		f.Results = append(f.Results, int32(len(f.Locals)-1))
 	}
-	if f.From != 0 && len(results) == 1 && !l.info.Types.HoldsBorrow(results[0]) {
+	if len(f.From) > 0 && len(results) == 1 && !l.info.Types.HoldsBorrow(results[0]) {
 		// What the function returns is a function value that borrows.
 		f.Locals[f.Results[0]].Carried = true
-		if from >= 0 && l.info.Types.ParamMode(sig, from) == types.ModeSink {
-			f.Locals[f.Params[f.From-1]].Carried = true
+		for _, s := range f.From {
+			if from := s.At - int(lead); from >= 0 && l.info.Types.ParamMode(sig, from) == types.ModeSink {
+				f.Locals[f.Params[s.At]].Carried = true
+			}
 		}
 	}
 	l.fn, l.f = -2, f
@@ -904,8 +939,9 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.loose, l.writes, l.unused = false, false, 0
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
-	carriers, literals, leads := l.carriers, l.literals, l.leads
+	carriers, literals, leads, parts := l.carriers, l.literals, l.leads, l.parts
 	l.carriers, l.literals, l.leads = map[int32]carried{}, map[int32]int32{}, map[int32]bool{}
+	l.parts = map[int32][]mir.Operand{}
 	l.cur = l.block()
 	l.open(true)
 	body(l.f.Params, l.f.Results)
@@ -918,7 +954,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
-	l.carriers, l.literals, l.leads = carriers, literals, leads
+	l.carriers, l.literals, l.leads, l.parts = carriers, literals, leads, parts
 	return index
 }
 

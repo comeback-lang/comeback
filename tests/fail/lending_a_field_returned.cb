@@ -1,0 +1,52 @@
+package main
+
+type reader struct {
+	buf  []byte
+	more []byte
+	pos  int
+}
+
+func (r reader) pending() []byte from r.buf { return r.buf[r.pos:] }
+
+// Another field than the one that is named.
+func other(r reader) []byte from r.buf { return r.more[1:] }
+
+// One of two.
+func either(r reader, more bool) []byte from r.buf {
+	if more {
+		return r.more[:]
+	}
+	return r.pending()
+}
+
+// Through a window that a variable holds.
+func held(r reader) []byte from r.buf {
+	b := r.buf[:]
+	if len(b) == 0 {
+		b = r.more[:]
+	}
+	return b
+}
+
+// What a call lends of another field.
+func handed(r reader) []byte from r.more { return r.pending() }
+
+type tree struct {
+	left, right reader
+}
+
+func (t tree) deep() []byte from t.left.buf { return t.right.pending() }
+
+type node struct {
+	kids []node
+	val  []int
+}
+
+func (n node) at(depth int) []int from n.val {
+	if depth == 0 {
+		return n.val[:]
+	}
+	return n.kids[0].at(depth - 1)
+}
+
+func main() {}

@@ -1,0 +1,86 @@
+package main
+
+import "iter"
+
+type set struct {
+	items []int
+	spare []int
+	hits  int
+}
+
+func (s set) All() iter.Seq[int] from s.items {
+	return func(yield func(int) bool) {
+		for _, v := range s.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func (s inout set) setter() (mutating func(i, v int)) from s.items {
+	return func(i, v int) { s.items[i] = v }
+}
+
+func (s set) sizes() (func() int) from (s.items, s.spare) {
+	return func() int { return len(s.items) + len(s.spare) }
+}
+
+func made() set { return set{items: []int{1, 2}} }
+
+func fieldChanged() {
+	s := made()
+	all := s.All()
+	s.items = []int{}
+	for v := range all {
+		println(v)
+	}
+}
+
+func wholeChanged() {
+	s := made()
+	all := s.All()
+	s = set{}
+	for v := range all {
+		println(v)
+	}
+}
+
+func inLoop() {
+	s := made()
+	for v := range s.All() {
+		s.items = append(s.items, v)
+	}
+}
+
+func readBeside() {
+	s := made()
+	f := s.setter()
+	f(0, 1)
+	println(s.items[0])
+	f(1, 1)
+}
+
+func secondField() {
+	s := made()
+	n := s.sizes()
+	s.hits = 1
+	s.spare = []int{}
+	println(n())
+}
+
+func element() {
+	list := []set{made(), made()}
+	f := list[0].setter()
+	list = []set{}
+	f(0, 1)
+}
+
+func deferred() {
+	s := made()
+	f := s.sizes()
+	defer f()
+	s.spare = []int{}
+}
+
+func main() {}

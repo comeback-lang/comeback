@@ -436,6 +436,7 @@ func TestJSONWritesTheMarksOfAFunctionType(t *testing.T) {
 	marked := table.Mutating(plain)
 	taking := table.Func([]types.Type{marked, types.Int}, nil, nil, false, table.Tuple(nil))
 	first := table.Func([]types.Type{types.Int, ints}, nil, nil, false, table.Tuple([]types.Type{types.Int}))
+	two := table.Func([]types.Type{ints}, nil, nil, false, table.Tuple([]types.Type{ints, types.Int}))
 	cases := []struct {
 		what string
 		typ  types.Type
@@ -445,9 +446,13 @@ func TestJSONWritesTheMarksOfAFunctionType(t *testing.T) {
 		{"a function that may change what it captured", marked, `"mutating":true,"borrows":0}`},
 		{"a parameter that is lent to be called", taking, `"whole":false,"reads":false},`},
 		{"a parameter that is lent for reading only", table.Reading(taking, []bool{true, false}), `"whole":false,"reads":true},`},
-		{"a result that borrows from the receiver", table.Borrowing(first, -1, 0), `"mutating":false,"borrows":1}`},
-		{"a result that borrows from the second parameter", table.Borrowing(first, 1, 0), `"mutating":false,"borrows":3}`},
-		{"a place that is lent where there is one", table.Borrowing(first, 1, types.LendsMaybe), `"mutating":false,"borrows":3,"lends":2}`},
+		{"a result that borrows from the receiver", table.Borrowing(first, types.From(-1, 0)), `"mutating":false,"borrows":1}`},
+		{"a result that borrows from the second parameter", table.Borrowing(first, types.From(1, 0)), `"mutating":false,"borrows":3}`},
+		{"a place that is lent where there is one", table.Borrowing(first, types.From(1, types.LendsMaybe)), `"mutating":false,"borrows":3,"lends":2}`},
+		{"a result that borrows from one of two parameters", table.Borrowing(first, types.Clause{Sources: []types.Source{{At: 0}, {At: 1}}, Lends: []types.Lending{0}}), `"borrows":2,"clause":{"from":[{"param":2,"self":false,"path":[]},{"param":3,"self":false,"path":[]}],"lends":[0]}}`},
+		{"a result that borrows from a field of the receiver", table.Borrowing(first, types.Clause{Sources: []types.Source{{At: -1, Path: []int32{2, 0}}}, Lends: []types.Lending{0}}), `"borrows":1,"clause":{"from":[{"param":1,"self":false,"path":[2,0]}],"lends":[0]}}`},
+		{"two results, of which the second is a value", table.Borrowing(two, types.Clause{Sources: []types.Source{{At: 0}}, Lends: []types.Lending{types.LendsPlace, 0}}), `"borrows":2,"clause":{"from":[{"param":2,"self":false,"path":[]}],"lends":[4,0]}}`},
+		{"the variable that has a view", table.Borrowing(first, types.Clause{Sources: []types.Source{{At: 1, Self: true}}, Lends: []types.Lending{0}}), `"borrows":3,"lends":4}`},
 	}
 	for _, c := range cases {
 		var b strings.Builder

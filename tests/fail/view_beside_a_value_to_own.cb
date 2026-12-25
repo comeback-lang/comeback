@@ -1,0 +1,51 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+// The view could refer to either parameter, and a clause lends the slice as well.
+func search(text []byte, word []byte) (Row, []int) {
+	return Row{Key: text}, []int{len(word)}
+}
+
+func found(text []byte, word []byte) (Row, []int) from text {
+	return Row{Key: text}, []int{len(word)}
+}
+
+func gathered(text []byte, word []byte) (Row, []int) from text {
+	at := []int{}
+	at = append(at, len(word))
+	return Row{Key: text}, at
+}
+
+type Searcher interface {
+	first(text []byte) (Row, []int) from text
+}
+
+type Plain struct {
+	from int
+}
+
+// One parameter alone: no clause is needed, and the caller owns the slice.
+func (p Plain) first(text []byte) (Row, []int) {
+	return Row{Key: text}, []int{p.from}
+}
+
+func alone(text []byte) (Row, []int) {
+	return Row{Key: text}, []int{len(text)}
+}
+
+func use(s Searcher, f func(text []byte) (Row, []int) from text) {
+	text := []byte("abc")
+	r, at := s.first(text)
+	println(string(r.Key), len(at))
+	r, at = f(text)
+	println(string(r.Key), len(at))
+}
+
+func main() {
+	use(Plain{from: 1}, alone)
+	r, at := search([]byte("a"), []byte("b"))
+	println(string(r.Key), len(at))
+}

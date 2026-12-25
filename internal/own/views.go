@@ -374,6 +374,17 @@ func (ls *loans) lentBy(id int32, param int32, self bool) bool {
 	return l.entry || self || !ls.view(param)
 }
 
+// lentByClause reports whether a loan is of what the clause of the function names: of a
+// parameter there, or of the part of one that the clause names alone.
+func (ls *loans) lentByClause(id int32) bool {
+	for _, s := range ls.f.From {
+		if s.At >= 0 && s.At < len(ls.f.Params) && ls.lentBy(id, ls.f.Params[s.At], s.Self) && mir.Under(ls.list[id].place, s.Path) {
+			return true
+		}
+	}
+	return false
+}
+
 // within reports whether a loan is of the storage of a local that holds a view.
 func (ls *loans) within(id int32, local int32) bool {
 	l := ls.list[id]
@@ -386,27 +397,30 @@ func (ls *loans) within(id int32, local int32) bool {
 func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 	if j == len(ls.f.Blocks[b].Stmts) {
 		t := ls.f.Blocks[b].Term
-		if t.Kind != mir.TermReturn || ls.f.From < 1 || int(ls.f.From) > len(ls.f.Params) {
+		named := ls.f.Named()
+		if t.Kind != mir.TermReturn || len(named) == 0 {
 			return found
 		}
-		source := ls.f.Params[ls.f.From-1]
 		for _, r := range ls.lends() {
 			set := make([]uint64, ls.words)
 			ls.both(st, set, ls.number[r])
 			from, other := ls.origins(set), int32(-1)
-			mixed := false
+			mixed, user := false, named[0]
 			for _, id := range from {
 				if p := ls.list[id].place; !p.Global && ls.f.Locals[p.Root].Kind == mir.LocalResult && ls.f.Locals[p.Root].Carried {
 					continue // the function value itself, which its carrier calls
 				}
-				if ls.lentBy(id, source, ls.f.FromSelf) {
+				if ls.lentByClause(id) {
 					mixed = true
 				} else if other < 0 {
 					other = id
 				}
 			}
 			if other >= 0 {
-				found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[other].place, span: t.Span}, loan: other, block: int32(b), stmt: int32(j), user: source, returned: true, mixed: mixed, held: -1})
+				if p := ls.list[other].place; !p.Global && ls.f.Names(p.Root) {
+					user = p.Root // a part of it that the clause does not lend
+				}
+				found = append(found, clash{kind: clashForeign, acc: access{place: ls.list[other].place, span: t.Span}, loan: other, block: int32(b), stmt: int32(j), user: user, returned: true, mixed: mixed, held: -1})
 			}
 		}
 		return found
@@ -558,10 +572,10 @@ func (ls *loans) windowIn(p mir.Place) bool {
 func (ls *loans) lentAlone(b int, held mir.Stmt) bool {
 	for _, block := range ls.f.Blocks {
 		t := block.Term
-		if len(t.Dests) != 1 || int(t.Then) != b || relate(t.Dests[0], held.Dest) != same {
+		if int(t.Then) != b {
 			continue
 		}
-		callee, ok := ls.p.Yields(t)
+		callee, ok := ls.yieldOf(t, held)
 		if !ok {
 			continue
 		}

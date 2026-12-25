@@ -1,0 +1,16 @@
+package main
+
+type M struct {
+	rows [][]int
+}
+
+func (m M) row(i int) []int from m { return m.rows[i] }
+
+func main() {
+	xs := []int{1, 2}
+	m := M{rows: [][]int{[]int{1}}}
+	a := &xs[1:]
+	a[0] = 5
+	a = m.row(0)
+	println(len(a))
+}

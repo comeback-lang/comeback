@@ -1,0 +1,7 @@
+package main
+
+func open(r Reader) []byte from r. {
+}
+
+func inList(r Reader, b []byte) []byte from (r., b) {
+}

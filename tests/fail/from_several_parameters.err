@@ -1,15 +1,60 @@
-error[E0823]: the result of `Zip` borrows from more than one parameter
-  at fail/from_several_parameters.cb:5:51
+error[E0823]: the `from` clause of `longer` names `a` twice
+  at fail/from_several_parameters.cb:9:52
   |
-5 | func Zip(a []int, b []int) iter.Seq[int] from (a, b) {
-  |                                                ~ the result borrows from `a`
-  |                                                   ^ a second source
+9 | func longer(a []byte, b []byte) []byte from (a, b, a) {
+  |                                              ~ it is named here first
+  |                                                    ^ `a` is named again
   |
-note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
-help: what the returned function needs of another parameter, it must own: take that parameter with `sink`, or make a value of its own with `clone` before the function literal
-help: keep `a` alone
+note: each name in the list says that the results may borrow from one more parameter, so none stands there a second time
+help: leave out `a`
   |
-5 | func Zip(a []int, b []int) iter.Seq[int] from a {
-  |                                               ~
+9 | func longer(a []byte, b []byte) []byte from (a, b, a) {
+  |                                                  ---
 
-cb: found 1 error; run `cb explain E0823` to read more about it
+error[E0823]: the `from` clause of `later` names `a` twice
+  at fail/from_several_parameters.cb:16:43
+   |
+16 | func later(a Row, b Row) Row from (a, b, &a) {
+   |                                    ~ it is named here first
+   |                                           ^ `a` is named again
+   |
+note: `from &a` lends the view `a` itself and what it borrows, and `from a` only what it borrows: the first says both
+help: keep `&a`
+   |
+16 | func later(a Row, b Row) Row from (a, b, &a) {
+   |                                    --
+
+error[E0823]: the `from` clause of `pick` names one value with `&` and another without, so it does not say which of two things `[]Row` is
+  at fail/from_several_parameters.cb:23:45
+   |
+23 | func pick(a []Row, b []Row) []Row from (&a, b) {
+   |                                             ^ `b` is written without `&` here
+   |
+note: with `from &p` a result of the type `[]Row` is a window of what `p` holds, and the caller frees nothing. With `from p` it is a slice that the caller comes to own, whose views borrow what those of `p` do
+help: write `&` before each name that holds views, or before none
+
+error[E0823]: the `from` clause of `Without` names `seq`, which is given to the function, and stands alone there
+  at fail/from_several_parameters.cb:30:70
+   |
+30 | func Without(seq sink iter.Seq[int], skip []int) iter.Seq[int] from (seq, skip) {
+   |              ~~~~~~~~~~~~~~~~~~~~~~ the parameter is given to the function here
+   |                                                                      ^^^ `seq` is a function value that `Without` takes over
+   |
+note: a list names values that the caller keeps, and lends. Of a function value that is taken over, the clause names what that one borrowed from, and this version of cb follows one such value for a result
+help: keep `seq` alone in the clause, and let the function value that is returned own the rest: take each other parameter with `sink`, or make a value of the function's own with `clone` before the literal
+
+error[E0827]: the result of `Calls` cannot borrow `next`, a function value that is lent
+  at fail/from_several_parameters.cb:34:58
+   |
+34 | func Calls(next func() int, xs []int) (func() int) from (next, xs) {
+   |            ~~~~~~~~~~~~~~~ the parameter is lent here, as a `mutating func() int`
+   |                                                          ^^^^ `next` is lent to `Calls` to be called, and to nothing else
+   |
+note: a function value that is lent is called by the one function it is lent to, while that function runs; a result that borrowed it would be a second way to call it, at a time when the caller may be calling it too
+help: a function value that is taken over with `sink` need not be named: what is returned takes it along, and owns it
+help: leave out `next`
+   |
+34 | func Calls(next func() int, xs []int) (func() int) from xs {
+   |                                                         ~~
+
+cb: found 5 errors; run `cb explain E0823` to read more about the first

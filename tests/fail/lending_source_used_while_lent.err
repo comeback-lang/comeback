@@ -20,7 +20,7 @@ error[E0812]: `g.title` is read while the result of `g.At(0, 0)` borrows from `g
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: the function that is called there is declared with a `from` clause: it returns a place of `g`, and which place is not known here, so that all of `g` stays lent from the call to the last use of what is returned
-help: compute the value that needs `g.title` first, in a statement of its own, and use the variable that holds it in this one
+help: give the call a value of its own in place of `g.At(0, 0)`: a copy or a `clone`, made before the call
 
 error[E0812]: `g.size` is read while the result of `g.Size()` borrows from `g` for writing
   at fail/lending_source_used_while_lent.cb:26:36

@@ -1,0 +1,54 @@
+error[E0606]: `Reader` does not implement `Pending`: it has the method `pending`, whose result borrows from `r.buf`, and the interface lists one whose result borrows from the value that it is called on
+  at fail/lending_a_field_and_interfaces.cb:39:7
+   |
+ 8 | func (r Reader) pending() []byte from r.buf { return r.buf[r.pos:] }
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Reader` has `pending() []uint8 from r.buf`
+  ...
+12 |     pending() []byte from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `pending() []uint8 from receiver`
+  ...
+35 | func show(p Pending) { println(len(p.pending())) }
+   |           ~ parameter `p` of `show` is declared here
+  ...
+39 |     show(r)
+   |          ^ this is of type `Reader`, and parameter `p` of `show` is a `Pending`
+   |
+note: a call keeps lent what the clause names, for as long as the result is used, and leaves everything else free: who calls the method through the interface would keep the wrong value lent
+help: an interface names the whole of the value that a method is called on, and no field of it: name that in the method as well
+   |
+ 8 | func (r Reader) pending() []byte from r.buf { return r.buf[r.pos:] }
+   |                                        ----
+
+error[E0606]: `Reader` does not implement `Unsaid`: it has the method `pending` with a `from` clause, and the interface lists `pending` without one
+  at fail/lending_a_field_and_interfaces.cb:40:17
+   |
+ 8 | func (r Reader) pending() []byte from r.buf { return r.buf[r.pos:] }
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Reader` has `pending() []uint8 from r.buf`
+  ...
+16 |     pending() []byte
+   |     ~~~~~~~~~~~~~~~~ the interface asks for `pending() []uint8`
+  ...
+40 |     var u Unsaid = Reader{}
+   |           ~~~~~~ variable `u` is declared here
+   |                    ^^^^^^^^ this is of type `Reader`, and variable `u` is a `Unsaid`
+   |
+note: what `pending` returns borrows from `r.buf`, which stays lent for as long as the result is used: who calls the method through the interface goes by what the interface lists, and would not know of it
+help: to let the callers know, list the method as `pending() []uint8 from receiver` in `Unsaid`, and write `from r` in the method as well: an interface names the whole of the value that a method is called on, and no field of it
+
+error[E0606]: `Two` does not implement `Picks`: it has the method `pick`, whose result borrows from `t.a` and `b`, and the interface lists one whose result borrows from `b`
+  at fail/lending_a_field_and_interfaces.cb:42:16
+   |
+24 | func (t Two) pick(b []byte) []byte from (t.a, b) {
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Two` has `pick(p []uint8) []uint8 from (t.a, p)`
+  ...
+32 |     pick(b []byte) []byte from b
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `pick(p []uint8) []uint8 from p`
+  ...
+42 |     var p Picks = Two{}
+   |           ~~~~~ variable `p` is declared here
+   |                   ^^^^^ this is of type `Two`, and variable `p` is a `Picks`
+   |
+note: a call keeps lent what the clause names, for as long as the result is used, and leaves everything else free: who calls the method through the interface would keep the wrong value lent
+help: an interface names the whole of the value that a method is called on, and no field of it: write `from (t, b)` in the method, and list it as `pick(p []uint8) []uint8 from (receiver, p)` in `Picks`
+
+cb: found 3 errors; run `cb explain E0606` to read more about the first

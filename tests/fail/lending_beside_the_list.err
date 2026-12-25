@@ -1,0 +1,163 @@
+error[E1501]: `c[:]` is no place of `a` or `b`, and `longest` returns only what it lends from there
+  at fail/lending_beside_the_list.cb:21:10
+   |
+19 | func longest(a []byte, b []byte, c []byte) []byte from (a, b) {
+   |                                  ~ the parameter `c` is not what the clause names
+   |                                                   ~~~~~~~~~~~ what `longest` returns borrows from `a` and `b`
+20 |     if len(c) > len(b) {
+21 |         return c[:]
+   |                ^^^^ this is a place of `c`, which the caller lent only while `longest` runs
+   |
+note: a result `from (a, b)` is lent and not given: the caller uses it where it is, in `a` or `b`, and frees nothing. So what is returned is a place of one of them: the parameter itself, or a field, an element or a window of it
+help: to return places of `c` as well, name it too: the caller then keeps all of them in use for as long as it uses the result
+   |
+19 | func longest(a []byte, b []byte, c []byte) []byte from (a, b, c) {
+   |                                                             +++
+
+error[E1501]: `longer(a, b)` is no place of `a`, and `first` returns only what it lends from there
+  at fail/lending_beside_the_list.cb:30:9
+   |
+26 | func first(a []byte, b []byte) []byte from a {
+   |                      ~ the parameter `b` is not what the clause names
+   |                                       ~~~~~~ what `first` returns borrows from `a`
+  ...
+30 |     return longer(a, b)
+   |            ^^^^^^^^^^^^ this is a place of `b`, which the caller lent only while `first` runs
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+help: to return places of `b` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+26 | func first(a []byte, b []byte) []byte from (a, b) {
+   |                                            ~~~~~~
+
+error[E1501]: `b[1:]` is no place of `a`, and `second` returns only what it lends from there
+  at fail/lending_beside_the_list.cb:34:56
+   |
+34 | func second(a []byte, b []byte) []byte from a { return b[1:] }
+   |                       ~ the parameter `b` is not what the clause names
+   |                                        ~~~~~~ what `second` returns borrows from `a`
+   |                                                        ^^^^^ this is a place of `b`, which the caller lent only while `second` runs
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+help: to lend the caller a place of `b`, name that
+   |
+34 | func second(a []byte, b []byte) []byte from b { return b[1:] }
+   |                                             ~
+
+error[E0701]: `c` cannot be captured by a function literal that escapes: that would move it out of the parameter `c`, which the caller lent
+  at fail/lending_beside_the_list.cb:37:43
+   |
+36 | func sum(a []int, b []int, c []int) (func() int) from (a, b) {
+   |                            ~ `c` is declared in the default mode, which borrows it from the caller
+37 |     return func() int { return a[0] + b[0] + c[0] }
+   |                                              ^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the `from` clause lets what is returned borrow `a` and `b`, and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(c)`
+help: to take the caller's value over, declare the parameter `sink`
+help: let the function value borrow from `c` as well: the caller then keeps all of them in use for as long as it uses the function value
+   |
+36 | func sum(a []int, b []int, c []int) (func() int) from (a, b, c) {
+   |                                                            +++
+
+error[E0804]: `zip(a, b)` borrows from `a` and `b`, and `handed` may return only what borrows from `a`
+  at fail/lending_beside_the_list.cb:40:60
+   |
+14 | func zip(a []int, b []int) (func() int) from (a, b) {
+   |                                         ~~~~~~~~~~~ what `zip` returns borrows from `a` and `b`
+  ...
+40 | func handed(a []int, b []int) (func() int) from a { return zip(a, b) }
+   |                                            ~~~~~~ what `handed` returns borrows from `a`
+   |                                                            ^^^^^^^^^ this function value borrows from `a` and `b`
+   |
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `a` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+help: let the result borrow from `b` as well: the caller then keeps both in use for as long as it uses the function value
+   |
+40 | func handed(a []int, b []int) (func() int) from (a, b) { return zip(a, b) }
+   |                                                 ~~~~~~
+
+error[E0804]: `zip(a, b)` borrows from `a` and `b`, and `local` may return only what borrows from `a`
+  at fail/lending_beside_the_list.cb:44:9
+   |
+14 | func zip(a []int, b []int) (func() int) from (a, b) {
+   |                                         ~~~~~~~~~~~ what `zip` returns borrows from `a` and `b`
+  ...
+42 | func local(a []int) (func() int) from a {
+   |                                  ~~~~~~ what `local` returns borrows from `a`
+43 |     b := []int{1}
+   |     ~ `b` belongs to `local` and is gone when the function returns
+44 |     return zip(a, b)
+   |            ^^^^^^^^^ this function value borrows from `a` and `b`
+   |
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `a` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+
+error[E0410]: `w[0]` is assigned, but `w` is a read only window
+  at fail/lending_beside_the_list.cb:57:2
+   |
+48 | func mixed(a inout []int, b []int) []int from (a, b) {
+   |                                          ~~~~~~~~~~~ what `mixed` returns borrows from `a` and `b`
+  ...
+56 |     w := &mixed(&xs, ys)
+   |     ~ `w` is a window of what `mixed(&xs, ys)` lends for reading
+57 |     w[0] = 1
+   |     ^^^^ this would change what `w` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes every parameter that the clause names with `inout`: `mixed` takes `b` in the default mode, which lends it for reading
+help: to write through what the call returns, declare the parameter `b` of `mixed` in the mode `inout`
+
+error[E0804]: `longer(a, b)` is a window and cannot be returned
+  at fail/lending_beside_the_list.cb:61:48
+   |
+61 | func none1(a []byte, b []byte) []byte { return longer(a, b) }
+   |                                                ^^^^^^^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `a` or `b`, say so in the signature
+   |
+61 | func none1(a []byte, b []byte) []byte from (a, b) { return longer(a, b) }
+   |                                       +++++++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+61 | func none1(a []byte, b []byte) []byte { return clone(longer(a, b)) }
+   |                                                ++++++            +
+
+error[E0804]: `zip(a, b)` borrows from `a` and `b`, and cannot be returned
+  at fail/lending_beside_the_list.cb:63:52
+   |
+14 | func zip(a []int, b []int) (func() int) from (a, b) {
+   |                                         ~~~~~~~~~~~ what `zip` returns borrows from `a` and `b`
+  ...
+63 | func none2(a []int, b []int) (func() int) { return zip(a, b) }
+   |                                                    ^^^^^^^^^ this function value borrows from `a` and `b`
+   |
+note: a function value that borrows must not outlive what it borrows from, so a function returns one only where its signature says so, with a `from` clause that names the parameter: its callers then keep the argument lent for as long as they use the result
+help: say in the signature that what `none2` returns borrows from `a` and `b`
+   |
+63 | func none2(a []int, b []int) (func() int) from (a, b) { return zip(a, b) }
+   |                                           +++++++++++
+
+error[E1506]: the result of `none3` could borrow from `a` or `b`
+  at fail/lending_beside_the_list.cb:65:32
+   |
+65 | func none3(a []byte, b []byte) Row { return Row{Key: longer(a, b)} }
+   |                                ^^^ a `Row` refers to values that live elsewhere
+   |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names what stays lent for as long as the caller uses the result
+help: when it refers to `a`, say so
+   |
+65 | func none3(a []byte, b []byte) Row from a { return Row{Key: longer(a, b)} }
+   |                                    ++++++
+help: when it refers to `b`, say so
+   |
+65 | func none3(a []byte, b []byte) Row from b { return Row{Key: longer(a, b)} }
+   |                                    ++++++
+help: when it may refer to either, name both
+   |
+65 | func none3(a []byte, b []byte) Row from (a, b) { return Row{Key: longer(a, b)} }
+   |                                    +++++++++++
+
+cb: found 10 errors; run `cb explain E1501` to read more about the first

@@ -11,5 +11,9 @@ note: a slice is a move type: each value has one owner, and only a whole local v
 note: the `from` clause lets what is returned borrow `s`, and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`
 help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(t.items)`
 help: to take the caller's value over, declare the parameter `sink`
+help: let the function value borrow from `t` as well: the caller then keeps both in use for as long as it uses the function value
+   |
+64 | func lit(s Set, t Set) iter.Seq[string] from (s, t) {
+   |                                              ~~~~~~
 
 cb: found 1 error; run `cb explain E0701` to read more about it

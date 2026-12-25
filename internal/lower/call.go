@@ -92,6 +92,9 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	if n.Kind == syntax.NodeOr {
 		return l.orExpr(node)
 	}
+	if n.Kind == syntax.NodePart {
+		return []mir.Operand{l.partOf(node)}
+	}
 	if n.Kind != syntax.NodeCall {
 		return []mir.Operand{l.value(node, types.Invalid)}
 	}
@@ -168,63 +171,99 @@ func (l *lowerer) call(node int32) []mir.Operand {
 // the place that it lends, or the carrier of a function value that borrows. first is set where
 // the receiver is the first of the arguments, and term makes the call itself.
 func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first bool, term func(args []mir.Arg, dests []mir.Place) mir.Term, span source.Span) []mir.Operand {
-	// A function with `from`: what its result borrows from.
-	from, sources, carries := -1, []mir.Arg{}, false
+	// A function with `from`: what its results borrow from.
+	sources, carries := []mir.Arg{}, false
 	lends := l.info.Lends(callee)
 	viewed := l.yieldsView(callee)
-	if src := l.info.Source(callee); viewed && src != 0 {
-		l.sourced(list, callee, src, first, span)
+	named := l.info.Sources(callee)
+	if !viewed && (lends || l.deferring == node) {
+		named = []check.Named{}
 	}
-	behind := false
-	if src := l.info.Source(callee); src != 0 && !lends && !viewed && l.deferring != node {
-		from = l.sourceAt(callee, src, first)
-		if behind = l.info.Types.HoldsBorrow(l.obj(src).Type) && !l.fromSelf(callee); behind {
-			l.sourced(list, callee, src, first, span)
+	for _, src := range named {
+		from := l.sourceAt(callee, src.Obj, first)
+		if viewed || l.info.Types.HoldsBorrow(l.obj(src.Obj).Type) && !src.Self {
+			l.sourced(list, from, span)
+			continue
+		}
+		if from >= 0 && from < len(list) && list[from].pass == mir.PassMove {
+			// An adapter takes the function value over: the result borrows from what
+			// that borrowed from.
+			if c, ok := l.carriedBy(list[from].value); ok {
+				sources, carries = append(sources, c.sources...), true
+			} else if v := list[from].value; v.Reads() && !v.Place.Global && len(v.Place.Proj) == 0 && l.f.Locals[v.Place.Root].Carried {
+				carries = true
+			}
 		}
 	}
-	if from >= 0 && from < len(list) && list[from].pass == mir.PassMove && !behind {
-		// An adapter takes the function value over: the result borrows from what
-		// that borrowed from.
-		if c, ok := l.carriedBy(list[from].value); ok {
-			sources, carries = c.sources, true
-		} else if v := list[from].value; v.Reads() && !v.Place.Global && len(v.Place.Proj) == 0 && l.f.Locals[v.Place.Root].Carried {
-			carries = true
-		}
-	}
-	args := []mir.Arg{}
+	args, after := []mir.Arg{}, []lentPart{}
 	for _, p := range list {
 		args = append(args, l.settle(p))
 	}
-	if behind && from >= 0 && from < len(args) && args[from].Value.Reads() {
-		// The argument is a view, and the result borrows what the view does.
-		at := args[from].Value
-		where := at.Span
-		if where.End <= where.Start {
-			where = span
+	for _, src := range named {
+		from := l.sourceAt(callee, src.Obj, first)
+		if viewed || from < 0 || from >= len(args) {
+			continue
 		}
-		sources, carries = []mir.Arg{l.behind(at.Place, at.Type, where)}, true
-	} else if from >= 0 && from < len(args) && args[from].Value.Kind == mir.OperandCopy && (looks(args[from].Pass) || args[from].Pass == mir.PassInout) {
-		// A constructor: the argument stays lent for as long as the result is used.
-		// A temporary stands for it, for the call and for the carrier of the result.
-		at := args[from].Value
-		if at.Span.End <= at.Span.Start && !at.Place.Global {
-			at.Span = l.f.Locals[at.Place.Root].Span // a window that the argument makes
+		behind := l.info.Types.HoldsBorrow(l.obj(src.Obj).Type) && !src.Self
+		if len(src.Path) > 0 && args[from].Value.Kind == mir.OperandCopy {
+			// A constructor that names a field: that alone stays lent.
+			where := args[from].Value.Span
+			if where.End <= where.Start {
+				where = span
+			}
+			part := l.partLent(&args[from], src.Path, where)
+			if part.write {
+				after = append(after, part)
+			} else {
+				sources = append(sources, l.partHeld(part))
+			}
+			carries = true
+			continue
 		}
-		write := args[from].Pass == mir.PassInout
-		stood := mir.Copy(mir.LocalPlace(l.stand(at.Place, at.Type, write, at.Span)), at.Type)
-		stood.Span = at.Span
-		args[from].Value = stood
-		source := mir.Arg{Value: stood, Pass: mir.PassRef}
-		if write {
-			source.Pass = mir.PassInout
+		if behind && args[from].Value.Reads() {
+			// The argument is a view, and the result borrows what the view does.
+			at := args[from].Value
+			where := at.Span
+			if where.End <= where.Start {
+				where = span
+			}
+			sources, carries = append(sources, l.behind(at.Place, at.Type, where)), true
+		} else if args[from].Value.Kind == mir.OperandCopy && (looks(args[from].Pass) || args[from].Pass == mir.PassInout) {
+			// A constructor: the argument stays lent for as long as the result is used.
+			// A temporary stands for it, for the call and for the carrier of the result.
+			at := args[from].Value
+			if at.Span.End <= at.Span.Start && !at.Place.Global {
+				at.Span = l.f.Locals[at.Place.Root].Span // a window that the argument makes
+			}
+			write := args[from].Pass == mir.PassInout
+			stood := mir.Copy(mir.LocalPlace(l.stand(at.Place, at.Type, write, at.Span)), at.Type)
+			stood.Span = at.Span
+			args[from].Value = stood
+			source := mir.Arg{Value: stood, Pass: mir.PassRef}
+			if write {
+				source.Pass = mir.PassInout
+			}
+			sources, carries = append(sources, source), true
 		}
-		sources, carries = []mir.Arg{source}, true
 	}
 	dests, results := l.yields(callee, span)
 	holds := l.deferring != node
 	l.made(term(args, dests), node)
+	if lends && holds && len(callee.Results) > 1 {
+		for i := range results {
+			if l.info.LendsAt(callee, i) {
+				results[i] = l.lentResult(l.info.Several[node]+int32(i), callee, dests[i].Root, span)
+			}
+		}
+		return results
+	}
 	if lends && holds {
 		return []mir.Operand{l.lentResult(node, callee, dests[0].Root, span)}
+	}
+	if holds {
+		for _, part := range after {
+			sources = append(sources, l.partHeld(part))
+		}
 	}
 	if carries && len(results) == 1 {
 		return []mir.Operand{l.carry(results[0].Place.Root, sources, span)}
@@ -232,10 +271,51 @@ func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first 
 	return results
 }
 
+// A lentPart is a field of an argument that the clause of the callee names, for a function
+// value that borrows from there.
+type lentPart struct {
+	place mir.Place
+	typ   types.Type
+	write bool
+	span  source.Span
+}
+
+// partLent returns the part of an argument that a path of fields leads to. The call is lent
+// the whole argument, which would be in the way of a borrow for writing that is held already:
+// that is made right after the call. An argument that is reached through an index is not looked
+// for again there: a temporary stands for it from before the call.
+func (l *lowerer) partLent(arg *mir.Arg, path []int32, span source.Span) lentPart {
+	part := lentPart{typ: arg.Value.Type, write: arg.Pass == mir.PassInout, span: span}
+	indexed := false
+	for _, step := range arg.Value.Place.Proj {
+		indexed = indexed || step.Kind == mir.ProjIndex
+	}
+	if part.write && indexed {
+		at := l.stand(arg.Value.Place, arg.Value.Type, true, span)
+		arg.Value.Place = mir.LocalPlace(at)
+	}
+	part.place = arg.Value.Place
+	for _, field := range path {
+		part.place = mir.Field(part.place, int(field))
+		part.typ = l.info.Types.Field(part.typ, int(field)).Type
+	}
+	return part
+}
+
+// partHeld makes the temporary that stands for such a part, as the carrier of the function
+// value holds it.
+func (l *lowerer) partHeld(part lentPart) mir.Arg {
+	source := mir.Arg{Value: mir.Copy(mir.LocalPlace(l.stand(part.place, part.typ, part.write, part.span)), part.typ), Pass: mir.PassRef}
+	source.Value.Span = part.span
+	if part.write {
+		source.Pass = mir.PassInout
+	}
+	return source
+}
+
 // sourced gives the argument that a view borrows from a place of its own, where it is a value
 // that no place holds, as `none` is: the statement after the call says what is borrowed.
-func (l *lowerer) sourced(list []pending, callee check.Func, src int32, first bool, span source.Span) {
-	at := l.sourceAt(callee, src, first)
+func (l *lowerer) sourced(list []pending, at int, span source.Span) {
 	if at >= 0 && at < len(list) && !list[at].late && !list[at].value.Reads() {
 		list[at].value = mir.Copy(l.hold(list[at].value, span), list[at].value.Type)
 	}
@@ -801,24 +881,10 @@ func (l *lowerer) shownAs(o mir.Operand, first int32, write bool, span source.Sp
 func (l *lowerer) yields(callee check.Func, span source.Span) ([]mir.Place, []mir.Operand) {
 	results := []mir.Operand{}
 	dests := []mir.Place{}
-	if lends := l.info.Lends(callee); lends || callee.Fails {
-		// One value: what the function declares, or its error.
-		t := types.Invalid
-		if lends {
-			t = l.lentType(callee)
-		} else {
-			t = l.resultType(callee)
-		}
+	for _, t := range l.resultsOf(callee) {
 		dest := mir.LocalPlace(l.temp(t, span))
 		dests = append(dests, dest)
 		results = append(results, mir.Copy(dest, t))
-	} else {
-		for _, obj := range callee.Results {
-			t := l.obj(obj).Type
-			dest := mir.LocalPlace(l.temp(t, span))
-			dests = append(dests, dest)
-			results = append(results, mir.Copy(dest, t))
-		}
 	}
 	return dests, results
 }
@@ -882,7 +948,7 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 		}, span)
 	}
 	ut := xt
-	if l.info.Source(callee) != 0 {
+	if l.info.Types.Borrows(callee.Sig) {
 		// The result borrows: a function that the compiler writes makes the switch, with
 		// the clause that the union lists, and is called as any function is.
 		fn, pass := l.unionMethod(ut, sel.Asked, span)

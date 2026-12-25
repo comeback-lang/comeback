@@ -10,19 +10,9 @@ error[E0701]: `books` cannot be returned: that would move it out of the paramete
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(books)`
 help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `books`, say so in the signature
+  |
+4 | func Twice(books []string) ([]string, []string) from books {
+  |                                                 ++++++++++
 
-error[E0804]: `other` is a window and cannot be returned
-  at check/library_with_mistake.cb:6:16
-  |
-5 |     other := books
-  |     ~~~~~ `other` holds a window
-6 |     return books, other
-  |                   ^^^^^ this refers to elements that the caller of this function owns
-  |
-note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
-help: to keep the elements, copy them into a slice of their own
-  |
-6 |     return books, clone(other)
-  |                   ++++++     +
-
-cb: found 2 errors; run `cb explain E0701` to read more about the first
+cb: found 1 error; run `cb explain E0701` to read more about it

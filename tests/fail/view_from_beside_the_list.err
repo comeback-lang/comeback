@@ -1,0 +1,64 @@
+error[E1501]: `longest` returns a borrow of `c`, and its result borrows from `a` and `b` alone
+  at fail/view_from_beside_the_list.cb:20:2
+   |
+12 | func longest(a []byte, b []byte, c []byte) Row from (a, b) {
+   |                                                ~~~~~~~~~~~ the result borrows from `a` and `b`
+  ...
+18 |         best = Row{Key: c}
+   |                         ~ `c` is borrowed here
+19 |     }
+20 |     return best
+   |     ^^^^^^^^^^^ this may refer to `c`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `a` and `b` and nothing else
+help: return a value that owns what it holds, made with `clone`
+help: say that the result borrows from `c` as well: the caller then keeps all of them in use for as long as it uses the result
+   |
+12 | func longest(a []byte, b []byte, c []byte) Row from (a, b, c) {
+   |                                                          +++
+
+error[E1501]: `own` returns a borrow of `made`, which is gone when the function returns
+  at fail/view_from_beside_the_list.cb:26:3
+   |
+23 | func own(a []byte, b []byte) Row from (a, b) {
+   |                                  ~~~~~~~~~~~ the result borrows from `a` and `b`
+  ...
+26 |         return Row{Key: made}
+   |         ^^^^^^^^^^^^^^^^^^^^^ this may refer to `made`
+   |
+note: what is returned is lent by `a` or `b` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1501]: `ofItself` returns a borrow of `l.buf`, which the view `l` holds itself, and its result borrows what `l` borrows
+  at fail/view_from_beside_the_list.cb:35:2
+   |
+31 | func ofItself(l Lexer, b []byte) Row from (l, b) {
+   |                                      ~~~~~~~~~~~ the result borrows from `l` and `b`
+  ...
+35 |     return Row{Key: l.buf}
+   |     ^^^^^^^^^^^^^^^^^^^^^^ this may refer to `l.buf`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from l` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `l` where it is for as long as it uses the result
+   |
+31 | func ofItself(l Lexer, b []byte) Row from (&l, b) {
+   |                                            +
+
+error[E1501]: `sizes` returns a function value that borrows what `c` borrows, and its result borrows from `a` and `b` alone
+  at fail/view_from_beside_the_list.cb:39:2
+   |
+38 | func sizes(a Row, b Row, c Row) (func() int) from (a, b) {
+   |                                              ~~~~~~~~~~~ the result borrows from `a` and `b`
+39 |     return func() int { return len(a.Key) + len(c.Key) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `c` borrows
+   |                                                 ~ the function literal holds `c`, and with it what `c` borrows
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `a` and `b` and nothing else
+help: gather what is needed of what `c` borrows into a value of its own before the literal, with `clone`, and let the literal use that
+help: say that the result borrows from `c` as well: the caller then keeps all of them in use for as long as it uses the result
+   |
+38 | func sizes(a Row, b Row, c Row) (func() int) from (a, b, c) {
+   |                                                        +++
+
+cb: found 4 errors; run `cb explain E1501` to read more about the first

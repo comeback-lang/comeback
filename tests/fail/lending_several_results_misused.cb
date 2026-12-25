@@ -1,0 +1,45 @@
+package main
+
+type Node struct {
+	name string
+	kids []Node
+}
+
+type Tree struct {
+	left  Node
+	right Node
+	count int
+}
+
+func (t inout Tree) Sides() (Node, Node) from t { return t.left, t.right }
+
+func (t Tree) Look() (Node, int) from t { return t.right, t.count }
+
+func exchange(a inout Node, b inout Node) { swap(&a, &b) }
+
+func adopt(n sink Node) { println(n.name) }
+
+var root = Tree{}
+
+var left, right = root.Look()
+
+func main() {
+	t := Tree{}
+	exchange(t.Sides())
+	l, r := t.Sides()
+	l.name = "l"
+	println(r.name)
+	x, y, z := &t.Sides()
+	n, _ := &t.Look()
+	n.name = "n"
+	other := Tree{}
+	other.left, other.count = t.Look()
+	println(other.count)
+	adopt(t.Look())
+	println(len(t.Look()))
+	kept := []Node{}
+	k, _ := t.Look()
+	kept = append(kept, k)
+	a, b := Tree{}.Look()
+	println(a.name, b)
+}

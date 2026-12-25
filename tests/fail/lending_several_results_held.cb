@@ -1,0 +1,62 @@
+package main
+
+type Node struct {
+	name string
+	kids []Node
+}
+
+type Tree struct {
+	left  Node
+	right Node
+	count int
+}
+
+func (t inout Tree) Sides() (Node, Node) from t { return t.left, t.right }
+
+func (t Tree) Look() (Node, int) from t { return t.right, t.count }
+
+func halves(xs []int) ([]int, []int) from xs { return xs[:1], xs[1:] }
+
+func written(xs inout []int) ([]int, []int) from xs { return xs[:2], xs[1:] }
+
+func (t inout Tree) Inside() (Node, []Node) from t { return t.left, t.left.kids[:] }
+
+type Row view struct {
+	Key []byte
+}
+
+func next(b []byte) (Row, []byte) from b { return Row{Key: b[:1]}, b[1:] }
+
+func changedForSecond() {
+	xs := []int{1, 2}
+	a, b := halves(xs)
+	println(len(a))
+	xs = append(xs, 3)
+	println(len(b))
+}
+
+func readBetween(t inout Tree) {
+	l, r := &t.Sides()
+	l.name = "l"
+	println(t.count)
+	r.name = "r"
+}
+
+func changedForOther(t inout Tree) {
+	n, count := t.Look()
+	t.left.name = "left"
+	println(n.name, count)
+}
+
+func outlived() []byte {
+	start := []byte("ab")
+	last := Row{Key: start}
+	for i := range 2 {
+		line := []byte("line")
+		println(i)
+		last, _ = next(line)
+	}
+	return clone(last.Key)
+}
+
+func main() {}

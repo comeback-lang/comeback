@@ -13,8 +13,9 @@ field the reader drops, misreads or invents shows there as a difference.
 
 The reader is strict. A record that lacks a field, a field of the wrong kind, a name that
 names nothing, a format other than `comeback-mir`, or a version other than the one the
-model knows, is refused with the path of what is wrong. One field may be missing: `cb` writes
-`lends` of a function type only where it is not `0`, and a `0` that is written is refused.
+model knows, is refused with the path of what is wrong. Two fields may be missing, both of a
+function type: `cb` writes `lends` only where it is not `0`, and a `0` that is written is
+refused, and it writes `clause` only where `borrows` and `lends` do not say all of it.
 -/
 
 namespace CbModel.Codec
@@ -360,6 +361,24 @@ def readEnumMember (j : Json) : Read EnumMember := do
 def writeEnumMember (m : EnumMember) : Json :=
   Json.mkObj [("name", .str m.name), ("value", int m.value)]
 
+def readClauseSource (j : Json) : Read ClauseSource := do
+  return { param := ← get j "param" readInt, self := ← get j "self" readBool,
+           path := ← get j "path" (readArray readInt) }
+
+def writeClauseSource (s : ClauseSource) : Json :=
+  Json.mkObj [("param", int s.param), ("self", .bool s.self), ("path", ints s.path)]
+
+/-- Reads the clause of a function type, a field that `cb` leaves out where it adds nothing. -/
+def readClause (j : Json) : Read (Option Clause) :=
+  match j.getObjVal? "clause" with
+  | .ok v => within "clause" do
+    return some { sources := ← get v "from" (readArray readClauseSource),
+                  lends := ← get v "lends" (readArray readInt) }
+  | .error _ => return none
+
+def writeClause (c : Clause) : Json :=
+  Json.mkObj [("from", .arr (c.sources.map writeClauseSource)), ("lends", ints c.lends)]
+
 def readTypeEntry (j : Json) : Read TypeEntry := do
   let kind ← get j "kind" readStr
   match kind with
@@ -377,7 +396,8 @@ def readTypeEntry (j : Json) : Read TypeEntry := do
   | "func" =>
     return .func (← get j "params" (readArray readParam)) (← get j "variadic" readBool)
       (← get j "results" readInt) (← get j "mutating" readBool)
-      { source := ← get j "borrows" readInt, lends := ← getOrZero j "lends" }
+      { source := ← get j "borrows" readInt, lends := ← getOrZero j "lends",
+        clause := ← readClause j }
   | "interface" =>
     return .interface (← get j "methods" (readArray readIMethod))
       (← get j "members" (readArray readInt))
@@ -410,7 +430,8 @@ def writeTypeEntry : TypeEntry → Json
     Json.mkObj ([("kind", .str "func"), ("params", .arr (params.map writeParam)),
       ("variadic", .bool variadic), ("results", int results), ("mutating", .bool mutating),
       ("borrows", int borrows.source)] ++
-      if borrows.lends == 0 then [] else [("lends", int borrows.lends)])
+      (if borrows.lends == 0 then [] else [("lends", int borrows.lends)]) ++
+      (borrows.clause.map fun c => ("clause", writeClause c)).toList)
   | .interface methods members =>
     Json.mkObj [("kind", .str "interface"), ("methods", .arr (methods.map writeIMethod)),
       ("members", ints members)]

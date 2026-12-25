@@ -301,9 +301,9 @@ func main() {
 	emit.Emit(middle(t, text), emit.Options{})
 	for _, c := range []struct {
 		method string
-		from   int32
+		from   []types.Source
 	}{
-		{"At", 0}, {"At", 2}, {"Of", 0}, {"Of", 1}, {"Own", 1},
+		{"At", []types.Source{}}, {"At", []types.Source{{At: 1}}}, {"Of", []types.Source{}}, {"Of", []types.Source{{At: 0}}}, {"Own", []types.Source{{At: 0}}},
 	} {
 		program := middle(t, text)
 		turned := false
@@ -318,7 +318,7 @@ func main() {
 		func() {
 			defer func() {
 				if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "borrows from something else than its signature says") {
-					t.Errorf("%s with From %d: the emitter says %v", c.method, c.from, r)
+					t.Errorf("%s with From %v: the emitter says %v", c.method, c.from, r)
 				}
 			}()
 			emit.Emit(program, emit.Options{})

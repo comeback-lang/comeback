@@ -1,0 +1,91 @@
+error[E0810]: `ys` is changed while `x` borrows from it
+  at fail/lending_lists_with_type_parameters_held.cb:35:2
+   |
+34 |     x := longer(xs, ys)
+   |                     ~~ the result of `longer(xs, ys)` borrows `ys` here
+35 |     ys = append(ys, 1)
+   |     ^^^^^^^^^^^^^^^^^^ `ys` is changed here
+36 |     println(len(x))
+   |                 ~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it may return a place of `ys`, and which place is not known here, so that all of `ys` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `ys` is changed while `x` borrows from it
+  at fail/lending_lists_with_type_parameters_held.cb:42:2
+   |
+41 |     x := p(xs, ys)
+   |                ~~ the result of `p(xs, ys)` borrows `ys` here
+42 |     ys = append(ys, 1)
+   |     ^^^^^^^^^^^^^^^^^^ `ys` is changed here
+43 |     println(len(x))
+   |                 ~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it may return a place of `ys`, and which place is not known here, so that all of `ys` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `ys` is changed while `x` borrows from it
+  at fail/lending_lists_with_type_parameters_held.cb:49:2
+   |
+48 |     x := h.f(xs, ys)
+   |                  ~~ the result of `h.f(xs, ys)` borrows `ys` here
+49 |     ys = append(ys, 1)
+   |     ^^^^^^^^^^^^^^^^^^ `ys` is changed here
+50 |     println(len(x))
+   |                 ~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it may return a place of `ys`, and which place is not known here, so that all of `ys` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `ys` is changed while `y` borrows from it
+  at fail/lending_lists_with_type_parameters_held.cb:56:2
+   |
+55 |     _, y := l.list(xs, ys)
+   |                        ~~ the result of `l.list(xs, ys)` borrows `ys` here
+56 |     ys = append(ys, 1)
+   |     ^^^^^^^^^^^^^^^^^^ `ys` is changed here
+57 |     println(len(y))
+   |                 ~ `y` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it may return a place of `ys`, and which place is not known here, so that all of `ys` stays lent from the call to the last use of what is returned
+help: use `y` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `ys` is changed while `x` borrows from it
+  at fail/lending_lists_with_type_parameters_held.cb:62:2
+   |
+61 |     x := longer(xs, ys)
+   |                     ~~ the result of `longer(xs, ys)` borrows `ys` here
+62 |     ys = []T{}
+   |     ^^^^^^^^^^ `ys` is changed here
+63 |     return len(x)
+   |                ~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it may return a place of `ys`, and which place is not known here, so that all of `ys` stays lent from the call to the last use of what is returned
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `ys` is changed while `l` borrows from it
+  at fail/lending_lists_with_type_parameters_held.cb:71:2
+   |
+70 |     l, _ := parts(b, ys)
+   |                      ~~ the result of `parts(b, ys)` borrows `ys` here
+71 |     ys = []string{}
+   |     ^^^^^^^^^^^^^^^ `ys` is changed here
+72 |     println(a, len(l))
+   |                    ~ `l` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it may return a place of `ys`, and which place is not known here, so that all of `ys` stays lent from the call to the last use of what is returned
+help: use `l` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first

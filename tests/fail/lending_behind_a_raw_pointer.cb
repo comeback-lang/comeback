@@ -1,0 +1,26 @@
+package main
+
+import "unsafe"
+
+func splitAt(s inout []int, i int) ([]int, []int) from s {
+	p, n := unsafe.SliceData(&s), len(s)
+	unsafe {
+		rest := unsafe.Slice(unsafe.Add(p, i), n-i)
+		return unsafe.Slice(p, i), rest
+	}
+}
+
+func head(s inout []int) int from s {
+	p := unsafe.SliceData(&s)
+	unsafe {
+		h := &*p
+		return h
+	}
+}
+
+func outside(s inout []int) int from s {
+	p := unsafe.SliceData(&s)
+	return *p
+}
+
+func main() {}

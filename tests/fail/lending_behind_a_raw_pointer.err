@@ -1,0 +1,41 @@
+error[E1501]: `rest` is no place of `s`, and `splitAt` returns only what it lends from there
+  at fail/lending_behind_a_raw_pointer.cb:9:30
+  |
+5 | func splitAt(s inout []int, i int) ([]int, []int) from s {
+  |                                                   ~~~~~~ what `splitAt` returns borrows from `s`
+ ...
+8 |         rest := unsafe.Slice(unsafe.Add(p, i), n-i)
+  |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `rest` is made here
+9 |         return unsafe.Slice(p, i), rest
+  |                                    ^^^^ `rest` refers to storage behind a raw pointer: nothing says that it is a place of `s`
+  |
+note: a result `from s` is lent and not given: the caller uses it where it is, in `s`, and frees nothing. So what is returned is a place of `s`: the parameter itself, or a field, an element or a window of it
+help: where that is part of `s`, say so by returning the place itself inside the `unsafe` block, and no variable that stands for it: `return unsafe.Slice(unsafe.Add(p, i), n-i)`
+
+error[E1501]: `h` is no place of `s`, and `head` returns only what it lends from there
+  at fail/lending_behind_a_raw_pointer.cb:17:10
+   |
+13 | func head(s inout []int) int from s {
+   |                              ~~~~~~ what `head` returns borrows from `s`
+  ...
+16 |         h := &*p
+   |              ~~~ `h` is made here
+17 |         return h
+   |                ^ `h` refers to storage behind a raw pointer: nothing says that it is a place of `s`
+   |
+note: a result `from s` is lent and not given: the caller uses it where it is, in `s`, and frees nothing. So what is returned is a place of `s`: the parameter itself, or a field, an element or a window of it
+help: where that is part of `s`, say so by returning the place itself inside the `unsafe` block, and no variable that stands for it: `return *p`
+
+error[E1003]: `*p` reaches through a raw pointer, which only an `unsafe` block may do
+  at fail/lending_behind_a_raw_pointer.cb:23:9
+   |
+23 |     return *p
+   |            ^^ `p` is an `unsafe.Ptr[int]`: the compiler cannot check what it points at
+   |
+note: the compiler does not know what is behind a raw pointer: that the storage is still there, that it holds a value of the type, and that nothing else is using it is for the program to get right. An `unsafe` block marks where it does
+help: put the statement in an `unsafe` block
+   |
+23 |     unsafe { return *p }
+   |     ++++++++           +
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

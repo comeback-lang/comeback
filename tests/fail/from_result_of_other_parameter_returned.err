@@ -9,7 +9,11 @@ error[E0804]: `t.All()` borrows from `t`, and `get` may return only what borrows
 65 |     return t.All()
    |            ^^^^^^^ this function value borrows from `t`
    |
-note: the `from` clause of a function names the one parameter that its result may borrow from, and the callers keep that argument lent while they use the result. What is returned may therefore borrow from places of `s` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
+note: the `from` clause of a function names what its result may borrow from, and the callers keep that lent while they use the result. What is returned may therefore borrow from places of `s` and from nothing else: every other parameter is lent only while the function runs, and a local variable is gone when it returns
 help: what is returned may own a value where it cannot borrow one: return a function literal that reads a variable of this function, as one declared by `mine := clone(...)` before the literal
+help: let the result borrow from `t`, and name that in the clause: the caller then keeps it in use for as long as it uses the function value
+   |
+64 | func get(s Set, t Set) iter.Seq[string] from t {
+   |                                              ~
 
 cb: found 1 error; run `cb explain E0804` to read more about it

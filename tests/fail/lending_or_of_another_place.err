@@ -7,8 +7,10 @@ error[E1501]: `o.by[k] or { panic("none") }` is no place of `t`, and `Other` ret
    |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a place of `o`, which the caller lent only while `Other` runs
    |
 note: a result `from t` is lent and not given: the caller uses it where it is, in `t`, and frees nothing. So what is returned is a place of `t`: the receiver itself, or a field, an element or a window of it
-help: where every `return` gives a place of `o`, name that in the clause: `from o`
-help: to choose between places of two parameters, return what tells them apart, and let the caller choose
+help: to return places of `o` as well, name it too: the caller then keeps both in use for as long as it uses the result
+   |
+20 | func (t table) Other(o table, k string) row from (t, o) { return o.by[k] or { panic("none") } }
+   |                                                  ~~~~~~
 
 error[E1501]: `read() or { return t.def }` is no place of `t`, and `Made` returns only what it lends from there
   at fail/lending_or_of_another_place.cb:22:43

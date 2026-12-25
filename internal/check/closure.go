@@ -702,7 +702,7 @@ func (c *checker) escape(fi int32, at int32) {
 }
 
 // escapeBy does the work of escape. returned is set where the literal is the value of
-// a `return` in a function that is declared with `from`: what the literal uses of the
+// a `return` in a function that is declared with `from`: what the literal uses of a
 // parameter that the clause names it may borrow, where that parameter is lent, and
 // take over with its loans, where it is given.
 func (c *checker) escapeBy(fi int32, at int32, returned bool) {
@@ -714,23 +714,20 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 		}
 		return
 	}
-	// The parameter that the clause of the function around the literal names.
-	src := int32(0)
+	// What the clause of the function around the literal names.
+	named := []Named{}
+	if returned && f.Outer >= 0 && len(c.info.Funcs[f.Outer].Results) > 1 {
+		returned = false // among several results a function value borrows nothing
+	}
 	if returned && f.Outer >= 0 {
-		src = c.info.Source(c.info.Funcs[f.Outer])
+		named = c.info.Sources(c.info.Funcs[f.Outer])
 	}
-	borrowed, view := src != 0 && c.info.Objects[src].Mode != types.ModeSink, false
-	if borrowed && T.HoldsBorrow(c.info.Objects[src].Type) && T.Lends(c.info.Funcs[f.Outer].Sig)&types.LendsSelf == 0 {
-		// The clause names what a view borrows, and not the view: the literal holds the
-		// view, or a copy of it.
-		borrowed, view = false, true
-	}
-	f.Escapes, f.EscapesAt, f.Returned = true, at, src != 0
+	f.Escapes, f.EscapesAt, f.Returned = true, at, len(named) > 0
 	f.Captures = c.takenWhole(f.Captures)
 	for i, cap := range f.Captures {
 		// A place of a lent parameter stays where it is; a copy type that is only
 		// read is copied, as into any literal that escapes.
-		if cap.Obj == src && borrowed && cap.Type != types.Invalid && (c.info.Objects[src].Mode == types.ModeInout || !T.IsCopy(cap.Type) || T.HoldsBorrow(cap.Type)) {
+		if c.takenHow(named, cap.Obj) == takesPlace && cap.Type != types.Invalid && (c.info.Objects[cap.Obj].Mode == types.ModeInout || !T.IsCopy(cap.Type) || T.HoldsBorrow(cap.Type)) {
 			f.Captures[i].Lent = true
 		}
 	}
@@ -740,8 +737,9 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 		// borrows one parameter, the clause is what is missing.
 		c.captureFix = c.clauseFor(f.Outer, f.Captures)
 	}
-	if borrowed || view {
-		c.captureNote = "the `from` clause lets what is returned borrow " + pick(view, "what `"+c.info.Objects[src].Name+"` refers to", "`"+c.info.Objects[src].Name+"`") + ", and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`"
+	if lends := c.mayBorrow(named); lends != "" {
+		c.captureNote = "the `from` clause lets what is returned borrow " + lends + ", and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`"
+		c.captureFix = c.clauseReaching(f.Outer, named, f.Captures)
 	}
 	note, fix := c.captureNote, c.captureFix
 	lit := c.tree.Node(f.Decl)
@@ -766,7 +764,8 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 		if cap.Lent || c.returning != 0 && c.returning == c.strip(at) && c.clauseTold(cap.Obj, "returned") {
 			continue
 		}
-		if len(o.Lenders) > 0 && cap.Obj != src {
+		how := c.takenHow(named, cap.Obj)
+		if len(o.Lenders) > 0 && how == takesNothing {
 			// A function value that borrows goes with a literal only where a function
 			// with `from` returns the literal, and only as the parameter of its clause.
 			c.refused[key] = true
@@ -779,9 +778,9 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 		}
 		c.unbind(cap.Obj, cap.Node)
 		c.captureNote, c.captureFix = note, fix
-		if view && cap.Obj == src {
+		if how == takesView {
 			// What the view has itself: the clause can name that too.
-			c.captureNote, c.captureFix = "", c.clauseMarked(f.Outer, src)
+			c.captureNote, c.captureFix = "", c.clauseMarked(f.Outer, cap.Obj)
 		}
 		switch {
 		case cap.Type == types.Invalid:
@@ -806,7 +805,8 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			if c.cloneable(cap.Type) {
 				d.Help = []string{"make a value of its own before the literal, and capture that: `mine := clone(" + c.text(cap.Node) + ")`"}
 			}
-			if at := c.rootIdent(o.From); src != 0 && !o.Param && o.From != 0 && at != 0 && c.info.Ref[at] == src && c.info.Objects[src].Mode != types.ModeSink {
+			at := c.rootIdent(o.From)
+			if src := c.info.Ref[at]; !o.Param && o.From != 0 && at != 0 && (c.takenHow(named, src) == takesPlace || c.takenHow(named, src) == takesView) {
 				// The literal may use what the clause names, by the name that it has there.
 				from := "`" + c.text(o.From) + "`"
 				help := []string{"use " + from + " in the literal, in place of " + name + ": what this function returns borrows from `" + c.info.Objects[src].Name + "`, so the literal may refer to that"}
@@ -815,7 +815,7 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			}
 			c.refused[key] = true
 			c.report(d)
-		case T.HoldsBorrow(cap.Type) && src == 0:
+		case T.HoldsBorrow(cap.Type) && len(named) == 0:
 			c.refused[key] = true
 			c.viewCaptured(cap, name, why, !returned && c.returning != 0 && c.returning == c.strip(at))
 		case T.IsCopy(cap.Type):
@@ -855,6 +855,46 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			Help:    []string{"compute the value while the program is initialized, or pass the variable to the function as an `inout` parameter"},
 		})
 	}
+}
+
+// How a function literal that a function with a clause returns takes what the clause names.
+const (
+	takesNothing = iota // the clause does not name the variable
+	takesGiven          // the parameter was given to the function, and goes with the literal
+	takesPlace          // the literal borrows the variable where it is
+	takesView           // the literal holds a view, or a copy of it, and borrows what that borrows
+)
+
+// takenHow returns how such a literal takes the variable obj, where named is what the clause names.
+func (c *checker) takenHow(named []Named, obj int32) int {
+	for _, s := range named {
+		o := c.info.Objects[obj]
+		switch {
+		case s.Obj != obj:
+		case o.Mode == types.ModeSink:
+			return takesGiven
+		case c.info.Types.HoldsBorrow(o.Type) && !s.Self:
+			return takesView
+		default:
+			return takesPlace
+		}
+	}
+	return takesNothing
+}
+
+// mayBorrow says what such a literal may borrow, or nothing where it was all given to the function.
+func (c *checker) mayBorrow(named []Named) string {
+	lent := []string{}
+	for _, s := range named {
+		name := "`" + c.info.SourceText(s) + "`"
+		switch c.takenHow(named, s.Obj) {
+		case takesPlace:
+			lent = append(lent, name)
+		case takesView:
+			lent = append(lent, "what "+name+" refers to")
+		}
+	}
+	return list(lent)
 }
 
 // viewCaptured reports a function literal that escapes and captures a view. returned is set
@@ -1046,7 +1086,7 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		c.unsafeValue(node, fi)
 		return invalid()
 	}
-	if from, borrows := c.info.Types.Borrows(sig); borrows && from < 0 {
+	if list := c.info.Types.Sources(sig); len(list) > 0 && list[0].At < 0 {
 		c.fromValue(node, fi)
 		return invalid()
 	}

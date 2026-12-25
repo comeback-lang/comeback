@@ -1,0 +1,132 @@
+// A function value borrows from the field that the clause names, and from nothing else of the
+// value that has it.
+package main
+
+import "iter"
+
+type set struct {
+	items []int
+	hits  int
+	spare []int
+}
+
+func (s set) All() iter.Seq[int] from s.items {
+	return func(yield func(int) bool) {
+		for _, v := range s.items {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// A number of the same value that is only read is copied.
+func (s set) counted() (func() int) from s.items {
+	return func() int { return s.hits + len(s.items) }
+}
+
+func (s inout set) setter() (mutating func(i, v int)) from s.items {
+	calls := 0
+	return func(i, v int) {
+		calls++
+		s.items[i] = v * calls
+	}
+}
+
+func (s inout set) mover() (mutating func()) from (s.items, s.spare) {
+	return func() {
+		if v := pop(&s.items) {
+			s.spare = append(s.spare, v)
+		}
+	}
+}
+
+// Handed on, by the path that leads there.
+type tree struct {
+	left, right set
+	n           int
+}
+
+func (t tree) All() iter.Seq[int] from t.left.items { return t.left.All() }
+
+func (t inout tree) setter(right bool) (mutating func(i, v int)) from (t.left.items, t.right.items) {
+	if right {
+		return t.right.setter()
+	}
+	return t.left.setter()
+}
+
+func size(s set) (func() int) from s.items {
+	f := func() int { return len(s.items) }
+	return f
+}
+
+func use(f func(s set) (func() int) from s.items) {
+	s := set{items: []int{1, 2, 3}}
+	n := f(s)
+	s.hits = 4
+	println(n(), s.hits)
+}
+
+func made() set { return set{items: []int{1, 2, 3}} }
+
+func main() {
+	s := made()
+	all := s.All()
+	s.hits = 9
+	for v := range all {
+		s.hits += v
+	}
+	println(s.hits)
+	for v := range s.All() {
+		s.spare = append(s.spare, v)
+	}
+	println(len(s.spare))
+
+	n := s.counted()
+	s.hits = 0
+	println(n(), s.hits)
+
+	f := s.setter()
+	f(0, 7)
+	s.hits = 1
+	f(1, 7)
+	println(s.items[0], s.items[1], s.hits)
+
+	m := s.mover()
+	m()
+	s.hits++
+	m()
+	println(len(s.items), len(s.spare), s.hits)
+
+	t := tree{left: made(), right: made()}
+	left := t.All()
+	t.right, t.n = set{}, 1
+	for v := range left {
+		t.n += v
+	}
+	println(t.n, len(t.right.items))
+	g := t.setter(false)
+	t.n, t.left.hits = 0, 5
+	g(2, 8)
+	println(t.left.items[2], t.left.hits)
+
+	use(size)
+
+	// Of an element, and of a value without a name.
+	list := []set{made(), made()}
+	i := 0
+	h := list[i].setter()
+	i = 5
+	h(0, 6)
+	println(list[0].items[0], list[1].items[0], i)
+	sum := 0
+	for v := range made().All() {
+		sum += v
+	}
+	println(sum)
+
+	late := s.counted()
+	defer func() { println("deferred", late()) }()
+	s.hits = 50
+}

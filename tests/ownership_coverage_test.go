@@ -262,7 +262,7 @@ var ownershipRules = []rule{
 	{
 		section: dependents, rule: "A local variable is an owner or a dependent value for its whole life",
 		runs:  []use{{"windows_in_variables", "var head []int"}, {"records", "rest := buffer"}},
-		fails: []string{"window_assigned", "window_variable_assigned_owner", "window_variable_assigned_call", "window_given_away_before_assigned"},
+		fails: []string{"window_assigned", "window_variable_assigned_owner", "window_variable_assigned_call", "window_variable_assigned_one_of_several_values", "window_given_away_before_assigned"},
 	},
 	{
 		section: dependents, rule: "A dependent value whose source is a parameter may not be assigned to a variable declared outside the function, nor through an `inout` parameter",

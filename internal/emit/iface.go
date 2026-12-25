@@ -145,6 +145,11 @@ func (e *emitter) itabAt(c types.Type, iface types.Type, address bool) string {
 	n := T.NumIMethods(u)
 	entries := []string{}
 	for i := 0; i < n; i++ {
+		// The thunk is made for the signature of the method, and is called by one who goes
+		// by the listed one. An assertion makes the table where no other pass sees the pair.
+		if sel := T.LookupFrom(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg); sel.Kind == types.MethodSel && !mir.Stands(T, sel.Method.Sig, T.IMethod(u, i).Sig) {
+			broken("a method table for " + T.String(c) + " as " + T.String(iface) + ", whose method " + T.IMethod(u, i).Name + " has another signature than the one that is listed")
+		}
 		entries = append(entries, "ptr "+e.thunk(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg, T.IMethod(u, i).Mode == types.ModeSink))
 	}
 	count := strconv.Itoa(n)
@@ -214,8 +219,7 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	// Who calls through the table goes by the signature that the interface lists: a result
 	// that borrows from the value it is called on is freed by nobody, and any other by the
 	// caller.
-	from, borrows := T.Borrows(sig)
-	if borrows != (callee.From != 0) || borrows && int32(from)+2 != callee.From {
+	if !mir.ClauseFits(T, callee, sig, 1) {
 		broken("a method table with the method " + callee.Name + ", whose result borrows from something else than its signature says")
 	}
 	state := e.aside()

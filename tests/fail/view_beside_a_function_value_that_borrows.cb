@@ -1,0 +1,15 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func sized(b []byte) (Row, func() int) {
+	return Row{Key: b}, func() int { return len(b) }
+}
+
+func main() {
+	b := []byte("abc")
+	r, size := sized(b)
+	println(string(r.Key), size())
+}

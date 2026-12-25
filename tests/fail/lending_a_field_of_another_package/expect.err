@@ -1,0 +1,14 @@
+error[E1501]: `public` returns a borrow of `b.data`, and its result borrows from `b.Pub` alone
+  at fail/lending_a_field_of_another_package/main.cb:5:46
+  |
+5 | func public(b lib.Buf) lib.View from b.Pub { return b.View() }
+  |                                 ~~~~~~~~~~ the result borrows from `b.Pub`
+  |                                              ^^^^^^^^^^^^^^^ this may refer to `b.data`
+  |
+note: a clause that names a field lends that alone: the caller may change the rest of `b` while it uses the result
+help: lend the whole of `b`: the caller then leaves all of it alone for as long as it uses the result
+  |
+5 | func public(b lib.Buf) lib.View from b.Pub { return b.View() }
+  |                                       ----
+
+cb: found 1 error; run `cb explain E1501` to read more about it
