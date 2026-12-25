@@ -4,7 +4,9 @@ package main
 // is called through a conversion where its place is reached for writing: an `inout`
 // parameter, an `inout` receiver, an element of a slice that is lent for writing, and
 // a variable of the function itself, also where the types of the set are type
-// parameters again. Each call changes what the function captured.
+// parameters again. A parameter in the default mode is lent to be called, as one of a
+// function type is, and it is lent on to another. Each call changes what the function
+// captured.
 
 type Tock mutating func() int
 
@@ -57,6 +59,34 @@ func (d inout Deep[G, H, F]) run() int {
 	return apo((mutating func() int)?(d.f))
 }
 
+func lent[F Tock? | Tick?](x F) int {
+	return apo((mutating func() int)?(x))
+}
+
+func on[F Tock? | Tick?](x F) int {
+	n := lent(x) + lent[F](x)
+	again := func() int {
+		return lent(x)
+	}
+	return n + again()
+}
+
+func (h inout Holder[F]) lend() int {
+	return lent(h.f)
+}
+
+func top[F Tock | CkM](x F) int {
+	return (mutating func() int)(x)()
+}
+
+func through[F Tock | CkM](x F) int {
+	return top(x) + top(x)
+}
+
+func deep[G Tock | CkM, H Tick | CkN, F G? | H?](x F) int {
+	return apo((mutating func() int)?(x))
+}
+
 func counter() Tock {
 	n := 0
 	return Tock(func() int {
@@ -76,4 +106,14 @@ func main() {
 	println(owned(y))
 	d := Deep[Tock, Tick, Tock?]{f: counter()}
 	println(d.run(), d.run())
+	var z Tock? = counter()
+	println(lent(z), on(z), lent(z))
+	println(h.lend(), h.lend())
+	t := counter()
+	println(top(t), through(t))
+	c := CkM(counter())
+	println(top(c), through(c))
+	println(deep[Tock, Tick, Tock?](z))
+	f := lent[Tock?]
+	println(f(z))
 }

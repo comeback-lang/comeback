@@ -291,7 +291,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 					if open && (x.mode == modeInvalid || T.Under(x.typ) != types.KindFunc) {
 						// No function after all: what every other argument gets.
 						c.borrowThroughLocal(arg, before)
-						if x.mode != modeInvalid && T.Under(x.typ) == types.KindOptional && T.HoldsMutating(x.typ) {
+						if x.mode != modeInvalid && T.HoldsMutating(x.typ) {
 							later = append(later, i)
 						}
 					} else if open {
@@ -327,14 +327,15 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				want, unsaid, context := c.expectedAt(node, fi, name, i, infer, written, args)
 				c.instanceFor(&x, want, unsaid, context, false)
 			}
-			if nparams > 0 && x.mode != modeInvalid && T.Under(x.typ) == types.KindOptional && T.HoldsMutating(x.typ) && !(variadic && i >= nparams-1) {
-				// An optional that may hold a `mutating func`, lent to a parameter in
-				// the default mode: the function that is called may call what it
-				// holds, so the place is reached as a call reaches it. A value that
-				// is wrapped for the parameter is the call's own and needs no check.
+			if nparams > 0 && x.mode != modeInvalid && T.Under(x.typ) != types.KindFunc && T.HoldsMutating(x.typ) && !(variadic && i >= nparams-1) {
+				// An optional that may hold a `mutating func`, or a value of a type
+				// parameter whose types all hold one, lent to a parameter in the
+				// default mode: the function that is called may call what it holds,
+				// so the place is reached as a call reaches it. A value that is
+				// wrapped for the parameter is the call's own and needs no check.
 				if infer && T.Mentions(c.info.Objects[f.Params[min(i, nparams-1)]].Type) {
 					later = append(later, i)
-				} else if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && !p.NoCall && T.HoldsMutating(p.Type) && !c.alone(arg, x, "lent to be called") {
+				} else if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && !p.NoCall && T.LendsMutating(x.typ, p.Type) && !c.alone(arg, x, "lent to be called") {
 					x.mode = modeInvalid
 				}
 			}
@@ -390,7 +391,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			case args[i].mode == modeInvalid || p.Mode != types.ModeDefault || p.NoCall:
 			case T.Under(p.Type) == types.KindFunc && T.Under(args[i].typ) == types.KindFunc && !c.alone(arg, args[i], "lent to be called"):
 				args[i].mode = modeInvalid
-			case T.Under(p.Type) != types.KindFunc && T.Under(args[i].typ) == types.KindOptional && T.HoldsMutating(args[i].typ) && T.HoldsMutating(p.Type) && !c.alone(arg, args[i], "lent to be called"):
+			case T.Under(args[i].typ) != types.KindFunc && T.LendsMutating(args[i].typ, p.Type) && !c.alone(arg, args[i], "lent to be called"):
 				args[i].mode = modeInvalid
 			}
 		}

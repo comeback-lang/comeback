@@ -3907,18 +3907,18 @@ it, and s() is refused. To call the steps, write the loop for the type itself:
         }
     }
 
-A type parameter whose types have no one underlying type says of none of them what it
-holds, so a value of its type is lent for reading wherever it is passed, also where
-every type of the set holds a mutating func. With two declared types Tock and Tick and
+A type parameter follows the rule where every type of its set holds a mutating func of
+one form, all of them at the top or all in an optional. With two types Tock and Tick,
+each declared as mutating func() int, and
 
     func run[F Tock? | Tick?](x F) int {
         return apo((mutating func() int)?(x))
     }
 
-the conversion shows x as the function it may be, and does not change how x was lent:
-the call is refused, and so it is for a field of type F in a value that is only read.
-Declared x inout F, the parameter is lent for writing, and the function it holds is
-lent to be called through it.
+the conversion shows x as the function it holds, and the caller of run lends what it
+passes to be called: a variable, and no field of a value that is only read. A set that
+lists functions of different forms, or a type that is no function, says of none of them
+what a call would be: a value of such a type parameter is lent for reading.
 `},
 	{HeldByLoop, "a slice or a map assigned inside a loop that ranges over it", `
 A range loop holds the slice or the map it ranges over until it ends. The body may

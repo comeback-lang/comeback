@@ -1,12 +1,11 @@
 package main
 
-// A type parameter whose set lists several types says of none of them what it holds,
-// so a value of its type is lent for reading wherever it is passed. A conversion shows
-// it as the `mutating func` that each type of the set is, and does not change how it
-// was lent: the function is not called, or lent to be called, through a field of a
-// receiver that is only read, an element of a slice that is only read, or the
-// parameter itself, at the top or in an optional, also where the types of the set are
-// type parameters again.
+// A type parameter every type of whose set holds a `mutating func` of one form is lent
+// to be called, as a function type is. The function is not called, or lent to be called,
+// through a place that is only read: a field of a receiver, an element of a slice, a
+// package variable, whether a conversion shows it as the function or it is passed on to
+// a parameter of such a type, at the top or in an optional, also where the types of the
+// set are type parameters again.
 
 type Tock mutating func() int
 
@@ -49,6 +48,18 @@ func held[F Tock? | Tick?](x F) int {
 	return apo((mutating func() int)?(x))
 }
 
+func (h Holder[F]) lend() int {
+	return held(h.f) + held[F](h.f)
+}
+
+func top[F Tock | CkM](x F) int {
+	return (mutating func() int)(x)()
+}
+
+func (t Top[F]) lend() int {
+	return top(t.f)
+}
+
 func (t Top[F]) run() int {
 	return apt((mutating func() int)(t.f))
 }
@@ -75,6 +86,19 @@ func deep[G Tock | CkM, H Tick | CkN, F G? | H?](x F) int {
 	return apo((mutating func() int)?(x))
 }
 
+func (d Deep[G, H, F]) lend() int {
+	return deep[G, H, F](d.f)
+}
+
+// A function at the top that is wrapped for the parameter is moved, and not lent.
+func maybe[G Tock | CkM](x G?) int {
+	return 4
+}
+
+func (t Top[F]) wrap() int {
+	return maybe[F](t.f)
+}
+
 func counter() Tock {
 	n := 0
 	return Tock(func() int {
@@ -83,15 +107,18 @@ func counter() Tock {
 	})
 }
 
+var kept Tock? = counter()
+
 func main() {
 	h := Holder[Tock?]{f: counter()}
 	println(h.run(), h.run())
+	println(held(kept))
 	xs := [](Tock?){counter()}
 	println(each(xs))
 	var x Tock? = counter()
 	println(held(x))
 	t := Top[Tock]{f: counter()}
-	println(t.run(), t.call())
+	println(t.run(), t.call(), t.wrap())
 	d := Deep[Tock, Tick, Tock?]{f: counter()}
 	println(d.run())
 	var y Tock? = counter()

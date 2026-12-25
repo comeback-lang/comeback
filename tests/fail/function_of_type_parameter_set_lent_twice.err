@@ -1,0 +1,33 @@
+error[E0814]: `x` is lent to be called twice by one call
+  at fail/function_of_type_parameter_set_lent_twice.cb:24:13
+   |
+24 |     return two(x, x)
+   |                ^ `x` is lent to be called here
+   |                   ~ and `x` is lent to be called here
+   |
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+help: pass the function value once: the function may call one parameter as often as it needs
+
+error[E0814]: `x` is lent to be called twice by one call
+  at fail/function_of_type_parameter_set_lent_twice.cb:43:14
+   |
+43 |     println(two(x, x))
+   |                 ^ `x` is lent to be called here
+   |                    ~ and `x` is lent to be called here
+   |
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+help: pass the function value once: the function may call one parameter as often as it needs
+
+error[E0812]: `x` is lent for writing while a function literal captures it for writing
+  at fail/function_of_type_parameter_set_lent_twice.cb:44:17
+   |
+44 |     println(beside(x, func() { println(beside(x, func() {})) }))
+   |                    ^ `x` is lent for writing here
+   |                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+   |                                               ~ the function literal writes `x` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: the call takes the function literal while `x` is lent to it, so the literal cannot use `x`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `x` after the call
+
+cb: found 3 errors; run `cb explain E0814` to read more about the first

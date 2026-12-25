@@ -344,9 +344,9 @@ var instanceRules = []bodyRule{
 		fails:   []string{"instance_window_for_inout_slice", "instance_window_passed_on_to_instance"},
 	},
 	{
-		section: instances, rule: "A value of a type parameter is lent for reading in an instance, also when it is a function that may be called (decision 29); a conversion that shows a value of a set of several types as the function it is does not change how its place was lent",
-		accepts: []use{{"function_of_type_parameter_set_lent_to_be_called", "return apo((mutating func() int)?(h.f))"}, {"function_of_type_parameter_set_lent_to_be_called", "return apo((mutating func() int)?(x)) + apo((mutating func() int)?(x))"}, {"instance_reads_function_value", "Each[Step](steps, Look[Step])"}, {"instance_reads_function_value", "Pass[Step](steps[1], Look[Step])"}, {"instance_deferred_call_only_reads", "defer Look2[A](x, x)"}, {"instance_deferred_call_only_reads", "defer g(x, x)"}},
-		fails:   []string{"instance_function_would_call", "instance_optional_function_would_be_called", "instance_asked_with_function_parameter", "function_of_type_parameter_set_called_where_only_read"},
+		section: instances, rule: "A value of a type parameter is lent for reading in an instance, also when it is a function that may be called (decision 29); where every type of its set holds a `mutating func` of one form, it is lent to be called, as a function is",
+		accepts: []use{{"type_parameter_named_before_it_is_declared", "func callEarly[G Fn[F], F Tock? | Tick?](g G, xs []F) int {"}, {"function_of_type_parameter_set_lent_to_be_called", "return apo((mutating func() int)?(h.f))"}, {"function_of_type_parameter_set_lent_to_be_called", "return apo((mutating func() int)?(x)) + apo((mutating func() int)?(x))"}, {"instance_reads_function_value", "Each[Step](steps, Look[Step])"}, {"instance_reads_function_value", "Pass[Step](steps[1], Look[Step])"}, {"instance_deferred_call_only_reads", "defer Look2[A](x, x)"}, {"instance_deferred_call_only_reads", "defer g(x, x)"}},
+		fails:   []string{"instance_function_would_call", "instance_optional_function_would_be_called", "instance_asked_with_function_parameter", "function_of_type_parameter_set_called_where_only_read", "function_of_type_parameter_set_lent_twice"},
 	},
 	{
 		section: instances, rule: "A parameter of a function type that an instance only reads is lent freely, and a function that only reads stands where one that may call is asked for",

@@ -702,12 +702,13 @@ func TestWidens(t *testing.T) {
 	}
 }
 
-// TestMayHoldMutating checks what may be a function that changes what it captured: a
-// type that holds one, and a type parameter with no one underlying type, or an optional
-// of one, that may stand for such a type, also where the types of its set are type
-// parameters again. A type parameter whose types all promise, and a type two optionals
-// deep, are none, and two type parameters that name each other end the walk.
-func TestMayHoldMutating(t *testing.T) {
+// TestHoldsMutating checks which values are lent in order to be called: those of a type
+// that holds a `mutating func`, and those of a type parameter every type of whose set
+// holds one of one form, also where the types of its set are type parameters again. A
+// type parameter with a type that promises, one whose types hold functions of two forms,
+// and a type two optionals deep are none, and two type parameters that name each other end
+// the walk.
+func TestHoldsMutating(t *testing.T) {
 	T := New()
 	fn := T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{Int}))
 	mfn := T.Mutating(fn)
@@ -743,36 +744,45 @@ func TestMayHoldMutating(t *testing.T) {
 	b := T.NewParam("B", 0)
 	T.SetConstraint(a, T.Constraint([]IMethod{}, []Term{{Type: b}, {Type: hook}}, ConsOnly))
 	T.SetConstraint(b, T.Constraint([]IMethod{}, []Term{{Type: a}, {Type: gate}}, ConsOnly))
+	other := T.Mutating(T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{String})))
+	some := param("S", opt(tock), opt(hook))   // S Tock? | Hook?: one of them promises
+	forms := param("M", opt(tock), opt(other)) // M Tock? | (mutating func() string)?
+	depths := param("N", tock, opt(ckm))       // N Tock | CkM?: at the top and in an optional
+	number := param("V", ckm, Int)             // V CkM | int
+	open := T.NewParam("O", 0)                 // O any
+	T.SetConstraint(open, T.Constraint([]IMethod{}, []Term{}, 0))
 	for _, c := range []struct {
 		x     Type
 		holds bool
-		may   bool
 	}{
-		{mfn, true, true},
-		{opt(tock), true, true},
-		{fn, false, false},
-		{opt(hook), false, false},
-		{held, false, true},
-		{top, true, true}, // its one underlying type says so
-		{opt(top), true, true},
-		{apart, false, true},
-		{opt(apart), false, true}, // K?: an optional of a `mutating func`
-		{mixed, false, true},
-		{plain, false, false},
-		{deep, false, true},
-		{opt(deep), false, false},
-		{far, false, false},
-		{a, false, false},
-		{opt(b), false, false},
-		{opt(held), false, false},      // two optionals deep: nothing is lent to be called
-		{opt(opt(tock)), false, false}, // the same, with no type parameter
-		{Int, false, false},
+		{mfn, true},
+		{opt(tock), true},
+		{fn, false},
+		{opt(hook), false},
+		{held, true},
+		{top, true}, // its one underlying type says so
+		{opt(top), true},
+		{apart, true},
+		{opt(apart), true}, // K?: an optional of a `mutating func`
+		{mixed, true},
+		{plain, false},
+		{some, false},
+		{forms, false},
+		{depths, false},
+		{number, false},
+		{open, false},
+		{opt(open), false},
+		{deep, true},
+		{opt(deep), false},
+		{far, false},
+		{a, false},
+		{opt(b), false},
+		{opt(held), false},      // two optionals deep: nothing is lent to be called
+		{opt(opt(tock)), false}, // the same, with no type parameter
+		{Int, false},
 	} {
 		if got := T.HoldsMutating(c.x); got != c.holds {
 			t.Errorf("HoldsMutating(%s) = %v, want %v", T.String(c.x), got, c.holds)
-		}
-		if got := T.MayHoldMutating(c.x); got != c.may {
-			t.Errorf("MayHoldMutating(%s) = %v, want %v", T.String(c.x), got, c.may)
 		}
 	}
 }

@@ -155,12 +155,23 @@ func (t Table) Terms(x Type) []Term {
 // interned: two parameters named `T` are two types. Its constraint is set once it is
 // resolved; until then the parameter is treated as one that `any` constrains.
 func (t *Table) NewParam(name string, decl int32) Type {
-	return t.add(info{kind: KindParam, name: name, decl: decl}, "")
+	return t.add(info{kind: KindParam, name: name, decl: decl, first: int32(len(t.insts))}, "")
 }
 
 // SetConstraint gives a type parameter its constraint, an interface type.
+//
+// What a type parameter stands for decides what an instance over it is made of (see
+// ReadsFor and WholeFor), and a list may name a parameter before it says what the
+// parameter stands for, as `[G Fn[F], F Tock? | Tick?]` does. So the instances over type
+// parameters that were asked for since this one was declared are made again: the order
+// of a list changes nothing.
 func (t *Table) SetConstraint(param Type, constraint Type) {
 	t.types[param].elem = constraint
+	for i := int(t.types[param].first); i < len(t.insts); i++ {
+		if x := t.insts[i]; !t.types[x].unexpanded && t.Mentions(x) {
+			t.expand(x)
+		}
+	}
 }
 
 // IsParam reports whether x is a type parameter.

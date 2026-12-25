@@ -212,7 +212,7 @@ type info struct {
 	elem     Type   // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value
 	key      Type   // Map: the key; Result: the error
 	length   int64  // Array
-	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
+	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there; Param: how many instances there were when it was declared
 	count    int32  // how many of them
 	mfirst   int32  // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
 	mcount   int32  // how many of them
@@ -706,56 +706,54 @@ func (t Table) IsMutating(x Type) bool {
 // HoldsMutating reports whether a type is a `mutating func` type or an optional of one:
 // the types whose values a call is lent in order to call the function, which may
 // change what it captured.
+//
+// So is a type parameter with no one underlying type where every type of its set holds
+// a `mutating func` of one form, all of them at the top or all in an optional, as
+// `F Tock? | Tick?` does for two types declared as `mutating func() int`. A conversion
+// shows such a value as the function it holds, so whoever lends it lends it to be
+// called. Two forms in one set have no such conversion: the value is read and never
+// called.
 func (t Table) HoldsMutating(x Type) bool {
-	if t.IsMutating(x) {
-		return true
-	}
-	u := t.Underlying(x)
-	return t.types[u].kind == KindOptional && t.IsMutating(t.Elem(u))
+	form, _ := t.heldFunc(x, true)
+	return form != Invalid
 }
 
-// MayHoldMutating reports whether a value of a type may be a `mutating func` or an
-// optional of one: a type that holds one (see HoldsMutating), or a type parameter with
-// no one underlying type that may stand for such a type, as `F Tock? | Tick?` does for
-// two declared `mutating func` types, or an optional of a type parameter that may stand
-// for a `mutating func`. A type of the set is looked at the same way, so the answer
-// holds where the set names type parameters again, as `F G? | H?` does for
-// `G Tock | CkM`. Nothing lends a value of such a type parameter to be called, since
-// its type does not say what it holds; a conversion that shows it as a `mutating func`
-// is therefore held to the rule on the place that holds it.
-func (t Table) MayHoldMutating(x Type) bool {
-	return t.mayBeMutating(x, true, map[[2]Type]bool{})
+// LendsMutating reports whether a value of type v that is lent to a parameter of type
+// target hands the parameter the `mutating func` it holds where it stands: both hold one
+// (see HoldsMutating), and nothing is wrapped on the way. A function that is wrapped into
+// an optional for the parameter is moved into a value of the call's own instead.
+func (t Table) LendsMutating(v Type, target Type) bool {
+	from, inside := t.heldFunc(v, true)
+	to, optional := t.heldFunc(target, true)
+	return from != Invalid && to != Invalid && (inside || !optional)
 }
 
-// mayBeMutating reports whether a value of type x may be a `mutating func`, or, with
-// optional set, an optional of one: one optional and no more, as in HoldsMutating. A
-// type parameter with no one underlying type is every type of its set in turn. seen
-// holds what was asked already, since two type parameters may name each other.
-func (t Table) mayBeMutating(x Type, optional bool, seen map[[2]Type]bool) bool {
-	if t.IsMutating(x) {
-		return true
-	}
-	key := [2]Type{x, 0}
-	if optional {
-		key[1] = 1
-	}
-	if seen[key] {
-		return false
-	}
-	seen[key] = true
+// heldFunc returns the `mutating func` type without a name that every value of type x
+// is or, with optional set, may hold in one optional and no more, and whether it is
+// held in one. It returns the invalid type where x holds no such function, or where the
+// types of a type parameter hold functions of different forms. A type of a set is looked
+// at the same way, so the answer holds where the set names type parameters again, as
+// `F G? | H?` does for `G Tock | CkM`.
+func (t Table) heldFunc(x Type, optional bool) (form Type, inside bool) {
 	u := t.Underlying(x)
-	switch t.types[u].kind {
-	case KindParam:
-		set, _ := t.StandsFor(u)
-		for _, each := range set {
-			if t.mayBeMutating(each, optional, seen) {
-				return true
-			}
+	switch {
+	case t.IsMutating(u):
+		return u, false
+	case t.types[u].kind == KindOptional && optional:
+		form, _ = t.heldFunc(t.Elem(u), false)
+		return form, form != Invalid
+	case t.types[u].kind != KindParam:
+		return Invalid, false
+	}
+	set, _ := t.StandsFor(u)
+	for i, each := range set {
+		f, in := t.heldFunc(each, optional)
+		if f == Invalid || i > 0 && (f != form || in != inside) {
+			return Invalid, false
 		}
-	case KindOptional:
-		return optional && t.mayBeMutating(t.Elem(u), false, seen)
+		form, inside = f, in
 	}
-	return false
+	return form, inside
 }
 
 // Promising returns a function type without the word `mutating`: the type itself when

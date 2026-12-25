@@ -1,0 +1,45 @@
+package main
+
+// A parameter whose type is a type parameter every type of whose set holds a
+// `mutating func` is lent to be called, so one call is not lent the same value twice,
+// inside a function with type parameters and outside one, and a function literal that
+// may call the value is not lent beside it.
+
+type Tock mutating func() int
+
+type Tick mutating func() int
+
+func apo(f (mutating func() int)?) int {
+	if k := &f {
+		return k()
+	}
+	return 0
+}
+
+func two[F Tock? | Tick?](x F, y F) int {
+	return apo((mutating func() int)?(x)) + apo((mutating func() int)?(y))
+}
+
+func twice[F Tock? | Tick?](x F) int {
+	return two(x, x)
+}
+
+func beside[F Tock? | Tick?](x F, also func()) int {
+	also()
+	return apo((mutating func() int)?(x))
+}
+
+func counter() Tock {
+	n := 0
+	return Tock(func() int {
+		n++
+		return n
+	})
+}
+
+func main() {
+	var x Tock? = counter()
+	println(twice(x))
+	println(two(x, x))
+	println(beside(x, func() { println(beside(x, func() {})) }))
+}

@@ -1,0 +1,61 @@
+package main
+
+// A list may name a type parameter before it says what the parameter stands for. What a
+// function type over it promises follows from the whole list, in either order.
+
+type Tock mutating func() int
+
+type Tick mutating func() int
+
+type Fn[A any] func(x A) int
+
+type Box[A any] struct {
+	g func(x A) int
+}
+
+func five[A any](x A) int {
+	return 5
+}
+
+func callEarly[G Fn[F], F Tock? | Tick?](g G, xs []F) int {
+	return g(xs[0])
+}
+
+func callLate[F Tock? | Tick?, G Fn[F]](g G, xs []F) int {
+	return g(xs[0])
+}
+
+func coreEarly[G Fn[F], F ~mutating func() int](g G, xs []F) int {
+	return g(xs[0])
+}
+
+func coreLate[F ~mutating func() int, G Fn[F]](g G, xs []F) int {
+	return g(xs[0])
+}
+
+func boxEarly[S ~[]Box[F], F Tock | Tick](xs S) Box[F] {
+	return Box[F]{g: func(x F) int { return len("four") }}
+}
+
+func boxLate[F Tock | Tick, S ~[]Box[F]](xs S) Box[F] {
+	return Box[F]{g: func(x F) int { return len("four") }}
+}
+
+func counter() Tock {
+	n := 0
+	return Tock(func() int {
+		n++
+		return n
+	})
+}
+
+func main() {
+	xs := [](Tock?){counter()}
+	println(callEarly[Fn[Tock?], Tock?](five[Tock?], xs), callLate[Tock?, Fn[Tock?]](five[Tock?], xs))
+	ys := []Tock{counter()}
+	println(coreEarly[Fn[Tock], Tock](five[Tock], ys), coreLate[Tock, Fn[Tock]](five[Tock], ys))
+	bs := []Box[Tock]{}
+	early := boxEarly[[]Box[Tock], Tock](bs)
+	late := boxLate[Tock, []Box[Tock]](bs)
+	println(early.g(counter()), late.g(counter()))
+}

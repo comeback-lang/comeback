@@ -1,9 +1,9 @@
 error[E0808]: `(mutating func() int)?(h.f)` cannot be lent to be called: it is reached through the receiver `h`, which is read only
-  at fail/function_of_type_parameter_set_called_where_only_read.cb:41:13
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:40:13
    |
-40 | func (h Holder[F]) run() int {
+39 | func (h Holder[F]) run() int {
    |       ~ `h` is declared here
-41 |     return apo((mutating func() int)?(h.f))
+40 |     return apo((mutating func() int)?(h.f))
    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
@@ -12,11 +12,11 @@ help: to change the caller's value, declare the receiver `inout`: `h inout Holde
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
 error[E0808]: `(mutating func() int)?(xs[0])` cannot be lent to be called: it is reached through the parameter `xs`, which is read only
-  at fail/function_of_type_parameter_set_called_where_only_read.cb:45:13
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:44:13
    |
-44 | func each[F Tock? | (mutating func() int)?](xs []F) int {
+43 | func each[F Tock? | (mutating func() int)?](xs []F) int {
    |                                             ~~ `xs` is declared here
-45 |     return apo((mutating func() int)?(xs[0]))
+44 |     return apo((mutating func() int)?(xs[0]))
    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
@@ -24,26 +24,51 @@ note: a function that is passed for a parameter is lent to be called, which coun
 help: to change the caller's value, declare the parameter `inout`: `xs inout []F`; the caller then passes it with `&`
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
-error[E0808]: `(mutating func() int)?(x)` cannot be lent to be called: `x` is a parameter of type `F`, which is lent for reading
-  at fail/function_of_type_parameter_set_called_where_only_read.cb:49:13
+error[E0808]: `h.f` cannot be lent to be called: it is reached through the receiver `h`, which is read only
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:52:14
    |
-48 | func held[F Tock? | Tick?](x F) int {
-   |           ~ `F` is declared here, with the constraint `Tock? | Tick?`
-   |                            ~ `x` is a parameter in the default mode
-49 |     return apo((mutating func() int)?(x))
-   |                ^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+51 | func (h Holder[F]) lend() int {
+   |       ~ `h` is declared here
+52 |     return held(h.f) + held[F](h.f)
+   |                 ^^^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
 note: a function that is passed for a parameter is lent to be called, which counts as a call
-note: a parameter in the default mode is lent to be called only where its type says that it holds a function: a function type, an optional of one, or a type parameter whose one underlying type is a function type. The types of `F` have no one underlying type, so whoever calls this function lends `x` for reading, and the conversion does not change how it was lent
-help: to call the function that `x` holds, declare the parameter `inout`: `x inout F`; the caller then passes it with `&`
+help: to change the caller's value, declare the receiver `inout`: `h inout Holder[F]`; a call of the method is written as before
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `h.f` cannot be lent to be called: it is reached through the receiver `h`, which is read only
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:52:29
+   |
+51 | func (h Holder[F]) lend() int {
+   |       ~ `h` is declared here
+52 |     return held(h.f) + held[F](h.f)
+   |                                ^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the receiver `inout`: `h inout Holder[F]`; a call of the method is written as before
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `t.f` cannot be lent to be called: it is reached through the receiver `t`, which is read only
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:60:13
+   |
+59 | func (t Top[F]) lend() int {
+   |       ~ `t` is declared here
+60 |     return top(t.f)
+   |                ^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the receiver `inout`: `t inout Top[F]`; a call of the method is written as before
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
 error[E0808]: `(mutating func() int)(t.f)` cannot be lent to be called: it is reached through the receiver `t`, which is read only
-  at fail/function_of_type_parameter_set_called_where_only_read.cb:53:13
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:64:13
    |
-52 | func (t Top[F]) run() int {
+63 | func (t Top[F]) run() int {
    |       ~ `t` is declared here
-53 |     return apt((mutating func() int)(t.f))
+64 |     return apt((mutating func() int)(t.f))
    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
@@ -52,11 +77,11 @@ help: to change the caller's value, declare the receiver `inout`: `t inout Top[F
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
 error[E0808]: `(mutating func() int)(t.f)` cannot be called: it is reached through the receiver `t`, which is read only
-  at fail/function_of_type_parameter_set_called_where_only_read.cb:57:9
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:68:9
    |
-56 | func (t Top[F]) call() int {
+67 | func (t Top[F]) call() int {
    |       ~ `t` is declared here
-57 |     return (mutating func() int)(t.f)()
+68 |     return (mutating func() int)(t.f)()
    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
@@ -64,11 +89,11 @@ help: to change the caller's value, declare the receiver `inout`: `t inout Top[F
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
 error[E0808]: `(mutating func() int)?(d.f)` cannot be lent to be called: it is reached through the receiver `d`, which is read only
-  at fail/function_of_type_parameter_set_called_where_only_read.cb:71:13
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:82:13
    |
-70 | func (d Deep[G, H, F]) run() int {
+81 | func (d Deep[G, H, F]) run() int {
    |       ~ `d` is declared here
-71 |     return apo((mutating func() int)?(d.f))
+82 |     return apo((mutating func() int)?(d.f))
    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
@@ -76,18 +101,42 @@ note: a function that is passed for a parameter is lent to be called, which coun
 help: to change the caller's value, declare the receiver `inout`: `d inout Deep[G, H, F]`; a call of the method is written as before
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
-error[E0808]: `(mutating func() int)?(x)` cannot be lent to be called: `x` is a parameter of type `F`, which is lent for reading
-  at fail/function_of_type_parameter_set_called_where_only_read.cb:75:13
+error[E0808]: `d.f` cannot be lent to be called: it is reached through the receiver `d`, which is read only
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:90:23
    |
-74 | func deep[G Tock | CkM, H Tick | CkN, F G? | H?](x F) int {
-   |                                       ~ `F` is declared here, with the constraint `G? | H?`
-   |                                                  ~ `x` is a parameter in the default mode
-75 |     return apo((mutating func() int)?(x))
-   |                ^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+89 | func (d Deep[G, H, F]) lend() int {
+   |       ~ `d` is declared here
+90 |     return deep[G, H, F](d.f)
+   |                          ^^^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
 note: a function that is passed for a parameter is lent to be called, which counts as a call
-note: a parameter in the default mode is lent to be called only where its type says that it holds a function: a function type, an optional of one, or a type parameter whose one underlying type is a function type. The types of `F` have no one underlying type, so whoever calls this function lends `x` for reading, and the conversion does not change how it was lent
-help: to call the function that `x` holds, declare the parameter `inout`: `x inout F`; the caller then passes it with `&`
+help: to change the caller's value, declare the receiver `inout`: `d inout Deep[G, H, F]`; a call of the method is written as before
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
-cb: found 7 errors; run `cb explain E0808` to read more about the first
+error[E0701]: `t.f` cannot be wrapped into an `F?` for parameter `x` of `maybe[F]`: that would move it out of the receiver `t`, which the caller lent
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:99:18
+   |
+98 | func (t Top[F]) wrap() int {
+   |       ~ `t` is declared in the default mode, which borrows it from the caller
+99 |     return maybe[F](t.f)
+   |                     ^^^ an `F` is moved, not copied
+   |
+note: `F` stands for any type its constraint admits, and its constraint lists a move type, so an `F` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0808]: `kept` cannot be lent to be called: it is held in the package variable `kept`, which is read only once the program is initialized
+  at fail/function_of_type_parameter_set_called_where_only_read.cb:115:15
+    |
+110 | var kept Tock? = counter()
+    |     ~~~~ `kept` is a package variable
+   ...
+115 |     println(held(kept))
+    |                  ^^^^ the function may change what it captured
+    |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called from anywhere
+help: for a choice among functions that are known, call them by name in a `switch`; a function that is passed along goes through a parameter
+
+cb: found 11 errors; run `cb explain E0808` to read more about the first

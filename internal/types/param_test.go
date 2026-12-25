@@ -734,12 +734,20 @@ func TestReadingMark(t *testing.T) {
 
 	// The rule itself: a default mode parameter written as a type parameter that
 	// stands for a function which may change what it captured, or an optional of one.
+	// A type parameter every type of whose set holds such a function says so itself: a
+	// parameter that is written with it is lent to be called, in every instance.
+	tock := named(T, "Tock", step)
+	tick := named(T, "Tick", step)
+	holds := c.param("F", T.Constraint([]IMethod{}, []Term{{Type: T.Optional(tock)}, {Type: T.Optional(tick)}}, ConsOnly))
 	rules := []struct {
 		from Type
 		mode Mode
 		to   Type
 		want bool
 	}{
+		{holds, ModeDefault, T.Optional(tock), false},
+		{holds, ModeDefault, holds, false},
+		{p, ModeDefault, holds, true},
 		{p, ModeDefault, step, true},
 		{p, ModeDefault, T.Optional(step), true},
 		{p, ModeDefault, plain, false},

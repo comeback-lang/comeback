@@ -196,3 +196,65 @@ func TestBackendKeepsTheNameOfAMethodWithItsOwnTypeParameters(t *testing.T) {
 		t.Errorf("a type that has the method through an embedded field does not implement the interface")
 	}
 }
+
+// TestInstanceOverParamReadLater covers the order of a list of type parameters: an
+// instance over a parameter whose constraint is read later, as `Hook[F]` in
+// `[G Hook[F], F Tock? | Tick?]`, is what it is when the constraint is read first.
+func TestInstanceOverParamReadLater(t *testing.T) {
+	made := func(before bool) (bool, bool) {
+		c := newConstraints()
+		T := &c.T
+		hook, p := c.generic("Hook")
+		T.SetUnderlying(hook, T.Func([]Type{p}, []Mode{ModeDefault}, []bool{false}, false, c.none))
+		user, q := c.generic("User")
+		T.SetUnderlying(user, T.Struct([]Field{{Name: "f", Type: T.Instance(hook, []Type{q})}}))
+		step := T.Mutating(T.Func([]Type{}, []Mode{}, []bool{}, false, c.none))
+		tock, tick := named(T, "Tock", step), named(T, "Tick", step)
+		set := T.Constraint([]IMethod{}, []Term{{Type: T.Optional(tock)}, {Type: T.Optional(tick)}}, ConsOnly)
+		f := T.NewParam("F", 0)
+		if !before {
+			T.SetConstraint(f, set)
+		}
+		direct, nested := T.Instance(hook, []Type{f}), T.Instance(user, []Type{f})
+		if before {
+			T.SetConstraint(f, set)
+		}
+		return T.ParamReads(T.Underlying(direct), 0), T.ParamReads(T.Underlying(T.Field(nested, 0).Type), 0)
+	}
+	for _, before := range []bool{false, true} {
+		direct, nested := made(before)
+		if !direct || !nested {
+			t.Errorf("with the instance made before the constraint is read: %v, `Hook[F]` says that it only reads: %v, and the field of `User[F]`: %v; want true for both", before, direct, nested)
+		}
+	}
+}
+
+// TestLendsMutating covers what a parameter is handed of a value that holds a
+// `mutating func`: the function where it stands, or one that is wrapped on the way and
+// is the call's own.
+func TestLendsMutating(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	step := T.Mutating(T.Func([]Type{}, []Mode{}, []bool{}, false, c.none))
+	tock, tick := named(T, "Tock", step), named(T, "Tick", step)
+	top := c.param("G", T.Constraint([]IMethod{}, []Term{{Type: tock}, {Type: tick}}, ConsOnly))
+	in := c.param("F", T.Constraint([]IMethod{}, []Term{{Type: T.Optional(tock)}, {Type: T.Optional(tick)}}, ConsOnly))
+	for i, r := range []struct {
+		from, to Type
+		want     bool
+	}{
+		{tock, step, true},
+		{top, top, true},
+		{in, in, true},
+		{in, T.Optional(step), true},
+		{T.Optional(top), T.Optional(top), true},
+		{top, T.Optional(top), false},
+		{tock, T.Optional(tock), false},
+		{top, Int, false},
+		{Int, top, false},
+	} {
+		if got := T.LendsMutating(r.from, r.to); got != r.want {
+			t.Errorf("rule %d: a `%s` lent as a `%s`: %v, want %v", i, T.String(r.from), T.String(r.to), got, r.want)
+		}
+	}
+}
