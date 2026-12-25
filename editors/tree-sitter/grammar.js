@@ -157,9 +157,9 @@ module.exports = grammar({
     // TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
     type_declaration: $ => seq('type', choice($.type_spec, $.type_alias, group($, choice($.type_spec, $.type_alias)))),
 
-    // TypeSpec = identifier ( "=" Type | [ TypeParameters ] Type | EnumType ) .
-    // comeback's view struct is read too, and type parameters on an alias, which the
-    // compiler refuses. A type named enum, as in Go code, is still a name: type T enum.
+    // TypeSpec = identifier ( [ TypeParameters ] [ "=" ] Type | EnumType ) .
+    // comeback's view struct is read too. A type named enum, as in Go code, is still a
+    // name: type T enum.
     type_spec: $ => seq(
       field('name', $._type_identifier),
       optional(field('type_parameters', $.type_parameter_list)),

@@ -1,0 +1,23 @@
+error[E1407]: `Six[Six[Six[T]]]` stands for a type that is made of more than 10000 types
+  at fail/gentype_alias_doubles.cb:8:19
+  |
+5 | type Six[T any] = Two[Two[Two[Two[Two[Two[T]]]]]]
+  |      ~~~ `Six` is declared here
+ ...
+8 | type All[T any] = Six[Six[Six[T]]]
+  |                   ^^^^^^^^^^^^^^^^ `Six` is replaced by the type it stands for, with this type argument in place
+  |
+note: what type arguments make may be at most 64 types deep, and made of at most 10000, for an alias as for a type of its own
+help: declare a type of its own for a part of it, without `=`: a declared type counts as one
+
+error[E1407]: `A12` stands for a type that is made of more than 10000 types
+  at fail/gentype_alias_doubles.cb:22:12
+   |
+22 | type A12 = func(a A11, b A11)
+   |      ~~~ `A12` is declared here
+   |            ^^^^^^^^^^^^^^^^^^ every alias that is named here is replaced by the type it stands for
+   |
+note: an alias that names another one twice stands for twice as much as that one, and the next one for twice as much again
+help: declare a type of its own for a part of it, without `=`: a declared type counts as one
+
+cb: found 2 errors; run `cb explain E1407` to read more about the first

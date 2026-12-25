@@ -323,9 +323,14 @@ func (c *checker) steps(list []Conv, from types.Type) int32 {
 	return first
 }
 
-// ambiguous reports a value that fits two alternatives of the type it is stored in.
+// ambiguous reports a value that fits two alternatives of the type it is stored in. A
+// result type whose value and error cannot be told apart is reported where it is written,
+// or where the type arguments that make it are.
 func (c *checker) ambiguous(x operand, w way, context string) {
 	T := &c.info.Types
+	if c.mixed(T.Underlying(w.in)) {
+		return
+	}
 	text := c.tree.Text(x.node)
 	first, second := c.typeName(w.first), c.typeName(w.second)
 	d := diag.Diagnostic{

@@ -1,0 +1,22 @@
+package main
+
+type Failure struct {
+	code int
+}
+
+type Outcome[T any] = T ! Failure
+
+type Table[T returnable] = map[string]T
+
+// The use in the declaration is wrong for every instance, and told there.
+type Job[T any] struct {
+	last  Outcome[Failure]
+	value T
+}
+
+func run(a *Job[int]?, b *Job[string]?) {}
+
+// The argument is no type: it is told, and not what holds it.
+func rows(t []Table[Table[Outcome[Failure]]]) {}
+
+func main() {}

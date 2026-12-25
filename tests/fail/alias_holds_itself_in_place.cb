@@ -1,0 +1,18 @@
+package main
+
+type Two = [2]Node
+
+type Node struct {
+	pair Two
+}
+
+type Maybe[T any] = Chain[T]?
+
+type Chain[T any] struct {
+	value T
+	next  Maybe[T]
+}
+
+func main() {
+	println(1)
+}

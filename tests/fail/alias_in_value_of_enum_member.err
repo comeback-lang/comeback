@@ -1,0 +1,12 @@
+error[E0216]: `Colour` is defined in terms of itself
+  at fail/alias_in_value_of_enum_member.cb:6:15
+  |
+5 | type Colour enum {
+  |      ~~~~~~ `Colour` is declared here
+6 |     Red = len([2]Other{})
+  |                  ^^^^^ `Colour` is used here, while the values of its members are computed
+  |
+note: a closed enum is complete when the value of every member is known; until then it is the type of no value, so the value of a member cannot need one
+note: `Other` is another name for `Colour`, declared with `=`
+
+cb: found 1 error; run `cb explain E0216` to read more about it

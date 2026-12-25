@@ -1,0 +1,11 @@
+error[E1411]: `Id` is declared as another name for its type parameter `T`
+  at fail/gentype_alias_of_its_type_parameter.cb:3:18
+  |
+3 | type Id[T any] = T
+  |         ~ `T` is declared here
+  |                  ^ `Id` of a type would be that type
+  |
+note: an alias stands for one type, made with its type arguments, as `[]T` is; this one would be a second way to write each of them
+help: write the type itself where `Id[...]` would stand
+
+cb: found 1 error; run `cb explain E1411` to read more about it

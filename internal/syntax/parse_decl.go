@@ -830,7 +830,7 @@ func (p *parser) enumMember() (int32, bool) {
 	return p.add(Node{Kind: NodeConstSpec, Span: p.span(start), A: p.addList(names), B: typ, C: p.addList(values)}), true
 }
 
-// TypeSpec       = identifier ( "=" Type | [ TypeParameters ] Type | EnumType ) .
+// TypeSpec       = identifier ( [ TypeParameters ] [ "=" ] Type | EnumType ) .
 // TypeParameters = "[" TypeParamDecl { "," TypeParamDecl } [ "," ] "]" .
 // TypeParamDecl  = IdentifierList TypeUnion .
 func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
@@ -848,20 +848,6 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 			return 0, false
 		}
 		tparams = params
-		if p.tok().Kind == Assign {
-			// Go has generic aliases since 1.24; comeback does not (decision 1 of the
-			// plan of milestone 8).
-			text := p.tree.Name(name)
-			p.fail(diag.Diagnostic{
-				Code:    diag.UnexpectedToken,
-				Message: "the alias `" + text + "` has type parameters",
-				Primary: diag.Label{Span: list, Text: "an alias takes no type parameters"},
-				Related: []diag.Label{{Span: p.tok().Span, Text: "`=` makes `" + text + "` another name for one type"}},
-				Notes:   []string{"an alias is a second name for a type that exists; a type with type parameters is a new type for each list of type arguments"},
-				Help:    []string{"declare a type of its own, without `=`, or name one instance: `type " + text + " = ...` with the type arguments written out"},
-			})
-			return 0, false
-		}
 		if p.startsEnum() {
 			text := p.tree.Name(name)
 			p.fail(diag.Diagnostic{

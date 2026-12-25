@@ -1,0 +1,12 @@
+package main
+
+type Other = Colour
+
+type Colour enum {
+	Red = len([2]Other{})
+	Green
+}
+
+func main() {
+	println(int(Green))
+}

@@ -1,0 +1,87 @@
+package main
+
+// An alias is replaced by the type it stands for wherever it is written, so a circle
+// through one is as good as the circle that is written out: a type may refer to itself
+// behind a pointer or in a slice, whichever declaration comes first.
+
+type Link = *Node?
+
+type Node struct {
+	value int
+	next  Link
+}
+
+type Again = Tree
+
+type Tree struct {
+	value int
+	left  *Again?
+	right *Again?
+}
+
+type Pair = struct {
+	first  Leaf
+	second Leaf
+}
+
+type Leaf struct {
+	name string
+	over *Pair?
+}
+
+type Shape = Figure
+
+type Figure interface {
+	Dot | Group
+}
+
+type Dot struct {
+	x int
+}
+
+type Group struct {
+	left  *Shape
+	right *Shape
+}
+
+type Row = [2]Cell
+
+type Cell struct {
+	n    int
+	rows []Row
+}
+
+func total(t Tree) int {
+	sum := t.value
+	if l := &t.left {
+		sum += total(*l)
+	}
+	if r := &t.right {
+		sum += total(*r)
+	}
+	return sum
+}
+
+func dots(s Shape) int {
+	switch v := &s.(type) {
+	case Dot:
+		return v.x
+	case Group:
+		return dots(*v.left) + dots(*v.right)
+	}
+}
+
+func main() {
+	list := Node{value: 1, next: new(Node{value: 2, next: none})}
+	if n := &list.next {
+		println(list.value + n.value)
+	}
+	println(total(Tree{value: 1, left: new(Tree{value: 2, left: none, right: none}), right: new(Again{value: 4, left: none, right: none})}))
+	pair := Pair{first: Leaf{name: "a", over: none}, second: Leaf{name: "b", over: new(Pair{first: Leaf{name: "c", over: none}, second: Leaf{name: "d", over: none}})}}
+	if o := &pair.second.over {
+		println(pair.first.name + o.first.name + o.second.name)
+	}
+	println(dots(Group{left: new(Shape(Dot{x: 3})), right: new(Shape(Group{left: new(Shape(Dot{x: 4})), right: new(Shape(Dot{x: 5}))}))}))
+	cell := Cell{n: 7, rows: []Row{Row{Cell{n: 8, rows: []Row{}}, Cell{n: 9, rows: []Row{}}}}}
+	println(cell.n, cell.rows[0][1].n)
+}

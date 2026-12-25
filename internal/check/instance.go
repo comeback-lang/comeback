@@ -661,13 +661,9 @@ func (c *checker) malformed(t types.Type, depth int) unformed {
 	case types.KindMap:
 		parts = append(parts, T.Key(t), T.Elem(t))
 	case types.KindResult:
-		value, err := T.Value(t), T.Err(t)
-		parts = append(parts, value, err)
-		if T.Kind(value) != types.KindTuple {
-			forward, backward := c.way(typed(value), err), c.way(typed(err), value)
-			if forward.state != wayNone || backward.state != wayNone {
-				bad = unformed{kind: formedIndistinct, typ: t}
-			}
+		parts = append(parts, T.Value(t), T.Err(t))
+		if c.mixed(t) {
+			bad = unformed{kind: formedIndistinct, typ: t}
 		}
 	case types.KindTuple:
 		for i := 0; i < T.Count(t); i++ {
@@ -704,6 +700,11 @@ func (c *checker) malformed(t types.Type, depth int) unformed {
 		}
 		bad = c.malformed(part, depth+1)
 	}
+	if origin := T.Origin(t); bad.kind != formedWell && T.Kind(t) == types.KindNamed && origin != types.Invalid && !T.IsGeneric(t) {
+		if c.saidThere(T.Underlying(origin), T.TypeArgs(origin), T.TypeArgs(t), bad, depth+1) {
+			bad = unformed{}
+		}
+	}
 	if bad.kind == formedTwice && T.Kind(t) == types.KindNamed && bad.typ == T.Underlying(t) {
 		// The union has a name: the instance is the type that lists a member twice.
 		bad.typ = t
@@ -715,6 +716,16 @@ func (c *checker) malformed(t types.Type, depth int) unformed {
 	}
 	c.formedAs[t] = bad
 	return bad
+}
+
+// mixed reports whether the value and the error of a result type cannot be told apart.
+func (c *checker) mixed(t types.Type) bool {
+	T := &c.info.Types
+	if T.Kind(t) != types.KindResult || T.Kind(T.Value(t)) == types.KindTuple {
+		return false
+	}
+	value, err := T.Value(t), T.Err(t)
+	return c.way(typed(value), err).state != wayNone || c.way(typed(err), value).state != wayNone
 }
 
 // memberTwice returns a member that a closed union lists twice, which type arguments
@@ -732,6 +743,14 @@ func (c *checker) memberTwice(t types.Type) (types.Type, bool) {
 		}
 	}
 	return types.Invalid, false
+}
+
+// saidThere reports whether what is wrong with an instance was reported where its type
+// is declared: declared is that type, with the type parameters in params, and it is no
+// type of the language for the same reason, whatever the type arguments are.
+func (c *checker) saidThere(declared types.Type, params []types.Type, given []types.Type, bad unformed, depth int) bool {
+	own := c.malformed(declared, depth)
+	return own.kind == bad.kind && c.info.Types.Subst(own.typ, params, given) == bad.typ
 }
 
 // notFormedText fills in what a message on a type that is no type says of it: needs is
@@ -758,21 +777,25 @@ func (c *checker) notFormedText(d *diag.Diagnostic, bad unformed, needs string) 
 	}
 }
 
-// writtenInstances checks every instance of a type that the program wrote with type
-// arguments that name no type parameter: what the type arguments make of the
-// declaration, and of every type that it holds, must be types of the language. What is
-// checked for a function with type parameters where it is asked for (see formed) is
-// checked here for a type, and reported where the program first wrote the instance.
+// writtenInstances checks every instance of a type that the program wrote: what the type
+// arguments make of the declaration, and of every type that it holds, must be types of the
+// language. What is checked for a function with type parameters where it is asked for (see
+// formed) is checked here for a type, and reported where the program first wrote the
+// instance. That may be in a declaration with type parameters of its own, as `Out[T, T]`
+// is in `type Log[T any] struct { first Out[T, T] }`: what is wrong there whatever T is, is
+// told there and not for an instance of that (see saidThere).
 func (c *checker) writtenInstances() {
 	T := &c.info.Types
+	said := map[types.Type]bool{}
+	c.writtenAliases(said)
 	for i := 0; i < T.NumInstances(); i++ {
 		t := T.InstanceAt(i)
 		node, written := c.typeAt[t]
-		if !written || T.Mentions(t) || !T.Expanded(t) {
+		if !written || !T.Expanded(t) {
 			continue
 		}
 		bad := c.malformed(t, 0)
-		if bad.kind == formedWell {
+		if bad.kind == formedWell || said[bad.typ] || c.wrongArg(T.TypeArgs(t)) {
 			continue
 		}
 		c.enterFile(c.fileOf(node))
@@ -797,16 +820,36 @@ func (c *checker) writtenInstances() {
 	c.enterFile(c.firstFile(c.goal))
 }
 
+// wrongArg reports whether one of the type arguments that the program wrote is no type of
+// the language itself, which is told where the argument is written.
+func (c *checker) wrongArg(given []types.Type) bool {
+	for _, arg := range given {
+		if c.malformed(arg, 0).kind != formedWell {
+			return true
+		}
+	}
+	return false
+}
+
 // formed checks that the type arguments of an instance make, of every type that its
 // template writes or uses, a type the language has: nodes are the nodes of the
 // template. It is the one thing that an instance can be reported for, and it is
-// reported where the type arguments were written.
+// reported where the type arguments were written. A type that is none whatever the type
+// arguments are, as an `Out[T, T]` of the template, is told where the template writes it,
+// and for no instance (see saidThere).
 func (c *checker) formed(index int32, nodes []int32) {
 	T := &c.info.Types
 	inst := c.info.Funcs[index]
 	g := c.info.Funcs[inst.Of-1]
 	from := c.gdecls[g.generic-1].params
-	bad, at, declared := c.malformed(inst.Sig, 0), int32(0), types.Invalid
+	wrong := func(t types.Type, made types.Type) unformed {
+		bad := c.malformed(made, 0)
+		if bad.kind != formedWell && c.saidThere(t, from, inst.TArgs, bad, 0) {
+			return unformed{}
+		}
+		return bad
+	}
+	bad, at, declared := wrong(g.Sig, inst.Sig), int32(0), types.Invalid
 	if bad.kind != formedWell {
 		at, declared = c.tree.Node(g.Decl).B, g.Sig
 	}
@@ -818,7 +861,7 @@ func (c *checker) formed(index int32, nodes []int32) {
 		if t == types.Invalid || !T.Mentions(t) {
 			continue
 		}
-		if bad = c.malformed(T.Subst(t, from, inst.TArgs), 0); bad.kind != formedWell {
+		if bad = wrong(t, T.Subst(t, from, inst.TArgs)); bad.kind != formedWell {
 			at, declared = node, t
 		}
 	}

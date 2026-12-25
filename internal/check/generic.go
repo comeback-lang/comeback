@@ -15,10 +15,10 @@ import (
 // and comes back as a function of its own kind (see collect and instance.go). So is a
 // method of a type that is declared with type parameters, and a method with type
 // parameters of its own. A type with type parameters stays where it is, and is noted
-// (see gentype.go). What the checker does not compile answers here: another name for a
-// type, or a closed enum, written with type parameters, and a function with type
-// parameters and no body. Each of those is reported once, where it is written, and is
-// then left out as a declaration that could not be parsed is, so that no later pass
+// (see gentype.go), and so does another name for a type, declared with `=`. What the
+// checker does not compile answers here: a closed enum written with type parameters, and
+// a function with type parameters and no body. Each of those is reported once, where it
+// is written, and is then left out as a declaration that could not be parsed is, so that no later pass
 // meets it. The list of type parameters is noted either way: the constraints are
 // checked, and so are the type arguments that the declaration is given (see
 // constraint.go).
@@ -46,26 +46,22 @@ func (c *checker) generics() {
 					key := c.leftKey(pkg, c.tree.Name(s.A))
 					list := c.brackets(c.span(s.A).End, s.C, s.Span.End)
 					enum := s.B != 0 && c.tree.Node(s.B).Kind == syntax.NodeEnumType
-					if s.Flag&syntax.FlagAlias == 0 && !enum {
+					if !enum {
 						generic[key] = true
-						c.gTypes[spec] = c.addGeneric("", genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true}) + 1
+						c.gTypes[spec] = c.addGeneric("", genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true, alias: s.Flag&syntax.FlagAlias != 0}) + 1
 						continue
 					}
 					left[key] = true
 					c.leftOut[key] = true
 					c.addGeneric(key, genericDecl{node: spec, list: s.C, name: c.tree.Name(s.A), isType: true})
-					if enum {
-						c.enterFile(int32(f))
-						c.report(diag.Diagnostic{
-							Code:    diag.BadEnum,
-							Message: "the closed enum `" + c.tree.Name(s.A) + "` cannot have type parameters",
-							Primary: diag.Label{Span: list, Text: "a closed enum is one type, with the members it lists"},
-							Notes:   []string{"the members of a closed enum are constants of one integer type, so there is nothing in it that a type argument could change"},
-							Fixes:   []diag.Fix{{Span: list, Replacement: "", Text: "remove the type parameters"}},
-						})
-					} else {
-						c.notYet(list, "type parameters on another name for a type", []string{"declare a type of its own with the type parameters, without `=`"})
-					}
+					c.enterFile(int32(f))
+					c.report(diag.Diagnostic{
+						Code:    diag.BadEnum,
+						Message: "the closed enum `" + c.tree.Name(s.A) + "` cannot have type parameters",
+						Primary: diag.Label{Span: list, Text: "a closed enum is one type, with the members it lists"},
+						Notes:   []string{"the members of a closed enum are constants of one integer type, so there is nothing in it that a type argument could change"},
+						Fixes:   []diag.Fix{{Span: list, Replacement: "", Text: "remove the type parameters"}},
+					})
 					c.leaveOut(spec)
 				}
 			case syntax.NodeFuncDecl:

@@ -1,0 +1,43 @@
+error[E0911]: package `c` has no `nope`
+  at fail/alias_mistakes_told_once.cb:12:18
+   |
+12 | type Missing = c.nope
+   |                  ^^^^ nothing in `c` is declared with this name
+   |
+note: package `c` is part of cb, and holds `Errno`, `char`, `double`, `float`, `int`, `intptr_t` and 13 other names
+
+error[E0216]: `count` is defined in terms of itself
+  at fail/alias_mistakes_told_once.cb:14:15
+   |
+14 | type Sized = [count]int
+   |               ^^^^^ `count` is used here, inside its own declaration
+15 |
+16 | const count = len(Sized{})
+   |       ~~~~~ `count` is declared here
+   |
+note: the value of a constant must be known before the constant is used
+
+error[E0216]: `Last` is defined in terms of itself
+  at fail/alias_mistakes_told_once.cb:18:17
+   |
+18 | type Row = [int(Last)]int
+   |                 ^^^^ `Last` is used here, inside its own declaration
+  ...
+22 |     Last = len(Row{})
+   |     ~~~~ `Last` is declared here
+   |
+note: the value of a constant must be known before the constant is used
+
+error[E0820]: `inout var` is for a slice, an interface type or a function type, and `n` is an `int`
+  at fail/alias_mistakes_told_once.cb:25:34
+   |
+25 | type Calls[T any] = func(n inout var int, value T)
+   |                                  ^^^ `inout` lends the variable already
+   |
+note: `inout` lends a value of any other type as the variable that holds it, and the function may assign it as a whole. A slice and an interface value need `var` for that: an `inout` slice without it is a window, which may be a part of the caller's slice, and an `inout` interface value without it holds the caller's value where it is, which may be of any type that implements the interface
+help: remove `var`
+   |
+25 | type Calls[T any] = func(n inout var int, value T)
+   |                                  ---
+
+cb: found 4 errors; run `cb explain E0911` to read more about the first

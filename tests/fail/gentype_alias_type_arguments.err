@@ -1,0 +1,103 @@
+error[E1404]: `Pair` is no type without its type arguments
+  at fail/gentype_alias_type_arguments.cb:10:15
+   |
+ 5 | type Pair[A, B any] struct {
+   |      ~~~~ `Pair` is declared with 2 type parameters here
+  ...
+10 | type Couple = Pair
+   |               ^^^^ `Pair` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `Pair[A, B]`, with a type for each of `A` and `B`
+help: or give the alias type parameters of its own: `type Couple[A, B any] = Pair[A, B]`
+
+error[E1404]: `Names` is no type without its type arguments
+  at fail/gentype_alias_type_arguments.cb:12:16
+   |
+ 3 | type Names[T any] = []T
+   |      ~~~~~ `Names` is declared with 1 type parameter here
+  ...
+12 | type Listing = Names
+   |                ^^^^^ `Names` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `Names[T]`, with a type for `T`
+help: or give the alias type parameters of its own: `type Listing[T any] = Names[T]`
+
+error[E0425]: `T` cannot be the key type of a map
+  at fail/gentype_alias_type_arguments.cb:14:23
+   |
+14 | type Set[T any] = map[T]bool
+   |          ~ `T` is declared here, with the constraint `any`
+   |                       ^ `T` may stand for a type that cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable; a type parameter is, when its constraint says so
+help: give `T` the constraint `comparable`, alone or embedded in the interface that constrains it
+
+error[E1403]: `T` does not satisfy `comparable`
+  at fail/gentype_alias_type_arguments.cb:18:24
+   |
+16 | type Index[K comparable, V any] = map[K]V
+   |            ~ `K` is declared here, with the constraint `comparable`
+17 |
+18 | type Of[T any] = Index[T, int]
+   |                        ^ `T` may stand for a type that cannot be compared with `==`
+   |
+note: `T` is a type parameter: it stands for every type its own constraint admits, and `comparable` refuses some of those
+help: give `T` the constraint `comparable`, alone or embedded in the interface that constrains it
+
+error[E1404]: `Names` is no type without its type arguments
+  at fail/gentype_alias_type_arguments.cb:20:10
+   |
+ 3 | type Names[T any] = []T
+   |      ~~~~~ `Names` is declared with 1 type parameter here
+  ...
+20 | var bare Names
+   |          ^^^^^ `Names` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `Names[T]`, with a type for `T`
+
+error[E1404]: `Names` has 1 type parameter, but 2 type arguments were given
+  at fail/gentype_alias_type_arguments.cb:22:21
+   |
+ 3 | type Names[T any] = []T
+   |            ~ the type parameters of `Names`
+  ...
+22 | var many Names[int, string]
+   |                     ^^^^^^ unexpected
+
+error[E1403]: `[]int` does not satisfy `comparable`
+  at fail/gentype_alias_type_arguments.cb:24:16
+   |
+16 | type Index[K comparable, V any] = map[K]V
+   |            ~ `K` is declared here, with the constraint `comparable`
+  ...
+24 | var keys Index[[]int, int]
+   |                ^^^^^ `[]int` cannot be compared with `==`
+   |
+note: slices and maps have no `==`, and neither has a struct or an array that holds one
+
+error[E1401]: `interface{ ~[]int }` is a constraint, and no value has it as its type
+  at fail/gentype_alias_type_arguments.cb:30:11
+   |
+30 | var value Listed[int]
+   |           ^^^^^^^^^^^ a type of values is expected here
+   |
+note: `interface{ ~[]int }` has the term `~[]int`, which stands for every type declared as a `[]int`: such an interface is a set of types for a type parameter to stand for
+help: declare a type parameter with this constraint, as in `func f[T interface{ ~[]int }](x T)`, and give the value the type `T`
+help: a value that holds one of several types has a closed union as its type: an interface that lists them by name, without `~`
+
+error[E1404]: `Names` is no type without its type arguments
+  at fail/gentype_alias_type_arguments.cb:33:7
+   |
+ 3 | type Names[T any] = []T
+   |      ~~~~~ `Names` is declared with 1 type parameter here
+  ...
+33 |     x := Names{1, 2}
+   |          ^^^^^ `Names` of what?
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+help: write the type arguments in brackets: `Names[T]`, with a type for `T`
+
+cb: found 9 errors; run `cb explain E1404` to read more about the first

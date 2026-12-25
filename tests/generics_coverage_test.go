@@ -590,6 +590,24 @@ var typeRules = []bodyRule{
 		fails:   []string{"gentype_method_on_alias_of_instance", "gentype_in_another_package", "gentype_receiver_without_methods"},
 	},
 	{
+		section: gentypes, rule: "An alias may have type parameters: with type arguments, each held to its constraint, it is replaced by the type it stands for, in every place where a type or a constraint is written. It is no type of its own: it has no methods, it is not its type parameter alone, and it is written with all of its type arguments",
+		accepts: []use{
+			{"gentype_alias", "type Table[K comparable, V any] = map[K][]V"}, {"gentype_alias", "var p Pair[int, int] = s"}, {"gentype_alias", "func parse(s string) Out[int] {"},
+			{"gentype_alias", "func size[S Listed[T], T any](s S) int {"}, {"gentype_alias", "i := swapped(IntTo[string]{a: 1, b: \"x\"})"}, {"gentype_alias_in_packages", "type own[T any] = box.Box[entry[T]]"},
+			{"gentype_alias_in_packages", "var ys box.List[int] = xs"},
+		},
+		fails: []string{"gentype_method_on_alias", "gentype_alias_of_its_type_parameter", "gentype_alias_type_arguments"},
+	},
+	{
+		section: gentypes, rule: "What an alias stands for is read where the alias is written: types may refer to each other through one behind a pointer, a slice or a map, in any order. It is not made of itself, and what it stands for holds nothing in place that holds the alias",
+		accepts: []use{{"alias_in_a_circle", "type Link = *Node?"}, {"alias_in_a_circle", "type Again = Tree"}, {"alias_in_a_circle", "type Shape = Figure"}, {"gentype_alias_in_a_circle", "type Link = Node"}, {"gentype_alias_in_a_circle", "type link[V any] = *node[V]?"}, {"gentype_alias_in_a_circle", "type handle[V any] = Handle[entry[V]]"}},
+		fails:   []string{"gentype_alias_of_itself", "alias_holds_itself_in_place", "alias_in_value_of_enum_member", "alias_mistakes_told_once", "alias_read_twice_told_once"},
+	}, {
+		section: gentypes, rule: "What type arguments make of an alias is a type of the language, as what the program writes itself is, and is at most 64 types deep and made of at most 10000",
+		accepts: []use{{"gentype_alias", "func parse(s string) Out[int] {"}},
+		fails:   []string{"gentype_alias_makes_no_type", "gentype_alias_in_type_makes_no_type", "gentype_alias_grows", "gentype_alias_doubles", "gentype_wrong_for_every_argument"},
+	},
+	{
 		section: gentypes, rule: "A method may have type parameters of its own, said by the arguments, by a list, or by both; it implements no method of an interface, satisfies none of a constraint, and is no value without its list",
 		accepts: []use{{"gentype_method_with_own_type_parameters", "println(c.n, c.Scale(2), c.Scale[float64](1.5))"}, {"gentype_method_with_own_type_parameters", "a, b := m.Pair[string]((\"x\"), 2.5)"}, {"gentype_method_with_own_type_parameters", "f := c.Scale[int]"}, {"gentype_receiver_names", "s := p.Swap(2.5)"}},
 		fails:   []string{"gentype_method_is_no_interface_method"},
@@ -605,9 +623,9 @@ var typeRules = []bodyRule{
 		onlyAccepts: "what a call cannot work out is the subject of the table of inference, whose cases hold it",
 	},
 	{
-		section: gentypes, rule: "A type with type parameters may be declared over a slice, a map, a function type, an interface and a union; an enum takes none, and an alias with type parameters is not built yet",
+		section: gentypes, rule: "A type with type parameters may be declared over a slice, a map, a function type, an interface and a union; an enum takes none",
 		accepts: []use{{"gentype_shapes", "type Vec[T any] []T"}, {"gentype_shapes", "type Dict[K comparable, V any] map[K]V"}, {"gentype_shapes", "type Fn[A, B any] func(A) B"}, {"gentype_shapes", "type Container[T any] interface {"}, {"gentype_union_embedding_and_moves", "type Either[L, R any] interface {"}},
-		fails:   []string{"type_parameters_on_enum", "type_parameters_on_alias", "type_parameters_on_local_type"},
+		fails:   []string{"type_parameters_on_enum", "type_parameters_on_local_type"},
 	},
 	{
 		section: gentypes, rule: "A type with type parameters has a shape of its own: one declared as its type parameter alone is refused",

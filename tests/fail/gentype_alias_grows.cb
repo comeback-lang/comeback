@@ -1,0 +1,14 @@
+package main
+
+type Rows[T any] = [][][][]T
+
+type More[T any] = Rows[Rows[Rows[Rows[T]]]]
+
+type Most[T any] = More[More[More[T]]]
+
+type Over[T any] = Most[Most[T]]
+
+func main() {
+	var rows Most[int]
+	println(len(rows))
+}

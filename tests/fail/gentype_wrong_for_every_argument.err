@@ -1,0 +1,103 @@
+error[E1408]: `Out[T, T]` needs the type `T ! T`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:22:8
+   |
+22 |     first Out[T, T]
+   |           ^^^^^^^^^ these type arguments make the type `T ! T`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Out[T, T]` `A` is `T`, `B` is `T`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Either[T, T]` lists `[]T` twice
+  at fail/gentype_wrong_for_every_argument.cb:27:6
+   |
+27 |     of *Either[T, T]?
+   |         ^^^^^^^^^^^^ these type arguments make two members of the union one type, `[]T`
+   |
+note: the members of a union are different types, each listed once: the value says which of them it holds, and a `switch` on it has one case for each
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Either[T, T]` `A` is `T`, `B` is `T`
+help: use type arguments that make every member of the union a type of its own
+
+error[E1408]: `Out[Failed, Failed]` needs the type `Failed ! Failed`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:31:8
+   |
+31 |     last  Out[Failed, Failed]
+   |           ^^^^^^^^^^^^^^^^^^^ these type arguments make the type `Failed ! Failed`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Out[Failed, Failed]` `A` is `Failed`, `B` is `Failed`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Two[T, T]` needs the type `T ! T`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:36:7
+   |
+19 | type Two[A, B any] = A ! B
+   |      ~~~ `Two` is declared here
+  ...
+36 |     done Two[T, T]
+   |          ^^^^^^^^^ these type arguments make the type `T ! T`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Two[T, T]` `A` is `T`, `B` is `T`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Two[T, T]` needs the type `T ! T`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:39:23
+   |
+19 | type Two[A, B any] = A ! B
+   |      ~~~ `Two` is declared here
+  ...
+39 | type Turns[T any] = []Two[T, T]
+   |                       ^^^^^^^^^ these type arguments make the type `T ! T`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Two[T, T]` `A` is `T`, `B` is `T`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Two[T, T]` needs the type `T ! T`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:41:20
+   |
+19 | type Two[A, B any] = A ! B
+   |      ~~~ `Two` is declared here
+  ...
+41 | func wait[T any](x Two[T, T]) {}
+   |                    ^^^^^^^^^ these type arguments make the type `T ! T`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Two[T, T]` `A` is `T`, `B` is `T`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Out[T, T]` needs the type `T ! T`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:43:21
+   |
+43 | func late[T any](x *Out[T, T]?, y T) {}
+   |                     ^^^^^^^^^ these type arguments make the type `T ! T`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Out[T, T]` `A` is `T`, `B` is `T`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Out[T, T]` needs the type `T ! T`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:46:9
+   |
+46 |     var o *Out[T, T]? = none
+   |            ^^^^^^^^^ these type arguments make the type `T ! T`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an instance of a type is made of what the type is declared as, with the type arguments in place: in `Out[T, T]` `A` is `T`, `B` is `T`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Two[T, T]` needs the type `T ! T`, whose value and error cannot be told apart
+  at fail/gentype_wrong_for_every_argument.cb:56:24
+   |
+19 | type Two[A, B any] = A ! B
+   |      ~~~ `Two` is declared here
+  ...
+56 | func (b Box[T]) get() *Two[T, T]? { return none }
+   |                        ^^^^^^^^^ these type arguments make the type `T ! T`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Two[T, T]` `A` is `T`, `B` is `T`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+cb: found 9 errors; run `cb explain E1408` to read more about the first

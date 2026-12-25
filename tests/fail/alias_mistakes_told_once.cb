@@ -1,0 +1,31 @@
+package main
+
+import "c"
+
+// A type may name an alias that is declared further on, whose right side is then read
+// before it is declared. What is wrong in it is told, and told once.
+type Held struct {
+	first  *Missing?
+	second *Missing?
+}
+
+type Missing = c.nope
+
+type Sized = [count]int
+
+const count = len(Sized{})
+
+type Row = [int(Last)]int
+
+type Column enum {
+	First
+	Last = len(Row{})
+}
+
+type Calls[T any] = func(n inout var int, value T)
+
+func both(a Calls[int], b Calls[string]) {}
+
+func main() {
+	println(count)
+}

@@ -1,0 +1,35 @@
+package main
+
+type Names[T any] = []T
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Couple = Pair
+
+type Listing = Names
+
+type Set[T any] = map[T]bool
+
+type Index[K comparable, V any] = map[K]V
+
+type Of[T any] = Index[T, int]
+
+var bare Names
+
+var many Names[int, string]
+
+var keys Index[[]int, int]
+
+type Listed[T any] = interface {
+	~[]T
+}
+
+var value Listed[int]
+
+func main() {
+	x := Names{1, 2}
+	println(len(x))
+}

@@ -1,0 +1,14 @@
+error[E1408]: `Outcome[Failure]` needs the type `Failure ! Failure`, whose value and error cannot be told apart
+  at fail/gentype_alias_in_type_makes_no_type.cb:13:8
+   |
+ 7 | type Outcome[T any] = T ! Failure
+   |      ~~~~~~~ `Outcome` is declared here
+  ...
+13 |     last  Outcome[Failure]
+   |           ^^^^^^^^^^^^^^^^ these type arguments make the type `Failure ! Failure`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Outcome[Failure]` `T` is `Failure`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+cb: found 1 error; run `cb explain E1408` to read more about it

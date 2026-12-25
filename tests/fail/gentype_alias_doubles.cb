@@ -1,0 +1,28 @@
+package main
+
+type Two[T any] = func(a T, b T)
+
+type Six[T any] = Two[Two[Two[Two[Two[Two[T]]]]]]
+
+// Each is named twice as often as the one before it.
+type All[T any] = Six[Six[Six[T]]]
+
+type A0 = func(a int, b int)
+type A1 = func(a A0, b A0)
+type A2 = func(a A1, b A1)
+type A3 = func(a A2, b A2)
+type A4 = func(a A3, b A3)
+type A5 = func(a A4, b A4)
+type A6 = func(a A5, b A5)
+type A7 = func(a A6, b A6)
+type A8 = func(a A7, b A7)
+type A9 = func(a A8, b A8)
+type A10 = func(a A9, b A9)
+type A11 = func(a A10, b A10)
+type A12 = func(a A11, b A11)
+type A13 = func(a A12, b A12)
+type A14 = func(a A13, b A13)
+
+func use(a All[int], b A14, c Six[int]) {}
+
+func main() {}

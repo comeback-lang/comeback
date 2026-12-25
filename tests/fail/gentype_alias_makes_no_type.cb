@@ -1,0 +1,36 @@
+package main
+
+type Failure struct {
+	text string
+}
+
+type Outcome[T any] = T ! Failure
+
+type Table[T any] = map[string]Outcome[T]
+
+type Each[T any] = func(xs ...T)
+
+type Wide[T any] = [1 << 30]T
+
+type Held = *struct {
+	all []Outcome[Failure]
+}?
+
+type Keeps struct {
+	held Held
+}
+
+func rows(t Table[int]) int {
+	return len(t)
+}
+
+func failures(t Table[Failure]) int {
+	return len(t)
+}
+
+func visit(each Each[mutating func()]) {}
+
+func main() {
+	var w *Wide[[2048]int]? = none
+	println(rows(Table[int]{}), w == none)
+}

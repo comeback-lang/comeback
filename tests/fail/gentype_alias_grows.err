@@ -1,0 +1,13 @@
+error[E1407]: `Most[Most[T]]` stands for a type that is more than 64 types deep
+  at fail/gentype_alias_grows.cb:9:20
+  |
+7 | type Most[T any] = More[More[More[T]]]
+  |      ~~~~ `Most` is declared here
+8 |
+9 | type Over[T any] = Most[Most[T]]
+  |                    ^^^^^^^^^^^^^ `Most` is replaced by the type it stands for, with this type argument in place
+  |
+note: what type arguments make may be at most 64 types deep, and made of at most 10000, for an alias as for a type of its own
+help: declare a type of its own for a part of it, without `=`: a declared type counts as one
+
+cb: found 1 error; run `cb explain E1407` to read more about it

@@ -1,0 +1,51 @@
+error[E0222]: a method cannot be declared on `Names[T]`, which is another name for `[]T`
+  at fail/gentype_method_on_alias.cb:5:9
+  |
+3 | type Names[T any] = []T
+  |      ~~~~~ declared here with `=`
+4 |
+5 | func (n Names[T]) Len() int {
+  |         ^^^^^ this is an alias, not a type of its own
+  |
+note: a method belongs to a type that the same package declares with `type`, without `=`
+help: write a function that takes a `Names[T]`, as in `func Len[T any](x Names[T])`
+
+error[E0222]: a method cannot be declared on `Same[T]`, which is another name for `Pair[T, T]`
+  at fail/gentype_method_on_alias.cb:16:9
+   |
+14 | type Same[T any] = Pair[T, T]
+   |      ~~~~ declared here with `=`
+15 |
+16 | func (s Same[T]) First() int {
+   |         ^^^^ this is an alias, not a type of its own
+   |
+note: a method belongs to a type that the same package declares with `type`, without `=`
+help: declare it on the type, as in `func (x Pair[A, B]) First()`, if every instance can have it
+help: or write a function that takes a `Same[T]`, as in `func First[T any](x Same[T])`
+
+error[E0222]: a method cannot be declared on `Same[T]`, which is another name for `Pair[T, T]`
+  at fail/gentype_method_on_alias.cb:20:9
+   |
+14 | type Same[T any] = Pair[T, T]
+   |      ~~~~ declared here with `=`
+  ...
+20 | func (s Same) Second() int {
+   |         ^^^^ this is an alias, not a type of its own
+   |
+note: a method belongs to a type that the same package declares with `type`, without `=`
+help: declare it on the type, as in `func (x Pair[A, B]) Second()`, if every instance can have it
+help: or write a function that takes a `Same[T]`, as in `func Second[T any](x Same[T])`
+
+error[E0222]: a method cannot be declared on `Same[T]`, which is another name for `Pair[T, T]`
+  at fail/gentype_method_on_alias.cb:24:15
+   |
+14 | type Same[T any] = Pair[T, T]
+   |      ~~~~ declared here with `=`
+  ...
+24 | func (s inout Same[T]) cleanup() {}
+   |               ^^^^ this is an alias, not a type of its own
+   |
+note: a method belongs to a type that the same package declares with `type`, without `=`
+help: declare it on the type, as in `func (x inout Pair[A, B]) cleanup()`, if every instance can have it
+
+cb: found 4 errors; run `cb explain E0222` to read more about the first

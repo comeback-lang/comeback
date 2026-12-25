@@ -147,11 +147,11 @@ func (c *checker) declareType(spec int32) int32 {
 	if n.Flag&syntax.FlagAlias == 0 {
 		o.Type = c.info.Types.NewNamed(name, spec)
 		c.info.Types.SetPackage(o.Type, c.at)
-		if g := c.gTypes[spec]; g != 0 {
-			// A type with type parameters (see gentype.go).
-			o.generic = g
-			c.gdecls[g-1].typ = o.Type
-		}
+	}
+	if g := c.gTypes[spec]; g != 0 {
+		// A type with type parameters (see gentype.go).
+		o.generic = g
+		c.gdecls[g-1].typ = o.Type
 	}
 	obj := c.add(o)
 	c.declare(obj)
@@ -272,6 +272,10 @@ func (c *checker) collectMethod(fi int32) {
 	c.resolve(obj)
 	named := c.info.Objects[obj].Type
 	if named == types.Invalid {
+		return
+	}
+	if o := c.info.Objects[obj]; o.generic != 0 && c.isAlias(obj) {
+		c.methodOnGenericAlias(base, obj, name, modeWords(recv.Flag))
 		return
 	}
 	if c.info.Types.Kind(named) != types.KindNamed {
@@ -444,22 +448,28 @@ type saved struct {
 	crossed     bool
 	inStmt      int32
 	unevaluated bool
+	// The aliases that are being read: another declaration ends the chain of them.
+	inPlaceOf int32
+	reading   []int32
+	readFrom  int
 }
 
 // enterPackage leaves the declaration being checked for a package level declaration
 // that it needs: the names of that one are looked up from its own file.
 func (c *checker) enterPackage(decl int32) saved {
-	s := saved{file: c.file, current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends, block: c.block, crossed: c.crossed, inStmt: c.inStmt, unevaluated: c.unevaluated}
+	s := saved{file: c.file, current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends, block: c.block, crossed: c.crossed, inStmt: c.inStmt, unevaluated: c.unevaluated, inPlaceOf: c.inPlaceOf, reading: c.reading, readFrom: c.readFrom}
 	c.enterFile(c.fileOf(decl))
 	c.current, c.fn, c.iotaOK, c.indirect, c.depends = c.home(), -1, false, 0, 0
-	c.block, c.crossed, c.inStmt, c.unevaluated = 0, false, 0, false
+	c.block, c.crossed, c.inStmt, c.unevaluated, c.inPlaceOf = 0, false, 0, false, 0
+	c.reading, c.readFrom = []int32{}, 0
 	return s
 }
 
 func (c *checker) leave(s saved) {
 	c.enterFile(s.file)
 	c.current, c.fn, c.iota, c.iotaOK, c.indirect, c.depends = s.current, s.fn, s.iota, s.iotaOK, s.indirect, s.depends
-	c.block, c.crossed, c.inStmt, c.unevaluated = s.block, s.crossed, s.inStmt, s.unevaluated
+	c.block, c.crossed, c.inStmt, c.unevaluated, c.inPlaceOf = s.block, s.crossed, s.inStmt, s.unevaluated, s.inPlaceOf
+	c.reading, c.readFrom = s.reading, s.readFrom
 }
 
 // resolve makes sure a package level object has its type, and a constant its value.
@@ -471,6 +481,9 @@ func (c *checker) resolve(obj int32) {
 	switch o.Kind {
 	case ObjType:
 		s := c.enterPackage(o.Ident)
+		if c.isAlias(obj) {
+			c.reading, c.readFrom = s.reading, s.readFrom
+		}
 		c.resolveType(obj)
 		c.leave(s)
 	case ObjConst:
@@ -523,6 +536,7 @@ func (c *checker) resolveAll() {
 		}
 	}
 	c.declsDone = true
+	c.tellHeldBack()
 	c.allTypeParams()
 	c.checkArgsLater()
 	c.checkValueUses()
@@ -634,6 +648,13 @@ func (c *checker) resolveType(obj int32) {
 		c.depth--
 		return
 	}
+	alias := spec.Flag&syntax.FlagAlias != 0
+	reading, readFrom := c.reading, c.readFrom
+	c.reading = []int32{}
+	if alias {
+		c.reading = append(c.reading, obj)
+		c.reading = append(c.reading, reading...)
+	}
 	// What a type with type parameters is declared as is read with them in scope.
 	generic := c.info.Objects[obj].generic
 	instances := c.info.Types.NumInstances()
@@ -641,16 +662,28 @@ func (c *checker) resolveType(obj int32) {
 		c.typeParams(generic - 1)
 		c.openParams(generic - 1)
 	}
+	if alias && generic != 0 {
+		// It holds nothing in place: each use reads what it stands for where the use
+		// is written (see aliasInPlace).
+		c.indirect, c.readFrom = 1, 1
+	}
 	under := c.constraintExpr(spec.B)
 	if generic != 0 {
 		c.close()
 	}
+	c.reading, c.readFrom = reading, readFrom
 	c.depth--
 	o := c.info.Objects[obj]
 	switch {
 	case under == types.Invalid:
 		o.Type = types.Invalid
-	case spec.Flag&syntax.FlagAlias != 0:
+	case alias && generic != 0 && c.info.Types.IsParam(under):
+		c.declaredAsParam(obj, spec.B, under)
+		o.Type = types.Invalid
+	case alias && c.info.Types.Parts(under) > types.MaxParts:
+		c.aliasTooLarge(obj, under)
+		o.Type = types.Invalid
+	case alias:
 		o.Type = under
 	case c.isEnum(under):
 		c.overEnum(o, spec.B, under)
@@ -701,9 +734,7 @@ func (c *checker) overCleanup(obj int32) {
 		Notes:   []string{"a type that is declared over another has what that type is declared as and none of its methods, the cleanup method included: nothing would release what a value of `" + o.Name + "` holds when it dies"},
 		Help:    []string{"to keep the cleanup method, embed the type: `type " + o.Name + list + " struct { " + written + " }`"},
 	}
-	if list == "" {
-		d.Help = append(d.Help, "to give `"+c.typeName(over)+"` a second name, declare an alias: `type "+o.Name+" = "+written+"`")
-	}
+	d.Help = append(d.Help, "to give `"+c.typeName(over)+"` a second name, declare an alias: `type "+o.Name+list+" = "+written+"`")
 	if sel := T.Lookup(over, types.Cleanup); sel.Kind == types.MethodSel && sel.Method.Func >= 0 && int(sel.Method.Func) < len(c.info.Funcs) {
 		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the cleanup method of `" + c.typeName(over) + "` is declared here"}}
@@ -715,6 +746,10 @@ func (c *checker) overCleanup(obj int32) {
 
 // recursive reports a type that contains itself.
 func (c *checker) recursive(use int32, obj int32) {
+	if c.inPlaceOf != 0 {
+		c.recursiveByAlias(obj)
+		return
+	}
 	o := c.info.Objects[obj]
 	if _, enum := c.enums[obj]; enum && c.tree.Node(c.tree.Node(o.spec).B).A != use && c.bases[obj] != types.Invalid {
 		// A closed enum that is named in the value of one of its own members, as the
@@ -765,6 +800,10 @@ func (c *checker) recursive(use int32, obj int32) {
 			continue
 		}
 		c.enumNotComplete(use, c.opened[i], "`"+o.Name+"` is used here, and its declaration needs `"+c.info.Objects[c.opened[i]].Name+"`", "")
+		return
+	}
+	if c.isAlias(obj) {
+		c.aliasOfItself(use, obj)
 		return
 	}
 	c.report(diag.Diagnostic{
@@ -1694,7 +1733,7 @@ func (c *checker) typ(node int32) types.Type {
 // typeExpr resolves a type expression.
 func (c *checker) typeExpr(node int32) types.Type {
 	t := c.typeOf(node)
-	if t != types.Invalid && !c.asConstraint[node] {
+	if t != types.Invalid && !c.asConstraint[node] && c.inPlaceOf == 0 {
 		t = c.forValue(node, t)
 	}
 	c.info.TypeOf[node] = t
@@ -1751,9 +1790,16 @@ func (c *checker) typeOf(node int32) types.Type {
 			c.bareType(node, obj)
 			return types.Invalid
 		}
+		if o.arg && !c.argInPlace(o.Type) {
+			return types.Invalid
+		}
 		named := o.Type != types.Invalid && c.info.Types.Kind(o.Type) == types.KindNamed
 		switch {
 		case o.state == resolved:
+		case c.isAlias(obj) && (o.state == resolving || c.indirect > 0):
+			// Another name that is not resolved yet stands for the type that its
+			// declaration writes, read in its place.
+			return c.aliasInPlace(node, obj, []types.Type{})
 		case o.state == resolving && named && c.indirect > 0:
 			// The type refers to itself through a slice or a map, which is fine.
 		case o.state == resolving:
@@ -1811,7 +1857,7 @@ func (c *checker) typeOf(node int32) types.Type {
 		if c.inList > 0 && c.info.Types.Mentions(key) {
 			// The constraints of the list that is being read are not all known yet.
 			c.keysLater = append(c.keysLater, keyLater{node: n.A, key: key, file: c.file})
-		} else if !c.mapKey(n.A, key) {
+		} else if c.inPlaceOf == 0 && !c.mapKey(n.A, key) {
 			return types.Invalid
 		}
 		return c.info.Types.Map(key, value)
@@ -1832,10 +1878,10 @@ func (c *checker) typeOf(node int32) types.Type {
 		if value == types.Invalid || err == types.Invalid {
 			return types.Invalid
 		}
-		if n.A != 0 && !c.distinct(value, err, n.A, n.B) {
+		if n.A != 0 && c.inPlaceOf == 0 && !c.distinct(value, err, n.A, n.B) {
 			return types.Invalid
 		}
-		if n.A == 0 && !c.errorHandled(err, n.B) {
+		if n.A == 0 && c.inPlaceOf == 0 && !c.errorHandled(err, n.B) {
 			return types.Invalid
 		}
 		return c.result(value, err, node)
@@ -2008,11 +2054,15 @@ func (c *checker) structType(node int32) types.Type {
 			valid = false
 			continue
 		}
-		if is, _ := c.isInterface(t); embedded && t != types.Invalid && is {
-			name := bare(c.tree.Name(f.B))
-			c.notYet(f.Span, "structs that embed an interface", []string{"give the field a name, as in `" + strings.ToLower(name[:1]) + name[1:] + " " + c.text(f.B) + "`, and call the methods through it"})
-			valid = false
-			continue
+		if embedded && t != types.Invalid {
+			// Asked for an embedded field alone: the type of another one need not be
+			// known yet.
+			if is, _ := c.isInterface(t); is {
+				name := bare(c.tree.Name(f.B))
+				c.notYet(f.Span, "structs that embed an interface", []string{"give the field a name, as in `" + strings.ToLower(name[:1]) + name[1:] + " " + c.text(f.B) + "`, and call the methods through it"})
+				valid = false
+				continue
+			}
 		}
 		for k := 0; k < c.tree.ListLen(f.A); k++ {
 			idents = append(idents, c.tree.ListAt(f.A, k))

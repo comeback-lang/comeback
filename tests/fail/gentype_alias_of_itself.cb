@@ -1,0 +1,20 @@
+package main
+
+type Rows = []Rows
+
+type Tree[T any] = struct {
+	value T
+	kids  []Tree[T]
+}
+
+type First = Second
+
+type Second = First
+
+type List[T any] = Link[T]
+
+type Link[T any] = *List[T]?
+
+func main() {
+	println(1)
+}

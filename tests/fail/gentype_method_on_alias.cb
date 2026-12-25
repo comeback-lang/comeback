@@ -1,0 +1,28 @@
+package main
+
+type Names[T any] = []T
+
+func (n Names[T]) Len() int {
+	return len(n)
+}
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Same[T any] = Pair[T, T]
+
+func (s Same[T]) First() int {
+	return 1
+}
+
+func (s Same) Second() int {
+	return 2
+}
+
+func (s inout Same[T]) cleanup() {}
+
+func main() {
+	println(1)
+}

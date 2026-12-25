@@ -130,9 +130,12 @@ type Object struct {
 	// generic is set for a type that is declared with type parameters: the position
 	// of its declaration in the checker's list of them, plus one.
 	generic int32
-	Param   bool       // a parameter or a receiver
-	Result  bool       // a result of a function
-	Mode    types.Mode // of a parameter or a receiver
+	// arg is set for the name of a type parameter of an alias while it stands for the
+	// type argument of a use (see openArgs).
+	arg    bool
+	Param  bool       // a parameter or a receiver
+	Result bool       // a result of a function
+	Mode   types.Mode // of a parameter or a receiver
 	// Whole is set with ModeInout for a slice parameter or receiver declared `inout
 	// var`: it is lent the variable that owns the slice, not a window, so the function
 	// may grow it, cut it short and assign it as a whole.
@@ -943,6 +946,28 @@ type checker struct {
 	seenInsts   int
 	// typeAt gives, for an instance of a type, where the program first wrote it.
 	typeAt map[types.Type]int32
+	// While the right side of an alias is read in place of a use of it (see alias.go),
+	// inPlaceOf is the use that the program writes, and aside holds what is found
+	// there. heldBack has what was found in the declaration of an alias without type
+	// parameters, which its own reading says again, or not (see tellHeldBack). reading
+	// has the aliases whose right sides are being read, one inside another, up to the
+	// last declared type, and readFrom is what indirect was at the start of the
+	// outermost of them. circles counts the circles that were reported.
+	inPlaceOf int32
+	aside     []foundInPlace
+	heldBack  []diag.Diagnostic
+	reading   []int32
+	readFrom  int
+	circles   int
+	// aliasRead gives what an alias stands for where it is read in place, by the alias,
+	// its type arguments and whether it stands behind something that holds nothing in
+	// place; aliasFailed has the readings that failed within the one that is going on.
+	// aliasUses are the uses of aliases with type parameters, the first for each type
+	// that they stand for, and aliasUsed has those types.
+	aliasRead   map[string]types.Type
+	aliasFailed map[string]bool
+	aliasUses   []aliasUse
+	aliasUsed   map[types.Type]bool
 	// declaredOver holds, for a declared type, the type it is declared over, and
 	// overWaits the types that were declared before every method was known: whether
 	// the type under one has a cleanup method is asked once methodsKnown is set.
@@ -1256,7 +1281,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1334,7 +1359,21 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 }
 
 func (c *checker) report(d diag.Diagnostic) {
+	if c.inPlaceOf != 0 {
+		// The right side of an alias, read in place of a use of it (see aliasInPlace).
+		c.aside = append(c.aside, foundInPlace{d: d, own: c.info.Objects[c.reading[0]].generic == 0})
+		return
+	}
 	c.diags = append(c.diags, d)
+}
+
+// tell reports what a use of an alias cannot be told of later: a circle that the use
+// closes, which is there for this use alone. The use may be read more than once, and the
+// circle is told once.
+func (c *checker) tell(d diag.Diagnostic) {
+	if !c.isSaid(d) {
+		c.diags = append(c.diags, d)
+	}
 }
 
 // sizes reports every type that takes more room than a value can have. The sizes of

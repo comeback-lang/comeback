@@ -1,7 +1,0 @@
-package main
-
-type Names[T any] = []T
-
-func main() {
-	println(1)
-}

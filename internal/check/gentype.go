@@ -23,7 +23,7 @@ import (
 // declares with type parameters.
 func (c *checker) namesGenericType(node int32) bool {
 	g, ok := c.genericOf(node)
-	return ok && c.gdecls[g].isType && c.gdecls[g].typ != types.Invalid
+	return ok && c.gdecls[g].isType && (c.gdecls[g].alias || c.gdecls[g].typ != types.Invalid)
 }
 
 // instanceType reads a type that is declared with type parameters where it is given
@@ -41,6 +41,9 @@ func (c *checker) instanceType(node int32, g int32, args []int32) types.Type {
 	before := T.NumInstances()
 	given, ok := c.typeArgsOf(g, node, args)
 	o := c.info.Objects[obj]
+	if c.gdecls[g].alias {
+		return c.aliasWith(node, obj, given, ok)
+	}
 	switch {
 	case o.state == resolved:
 	case o.state == resolving && indirect > 0:
@@ -69,7 +72,14 @@ func (c *checker) instanceType(node int32, g int32, args []int32) types.Type {
 		return types.Invalid
 	}
 	if _, written := c.typeAt[t]; !written {
-		c.typeAt[t] = node
+		// One that an alias with type parameters stands for is written where the alias
+		// is used. That of any other alias is written in the declaration, which is
+		// read on its own as well.
+		if at := c.inPlaceOf; at == 0 {
+			c.typeAt[t] = node
+		} else if k := c.tree.Node(at).Kind; k == syntax.NodeInstance || k == syntax.NodeIndex {
+			c.typeAt[t] = at
+		}
 	}
 	c.names(t)
 	return t
@@ -82,7 +92,7 @@ func (c *checker) instanceType(node int32, g int32, args []int32) types.Type {
 // program wrote it.
 func (c *checker) asDeclared(obj int32, written string) (string, string) {
 	o := c.info.Objects[obj]
-	if o.generic == 0 || o.Type == types.Invalid {
+	if o.generic == 0 || o.state == resolved && o.Type == types.Invalid {
 		return "", written
 	}
 	c.typeParams(o.generic - 1)
@@ -120,14 +130,24 @@ func (c *checker) bareType(node int32, obj int32) {
 	if count > 1 {
 		each = "a type for each of " + said
 	}
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.TypeArgCount,
 		Message: "`" + c.text(node) + "` is no type without its type arguments",
 		Primary: diag.Label{Span: c.span(node), Text: "`" + o.Name + "` of what?"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared with " + counted(count, "type parameter") + " here"}},
 		Notes:   []string{"a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type"},
 		Help:    []string{"write the type arguments in brackets: `" + c.text(node) + "[" + list + "]`, with " + each},
-	})
+	}
+	if c.depth > 0 && c.fn < 0 {
+		// `type Names = List`: another name for the type with its parameters. Inside a
+		// function no type takes type parameters yet.
+		in := c.opened[c.depth-1]
+		if spec := c.tree.Node(c.info.Objects[in].spec); c.isAlias(in) && spec.C == 0 && c.strip(spec.B) == node {
+			own, taken := c.asDeclared(obj, c.text(node))
+			d.Help = append(d.Help, "or give the alias type parameters of its own: `type "+c.info.Objects[in].Name+own+" = "+taken+"`")
+		}
+	}
+	c.report(d)
 }
 
 // tooDeepType reports an instance of a type that was asked for with a type argument
@@ -680,6 +700,17 @@ func (c *checker) declaredAsParam(obj int32, node int32, p types.Type) {
 	param := c.typeName(p)
 	s := c.tree.Node(c.gdecls[o.generic-1].node)
 	list := c.tree.File.Slice(c.brackets(c.span(s.A).End, s.C, s.Span.End))
+	if c.isAlias(obj) {
+		c.report(diag.Diagnostic{
+			Code:    diag.DeclaredAsParam,
+			Message: "`" + o.Name + "` is declared as another name for its type parameter `" + param + "`",
+			Primary: diag.Label{Span: c.span(node), Text: "`" + o.Name + "` of a type would be that type"},
+			Related: []diag.Label{{Span: c.span(c.info.Types.Decl(p)), Text: "`" + param + "` is declared here"}},
+			Notes:   []string{"an alias stands for one type, made with its type arguments, as `[]" + param + "` is; this one would be a second way to write each of them"},
+			Help:    []string{"write the type itself where `" + o.Name + "[...]` would stand"},
+		})
+		return
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.DeclaredAsParam,
 		Message: "the type `" + o.Name + "` is declared as its type parameter `" + param + "` alone",
@@ -761,7 +792,7 @@ func (c *checker) holdsItself(obj int32) {
 // which holdsItself passes over.
 func (c *checker) emptyCircles() {
 	T := &c.info.Types
-	if len(c.diags) == 0 {
+	if len(c.diags) == 0 && len(c.heldBack) == 0 {
 		return
 	}
 	seen := map[types.Type]bool{}

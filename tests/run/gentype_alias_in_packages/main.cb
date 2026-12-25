@@ -1,0 +1,27 @@
+package main
+
+import "example.com/app/box"
+
+type own[T any] = box.Box[entry[T]]
+
+type entry[T any] struct {
+	value T
+	next  *own[T]?
+}
+
+type listed[T any] = box.List[T]
+
+func labels[T any](xs listed[T]) {
+	for _, x := range &xs {
+		println(x.Label())
+	}
+}
+
+func main() {
+	xs := listed[int]{box.Of(1, "one"), box.Of(2, "two")}
+	labels(xs)
+	var ys box.List[int] = xs
+	println(len(ys), ys[1].Value)
+	var e own[string] = box.Of(entry[string]{value: "v", next: none}, "entry")
+	println(e.Label(), e.Value.value)
+}

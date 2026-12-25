@@ -1,0 +1,52 @@
+error[E1408]: `Outcome[Failure]` needs the type `Failure ! Failure`, whose value and error cannot be told apart
+  at fail/gentype_alias_makes_no_type.cb:16:8
+   |
+ 7 | type Outcome[T any] = T ! Failure
+   |      ~~~~~~~ `Outcome` is declared here
+  ...
+16 |     all []Outcome[Failure]
+   |           ^^^^^^^^^^^^^^^^ these type arguments make the type `Failure ! Failure`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Outcome[Failure]` `T` is `Failure`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E1408]: `Table[Failure]` needs the type `Failure ! Failure`, whose value and error cannot be told apart
+  at fail/gentype_alias_makes_no_type.cb:27:17
+   |
+ 9 | type Table[T any] = map[string]Outcome[T]
+   |      ~~~~~ `Table` is declared here
+  ...
+27 | func failures(t Table[Failure]) int {
+   |                 ^^^^^^^^^^^^^^ these type arguments make the type `Failure ! Failure`
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Table[Failure]` `T` is `Failure`
+help: use a type argument that no error can be stored in and that cannot be stored as one: a struct that holds the value, for one
+
+error[E0433]: a `...` parameter cannot hold functions of the type `mutating func()`
+  at fail/gentype_alias_makes_no_type.cb:31:17
+   |
+11 | type Each[T any] = func(xs ...T)
+   |                               ~ no function in this parameter could be called
+  ...
+31 | func visit(each Each[mutating func()]) {}
+   |                 ^^^^^^^^^^^^^^^^^^^^^ these type arguments make no type of what `Each` is declared as
+   |
+note: the values of a `...` parameter are put in a slice made for the call, which the function only reads; a call through a `mutating func` is a write of the place that holds it, so a function in that slice could never be called
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Each[mutating func()]` `T` is `mutating func()`
+
+error[E1408]: `Wide[[2048]int]` needs the type `[1073741824][2048]int`, whose values are too large
+  at fail/gentype_alias_makes_no_type.cb:34:9
+   |
+13 | type Wide[T any] = [1 << 30]T
+   |      ~~~~ `Wide` is declared here
+  ...
+34 |     var w *Wide[[2048]int]? = none
+   |            ^^^^^^^^^^^^^^^ these type arguments make the type `[1073741824][2048]int`
+   |
+note: a value of type `[1073741824][2048]int` would take more than 1099511627776 bytes, the most a value may take
+note: an alias stands for the type it is declared as, with the type arguments in place: in `Wide[[2048]int]` `T` is `[2048]int`
+help: what is that large belongs in a slice, which gets its room when the program runs
+
+cb: found 4 errors; run `cb explain E1408` to read more about the first

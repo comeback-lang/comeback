@@ -20,13 +20,14 @@ type genericDecl struct {
 	list   int32 // its list of type parameters
 	name   string
 	isType bool
+	alias  bool  // with isType: another name for a type, declared with `=`
 	local  bool  // a type declared in a function
 	scope  int32 // with local: the block that declares it
 	state  uint8 // unresolved, resolving or resolved
 	params []types.Type
 	idents []int32 // where each parameter is named
 	objs   []int32 // the object of each parameter
-	// typ is, for a type that a package declares, the named type.
+	// typ is, for a type that a package declares, the named type; an alias has none.
 	typ types.Type
 	// method is set for a method that is a template: one of a type with type
 	// parameters, or one with type parameters of its own. recv is then the
@@ -1162,6 +1163,10 @@ func (c *checker) typeArgsAfter(g int32, node int32, args []int32, lead []types.
 		a.given = append(a.given, t)
 	}
 	c.indirect = outer
+	if c.inPlaceOf != 0 {
+		// Written in the declaration of an alias, which is checked where it stands.
+		return a.given, a.valid
+	}
 	if !c.declsDone || c.unsettled > 0 {
 		c.argsLater = append(c.argsLater, a)
 		return a.given, a.valid

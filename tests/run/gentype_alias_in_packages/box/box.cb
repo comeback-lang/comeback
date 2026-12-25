@@ -1,0 +1,17 @@
+package box
+
+type Box[T any] struct {
+	Value T
+	label string
+}
+
+func (b Box[T]) Label() string {
+	return b.label
+}
+
+func Of[T any](v sink T, label string) Box[T] {
+	return Box[T]{Value: v, label: label}
+}
+
+// List is another name for a slice of a type of this package.
+type List[T any] = []Box[T]

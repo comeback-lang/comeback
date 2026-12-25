@@ -229,9 +229,10 @@ func (c *checker) interfaceType(node int32) types.Type {
 	if !valid {
 		return types.Invalid
 	}
-	if len(members) > 0 {
+	if len(members) > 0 && c.inPlaceOf == 0 {
 		// Whether a member is itself an interface, and whether every member has the
-		// methods, is known once every type is resolved.
+		// methods, is known once every type is resolved. An alias is asked for its own
+		// reading, and not for each that is made in place of a use.
 		c.unions = append(c.unions, node)
 	}
 	return T.Interface(methods, members)

@@ -151,7 +151,7 @@ ConstDecl = "const" ( ConstSpec | "(" { ConstSpec ";" } ")" ) .
 ConstSpec = IdentifierList [ [ Type ] "=" ExpressionList ] .
 
 TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
-TypeSpec = identifier ( "=" Type | [ TypeParameters ] Type | EnumType ) .
+TypeSpec = identifier ( [ TypeParameters ] [ "=" ] Type | EnumType ) .
 
 // Type parameters (specification, Generics) make a type, a function or a method one
 // for each list of type arguments. Each parameter has a constraint, the set of types

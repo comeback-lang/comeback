@@ -1,0 +1,78 @@
+package main
+
+// An alias in a circle of types: behind a pointer, a slice or a map each name is known
+// by then, whichever declaration comes first.
+
+type Link = Node
+
+type Node struct {
+	value int
+	next  *Link?
+}
+
+type link[V any] = *node[V]?
+
+type node[V any] struct {
+	value V
+	next  link[V]
+}
+
+type Shelf = map[string]Box
+
+type Box struct {
+	label string
+	more  Shelf
+}
+
+type Frame = struct {
+	inner Panel
+	up    *Panel?
+}
+
+type Panel struct {
+	width int
+	in    *Frame?
+}
+
+type handle[V any] = Handle[entry[V]]
+
+type Handle[T any] struct {
+	index uint32
+}
+
+type entry[V any] struct {
+	value V
+	next  handle[V]?
+}
+
+func length[V any](first link[V]) int {
+	n := 0
+	at := &first
+	for {
+		here := &at or { break }
+		n++
+		at = &here.next
+	}
+	return n
+}
+
+func main() {
+	two := Link{value: 1, next: new(Node{value: 2, next: none})}
+	if next := &two.next {
+		println(two.value, next.value)
+	}
+	var first link[string] = new(node[string]{value: "a", next: new(node[string]{value: "b", next: none})})
+	println(length(first))
+	shelf := Shelf{"a": {label: "outer", more: Shelf{"b": {label: "inner", more: Shelf{}}}}}
+	if box := &shelf["a"] {
+		println(box.label, len(box.more))
+	}
+	f := Frame{inner: Panel{width: 3, in: none}, up: new(Panel{width: 4, in: none})}
+	if up := &f.up {
+		println(f.inner.width, up.width)
+	}
+	e := entry[string]{value: "kept", next: handle[string]{index: 5}}
+	if h := e.next {
+		println(e.value, h.index)
+	}
+}

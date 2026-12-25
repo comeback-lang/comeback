@@ -673,6 +673,15 @@ type cannot hold a Box of itself either:
 
 The message shows the chain from the type back to itself. Behind a pointer or in a
 slice the same instance is fine: *Box[Rec]? and []Box[Rec] hold no Rec in place.
+
+An alias, declared with =, is replaced by the type it stands for wherever it is written.
+So it cannot be made of itself, not even behind a pointer or in a slice:
+
+    type Rows = []Rows
+
+Declare a type of its own, which has a name that its parts can refer to:
+
+    type Rows []Rows
 `},
 	{InitCycle, "a declaration that depends on itself", `
 Package variables are initialized in dependency order: each after the variables that
@@ -886,7 +895,8 @@ type. So no method is declared on another name for one instance:
     }
 
 Declare it on the type, func (p Pair[A, B]) ..., where every instance can have it, or
-write a function that takes an IntPair.
+write a function that takes an IntPair. The same holds for an alias with type parameters,
+as type Same[T any] = Pair[T, T].
 `},
 	{BadCleanup, "a cleanup method that is declared or used the wrong way", `
 A type may declare a cleanup method. The compiler calls it when the owner of a value of
@@ -7058,7 +7068,10 @@ stops it. Hold an instance whose type argument does not grow, as in *Grow[T]?.
 
 What grows by more than one part at a step passes the other limit first. A type that asks
 for an instance of itself with Pair[T, T] doubles its type argument, which would be made
-of a billion types before it is 64 types deep.
+of a billion types before it is 64 types deep. An alias is replaced by the type it stands
+for, so a chain of aliases can double in the same way: with type A = func(int, int),
+type B = func(A, A) and so on, each stands for twice as much as the one before it.
+Declare a type of its own for a part of it, without the =: a declared type counts as one.
 
 The limit counts every type that a type argument is made of: the parts of a slice or a
 map, the fields of a struct, and what the methods and members of an interface type name.
@@ -7292,6 +7305,9 @@ Give the type a shape of its own that holds the type parameter:
     type Tagged[T any] struct {
         value T
     }
+
+An alias is not declared as its type parameter alone either: with type Id[T any] = T,
+Id[int] would be a second way to write int, and nothing more. Write the type itself.
 `},
 }
 

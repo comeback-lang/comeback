@@ -1,0 +1,69 @@
+package main
+
+// A declaration with type parameters may write what is no type whatever they stand for.
+// It is told where it is written, whether an instance of the declaration is used or not,
+// and for no instance again.
+
+type Failed struct {
+	code int
+}
+
+type Out[A, B any] struct {
+	r A ! B
+}
+
+type Either[A, B any] interface {
+	[]A | []B
+}
+
+type Two[A, B any] = A ! B
+
+type Log[T any] struct {
+	first Out[T, T]
+	value T
+}
+
+type Choice[T any] struct {
+	of *Either[T, T]?
+}
+
+type Job[T any] struct {
+	last  Out[Failed, Failed]
+	value T
+}
+
+type Turn[T any] struct {
+	done Two[T, T]
+}
+
+type Turns[T any] = []Two[T, T]
+
+func wait[T any](x Two[T, T]) {}
+
+func late[T any](x *Out[T, T]?, y T) {}
+
+func hold[T any](x T) {
+	var o *Out[T, T]? = none
+	if o != none {
+		late(o, x)
+	}
+}
+
+type Box[T any] struct {
+	v T
+}
+
+func (b Box[T]) get() *Two[T, T]? { return none }
+
+func use(b Box[int]) {
+	late(none, 3)
+	hold(4)
+	hold("a")
+	if b.get() != none {
+		println(b.v)
+	}
+}
+
+func all(a *Log[int]?, b *Choice[int]?, c *Job[string]?, d *Turn[bool]?, e Turns[int]) {}
+
+func main() {}

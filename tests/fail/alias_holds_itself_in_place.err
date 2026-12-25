@@ -1,0 +1,26 @@
+error[E0215]: type `Node` contains itself
+  at fail/alias_holds_itself_in_place.cb:6:7
+  |
+5 | type Node struct {
+  |      ~~~~ `Node` is declared here
+6 |     pair Two
+  |          ^^^ a `Node` would hold another `Node` here, without end
+  |
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself
+note: `Two` is another name for `[2]Node`, declared with `=`
+help: a slice can refer to the type it is part of, as in `[]Node`
+
+error[E0215]: type `Chain` contains itself
+  at fail/alias_holds_itself_in_place.cb:13:8
+   |
+11 | type Chain[T any] struct {
+   |      ~~~~~ `Chain` is declared here
+12 |     value T
+13 |     next  Maybe[T]
+   |           ^^^^^^^^ a `Chain` would hold another `Chain` here, without end
+   |
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself
+note: `Maybe[T]` is another name for `Chain[T]?`, declared with `=`
+help: a slice can refer to the type it is part of, as in `[]Chain`
+
+cb: found 2 errors; run `cb explain E0215` to read more about the first

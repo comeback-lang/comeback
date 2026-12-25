@@ -1,0 +1,46 @@
+package main
+
+type Failed struct {
+	code int
+}
+
+func (f Failed) Error() string { return "failed" }
+
+type Shape interface {
+	int | string
+}
+
+// The union is read again in place of each use.
+type Drawn[T any] = struct {
+	of    interface { Shape | bool }
+	value T
+}
+
+func draw(a Drawn[int], b Drawn[string]) {}
+
+// So is the circle.
+type Ring = Link[Ring]
+
+type Link[T any] struct {
+	next Ring
+}
+
+// What the alias holds is wrong where that is written, and not in what is made with it.
+type Row = struct {
+	value (any ! error)
+}
+
+type Box[T any] struct {
+	of *T?
+}
+
+func open(b Box[Row]) {}
+
+// Nor is a value that such a type is given.
+type Out[T any] = T ! Failed
+
+func find() Out[error] {
+	return Failed{code: 1}
+}
+
+func main() {}

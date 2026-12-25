@@ -1,0 +1,45 @@
+error[E0215]: `Rows` is declared as another name for a type that is made of `Rows`
+  at fail/gentype_alias_of_itself.cb:3:15
+  |
+3 | type Rows = []Rows
+  |      ~~~~ declared here with `=`
+  |               ^^^^ what `Rows` stands for is not known here
+  |
+note: an alias is replaced by the type it stands for wherever it is written, and here that would never end; a type of its own, declared without `=`, has a name that its parts can refer to
+help: declare a type of its own: `type Rows []Rows`
+
+error[E0215]: `Tree` is declared as another name for a type that is made of `Tree`
+  at fail/gentype_alias_of_itself.cb:7:10
+  |
+5 | type Tree[T any] = struct {
+  |      ~~~~ declared here with `=`
+6 |     value T
+7 |     kids  []Tree[T]
+  |             ^^^^^^^ what `Tree` stands for is not known here
+  |
+note: an alias is replaced by the type it stands for wherever it is written, and here that would never end; a type of its own, declared without `=`, has a name that its parts can refer to
+help: declare a type of its own: `type Tree[T any] struct { ... }`
+
+error[E0215]: `First` is declared as another name for a type that is made of `First`
+  at fail/gentype_alias_of_itself.cb:12:15
+   |
+10 | type First = Second
+   |      ~~~~~ declared here with `=`
+11 |
+12 | type Second = First
+   |               ^^^^^ what `First` stands for is not known here
+   |
+note: an alias is replaced by the type it stands for wherever it is written, and here that would never end; a type of its own, declared without `=`, has a name that its parts can refer to
+
+error[E0215]: `List` is declared as another name for a type that is made of `List`
+  at fail/gentype_alias_of_itself.cb:16:21
+   |
+14 | type List[T any] = Link[T]
+   |      ~~~~ declared here with `=`
+15 |
+16 | type Link[T any] = *List[T]?
+   |                     ^^^^^^^ what `List` stands for is not known here
+   |
+note: an alias is replaced by the type it stands for wherever it is written, and here that would never end; a type of its own, declared without `=`, has a name that its parts can refer to
+
+cb: found 4 errors; run `cb explain E0215` to read more about the first

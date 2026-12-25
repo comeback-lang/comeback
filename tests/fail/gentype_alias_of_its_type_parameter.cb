@@ -1,0 +1,8 @@
+package main
+
+type Id[T any] = T
+
+func main() {
+	var x Id[int] = 1
+	println(x)
+}

@@ -1,0 +1,114 @@
+package main
+
+import "iter"
+
+// Aliases with type parameters: each is replaced by the type it stands for, with the
+// type arguments in place.
+
+type Names[T any] = []T
+
+type Table[K comparable, V any] = map[K][]V
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+func (p Pair[A, B]) Kind() string {
+	return "pair"
+}
+
+type Same[T any] = Pair[T, T]
+
+type IntTo[B any] = Pair[int, B]
+
+type Rows[T any] = Names[Same[T]]
+
+type Fixed[T any] = [2]T
+
+type Maybe[T any] = T?
+
+type Failed struct {
+	code int
+}
+
+type Out[T any] = T ! Failed
+
+type Mapper[A, B any] = func(a A) B
+
+type Marked[T any] = struct {
+	value T
+	mark  int
+}
+
+type Listed[T any] = interface {
+	~[]T
+}
+
+type Ints []int
+
+type Numbered[T any] = iter.Seq2[int, T]
+
+func size[S Listed[T], T any](s S) int {
+	return len(s)
+}
+
+func count[T any](n Names[T]) int {
+	return len(n)
+}
+
+func swapped[A, B any](p sink Pair[A, B]) Pair[B, A] {
+	return Pair[B, A]{a: p.b, b: p.a}
+}
+
+func parse(s string) Out[int] {
+	if s == "" {
+		return Failed{code: 3}
+	}
+	return len(s)
+}
+
+func number[T copyable](xs Names[T]) Numbered[T] from xs {
+	return func(yield func(int, T) bool) {
+		for i, x := range xs {
+			if !yield(i, x) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	var n Names[int] = []int{1, 2}
+	n = append(n, 3)
+	println(len(n), count(n), count[string](Names[string]{"a"}), size(n), size(Ints{4, 5}))
+	t := Table[string, int]{"a": {1, 2}}
+	if row := &t["a"] {
+		println(len(row))
+	}
+	s := Same[int]{a: 1, b: 2}
+	var p Pair[int, int] = s
+	println(p.a, s.b, s.Kind())
+	i := swapped(IntTo[string]{a: 1, b: "x"})
+	println(i.a, i.b)
+	rows := Rows[bool]{{a: true, b: false}, Same[bool]{a: false, b: true}}
+	println(len(rows), rows[1].b)
+	fixed := Fixed[string]{"p", "q"}
+	println(fixed[1])
+	var m Maybe[int] = 4
+	println(m or { 0 }, parse("abc") or { 0 }, parse("") or { 0 })
+	parse("") or err {
+		println("failed", err.code)
+	}
+	var f Mapper[int, string] = func(a int) string {
+		return "mapped"
+	}
+	println(f(1))
+	k := Marked[string]{value: "v", mark: 7}
+	println(k.value, k.mark)
+	made := make(Names[string], 2)
+	println(len(made), len(Names[byte]("abc")))
+	for at, x := range number(n) {
+		println(at, x)
+	}
+}
