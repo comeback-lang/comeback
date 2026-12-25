@@ -487,8 +487,9 @@ func (l *lowerer) ifBorrowed(node int32, operand int32) {
 	l.cur = done
 }
 
-// onlyTested reports whether `if _ := x { ... }` leaves x as it is: x stands in a place, what
-// it holds would move, and neither block gets any of it.
+// onlyTested reports whether `if _ := x { ... }` leaves x as it is: x stands in a place, or
+// is a part that stays in what the expression made, what it holds would move, and neither
+// block gets any of it.
 func (l *lowerer) onlyTested(node int32) bool {
 	T := &l.info.Types
 	n := l.tree.Node(node)
@@ -501,7 +502,7 @@ func (l *lowerer) onlyTested(node int32) bool {
 	if T.Under(t) == types.KindResult && !T.IsCopy(T.Err(t)) && n.D != 0 {
 		return false
 	}
-	return l.isPlace(value) && !T.IsCopy(t)
+	return (l.isPlace(value) || l.staysUnder(value)) && !T.IsCopy(t)
 }
 
 // unnamed reports whether a declaration names nothing but `_`.

@@ -219,7 +219,66 @@ func (l *lowerer) path(node int32) path {
 	// A path is read, written or lent, and never used up: a value of a move type that
 	// the expression read from a place stays there.
 	o := l.value(node, types.Invalid)
-	return path{root: l.view(o, n.Span), typ: o.Type, steps: []step{}}
+	root := l.view(o, n.Span)
+	if at := root.Root; l.isLiteral(node) && !l.info.Types.HasZero(o.Type) && len(root.Proj) == 0 && !l.f.Locals[at].Dependent && !l.f.Locals[at].Carried && !l.f.Locals[at].Ref {
+		l.literals[at] = at
+	}
+	return path{root: root, typ: o.Type, steps: []step{}}
+}
+
+// takenFrom returns the place that a part is taken out of, in `Two{f: one(), g: other()}.f`.
+// The literal is made at zero and filled, and a panic in between frees what it has. Where a
+// part of one of its parts is taken out, that part is freed in pieces, and a piece behind
+// a pointer cannot be reached while the pointer is still zero. So the piece is taken out
+// of a value of its own, which is there only once every part has its value: the literal is
+// moved into it first. A literal that is only looked at stays where it was made.
+func (l *lowerer) takenFrom(o mir.Operand) mir.Place {
+	at, literal := l.literals[o.Place.Root]
+	if o.Place.Global || !literal || len(o.Place.Proj) < 2 {
+		return o.Place
+	}
+	if at == o.Place.Root {
+		t := l.f.Locals[at].Type
+		at = l.temp(t, l.f.Locals[at].Span)
+		l.dieWith(at, o.Place.Root)
+		l.use(mir.LocalPlace(at), mir.Copy(mir.LocalPlace(o.Place.Root), t), l.f.Locals[at].Span)
+		l.literals[o.Place.Root] = at
+	}
+	return mir.Place{Root: at, Proj: o.Place.Proj}
+}
+
+// dieWith gives a local that was just made the place of another one in the innermost
+// scope, where that is: the two end one after the other, and what one of them holds dies
+// when the value of the other would have.
+func (l *lowerer) dieWith(local int32, other int32) {
+	in := l.scopes[len(l.scopes)-1].locals
+	last := len(in) - 1
+	for i := 0; i < last && in[last] == local; i++ {
+		if in[i] != other {
+			continue
+		}
+		for j := last; j > i+1; j-- {
+			in[j] = in[j-1]
+		}
+		in[i+1] = local
+		return
+	}
+}
+
+// isLiteral reports whether an expression is a literal, with or without parentheses and
+// conversions around it.
+func (l *lowerer) isLiteral(node int32) bool {
+	for {
+		node = l.strip(node)
+		n := l.tree.Node(node)
+		switch {
+		case n.Kind == syntax.NodeCompositeLit:
+			return true
+		case n.Kind != syntax.NodeCall || l.info.ValueOf[node].Kind != constant.Unknown || l.callOf(node).Kind != check.CallConversion || l.tree.ListLen(n.B) != 1:
+			return false
+		}
+		node = l.tree.ListAt(n.B, 0)
+	}
 }
 
 // found lowers the place that is written under a `&`: a place of the program, or what an

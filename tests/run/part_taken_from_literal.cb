@@ -1,0 +1,98 @@
+package main
+
+// A part, or a part of a part, is taken out of a literal in the expression that writes
+// it. A later part may panic while the literal is built: what was built dies once, and
+// what is taken out dies with whoever took it.
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+	println("  cleanup", r.id)
+}
+
+type Two struct {
+	f func() int
+	p *Res
+}
+
+type Lit struct {
+	x Two
+	p *Res
+	h func() int
+}
+
+type Deep struct {
+	l Lit
+	z *Res
+}
+
+func fn(n int, bad bool) func() int {
+	if bad {
+		panic("bad")
+	}
+	return func() int { return n }
+}
+
+func made(n int, bad bool) *Res {
+	if bad {
+		panic("bad")
+	}
+	return new(Res{n})
+}
+
+func eat(r sink Res) {
+	println("  eats", r.id)
+}
+
+func called(k int) {
+	println("  called", Lit{x: Two{f: fn(1, k == 0), p: made(2, k == 1)}, p: made(3, k == 2), h: fn(4, k == 3)}.x.f())
+}
+
+func eaten(k int) {
+	eat(*Lit{x: Two{f: fn(1, k == 0), p: made(2, k == 1)}, p: made(3, k == 2), h: fn(4, k == 3)}.p)
+}
+
+func eatenDeeper(k int) {
+	eat(*(Deep{l: Lit{x: Two{f: fn(1, k == 0), p: made(2, k == 1)}, p: made(3, k == 2), h: fn(4, false)}, z: made(5, k == 3)}).l.x.p)
+}
+
+type Looked struct {
+	r Res
+	n int
+	f func() int
+}
+
+func number(r Res) int {
+	return r.id
+}
+
+func (l Looked) sum() int {
+	return l.n + l.f()
+}
+
+// A literal that is only looked at stays where it was made, and dies after what was made
+// for its parts.
+func looked() {
+	println("looked at", Looked{r: *made(1, false), n: number(*made(2, false)), f: fn(3, false)}.n)
+	println("lent", Looked{r: *made(1, false), n: number(*made(2, false)), f: fn(3, false)}.sum())
+}
+
+func try(name string, k int, f func(int)) {
+	defer func() {
+		if _ := recover() {
+			println("  recovered")
+		}
+	}()
+	println(name, k)
+	f(k)
+}
+
+func main() {
+	for k := 0; k < 5; k++ {
+		try("called", k, called)
+		try("eaten", k, eaten)
+		try("deeper", k, eatenDeeper)
+	}
+	looked()
+}

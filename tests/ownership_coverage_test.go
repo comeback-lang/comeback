@@ -127,7 +127,7 @@ var ownershipRules = []rule{
 	},
 	{
 		section: unwraps, rule: "A temporary is owned by its statement: a borrow of it may not outlive the statement",
-		runs:  []use{{"windows_in_variables", "longest([][]int{{1}, {1, 2, 3}, {1, 2}})"}, {"records", "show(math)"}},
+		runs:  []use{{"part_taken_from_literal", "p: made(3, k == 2), h: fn(4, k == 3)}.x.f()"}, {"blank_name_given_part_that_stays", "var _ Sized = box(2).list"}, {"blank_name_given_part_that_stays", "if _ := box(1).opt {"}, {"windows_in_variables", "longest([][]int{{1}, {1, 2, 3}, {1, 2}})"}, {"records", "show(math)"}},
 		fails: []string{"window_of_temporary", "borrow_of_temporary", "borrow_of_literal"},
 	},
 	{

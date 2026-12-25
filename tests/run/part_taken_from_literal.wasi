@@ -1,0 +1,2 @@
+panic: bad
+  at part_taken_from_literal.cb:32:3, in main.fn

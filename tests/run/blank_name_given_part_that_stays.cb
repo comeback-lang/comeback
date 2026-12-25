@@ -1,0 +1,56 @@
+package main
+
+// What is written for the blank name is looked at where it is, also a part that cannot
+// be moved out of what the expression made: a field of a value with a cleanup method,
+// and an element of an array. The whole dies with its statement.
+type Ints []int
+
+func (n Ints) Len() int {
+	return len(n)
+}
+
+type Sized interface {
+	Len() int
+}
+
+type Box struct {
+	id   int
+	opt  []int?
+	list Ints
+}
+
+func (b inout Box) cleanup() {
+	println("  cleanup", b.id, len(b.list))
+}
+
+type Plain struct {
+	opt  []int?
+	list Ints
+}
+
+func box(id int) Box {
+	return Box{id: id, opt: []int{1}, list: Ints{1, 2}}
+}
+
+func plains() [2]Plain {
+	return [2]Plain{Plain{opt: []int{1}, list: Ints{1}}, Plain{}}
+}
+
+func main() {
+	println("tested")
+	if _ := box(1).opt {
+		println("  there")
+	}
+	if _ := plains()[1].opt {
+		println("  there")
+	} else {
+		println("  not there")
+	}
+	println("shown as an interface value")
+	var _ Sized = box(2).list
+	var _ Sized = plains()[0].list
+	println("stored as an optional")
+	var _ Ints? = box(3).list
+	_, n := box(4).list, 5
+	println("done", n)
+}

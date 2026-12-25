@@ -110,6 +110,10 @@ type lowerer struct {
 	// carriers has, for each local of the function being lowered that is a carrier,
 	// the owner that it borrows and what that owner borrows from (see carry).
 	carriers map[int32]carried
+	// literals has, for each local that holds a literal whose type has no zero value, the
+	// local that the literal is in when a part of it is taken out (see takenFrom): the first
+	// one until then.
+	literals map[int32]int32
 	// kept has what the value that a return statement gave a result borrows from: the
 	// result is lent with it up to the return itself (see leave).
 	kept []carried
@@ -199,6 +203,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
 	l.carriers = map[int32]carried{}
+	l.literals = map[int32]int32{}
 	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
@@ -615,6 +620,7 @@ func (l *lowerer) body(fi int32) {
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
 	l.carriers = map[int32]carried{}
+	l.literals = map[int32]int32{}
 	l.outs = []int32{}
 	l.sites = []int32{}
 	at := len(l.caps)
@@ -739,6 +745,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
 	l.carriers = map[int32]carried{}
+	l.literals = map[int32]int32{}
 	l.cur = l.block()
 	placed := false
 	for _, g := range l.info.Globals {
@@ -1024,7 +1031,7 @@ func (l *lowerer) give(o mir.Operand) mir.Operand {
 			return o
 		}
 	}
-	moved := mir.Move(o.Place, o.Type)
+	moved := mir.Move(l.takenFrom(o), o.Type)
 	moved.Span = o.Span
 	return moved
 }

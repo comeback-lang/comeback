@@ -1,0 +1,10 @@
+tested
+  there
+  cleanup 1 2
+  not there
+shown as an interface value
+  cleanup 2 2
+stored as an optional
+  cleanup 3 2
+  cleanup 4 2
+done 5

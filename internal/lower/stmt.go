@@ -144,6 +144,13 @@ func (l *lowerer) declare(ident int32, value int32) {
 			l.discard(mir.Copy(place, t), l.span(value))
 			return
 		}
+		if l.staysUnder(value) {
+			// So is a part that stays in what the expression made, as in
+			// `var _ Shape = mk()[0]`, which dies whole with the statement.
+			place, t := l.place(value)
+			l.discard(mir.Copy(place, t), l.span(value))
+			return
+		}
 		// Computed for what computing it may do.
 		l.discard(l.value(value, types.Invalid), l.span(value))
 		return

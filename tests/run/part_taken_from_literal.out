@@ -1,0 +1,52 @@
+called 0
+  recovered
+eaten 0
+  recovered
+deeper 0
+  recovered
+called 1
+  recovered
+eaten 1
+  recovered
+deeper 1
+  recovered
+called 2
+  cleanup 2
+  recovered
+eaten 2
+  cleanup 2
+  recovered
+deeper 2
+  cleanup 2
+  recovered
+called 3
+  cleanup 2
+  cleanup 3
+  recovered
+eaten 3
+  cleanup 2
+  cleanup 3
+  recovered
+deeper 3
+  cleanup 2
+  cleanup 3
+  recovered
+called 4
+  called 1
+  cleanup 2
+  cleanup 3
+eaten 4
+  eats 3
+  cleanup 3
+  cleanup 2
+deeper 4
+  eats 2
+  cleanup 2
+  cleanup 3
+  cleanup 5
+looked at 2
+  cleanup 2
+  cleanup 1
+lent 5
+  cleanup 2
+  cleanup 1

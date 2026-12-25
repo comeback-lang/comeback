@@ -775,8 +775,8 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.loose, l.writes, l.unused = false, false, 0
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
-	carriers := l.carriers
-	l.carriers = map[int32]carried{}
+	carriers, literals := l.carriers, l.literals
+	l.carriers, l.literals = map[int32]carried{}, map[int32]int32{}
 	l.cur = l.block()
 	l.open(true)
 	body(l.f.Params, l.f.Results)
@@ -789,7 +789,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
-	l.carriers = carriers
+	l.carriers, l.literals = carriers, literals
 	return index
 }
 
