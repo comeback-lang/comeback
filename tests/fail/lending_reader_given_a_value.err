@@ -22,7 +22,7 @@ error[E0410]: `q` is assigned, but `q` is a borrow that cannot be written throug
    |
 note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `At` takes `t` in the default mode, which lends it for reading
 help: to make `q` read another place from here on, lend it that place: `q = &...`. Without `&` an assignment writes to the place that `q` borrows
-help: to write through `q`, declare the receiver `t` of `At` in the mode `inout`, and bind `q` with `&` in front of the call
+help: to write through `q`, call `Ref` in place of `At`, and bind `q` with `&` in front of the call: `Ref` has the same parameters and the same result, and takes the receiver with `inout`
 
 error[E0410]: `w` is assigned, but `w` is a borrow that cannot be written through
   at fail/lending_reader_given_a_value.cb:30:2

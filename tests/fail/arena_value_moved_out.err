@@ -1,0 +1,71 @@
+error[E0701]: `t.nodes.Get(h) or { panic("gone") }` cannot be returned: that would move it out of `t`, which `t.nodes.Get(h)` only lends
+  at fail/arena_value_moved_out.cb:15:9
+   |
+15 |     return t.nodes.Get(h) or { panic("gone") }
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.nodes.Get(h) or { panic("gone") })`
+help: to lend the caller a `Node` that stays in `t`, say so in the signature
+   |
+14 | func (t Tree) Find(h arena.Handle[Node]) Node from t {
+   |                                               ++++++
+
+error[E1502]: `t.nodes.Get(h)` lends a `Node` that stays in `t.nodes`, and it may be absent
+  at fail/arena_value_moved_out.cb:19:9
+    |
+ 19 |     return t.nodes.Get(h)
+    |            ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Node` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.nodes.Get(h) or { ... }`
+help: or run a block only when it is there: `if v := t.nodes.Get(h) { ... }`
+help: to take the value out and return it, call `Remove` in place of `Get`
+
+error[E1502]: `t.nodes.Get(at)` lends a `Node` that stays in `t.nodes`, and it may be absent
+  at fail/arena_value_moved_out.cb:23:9
+    |
+ 23 |     return t.nodes.Get(at)
+    |            ^^^^^^^^^^^^^^^ this has to be unwrapped here, or be returned by a function that lends it as well
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Node` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.nodes.Get(at) or { ... }`
+help: or run a block only when it is there: `if v := t.nodes.Get(at) { ... }`
+help: to hand on what `t.nodes.Get(at)` lends, say in the signature what it borrows from
+    |
+ 22 | func (t Tree) Look(at arena.Handle[Node]) Node? from t {
+    |                                                 ++++++
+
+error[E0701]: `nodes.Get(h) or { return }` cannot be passed to parameter `n` of `keep`, which is `sink`: that would move it out of `nodes`, which `nodes.Get(h)` only lends
+  at fail/arena_value_moved_out.cb:31:7
+   |
+31 |     keep(nodes.Get(h) or { return })
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(nodes.Get(h) or { return })`
+help: to take the value out, call `Remove` in place of `Get`: it gives the value to the caller
+
+error[E0701]: `n` cannot be stored in `all`: that would move it out of the loop variable `n`, which `nodes.All()` lends for the turn
+  at fail/arena_value_moved_out.cb:34:21
+   |
+33 |     for _, n := range nodes.All() {
+   |            ~ `n` is the value where `nodes.All()` has it: its `yield` takes the value in the default mode, which lends it
+34 |         all = append(all, n)
+   |                           ^ a `Node` is moved, not copied
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(n)`
+help: a function whose `yield` takes the value with `sink` gives each value to the loop, as `func(yield func(_ sink Node) bool)` does
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

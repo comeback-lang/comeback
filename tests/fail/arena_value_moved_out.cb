@@ -1,0 +1,36 @@
+// A value leaves an arena with `Remove`, and is lent by everything else.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+type Tree struct{ nodes arena.Arena[Node] }
+
+func (t Tree) Find(h arena.Handle[Node]) Node {
+	return t.nodes.Get(h) or { panic("gone") }
+}
+
+func (t inout Tree) Cut(h arena.Handle[Node]) Node? {
+	return t.nodes.Get(h)
+}
+
+func (t Tree) Look(at arena.Handle[Node]) Node? {
+	return t.nodes.Get(at)
+}
+
+func keep(n sink Node) {}
+
+func main() {
+	var nodes arena.Arena[Node]
+	h := nodes.Insert(Node{name: "a"})
+	keep(nodes.Get(h) or { return })
+	all := []Node{}
+	for _, n := range nodes.All() {
+		all = append(all, n)
+	}
+}

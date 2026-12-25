@@ -160,15 +160,15 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 16 | `cb convert` | |
 | 17 | Self hosting | |
 
-Not there yet: a standard library and the packages of other modules, goroutines and
-channels, and views, which are structs whose fields are windows and borrows. Until views
-arrive a function returns values it owns, or one place of what it was given, as an
-accessor of a container does, or a function value that borrows from it, as an iterator
-does. Smaller limits of this version: a deferred `clear`, `delete`, `copy`, `pop` or
-`swap` has to be wrapped in a function literal, and a function of C takes no struct by
-value, has no `...` parameters and is not declared `extern blocking` yet. `print` and
-`println` write no member of a closed enum, whose name `fmt` will write:
-`println(int(s))` writes its number.
+Not there yet: a standard library, of which only the packages `iter` and `arena` are here,
+the packages of other modules, goroutines and channels, and views, which are structs whose
+fields are windows and borrows. Until views arrive a function returns values it owns, or
+one place of what it was given, as an accessor of a container does, or a function value
+that borrows from it, as an iterator does. Smaller limits of this version: a deferred
+`clear`, `delete`, `copy`, `pop` or `swap` has to be wrapped in a function literal, and a
+function of C takes no struct by value, has no `...` parameters and is not declared
+`extern blocking` yet. `print` and `println` write no member of a closed enum, whose name
+`fmt` will write: `println(int(s))` writes its number.
 
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken

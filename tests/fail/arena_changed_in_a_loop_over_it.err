@@ -1,0 +1,30 @@
+error[E0812]: `nodes` is lent for writing while the body of the loop changes it
+  at fail/arena_changed_in_a_loop_over_it.cb:15:20
+   |
+15 |     for h, n := range nodes.Each {
+   |                       ^^^^^ `nodes` is lent for writing here, for the whole loop
+16 |         if n.name == "a" {
+17 |             nodes.Remove(h)
+   |             ~~~~~ the body of the loop changes `nodes` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long
+help: let the body work on what each turn hands it, gather in a variable that is declared before the loop what is to be done, and do that to `nodes` after the loop
+
+error[E0810]: `nodes` is changed by the body of the loop while the result of `nodes.All()` borrows from it
+  at fail/arena_changed_in_a_loop_over_it.cb:22:4
+   |
+20 |     for h, n := range nodes.All() {
+   |                       ~~~~~ the result of `nodes.All()` borrows `nodes` here
+   |                       ~~~~~~~~~~~ the loop uses the result of `nodes.All()` here, and runs its body from inside that use
+21 |         if n.name == "a" {
+22 |             nodes.Remove(h)
+   |             ^^^^^ `nodes` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `nodes.All()` is no longer used
+help: gather in a variable of its own what is to be changed, and change `nodes` after the loop
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

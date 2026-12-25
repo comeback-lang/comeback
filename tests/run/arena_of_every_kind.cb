@@ -1,0 +1,91 @@
+package main
+
+import "arena"
+
+// An arena takes a value of any type, and gives the same type back.
+type Shape interface {
+	Area() int
+}
+
+type square struct{ side int }
+
+func (s square) Area() int { return s.side * s.side }
+
+type Either interface {
+	int | string | []int
+}
+
+type empty struct{}
+
+func total[T any](a arena.Arena[T], size func(x T) int) int {
+	n := 0
+	for _, x := range a.All() {
+		n += size(x)
+	}
+	return n
+}
+
+func main() {
+	var nums arena.Arena[int]
+	h := nums.Insert(41)
+	(nums.At(h) or { return })++
+	n := nums.Get(h) or { 0 }
+	println(n, total(nums, func(x int) int { return x }))
+
+	var words arena.Arena[string]
+	w := words.Insert("one")
+	(words.At(w) or { return }) += " and two"
+	println(words.Get(w) or { "" }, total(words, func(x string) int { return len(x) }))
+
+	// An element is the place that holds the whole slice, so it grows.
+	var lists arena.Arena[[]int]
+	l := lists.Insert([]int{1, 2})
+	list := &lists.At(l) or { return }
+	list = append(list, 3)
+	println(len(lists.Get(l) or { return }), total(lists, func(x []int) int { return len(x) }))
+
+	// A function value stays where it is, and is called there.
+	count := 0
+	var calls arena.Arena[mutating func(int) int]
+	c := calls.Insert(func(by int) int {
+		count += by
+		return count
+	})
+	println((calls.At(c) or { return })(2), (calls.At(c) or { return })(3))
+
+	var shapes arena.Arena[Shape]
+	s := shapes.Insert(square{side: 3})
+	shapes.Insert(square{side: 4})
+	println((shapes.Get(s) or { return }).Area(), total(shapes, func(x Shape) int { return x.Area() }))
+
+	var mixed arena.Arena[Either]
+	mixed.Insert(7)
+	mixed.Insert("seven")
+	mixed.Insert([]int{7, 7})
+	for _, x := range mixed.All() {
+		switch v := &x.(type) {
+		case int:
+			print(v, " ")
+		case string:
+			print(v, " ")
+		case []int:
+			println(len(v))
+		}
+	}
+
+	// `none` is a value of its type, and is found as one.
+	var maybe arena.Arena[string?]
+	a, b := maybe.Insert(none), maybe.Insert("there")
+	println(maybe.Len(), maybe.Remove(a) == none, maybe.Len(), maybe.Get(a) == none, maybe.Get(b) == none)
+
+	// Values without size have handles as well.
+	var marks arena.Arena[empty]
+	x, y := marks.Insert(empty{}), marks.Insert(empty{})
+	println(x == y, marks.Get(x) == none, marks.Remove(x) == none, marks.Get(x) == none, marks.Len())
+
+	// An arena in an arena.
+	var rows arena.Arena[arena.Arena[string]]
+	r := rows.Insert(arena.Arena[string]{})
+	cell := (rows.At(r) or { return }).Insert("cell")
+	println((rows.Get(r) or { return }).Get(cell) or { "" })
+}

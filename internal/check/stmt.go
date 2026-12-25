@@ -1823,6 +1823,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 				Code:    diag.InvalidRange,
 				Message: "`" + c.text(over) + "` is " + c.describe(x) + ", which a loop cannot range over",
 				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice, a map or a function"},
+				Help:    c.loopHelp(x.typ, over),
 			}
 			c.shapeless(&d, ranged, "a loop over a value", "~[]int", "")
 			c.report(d)

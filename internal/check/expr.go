@@ -1660,12 +1660,33 @@ func (c *checker) renamedApartWrong(x operand, target types.Type, context string
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
+	if o := T.Origin(a); o != types.Invalid && o == T.Origin(b) && c.keepsFields(a) {
+		// Two instances of a type of another package, which does not show how it is made.
+		d.Notes = []string{"`" + c.typeName(a) + "` and `" + c.typeName(b) + "` are instances of one type for different type arguments, and a value of the one is no value of the other"}
+		c.report(d)
+		return
+	}
 	if c.tree.Node(c.strip(x.node)).Kind == syntax.NodeCall && T.Kind(c.info.TypeOf[c.strip(x.node)]) == types.KindTuple {
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(x.typ) + "`: `" + c.convName(target) + "(...)`"}
 	} else {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
 	}
 	c.report(d)
+}
+
+// keepsFields reports whether t is a struct with a field that belongs to another package: what
+// its fields mean is known there only.
+func (c *checker) keepsFields(t types.Type) bool {
+	T := &c.info.Types
+	if T.Under(t) != types.KindStruct {
+		return false
+	}
+	for i := 0; i < T.NumFields(t); i++ {
+		if f := T.Field(t, i); c.hidden(f.Name, f.Pkg) {
+			return true
+		}
+	}
+	return false
 }
 
 // wholeNote says why a function that takes parameter i by `inout var` does not stand

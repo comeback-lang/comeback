@@ -1,0 +1,36 @@
+error[E0703]: `node.name` is used after `node` was moved
+  at fail/arena_owns_what_it_is_given.cb:18:10
+   |
+17 |     h := nodes.Insert(node)
+   |                       ~~~~ `node` is moved here
+18 |     println(node.name)
+   |             ^^^^^^^^^ `node` holds no value here
+   |
+note: a `Node` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `node`, move a copy of it: `clone(node)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `node` with its caller
+
+error[E0703]: `nodes` is used after it was moved
+  at fail/arena_owns_what_it_is_given.cb:20:10
+   |
+19 |     other := nodes
+   |              ~~~~~ `nodes` is moved here
+20 |     println(nodes.Len(), other.Len())
+   |             ^^^^^ `nodes` holds no value here
+   |
+note: an `arena.Arena[Node]` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `nodes`, move a copy of it: `clone(nodes)`
+help: use `nodes` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `other` is used after it was moved
+  at fail/arena_owns_what_it_is_given.cb:21:23
+   |
+21 |     println(size(other), other.Get(h) == none)
+   |                  ~~~~~ `other` is moved here
+   |                          ^^^^^ `other` holds no value here
+   |
+note: an `arena.Arena[Node]` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `other`, move a copy of it: `clone(other)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `other` with its caller
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

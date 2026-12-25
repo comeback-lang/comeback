@@ -1,0 +1,75 @@
+error[E0410]: `(d.Back() or { return }).n` is assigned, but what `d.Back()` returns is lent for reading
+  at fail/arena_of_the_programs_own.cb:68:2
+   |
+17 | func (d Deque) Back() Item? from d {
+   |                             ~~~~~~ what `Back` returns borrows from `d`
+  ...
+68 |     (d.Back() or { return }).n = 5
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Back` takes `d` in the default mode, which lends it for reading
+help: to write through what the call returns, call `BackMut` in place of `Back`: it has the same parameters and the same result, and takes the receiver with `inout`
+
+error[E0701]: `d.Front() or { return }` cannot be stored in `kept`: that would move it out of `d`, which `d.Front()` only lends
+  at fail/arena_of_the_programs_own.cb:70:22
+   |
+70 |     kept = append(kept, d.Front() or { return })
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^ an `Item` is moved, not copied
+   |
+note: an `Item` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(d.Front() or { return })`
+
+error[E0418]: `t` is of type `Tree` and has no elements to index
+  at fail/arena_of_the_programs_own.cb:75:10
+   |
+75 |     println(t[id].n)
+   |             ^ not a string, an array, a slice or a map
+   |
+help: `t.Get(id)` lends an `Item` to read it
+
+error[E0421]: `t` is of type `Tree`, which a loop cannot range over
+  at fail/arena_of_the_programs_own.cb:76:17
+   |
+76 |     for v := range t {
+   |                    ^ not a number, a string, an array, a slice, a map or a function
+
+error[E0701]: `t.Get(id) or { return }` cannot be stored in `kept`: that would move it out of `t`, which `t.Get(id)` only lends
+  at fail/arena_of_the_programs_own.cb:80:22
+   |
+80 |     kept = append(kept, t.Get(id) or { return })
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^ an `Item` is moved, not copied
+   |
+note: an `Item` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(t.Get(id) or { return })`
+
+error[E0422]: `len` cannot be applied to `*p`, which is of type `Tree`
+  at fail/arena_of_the_programs_own.cb:84:14
+   |
+84 |     println(len(*p), p[ID{at: 0}].n)
+   |                 ^^ this has no length
+   |
+note: strings, arrays, slices and maps have a length
+help: `p.Len()` is the number of values that it holds
+
+error[E0418]: `p` is of type `*Tree` and has no elements to index
+  at fail/arena_of_the_programs_own.cb:84:19
+   |
+84 |     println(len(*p), p[ID{at: 0}].n)
+   |                      ^ not a string, an array, a slice or a map
+   |
+help: `p.Get(ID{at: 0})` lends an `Item` to read it
+
+error[E0409]: `p.Get(ID{at: 0})` cannot be assigned to: `Get` lends the `Item` that is there, or nothing
+  at fail/arena_of_the_programs_own.cb:85:2
+   |
+44 | func (t Tree) Get(id ID) Item? from t {
+   |                                ~~~~~~ what `Get` returns borrows from `t`
+  ...
+85 |     p.Get(ID{at: 0}) = Item{n: 1}
+   |     ^^^^^^^^^^^^^^^^ there may be no `Item` here to write to
+   |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`
+help: to give the value that is there another one, unwrap it: `(p.Get(ID{at: 0}) or { return }) = ...`, with a block that leaves
+help: to fill a place that is empty, write a function that takes `t inout Tree` and assigns it there
+
+cb: found 8 errors; run `cb explain E0410` to read more about the first

@@ -1,0 +1,22 @@
+// A value that is put into an arena belongs to it, and so does an arena to its variable.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+func size(nodes sink arena.Arena[Node]) int { return nodes.Len() }
+
+func main() {
+	var nodes arena.Arena[Node]
+	node := Node{name: "b"}
+	h := nodes.Insert(node)
+	println(node.name)
+	other := nodes
+	println(nodes.Len(), other.Len())
+	println(size(other), other.Get(h) == none)
+}

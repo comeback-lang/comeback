@@ -1,0 +1,28 @@
+// The messages name the method that does what is meant.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+func main() {
+	var nodes arena.Arena[Node]
+	h := nodes.Insert(Node{name: "a"})
+	n := nodes[h]
+	nodes[h].name = "b"
+	delete(nodes, h)
+	println(len(nodes))
+	for _, m := range nodes {
+		println(m.name)
+	}
+	for _, m := range nodes.All {
+		println(m.name)
+	}
+	for _, m := range nodes.Each() {
+		println(m.name)
+	}
+}

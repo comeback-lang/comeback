@@ -1,0 +1,29 @@
+error[E0201]: undefined name `arena`
+  at fail/arena_without_its_import.cb:8:7
+  |
+8 |     next arena.Handle[Node]?
+  |          ^^^^^ this file does not import the package `arena`
+  |
+note: `arena` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+4 | import "iter"
+  |              +
+5 | import "arena"
+  | ++++++++++++++
+
+error[E0201]: undefined name `arena`
+  at fail/arena_without_its_import.cb:20:12
+   |
+20 |     var nodes arena.Arena[Node]
+   |               ^^^^^ this file does not import the package `arena`
+   |
+note: `arena` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+   |
+ 4 | import "iter"
+   |              +
+ 5 | import "arena"
+   | ++++++++++++++
+
+cb: found 2 errors; run `cb explain E0201` to read more about the first

@@ -706,6 +706,7 @@ func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 		d.Notes = []string{"what the function returns is a place of `" + o.Name + "`, so the function is lent the caller's value itself, also of a type that is copied everywhere else; only the mode `inout` lets it change that"}
 	}
 	if o.Loop {
+		c.info.Objects[root].Used = true // one mistake, one message
 		by := c.rangedBy(root)
 		d.Primary.Text = "this would change what " + by + " lends for reading"
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value where " + by + " has it: its `yield` takes the value in the default mode, which lends it for reading"}}
@@ -940,7 +941,11 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if lacking != "" {
 			return c.badShapeFor(arg(0), measured, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{}, "`"+name+"`", "", lacking)
 		}
-		return c.badShape(arg(0), measured, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{}, "`"+name+"`", "~[]int")
+		help := []string{}
+		if b == BuiltinLen {
+			help = c.countHelp(x.typ, arg(0))
+		}
+		return c.badShape(arg(0), measured, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, help, "`"+name+"`", "~[]int")
 
 	case BuiltinCopy:
 		if !c.builtinCount(node, 2, 2) {
@@ -988,8 +993,8 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		}
 		emptied := m.typ
 		if T.Under(m.typ) != types.KindMap {
-			c.rest(n.B, 1)
-			help := []string{}
+			key := c.expr(arg(1))
+			help := c.removeHelp(m.typ, arg(0), key, c.text(arg(1)))
 			if T.Under(m.typ) == types.KindSlice {
 				help = []string{"a slice has no `delete`; to drop its last element, shorten it: `s = s[:len(s)-1]`"}
 			}
@@ -1439,7 +1444,7 @@ func (c *checker) appendCall(node int32) operand {
 				d.Help = []string{"compute the result of the call once, into a variable, and use the variable in both places"}
 				if at := c.lentAt(c.lentIn(first)); at != 0 {
 					// A call that lends a place of its argument, `a.At(k).list`.
-					d.Help = []string{"make the call once, and bind a variable to what it lends: `v := &" + c.text(c.info.Objects[at].call) + "`; then use `v` in both places"}
+					d.Help = []string{"make the call once, and bind a variable to what it lends: `v := &" + c.unwrappedText(c.lentIn(first)) + "`; then use `v` in both places"}
 				}
 			case statement:
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.Start, End: n.Span.Start}, Replacement: c.tree.Text(first) + " = ", Text: "assign the result back"}}

@@ -1,0 +1,117 @@
+// Package lru keeps the values that were used last, up to a number of them.
+package lru
+
+import "arena"
+
+type handle[V any] = arena.Handle[entry[V]]
+
+type entry[V any] struct {
+	key        string
+	value      V
+	prev, next handle[V]? // none at the two ends of the list
+}
+
+// Cache finds a value by its key, and gives up the one that was not used for the longest time
+// when it is full. The list of the entries is linked both ways, by handles.
+type Cache[V any] struct {
+	limit int
+	nodes arena.Arena[entry[V]]
+	index map[string]handle[V]
+	head  handle[V]? // the entry that was used last
+	tail  handle[V]? // the one that was not used for the longest time
+}
+
+// New returns a cache for a number of values.
+func New[V any](limit int) Cache[V] {
+	return Cache[V]{limit: limit}
+}
+
+// Get lends the value that is stored under key, which is the one that was used last then.
+func (c inout Cache[V]) Get(key string) V? from c {
+	h := c.index[key] or return
+	c.unlink(h)
+	c.pushFront(h)
+	e := &c.nodes.At(h) or { panic("lru: the index names an entry that is gone") }
+	return e.value
+}
+
+// Put stores value under key.
+func (c inout Cache[V]) Put(key string, value sink V) {
+	h := c.index[key] or {
+		c.insert(key, value)
+		return
+	}
+	e := &c.nodes.At(h) or { panic("lru: the index names an entry that is gone") }
+	e.value = value
+	c.unlink(h)
+	c.pushFront(h)
+}
+
+// Len returns the number of values in the cache.
+func (c Cache[V]) Len() int { return c.nodes.Len() }
+
+// Keys returns the keys, from the one that was used last.
+func (c Cache[V]) Keys() []string {
+	keys := []string{}
+	at := c.head
+	for h := at {
+		e := c.nodes.Get(h) or { break }
+		keys = append(keys, e.key)
+		at = e.next
+	}
+	return keys
+}
+
+func (c inout Cache[V]) insert(key string, value sink V) {
+	if len(c.index) >= c.limit {
+		c.evict()
+	}
+	h := c.nodes.Insert(entry[V]{key: key, value: value})
+	c.index[key] = h
+	c.pushFront(h)
+}
+
+func (c inout Cache[V]) evict() {
+	h := c.tail or { return }
+	c.unlink(h)
+	e := c.nodes.Remove(h) or { return }
+	delete(c.index, e.key)
+}
+
+// unlink takes an entry out of the list, and leaves its own links as they were.
+func (c inout Cache[V]) unlink(h handle[V]) {
+	e := c.nodes.Get(h) or { return }
+	prev, next := e.prev, e.next
+	c.setNext(prev, next)
+	c.setPrev(next, prev)
+}
+
+// pushFront makes an entry the head of the list.
+func (c inout Cache[V]) pushFront(h handle[V]) {
+	old := c.head
+	e := &c.nodes.At(h) or { return }
+	e.prev = none
+	e.next = old
+	c.setPrev(old, h)
+	c.head = h
+}
+
+// setNext makes `to` follow the entry `of`. Where `of` is none, `to` becomes the head.
+func (c inout Cache[V]) setNext(of handle[V]?, to handle[V]?) {
+	h := of or {
+		c.head = to
+		return
+	}
+	e := &c.nodes.At(h) or { return }
+	e.next = to
+}
+
+// setPrev makes `to` precede the entry `of`. Where `of` is none, `to` becomes the tail.
+func (c inout Cache[V]) setPrev(of handle[V]?, to handle[V]?) {
+	h := of or {
+		c.tail = to
+		return
+	}
+	e := &c.nodes.At(h) or { return }
+	e.prev = to
+}

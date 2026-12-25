@@ -194,31 +194,33 @@ type problem struct {
 }
 
 type loader struct {
-	on       target.Target // what the program is built for, which decides its files
-	runtime  int           // the package `runtime` among the packages, or 0 before it has a place
-	iter     int           // the package `iter` among the packages, or 0 when nothing imports it
-	cwd      string
-	root     string // the directory of `cb.mod`, absolute; empty when there is none
-	module   string
-	hasMod   bool
-	mod      source.File
-	modSpan  source.Span // where `cb.mod` names the module path
-	searched string      // the directory the search for `cb.mod` started in
-	files    []file
-	size     int
-	pkgs     []pkg
-	byDir    map[string]int
-	stack    []int
-	via      []place
-	problems []problem
-	diags    []diag.Diagnostic
+	on      target.Target // what the program is built for, which decides its files
+	runtime int           // the package `runtime` among the packages, or 0 before it has a place
+	// libraries has the packages that come with cb and that the program imports, by path.
+	libraries map[string]library
+	cwd       string
+	root      string // the directory of `cb.mod`, absolute; empty when there is none
+	module    string
+	hasMod    bool
+	mod       source.File
+	modSpan   source.Span // where `cb.mod` names the module path
+	searched  string      // the directory the search for `cb.mod` started in
+	files     []file
+	size      int
+	pkgs      []pkg
+	byDir     map[string]int
+	stack     []int
+	via       []place
+	problems  []problem
+	diags     []diag.Diagnostic
 }
 
 // standardNames has the first element of the import paths of Go's standard library,
-// which comeback's own will follow: a path that starts with one of them is taken for a
-// package of the standard library, and never for one of the program's own.
+// which comeback's own will follow, and `arena`, which only comeback has: a path that starts
+// with one of them is taken for a package of the standard library, and never for one of the
+// program's own.
 var standardNames = []string{
-	"archive", "bufio", "bytes", "cmp", "compress", "container", "context", "crypto",
+	"archive", "arena", "bufio", "bytes", "cmp", "compress", "container", "context", "crypto",
 	"database", "debug", "embed", "encoding", "errors", "expvar", "flag", "fmt", "go",
 	"hash", "html", "image", "index", "io", "iter", "log", "maps", "math", "mime", "net",
 	"os", "path", "plugin", "reflect", "regexp", "runtime", "slices", "sort", "strconv",
@@ -243,7 +245,7 @@ func isStandard(path string) bool {
 // given whatever its name and its `//cb:build` line say, as a file that the command
 // line names is.
 func Single(src source.File, on target.Target) (Program, []diag.Diagnostic) {
-	l := loader{on: target.Or(on), byDir: map[string]int{}}
+	l := loader{on: target.Or(on), byDir: map[string]int{}, libraries: map[string]library{}}
 	l.pkgs = append(l.pkgs, pkg{state: loading})
 	l.stack = append(l.stack, 0)
 	l.via = append(l.via, place{})
@@ -258,7 +260,7 @@ func Single(src source.File, on target.Target) (Program, []diag.Diagnostic) {
 // is built whatever they say, as in Go: so a file can be checked by itself on any
 // machine.
 func Load(targets []string, on target.Target) (Program, []diag.Diagnostic) {
-	l := loader{on: target.Or(on), byDir: map[string]int{}}
+	l := loader{on: target.Or(on), byDir: map[string]int{}, libraries: map[string]library{}}
 	cwd, err := host.WorkingDirectory()
 	if err == nil {
 		l.cwd = cwd
@@ -601,8 +603,8 @@ func (l *loader) resolve(from int, at place, path string) int {
 	if path == runtimePath {
 		return l.runtimePackage()
 	}
-	if path == iterPath {
-		return l.iterPackage()
+	if p, held := l.libraryPackage(path); held {
+		return p
 	}
 	inModule := l.hasMod && (path == l.module || strings.HasPrefix(path, l.module+"/"))
 	// Two paths that differ only by case, or by the Unicode form of a letter, are two
@@ -978,7 +980,7 @@ func distance(a string, b string) int {
 // finish puts the packages in the order they are initialized and reports what was
 // found on the way.
 func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
-	l.addIter()
+	l.addLibraries()
 	l.addRuntime()
 	// Go's order since its version 1.21, which does not depend on how the files of a
 	// program are listed: the packages are sorted by import path, and the first one in
@@ -1055,7 +1057,7 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name}
 	for _, p := range order {
 		from := l.pkgs[p]
-		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Held: p == l.runtime || (l.iter != 0 && p == l.iter), Imports: []Import{}, Deps: []int{}}
+		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Held: p == l.runtime || l.isLibrary(p), Imports: []Import{}, Deps: []int{}}
 		if out.Path == "" {
 			out.Path = out.Name
 		}
@@ -1155,7 +1157,7 @@ func (l *loader) describe(p problem, modStart int) (diag.Diagnostic, bool) {
 			Code:    diag.NotImplemented,
 			Message: "packages of the standard library are not supported yet",
 			Primary: diag.Label{Span: p.at.span, Text: quoted + " is a package of the standard library"},
-			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet", "this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the packages `iter` and `runtime`"},
+			Notes:   []string{"this is part of the comeback language, but this version of cb does not compile it yet", "this version of cb builds the packages of one module, and nothing comes with it but the builtin functions and the packages `arena`, `iter` and `runtime`"},
 		}
 		if p.path == "fmt" || p.path == "log" {
 			d.Help = []string{"to print a line, call the builtin `println`, which needs no import"}

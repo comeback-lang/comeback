@@ -1,0 +1,25 @@
+// A loop over an arena holds it until the loop ends, and what is to be removed is gathered.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+func main() {
+	var nodes arena.Arena[Node]
+	nodes.Insert(Node{name: "a"})
+	for h, n := range nodes.Each {
+		if n.name == "a" {
+			nodes.Remove(h)
+		}
+	}
+	for h, n := range nodes.All() {
+		if n.name == "a" {
+			nodes.Remove(h)
+		}
+	}
+}

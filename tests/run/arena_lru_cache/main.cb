@@ -1,0 +1,74 @@
+package main
+
+import "example.com/app/lru"
+
+// Page is a value that says when it is freed.
+type Page struct {
+	name string
+	data []int
+}
+
+func (p inout Page) cleanup() {
+	println("free", p.name)
+}
+
+func page(name string, n int) Page {
+	return Page{name: name, data: []int{n, n + 1}}
+}
+
+func keys[V any](c lru.Cache[V]) {
+	for i, k := range c.Keys() {
+		if i > 0 {
+			print(" ")
+		}
+		print(k)
+	}
+	println("", c.Len())
+}
+
+func pages() {
+	c := lru.New[Page](3)
+	c.Put("a", page("a", 1))
+	c.Put("b", page("b", 2))
+	c.Put("c", page("c", 3))
+	keys(c)
+	if p := &c.Get("a") {
+		p.data = append(p.data, 7)
+		println(p.name, len(p.data), p.data[2])
+	}
+	keys(c)
+	c.Put("d", page("d", 4))
+	keys(c)
+	if _ := c.Get("b") {
+		println("b is there")
+	} else {
+		println("b is gone")
+	}
+	c.Put("c", page("c again", 5))
+	keys(c)
+	n := (c.Get("a") or { return }).data[2]
+	println(n)
+	println("end")
+}
+
+func main() {
+	pages()
+
+	// A value of a copy type.
+	c := lru.New[int](2)
+	for i := range 6 {
+		c.Put("abcab"[i%5:i%5+1], i)
+	}
+	keys(c)
+	println(c.Get("a") or { -1 }, c.Get("b") or { -1 }, c.Get("c") or { -1 })
+	x := &c.Get("a") or { return }
+	x++
+	println(c.Get("a") or { -1 })
+
+	// One value is all that the smallest cache holds.
+	s := lru.New[string](1)
+	s.Put("x", "first")
+	s.Put("y", "second")
+	keys(s)
+	println(s.Get("y") or { "none" }, s.Get("x") or { "none" })
+}

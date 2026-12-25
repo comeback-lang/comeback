@@ -1,0 +1,70 @@
+package main
+
+import "arena"
+
+type Item struct {
+	name string
+	n    int
+}
+
+func (i inout Item) cleanup() {
+	println("free", i.name)
+}
+
+func main() {
+	var items arena.Arena[Item]
+	for _, _ := range items.All() {
+		println("an arena without values has no turn")
+	}
+	hs := []arena.Handle[Item]{}
+	for i, name := range []string{"a", "b", "c", "d", "e"} {
+		hs = append(hs, items.Insert(Item{name: name, n: i}))
+	}
+	items.Remove(hs[1])
+	items.Remove(hs[3])
+
+	// The order is that of the slots, and a slot without a value is passed over.
+	for h, i := range items.All() {
+		println(i.name, h == hs[i.n])
+	}
+
+	// The loop changes the values, and says so with the method that it names.
+	for _, i := range items.Each {
+		if i.name == "c" {
+			continue
+		}
+		i.n += 100
+		if i.name == "e" {
+			break
+		}
+	}
+
+	// What is to be removed is gathered first: no value moves while a loop reads them.
+	gone := []arena.Handle[Item]{}
+	for h, i := range items.All() {
+		println(i.name, i.n)
+		if i.n >= 100 {
+			gone = append(gone, h)
+		}
+	}
+	for _, h := range gone {
+		items.Remove(h)
+	}
+	println(items.Len())
+
+	// The rooms are used again, the last one that was left first.
+	f := items.Insert(Item{name: "f", n: 5})
+	g := items.Insert(Item{name: "g", n: 6})
+	for h, i := range items.All() {
+		println(i.name, h == f, h == g)
+	}
+	println(first(items) or { "none" })
+}
+
+// A loop is left from the inside as any other.
+func first(items arena.Arena[Item]) string? {
+	for _, i := range items.All() {
+		return i.name
+	}
+	return none
+}

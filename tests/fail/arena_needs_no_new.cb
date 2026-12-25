@@ -1,0 +1,16 @@
+// The zero value is ready to use.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+func main() {
+	nodes := arena.New[Node]()
+	h := nodes.Insert(Node{name: "a"})
+	println(nodes.Get(h) == none)
+}

@@ -1,0 +1,72 @@
+error[E1502]: `t.nodes.Get(h)` lends a `Node` that stays in `t.nodes`, and it may be absent
+  at fail/arena_lookup_not_unwrapped.cb:18:9
+    |
+ 18 |     return t.nodes.Get(h).name
+    |            ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Node` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.nodes.Get(h) or { ... }`
+help: or run a block only when it is there: `if v := t.nodes.Get(h) { ... }`
+
+error[E1502]: `t.nodes.At(h)` lends a `Node` that stays in `t.nodes`, and it may be absent
+  at fail/arena_lookup_not_unwrapped.cb:24:2
+    |
+ 24 |     t.nodes.At(h).name = "b"
+    |     ^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+  at cb:arena/arena.cb:116:44
+    |
+116 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
+    |                                            ~~~~~~ what `At` returns borrows from `a`
+    |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Node` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.nodes.At(h) or { ... }`
+help: or run a block only when it is there: `if v := t.nodes.At(h) { ... }`
+
+error[E1502]: `t.nodes.Get(h)` lends a `Node` that stays in `t.nodes`, and it may be absent
+  at fail/arena_lookup_not_unwrapped.cb:25:7
+    |
+ 25 |     n := t.nodes.Get(h)
+    |          ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Node` holds a slice, which makes it a move type, so no copy of it is made either
+help: say what happens without it: `t.nodes.Get(h) or { ... }`
+help: or run a block only when it is there: `if v := t.nodes.Get(h) { ... }`
+
+error[E0409]: `t.nodes.At(h)` cannot be assigned to: `At` lends the `Node` that is there, or nothing
+  at fail/arena_lookup_not_unwrapped.cb:27:2
+    |
+ 27 |     t.nodes.At(h) = Node{name: "c"}
+    |     ^^^^^^^^^^^^^ there may be no `Node` here to write to
+  at cb:arena/arena.cb:116:44
+    |
+116 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
+    |                                            ~~~~~~ what `At` returns borrows from `a`
+    |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `a`
+help: to give the value that is there another one, unwrap it: `(t.nodes.At(h) or { return }) = ...`, with a block that leaves
+
+error[E0502]: `t.root` may be absent, but parameter `h` of `t.Name` is `arena.Handle[Node]`
+  at fail/arena_lookup_not_unwrapped.cb:28:17
+   |
+28 |     println(t.Name(t.root))
+   |                    ^^^^^^ this is an `arena.Handle[Node]?`: an `arena.Handle[Node]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `t.root or { ... }` gives a value to use in its place, and `if v := t.root { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+28 |     println(t.Name(t.root or return))
+   |                           +++++++++
+
+cb: found 5 errors; run `cb explain E1502` to read more about the first

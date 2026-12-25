@@ -40,7 +40,7 @@ var hostImports = map[string]bool{"os": true, "os/exec": true, "runtime": true}
 // comeback that cb carries.
 const embedImport = "embed"
 
-var carried = map[string]bool{"runtime": true, "iter": true}
+var carried = map[string]bool{"runtime": true, "iter": true, "arena": true}
 
 // forbiddenImports get a message of their own, because the reason is not the allowlist.
 var forbiddenImports = map[string]string{

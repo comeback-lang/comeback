@@ -153,16 +153,26 @@ func (c *checker) optionalNotLent(node int32, call int32) {
 	if f.Fails {
 		nothing = "gives an error"
 	}
+	unwrap, writes := "unwrap it", text
+	if src.Mode != types.ModeInout {
+		if other, _ := c.twin(call, true); other != "" {
+			// `(a.Get(k) or { return }) = v` would be refused in turn.
+			sel, whole := c.span(c.tree.Node(c.strip(c.tree.Node(call).A)).B), c.span(call)
+			unwrap = "call `" + other + "` and unwrap what it lends"
+			writes = c.tree.File.Slice(source.Span{Start: whole.Start, End: sel.Start}) + other + c.tree.File.Slice(source.Span{Start: sel.End, End: whole.End})
+		}
+	}
+	help := []string{"to give the value that is there another one, " + unwrap + ": `(" + writes + " or { return }) = ...`, with a block that leaves"}
+	if !c.foreign(f.Object) {
+		help = append(help, "to fill a place that is empty, write a function that takes `"+src.Name+" inout "+c.typeName(src.Type)+"` and assigns it there")
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.NotAssignable,
 		Message: "`" + text + "` cannot be assigned to: `" + f.Name + "` lends the " + held + " that is there, or " + nothing,
 		Primary: diag.Label{Span: c.span(node), Text: "there may be no " + held + " here to write to"},
 		Related: c.declaredWithFrom(fi),
 		Notes:   []string{"what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `" + src.Name + "`"},
-		Help: []string{
-			"to give the value that is there another one, unwrap it: `(" + text + " or { return }) = ...`, with a block that leaves",
-			"to fill a place that is empty, write a function that takes `" + src.Name + " inout " + c.typeName(src.Type) + "` and assigns it there",
-		},
+		Help:    help,
 	})
 }
 
@@ -258,7 +268,10 @@ func (c *checker) notOpened(node int32, typ types.Type, held types.Type, from le
 		d.Help[0] = "to keep a copy of it, unwrap it first: `clone(" + text + " or { return })`"
 	}
 	if c.returned == node && c.fn >= 0 && c.results(c.fn).typ == typ {
-		x := operand{mode: modeVar, typ: held, node: node, root: from.root, window: c.info.LendsWindow(c.info.Funcs[from.fn-1], held)}
+		if name, by := c.takenOutBy(c.info.Implicit[node]); name != "" {
+			d.Help = append(d.Help, "to take the value out and return it, call `"+name+"` in place of `"+by+"`")
+		}
+		x := operand{mode: modeVar, typ: held, node: node, root: c.info.Implicit[node], window: c.info.LendsWindow(c.info.Funcs[from.fn-1], held)}
 		if fixes := c.placeClause(node, x); !from.temp && len(fixes) > 0 {
 			fixes[0].Text = "to hand on what `" + text + "` lends, say in the signature what it borrows from"
 			d.Primary.Text = "this has to be unwrapped here, or be returned by a function that lends it as well"
@@ -1132,7 +1145,9 @@ func (c *checker) callReads(d *diag.Diagnostic, call int32) {
 	src := c.info.Objects[c.info.Source(f)]
 	d.Related = append(d.Related, c.declaredWithFrom(fi)...)
 	d.Notes = append(d.Notes, "the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `"+f.Name+"` takes `"+src.Name+"` in the default mode, which lends it for reading")
-	if !c.foreign(f.Object) {
+	if other, does := c.twin(call, true); other != "" {
+		d.Help = append(d.Help, "to write through what the call returns, call `"+other+"` in place of `"+f.Name+"`: it "+does+", and takes the receiver with `inout`")
+	} else if !c.foreign(f.Object) {
 		d.Help = append(d.Help, "to write through what the call returns, declare the "+c.what(c.info.Source(f))+" `"+src.Name+"` of `"+f.Name+"` in the mode `inout`")
 	}
 }
@@ -1167,7 +1182,9 @@ func (c *checker) boundToRead(d *diag.Diagnostic, o Object) {
 		src := c.info.Objects[c.info.Source(f)]
 		d.Related = append(d.Related, c.declaredWithFrom(fi)...)
 		d.Notes = []string{"the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `" + f.Name + "` takes `" + src.Name + "` in the default mode, which lends it for reading"}
-		if !c.foreign(f.Object) {
+		if other, does := c.twin(c.info.Objects[o.Source].call, true); other != "" {
+			d.Help = []string{"to write through `" + o.Name + "`, call `" + other + "` in place of `" + f.Name + "`, and bind `" + o.Name + "` with `&` in front of the call: `" + other + "` " + does + ", and takes the receiver with `inout`"}
+		} else if !c.foreign(f.Object) {
 			d.Help = []string{"to write through `" + o.Name + "`, declare the " + c.what(c.info.Source(f)) + " `" + src.Name + "` of `" + f.Name + "` in the mode `inout`, and bind `" + o.Name + "` with `&` in front of the call"}
 		}
 		return

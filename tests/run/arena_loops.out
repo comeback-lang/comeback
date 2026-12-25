@@ -1,0 +1,18 @@
+free b
+free d
+a true
+c true
+e true
+a 100
+c 2
+e 104
+free a
+free e
+1
+g false true
+c false false
+f true false
+g
+free g
+free c
+free f

@@ -1,0 +1,23 @@
+// `arena` comes with cb, and a file imports it as any other package.
+package main
+
+import "iter"
+
+type Node struct {
+	name string
+	next arena.Handle[Node]?
+}
+
+func count(nodes iter.Seq[Node]) int {
+	n := 0
+	for range nodes {
+		n++
+	}
+	return n
+}
+
+func main() {
+	var nodes arena.Arena[Node]
+	h := nodes.Insert(Node{name: "a"})
+	println(count(func(yield func(Node) bool) {}), h == h)
+}

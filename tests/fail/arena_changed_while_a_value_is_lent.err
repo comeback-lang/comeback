@@ -1,0 +1,59 @@
+error[E0812]: `t.nodes` is lent for writing while `a` borrows from it for writing
+  at fail/arena_changed_while_a_value_is_lent.cb:16:8
+   |
+15 |     a := &t.nodes.At(h) or { return }
+   |           ~~~~~~~ the result of `t.nodes.At(h)` borrows `t.nodes` here, to write through it
+16 |     b := &t.nodes.At(k) or { return }
+   |           ^^^^^^^ `t.nodes` is lent for writing here
+17 |     a.next = k
+   |     ~~~~~~~~~~ `a` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t.nodes`, and which place is not known here, so that all of `t.nodes` stays lent from the call to the last use of what is returned
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+error[E0812]: `nodes` is lent for writing while `n` borrows from it for writing
+  at fail/arena_changed_while_a_value_is_lent.cb:25:7
+   |
+24 |     n := &nodes.At(h) or { return }
+   |           ~~~~~ the result of `nodes.At(h)` borrows `nodes` here, to write through it
+25 |     k := nodes.Insert(Node{name: "b"})
+   |          ^^^^^ `nodes` is lent for writing here
+26 |     n.next = k
+   |     ~~~~~~~~~~ `n` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `nodes`, and which place is not known here, so that all of `nodes` stays lent from the call to the last use of what is returned
+help: use `n` for the last time before this, or reach the value through `n` until then
+
+error[E0810]: `nodes` is lent for writing while `m` borrows from it
+  at fail/arena_changed_while_a_value_is_lent.cb:29:2
+   |
+28 |     m := nodes.Get(h) or { return }
+   |          ~~~~~ the result of `nodes.Get(h)` borrows `nodes` here
+29 |     nodes.Remove(h)
+   |     ^^^^^ `nodes` is lent for writing here: the call may change it
+30 |     println(m.name)
+   |             ~~~~~~ `m` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `nodes`, and which place is not known here, so that all of `nodes` stays lent from the call to the last use of what is returned
+help: use `m` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `nodes` is lent for writing while `up` borrows from it
+  at fail/arena_changed_while_a_value_is_lent.cb:34:4
+   |
+32 |     up := nodes.Get(k) or { return }
+   |           ~~~~~ the result of `nodes.Get(k)` borrows `nodes` here
+33 |     for _, kid := range up.kids {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `up` is used here, after that
+34 |         (nodes.At(kid) or { continue }).prev = k
+   |          ^^^^^ `nodes` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `nodes`, and which place is not known here, so that all of `nodes` stays lent from the call to the last use of what is returned
+help: use `up` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 4 errors; run `cb explain E0812` to read more about the first

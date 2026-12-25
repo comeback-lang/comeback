@@ -639,6 +639,9 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		if lends {
 			d.Primary.Text = "what the caller lent to read could be changed through this"
 			help := []string{"to read, call a method that lends its receiver's places and takes the receiver in the default mode"}
+			if other, does := c.twin(node, false); other != "" {
+				help = []string{"to read, call `" + other + "` in place of `" + name + "`: it " + does + ", and takes the receiver in the default mode"}
+			}
 			help = append(help, d.Help...)
 			d.Help = help
 		}
@@ -943,7 +946,8 @@ func (c *checker) index(node int32) operand {
 		}
 		return operand{mode: modeMapEntry, typ: T.Elem(x.typ), root: x.root}
 	}
-	if y := c.expr(n.B); y.mode == modeType && T.Under(x.typ) == types.KindFunc {
+	by := c.expr(n.B)
+	if by.mode == modeType && T.Under(x.typ) == types.KindFunc {
 		// `double[int](2)`: a type argument for a function that takes none.
 		list := source.Span{Start: c.span(n.A).End, End: n.Span.End}
 		c.report(diag.Diagnostic{
@@ -961,6 +965,7 @@ func (c *checker) index(node int32) operand {
 		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array, a slice or a map"},
 	}
 	c.shapeless(&d, indexed, "an index", "~[]int", why)
+	d.Help = append(d.Help, c.lookupHelp(x.typ, n.A, by, c.text(n.B))...)
 	if T.IsRaw(x.typ) {
 		u := c.unsafeName()
 		d.Notes = []string{"a raw pointer is an address and nothing more: it does not know how many elements lie there, so no index can be checked against it"}

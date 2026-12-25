@@ -565,7 +565,7 @@ func (c *checker) notInPackage(node int32, q int32) {
 				Primary: diag.Label{Span: c.span(n.B), Text: "this " + what + " can be used inside `" + p.Path + "` only"},
 				Related: []diag.Label{{Span: c.span(c.tree.Node(d.node).A), Text: "`" + name + "` is declared here: a name that starts with a lower case letter belongs to its package"}},
 				Notes:   []string{"a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not"},
-				Help:    []string{"use what the package exports; to use this " + what + " from other packages, name it `" + upperFirst(name) + "` where it is declared"},
+				Help:    []string{c.exportHelp(o.Imported, "the package", what, name)},
 			})
 			return
 		}
@@ -575,6 +575,16 @@ func (c *checker) notInPackage(node int32, q int32) {
 	}
 	if p.Held && p.Path == "iter" && name == "Pull" {
 		c.notYet(c.span(n.B), "sequences that are pulled one value at a time, with `iter.Pull`,", []string{"`iter.Pull` runs a sequence on a stack of its own, which this version of cb does not have; until then a sequence is used by a loop, or handed on to another function"})
+		return
+	}
+	if p.Held && p.Path == "arena" && name == "New" {
+		c.report(diag.Diagnostic{
+			Code:    diag.NotInPackage,
+			Message: "package `" + o.Name + "` has no `New`",
+			Primary: diag.Label{Span: c.span(n.B), Text: "an arena needs no function that makes it"},
+			Notes:   []string{"the zero value of an `" + o.Name + ".Arena[T]` is an arena with no values, ready to use"},
+			Help:    []string{"declare a variable: `var nodes " + o.Name + ".Arena[T]`, with the type of the values for `T`"},
+		})
 		return
 	}
 	d := diag.Diagnostic{
@@ -648,7 +658,7 @@ func (c *checker) notExported(node int32, q int32, obj int32) {
 		Primary: diag.Label{Span: c.span(n.B), Text: "this " + c.what(obj) + " can be used inside `" + p.Path + "` only"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + name + "` is declared here: a name that starts with a lower case letter belongs to its package"}},
 		Notes:   []string{"a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not"},
-		Help:    []string{"use what the package exports; to use this " + c.what(obj) + " from other packages, name it `" + upperFirst(name) + "` where it is declared"},
+		Help:    []string{c.exportHelp(c.info.Objects[q].Imported, "the package", c.what(obj), name)},
 	})
 }
 
@@ -692,6 +702,17 @@ func (c *checker) packageAsValue(node int32, obj int32) {
 	})
 }
 
+// exportHelp says what a program does instead of using a name that a package keeps to itself.
+// from is what exports others, and what the kind of the name. A package that comes with cb
+// is not the program's to change.
+func (c *checker) exportHelp(pkg int32, from string, what string, name string) string {
+	help := "use what " + from + " exports"
+	if !c.info.Packages[pkg].Held {
+		help += "; to use this " + what + " from other packages, name it `" + upperFirst(name) + "` where it is declared"
+	}
+	return help
+}
+
 // hiddenMember reports a field or a method that is selected from another package and
 // is not exported. what says what the name is: "field", "method".
 func (c *checker) hiddenMember(at int32, name string, of types.Type, pkg int32, what string, decl int32) {
@@ -716,7 +737,7 @@ func (c *checker) hiddenMember(at int32, name string, of types.Type, pkg int32, 
 		Message: "the " + what + " `" + name + "` of `" + c.typeName(of) + "` is not exported",
 		Primary: diag.Label{Span: c.span(at), Text: "this " + what + " can be used inside `" + p.Path + "` only"},
 		Notes:   []string{"a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package"},
-		Help:    []string{"use what the type exports; to use this " + what + " from other packages, name it `" + upperFirst(name) + "` where it is declared"},
+		Help:    []string{c.exportHelp(pkg, "the type", what, name)},
 	}
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: "`" + name + "` is declared here: a name that starts with a lower case letter belongs to its package"}}
@@ -724,8 +745,33 @@ func (c *checker) hiddenMember(at int32, name string, of types.Type, pkg int32, 
 	c.report(d)
 }
 
+// Library has the import paths of the packages that come with cb and that a program has to
+// import: what the loader finds without a file on the disk.
+var Library = []string{"arena", "iter"}
+
+// importFix returns the edit that adds an import to the file being checked.
+func (c *checker) importFix(path string) []diag.Fix {
+	file := c.tree.Files[c.file]
+	root := c.tree.Node(file.Root)
+	last := int32(0)
+	for j := 0; j < c.tree.ListLen(root.A); j++ {
+		if index := c.tree.ListAt(root.A, j); c.tree.Node(index).Kind == syntax.NodeImportDecl {
+			last = index
+		}
+	}
+	switch {
+	case last != 0:
+		end := c.span(last).End
+		return []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "\nimport \"" + path + "\"", Text: "import the package"}}
+	case file.Package != 0:
+		end := c.span(file.Package).End
+		return []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "\n\nimport \"" + path + "\"", Text: "import the package"}}
+	}
+	return []diag.Fix{}
+}
+
 // unknownPackage adds, to the message on a name that nothing declares, that a package
-// of the program has that name and is not imported by the file.
+// of the program, or one that comes with cb, has that name and is not imported by the file.
 func (c *checker) unknownPackage(d *diag.Diagnostic, name string) bool {
 	if c.knownOtherwise(d, name) {
 		return true
@@ -735,24 +781,17 @@ func (c *checker) unknownPackage(d *diag.Diagnostic, name string) bool {
 			continue
 		}
 		d.Primary.Text = "this file does not import a package `" + name + "`"
-		d.Fixes = []diag.Fix{}
 		d.Notes = []string{"the program has a package `" + p.Path + "`, and a file uses a package only when the file itself imports it"}
-		file := c.tree.Files[c.file]
-		root := c.tree.Node(file.Root)
-		last := int32(0)
-		for j := 0; j < c.tree.ListLen(root.A); j++ {
-			if index := c.tree.ListAt(root.A, j); c.tree.Node(index).Kind == syntax.NodeImportDecl {
-				last = index
-			}
+		d.Fixes = c.importFix(p.Path)
+		return true
+	}
+	for _, path := range Library {
+		if path != name {
+			continue
 		}
-		switch {
-		case last != 0:
-			end := c.span(last).End
-			d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "\nimport \"" + p.Path + "\"", Text: "import the package"}}
-		case file.Package != 0:
-			end := c.span(file.Package).End
-			d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "\n\nimport \"" + p.Path + "\"", Text: "import the package"}}
-		}
+		d.Primary.Text = "this file does not import the package `" + name + "`"
+		d.Notes = []string{"`" + name + "` is a package that comes with cb, and a file uses a package only when the file itself imports it"}
+		d.Fixes = c.importFix(path)
 		return true
 	}
 	return false

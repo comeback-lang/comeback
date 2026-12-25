@@ -1110,6 +1110,9 @@ func (c *checker) lentByCall(x clash, l loan, what string, deferred bool) []stri
 	}
 	if t := c.f.Blocks[x.block].Term; call != "" && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.File.Text[t.Span.Start:t.Span.End] == call && x.acc.span != l.span {
 		// `a.At(k).list = append(a.At(k).list, v)`
+		if kind := c.p.Types.Under(c.p.Funcs[t.Func].Locals[c.p.Funcs[t.Func].Results[0]].Type); kind == types.KindOptional || kind == types.KindResult {
+			call += " or { ... }"
+		}
 		return []string{"make the call once, and bind a variable to what it lends: `v := &" + call + "`; then use `v` in both places"}
 	}
 	if t := c.f.Blocks[x.block].Term; l.kind == loanExcl && x.acc.how == accLendMut && int(x.stmt) >= len(c.f.Blocks[x.block].Stmts) && t.Kind == mir.TermCall && c.p.Funcs[t.Func].LendsPlace(c.p.Types) && c.writtenThrough(t.Dests) && x.use.Start <= l.carrier.Start && (t.Span.End <= x.use.End || x.use.End <= t.Span.Start) {

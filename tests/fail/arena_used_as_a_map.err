@@ -1,0 +1,73 @@
+error[E0418]: `nodes` is of type `arena.Arena[Node]` and has no elements to index
+  at fail/arena_used_as_a_map.cb:15:7
+   |
+15 |     n := nodes[h]
+   |          ^^^^^ not a string, an array, a slice or a map
+   |
+help: `nodes.Get(h)` lends the value to read it
+help: `nodes.At(h)` lends the value to change it
+
+error[E0418]: `nodes` is of type `arena.Arena[Node]` and has no elements to index
+  at fail/arena_used_as_a_map.cb:16:2
+   |
+16 |     nodes[h].name = "b"
+   |     ^^^^^ not a string, an array, a slice or a map
+   |
+help: `nodes.Get(h)` lends the value to read it
+help: `nodes.At(h)` lends the value to change it
+
+error[E0422]: `delete` removes an entry from a map, and `nodes` is of type `arena.Arena[Node]`
+  at fail/arena_used_as_a_map.cb:17:9
+   |
+17 |     delete(nodes, h)
+   |            ^^^^^ not a map
+   |
+help: `nodes.Remove(h)` takes the value out
+
+error[E0422]: `len` cannot be applied to `nodes`, which is of type `arena.Arena[Node]`
+  at fail/arena_used_as_a_map.cb:18:14
+   |
+18 |     println(len(nodes))
+   |                 ^^^^^ this has no length
+   |
+note: strings, arrays, slices and maps have a length
+help: `nodes.Len()` is the number of values that it holds
+
+error[E0421]: `nodes` is of type `arena.Arena[Node]`, which a loop cannot range over
+  at fail/arena_used_as_a_map.cb:19:20
+   |
+19 |     for _, m := range nodes {
+   |                       ^^^^^ not a number, a string, an array, a slice, a map or a function
+   |
+help: `range nodes.All()` lends each value to read it
+help: `range nodes.Each` lends each value to change it
+
+error[E0421]: a loop cannot range over `nodes.All`, a method of the type `func() iter.Seq2[arena.Handle[Node], Node]`
+  at fail/arena_used_as_a_map.cb:22:20
+   |
+22 |     for _, m := range nodes.All {
+   |                       ^^^^^^^^^ this function takes no `yield`: it returns the function to range over
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: call it, and range over what it returns
+   |
+22 |     for _, m := range nodes.All() {
+   |                                ++
+
+error[E0206]: `nodes.Each` takes 1 argument, but none was given
+  at fail/arena_used_as_a_map.cb:25:31
+    |
+ 25 |     for _, m := range nodes.Each() {
+    |                                  ^ an argument for `yield` is missing
+  at cb:arena/arena.cb:157:29
+    |
+157 | func (a inout Arena[T]) Each(yield func(h Handle[T], v inout T) bool) {
+    |                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `nodes.Each` declares 1 parameter
+    |
+note: `nodes.Each` is a function that a loop ranges over: `yield` is the body of the loop, which the loop passes itself. Such a function is named, not called, where a loop ranges over it and where it is passed as a sequence
+help: write `nodes.Each` without `()`
+    |
+ 25 |     for _, m := range nodes.Each() {
+    |                                 --
+
+cb: found 7 errors; run `cb explain E0418` to read more about the first

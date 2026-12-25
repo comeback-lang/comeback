@@ -81,6 +81,13 @@ The features themselves are described, with programs, in the pages of the
   until the last use of the place, all of it, since the caller does not know which part was
   returned. With `T?` or `T ! E` as the result the function lends a place or says that there
   is none: `r := &t.Find(name) or { return }`.
+* Values that refer to each other, as in a graph, a list that is linked both ways or a tree
+  whose nodes know their parent, are kept in an arena, since each value has one owner. The
+  package `arena` comes with cb: an `arena.Arena[Node]` owns the nodes, and a node refers to
+  another one by its `arena.Handle[Node]`, a small value that is copied, compared and used
+  as the key of a map. A node can be taken out while others still have its handle. The
+  handle finds nothing from then on, so each lookup says what happens then:
+  `n := &nodes.At(h) or { return }`.
 * `for v := next() { ... }` runs while an optional holds a value, beside `if v := opt`.
 * A package variable is written while the program starts, by its own value and by `init`
   functions, and is read only from the moment `main` runs.

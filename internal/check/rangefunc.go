@@ -449,6 +449,28 @@ func (c *checker) loopBody(node int32) operand {
 	return operand{mode: modeValue, typ: T.Mutating(y)}
 }
 
+// changesInLoop returns, as the program would write it, a method to range over that lets the
+// loop of a loop variable change what it reads: `nodes.Each` where the loop ranges over
+// `nodes.All()`. It is empty where the type has no such method.
+func (c *checker) changesInLoop(obj int32) string {
+	o := c.info.Objects[obj]
+	if !o.Loop || o.Func < 0 || !c.info.Funcs[o.Func].Loop {
+		return ""
+	}
+	call := c.tree.Node(c.strip(c.tree.Node(c.info.Funcs[o.Func].Range).B))
+	if call.Kind != syntax.NodeCall {
+		return ""
+	}
+	sel := c.tree.Node(c.strip(call.A))
+	if sel.Kind != syntax.NodeSelector {
+		return ""
+	}
+	if name := c.changingLoop(c.info.TypeOf[sel.A]); name != "" {
+		return c.receiverText(sel.A) + "." + name
+	}
+	return ""
+}
+
 // rangedBy names, for a message, what the loop of a loop variable ranges over, as it
 // is written: "`s.All`".
 func (c *checker) rangedBy(obj int32) string {

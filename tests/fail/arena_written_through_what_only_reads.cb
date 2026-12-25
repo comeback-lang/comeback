@@ -1,0 +1,37 @@
+// `Get` and `All` lend a value to read it, `At` and `Each` to change it.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+type Tree struct {
+	nodes arena.Arena[Node]
+	root  arena.Handle[Node]
+}
+
+func (t Tree) Root() Node? from t {
+	return t.nodes.At(t.root)
+}
+
+func (t inout Tree) RootRef() Node? from t {
+	return t.nodes.Get(t.root)
+}
+
+func main() {
+	var nodes arena.Arena[Node]
+	h := nodes.Insert(Node{name: "a"})
+	n := nodes.Get(h) or { return }
+	n.name = "b"
+	(nodes.Get(h) or { return }).name = "c"
+	for _, m := range nodes.All() {
+		m.name = "d"
+	}
+	m := nodes.At(h) or { return }
+	m.name = "e"
+	nodes.Get(h) = Node{name: "f"}
+}

@@ -1,0 +1,99 @@
+error[E0410]: `At` lends a place of its receiver to write to, but the receiver `t` is read only
+  at fail/arena_written_through_what_only_reads.cb:18:9
+    |
+ 17 | func (t Tree) Root() Node? from t {
+    |       ~ `t` is declared in the default mode, which borrows it for reading
+ 18 |     return t.nodes.At(t.root)
+    |            ^^^^^^^ what the caller lent to read could be changed through this
+  at cb:arena/arena.cb:116:15
+    |
+116 | func (a inout Arena[T]) At(h Handle[T]) T? from a {
+    |               ~~~~~~~~ `At` takes its receiver by `inout`
+    |
+note: a `Tree` holds a slice, which makes it a move type, and a receiver of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to read, call `Get` in place of `At`: it lends the same place, and takes the receiver in the default mode
+help: declare the receiver `inout`
+    |
+ 17 | func (t inout Tree) Root() Node? from t {
+    |         +++++
+
+error[E0410]: the caller of `RootRef` may write to what is returned, but what `t.nodes.Get(t.root)` returns is lent for reading
+  at fail/arena_written_through_what_only_reads.cb:22:9
+    |
+ 22 |     return t.nodes.Get(t.root)
+    |            ^^^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `a` in the default mode, which lends it for reading
+help: to write through what the call returns, call `At` in place of `Get`: it lends the same place, and takes the receiver with `inout`
+
+error[E0410]: `n.name` is assigned, but `n` is a borrow that cannot be written through
+  at fail/arena_written_through_what_only_reads.cb:29:2
+    |
+ 28 |     n := nodes.Get(h) or { return }
+    |     ~ `n` is bound to what the call lends without `&`, which is to read it
+ 29 |     n.name = "b"
+    |     ^^^^^^ this would change what `n` only reads
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `a` in the default mode, which lends it for reading
+help: to write through `n`, call `At` in place of `Get`, and bind `n` with `&` in front of the call: `At` lends the same place, and takes the receiver with `inout`
+
+error[E0410]: `(nodes.Get(h) or { return }).name` is assigned, but what `nodes.Get(h)` returns is lent for reading
+  at fail/arena_written_through_what_only_reads.cb:30:2
+    |
+ 30 |     (nodes.Get(h) or { return }).name = "c"
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `a` in the default mode, which lends it for reading
+help: to write through what the call returns, call `At` in place of `Get`: it lends the same place, and takes the receiver with `inout`
+
+error[E0410]: `m.name` is assigned, but the loop variable `m` is read only
+  at fail/arena_written_through_what_only_reads.cb:32:3
+   |
+31 |     for _, m := range nodes.All() {
+   |            ~ `m` is the value where `nodes.All()` has it: its `yield` takes the value in the default mode, which lends it for reading
+32 |         m.name = "d"
+   |         ^^^^^^ this would change what `nodes.All()` lends for reading
+   |
+note: a `Node` holds a slice, which makes it a move type, and the function that a loop ranges over lends each value as its `yield` says: only a `yield` that takes the value with `inout` lets the loop change it
+help: to change the values where they are, range over `nodes.Each`, whose `yield` takes them with `inout`
+
+error[E0410]: `m.name` is assigned, but `m` is a borrow that cannot be written through
+  at fail/arena_written_through_what_only_reads.cb:35:2
+   |
+34 |     m := nodes.At(h) or { return }
+   |     ~ `m` is bound to what the call lends without `&`, which is to read it
+35 |     m.name = "e"
+   |     ^^^^^^ this would change what `m` only reads
+   |
+note: a function with a `from` clause lends a place that stays where it is. A variable that is declared from the call reads that place, and one that is declared with `&` before the call can be written through: the `&` shows that the write reaches another value
+help: to write through `m`, bind it with `&`
+   |
+34 |     m := &nodes.At(h) or { return }
+   |          +
+
+error[E0409]: `nodes.Get(h)` cannot be assigned to: `Get` lends the `Node` that is there, or nothing
+  at fail/arena_written_through_what_only_reads.cb:36:2
+    |
+ 36 |     nodes.Get(h) = Node{name: "f"}
+    |     ^^^^^^^^^^^^ there may be no `Node` here to write to
+  at cb:arena/arena.cb:108:39
+    |
+108 | func (a Arena[T]) Get(h Handle[T]) T? from a {
+    |                                       ~~~~~~ what `Get` returns borrows from `a`
+    |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `a`
+help: to give the value that is there another one, call `At` and unwrap what it lends: `(nodes.At(h) or { return }) = ...`, with a block that leaves
+
+cb: found 7 errors; run `cb explain E0410` to read more about the first

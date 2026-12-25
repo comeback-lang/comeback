@@ -1,0 +1,71 @@
+package main
+
+import "arena"
+
+// An arena owns the values, and a handle finds one as long as it is in the arena.
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+}
+
+func name(nodes arena.Arena[Node], h arena.Handle[Node]) string {
+	n := nodes.Get(h) or { return "(gone)" }
+	return n.name
+}
+
+func main() {
+	var nodes arena.Arena[Node]
+	println(nodes.Len())
+	first := nodes.Insert(Node{name: "first"})
+	second := nodes.Insert(Node{name: "second", prev: first})
+	(nodes.At(first) or { return }).next = second
+
+	n := nodes.Get(first) or { return }
+	m := nodes.Get(n.next or { return }) or { return }
+	println(n.name, m.name, m.prev == first, nodes.Len())
+
+	// A handle is compared, copied, and is the key of a map.
+	again := first
+	println(again == first, first == second)
+	seen := map[arena.Handle[Node]]int{first: 1}
+	seen[second] = 2
+	seen[again] = 3
+	println(len(seen), seen[first] or { 0 }, seen[second] or { 0 })
+
+	// What is removed is given away, and its handle finds nothing any more.
+	old := nodes.Remove(first) or { return }
+	println(old.name, nodes.Len(), name(nodes, first), name(nodes, second))
+	println(nodes.Remove(first) == none, nodes.At(first) == none, nodes.Len())
+
+	// Another value takes the room, and the old handle does not find it.
+	third := nodes.Insert(Node{name: "third"})
+	println(third == first, name(nodes, first), name(nodes, third), nodes.Len())
+	nodes.Remove(third)
+	fourth := nodes.Insert(Node{name: "fourth"})
+	println(name(nodes, first), name(nodes, third), name(nodes, fourth))
+
+	// The zero value of a handle names no value.
+	var zero arena.Handle[Node]
+	println(name(nodes, zero), nodes.Remove(zero) == none, zero == arena.Handle[Node]{})
+
+	// A clone has values of its own, which the same handles find.
+	twin := clone(nodes)
+	(twin.At(second) or { return }).name = "twin"
+	println(name(nodes, second), name(twin, second), twin.Len())
+
+	// A handle that one of the two gives is not known to the other. The slot may have the same
+	// generation there and no value: nothing is taken out of it, and it is not used twice.
+	nodes.Remove(second)
+	twin.Remove(second)
+	other := twin.Insert(Node{name: "other"})
+	println(nodes.Remove(other) == none, nodes.Get(other) == none, nodes.Len(), twin.Len())
+	fifth, sixth := nodes.Insert(Node{name: "fifth"}), nodes.Insert(Node{name: "sixth"})
+	println(fifth == sixth, name(nodes, fifth), name(nodes, sixth), nodes.Len())
+
+	// Another arena may have a value for the handle, or none.
+	var others arena.Arena[Node]
+	println(name(others, second))
+
+	nodes = arena.Arena[Node]{}
+	println(nodes.Len(), name(nodes, second), name(twin, second))
+}

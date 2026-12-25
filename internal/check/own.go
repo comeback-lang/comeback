@@ -2353,6 +2353,9 @@ func (c *checker) modeHelp(obj int32, mode types.Mode) string {
 	if o.Loop && mode == types.ModeSink {
 		return "a function whose `yield` takes the value with `sink` gives each value to the loop, as `func(yield func(_ sink " + c.typeName(o.Type) + ") bool)` does"
 	}
+	if by := c.changesInLoop(obj); by != "" {
+		return "to change the values where they are, range over `" + by + "`, whose `yield` takes them with `inout`"
+	}
 	if o.Loop {
 		return "to change the values where they are, range over a function whose `yield` takes them with `inout`, as `func(yield func(_ inout " + c.typeName(o.Type) + ") bool)` does"
 	}
@@ -3000,6 +3003,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to give the function a copy of its own, make it before the literal and use that inside: `mine := clone("+place+")`")
 	} else if c.cloneable(x.typ) {
 		help = append(help, "to store a copy of its own, write `clone("+place+")`")
+	}
+	if name, by := c.takenOutBy(x.root); name != "" {
+		help = append(help, "to take the value out, call `"+name+"` in place of `"+by+"`: it gives the value to the caller")
 	}
 	inLiteral := c.captured(x.root)
 	if how == "returned" && !inLiteral {

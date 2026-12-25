@@ -1,0 +1,38 @@
+// Any value may move when one is added, and the one that is lent may be the one removed.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+type Tree struct{ nodes arena.Arena[Node] }
+
+func (t inout Tree) Link(h, k arena.Handle[Node]) {
+	a := &t.nodes.At(h) or { return }
+	b := &t.nodes.At(k) or { return }
+	a.next = k
+	b.prev = h
+}
+
+func main() {
+	var nodes arena.Arena[Node]
+	h := nodes.Insert(Node{name: "a"})
+	n := &nodes.At(h) or { return }
+	k := nodes.Insert(Node{name: "b"})
+	n.next = k
+
+	m := nodes.Get(h) or { return }
+	nodes.Remove(h)
+	println(m.name)
+
+	up := nodes.Get(k) or { return }
+	for _, kid := range up.kids {
+		(nodes.At(kid) or { continue }).prev = k
+	}
+	var t Tree
+	t.Link(h, k)
+}

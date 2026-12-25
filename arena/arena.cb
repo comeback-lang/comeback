@@ -1,0 +1,165 @@
+// Package arena keeps values that refer to each other. It is part of comeback: cb holds it,
+// and compiles it with a program that imports it.
+//
+// Each value in comeback has one owner, so a graph, a list that is linked both ways, or a
+// tree whose nodes know their parent cannot be made of pointers. An [Arena] owns all the
+// values, and gives a [Handle] for each. A value refers to another one by its handle:
+//
+//	type Node struct {
+//		name       string
+//		prev, next arena.Handle[Node]?
+//	}
+//
+//	var nodes arena.Arena[Node]
+//	first := nodes.Insert(Node{name: "first"})
+//	second := nodes.Insert(Node{name: "second", prev: first})
+//	(nodes.At(first) or { return }).next = second
+//
+// A value may be taken out of an arena while others still have its handle. Such a handle
+// finds nothing from then on, also when the arena has put another value in the same slot, so
+// each lookup says what happens then:
+//
+//	n := nodes.Get(first) or { return }
+//	println(n.name)
+//
+// Get lends a value to read it, and At lends it to change it. The value stays in the arena,
+// which is lent for as long as the value is in use. A handle is copied instead, and is kept
+// where it is needed.
+package arena
+
+import "iter"
+
+// Handle names a value in an [Arena]. It is a small value that owns nothing: it is copied, it
+// is compared, and it is the key of a map. Two handles are equal when they name the same
+// value.
+//
+// The zero value of a Handle names no value. A handle belongs to the arena that gave it. In
+// another arena of the same type it may find another value, as an index may in another slice.
+type Handle[T any] struct {
+	slot       uint32
+	generation uint32
+}
+
+// Arena owns values that are added and removed one at a time, in any order. The zero value
+// is an arena with no values, ready to use.
+//
+// A lookup takes the same short time however many values there are. The room of a value that
+// was removed is used for the next one, so an arena takes the room of the most values that
+// it ever held at one time.
+//
+// A clone of an arena has clones of the values, and the handles of the one find them in the
+// other. From then on each gives handles of its own: one that is given after the clone may
+// find another value in the other arena. The same holds for an arena that is given a new one
+// in its place, as in `nodes = arena.Arena[Node]{}`: it starts again, and a handle from before
+// may find a value that is added later.
+type Arena[T any] struct {
+	slots []slot[T]
+	free  []uint32 // the slots that hold no value, and may be used again
+	count int
+}
+
+// slot has the room of one value. Its generation is the one that the handle of the value has:
+// it is 1 for the first value in the slot, and one more each time a value leaves it. Where
+// it would start again it is 0, which no handle has that was given, and the slot stays empty.
+type slot[T any] struct {
+	generation uint32
+	value      T?
+}
+
+// Insert puts v into the arena and returns the handle that finds it.
+func (a inout Arena[T]) Insert(v sink T) Handle[T] {
+	if i := pop(&a.free) {
+		a.count++
+		s := &a.slots[i]
+		s.value = v
+		return Handle[T]{slot: i, generation: s.generation}
+	}
+	i := len(a.slots)
+	if uint64(i) >= 1<<32 {
+		panic("arena: no more than 4294967296 values fit")
+	}
+	a.slots = append(a.slots, slot[T]{generation: 1, value: v})
+	a.count++
+	return Handle[T]{slot: uint32(i), generation: 1}
+}
+
+// Remove takes the value that h names out of the arena and returns it. Its handle finds
+// nothing from then on. It returns none when the value was removed before.
+func (a inout Arena[T]) Remove(h Handle[T]) T? {
+	if !a.has(h) {
+		return none
+	}
+	s := &a.slots[h.slot]
+	v := take(&s.value) or { return none }
+	s.generation++
+	if s.generation != 0 {
+		a.free = append(a.free, h.slot)
+	}
+	a.count--
+	return v
+}
+
+// Len returns the number of values in the arena.
+func (a Arena[T]) Len() int {
+	return a.count
+}
+
+// Get lends the value that h names, to read it, or returns none when the value was removed.
+func (a Arena[T]) Get(h Handle[T]) T? from a {
+	if !a.has(h) {
+		return none
+	}
+	return a.slots[h.slot].value
+}
+
+// At lends the value that h names, to change it, or returns none when the value was removed.
+func (a inout Arena[T]) At(h Handle[T]) T? from a {
+	if !a.has(h) {
+		return none
+	}
+	return a.slots[h.slot].value
+}
+
+// has reports whether the slot of h has the generation of h. The slot may hold no value all
+// the same: an empty slot has the generation that the handle of its next value gets, and
+// another arena, or a clone, may have given that handle already.
+func (a Arena[T]) has(h Handle[T]) bool {
+	return int(h.slot) < len(a.slots) && a.slots[h.slot].generation == h.generation
+}
+
+// All ranges over the handles and the values, to read them:
+//
+//	for h, n := range nodes.All() {
+//		println(n.name)
+//	}
+//
+// The order is that of the slots, which is the order in which the values were added as long
+// as none was removed.
+func (a Arena[T]) All() iter.Seq2[Handle[T], T] from a {
+	return func(yield func(Handle[T], T) bool) {
+		for i, s := range &a.slots {
+			if v := &s.value {
+				if !yield(Handle[T]{slot: uint32(i), generation: s.generation}, v) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// Each ranges over the handles and the values as [Arena.All] does, and lets the loop change
+// each value. It is written without parentheses, since it is itself the function that the
+// loop calls:
+//
+//	for h, n := range nodes.Each {
+//		n.seen = false
+//	}
+func (a inout Arena[T]) Each(yield func(h Handle[T], v inout T) bool) {
+	for i, s := range &a.slots {
+		if v := &s.value {
+			if !yield(Handle[T]{slot: uint32(i), generation: s.generation}, &v) {
+				return
+			}
+		}
+	}
+}

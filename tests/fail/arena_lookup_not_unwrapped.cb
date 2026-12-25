@@ -1,0 +1,29 @@
+// A handle may find nothing, so each lookup says what happens then.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+type Tree struct {
+	nodes arena.Arena[Node]
+	root  arena.Handle[Node]?
+}
+
+func (t Tree) Name(h arena.Handle[Node]) string {
+	return t.nodes.Get(h).name
+}
+
+func main() {
+	var t Tree
+	h := t.nodes.Insert(Node{name: "a"})
+	t.nodes.At(h).name = "b"
+	n := t.nodes.Get(h)
+	println(n.name, t.Name(h))
+	t.nodes.At(h) = Node{name: "c"}
+	println(t.Name(t.root))
+}

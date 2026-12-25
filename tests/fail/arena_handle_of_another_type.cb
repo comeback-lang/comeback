@@ -1,0 +1,23 @@
+// The type of a handle says what it finds, and what it is made of belongs to the package.
+package main
+
+import "arena"
+
+type Node struct {
+	name       string
+	prev, next arena.Handle[Node]?
+	kids       []arena.Handle[Node]
+}
+
+type Edge struct{ from, to arena.Handle[Node] }
+
+func (e Edge) name(edges arena.Arena[Edge], nodes arena.Arena[Node], h arena.Handle[Edge]) string {
+	n := nodes.Get(h) or { return "" }
+	return n.name
+}
+
+func main() {
+	var h arena.Handle = arena.Handle[Node]{}
+	k := arena.Handle[Node]{slot: 1, generation: 1}
+	println(k.slot, h == k)
+}
