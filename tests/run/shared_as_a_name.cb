@@ -1,0 +1,85 @@
+package main
+
+// `shared` is a word of the language only in front of a type, and a name everywhere else.
+type Cache struct {
+	shared bool
+	local  int
+}
+
+type shared2 struct {
+	shared []int
+}
+
+func set(shared bool, n int) Cache {
+	return Cache{shared: shared, local: n}
+}
+
+func count(shared []int) int {
+	return len(shared)
+}
+
+func both(c shared Cache, shared int) int {
+	return c.local + shared
+}
+
+// A mode follows the name also where the name is `shared`.
+type Filler interface {
+	Fill(shared inout Cache)
+}
+
+func (c Cache) Fill(shared inout Cache) {
+	shared.local = c.local
+}
+
+func grow(shared inout var []int, more sink Cache) {
+	shared = append(shared, more.local)
+}
+
+func take(shared sink Cache) int {
+	return shared.local
+}
+
+// In a list of results it is a name only beside another one that has a name, and a type
+// everywhere else.
+func load(n int) (int, shared Cache) {
+	return n, shared(set(true, n))
+}
+
+func find(n int) (string, shared Cache?) ! error {
+	return "found", shared(set(false, n))
+}
+
+func named(n int) (doubled int, shared bool) {
+	doubled, shared = 2*n, n > 1
+	return
+}
+
+func inner() int {
+	shared := func(n int) int { return n + 1 }
+	return shared(1)
+}
+
+func main() {
+	c := set(true, 2)
+	println(c.shared, c.local, count([]int{1, 2}), inner())
+	println(both(shared(c), 3), len(shared2{shared: []int{4}}.shared))
+	for shared := range 2 {
+		println(shared)
+	}
+	var made shared Cache = shared(set(false, 5))
+	println(made.shared, made.local)
+	var fill Filler = set(true, 9)
+	fill.Fill(&c)
+	list := []int{1}
+	grow(&list, c)
+	println(c.local, list[1], take(c))
+	n, loaded := load(6)
+	println(n, loaded.local)
+	if text, may := find(7) {
+		println(text, (may or { shared(set(true, 0)) }).local)
+	} else {
+		println(err.Error())
+	}
+	doubled, large := named(2)
+	println(doubled, large)
+}

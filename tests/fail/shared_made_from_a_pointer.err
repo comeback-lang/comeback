@@ -1,0 +1,101 @@
+error[E0701]: `cfg` cannot be stored in a literal: that would move it out of the parameter `cfg`, which the caller lent
+  at fail/shared_made_from_a_pointer.cb:25:21
+   |
+24 | func serve(cfg *Config) Server {
+   |            ~~~ `cfg` is declared in the default mode, which borrows it from the caller
+25 |     return Server{cfg: cfg}
+   |                        ^^^ a `*Config` is moved, not copied
+   |
+note: an owning pointer is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(cfg)`
+help: to take the caller's value over, declare the parameter `sink`
+help: for one value that several owners read and none of them changes, declare the parameter as `cfg shared Config`: each copy of it is one more owner
+help: to keep no copy, declare `Server` as a view, `type Server view struct { ... }`: its field `cfg` then refers to what it is given, where that is
+
+error[E0402]: `c` is of type `*Config`, but `r.byName[name]` is `shared Config`
+  at fail/shared_made_from_a_pointer.cb:30:19
+   |
+29 |     c := new(Config{port: 1, hosts: []string{name}})
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `c` is made here, as a pointer
+30 |     r.byName[name] = c
+   |                      ^ expected `shared Config`, found `*Config`
+   |
+note: a pointer is the one owner of its value, and a shared value has any number of owners: neither becomes the other
+help: make it shared from the start, `c := shared(Config{port: 1, hosts: []string{name}})`: each copy of `c` is then one more owner
+help: where the value is changed first, share it once it is complete, `owner := shared(*c)`, and use that from there on
+
+error[E0402]: `c` is of type `*Config`, but the result of `add` is `shared Config`
+  at fail/shared_made_from_a_pointer.cb:31:9
+   |
+28 | func add(r inout Registry, name string) shared Config {
+   |                                         ~~~~~~~~~~~~~ the result of `add` is declared here
+29 |     c := new(Config{port: 1, hosts: []string{name}})
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `c` is made here, as a pointer
+30 |     r.byName[name] = c
+31 |     return c
+   |            ^ expected `shared Config`, found `*Config`
+   |
+note: a pointer is the one owner of its value, and a shared value has any number of owners: neither becomes the other
+help: make it shared from the start, `c := shared(Config{port: 1, hosts: []string{name}})`: each copy of `c` is then one more owner
+help: where the value is changed first, share it once it is complete, `owner := shared(*c)`, and use that from there on
+
+error[E0402]: `c` is of type `*Config`, but `r.byName["pointer"]` is `shared Config`
+  at fail/shared_made_from_a_pointer.cb:35:24
+   |
+35 |     r.byName["pointer"] = c
+   |                           ^ expected `shared Config`, found `*Config`
+   |
+note: a pointer is the one owner of its value, and a shared value has any number of owners: neither becomes the other
+help: declare the parameter as `c shared Config`: the caller shares the value once, and each copy is one more owner
+
+error[E0402]: `d` is of type `Config`, but `r.byName["value"]` is `shared Config`
+  at fail/shared_made_from_a_pointer.cb:36:22
+   |
+36 |     r.byName["value"] = d
+   |                         ^ expected `shared Config`, found `Config`
+   |
+note: a shared value is made of a value: `shared(...)` moves it into storage that all its owners read
+help: declare the parameter as `d shared Config`: the caller shares the value once, and each copy is one more owner
+help: or share a copy of the value, `shared(clone(d))`
+
+error[E0402]: `c` is of type `shared Config`, but parameter `c` of `port` is `*Config`
+  at fail/shared_made_from_a_pointer.cb:54:15
+   |
+43 | func port(c *Config) int {
+   |           ~ parameter `c` of `port` is declared here
+  ...
+54 |     println(port(c), look(c))
+   |                  ^ expected `*Config`, found `shared Config`
+   |
+note: a pointer is the one owner of its value, and a shared value has any number of owners: neither becomes the other
+help: a parameter `v Config` in the default mode reads the value whatever owns it: a variable, a pointer or a shared value
+help: what keeps the value is declared as a `shared Config`
+
+error[E0402]: `c` is of type `shared Config`, but parameter `l` of `look` is `shared Looker`
+  at fail/shared_made_from_a_pointer.cb:54:24
+   |
+39 | func look(l shared Looker) int {
+   |           ~ parameter `l` of `look` is declared here
+  ...
+54 |     println(port(c), look(c))
+   |                           ^ expected `shared Looker`, found `shared Config`
+   |
+note: what is shared stays as it was made, for every owner, so no owner makes another value of it
+help: make the interface value first, and share that: `shared(Looker(...))`, with the value itself for the dots
+
+error[E0402]: `shared(p)` is of type `shared *Config`, but parameter `c` of `keep` is `shared Config`
+  at fail/shared_made_from_a_pointer.cb:56:15
+   |
+47 | func keep(c shared Config) int {
+   |           ~ parameter `c` of `keep` is declared here
+  ...
+56 |     println(keep(shared(p)))
+   |                  ^^^^^^^^^ expected `shared Config`, found `shared *Config`
+   |
+note: `shared(p)` shares the pointer, and what is asked for shares the value that the pointer owns
+help: move the value out of the pointer, and share that
+   |
+56 |     println(keep(shared(*p)))
+   |                         +
+
+cb: found 8 errors; run `cb explain E0701` to read more about the first

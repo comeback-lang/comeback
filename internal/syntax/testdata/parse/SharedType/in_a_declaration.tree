@@ -1,0 +1,146 @@
+File package=main
+  FuncDecl
+    name: Ident keep
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident cfg
+          type: SharedType
+            element: Ident Config
+      results:
+        Param
+          type: SharedType
+            element: Ident Config
+    body: Block
+  FuncDecl
+    name: Ident parts
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident cfg
+          type: SharedType
+            element: Ident Config
+      results:
+        Param
+          type: SharedType
+            element: Ident Table
+        Param
+          type: Ident error
+    body: Block
+  FuncDecl
+    name: Ident do
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident key
+          type: Ident string
+      results:
+        Param
+          names:
+            Ident v
+          type: Ident any
+        Param
+          names:
+            Ident err
+          type: Ident error
+        Param
+          names:
+            Ident shared
+          type: Ident bool
+    body: Block
+  FuncDecl
+    name: Ident mark
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident shared
+          type: Ident bool
+    body: Block
+  FuncDecl
+    name: Ident both
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident shared
+          type: Ident bool
+      results:
+        Param
+          type: SharedType
+            element: Ident Table
+        Param
+          type: SharedType
+            element: Ident Table
+    body: Block
+  FuncDecl
+    name: Ident load
+    signature: Signature
+      results:
+        Param
+          type: SharedType
+            element: Ident Config
+    body: Block
+  FuncDecl
+    name: Ident find
+    signature: Signature
+      results:
+        Param
+          type: OptionalType
+            element: SharedType
+              element: Ident Config
+    body: Block
+  FuncDecl
+    name: Ident several
+    signature: Signature
+      results:
+        Param
+          type: Ident int
+        Param
+          type: SharedType
+            element: Ident Config
+    body: Block
+  FuncDecl
+    name: Ident failing
+    signature: Signature
+      results:
+        Param
+          type: Ident int
+        Param
+          type: Ident string
+        Param
+          type: OptionalType
+            element: SharedType
+              element: Ident Config
+      error: Ident error
+    body: Block
+  FuncDecl
+    name: Ident named
+    signature: Signature
+      results:
+        Param
+          names:
+            Ident ok
+          type: Ident bool
+        Param
+          names:
+            Ident shared
+          type: Ident bool
+    body: Block
+  FuncDecl
+    name: Ident modes
+    signature: Signature
+      parameters:
+        Param inout
+          names:
+            Ident shared
+          type: Ident Config
+        Param sink
+          names:
+            Ident a
+            Ident b
+          type: Ident Config
+    body: Block

@@ -130,6 +130,11 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		selector := l.strip(n.A)
 		sel := l.selection(l.info.Sel[selector])
 		receiver := l.selected(l.tree.Node(selector).A, sel)
+		if len(sel.Path) > 0 {
+			// In a function with type parameters the receiver may be a shared value, which one
+			// of them stands for, and the field one of what it leads to.
+			receiver.steps = append(receiver.steps, step{deref: true})
+		}
 		for _, field := range sel.Path {
 			receiver.steps = append(receiver.steps, step{field: int(field)})
 		}
@@ -391,7 +396,16 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 				out = append(out, p)
 				continue
 			}
-			out = append(out, pending{pass: pass, typ: t, value: l.argument(n.B, i, t)})
+			v := mir.Operand{}
+			if node := l.tree.ListAt(n.B, i); l.info.Opened[node] {
+				place, at := l.commit(l.base(node)) // as for `*x`
+				if v = mir.Copy(place, at); l.after(n.B, i) {
+					v = l.fix(v, l.span(node))
+				}
+			} else {
+				v = l.argument(n.B, i, t)
+			}
+			out = append(out, pending{pass: pass, typ: t, value: v})
 		}
 	}
 	// Every argument is computed: what the earlier ones lend was held until here.
@@ -446,6 +460,10 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	p := pending{pass: pass, typ: want, late: true, span: l.span(node)}
 	if pass == mir.PassRef {
 		pass = mir.PassLend // read where it is as well, and passed by its address
+	}
+	if l.info.Opened[node] {
+		p.path = l.base(node) // what a shared value leads to, as for `*x`
+		return p
 	}
 	for {
 		if pass == mir.PassLend && l.widerOnly(node) && (l.placeUnder(node) || l.partUnder(node)) {
@@ -594,13 +612,12 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 			}
 			continue
 		}
-		if s.deref || (s.field >= 0 && T.Under(t) == types.KindPointer) {
+		if s.deref || (s.field >= 0 && T.Points(t)) {
 			// What a pointer owns is a part like a field: `p.a` and `p.b` are two
 			// parts of it. A selector writes this step for every type, and it says
-			// something only for a pointer.
-			if T.Under(t) == types.KindPointer {
-				place = mir.Deref(place)
-				t = T.Elem(T.Underlying(t))
+			// something only for a pointer and for a shared value.
+			if T.Points(t) {
+				place, t = mir.Through(*T, place, t)
 			}
 			if s.deref {
 				continue
@@ -674,14 +691,15 @@ func (l *lowerer) reservePart(p pending) (int32, bool) {
 			}
 			continue
 		}
-		if s.deref || (s.field >= 0 && T.Under(t) == types.KindPointer) {
-			if T.Under(t) == types.KindPointer {
-				// What a pointer owns moves when the pointer is given another value.
+		if s.deref || (s.field >= 0 && T.Points(t)) {
+			if T.Points(t) {
+				// What a pointer leads to is another place when the pointer is given
+				// another value, and what is shared may have had no other owner.
 				if blind {
 					held, heldType, found, deep = place, at, true, true
 				} else {
 					held, heldType, found = place, t, true
-					place = mir.Deref(place)
+					place, _ = mir.Through(*T, place, t)
 				}
 				t = T.Elem(T.Underlying(t))
 				if !blind {
@@ -767,9 +785,11 @@ func (l *lowerer) staysPut(node int32) bool {
 
 // staysUnder reports whether an expression is a part that cannot be moved out of the
 // value it is a part of, also where no variable holds that value: an element of an
-// array, as `mk().list[i]`, a field of a value with a cleanup method, and any part of
-// these. Every other field can be moved out of what the expression made.
+// array, as `mk().list[i]`, a field of a value with a cleanup method, what a shared value
+// leads to, and any part of these. Every other field can be moved out of what the
+// expression made.
 func (l *lowerer) staysUnder(node int32) bool {
+	T := &l.info.Types
 	for l.partUnder(node) {
 		node = l.strip(node)
 		switch n := l.tree.Node(node); n.Kind {
@@ -778,11 +798,15 @@ func (l *lowerer) staysUnder(node int32) bool {
 		case syntax.NodeCall:
 			node = l.tree.ListAt(n.B, 0)
 		case syntax.NodeSelector:
-			if _, lent := l.borrowing(node); lent || l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) || l.madeWithCleanup(n.A) {
+			if _, lent := l.borrowing(node); lent || T.IsShared(l.typeOf(n.A)) || l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) || l.madeWithCleanup(n.A) {
 				return true
 			}
 			node = n.A
 		default:
+			// `*c` is left: what a shared value leads to has other owners too.
+			if T.IsShared(l.typeOf(n.A)) {
+				return true
+			}
 			node = n.A
 		}
 	}
@@ -809,10 +833,10 @@ func (l *lowerer) madeWithCleanup(node int32) bool {
 
 // cleanedWhole reports whether a value of type t, or an embedded field on the way from
 // it to the field that a selector names, has a cleanup method. A field that is reached
-// through a pointer is a field of what the pointer owns.
+// through a pointer or a shared value is a field of what that leads to.
 func (l *lowerer) cleanedWhole(t types.Type, sel types.Selection) bool {
 	T := &l.info.Types
-	if T.Under(t) == types.KindPointer {
+	if T.Points(t) {
 		t = T.Elem(T.Underlying(t))
 	}
 	for i, at := range sel.Path {
@@ -918,8 +942,8 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 	from := l.tree.Node(selector).A
 	xt := l.typeOf(from)
 	receiver := l.base(from)
-	if T.Under(xt) == types.KindPointer || T.Under(xt) == types.KindRaw {
-		xt = T.Elem(T.Underlying(xt)) // the interface value that the pointer owns, or points at
+	if T.Points(xt) || T.Under(xt) == types.KindRaw {
+		xt = T.Elem(T.Underlying(xt)) // the interface value that the pointer leads to
 	}
 	// A method that the interface lists as `inout` changes what the value holds.
 	changes := sel.Asked.Mode == types.ModeInout
@@ -1294,6 +1318,13 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 			v.Type = elem
 		}
 		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvNew, A: v}, span)}
+	case check.BuiltinShared:
+		// The value moves to the heap, and the handle that is made is its first owner.
+		t := l.typeOf(node)
+		elem := T.Elem(T.Underlying(t))
+		v := l.give(l.value(arg(0), elem))
+		v.Type = elem
+		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvShare, A: v}, span)}
 	case check.BuiltinSwap:
 		// Both places are checked when both are known: no code of the program runs
 		// between the checks and the exchange.

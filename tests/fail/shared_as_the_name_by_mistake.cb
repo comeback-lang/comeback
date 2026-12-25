@@ -1,0 +1,31 @@
+package main
+
+type Config struct {
+	port int
+}
+
+type Server struct {
+	shared Config
+}
+
+type Sink interface {
+	Put(shared Config) int
+}
+
+type Log struct{}
+
+func (l Log) Put(shared Config) int {
+	return 0
+}
+
+func on(f func(c shared Config) int) int {
+	return f(shared(Config{port: 1}))
+}
+
+func main() {
+	s := Server{shared: shared(Config{port: 1})}
+	println(s.port)
+	var k Sink = Log{}
+	println(k.Put(shared(Config{port: 2})))
+	println(on(func(shared Config) int { return 1 }))
+}

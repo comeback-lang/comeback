@@ -231,8 +231,9 @@ func (c *checker) name(place mir.Place) (string, bool, bool) {
 				return text, false, true
 			}
 			text += "." + T.Field(T.Underlying(t), int(step.Field)).Name
-		case mir.ProjDeref:
-			// A field of what a pointer owns is written as a field of the pointer.
+		case mir.ProjDeref, mir.ProjShared:
+			// A field of what a pointer owns, or of what is shared, is written as a field
+			// of the pointer or of the shared value.
 			if i == len(place.Proj)-1 {
 				text = "*" + text
 			}
@@ -422,8 +423,17 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	case !whole:
 		d.Help = []string{"the parts of `" + usedName + "` that were not moved can still be used by name, and `" + usedName + "` is whole again once `" + goneName + "` is given a value"}
 	default:
+		more := c.moreOwners(pr, move, goneName, t)
+		if strings.HasPrefix(more, "`shared(") {
+			// One value was meant, and it is shared already.
+			d.Help = []string{more}
+			break
+		}
 		if T.Cloneable(t) {
 			d.Help = append(d.Help, "to keep `"+goneName+"`, move a copy of it: `clone("+goneName+")`")
+		}
+		if more != "" {
+			d.Help = append(d.Help, more)
 		}
 		if before := c.header(move.span); before != "" {
 			// The value was taken out by a statement that unwraps it.

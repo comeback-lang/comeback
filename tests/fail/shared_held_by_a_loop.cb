@@ -1,0 +1,32 @@
+package main
+
+type Config struct {
+	hosts []string
+	each  func(yield func(string) bool)
+}
+
+type Server struct {
+	cfg   shared Config
+	names shared []string
+	count int
+}
+
+func (s inout Server) Tick() {
+	s.count++
+}
+
+func (s inout Server) Hosts() {
+	for _, name := range *s.names {
+		s.Tick()
+		println(name)
+	}
+	for host := range s.cfg.each {
+		s.Tick()
+		println(host)
+	}
+}
+
+func main() {
+	s := Server{cfg: shared(Config{hosts: []string{}, each: func(yield func(string) bool) {}}), names: shared([]string{"a"}), count: 0}
+	s.Hosts()
+}

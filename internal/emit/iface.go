@@ -147,7 +147,7 @@ func (e *emitter) itabAt(c types.Type, iface types.Type, address bool) string {
 	for i := 0; i < n; i++ {
 		// The thunk is made for the signature of the method, and is called by one who goes
 		// by the listed one. An assertion makes the table where no other pass sees the pair.
-		if sel := T.LookupFrom(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg); sel.Kind == types.MethodSel && !mir.Stands(T, sel.Method.Sig, T.IMethod(u, i).Sig) {
+		if sel := T.MethodOf(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg); sel.Kind == types.MethodSel && !mir.Stands(T, sel.Method.Sig, T.IMethod(u, i).Sig) {
 			broken("a method table for " + T.String(c) + " as " + T.String(iface) + ", whose method " + T.IMethod(u, i).Name + " has another signature than the one that is listed")
 		}
 		entries = append(entries, "ptr "+e.thunk(c, T.IMethod(u, i).Name, T.IMethod(u, i).Pkg, T.IMethod(u, i).Mode == types.ModeSink))
@@ -177,6 +177,9 @@ func (e *emitter) how(table string) string {
 // the program gets them. The method gets a copy of the value, or of the embedded field
 // that has the method, as it does in a direct call.
 //
+// For a shared value the method is one of the value that it leads to, and is lent that, or
+// gets a copy of it. It only reads its receiver, whatever the interface lists.
+//
 // With consumes set the function is the entry of a method that the interface lists as
 // `sink`, and it always consumes the value it is given the address of, whatever the
 // receiver of the method of the type is. A method with a `sink` receiver takes the
@@ -201,7 +204,10 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	}
 	name := "@cb.thunk." + strconv.Itoa(len(e.thunks))
 	e.thunks[k] = name
-	sel := T.LookupFrom(c, method, pkg)
+	sel := T.MethodOf(c, method, pkg)
+	if T.IsShared(c) && sel.Method.Mode != types.ModeDefault {
+		broken("a method table with the method " + method + " of a shared value, which nothing changes")
+	}
 	if sel.Kind != types.MethodSel || sel.Method.Func < 0 || int(sel.Method.Func) >= len(e.p.Funcs) {
 		broken("a method table for " + T.String(c) + ", which has no method " + method + " that a table could hold")
 	}
@@ -226,6 +232,10 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	params := []string{"ptr %self"}
 	args := []string{}
 	at, t := "%self", c
+	if T.IsShared(c) {
+		// The method is one of the value that is shared, and gets that.
+		at, t = e.def("load ptr, ptr %self"), T.Elem(T.Underlying(c))
+	}
 	for _, field := range sel.Path {
 		at = e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 " + strconv.Itoa(int(field)))
 		t = T.Field(T.Underlying(t), int(field)).Type

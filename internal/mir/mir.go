@@ -360,6 +360,7 @@ const (
 	ProjConcrete                 // what an interface value holds when that is a value of the type Type
 	ProjDeref                    // what a pointer owns: the value on the heap
 	ProjLent                     // what a borrow leads to: a place that something else owns
+	ProjShared                   // what a shared value leads to: the value on the heap that its owners share
 )
 
 // Proj is one step from a value to a part of it. The index of a ProjIndex is a local
@@ -382,6 +383,10 @@ const (
 // nowhere else: whatever uses the place uses the local that the statement binds to it.
 // The base of a StmtHeld may end in one as well: from a view it goes to everything that the
 // fields of the view borrow, which is no one place, and has the type of the view.
+//
+// A ProjShared goes from a shared value to what it shares with every copy of it. A place behind
+// such a step is read, and lent to be read: it is never written, lent for writing or moved out
+// of, and what is there is freed by the last owner alone (see shares.go).
 type Proj struct {
 	Kind  ProjKind
 	Field int32
@@ -577,6 +582,9 @@ const (
 	RvDecode
 	// RvNew moves A to the heap: the destination, a pointer, is the one owner of it.
 	RvNew
+	// RvShare moves A to the heap as well: the destination, a shared value, is the first
+	// owner of it, and each copy of that is one more.
+	RvShare
 	// RvReplace stores A in the place Base and yields what the place held. The place
 	// holds a value before and after: nothing is ever missing from it, which is what
 	// lets a value be taken out of an element or from behind a borrow.
@@ -972,6 +980,34 @@ func Deref(p Place) Place {
 	return Place{Global: p.Global, Root: p.Root, Proj: proj}
 }
 
+// SharedIn returns the place of what the shared value in a place shares.
+func SharedIn(p Place) Place {
+	proj := []Proj{}
+	proj = append(proj, p.Proj...)
+	proj = append(proj, Proj{Kind: ProjShared})
+	return Place{Global: p.Global, Root: p.Root, Proj: proj}
+}
+
+// Through returns the place that the pointer or the shared value in a place leads to, and the
+// type of what is there. t is the type of the place.
+func Through(table types.Table, place Place, t types.Type) (Place, types.Type) {
+	elem := table.Elem(table.Underlying(t))
+	if table.IsShared(t) {
+		return SharedIn(place), elem
+	}
+	return Deref(place), elem
+}
+
+// IsShared reports whether a place is what a shared value leads to, or a part of that.
+func (p Place) IsShared() bool {
+	for _, step := range p.Proj {
+		if step.Kind == ProjShared {
+			return true
+		}
+	}
+	return false
+}
+
 // Lent returns the place that the borrow in a place leads to.
 func Lent(p Place) Place {
 	proj := []Proj{}
@@ -1055,8 +1091,8 @@ func LeadsInto(p Program, f Func, local int32) bool {
 }
 
 // LeavesView reports whether the steps of a place lead out of the value that its local
-// refers to: to an element of a slice, to an entry of a map, or to what a pointer owns.
-// These stay where they are when a view which held that value holds another one.
+// refers to: to an element of a slice, to an entry of a map, or to what a pointer or a shared
+// value leads to. These stay where they are when a view which held that value holds another one.
 func LeavesView(p Program, f Func, place Place) bool {
 	t := f.Locals[place.Root].Type
 	window := !LeadsInto(p, f, place.Root)
@@ -1071,7 +1107,7 @@ func LeavesView(p Program, f Func, place Place) bool {
 			continue
 		}
 		element := step.Kind == ProjIndex && p.Types.Under(t) != types.KindArray
-		if step.Kind == ProjDeref || element && !(first && window) {
+		if step.Kind == ProjDeref || step.Kind == ProjShared || element && !(first && window) {
 			// The elements of a window are what the local refers to: they may be those of
 			// an array that lies in the view.
 			return true
@@ -1277,6 +1313,10 @@ func Step(table types.Table, t types.Type, step Proj) types.Type {
 		}
 	case ProjDeref:
 		if table.Kind(u) == types.KindPointer {
+			return table.Elem(u)
+		}
+	case ProjShared:
+		if table.Kind(u) == types.KindShared {
 			return table.Elem(u)
 		}
 	case ProjLent:

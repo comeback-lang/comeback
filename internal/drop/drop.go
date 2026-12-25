@@ -423,6 +423,9 @@ func (b *builder) open(at int32, place mir.Place, t types.Type, kids []int32, sp
 				b.free(field, false, span)
 			}
 		}
+	case mir.ProjShared:
+		// Nothing is ever taken out of what a shared value leads to (mir/shares.go).
+		b.free(place, false, span)
 	case mir.ProjDeref:
 		// What the pointer owns, as far as it is still there, and then the allocation.
 		b.drop(kids[0], span)

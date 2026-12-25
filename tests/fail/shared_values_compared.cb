@@ -1,0 +1,24 @@
+package main
+
+type Point struct {
+	x int
+}
+
+type List struct {
+	xs []int
+}
+
+type Holder struct {
+	at shared Point
+}
+
+func main() {
+	a, b := shared(Point{x: 1}), shared(Point{x: 1})
+	println(a == b)
+	l := shared(List{xs: []int{}})
+	println(l != l)
+	println(Holder{at: a} == Holder{at: b})
+	println(a == none)
+	seen := map[shared Point]bool{}
+	println(len(seen))
+}

@@ -1,0 +1,150 @@
+package main
+
+type Lookuper interface {
+	Lookup(key string) int
+}
+
+type Named interface {
+	Name() string
+}
+
+type Eater interface {
+	sink Lookup(key string) int
+}
+
+type Atter interface {
+	At(i int) string from receiver
+}
+
+type Config struct {
+	name   string
+	limits map[string]int
+	words  []string
+}
+
+func (c Config) Lookup(key string) int {
+	return c.limits[key] or { -1 }
+}
+
+func (c Config) Name() string {
+	return c.name
+}
+
+func (c inout Config) Set(key string, n int) {
+	c.limits[key] = n
+}
+
+func (c Config) At(i int) string from c {
+	return c.words[i]
+}
+
+func (c inout Config) cleanup() {
+	println("free", c.name)
+}
+
+// The method of an embedded field is one of the value that is shared.
+type Extended struct {
+	Fixed
+	extra int
+}
+
+type Fixed struct {
+	n int
+}
+
+func (f Fixed) Lookup(key string) int {
+	return f.n + len(key)
+}
+
+type List[T any] struct {
+	xs []T
+}
+
+func (l List[T]) Lookup(key string) int {
+	return len(l.xs)
+}
+
+type Refused struct {
+	why string
+}
+
+func (r Refused) Error() string {
+	return r.why
+}
+
+func config(name string, n int) Config {
+	return Config{name: name, limits: map[string]int{"a": n}, words: []string{"zero", "one"}}
+}
+
+func ask(l Lookuper) int {
+	return l.Lookup("a")
+}
+
+func eat(e sink Eater) int {
+	return e.Lookup("a")
+}
+
+func kind(x any) string {
+	switch x := &x.(type) {
+	case Config:
+		return "a configuration, " + x.name
+	case shared Config:
+		return "a shared configuration, " + x.name
+	case shared []int:
+		return "a shared slice"
+	case shared int?:
+		return "an optional"
+	default:
+		return "something else"
+	}
+}
+
+func fails(yes bool) int ! error {
+	if yes {
+		return shared(Refused{why: "refused"})
+	}
+	return 1
+}
+
+type Service struct {
+	source Lookuper
+}
+
+func main() {
+	// The same configuration is kept by two services as what they ask, and by the variable.
+	c := shared(config("c", 1))
+	one, two := Service{source: c}, Service{source: c}
+	println(one.source.Lookup("a"), two.source.Lookup("b"), c.Lookup("a"), ask(one.source), ask(c))
+
+	list := []Lookuper{shared(config("in a list", 2)), config("plain", 3), shared(Extended{Fixed: Fixed{n: 4}, extra: 1}), shared(Fixed{n: 5}), shared(List[string]{xs: []string{"x"}})}
+	for _, l := range &list {
+		println(ask(l))
+	}
+	list = []Lookuper{}
+
+	// A type assertion asks for the shared type, or for another interface.
+	if d := &one.source.(shared Config) {
+		println("held by", d.name)
+	}
+	println(one.source.(Config) == none)
+	if n := &one.source.(Named) {
+		println(n.Name())
+	}
+	println(kind(c), ",", kind(shared([]int{1})), ",", kind(shared(1)))
+
+	// A method that the interface lists as `sink` uses up one owner.
+	println(eat(c), c.name)
+	println(eat(shared(config("eaten", 6))))
+
+	var a Atter = c
+	println(a.At(1))
+
+	n := fails(true) or err {
+		println(err.Error())
+		if r := &err.(shared Refused) {
+			println("shared:", r.why)
+		}
+		return
+	}
+	println(n)
+}

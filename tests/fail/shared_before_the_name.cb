@@ -1,0 +1,13 @@
+package main
+
+type Config struct {
+	port int
+}
+
+func port(shared c Config) int {
+	return c.port
+}
+
+func main() {
+	println(port(shared(Config{port: 1})))
+}

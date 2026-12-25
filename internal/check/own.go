@@ -298,6 +298,16 @@ func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 	if fixes := c.placeClause(x.node, x); len(fixes) > 0 {
 		d.Help, d.Fixes = []string{}, append(d.Fixes, fixes...)
 	}
+	if by := c.sharedOn(entry); by != 0 {
+		// Every owner reads the map, and none takes anything out of it.
+		d.Related = []diag.Label{{Span: c.span(by), Text: "this is " + c.a(c.info.TypeOf[by]) + ", whose other owners read the same map"}}
+		d.Notes = []string{c.moves(x.typ) + ": each value has one owner, and an entry of a map that is shared stays where it is"}
+		if c.cloneable(x.typ) {
+			d.Help = append(d.Help, "for a value of its own, clone it there: `clone(v)`")
+		}
+		c.report(d)
+		return
+	}
 	d.Help = append(d.Help, "to take the entry out of the map, write `delete("+c.text(n.A)+", "+c.text(n.B)+")`, which yields it as an optional")
 	c.report(d)
 }
@@ -1340,6 +1350,10 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 			d.Fixes = []diag.Fix{}
 			d.Help = []string{"to lend the call the value where it is, declare a local variable for the borrow before the call, `v := " + c.unwrapped(node) + "`, and pass `v`", "or remove the `&` where the value may be given away: it is then taken out of where it is"}
 		}
+		if kind := c.tree.Node(c.strip(inner)).Kind; c.sharedFor(t, x.typ) && (kind == syntax.NodeCompositeLit || kind == syntax.NodeIdent && c.onlyLent(c.strip(inner)) == "") {
+			// Go's pointer to a value that others keep as well.
+			d.Fixes = []diag.Fix{{Span: c.span(amp), Replacement: "shared(" + c.tree.Text(inner) + ")", Text: "to share the value, write `shared`" + pick(kind == syntax.NodeIdent, ", which takes `"+c.text(inner)+"` over", "")}}
+		}
 		if decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(decl), Text: "declared here without `inout`"}}
 			if word := c.text(decl); (word == "inout" || word == "sink") && mode == types.ModeDefault {
@@ -1401,6 +1415,14 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		c.report(d)
 		c.discard(x)
 		x.mode = modeInvalid
+	case mode == types.ModeDefault && !value && c.sharedOpened(*x, t) && (param == 0 || c.info.Objects[param].Func < 0 || !c.info.Funcs[c.info.Objects[param].Func].Extern):
+		if c.info.Types.HoldsMutating(c.info.Types.Elem(c.info.Types.Underlying(x.typ))) {
+			c.sharedCalled(node, node, "lent to be called")
+			x.mode = modeInvalid
+			return
+		}
+		c.info.Opened[node] = true
+		x.typ = t
 	default:
 		before := *x
 		// A parameter in the default mode only reads: a window may be lent to it as
@@ -2467,7 +2489,7 @@ func (c *checker) cleanedOnTheWay(node int32, sel types.Selection) (string, type
 	}
 	written, found, foundType := c.text(node), "", types.Invalid
 	for i := 0; i+1 < len(sel.Path); i++ {
-		if T.Under(t) == types.KindPointer || T.Under(t) == types.KindRaw {
+		if T.Points(t) || T.Under(t) == types.KindRaw {
 			t = T.Elem(T.Underlying(t))
 		}
 		if T.Under(t) != types.KindStruct || int(sel.Path[i]) >= T.NumFields(t) {
@@ -2512,7 +2534,7 @@ func (c *checker) cleanedAsMade(node int32) (string, types.Type) {
 		if t == types.Invalid {
 			return "", types.Invalid
 		}
-		behind := T.Under(t) == types.KindPointer
+		behind := T.Points(t)
 		if behind {
 			t = T.Elem(T.Underlying(t))
 		}
@@ -2535,6 +2557,9 @@ func (c *checker) cleanedAsMade(node int32) (string, types.Type) {
 // cannot, the second result says what the place is part of, to follow "out of".
 func (c *checker) movable(x operand) (bool, string) {
 	T := &c.info.Types
+	if by := c.sharedOn(x.node); by != 0 {
+		return false, "what `" + c.text(by) + "` shares"
+	}
 	// The innermost step that leaves the variable: an element of a slice, an entry of
 	// a map. A field of it is as much inside the collection as the element is.
 	inner := c.bare(x.node)
@@ -2996,6 +3021,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value where " + c.rangedBy(x.root) + " has it: its `yield` takes the value " + pick(o.Mode == types.ModeInout, "with `inout`", "in the default mode") + ", which lends it"}}
 		}
 	}
+	if by := c.sharedOn(x.node); by != 0 {
+		// What stands in the way is that it is shared, wherever the owner comes from.
+		d.Related = []diag.Label{{Span: c.span(by), Text: "this is " + c.a(c.info.TypeOf[by]) + ", whose other owners read the same value"}}
+	}
 	// open is set for a value of a type parameter whose constraint lists no types and
 	// says neither `copyable` nor `cloneable`.
 	open := false
@@ -3057,6 +3086,11 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Fixes = append(d.Fixes, c.captureFix...)
 	}
 	switch {
+	case c.sharedOn(x.node) != 0:
+		// Nothing can be written there, so nothing can be left in it.
+		if by, n := c.sharedOn(x.node), c.tree.Node(c.bare(x.node)); n.Kind == syntax.NodeUnary && n.Op == syntax.Mul && c.strip(n.A) == by && how != capturing {
+			help = append(help, "to give away one more owner and not the value, write `"+c.text(by)+"`, and declare what takes it as "+c.a(c.info.TypeOf[by]))
+		}
 	case inLiteral && how == capturing:
 		// The copy made before the literal is the way.
 	case inLiteral && c.swapFor(x.node) != "":
@@ -3093,6 +3127,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func "+lowered(c.info.Funcs[o.Func].Name)+"("+o.Name+" sink "+c.typeName(o.Type)+") ...`")
 	case lent && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:
 		help = append(help, "to take the caller's value over, declare the "+c.what(x.root)+" `sink`")
+		if T.Kind(o.Type) == types.KindPointer && !o.Loop && o.Mode == types.ModeDefault && c.info.Funcs[o.Func].Recv != x.root && !T.HoldsBorrow(o.Type) {
+			// Two values that point at one is what Go would make here.
+			help = append(help, "for one value that several owners read and none of them changes, declare the "+c.what(x.root)+" as `"+o.Name+" shared "+c.typeName(T.Elem(o.Type))+"`: each copy of it is one more owner")
+		}
 	case lent && o.Mode == types.ModeDefault && (x.reach == reachField || x.reach == reachPointee):
 		// A field of a `sink` parameter can be given away, and so can what it points at.
 		help = append(help, "to take the caller's value over, declare the "+c.what(x.root)+" `sink`")
@@ -3281,10 +3319,12 @@ type local struct {
 	ro     bool  // nothing can be written through it
 	open   bool  // a window given without `&`: to write through when the function does
 	cutAt  int32 // the window made without `&` that a loop reaches its elements through
-	lit    int32 // the function literal it is declared from, plus one
-	bound  int32 // the method value it is declared from, plus one
-	seen   bool  // with borrow: an interface value that is lent the place it was declared from
-	reads  bool  // bound to what a call lends, without `&`: see Object.reads
+	// sharedAt is the shared value that a loop reaches its elements through.
+	sharedAt int32
+	lit      int32 // the function literal it is declared from, plus one
+	bound    int32 // the method value it is declared from, plus one
+	seen     bool  // with borrow: an interface value that is lent the place it was declared from
+	reads    bool  // bound to what a call lends, without `&`: see Object.reads
 	// lenders is what the function value that the variable is declared from borrows
 	// from, for the result of a call of a function with `from`.
 	lenders []lender
@@ -3325,9 +3365,10 @@ func (c *checker) cut(node int32) int32 {
 }
 
 // sealed reports whether nothing may be written through a place: its variable is
-// locked, or the place goes through a window that was made without `&`.
+// locked, or the place goes through a window that was made without `&`, or lies in what is
+// shared.
 func (c *checker) sealed(root int32, node int32) bool {
-	return c.locked(root) || c.cut(node) != 0
+	return c.locked(root) || c.cut(node) != 0 || c.sharedOn(node) != 0
 }
 
 // cutWritten reports a write through a window that is written where it is used.
@@ -3674,7 +3715,11 @@ func (c *checker) rooted(x operand, value int32, window bool, name string) bool 
 		d.Primary.Text = "no variable holds what this borrows"
 		d.Fixes = []diag.Fix{{Span: c.ampSpan(operand), Replacement: "", Text: "remove the `&`, and `" + name + "` holds the value itself"}}
 		if c.tree.Node(c.bare(operand)).Kind == syntax.NodeCompositeLit {
-			d.Help = []string{"for a value that lives on the heap, write `new(" + c.text(operand) + ")`, which has the type `*" + c.typeName(x.typ) + "`"}
+			d.Help = []string{"for a value that lives on the heap, write `new(" + inBrief(c.tree.Text(operand)) + ")`, which has the type `*" + c.typeName(x.typ) + "`", sharedOffer(c.tree.Text(operand))}
+			if value == c.forNode && c.sharedFor(c.forType, x.typ) {
+				d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: "shared(" + c.tree.Text(operand) + ")", Text: "to share the value, write `shared`"}}
+				d.Help = []string{}
+			}
 		}
 	}
 	c.reportResult(value, d)
@@ -3770,7 +3815,7 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 // variable declares a local variable of a kind. from is the value it is declared from,
 // and root the variable that value is part of.
 func (c *checker) variable(ident int32, t types.Type, kind local, from int32, root int32) int32 {
-	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, cutAt: kind.cutAt, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, reads: kind.reads, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
+	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, cutAt: kind.cutAt, sharedAt: kind.sharedAt, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, reads: kind.reads, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
 	c.declare(obj)
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
@@ -3821,6 +3866,13 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 	switch {
 	case o.reads:
 		c.boundToRead(&d, o)
+	case o.sharedAt != 0 || o.From != 0 && c.sharedOn(o.From) != 0:
+		by := o.sharedAt
+		if by == 0 {
+			by = c.sharedOn(o.From)
+		}
+		d.Related = []diag.Label{{Span: c.span(by), Text: "`" + o.Name + "` refers to a part of what `" + c.text(by) + "` shares"}}
+		d.Notes, d.Help = c.sharedNotes(by)
 	case c.locked(o.Source):
 		so := c.info.Objects[o.Source]
 		so.Name = c.asWritten(o.Source)
@@ -4335,6 +4387,10 @@ func (c *checker) writtenGiven(obj int32, r int32, at diag.Label) diag.Diagnosti
 		Related: []diag.Label{at},
 		Notes:   []string{"a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them"},
 		Help:    []string{"declare a second variable for the borrow that only reads"},
+	}
+	if by := c.sharedOn(c.placeOf(r)); by != 0 {
+		d.Related = append(d.Related, diag.Label{Span: c.span(by), Text: "what `" + c.text(by) + "` shares is read by all its owners, and written by none"})
+		return d
 	}
 	if cut := c.cut(r); cut != 0 && !c.locked(c.rootOf(cut)) {
 		// The place could be written, were the window on the way to it made with `&`.

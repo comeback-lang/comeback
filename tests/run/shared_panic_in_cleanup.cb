@@ -1,0 +1,22 @@
+package main
+
+type Loud struct {
+	name string
+}
+
+func (l inout Loud) cleanup() {
+	if len(l.name) > 2 {
+		panic("cleaning " + l.name)
+	}
+	println("free", l.name)
+}
+
+func work(n int) int {
+	short, long := shared(Loud{name: "ab"}), shared(Loud{name: "abc"})
+	list := []shared Loud{short, long}
+	return len(list) + len(long.name) + n
+}
+
+func main() {
+	println(work(1))
+}

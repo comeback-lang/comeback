@@ -1,0 +1,27 @@
+package main
+
+type Counter struct {
+	next mutating func() int
+	each []mutating func()
+}
+
+func call(f mutating func() int) int {
+	return f()
+}
+
+func main() {
+	n := 0
+	c := shared(Counter{next: func() int { n++; return n }, each: []mutating func(){}})
+	println(c.next())
+	println(call(c.next))
+	c.each[0]()
+	f := shared(func() int { n++; return n })
+	println((*f)())
+	println(call(f))
+	println(call(shared(counter())))
+}
+
+func counter() (mutating func() int) {
+	n := 0
+	return func() int { n++; return n }
+}

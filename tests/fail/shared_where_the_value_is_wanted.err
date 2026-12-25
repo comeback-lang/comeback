@@ -1,0 +1,76 @@
+error[E0402]: `p` is of type `shared Point`, but variable `q` is `Point`
+  at fail/shared_where_the_value_is_wanted.cb:34:16
+   |
+34 |     var q Point = p
+   |           ~~~~~ variable `q` is declared here
+   |                   ^ expected `Point`, found `shared Point`
+   |
+help: copy the value that is shared
+   |
+34 |     var q Point = *p
+   |                   +
+
+error[E0402]: `l` is of type `shared List`, but variable `m` is `List`
+  at fail/shared_where_the_value_is_wanted.cb:35:15
+   |
+35 |     var m List = l
+   |           ~~~~ variable `m` is declared here
+   |                  ^ expected `List`, found `shared List`
+   |
+note: a shared value may have any number of owners, so none of them gives the value away
+help: make a copy of it
+   |
+35 |     var m List = clone(*l)
+   |                  +++++++ +
+
+error[E0402]: `f` is of type `shared File`, but parameter `f` of `close` is `File`
+  at fail/shared_where_the_value_is_wanted.cb:37:16
+   |
+16 | func close(f sink File) int {
+   |            ~ parameter `f` of `close` is declared here
+  ...
+37 |     println(close(f), all(l))
+   |                   ^ expected `File`, found `shared File`
+   |
+note: a shared value may have any number of owners, so none of them gives the value away
+help: what keeps the value is declared as a `shared File`, and is one more owner; a parameter that only reads or calls it is declared as a `File` without `sink`
+
+error[E0402]: `l` is of type `shared List`, but parameter `ls` of `all` is `List`
+  at fail/shared_where_the_value_is_wanted.cb:37:24
+   |
+28 | func all(ls ...List) int {
+   |          ~~ parameter `ls` of `all` is declared here
+  ...
+37 |     println(close(f), all(l))
+   |                           ^ expected `List`, found `shared List`
+   |
+note: a shared value may have any number of owners, so none of them gives the value away
+help: make a copy of it
+   |
+37 |     println(close(f), all(clone(*l)))
+   |                           +++++++ +
+
+error[E0402]: `l` is of type `shared List`, but parameter `l` of `grow` is `List`
+  at fail/shared_where_the_value_is_wanted.cb:38:8
+   |
+20 | func grow(l inout List) {
+   |           ~ parameter `l` of `grow` is declared here
+  ...
+38 |     grow(&l)
+   |           ^ expected `List`, found `shared List`
+   |
+note: a shared value may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make one, as in `mine := clone(*l)`, and lend that
+
+error[E0402]: `f` is of type `shared File`, but parameter `f` of `reset` is `File`
+  at fail/shared_where_the_value_is_wanted.cb:39:9
+   |
+24 | func reset(f inout File) {
+   |            ~ parameter `f` of `reset` is declared here
+  ...
+39 |     reset(&f)
+   |            ^ expected `File`, found `shared File`
+   |
+note: a shared value may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+
+cb: found 6 errors; run `cb explain E0402` to read more about the first

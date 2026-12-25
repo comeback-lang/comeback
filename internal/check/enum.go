@@ -1052,7 +1052,7 @@ func (c *checker) enumInside(t types.Type, depth int) types.Type {
 		return c.enumInside(T.CellElem(t), depth+1)
 	}
 	switch T.Under(t) {
-	case types.KindArray, types.KindPointer, types.KindSlice, types.KindOptional:
+	case types.KindArray, types.KindPointer, types.KindShared, types.KindSlice, types.KindOptional:
 		return c.enumInside(T.Elem(T.Underlying(t)), depth+1)
 	case types.KindStruct:
 		for i := 0; i < T.NumFields(t); i++ {

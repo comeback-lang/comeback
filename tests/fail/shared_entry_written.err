@@ -1,0 +1,19 @@
+error[E1509]: `configs["a"].port` is assigned, but what `configs["a"]` shares is never written
+  at fail/shared_entry_written.cb:9:2
+  |
+9 |     configs["a"].port = 2
+  |     ^^^^^^^^^^^^^^^^^ this would change what every owner of the value reads
+  |
+note: an entry of the map is one of the owners of the value. It may have any number of others, and each of them may read the value at any time, so nothing ever changes it
+help: to give the entry another value, change a copy and store that: `if e := configs["a"] { mine := clone(*e); ... ; configs["a"] = shared(mine) }`
+
+error[E0511]: the entry `lists["b"]` needs a value: `shared []int` has no zero value
+  at fail/shared_entry_written.cb:11:22
+   |
+11 |     lists["b"] = append(lists["b"], 1)
+   |                         ^^^^^^^^^^ `append` starts from the zero value when the key is missing
+   |
+note: a shared value always leads to the value that it shares, and none can be chosen for the program
+help: what an entry shares never changes: grow a copy and store that, and say what happens where there is no entry: `if e := lists["b"] { mine := clone(*e); mine = append(mine, ...); lists["b"] = shared(mine) } else { lists["b"] = shared(...) }`
+
+cb: found 2 errors; run `cb explain E1509` to read more about the first

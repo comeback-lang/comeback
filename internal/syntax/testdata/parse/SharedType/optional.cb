@@ -1,0 +1,7 @@
+package main
+
+var a shared Config?
+
+var b shared (Config?)
+
+var c shared Config ! error

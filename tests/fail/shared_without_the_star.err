@@ -1,0 +1,242 @@
+error[E0421]: `xs` is of type `shared []int`, which a loop cannot range over
+  at fail/shared_without_the_star.cb:13:20
+   |
+13 |     for _, x := range xs {
+   |                       ^^ not a number, a string, an array, a slice, a map or a function
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+13 |     for _, x := range *xs {
+   |                       +
+
+error[E0421]: `m` is of type `shared map[string]int`, which a loop cannot range over
+  at fail/shared_without_the_star.cb:16:20
+   |
+16 |     for _, v := range m {
+   |                       ^ not a number, a string, an array, a slice, a map or a function
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+16 |     for _, v := range *m {
+   |                       +
+
+error[E0422]: `len` cannot be applied to `m`, which is of type `shared map[string]int`
+  at fail/shared_without_the_star.cb:19:17
+   |
+19 |     return n + len(m) + cap(xs) + len(t.rows)
+   |                    ^ this has no length
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+19 |     return n + len(*m) + cap(xs) + len(t.rows)
+   |                    +
+
+error[E0422]: `cap` cannot be applied to `xs`, which is of type `shared []int`
+  at fail/shared_without_the_star.cb:19:26
+   |
+19 |     return n + len(m) + cap(xs) + len(t.rows)
+   |                             ^^ this has no capacity
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+19 |     return n + len(m) + cap(*xs) + len(t.rows)
+   |                             +
+
+error[E0419]: `xs` is of type `shared []int` and has no part to take
+  at fail/shared_without_the_star.cb:24:10
+   |
+24 |     part := xs[1:]
+   |             ^^ not a string, an array or a slice
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+24 |     part := (*xs)[1:]
+   |             ++  +
+
+error[E0422]: `xs...` cannot be added to a `[]int`: it is of type `shared []int`
+  at fail/shared_without_the_star.cb:25:25
+   |
+25 |     all := append([]int{}, xs...)
+   |                            ^^ the elements must be `int`
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+25 |     all := append([]int{}, *xs...)
+   |                            +
+
+error[E0207]: `add` is of type `shared (func(int) int)` and cannot be called
+  at fail/shared_without_the_star.cb:28:24
+   |
+28 |     println(len(part), n, add(1))
+   |                           ^^^ this is not a function
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+28 |     println(len(part), n, (*add)(1))
+   |                           ++   +
+
+error[E0401]: `count + 1` mixes two types: `shared int` and an integer constant
+  at fail/shared_without_the_star.cb:30:16
+   |
+30 |     println(count + 1, count)
+   |             ~~~~~ this is `shared int`
+   |                   ^ `+` needs both sides to be of one type
+   |                     ~ this is an integer constant
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+30 |     println(*count + 1, count)
+   |             +
+
+error[E0422]: `println` cannot write `count`, which is of type `shared int`
+  at fail/shared_without_the_star.cb:30:21
+   |
+30 |     println(count + 1, count)
+   |                        ^^^^^ not a number, a string or a boolean
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+30 |     println(count + 1, *count)
+   |                        +
+
+error[E0408]: `text`, which is of type `shared []uint8`, cannot be converted to `string`
+  at fail/shared_without_the_star.cb:32:10
+   |
+32 |     println(string(text))
+   |             ^^^^^^^^^^^^ no conversion from `shared []uint8` to `string`
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+32 |     println(string(*text))
+   |                    +
+
+error[E0401]: `p == Point{1, 2}` mixes two types: `shared Point` and `Point`
+  at fail/shared_without_the_star.cb:34:12
+   |
+34 |     println(p == Point{1, 2})
+   |             ~ this is `shared Point`
+   |               ^^ `==` needs both sides to be of one type
+   |                  ~~~~~~~~~~~ this is `Point`
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+34 |     println(*p == Point{1, 2})
+   |             +
+
+error[E0408]: `p`, which is of type `shared Point`, cannot be converted to `Point`
+  at fail/shared_without_the_star.cb:35:7
+   |
+35 |     q := Point(p)
+   |          ^^^^^^^^ no conversion from `shared Point` to `Point`
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: copy the value
+   |
+35 |     q := *p
+   |          ~~
+
+error[E0425]: a `switch` compares its value with each `case`, and values of type `shared Point` cannot be compared
+  at fail/shared_without_the_star.cb:37:9
+   |
+37 |     switch p {
+   |            ^ `==` is not defined on `shared Point`
+   |
+note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+help: to compare the values that they lead to, write `*` before the value of the `switch` and of each `case`, as in `switch *a { case *b: }`
+
+error[E0414]: the condition of this `if` is `shared bool`, not a boolean
+  at fail/shared_without_the_star.cb:41:25
+   |
+41 |     if on := shared(true); on {
+   |                            ^^ `if` needs a value that is `true` or `false`
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+41 |     if on := shared(true); *on {
+   |                            +
+
+error[E0403]: `-` needs a number, and `n` is of type `shared int`
+  at fail/shared_without_the_star.cb:48:10
+   |
+48 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+   |             ^^ `-` cannot be applied to `shared int`
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+48 |     println(-*n, !b, xs[n], len(xs[:n]), 1<<n)
+   |              +
+
+error[E0403]: `!` needs a boolean, and `b` is of type `shared bool`
+  at fail/shared_without_the_star.cb:48:14
+   |
+48 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+   |                 ^^ `!` cannot be applied to `shared bool`
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+48 |     println(-n, !*b, xs[n], len(xs[:n]), 1<<n)
+   |                  +
+
+error[E0418]: an index must be an integer, and `n` is of type `shared int`
+  at fail/shared_without_the_star.cb:48:21
+   |
+48 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+   |                        ^ not an integer
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+48 |     println(-n, !b, xs[*n], len(xs[:n]), 1<<n)
+   |                        +
+
+error[E0418]: a bound must be an integer, and `n` is of type `shared int`
+  at fail/shared_without_the_star.cb:48:33
+   |
+48 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+   |                                    ^ not an integer
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+48 |     println(-n, !b, xs[n], len(xs[:*n]), 1<<n)
+   |                                    +
+
+error[E0424]: a shift count must be an integer, and `n` is of type `shared int`
+  at fail/shared_without_the_star.cb:48:41
+   |
+48 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+   |                                            ^ this says how many bits to shift by
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+48 |     println(-n, !b, xs[n], len(xs[:n]), 1<<*n)
+   |                                            +
+
+error[E0422]: the length given to `make` must be an integer, and `n` is of type `shared int`
+  at fail/shared_without_the_star.cb:49:26
+   |
+49 |     println(len(make([]int, n)))
+   |                             ^ not an integer
+   |
+note: fields and methods are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+49 |     println(len(make([]int, *n)))
+   |                             +
+
+cb: found 20 errors; run `cb explain E0421` to read more about the first

@@ -258,6 +258,11 @@ func (e *emitter) assign(s mir.Stmt) {
 			e.each(e.part(ft, from, 0), "0", count, elem, func(at string) {
 				e.keepAt(at, elem)
 			})
+			if e.runsCode(elem) {
+				e.copyAside(e.part(sliceType, to, 0), e.part(ft, from, 0), count, elem)
+				set(count)
+				return
+			}
 			e.each(e.part(sliceType, to, 0), "0", count, elem, func(at string) {
 				e.dropAt(at, elem)
 			})
@@ -299,6 +304,8 @@ func (e *emitter) assign(s mir.Stmt) {
 		e.put(box, s.A)
 		e.kept(s.A, box)
 		set(box)
+	case mir.RvShare:
+		set(e.share(s.A))
 	case mir.RvReplace:
 		// What the place held is read before the new value is written: the operand
 		// is a value of its own, which lowering keeps apart from the place.
@@ -835,8 +842,14 @@ func (e *emitter) arguments(t mir.Term, first int) []string {
 			args = append(args, "ptr "+at)
 		default:
 			v := e.value(arg.Value)
-			if arg.Pass == mir.PassCopy && arg.Value.Kind == mir.OperandCopy && e.kind(arg.Value.Type) == types.KindString {
-				e.line("call void " + e.rt("cb.string.keep") + "(ptr " + e.part(stringType, v, 2) + ")")
+			if arg.Pass == mir.PassCopy && arg.Value.Kind == mir.OperandCopy {
+				// The copy is a value of the callee, with a count of its own.
+				switch e.kind(arg.Value.Type) {
+				case types.KindString:
+					e.line("call void " + e.rt("cb.string.keep") + "(ptr " + e.part(stringType, v, 2) + ")")
+				case types.KindShared:
+					e.line("call void " + e.rt("cb.shared.keep") + "(ptr " + v + ")")
+				}
 			}
 			args = append(args, e.ty(arg.Value.Type)+" "+v)
 		}

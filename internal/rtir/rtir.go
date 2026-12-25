@@ -29,7 +29,7 @@ type Group struct {
 // (stackGroup).
 func Groups(on target.Target) []Group {
 	groups := cGroups(on)
-	groups = append(groups, outGroup(), printGroup(), floatGroup(), mistakeGroup(), whereGroup(), allocGroup(), fatalGroup(on), stringGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
+	groups = append(groups, outGroup(), printGroup(), floatGroup(), mistakeGroup(), whereGroup(), allocGroup(), fatalGroup(on), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
 	return groups
 }
 
@@ -545,6 +545,43 @@ ok:
 // that share them. A string whose bytes are part of the program, or that has none,
 // shares nothing: its third word is null.
 const StringType = "{ ptr, i64, ptr }"
+
+// sharedGroup counts the owners of shared values.
+func sharedGroup() Group {
+	return Group{
+		Name:     "shared",
+		Routines: []string{"cb.shared.keep", "cb.shared.drop"},
+		Text: `; One more owner of the shared value at p: the number of the owners lies in the eight bytes
+; before it. The number changes in one step, so owners may be made on several threads.
+define internal void @cb.shared.keep(ptr %p) {
+entry:
+  %none = icmp eq ptr %p, null
+  br i1 %none, label %done, label %count
+count:
+  %c = getelementptr inbounds i8, ptr %p, i64 -8
+  %old = atomicrmw add ptr %c, i64 1 monotonic
+  br label %done
+done:
+  ret void
+}
+
+; One owner less of the shared value at p, and whether it was the last: what every owner did
+; to the value is then done, and the caller frees it. The null pointer has no owner.
+define internal i1 @cb.shared.drop(ptr %p) {
+entry:
+  %none = icmp eq ptr %p, null
+  br i1 %none, label %done, label %count
+count:
+  %c = getelementptr inbounds i8, ptr %p, i64 -8
+  %old = atomicrmw sub ptr %c, i64 1 acq_rel
+  %last = icmp eq i64 %old, 1
+  ret i1 %last
+done:
+  ret i1 false
+}
+`,
+	}
+}
 
 // stringGroup makes, shares, joins and compares strings.
 func stringGroup() Group {

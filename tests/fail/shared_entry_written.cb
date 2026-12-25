@@ -1,0 +1,13 @@
+package main
+
+type Config struct {
+	port int
+}
+
+func main() {
+	configs := map[string]shared Config{"a": shared(Config{port: 1})}
+	configs["a"].port = 2
+	lists := map[string]shared []int{}
+	lists["b"] = append(lists["b"], 1)
+	println(len(configs), len(lists))
+}

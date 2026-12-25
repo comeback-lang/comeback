@@ -1,0 +1,114 @@
+package main
+
+type Loud struct {
+	name string
+}
+
+func (l inout Loud) cleanup() {
+	println("free", l.name)
+}
+
+func loud(name string) shared Loud {
+	return shared(Loud{name: name})
+}
+
+func keep(l sink shared Loud) shared Loud {
+	return l
+}
+
+func read(l shared Loud) {
+	println("read", l.name)
+}
+
+type Both struct {
+	a, b shared Loud
+}
+
+type Link struct {
+	n    int
+	next shared Link?
+}
+
+type Branch struct {
+	leaves []shared Branch
+	loud   Loud?
+}
+
+func early(stop bool) {
+	a := loud("early")
+	b := a
+	if stop {
+		println("stop")
+		return
+	}
+	println(b.name)
+}
+
+func main() {
+	{
+		a := loud("a")
+		b := a
+		println("two owners")
+		a = loud("a2")
+		println("one of each")
+		b = a
+		println("two owners again", a.name == b.name)
+	}
+	{
+		// The owners in a slice, a map, an optional, an array and a struct.
+		a := loud("held")
+		list := []shared Loud{a, a}
+		names := map[string]shared Loud{"x": a}
+		var maybe shared Loud? = a
+		pair := [2]shared Loud{a, a}
+		both := Both{a: a, b: loud("other")}
+		a = loud("new")
+		list = list[:0]
+		names["x"] = a
+		maybe = none
+		pair[0], pair[1] = a, a
+		println(len(list), maybe == none, len(names), pair[1].name)
+		both.a = both.b
+		println("held is gone", both.a.name)
+	}
+	{
+		// One that is passed on, one that a call returns, and one that nothing keeps.
+		kept := keep(loud("kept"))
+		read(kept)
+		read(loud("read"))
+		_ = loud("nothing keeps it")
+		println("after the calls")
+	}
+	early(true)
+	early(false)
+	{
+		// What a function literal holds is an owner.
+		a := loud("captured")
+		f := func() { println("in the literal", a.name) }
+		f()
+		var held func() = f
+		held()
+	}
+	{
+		// A long chain is freed in a loop, and not by a call for each of its values.
+		var list shared Link? = none
+		for i := range 300000 {
+			list = shared(Link{n: i, next: list})
+		}
+		half := list
+		for range 1000 {
+			l := half or { return }
+			half = l.next
+		}
+		list = none
+		l := half or { return }
+		println("the chain is held from", l.n)
+	}
+	{
+		leaf := shared(Branch{leaves: []shared Branch{}, loud: Loud{name: "leaf"}})
+		tree := shared(Branch{leaves: []shared Branch{leaf, leaf}, loud: none})
+		tree = shared(Branch{leaves: []shared Branch{tree, leaf, tree}, loud: Loud{name: "root"}})
+		println(len(tree.leaves))
+	}
+	println("end")
+}

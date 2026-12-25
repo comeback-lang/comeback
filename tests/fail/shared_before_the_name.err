@@ -1,0 +1,13 @@
+error[E0101]: `shared` stands before the name `c`, and it is a part of the type
+  at fail/shared_before_the_name.cb:7:11
+  |
+7 | func port(shared c Config) int {
+  |           ^^^^^^ read as the name of a parameter here
+  |
+note: `shared` makes a type of the one behind it, as `*` does: `c shared Config` is a parameter `c` of the type `shared Config`
+help: write the word after the name
+  |
+7 | func port(c shared Config) int {
+  |           ~~~~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

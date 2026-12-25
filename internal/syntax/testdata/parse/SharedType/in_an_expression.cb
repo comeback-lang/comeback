@@ -1,0 +1,14 @@
+package main
+
+func f() {
+	load[shared Config](path)
+	load[shared []byte](path)
+	load[shared [4]int, shared map[string]int](path)
+	shared(x)
+	shared[i][j]
+	shared * x
+	shared[i] or { 0 }
+	shared or { 0 }
+	_ = x.(shared Config)
+	_ = []shared Config{a, b}
+}

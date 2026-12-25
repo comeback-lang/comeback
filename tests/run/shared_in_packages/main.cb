@@ -1,0 +1,40 @@
+package main
+
+import (
+	"example.com/app/conf"
+	"example.com/app/store"
+)
+
+type Page struct {
+	title string
+	uses  shared conf.Config
+}
+
+func (p inout Page) cleanup() {
+	println("free page", p.title)
+}
+
+func limit(c conf.Config, key string) int {
+	return c.Limit(key)
+}
+
+func main() {
+	root := conf.Root{Shared: conf.New("root", none)}
+	child := root.Child("child")
+	println(child.Shared.Name, child.Shared.Limit("root"), limit(child.Shared, "child"), conf.Depth(child.Shared))
+
+	var pages store.Store[Page]
+	{
+		c := child.Shared
+		first := pages.Get("a", func(title string) Page { return Page{title: title, uses: c} })
+		again := pages.Get("a", func(title string) Page { panic("made twice") })
+		println(first.title == again.title, again.uses.Name)
+	}
+	println(store.Largest([]shared conf.Config{root.Shared, child.Shared}, "child"))
+	println(child.Shared.Parent().Name)
+
+	child = root.Child("other")
+	println("the page keeps the child")
+	pages.Forget()
+	println("end")
+}

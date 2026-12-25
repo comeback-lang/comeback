@@ -1,0 +1,18 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func (c Counter) Get() int {
+	return c.n
+}
+
+func main() {
+	c := shared(Counter{n: 1})
+
+	// One that is only called borrows the variable, which is then left as it is.
+	get := c.Get
+	c = shared(Counter{n: 2})
+	println(get())
+}

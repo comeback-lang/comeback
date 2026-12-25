@@ -1,0 +1,25 @@
+error[E0704]: `p` is used before it has a value
+  at fail/shared_read_before_it_has_a_value.cb:9:10
+  |
+8 |     var p shared Point
+  |         ~ `p` is declared here without a value
+9 |     println(p.x)
+  |             ^^^ `p` has no value here
+  |
+note: `shared Point` has no zero value, so `p` holds nothing until it is assigned
+help: assign `p` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: `q` is used where it may have no value yet
+  at fail/shared_read_before_it_has_a_value.cb:14:10
+   |
+10 |     var q shared Point
+   |         ~ `q` is declared here without a value
+  ...
+14 |     println(q.x)
+   |             ^^^ `q` has no value on some of the ways to this point
+   |
+note: `shared Point` has no zero value, so `q` holds nothing until it is assigned
+note: the compiler follows every way through the function, and one that leaves `q` without a value is enough
+help: assign `q` on every way that leads here, or give it a value where it is declared
+
+cb: found 2 errors; run `cb explain E0704` to read more about the first

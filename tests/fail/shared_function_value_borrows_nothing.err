@@ -1,0 +1,14 @@
+error[E0826]: the result of `at` has nothing to borrow from `l`, which is copied
+  at fail/shared_function_value_borrows_nothing.cb:8:45
+  |
+8 | func at(l shared List) (func(int) int) from l {
+  |         ~~~~~~~~~~~~~ the function gets an owner of its own here
+  |                                             ^ `l` has the type `shared List`, a copy type
+  |
+note: the function value that is returned takes that owner along, so what is shared stays for as long as the function value does; nothing of the caller is borrowed, and the caller's variable stays free
+help: remove the clause
+  |
+8 | func at(l shared List) (func(int) int) from l {
+  |                                        ------
+
+cb: found 1 error; run `cb explain E0826` to read more about it

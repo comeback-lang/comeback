@@ -117,7 +117,7 @@ func (c *checker) generics() {
 			base := c.tree.Node(decl.D).B
 			for step := 0; step < 4 && base != 0; step++ {
 				switch n := c.tree.Node(base); n.Kind {
-				case syntax.NodeInstance, syntax.NodePointerType, syntax.NodeParen:
+				case syntax.NodeInstance, syntax.NodePointerType, syntax.NodeSharedType, syntax.NodeParen:
 					base = n.A
 				}
 			}
@@ -405,8 +405,12 @@ func (c *checker) mayBeType(node int32) bool {
 	case syntax.NodeSelector:
 		return c.tree.Node(n.A).Kind == syntax.NodeIdent
 	case syntax.NodeArrayType, syntax.NodeSliceType, syntax.NodeMapType, syntax.NodeStructType, syntax.NodeInterfaceType,
-		syntax.NodeFuncType, syntax.NodePointerType, syntax.NodeOptionalType, syntax.NodeInstance, syntax.NodeIndex:
+		syntax.NodeFuncType, syntax.NodePointerType, syntax.NodeSharedType, syntax.NodeOptionalType, syntax.NodeInstance, syntax.NodeIndex:
 		return true
+	case syntax.NodeCall:
+		return c.sharedCallee(n.A) && c.tree.ListLen(n.B) == 1 && c.mayBeType(c.tree.ListAt(n.B, 0))
+	case syntax.NodeBinary:
+		return n.Op == syntax.Mul && c.sharedCallee(n.A) && c.mayBeType(n.B)
 	case syntax.NodeUnary:
 		return n.Op == syntax.Mul && c.mayBeType(n.A)
 	}

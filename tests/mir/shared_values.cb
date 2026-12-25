@@ -1,0 +1,54 @@
+package main
+
+// A shared value is one word that is copied by counting an owner more. What it leads to is a
+// place behind it, which is read and borrowed and never written.
+type Config struct {
+	name  string
+	limit int
+	next  shared Config?
+}
+
+func (c Config) Limit() int {
+	return c.limit
+}
+
+type Limiter interface {
+	Limit() int
+}
+
+func made(name sink string) shared Config {
+	return shared(Config{name: name, limit: 1})
+}
+
+// Two owners: the copy counts one, and each is freed where it ends.
+func twice(c shared Config) []shared Config {
+	return []shared Config{c, c}
+}
+
+// The value is read behind the word, and lent where a call takes it.
+func read(c shared Config) int {
+	name := &c.name
+	return len(name) + c.limit + length(c) + c.Limit()
+}
+
+func length(c Config) int {
+	return len(c.name)
+}
+
+func next(c shared Config) shared Config? {
+	n := c.next or { return none }
+	return n.next
+}
+
+func kept(c shared Config) func() int {
+	return c.Limit
+}
+
+func seen(c shared Config) Limiter {
+	return c
+}
+
+func main() {
+	c := made("c")
+	println(read(c), len(twice(c)), next(c) == none, kept(c)(), seen(c).Limit())
+}

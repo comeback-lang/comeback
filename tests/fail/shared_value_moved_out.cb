@@ -1,0 +1,25 @@
+package main
+
+type Config struct {
+	hosts []string
+	run   func() int
+	next  *Config?
+}
+
+func take2(hosts sink []string) int {
+	return len(hosts)
+}
+
+func hosts(c shared Config) []string {
+	return c.hosts
+}
+
+func main() {
+	c := shared(Config{hosts: []string{}, run: func() int { return 1 }, next: none})
+	all := *c
+	run := c.run
+	next := c.next
+	println(take2(c.hosts), len(all.hosts), run(), next == none, len(hosts(c)))
+	more := append(c.hosts, "x")
+	println(len(more))
+}

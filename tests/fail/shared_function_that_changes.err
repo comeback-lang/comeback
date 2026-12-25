@@ -1,0 +1,61 @@
+error[E1509]: `c.next` cannot be called: a `mutating func` may change what it captured, and what `c` shares is never written
+  at fail/shared_function_that_changes.cb:15:10
+   |
+15 |     println(c.next())
+   |             ^^^^^^ the function may change what it captured
+   |             ~ this is a `shared Counter`
+   |
+note: a `shared Counter` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+error[E1509]: `c.next` cannot be lent to be called: a `mutating func` may change what it captured, and what `c` shares is never written
+  at fail/shared_function_that_changes.cb:16:15
+   |
+16 |     println(call(c.next))
+   |                  ^^^^^^ the function may change what it captured
+   |                  ~ this is a `shared Counter`
+   |
+note: a `shared Counter` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+error[E1509]: `c.each[0]` cannot be called: a `mutating func` may change what it captured, and what `c` shares is never written
+  at fail/shared_function_that_changes.cb:17:2
+   |
+17 |     c.each[0]()
+   |     ^^^^^^^^^ the function may change what it captured
+   |     ~ this is a `shared Counter`
+   |
+note: a `shared Counter` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+error[E1509]: `*f` cannot be called: a `mutating func` may change what it captured, and what `f` shares is never written
+  at fail/shared_function_that_changes.cb:19:11
+   |
+19 |     println((*f)())
+   |              ^^ the function may change what it captured
+   |               ~ this is a `shared (mutating func() int)`
+   |
+note: a `shared (mutating func() int)` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+error[E1509]: `f` cannot be lent to be called: a `mutating func` may change what it captured, and what `f` shares is never written
+  at fail/shared_function_that_changes.cb:20:15
+   |
+20 |     println(call(f))
+   |                  ^ the function may change what it captured
+   |                  ~ this is a `shared (mutating func() int)`
+   |
+note: a `shared (mutating func() int)` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+error[E1509]: `shared(counter())` cannot be lent to be called: a `mutating func` may change what it captured, and what `shared(counter())` shares is never written
+  at fail/shared_function_that_changes.cb:21:15
+   |
+21 |     println(call(shared(counter())))
+   |                  ^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |                  ~~~~~~~~~~~~~~~~~ this is a `shared (mutating func() int)`
+   |
+note: a `shared (mutating func() int)` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+cb: found 6 errors; run `cb explain E1509` to read more about the first

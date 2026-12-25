@@ -1,0 +1,65 @@
+error[E1503]: a shared value cannot hold a view
+  at fail/shared_cannot_hold_a_view.cb:8:13
+  |
+3 | type Row view struct {
+  |      ~~~ `Row` is declared here, as a `view struct`
+ ...
+8 |     row shared Row
+  |                ^^^ a `Row` refers to values that live elsewhere
+  |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a shared value lives for as long as any of its owners does
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: hold the view in a variable, and pass that to the functions that use it
+
+error[E1503]: a shared value cannot hold a view
+  at fail/shared_cannot_hold_a_view.cb:11:25
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+11 | func keep(r Row) shared Row {
+   |                         ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a shared value lives for as long as any of its owners does
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: hold the view in a variable, and pass that to the functions that use it
+
+error[E1503]: a shared value cannot hold a view
+  at fail/shared_cannot_hold_a_view.cb:12:16
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+12 |     return shared(r)
+   |                   ^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a shared value lives for as long as any of its owners does
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: hold the view in a variable, and pass that to the functions that use it
+
+error[E0804]: `xs[1:]` is a window and cannot be shared
+  at fail/shared_cannot_hold_a_view.cb:16:16
+   |
+16 |     return shared(xs[1:])
+   |                   ^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+16 |     return shared(clone(xs[1:]))
+   |                   ++++++      +
+
+error[E1503]: a shared value cannot hold a view
+  at fail/shared_cannot_hold_a_view.cb:21:14
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+21 |     r := shared(Row{key: b})
+   |                 ^^^^^^^^^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a shared value lives for as long as any of its owners does
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: hold the view in a variable, and pass that to the functions that use it
+
+cb: found 5 errors; run `cb explain E1503` to read more about the first

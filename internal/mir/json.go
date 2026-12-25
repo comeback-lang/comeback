@@ -87,7 +87,7 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 	switch kind {
 	case types.KindArray:
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)) + ",\"len\":" + strconv.FormatInt(t.Len(x), 10))
-	case types.KindSlice, types.KindOptional, types.KindPointer, types.KindRaw:
+	case types.KindSlice, types.KindOptional, types.KindPointer, types.KindShared, types.KindRaw:
 		// The element of a raw pointer is the invalid type for `unsafe.Pointer`.
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)))
 	case types.KindBorrow:
@@ -408,7 +408,7 @@ var typeKindNames = []string{
 	types.KindMap: "map", types.KindStruct: "struct", types.KindNamed: "named", types.KindTuple: "tuple",
 	types.KindFunc: "func", types.KindOptional: "optional", types.KindResult: "result",
 	types.KindInterface: "interface", types.KindPointer: "pointer", types.KindRaw: "raw",
-	types.KindEnum: "enum", types.KindBorrow: "borrow",
+	types.KindEnum: "enum", types.KindBorrow: "borrow", types.KindShared: "shared",
 }
 
 var modeNames = []string{types.ModeDefault: "default", types.ModeInout: "inout", types.ModeSink: "sink"}
@@ -417,7 +417,7 @@ var localKindNames = []string{LocalParam: "param", LocalResult: "result", LocalV
 
 var holderKindNames = []string{NotHolder: "none", HolderOpen: "open", HolderReturned: "returned", HolderFull: "full"}
 
-var projKindNames = []string{ProjField: "field", ProjIndex: "index", ProjPayload: "payload", ProjConcrete: "concrete", ProjDeref: "deref", ProjLent: "lent"}
+var projKindNames = []string{ProjField: "field", ProjIndex: "index", ProjPayload: "payload", ProjConcrete: "concrete", ProjDeref: "deref", ProjLent: "lent", ProjShared: "shared"}
 
 var operandKindNames = []string{OperandNone: "none", OperandConst: "const", OperandCopy: "copy", OperandZero: "zero", OperandMove: "move"}
 
@@ -434,7 +434,7 @@ var rvalueKindNames = []string{
 	RvMakeSlice: "makeSlice", RvMakeMap: "makeMap", RvWindow: "window", RvGrow: "grow", RvAppend: "append",
 	RvCopy: "copy", RvMapEntry: "mapEntry", RvMapEnd: "mapEnd", RvMapNext: "mapNext", RvMapKey: "mapKey",
 	RvMapValue: "mapValue", RvMapLookup: "mapLookup", RvMapTake: "mapTake", RvPop: "pop", RvBuild: "build", RvTag: "tag",
-	RvInterface: "interface", RvAs: "as", RvDecode: "decode", RvNew: "new", RvReplace: "replace",
+	RvInterface: "interface", RvAs: "as", RvDecode: "decode", RvNew: "new", RvShare: "share", RvReplace: "replace",
 	RvClone: "clone", RvClosure: "closure", RvDefer: "defer", RvRunDefers: "runDefers", RvAddr: "addr",
 	RvData: "data", RvOffset: "offset", RvPointee: "pointee", RvRead: "read", RvRawSlice: "rawSlice",
 	RvAtomic: "atomic", RvExtern: "extern", RvErrno: "errno", RvMember: "member",

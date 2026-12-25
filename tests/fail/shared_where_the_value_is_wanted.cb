@@ -1,0 +1,40 @@
+package main
+
+type Point struct {
+	x int
+}
+
+type List struct {
+	xs []int
+}
+
+type File struct {
+	fd int
+	_  nocopy
+}
+
+func close(f sink File) int {
+	return f.fd
+}
+
+func grow(l inout List) {
+	l.xs = append(l.xs, 1)
+}
+
+func reset(f inout File) {
+	f.fd = 0
+}
+
+func all(ls ...List) int {
+	return len(ls)
+}
+
+func main() {
+	p, l, f := shared(Point{x: 1}), shared(List{xs: []int{}}), shared(File{fd: 1})
+	var q Point = p
+	var m List = l
+	println(q.x, len(m.xs))
+	println(close(f), all(l))
+	grow(&l)
+	reset(&f)
+}

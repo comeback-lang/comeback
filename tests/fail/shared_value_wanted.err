@@ -1,0 +1,114 @@
+error[E0402]: `Point{x: 0}` is of type `Point`, but the result of `origin` is `shared Point`
+  at fail/shared_value_wanted.cb:12:9
+   |
+11 | func origin() shared Point {
+   |               ~~~~~~~~~~~~ the result of `origin` is declared here
+12 |     return Point{x: 0}
+   |            ^^^^^^^^^^^ expected `shared Point`, found `Point`
+   |
+note: a shared value is made of a value: `shared(...)` moves it into storage that all its owners read
+help: share the value
+   |
+12 |     return shared(Point{x: 0})
+   |            +++++++           +
+
+error[E0402]: `new(Point{x: 1})` is of type `*Point`, but the result of `owned` is `shared Point`
+  at fail/shared_value_wanted.cb:16:9
+   |
+15 | func owned() shared Point {
+   |              ~~~~~~~~~~~~ the result of `owned` is declared here
+16 |     return new(Point{x: 1})
+   |            ^^^^^^^^^^^^^^^^ expected `shared Point`, found `*Point`
+   |
+note: a pointer is the one owner of its value, and a shared value has any number of owners: neither becomes the other
+help: share the value
+   |
+16 |     return shared(Point{x: 1})
+   |            ~~~~~~
+
+error[E0801]: `&` before a literal does not exist in comeback
+  at fail/shared_value_wanted.cb:20:9
+   |
+20 |     return &Point{x: 2}
+   |            ^ this would be Go's pointer to a new value
+   |
+note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`
+note: comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`
+help: to share the value, write `shared`
+   |
+20 |     return shared(Point{x: 2})
+   |            ~~~~~~~~~~~~~~~~~~~
+
+error[E0402]: `3` is an integer constant, but the result of `number` is `shared int`
+  at fail/shared_value_wanted.cb:24:9
+   |
+23 | func number() shared int {
+   |               ~~~~~~~~~~ the result of `number` is declared here
+24 |     return 3
+   |            ^ expected `shared int`, found an integer constant
+   |
+note: a shared value is made of a value: `shared(...)` moves it into storage that all its owners read
+help: share the value
+   |
+24 |     return shared(3)
+   |            +++++++ +
+
+error[E0402]: `p` is of type `*Point`, but the result of `moved` is `shared Point`
+  at fail/shared_value_wanted.cb:28:9
+   |
+27 | func moved(p sink *Point) shared Point {
+   |                           ~~~~~~~~~~~~ the result of `moved` is declared here
+28 |     return p
+   |            ^ expected `shared Point`, found `*Point`
+   |
+note: a pointer is the one owner of its value, and a shared value has any number of owners: neither becomes the other
+help: to share what the pointer owns, move it out: `shared(*p)`
+
+error[E0402]: `Point{x: 6}` is of type `Point`, but the result of `loaded` is `shared Point ! error`
+  at fail/shared_value_wanted.cb:32:9
+   |
+32 |     return Point{x: 6}
+   |            ^^^^^^^^^^^ expected `shared Point ! error`, found `Point`
+   |
+note: a shared value is made of a value: `shared(...)` moves it into storage that all its owners read
+help: share the value
+   |
+32 |     return shared(Point{x: 6})
+   |            +++++++           +
+
+error[E0402]: `ps[0]` is of type `Point`, but field `at` of `Holder` is `shared Point`
+  at fail/shared_value_wanted.cb:40:20
+   |
+40 |     return Holder{at: ps[0]}
+   |                       ^^^^^ expected `shared Point`, found `Point`
+   |
+note: a shared value is made of a value: `shared(...)` moves it into storage that all its owners read
+help: to share the value, write `shared(ps[0])`
+
+error[E0803]: `&Point{x: 4}` refers to a value that is gone when the statement ends
+  at fail/shared_value_wanted.cb:44:7
+   |
+44 |     p := &Point{x: 4}
+   |          ^^^^^^^^^^^^ no variable holds what this borrows
+   |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: for a value that lives on the heap, write `new(Point{x: 4})`, which has the type `*Point`
+help: for a value that several owners read and none of them changes, write `shared(Point{x: 4})`
+help: remove the `&`, and `p` holds the value itself
+   |
+44 |     p := &Point{x: 4}
+   |          -
+
+error[E0402]: `f` is of type `shared (func(int) int)`, but parameter `f` of `run` is `func(int) int`
+  at fail/shared_value_wanted.cb:47:14
+   |
+35 | func run(f sink func(int) int) int {
+   |          ~ parameter `f` of `run` is declared here
+  ...
+47 |     println(run(f), (loaded() or { return }).x)
+   |                 ^ expected `func(int) int`, found `shared (func(int) int)`
+   |
+note: a shared value may have any number of owners, so none of them gives the value away
+help: what keeps the value is declared as a `shared (func(int) int)`, and is one more owner; a parameter that only reads or calls it is declared as a `func(int) int` without `sink`
+
+cb: found 9 errors; run `cb explain E0402` to read more about the first

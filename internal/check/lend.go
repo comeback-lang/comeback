@@ -506,15 +506,22 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		c.pointerLent(x, value, fn)
 		return
 	}
-	if !fits && x.mode == modeVar && x.root != 0 && T.Under(x.typ) == types.KindPointer && T.Elem(T.Underlying(x.typ)) == held {
+	if !fits && x.mode == modeVar && x.root != 0 && T.Points(x.typ) && T.Elem(T.Underlying(x.typ)) == held {
+		shared := T.IsShared(x.typ)
 		at := c.span(value).Start
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.WrongType,
 			Message: "`" + c.text(value) + "` is of type `" + c.typeName(x.typ) + "`, but " + f.shown() + " lends " + c.a(held),
-			Primary: diag.Label{Span: c.span(value), Text: "this is the pointer, and not what it owns"},
+			Primary: diag.Label{Span: c.span(value), Text: pick(shared, "this is one of the owners, and not the value that they share", "this is the pointer, and not what it owns")},
 			Related: c.declaredWithFrom(fn),
-			Fixes:   []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "*", Text: "to lend what the pointer owns, name that"}},
-		})
+		}
+		if or := c.tree.Node(c.strip(value)); or.Kind == syntax.NodeOr {
+			// `*` binds closer than `or`, and what is unwrapped has no name.
+			d.Help = []string{"to lend what " + pick(shared, "is shared", "the pointer owns") + ", borrow it in a variable, `v := &" + c.text(c.strip(or.A)) + " or { ... }`, and return `*v`"}
+		} else {
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "*", Text: "to lend what " + pick(shared, "is shared", "the pointer owns") + ", name that"}}
+		}
+		c.report(d)
 		return
 	}
 	if !fits {
@@ -1249,6 +1256,28 @@ func (c *checker) windowAsPlace(x operand, value int32, fn int32) {
 	})
 }
 
+// unwrappedFrom finds the optional place that `or` takes the value from of which the place
+// written at node is a part: the `c.base` of `(c.base or { ... }).name`. It returns 0 where there
+// is none, where it is borrowed, and where the block gives a value in its place.
+func (c *checker) unwrappedFrom(node int32) int32 {
+	for node = c.strip(node); node != 0; {
+		n := c.tree.Node(node)
+		switch {
+		case n.Kind == syntax.NodeSelector, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
+			node = c.strip(n.A)
+		case n.Kind == syntax.NodeOr:
+			held := c.strip(n.A)
+			if a := c.tree.Node(held); a.Kind == syntax.NodeUnary && a.Op == syntax.And || c.rootOf(held) == 0 || c.tree.Node(n.C).Kind == syntax.NodeBlock && !c.terminates(n.C) {
+				return 0
+			}
+			return held
+		default:
+			return 0
+		}
+	}
+	return 0
+}
+
 // otherReturned reports a place that is returned and is no part of the parameter that the
 // clause of the function names. other is the variable that it is a place of, or 0.
 func (c *checker) otherReturned(value int32, fn int32, other int32) {
@@ -1279,6 +1308,13 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 		}
 	}
 	if other == 0 {
+		if held := c.unwrappedFrom(value); held != 0 {
+			// `(c.base or { ... }).name`: the block leaves, and what is unwrapped is a copy.
+			if _, ok := c.startsAt(c.rootOf(held), c.info.SourceVars(f)...); ok {
+				d.Primary.Text = "this belongs to a copy of what `" + c.text(held) + "` holds, which is gone when " + f.shown() + " returns"
+				d.Help = []string{"to lend a place of what is held there, borrow it in a variable, `v := &" + c.text(held) + " or { ... }`, and return the place of `v`"}
+			}
+		}
 		c.report(d)
 		return
 	}

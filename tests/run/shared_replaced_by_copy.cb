@@ -1,0 +1,67 @@
+package main
+
+type Name struct {
+	text string
+}
+
+// cleanup reads the slices that the value was in: what they hold is there at any time.
+func (n inout Name) cleanup() {
+	print("free ", n.text, ":")
+	for _, m := range &all {
+		print(" ", m.text)
+	}
+	for _, p := range &pairs {
+		print(" ", p.first.text, p.n)
+	}
+	for _, o := range &some {
+		if m := o {
+			print(" ", m.text)
+		}
+	}
+	println()
+}
+
+type Pair struct {
+	n     int
+	first shared Name
+}
+
+var all []shared Name
+var pairs []Pair
+var some [](shared Name?)
+
+func name(text string) shared Name {
+	return shared(Name{text: text + "."})
+}
+
+func init() {
+	all = []shared Name{name("a"), name("b")}
+	println("copied", copy(all, []shared Name{name("c"), name("d"), name("e")}))
+	pairs = []Pair{Pair{n: 1, first: name("f")}, Pair{n: 2, first: name("g")}}
+	println("copied", copy(pairs, []Pair{Pair{n: 3, first: name("h")}}))
+	some = [](shared Name?){name("i"), none, name("j")}
+	println("copied", copy(some, [](shared Name?){none, name("k"), none}))
+}
+
+func show(what string, names []shared Name) {
+	print(what)
+	for _, n := range names {
+		print(" ", n.text)
+	}
+	println()
+}
+
+func main() {
+	xs := []shared Name{name("1"), name("2"), name("3"), name("4")}
+	println("copied", copy(xs[1:], xs))
+	show("up  ", xs)
+	ys := []shared Name{name("5"), name("6"), name("7"), name("8")}
+	println("copied", copy(ys, ys[1:]))
+	show("down", ys)
+	println("copied", copy(ys, ys), copy(ys[:0], xs))
+	show("same", ys)
+	first := xs[0]
+	n := copy(xs, ys[2:])
+	show("both", xs)
+	println(n, first.text, ys[3].text)
+}

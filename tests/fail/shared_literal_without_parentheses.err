@@ -1,0 +1,13 @@
+error[E0101]: a shared value is made with `shared(...)`
+  at fail/shared_literal_without_parentheses.cb:8:7
+  |
+8 |     p := shared Point{x: 1}
+  |          ^^^^^^^^^^^^ this is the type of a shared value
+  |
+note: `shared(v)` moves a value into storage of its own, which every copy of the result owns together with the others
+help: make the value, and share it
+  |
+8 |     p := shared(Point{x: 1})
+  |                ~~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

@@ -1,0 +1,22 @@
+error[E0402]: `c` is of type `shared Config`, but field `c` of `Look` is `Config`
+  at fail/shared_given_to_a_lent_field.cb:18:17
+   |
+18 |     return Look{c: c, from: "here"}
+   |                    ^ expected `Config`, found `shared Config`
+   |
+note: the field refers to a value that lives elsewhere, and a `shared Config` is one of the owners of that value
+help: lend the value that is shared
+   |
+18 |     return Look{c: *c, from: "here"}
+   |                    +
+
+error[E0402]: `config()` is of type `shared Config`, but field `c` of `Look` is `Config`
+  at fail/shared_given_to_a_lent_field.cb:24:18
+   |
+24 |     seen := Look{c: config(), from: "there"}
+   |                     ^^^^^^^^ expected `Config`, found `shared Config`
+   |
+note: the field refers to a value that lives elsewhere, and a `shared Config` is one of the owners of that value
+help: to lend the value that is shared, keep the owner in a variable first, `owner := config()`, and write `*owner`
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

@@ -870,7 +870,7 @@ func (t Table) GivenUp(x Type) bool {
 		// An instance is made of what its declaration takes. One that is held back is of
 		// a declaration that has a mistake, or that leads to one that has.
 		return n.emptied || n.unexpanded && t.endless[n.origin] || t.GivenUp(n.takes) || n.origin != x && t.GivenUp(n.origin)
-	case KindPointer, KindRaw, KindOptional, KindArray, KindSlice:
+	case KindPointer, KindShared, KindRaw, KindOptional, KindArray, KindSlice:
 		return t.GivenUp(n.elem)
 	case KindMap, KindResult:
 		return t.GivenUp(n.elem) || t.GivenUp(n.key)

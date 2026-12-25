@@ -1,0 +1,57 @@
+package main
+
+type Config struct {
+	port  int
+	hosts []string
+}
+
+type Registry struct {
+	byName map[string]shared Config
+}
+
+type Server struct {
+	cfg *Config
+}
+
+type Looker interface {
+	Look() int
+}
+
+func (c Config) Look() int {
+	return c.port
+}
+
+func serve(cfg *Config) Server {
+	return Server{cfg: cfg}
+}
+
+func add(r inout Registry, name string) shared Config {
+	c := new(Config{port: 1, hosts: []string{name}})
+	r.byName[name] = c
+	return c
+}
+
+func given(r inout Registry, c *Config, d Config) {
+	r.byName["pointer"] = c
+	r.byName["value"] = d
+}
+
+func look(l shared Looker) int {
+	return l.Look()
+}
+
+func port(c *Config) int {
+	return c.port
+}
+
+func keep(c shared Config) int {
+	return c.port
+}
+
+func main() {
+	r := Registry{byName: map[string]shared Config{}}
+	c := add(&r, "a")
+	println(port(c), look(c))
+	p := new(Config{port: 2, hosts: []string{}})
+	println(keep(shared(p)))
+}

@@ -59,6 +59,10 @@ const (
 	KindResult    // T ! E: a value or an error
 	KindInterface // a set of methods, or a closed union of member types, or both
 	KindPointer   // *T: the one owner of a T on the heap
+	// KindShared is `shared T`: one of several owners of a T on the heap, which is read
+	// through each of them, changed through none, and freed with the last. A value of it
+	// is copied, and its copies are counted.
+	KindShared
 	// KindRaw is a raw pointer: `unsafe.Ptr[T]`, whose element is T, and `unsafe.Pointer`,
 	// which has no element. It is an address and owns nothing.
 	KindRaw
@@ -751,7 +755,7 @@ func (t Table) holdsReading(x Type, depth int) bool {
 	}
 	n := t.types[x]
 	switch n.kind {
-	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw, KindBorrow:
+	case KindArray, KindSlice, KindPointer, KindShared, KindOptional, KindRaw, KindBorrow:
 		return t.holdsReading(n.elem, depth+1)
 	case KindMap, KindResult:
 		return t.holdsReading(n.elem, depth+1) || t.holdsReading(n.key, depth+1)
@@ -1033,20 +1037,42 @@ func (t Table) LentToWrite(x Type) bool {
 	return false
 }
 
-// Null reports whether x is an optional of what is an address and never null, a pointer or
-// a borrow: the null pointer stands for none then.
+// Null reports whether x is an optional of what is an address and never null, a pointer, a
+// shared value or a borrow: the null pointer stands for none then.
 func (t Table) Null(x Type) bool {
 	n := t.types[t.Underlying(x)]
 	if n.kind != KindOptional {
 		return false
 	}
 	held := t.Underlying(n.elem)
-	return t.types[held].kind == KindPointer || t.types[held].kind == KindBorrow && !t.types[held].bits
+	switch t.types[held].kind {
+	case KindPointer, KindShared:
+		return true
+	case KindBorrow:
+		return !t.types[held].bits
+	}
+	return false
 }
 
 // Pointer returns the type `*T`: the one owner of a T that lives on the heap.
 func (t *Table) Pointer(elem Type) Type {
 	return t.add(info{kind: KindPointer, elem: elem}, "*"+id(elem))
+}
+
+// Shared returns the type `shared T`: one of the owners of a T that lives on the heap.
+func (t *Table) Shared(elem Type) Type {
+	return t.add(info{kind: KindShared, elem: elem}, "shared"+id(elem))
+}
+
+// Points reports whether x is an owning pointer or a shared value: what it owns lies on the
+// heap, and a field, a method and `*x` lead through it.
+func (t Table) Points(x Type) bool {
+	return x != Invalid && (t.Under(x) == KindPointer || t.Under(x) == KindShared)
+}
+
+// IsShared reports whether x is `shared T`, or a type declared as one.
+func (t Table) IsShared(x Type) bool {
+	return x != Invalid && t.Under(x) == KindShared
 }
 
 // Raw returns the raw pointer type `unsafe.Ptr[T]`, and `unsafe.Pointer` for the
@@ -1088,7 +1114,7 @@ func (t Table) IsCell(x Type) bool {
 func (t Table) MayHoldString(x Type) bool {
 	return t.leadsTo(x, map[Type]bool{}, func(at Type) bool {
 		switch t.Under(at) {
-		case KindBool, KindEnum, KindSlice, KindArray, KindOptional, KindPointer, KindMap, KindStruct:
+		case KindBool, KindEnum, KindSlice, KindArray, KindOptional, KindPointer, KindShared, KindMap, KindStruct:
 			return false
 		}
 		return !t.IsNumeric(at)
@@ -1114,7 +1140,7 @@ func (t Table) leadsTo(x Type, seen map[Type]bool, asked func(at Type) bool) boo
 		return true
 	}
 	switch t.Under(x) {
-	case KindSlice, KindArray, KindOptional, KindPointer, KindMap:
+	case KindSlice, KindArray, KindOptional, KindPointer, KindShared, KindMap:
 		return t.leadsTo(t.Elem(t.Underlying(x)), seen, asked)
 	case KindStruct:
 		for i := 0; i < t.NumFields(t.Underlying(x)); i++ {
@@ -1628,6 +1654,11 @@ func (t Table) text(x Type, brief bool) string {
 		return "map[" + key + "]" + t.inner(n.elem, brief)
 	case KindPointer:
 		return "*" + t.inner(n.elem, brief)
+	case KindShared:
+		if t.types[n.elem].kind == KindFunc {
+			return "shared (" + t.part(n.elem, brief) + ")"
+		}
+		return "shared " + t.inner(n.elem, brief)
 	case KindBorrow:
 		if n.writes {
 			return "&inout " + t.part(n.elem, brief)
@@ -2027,7 +2058,7 @@ func (t Table) comparable(x Type, seen map[Type]bool) bool {
 	}
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult, KindPointer, KindBorrow:
+	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult, KindPointer, KindShared, KindBorrow:
 		return false
 	case KindParam:
 		// A copy type is not always one that compares: a result is neither compared
@@ -2255,7 +2286,7 @@ func (t Table) hasZero(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc:
+	case KindInvalid, KindResult, KindInterface, KindPointer, KindShared, KindFunc:
 		return false
 	case KindBorrow:
 		return n.bits || t.Under(n.elem) == KindOptional

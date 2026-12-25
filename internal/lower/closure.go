@@ -105,7 +105,7 @@ func (l *lowerer) effective(cf check.Func) []capture {
 		c.typ, c.name = o.Type, o.Name
 		for _, f := range c.fields {
 			u := T.Underlying(c.typ)
-			if T.Kind(u) == types.KindPointer {
+			if T.Points(u) {
 				u = T.Underlying(T.Elem(u))
 			}
 			field := T.Field(u, int(f))
@@ -594,12 +594,18 @@ func (l *lowerer) handsOn(t mir.Term) {
 func (l *lowerer) methodValue(node int32) mir.Operand {
 	T := &l.info.Types
 	n := l.tree.Node(node)
+	// In a function with type parameters the shared value may be what one of them stands for.
+	on := l.typeOf(l.strip(n.A))
+	behind := T.Under(on) == types.KindPointer && T.IsShared(T.Elem(T.Underlying(on)))
+	if mark := l.info.Aux[node]; mark == check.ValueShares || mark != check.ValueLent && (T.IsShared(on) || behind) {
+		return l.sharedMethod(node, behind)
+	}
 	span := n.Span
 	sel := l.selection(l.info.Sel[node])
 	owning := l.info.Aux[node] != check.ValueLent
 	receiver := l.selected(n.A, sel)
 	xt := l.typeOf(n.A)
-	if T.Under(xt) == types.KindPointer || (T.Under(xt) == types.KindRaw && !l.ownMethod(n.A, sel)) {
+	if T.Points(xt) || (T.Under(xt) == types.KindRaw && !l.ownMethod(n.A, sel)) {
 		xt = T.Elem(T.Underlying(xt))
 	}
 	callee := check.Func{}
@@ -607,6 +613,9 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 	recvPass := mir.PassRef
 	name := ""
 	if sel.Kind == types.MethodSel {
+		if len(sel.Path) > 0 {
+			receiver.steps = append(receiver.steps, step{deref: true}) // as in a call of the method
+		}
 		for _, field := range sel.Path {
 			receiver.steps = append(receiver.steps, step{field: int(field)})
 		}

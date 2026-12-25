@@ -1,0 +1,66 @@
+package main
+
+type Config struct {
+	name   string
+	hosts  []string
+	limits map[string]int
+	next   *Config?
+	maybe  int?
+	size   [2]int
+}
+
+func (c inout Config) Rename(name sink string) {
+	c.name = name
+}
+
+func (c sink Config) Close() int {
+	return len(c.hosts)
+}
+
+func config() shared Config {
+	return shared(Config{name: "c", hosts: []string{}, limits: map[string]int{}, next: none, maybe: 1, size: [2]int{1, 2}})
+}
+
+func rename(name inout string) {
+	name = "other"
+}
+
+type Server struct {
+	cfg shared Config
+}
+
+func (s inout Server) Reload() {
+	s.cfg.name = "reloaded"
+}
+
+func main() {
+	c := config()
+	c.name = "d"
+	c.size[0]++
+	c.maybe = none
+	c.hosts[0] += "x"
+	c.limits["a"] = 1
+	c.hosts = append(c.hosts, "h")
+	*c = Config{name: "e", hosts: []string{}, limits: map[string]int{}, next: none, maybe: none, size: [2]int{1, 2}}
+	rename(&c.name)
+	c.Rename("f")
+	println(c.Close())
+	delete(c.limits, "a")
+	clear(c.limits)
+	copy(c.hosts, []string{"x"})
+	_ = take(&c.maybe)
+	swap(&c.size[0], &c.size[1])
+	if n := &c.next {
+		n.name = "g"
+	}
+	name := &c.name
+	name = "h"
+	hosts := &c.hosts[:]
+	hosts[0] = "i"
+	for _, h := range &c.hosts {
+		h = "j"
+	}
+	config().name = "k"
+	var s Server = Server{cfg: c}
+	s.Reload()
+}

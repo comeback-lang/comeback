@@ -190,6 +190,8 @@ func placeText(p Program, f Func, place Place) string {
 			text += ".*"
 		case ProjLent:
 			text += ".^"
+		case ProjShared:
+			text += ".&"
 		case ProjIndex:
 			if step.Local < 0 {
 				text += "[" + strconv.FormatInt(step.Const, 10) + "]"
@@ -377,6 +379,8 @@ func stmtText(p Program, f Func, s Stmt) string {
 		}
 	case RvNew:
 		value = "new(" + a + ")"
+	case RvShare:
+		value = "share(" + a + ")"
 	case RvReplace:
 		value = "replace(" + base + ", " + a + ")"
 	case RvClone:

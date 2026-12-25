@@ -654,7 +654,7 @@ func (c *checker) malformed(t types.Type, depth int) unformed {
 	parts := []types.Type{}
 	bad := unformed{}
 	switch T.Kind(t) {
-	case types.KindArray, types.KindSlice, types.KindPointer, types.KindOptional, types.KindRaw:
+	case types.KindArray, types.KindSlice, types.KindPointer, types.KindShared, types.KindOptional, types.KindRaw:
 		parts = append(parts, T.Elem(t))
 	case types.KindMap:
 		parts = append(parts, T.Key(t), T.Elem(t))
@@ -949,7 +949,7 @@ func (c *checker) depending(index int32) {
 				c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: inst.Object, iface: arg, name: asked.Name, pkg: asked.Pkg})
 				continue
 			}
-			if sel := T.LookupFrom(arg, asked.Name, asked.Pkg); sel.Kind == types.MethodSel {
+			if sel := T.MethodOf(arg, asked.Name, asked.Pkg); sel.Kind == types.MethodSel {
 				c.uses[inst.Object] = added(c.uses[inst.Object], c.info.Funcs[sel.Method.Func].Object)
 				c.want(sel)
 			}

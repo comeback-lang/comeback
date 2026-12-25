@@ -1,0 +1,23 @@
+package main
+
+type Row view struct {
+	key []byte
+}
+
+type Held struct {
+	row shared Row
+}
+
+func keep(r Row) shared Row {
+	return shared(r)
+}
+
+func window(xs []int) shared []int {
+	return shared(xs[1:])
+}
+
+func main() {
+	b := []byte("abc")
+	r := shared(Row{key: b})
+	println(len(r.key))
+}

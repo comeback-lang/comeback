@@ -292,7 +292,7 @@ func (v *verifier) ownership(index int) {
 				if s.Mut && s.A.Kind == OperandCopy {
 					lentWhole(s.A.Place)
 				}
-			case RvNew:
+			case RvNew, RvShare:
 				v.stored(s.A, "on the heap")
 			case RvBinary:
 				if s.Op == OpMin || s.Op == OpMax {

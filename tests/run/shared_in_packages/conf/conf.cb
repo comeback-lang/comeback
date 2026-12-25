@@ -1,0 +1,53 @@
+// Package conf holds the configuration of a program, which its parts share.
+package conf
+
+type Config struct {
+	Name   string
+	limits map[string]int
+	base   shared Config?
+}
+
+// Reader is met by what only reads a configuration, in this package alone.
+type Reader interface {
+	Limit(key string) int
+	depth() int
+}
+
+func New(name sink string, base shared Config?) shared Config {
+	return shared(Config{Name: name, limits: map[string]int{name: len(name)}, base: base})
+}
+
+func (c Config) Limit(key string) int {
+	if n := c.limits[key] {
+		return n
+	}
+	b := c.base or { return 0 }
+	return b.Limit(key)
+}
+
+func (c Config) depth() int {
+	b := c.base or { return 1 }
+	return 1 + b.depth()
+}
+
+func (c Config) Parent() Config from c {
+	b := &c.base or { panic("no parent") }
+	return *b
+}
+
+func (c inout Config) cleanup() {
+	println("free", c.Name)
+}
+
+func Depth(r Reader) int {
+	return r.depth()
+}
+
+// Root has the configuration that every other starts from.
+type Root struct {
+	Shared shared Config
+}
+
+func (r Root) Child(name sink string) Root {
+	return Root{Shared: New(name, r.Shared)}
+}

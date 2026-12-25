@@ -1,0 +1,70 @@
+error[E0703]: `p` is used after it was moved
+  at fail/shared_wanted_for_two_owners.cb:41:7
+   |
+40 |     a := p
+   |          ~ `p` is moved here
+41 |     b := p
+   |          ^ `p` holds no value here
+   |
+note: an owning pointer is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `p`, move a copy of it: `clone(p)`
+help: for one value that several owners read and none of them changes, make it with `shared(...)` in place of `new(...)`: `p` is then a `shared Config`, and each copy of it is one more owner
+help: use `p` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `h` is used after it was moved
+  at fail/shared_wanted_for_two_owners.cb:48:17
+   |
+47 |     t.Handle("/a", h)
+   |                    ~ `h` is moved here
+48 |     t.Handle("/b", h)
+   |                    ^ `h` holds no value here
+   |
+note: an interface value owns what it holds, so `Handler` is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: for one value that several owners read and none of them changes, share it: `shared(h)` is a `shared Handler`, whose methods are called as before, and each copy of it is one more owner
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `h` with its caller
+
+error[E0703]: `f` is used after it was moved
+  at fail/shared_wanted_for_two_owners.cb:54:28
+   |
+53 |     t.calls = append(t.calls, f)
+   |                               ~ `f` is moved here
+54 |     t.calls = append(t.calls, f)
+   |                               ^ `f` holds no value here
+   |
+note: a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: for one value that several owners read and none of them changes, share it: `own := shared(f)` is a `shared (func(int) int)`, called as `(*own)(...)`, and each copy of it is one more owner
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `v` is used after it was moved
+  at fail/shared_wanted_for_two_owners.cb:60:14
+   |
+59 |     a := shared(v)
+   |                 ~ `v` is moved here
+60 |     b := shared(v)
+   |                 ^ `v` holds no value here
+   |
+note: a `Config` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: `shared(v)` took the value over and gave its first owner: keep that owner in a variable, and use the variable here, since each copy of it is one more owner of the same value
+
+error[E0809]: `s` cannot be lent for writing inside a loop that ranges over `s.cfg.hosts`
+  at fail/shared_wanted_for_two_owners.cb:66:3
+   |
+65 |     for _, host := range s.cfg.hosts {
+   |                          ~~~~~~~~~~~ the loop holds `s.cfg.hosts` until it ends
+66 |         s.Tick()
+   |         ^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `s.cfg` is the owner that it is reached through: were `s.cfg` given another value, this one could end
+help: let the loop have an owner of its own: `cfg := s.cfg` before the loop, and `range cfg.hosts`; the copy costs a count, and what is shared is not copied
+
+error[E0814]: `s` is lent for writing and `s.cfg` is lent for reading by one call, and they overlap
+  at fail/shared_wanted_for_two_owners.cb:69:2
+   |
+69 |     s.Use(s.cfg)
+   |     ^ `s` is lent for writing here
+   |           ~~~~~ and `s.cfg` is lent for reading here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call an owner of its own: `cfg := s.cfg` before the call, and `cfg` in place of `s.cfg`; the copy costs a count, and what is shared is not copied
+
+cb: found 6 errors; run `cb explain E0703` to read more about the first

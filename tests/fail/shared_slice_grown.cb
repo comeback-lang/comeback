@@ -1,0 +1,19 @@
+package main
+
+type Table struct {
+	rows shared []int
+}
+
+func (t inout Table) Add(n int) {
+	t.rows = append(t.rows, n)
+	more := append(t.rows, n)
+	copy(t.rows, more)
+}
+
+func main() {
+	t := Table{rows: shared([]int{1})}
+	t.Add(2)
+	total := shared(0)
+	total++
+	println(*total)
+}

@@ -167,6 +167,9 @@ func (c *checker) atomicType(pointer int32, b Builtin, name string, elem types.T
 	case k == types.KindPointer:
 		d.Notes = append(d.Notes, "an owning pointer has one owner, and an atomic operation would copy it")
 		d.Help = []string{"keep a raw pointer in the storage: `" + u + ".Ptr[" + c.typeName(T.Elem(T.Underlying(elem))) + "]`"}
+	case k == types.KindShared:
+		d.Notes = append(d.Notes, "a shared value counts its owners, and an atomic operation would copy the address and count nothing")
+		d.Help = []string{"keep a raw pointer in the storage: `" + u + ".Ptr[" + c.typeName(T.Elem(T.Underlying(elem))) + "]`"}
 	case T.IsCell(elem):
 		d.Help = []string{"point at what the cell holds: `" + u + ".CellData(&c)` yields `" + u + ".Ptr[" + c.typeName(T.CellElem(elem)) + "]`"}
 	default:

@@ -1,0 +1,56 @@
+error[E1509]: `c.port` is assigned, but what `c` shares is never written
+  at fail/shared_written_in_a_loop.cb:10:3
+   |
+10 |         c.port = 1
+   |         ^^^^^^ this would change what every owner of the value reads
+   |         ~ this is a `shared Config`
+   |
+note: a `shared Config` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*c)`; change that, and store it as the new value, `c = shared(mine)`: the other owners keep the value that they have
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `c.port` is assigned, but what `c` shares is never written
+  at fail/shared_written_in_a_loop.cb:13:3
+   |
+13 |         c.port = i
+   |         ^^^^^^ this would change what every owner of the value reads
+   |         ~ this is a `shared Config`
+   |
+note: a `shared Config` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*c)`; change that, and store it where `c` was read from, `cs[i] = shared(mine)`: `c` is one more owner, and giving it another value would change nothing else
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `c.port` is assigned, but what `c` shares is never written
+  at fail/shared_written_in_a_loop.cb:16:3
+   |
+16 |         c.port = 2
+   |         ^^^^^^ this would change what every owner of the value reads
+   |         ~ this is a `shared Config`
+   |
+note: a `shared Config` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*c)`; change that, and store it where `c` was read from, `cs[i] = shared(mine)`: `c` is one more owner, and giving it another value would change nothing else
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `c.port` is assigned, but what `c` shares is never written
+  at fail/shared_written_in_a_loop.cb:20:3
+   |
+20 |         c.port = 4
+   |         ^^^^^^ this would change what every owner of the value reads
+   |         ~ this is a `shared Config`
+   |
+note: a `shared Config` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*c)`; change that, and store it where `c` was read from, `m["a"] = shared(mine)`: `c` is one more owner, and giving it another value would change nothing else
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `c.port` is assigned, but what `c` shares is never written
+  at fail/shared_written_in_a_loop.cb:23:2
+   |
+23 |     c.port = 5
+   |     ^^^^^^ this would change what every owner of the value reads
+   |     ~ this is a `shared Config`
+   |
+note: a `shared Config` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*c)`; change that, and store it where `c` was read from, `m["a"] = shared(mine)`: `c` is one more owner, and giving it another value would change nothing else
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+cb: found 5 errors; run `cb explain E1509` to read more about the first

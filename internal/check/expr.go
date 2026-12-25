@@ -173,7 +173,10 @@ func (c *checker) exprNode(node int32) operand {
 		}
 		return c.binaryOp(node, n.Op, x, y)
 	case syntax.NodeCall:
-		return c.call(node)
+		wanted, as, what := c.forNode, c.forType, c.forWhat
+		x := c.call(node)
+		c.forNode, c.forType, c.forWhat = wanted, as, what
+		return x
 	case syntax.NodePart:
 		return c.part(node)
 	case syntax.NodeSelector:
@@ -183,7 +186,11 @@ func (c *checker) exprNode(node int32) operand {
 	case syntax.NodeSlice:
 		return c.sliceExpr(node)
 	case syntax.NodeCompositeLit:
-		return c.composite(node, types.Invalid)
+		// What the parts are needed for is not what the whole is needed for.
+		wanted, as, what := c.forNode, c.forType, c.forWhat
+		x := c.composite(node, types.Invalid)
+		c.forNode, c.forType, c.forWhat = wanted, as, what
+		return x
 	case syntax.NodeArrayType, syntax.NodeSliceType, syntax.NodeMapType, syntax.NodeStructType:
 		t := c.typ(node)
 		if t == types.Invalid {
@@ -194,8 +201,8 @@ func (c *checker) exprNode(node int32) operand {
 		return c.funcLit(node)
 	case syntax.NodeInstance:
 		return c.instanceExpr(node)
-	case syntax.NodeOptionalType, syntax.NodeResultType, syntax.NodeInterfaceType, syntax.NodePointerType, syntax.NodeFuncType:
-		if n.Kind == syntax.NodeOptionalType && c.questionOnValue(node) {
+	case syntax.NodeOptionalType, syntax.NodeResultType, syntax.NodeInterfaceType, syntax.NodePointerType, syntax.NodeSharedType, syntax.NodeFuncType:
+		if n.Kind == syntax.NodeOptionalType && c.questionOnValue(node) || n.Kind == syntax.NodeSharedType && c.sharedOnValue(node) {
 			return invalid()
 		}
 		t := c.typ(node)
@@ -458,6 +465,9 @@ func (c *checker) single(x *operand) {
 			// value it starts with.
 			help = "a cell is made around the value it starts with, as in `" + c.text(x.node) + "(v)`"
 		}
+		if n := c.tree.Node(c.strip(x.node)); n.Kind == syntax.NodeCall && c.sharedCallee(n.A) {
+			help = "`shared` makes a shared value of a value, and `" + c.typeName(T.Elem(T.Underlying(x.typ))) + "` is a type: write the value that is shared there"
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.TypeNotValue,
 			Message: "`" + c.text(x.node) + "` is a type, not a value",
@@ -478,12 +488,16 @@ func (c *checker) single(x *operand) {
 			})
 			break
 		}
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.InvalidOperation,
 			Message: "the builtin `" + name + "` can only be called",
 			Primary: diag.Label{Span: c.span(x.node), Text: "`" + name + "` is not called here"},
 			Notes:   []string{"a builtin function is not a value: it cannot be stored or passed"},
-		})
+		}
+		if name == "shared" {
+			d.Help = []string{"to share a value, write it in parentheses, with no `&`: `shared(value)`"}
+		}
+		c.report(d)
 	case modeFunc:
 		c.funcValue(x)
 		return
@@ -798,6 +812,9 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	if !twins {
 		c.wordWritten(&d, node, target)
 		c.onlyTheWord(&d, node, target)
+		if lit := c.tree.Node(c.strip(node)); lit.Kind == syntax.NodeFuncLit {
+			c.namedShared(&d.Notes, lit.B)
+		}
 		if c.clausesApart(&d, node, target) {
 			return
 		}
@@ -812,6 +829,8 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		d.Notes = []string{"one value can only be the error here: " + c.a(T.Err(target))}
 	}
 	switch {
+	case c.sharedWanted(&d, node, target):
+		// A shared value where the value is asked for, or the other way round.
 	case c.ownerWanted(&d, node, target):
 		// A view where the program has a value that owns its data.
 	case fix && c.notOurs(&d, c.info.TypeOf[c.strip(node)], target):
@@ -929,7 +948,7 @@ func (c *checker) heldWider(found types.Type, target types.Type) (types.Type, ty
 			return types.Invalid, types.Invalid
 		}
 		switch k {
-		case types.KindSlice, types.KindArray, types.KindPointer, types.KindOptional:
+		case types.KindSlice, types.KindArray, types.KindPointer, types.KindShared, types.KindOptional:
 		case types.KindMap:
 			if T.Key(T.Underlying(found)) != T.Key(T.Underlying(target)) {
 				return types.Invalid, types.Invalid
@@ -1790,6 +1809,8 @@ func (c *checker) condition(x *operand, keyword string) {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != 0", Text: "compare it with zero"}}
 	case T.IsString(x.typ):
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != \"\"", Text: "compare it with the empty string"}}
+	default:
+		c.starWanted(&d, x.node, x.typ, false, T.IsBoolean)
 	}
 	c.defaultType(x)
 	c.report(d)
@@ -1866,6 +1887,7 @@ func (c *checker) unaryOf(node int32) operand {
 			return invalid()
 		}
 		at := c.ampSpan(n.A)
+		wanted := node == c.forNode && c.sharedFor(c.forType, x.typ)
 		d := diag.Diagnostic{
 			Code:    diag.BorrowMisplaced,
 			Message: "`&` cannot be used here",
@@ -1880,6 +1902,16 @@ func (c *checker) unaryOf(node int32) operand {
 			d.Message = "`&` before a literal does not exist in comeback"
 			d.Primary.Text = "this would be Go's pointer to a new value"
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "new(" + c.tree.Text(n.A) + ")", Text: "to put the value on the heap, write `new`"}}
+			if d.Help = []string{sharedOffer(c.tree.Text(n.A))}; node == c.returning && T.IsShared(c.returningTo) || wanted {
+				d.Fixes[0].Replacement, d.Fixes[0].Text = "shared("+c.tree.Text(n.A)+")", "to share the value, write `shared`"
+				d.Help = []string{}
+			}
+			if node == c.sharing {
+				d.Fixes = []diag.Fix{{Span: at, Replacement: "", Text: "remove the `&`: `shared` takes the value itself, and moves it to the heap"}}
+				d.Help = []string{}
+			}
+		} else if wanted && x.root != 0 && c.tree.Node(inner).Kind == syntax.NodeIdent && !c.info.Objects[x.root].Param {
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "shared(" + c.tree.Text(inner) + ")", Text: "to share the value, write `shared`, which takes `" + c.text(inner) + "` over"}}
 		} else if help := c.pointerField(node, x); len(help) > 0 {
 			// Without the `&` the value would be no pointer either.
 			place := c.text(inner)
@@ -1966,7 +1998,11 @@ func (c *checker) unaryOf(node int32) operand {
 		if n.Op == syntax.Not && T.IsNumeric(x.typ) {
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.tree.Text(n.A) + " == 0", Text: "to test a number for zero, compare it"}}
 		}
-		c.forEvery(&d, x.typ, needOf(n.Op, true))
+		if !c.starWanted(&d, n.A, x.typ, false, func(elem types.Type) bool {
+			return n.Op == syntax.Not && T.IsBoolean(elem) || n.Op == syntax.Xor && T.IsInteger(elem) || n.Op != syntax.Not && n.Op != syntax.Xor && T.IsNumeric(elem)
+		}) {
+			c.forEvery(&d, x.typ, needOf(n.Op, true))
+		}
 		c.report(d)
 		return invalid()
 	}
@@ -2269,6 +2305,14 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 			help = []string{"to compare what they point at, write `*` before each side, as in `*p == *q`"}
 		}
 		return []string{"an owning pointer is the only pointer to its value, so two of them are never the same"}, help
+	case T.IsShared(typ):
+		help := []string{}
+		if T.Comparable(T.Elem(typ)) {
+			help = []string{"to compare the values that are shared, write `*` before each side, as in `*a == *b`"}
+		} else {
+			help = []string{"compare what tells two of the values apart, such as a name or a number"}
+		}
+		return []string{sharedCompared}, help
 	}
 	if part, field := c.partWithoutEquality(typ, "", 0); part != types.Invalid && part != typ {
 		// A struct or an array: the part that has no `==` is named, with its reason.
@@ -2283,6 +2327,8 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 			what, why = "a function", "function values are never compared"
 		case types.KindPointer:
 			what, why = "an owning pointer", "an owning pointer is the only pointer to its value, so two of them are never the same"
+		case types.KindShared:
+			what, why = "a shared value", sharedCompared
 		case types.KindResult:
 			what, why = "a result", "a result is handled, not compared"
 		case types.KindMap:
@@ -2410,6 +2456,12 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			},
 			Notes: []string{"comeback, like Go, never converts between types by itself"},
 			Fixes: c.conversionFix(before, after),
+		}
+		for _, pair := range [][2]operand{{before, after}, {after, before}} {
+			other := pair[1]
+			c.starWanted(&d, pair[0].node, pair[0].typ, false, func(elem types.Type) bool {
+				return elem == other.typ || T.IsUntyped(other.typ) && c.way(other, elem).state == wayFound
+			})
 		}
 		// A number beside a union that lists closed enums: it is none of their members
 		// by itself.
@@ -2663,12 +2715,14 @@ func (c *checker) shiftOf(node int32, op syntax.Kind, x operand, y operand) oper
 	}
 	text := op.String()
 	bad := func(at int32, message string, label string, notes []string) operand {
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.InvalidShift,
 			Message: message,
 			Primary: diag.Label{Span: c.span(at), Text: label},
 			Notes:   notes,
-		})
+		}
+		c.starWanted(&d, at, c.info.TypeOf[c.strip(at)], false, func(elem types.Type) bool { return T.IsInteger(elem) })
+		c.report(d)
 		return invalid()
 	}
 	if !T.IsUntyped(x.typ) && c.isEnum(x.typ) {
@@ -2902,6 +2956,10 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			d.Message = "the constant `" + c.text(arg) + "` cannot be converted to `" + c.typeName(target) + "`"
 			d.Primary.Text = "a number is none of the values " + c.a(target) + " holds"
 			d.Notes, d.Help, d.Fixes = in.Notes, in.Help, in.Fixes
+			c.report(d)
+			return invalid()
+		}
+		if c.starConverted(&d, node, arg, x.typ, target) {
 			c.report(d)
 			return invalid()
 		}

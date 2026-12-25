@@ -279,6 +279,14 @@ func (p *parser) primary(what string) (int32, bool) {
 			node = typ
 			break
 		}
+		if p.startsSharedArg() {
+			typ, ok := p.sharedInExpression()
+			if !ok {
+				return 0, false
+			}
+			node = typ
+			break
+		}
 		node = p.ident()
 	case Int:
 		p.advance()
@@ -528,6 +536,7 @@ func (p *parser) funcLit() (int32, bool) {
 		return 0, false
 	}
 	if !p.openBrace(start, "a function literal", "its signature", "expression") {
+		p.withoutBody(signature)
 		return p.add(Node{Kind: NodeFuncType, Span: p.span(start), B: signature}), true
 	}
 	body := p.handlerBlock()

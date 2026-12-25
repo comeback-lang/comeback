@@ -17,15 +17,16 @@ import (
 // what it points to and then the allocation; a struct and an array their parts in
 // order; a value with alternatives the alternative it is; an interface value what it
 // holds, by the function its type has, and its box. A string gives up its share of the
-// bytes, and the last string to do so frees them.
+// bytes, and the last string to do so frees them. A shared value gives up its share of what it
+// leads to in the same way (see shared.go).
 //
 // Every such function leaves a value of zero bytes alone: that is a slice without a
 // buffer, a map that never held an entry, an optional that is none. So a place that
 // was set to zero, an element past the length of a slice or the value of a new entry
 // of a map, can be assigned like one that holds a value.
 //
-// A value of a copy type that holds strings is copied by its bytes, and the copy then
-// takes a count for each string: the second kind of function here.
+// A value of a copy type that holds strings or shared values is copied by its bytes, and the
+// copy then takes a count for each: the second kind of function here.
 //
 // Nothing in this file decides when to free. A free that is missing, or one too many,
 // is a mistake of the passes before, and the second pass of the verifier is what finds
@@ -37,7 +38,7 @@ func (e *emitter) bits(p mir.Place) bool {
 }
 
 // shared reports whether a copy of a value of a type takes counts: a copy type that
-// holds a string.
+// holds a string or a shared value.
 func (e *emitter) shared(t types.Type) bool {
 	return e.p.Types.IsCopy(t) && e.p.Types.NeedsDrop(t)
 }
@@ -51,8 +52,8 @@ func (e *emitter) kept(o mir.Operand, at string) {
 	}
 }
 
-// keepAt takes a count for every string that the value of a copy type at an address
-// holds.
+// keepAt takes a count for every string and every shared value that the value of a copy type
+// at an address holds.
 func (e *emitter) keepAt(at string, t types.Type) {
 	if !e.shared(t) {
 		return
@@ -60,6 +61,10 @@ func (e *emitter) keepAt(at string, t types.Type) {
 	if e.kind(t) == types.KindString {
 		owner := e.def("load ptr, ptr " + e.def("getelementptr inbounds "+stringType+", ptr "+at+", i32 0, i32 2"))
 		e.line("call void " + e.rt("cb.string.keep") + "(ptr " + owner + ")")
+		return
+	}
+	if e.kind(t) == types.KindShared {
+		e.line("call void " + e.rt("cb.shared.keep") + "(ptr " + e.def("load ptr, ptr "+at) + ")")
 		return
 	}
 	e.line("call void " + e.keeping(t) + "(ptr " + at + ")")
@@ -106,6 +111,47 @@ func (e *emitter) each(data string, from string, to string, elem types.Type, do 
 	e.line("store i64 " + e.def("add i64 "+index+", 1") + ", ptr " + i)
 	e.line("br label %" + head)
 	e.mark(done)
+}
+
+// runsCode reports whether freeing a value of a copy type may run a cleanup method of the
+// program: what a string has is freed without one, what is shared may have one.
+func (e *emitter) runsCode(t types.Type) bool {
+	T := e.p.Types
+	if !e.shared(t) {
+		return false
+	}
+	switch u := e.under(t); e.kind(t) {
+	case types.KindString:
+		return false
+	case types.KindArray, types.KindOptional:
+		return e.runsCode(T.Elem(u))
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(u); i++ {
+			if e.runsCode(T.Field(u, i).Type) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+// copyAside gives count elements of a copy type at one address the values of those at another,
+// which have their counts already. The old values are set aside, and freed once every place has
+// its new one. Freeing can run a cleanup method of the program, and a method that reads the
+// slice must find values that are there. And what is freed may be the last owner of the very
+// slice that is read, as in `copy(xs, xs[0].kids)`.
+func (e *emitter) copyAside(to string, from string, count string, elem types.Type) {
+	e.m.Declare("void @free(ptr)")
+	e.m.Declare("void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)")
+	bytes := e.def("mul i64 " + count + ", " + e.size(elem))
+	aside := e.part(sliceType, e.def("call "+sliceType+" "+e.rt("cb.slice.make")+"(i64 "+count+", i64 "+count+", i64 "+e.size(elem)+")"), 0)
+	e.line("call void @llvm.memcpy.p0.p0.i64(ptr " + aside + ", ptr " + to + ", i64 " + bytes + ", i1 false)")
+	e.line("call void @llvm.memmove.p0.p0.i64(ptr " + to + ", ptr " + from + ", i64 " + bytes + ", i1 false)")
+	e.each(aside, "0", count, elem, func(at string) {
+		e.dropAt(at, elem)
+	})
+	e.line("call void @free(ptr " + aside + ")")
 }
 
 // drop emits a StmtDrop.
@@ -261,6 +307,19 @@ func (e *emitter) dropping(t types.Type) string {
 		e.line("call void @free(ptr " + q + ")")
 		e.line("br label %nothing")
 		e.mark("nothing")
+	case types.KindShared:
+		// One owner less. The last one frees what is shared, as the owner of a pointer does.
+		q := e.def("load ptr, ptr %p")
+		if link := e.link(u); link >= 0 {
+			e.chain(q, u, link, name)
+			break
+		}
+		e.line("br i1 " + e.lastOwner(q) + ", label %owned, label %nothing")
+		e.mark("owned")
+		e.dropAt(q, T.Elem(u))
+		e.unshare(q, T.Elem(u))
+		e.line("br label %nothing")
+		e.mark("nothing")
 	case types.KindStruct, types.KindTuple, types.KindArray, types.KindOptional, types.KindResult, types.KindInterface:
 		e.parts(u, T.NeedsDrop, e.dropAt)
 	case types.KindFunc:
@@ -277,9 +336,10 @@ func (e *emitter) dropping(t types.Type) string {
 
 // link returns, for a pointer to a struct that holds a pointer to a value of its own
 // type, the field that does: the last one whose type is the pointer type itself or the
-// optional of it, which is one word that is the pointer or null. It returns -1 for
-// every other pointer. Such a struct is the node of a chain, a list or a tree, and the
-// function that frees it follows that field in a loop (see chain).
+// optional of it, which is one word that is the pointer or null. The same holds for a
+// shared value and a struct that holds one of its own type. It returns -1 for every other
+// type. Such a struct is the node of a chain, a list or a tree, and the function that frees
+// it follows that field in a loop (see chain).
 func (e *emitter) link(u types.Type) int {
 	T := e.p.Types
 	node := T.Elem(u)
@@ -292,7 +352,7 @@ func (e *emitter) link(u types.Type) int {
 		if e.dense(ft) {
 			ft = T.Stored(T.Elem(ft))
 		}
-		if T.Kind(ft) == types.KindPointer && T.Elem(ft) == node {
+		if T.Kind(ft) == T.Kind(T.Stored(u)) && T.Elem(ft) == node {
 			return i
 		}
 	}
@@ -315,8 +375,11 @@ func (e *emitter) link(u types.Type) int {
 //
 // A node with two such fields, as that of a tree, is walked along the last of them:
 // the other is freed as any field is, by a call, to a depth of the height of the tree.
-// q is the pointer to the first node, u the type of the pointer, and name the name of
-// the function being written.
+// A node that is shared may have other owners. On the way down an owner is taken off each node,
+// and the walk ends where that was not the last one: the node stays, with all that follows.
+//
+// q is the pointer to the first node, u the type of the pointer or of the shared value, and
+// name the name of the function being written.
 func (e *emitter) chain(q string, u types.Type, link int, name string) {
 	T := e.p.Types
 	node := T.Elem(u)
@@ -331,7 +394,12 @@ func (e *emitter) chain(q string, u types.Type, link int, name string) {
 	e.line("br label %down")
 	e.mark("down")
 	at := e.def("load ptr, ptr " + cur)
-	e.line("br i1 " + e.def("icmp eq ptr "+at+", null") + ", label %up, label %node")
+	counted := T.Kind(T.Stored(u)) == types.KindShared
+	if counted {
+		e.line("br i1 " + e.lastOwner(at) + ", label %node, label %up")
+	} else {
+		e.line("br i1 " + e.def("icmp eq ptr "+at+", null") + ", label %up, label %node")
+	}
 	e.mark("node")
 	if before != "" {
 		e.freeing(node, "", "void "+before+"(ptr "+at+")")
@@ -352,7 +420,11 @@ func (e *emitter) chain(q string, u types.Type, link int, name string) {
 	if after != "" {
 		e.freeing(node, "", "void "+after+"(ptr "+last+")")
 	}
-	e.line("call void @free(ptr " + last + ")")
+	if counted {
+		e.unshare(last, node)
+	} else {
+		e.line("call void @free(ptr " + last + ")")
+	}
 	e.line("br label %up")
 	e.mark("freed")
 }
@@ -400,8 +472,8 @@ func (e *emitter) around(node types.Type, link int, before bool, name string) st
 	return name
 }
 
-// keeping returns the name of the function that takes a count for every string that a
-// value of a copy type holds, given its address.
+// keeping returns the name of the function that takes a count for every string and every
+// shared value that a value of a copy type holds, given its address.
 func (e *emitter) keeping(t types.Type) string {
 	T := e.p.Types
 	u := T.Stored(t)

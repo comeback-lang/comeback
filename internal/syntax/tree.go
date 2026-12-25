@@ -50,6 +50,7 @@ const (
 	NodeMethodSpec    // a method an interface asks for; Flag: FlagInout or FlagSink for the mode of its receiver, FlagVar for `inout var`
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 	NodePointerType   // `*T`
+	NodeSharedType    // `shared T`
 	NodeFuncType      // `func` and a signature; Flag: FlagMutating for `mutating func`
 	NodeInstance      // a type name with type arguments, as in `unsafe.Ptr[int]`; in an expression, an operand with a list in brackets that is no index, as in `Pair[string, int]`
 	NodeTypeParam     // names that share one constraint, in the list of type parameters of a declaration
@@ -172,7 +173,7 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"l:names", "n:constraint"}
 	case NodeTilde:
 		return [5]string{"n:type"}
-	case NodeOptionalType, NodePointerType:
+	case NodeOptionalType, NodePointerType, NodeSharedType:
 		return [5]string{"n:element"}
 	case NodeInstance:
 		return [5]string{"n:type", "l:arguments"}
@@ -261,7 +262,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeStructType: "StructType", NodeField: "Field",
 	NodeOptionalType: "OptionalType", NodeResultType: "ResultType", NodeInterfaceType: "InterfaceType",
 	NodeMethodSpec: "MethodSpec", NodeUnion: "Union",
-	NodePointerType: "PointerType", NodeFuncType: "FuncType", NodeInstance: "Instance",
+	NodePointerType: "PointerType", NodeSharedType: "SharedType", NodeFuncType: "FuncType", NodeInstance: "Instance",
 	NodeTypeParam: "TypeParam", NodeTilde: "Tilde",
 	NodeEnumType: "EnumType",
 	NodeBlock:    "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",

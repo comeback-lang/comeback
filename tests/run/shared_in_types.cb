@@ -1,0 +1,90 @@
+package main
+
+import "unsafe"
+
+type Blob struct {
+	bytes []byte
+}
+
+type Shared struct {
+	of     shared Blob
+	may    shared Blob?
+	list   []shared Blob
+	byName map[string]shared Blob
+	run    shared (func(int) int)
+	words  shared []string
+	pair   (shared Blob)?
+	deep   shared shared int
+}
+
+// A type that is declared as a shared one is a type of its own.
+type Handle shared Blob
+
+func blob(s string) shared Blob {
+	return shared(Blob{bytes: []byte(s)})
+}
+
+// A type may hold itself behind a shared value.
+type List struct {
+	head int
+	tail shared List?
+}
+
+func size(b shared Blob) int {
+	return len(b.bytes)
+}
+
+func each(f func(shared Blob) int, b shared Blob) int {
+	return f(b)
+}
+
+func maybe(yes bool) shared Blob? {
+	if yes {
+		return blob("yes")
+	}
+	return none
+}
+
+type Empty struct{}
+
+func (e Empty) Error() string {
+	return "nothing to share"
+}
+
+func parse(s string) shared Blob ! error {
+	if s == "" {
+		return Empty{}
+	}
+	return blob(s)
+}
+
+func main() {
+	a := blob("abc")
+	s := Shared{
+		of: a, may: a, list: []shared Blob{a, blob("de")}, byName: map[string]shared Blob{"a": a},
+		run: shared(func(n int) int { return n + 1 }), words: shared([]string{"x", "yy"}), pair: a, deep: shared(shared(7)),
+	}
+	println(size(s.of), size(s.may or { return }), size(s.list[1]), size(s.byName["a"] or { return }))
+	println((*s.run)(4), len(*s.words), (*s.words)[1], size(s.pair or { return }), **s.deep)
+
+	// Each is one word, and so is an optional of one.
+	pointer := new(1)
+	word := unsafe.Sizeof(pointer)
+	println(unsafe.Sizeof(a) == word, unsafe.Sizeof(s.may) == word, unsafe.Sizeof(s.run) == word, unsafe.Alignof(s.may) == word)
+
+	h := Handle(a)
+	b := (shared Blob)(h)
+	println(size(b), len(h.bytes), each(size, b))
+
+	l := List{head: 1, tail: shared(List{head: 2})}
+	t := l.tail or { return }
+	println(l.head, t.head, t.tail == none)
+
+	println(maybe(true) != none, maybe(false) == none)
+	c := parse("four") or err { println(err.Error()); return }
+	println(size(c))
+	_ = parse("") or err {
+		println(err.Error())
+		return
+	}
+}

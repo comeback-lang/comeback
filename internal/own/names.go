@@ -479,7 +479,7 @@ func MethodsBehind(p mir.Program, iface types.Type, slot int32) implementers {
 			// where every function is written for its type arguments.
 			continue
 		}
-		sel := T.LookupFrom(x, name, from)
+		sel := T.MethodOf(x, name, from)
 		if sel.Kind != types.MethodSel || sel.Method.Func < 0 || int(sel.Method.Func) >= len(p.Funcs) {
 			return out // a type that has the method in a way this does not follow
 		}

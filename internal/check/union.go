@@ -594,10 +594,13 @@ func (c *checker) checkUnions() {
 func (c *checker) flaw(v types.Type, iface types.Type) types.Flaw {
 	T := &c.info.Types
 	c.complete(v)
+	if T.IsShared(v) {
+		c.complete(T.Elem(T.Underlying(v)))
+	}
 	c.resolveNamed(iface)
 	for i := 0; i < T.NumIMethods(iface); i++ {
 		// The signature of a method is found when it is first needed.
-		if sel := T.LookupFrom(v, T.IMethod(iface, i).Name, T.IMethod(iface, i).Pkg); sel.Kind == types.MethodSel {
+		if sel := T.MethodOf(v, T.IMethod(iface, i).Name, T.IMethod(iface, i).Pkg); sel.Kind == types.MethodSel {
 			c.resolve(c.info.Funcs[sel.Method.Func].Object)
 		}
 		if T.IsUnion(v) {
@@ -624,6 +627,9 @@ type lack struct {
 	fixes   []diag.Fix
 	told    bool // the clause of one of the two signatures was refused, and nothing more is said
 }
+
+// sharedMethods says which methods a shared value has.
+const sharedMethods = "a shared value has no methods of its own: it implements an interface with those of the value it leads to"
 
 // lack puts a flaw into words.
 func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
@@ -688,7 +694,27 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		text := "`" + c.typeName(f.Found.Recv) + "` has `" + T.ListedOn(c.tree.Text(decl.A), sig, on, f.Found.Recv) + "`"
 		return []diag.Label{{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: text}}
 	}
+	if T.IsShared(v) {
+		// The methods it lacks, or has in another way, are those of the value it leads to.
+		if f.Kind != types.MethodNotShared && f.Kind != types.SharedDynamic {
+			l.notes = append(l.notes, sharedMethods)
+		}
+		v = T.Elem(T.Underlying(v))
+	}
 	switch f.Kind {
+	case types.MethodNotShared:
+		mode := pick(f.Found.Method.Mode == types.ModeSink, "sink", "inout"+pick(f.Found.Method.Whole, " var", ""))
+		l.reason = "shares a value whose method `" + name + "` " + pick(mode == "sink", "takes its receiver over", "changes its receiver")
+		related := own()
+		related = append(related, l.related...)
+		l.related = related
+		l.notes = append(l.notes, sharedMethods+", where they only read their receiver")
+	case types.SharedDynamic:
+		l.limit = "its method `" + name + "` is one of " + c.a(v) + ", which " + pick(T.IsInterface(v), "is an interface", "may stand for an interface type")
+		l.help = append(l.help, "lend what is shared: write `*` before the value where a parameter in the default mode takes it")
+		if T.IsInterface(v) {
+			l.help = append(l.help, "to keep it, declare what keeps it as "+c.a(T.Shared(v))+", whose methods are called as before; or share the value and not the interface value that holds it: a `shared T` is stored in "+c.a(v)+" where `T` has the methods")
+		}
 	case types.MethodMissing:
 		l.reason = "has no method `" + name + "`"
 		similar, found := closest(name, T.Names(v, f.Asked.Pkg))
@@ -743,6 +769,10 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		l.related = related
 		if T.IsInterface(v) {
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+T.Listed(name, f.Have)+"`")
+		} else if f.Found.Kind == types.MethodSel && f.Found.Method.Func >= 0 {
+			if !c.namedShared(&l.notes, c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).B) {
+				c.sharedListed(&l.notes, f.Have, f.Asked.Sig)
+			}
 		}
 		if at := T.WholeLost(f.Have, f.Asked.Sig); at >= 0 {
 			// The one difference is a parameter that the method takes as the
@@ -1254,7 +1284,7 @@ func (c *checker) throughInterfaces() {
 			if c.flaw(v, call.iface).Kind != types.NoFlaw {
 				continue
 			}
-			sel := T.LookupFrom(v, call.name, call.pkg)
+			sel := T.MethodOf(v, call.name, call.pkg)
 			if sel.Kind != types.MethodSel {
 				continue
 			}

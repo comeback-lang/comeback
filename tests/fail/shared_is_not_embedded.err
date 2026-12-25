@@ -1,0 +1,25 @@
+error[E0219]: `Server` has no field or method `name`
+  at fail/shared_is_not_embedded.cb:18:12
+   |
+11 | type Server struct {
+   |      ~~~~~~ `Server` is declared here
+  ...
+18 |     println(s.name)
+   |               ^^^^ nothing in `Server` has this name
+   |
+note: `shared Config` in a struct declares a field with the name `shared`, of the type `Config`: a shared value is not embedded
+help: give the field a name in front of its type, as in `value shared Config`, and write `.value.name`
+
+error[E0219]: `Server` has no field or method `Limit`
+  at fail/shared_is_not_embedded.cb:19:12
+   |
+11 | type Server struct {
+   |      ~~~~~~ `Server` is declared here
+  ...
+19 |     println(s.Limit())
+   |               ^^^^^ nothing in `Server` has this name
+   |
+note: `shared Config` in a struct declares a field with the name `shared`, of the type `Config`: a shared value is not embedded
+help: give the field a name in front of its type, as in `value shared Config`, and write `.value.Limit`
+
+cb: found 2 errors; run `cb explain E0219` to read more about the first

@@ -1,0 +1,10 @@
+package main
+
+type Point struct {
+	x int
+}
+
+func main() {
+	p := shared Point{x: 1}
+	println(p.x)
+}

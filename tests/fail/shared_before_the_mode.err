@@ -1,0 +1,13 @@
+error[E0101]: the mode `inout` stands behind `shared`, which is a part of the type
+  at fail/shared_before_the_mode.cb:7:16
+  |
+7 | func replace(c shared inout Config) {
+  |                ^^^^^^^^^^^^ the mode comes first, and then the type
+  |
+note: a mode follows the name of its parameter, and the type stands behind the mode: `c inout shared Config` lends a variable of the type `shared Config`
+help: write the mode in front of the type
+  |
+7 | func replace(c inout shared Config) {
+  |                ~~~~~~~~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

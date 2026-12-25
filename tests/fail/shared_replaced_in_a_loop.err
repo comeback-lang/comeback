@@ -1,0 +1,23 @@
+error[E0809]: `s.names` cannot be assigned inside a loop that ranges over `*s.names`
+  at fail/shared_replaced_in_a_loop.cb:14:3
+   |
+13 |     for _, name := range *s.names {
+   |                          ~~~~~~~~ the loop holds `*s.names` until it ends
+14 |         s.names = shared([]string{name})
+   |         ^^^^^^^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `s.names` is the owner that it is reached through: were `s.names` given another value, this one could end
+help: let the loop have an owner of its own: `names := s.names` before the loop, and `range *names`; the copy costs a count, and what is shared is not copied
+
+error[E0809]: `s.cfg` cannot be assigned inside a loop that ranges over `s.cfg.hosts`
+  at fail/shared_replaced_in_a_loop.cb:17:3
+   |
+16 |     for _, host := range s.cfg.hosts {
+   |                          ~~~~~~~~~~~ the loop holds `s.cfg.hosts` until it ends
+17 |         s.cfg = shared(Config{hosts: []string{host}})
+   |         ^^^^^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `s.cfg` is the owner that it is reached through: were `s.cfg` given another value, this one could end
+help: let the loop have an owner of its own: `cfg := s.cfg` before the loop, and `range cfg.hosts`; the copy costs a count, and what is shared is not copied
+
+cb: found 2 errors; run `cb explain E0809` to read more about the first

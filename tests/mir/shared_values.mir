@@ -1,0 +1,212 @@
+func main.Config.Limit(_0 c Config) (_1 int) {
+b0:
+    _1 = _0.limit
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.made(_0 name string) (_1 shared Config) {
+    _2 Config
+    _3 shared Config
+b0:
+    _2 = zero Config
+    _2.name = _0, first value
+    _2.limit = 1, first value
+    _3 = share(_2)
+    _1 = _3
+    drop _3
+    drop _2
+    end _3, _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.twice(_0 c shared Config) (_1 []shared Config) {
+    _2 []shared Config
+b0:
+    _2 = make([]shared Config, 2, 2)
+    _2[0] = _0, first value
+    _2[1] = _0, first value
+    _1 = move _2
+    end _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.read(_0 c shared Config) (_1 int) {
+    _2 name ref string
+    _3 int
+    _4 int
+    _5 int
+    _6 int
+    _7 int
+    _8 int
+b0:
+    _2 = &_0.&.name
+    _3 = len(_2)
+    _4 = _3 + _0.&.limit
+    _5 = call main.length(_0.&) -> b1 unwind b4
+b1:
+    _6 = _4 + _5
+    _7 = call main.Config.Limit(_0.&) -> b2 unwind b4
+b2:
+    _8 = _6 + _7
+    _1 = _8
+    drop _0
+    return
+b3:
+    unreachable
+b4:
+    drop _0
+    resume
+}
+
+func main.length(_0 c Config) (_1 int) {
+    _2 int
+b0:
+    _2 = len(_0.name)
+    _1 = _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.next(_0 c shared Config) (_1 shared Config?) {
+    _2 shared Config?
+    _3 shared Config?
+    _4 shared Config
+    _5 n shared Config
+b0:
+    _2 = _0.&.next
+    switch _2 [none: b1, some: b2]
+b1:
+    drop _2
+    end _2
+    _3 = build none
+    _1 = _3
+    drop _3
+    end _3
+    drop _0
+    return
+b2:
+    _4 = _2.some
+    drop _2
+    end _2
+    _5 = _4
+    drop _4
+    end _4
+    _1 = _5.&.next
+    drop _5
+    end _5
+    drop _0
+    return
+b3:
+    unreachable
+b4:
+    unreachable
+}
+
+func main.kept(_0 c shared Config) (_1 func() int) {
+    _2 func() int
+b0:
+    _2 = own closure main.shared Config.Limit.value[_0]
+    _1 = move _2
+    end _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.seen(_0 c shared Config) (_1 Limiter) {
+    _2 Limiter
+b0:
+    _2 = interface Limiter(_0)
+    _1 = move _2
+    end _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.main() {
+    _0 shared Config
+    _1 c shared Config
+    _2 int
+    _3 []shared Config
+    _4 int
+    _5 shared Config?
+    _6 int
+    _7 bool
+    _8 func() int
+    _9 int
+    _10 Limiter
+    _11 int
+b0:
+    _0 = call main.made("c") -> b1
+b1:
+    _1 = _0
+    drop _0
+    end _0
+    _2 = call main.read(_1) -> b2 unwind b13
+b2:
+    _3 = call main.twice(_1) -> b3 unwind b13
+b3:
+    _4 = len(_3)
+    _5 = call main.next(_1) -> b4 unwind b12
+b4:
+    _6 = tag(_5)
+    _7 = _6 == 0
+    _8 = call main.kept(_1) -> b5 unwind b11
+b5:
+    _9 = call value _8() -> b6 unwind b10
+b6:
+    _10 = call main.seen(_1) -> b7 unwind b10
+b7:
+    _11 = call (Limiter).Limit(lend _10) -> b8 unwind b9
+b8:
+    println(_2, _4, _7, _9, _11)
+    drop _10
+    drop _8
+    drop _5
+    drop _3
+    end _10, _8, _5, _3
+    drop _1
+    end _1
+    return
+b9:
+    drop _10
+    end _10
+    goto b10
+b10:
+    drop _8
+    end _8
+    goto b11
+b11:
+    drop _5
+    end _5
+    goto b12
+b12:
+    drop _3
+    end _3
+    goto b13
+b13:
+    drop _1
+    end _1
+    resume
+}
+
+func main.shared Config.Limit.value(_0 ref read shared Config) (_1 int) {
+b0:
+    _1 = call main.Config.Limit(_0.&) -> b1
+b1:
+    return
+}

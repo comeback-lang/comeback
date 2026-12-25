@@ -23,7 +23,7 @@ import (
 // TestFamilyOfTypes asks for every function with type parameters of the run cases with
 // each type of a family: a number, a string, a copy struct, a move struct, a struct
 // with a cleanup method, a struct that holds a cell, a slice, a map, an owning pointer,
-// an optional, a closed enum, a closed union, interface types, function types with and
+// an optional, a shared value, a closed enum, a closed union, interface types, function types with and
 // without `mutating`, arrays, and types made of those. A list that the constraints do
 // not admit is refused where it is written, and is no finding; every other report is.
 //
@@ -55,6 +55,7 @@ var family = []string{
 	"int", "string", "float64", "bool", "FamCopy", "FamMove", "FamClean", "FamCell", "[]int", "map[string]int",
 	"*int", "int?", "FamEnum", "FamUnion", "any", "error", "func()", "mutating func()", "[2]int", "[2]FamMove",
 	"[]FamClean", "*FamClean", "FamMove?", "FamNamedFunc", "FamIface", "func(int) int", "(mutating func())?", "[]any",
+	"shared FamMove", "shared FamCell?", "shared any",
 }
 
 // genericFuncs returns the functions that a file declares with type parameters, each

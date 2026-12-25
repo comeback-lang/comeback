@@ -89,7 +89,7 @@ func (c *checker) cleanupDecl(decl int32, typeName string) bool {
 func (c *checker) cleanupUsed(node int32, x operand, sel types.Selection) {
 	n := c.tree.Node(node)
 	t := c.typeName(x.typ)
-	if c.info.Types.Under(x.typ) == types.KindPointer {
+	if c.info.Types.Points(x.typ) {
 		t = c.typeName(c.info.Types.Elem(x.typ))
 	}
 	owner := "`" + t + "`"
@@ -98,13 +98,17 @@ func (c *checker) cleanupUsed(node int32, x operand, sel types.Selection) {
 		// the type that declares it.
 		owner = "`" + c.typeName(sel.Recv) + "`, promoted to `" + t + "`,"
 	}
+	sooner := "to release the value sooner, let its owner end: give the value to a function that takes it as a `sink` parameter, or close the block the variable lives in"
+	if c.info.Types.IsShared(c.info.TypeOf[c.strip(n.A)]) || c.sharedOn(n.A) != 0 {
+		sooner = "a value that is shared is released when the last of its owners ends: keep fewer of them, or end them sooner, by closing the block that a variable lives in or by giving a field or an entry another value"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.BadCleanup,
 		Message: "the cleanup method of " + owner + " cannot be called",
 		Primary: diag.Label{Span: c.span(n.B), Text: "the compiler calls this when the owner of the value dies"},
 		Notes:   []string{"`cleanup` runs once for every value, when its owner dies; a call written in the program would make it run twice"},
 		Help: []string{
-			"to release the value sooner, let its owner end: give the value to a function that takes it as a `sink` parameter, or close the block the variable lives in",
+			sooner,
 			"for something the program does on purpose, declare a method under another name, such as `Close`",
 		},
 	})
@@ -466,7 +470,7 @@ func (c *checker) cleaned(t types.Type, seen map[types.Type]bool, found []types.
 	}
 	u := T.Underlying(t)
 	switch T.Kind(u) {
-	case types.KindSlice, types.KindArray, types.KindOptional, types.KindPointer:
+	case types.KindSlice, types.KindArray, types.KindOptional, types.KindPointer, types.KindShared:
 		found = c.cleaned(T.Elem(u), seen, found)
 	case types.KindMap:
 		found = c.cleaned(T.Key(u), seen, found)
@@ -973,10 +977,10 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 }
 
 // convName writes a type as a conversion to it is written: an unnamed function type or
-// a pointer type takes parentheses there, as in `(func() int)(f)`.
+// a pointer or shared type takes parentheses there, as in `(func() int)(f)`.
 func (c *checker) convName(t types.Type) string {
 	T := &c.info.Types
-	if !T.IsDefined(t) && (T.Kind(t) == types.KindFunc || T.Kind(t) == types.KindPointer) {
+	if !T.IsDefined(t) && (T.Kind(t) == types.KindFunc || T.Kind(t) == types.KindPointer || T.Kind(t) == types.KindShared) {
 		return "(" + c.typeName(t) + ")"
 	}
 	e, depth := t, 0

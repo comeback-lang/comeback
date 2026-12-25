@@ -1,0 +1,3 @@
+panic: (shared Loud)
+note: a value of this type has no text: give the type a method `Error() string`, or panic with a string
+  at shared_kept_in_values.cb:61:2, in main.raised

@@ -1,0 +1,61 @@
+error[E1509]: `Add` changes its receiver, but what `c` shares is never written
+  at fail/shared_method_value_refused.cb:20:9
+   |
+11 | func (c inout Counter) Add(n int) {
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+20 |     return c.Add
+   |            ^ through a `shared Counter` only methods with a receiver in the default mode are called
+   |
+note: a `shared Counter` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := *c`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0701]: `g.names[0]` cannot be captured by the method value `g.names[0].Len`: that would move it out of what `g` shares
+  at fail/shared_method_value_refused.cb:38:9
+   |
+38 |     return g.names[0].Len
+   |            ^^^^^^^^^^ a `Names` is moved, not copied
+   |            ~ this is a `shared Group`, whose other owners read the same value
+   |
+note: a `Names` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(g.names[0])`
+
+error[E0701]: `g.by["a"]` cannot be read as a value: that would move the entry out of the map `g.by`
+  at fail/shared_method_value_refused.cb:42:10
+   |
+42 |     return (g.by["a"] or { panic("no a") }).Len
+   |             ^^^^^^^^^ a `Names` is moved, not copied
+   |             ~ this is a `shared Group`, whose other owners read the same map
+   |
+note: a `Names` holds a slice, which makes it a move type: each value has one owner, and an entry of a map that is shared stays where it is
+help: to look at the entry where it is, borrow it in a variable of its own, `v := &g.by["a"] or { ... }`, and use `v`
+help: for a value of its own, clone it there: `clone(v)`
+
+error[E1509]: `Add` changes its receiver, but what `c` shares is never written
+  at fail/shared_method_value_refused.cb:47:7
+   |
+11 | func (c inout Counter) Add(n int) {
+   |               ~~~~~~~ `Add` takes its receiver by `inout`
+  ...
+47 |     f := c.Add
+   |          ^ through a `shared Counter` only methods with a receiver in the default mode are called
+   |
+note: a `shared Counter` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to give the value what it is to hold, change it before it is shared: keep it in a variable of its own, `value := Counter{n: 1}`, and share that when it is complete
+help: to change a copy of your own, make it first: `mine := *c`; change that, and store it as the new value, `c = shared(mine)`: the other owners keep the value that they have
+
+error[E1509]: `Close` consumes its receiver, but what `c` shares is never written
+  at fail/shared_method_value_refused.cb:49:7
+   |
+15 | func (c sink Counter) Close() int {
+   |              ~~~~~~~ `Close` takes its receiver by `sink`
+  ...
+49 |     g := c.Close
+   |          ^ through a `shared Counter` only methods with a receiver in the default mode are called
+   |
+note: a `shared Counter` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to give the value what it is to hold, change it before it is shared: keep it in a variable of its own, `value := Counter{n: 1}`, and share that when it is complete
+help: to change a copy of your own, make it first: `mine := *c`; change that, and store it as the new value, `c = shared(mine)`: the other owners keep the value that they have
+
+cb: found 5 errors; run `cb explain E1509` to read more about the first

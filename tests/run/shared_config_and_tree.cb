@@ -1,0 +1,125 @@
+package main
+
+// A configuration that several parts of a program read, and a tree whose versions share the
+// branches that did not change. Each value is freed once, by the last of its owners.
+type Config struct {
+	name   string
+	limits map[string]int
+	hosts  []string
+}
+
+func (c Config) Limit(key string) int {
+	return c.limits[key] or { 100 }
+}
+
+func (c inout Config) cleanup() {
+	println("free the configuration", c.name)
+}
+
+type Server struct {
+	cfg    shared Config
+	served int
+}
+
+func (s inout Server) Serve(key string) bool {
+	s.served++
+	return s.served <= s.cfg.Limit(key)
+}
+
+type Limiter struct {
+	cfg shared Config
+	key string
+}
+
+func (l Limiter) Allows(n int) bool {
+	return n < l.cfg.Limit(l.key)
+}
+
+func servers(cfg shared Config, n int) []Server {
+	list := []Server{}
+	for range n {
+		list = append(list, Server{cfg: cfg})
+	}
+	return list
+}
+
+// Node is a node of a search tree that is never changed: a new version of the tree has new nodes
+// on the way to what was added, and shares all the others.
+type Node struct {
+	key         int
+	left, right shared Node?
+}
+
+func (n inout Node) cleanup() {
+	println("free", n.key)
+}
+
+func with(t shared Node?, key int) shared Node {
+	n := t or { return shared(Node{key: key}) }
+	if key < n.key {
+		return shared(Node{key: n.key, left: with(n.left, key), right: n.right})
+	}
+	if key > n.key {
+		return shared(Node{key: n.key, left: n.left, right: with(n.right, key)})
+	}
+	return n
+}
+
+func has(t shared Node?, key int) bool {
+	at := t
+	for n := at {
+		if key == n.key {
+			return true
+		}
+		at = n.left
+		if key > n.key {
+			at = n.right
+		}
+	}
+	return false
+}
+
+func sum(n Node) int {
+	total := n.key
+	if l := n.left {
+		total += sum(l)
+	}
+	if r := n.right {
+		total += sum(r)
+	}
+	return total
+}
+
+func configured() {
+	cfg := shared(Config{name: "first", limits: map[string]int{"read": 2}, hosts: []string{"a", "b"}})
+	list := servers(cfg, 2)
+	reads := Limiter{cfg: cfg, key: "read"}
+	println(list[0].Serve("read"), list[0].Serve("read"), list[0].Serve("read"), list[1].Serve("write"))
+	println(reads.Allows(1), reads.Allows(2), len(cfg.hosts), cfg.hosts[1])
+
+	// The variable has another configuration, and the servers keep the one they have.
+	cfg = shared(Config{name: "second", limits: map[string]int{}, hosts: []string{}})
+	println(cfg.name, list[0].cfg.name, reads.cfg.name)
+	list = []Server{}
+	println("the servers are gone")
+	reads.cfg = cfg
+	println("one configuration is left:", reads.cfg.name)
+}
+
+func trees() {
+	var first shared Node? = none
+	for _, key := range []int{4, 2, 6} {
+		first = with(first, key)
+	}
+	println("three keys")
+	second := with(first, 1)
+	println(has(first, 1), has(second, 1), has(second, 6), sum(second))
+	first = none
+	println("the second tree is whole:", sum(second))
+}
+
+func main() {
+	configured()
+	trees()
+	println("end")
+}

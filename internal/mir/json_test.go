@@ -29,7 +29,7 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 		{"modes", modeNames, int(types.ModeSink), nil},
 		{"local kinds", localKindNames, int(LocalTemp), nil},
 		{"holder kinds", holderKindNames, int(HolderFull), nil},
-		{"projections", projKindNames, int(ProjLent), nil},
+		{"projections", projKindNames, int(ProjShared), nil},
 		{"operand kinds", operandKindNames, int(OperandMove), nil},
 		{"passes", passNames, int(PassRef), nil},
 		{"statement kinds", stmtKindNames, int(StmtHeld), nil},
@@ -67,7 +67,8 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 // that holds every kind of record of the JSON form.
 func jsonPrograms() []Program {
 	chosen, _ := choices()
-	return []Program{sample(), chosen, counting(), foreign(), stepping(), filling(), everyRecord()}
+	shares, _ := sharers([]Stmt{}, Term{Kind: TermReturn})
+	return []Program{sample(), chosen, counting(), foreign(), stepping(), filling(), everyRecord(), shares}
 }
 
 // shape is what a record of the JSON form holds: the name of each of its fields, and the
@@ -132,6 +133,7 @@ func typeKinds() map[string]*shape {
 		"slice":    {what: "slice type", fields: []string{"elem"}},
 		"optional": {what: "optional type", fields: []string{"elem"}},
 		"pointer":  {what: "owning pointer type", fields: []string{"elem"}},
+		"shared":   {what: "shared type", fields: []string{"elem"}},
 		"raw":      {what: "raw pointer type", fields: []string{"elem"}},
 		"borrow":   {what: "borrow type", fields: []string{"elem", "writes", "bits"}},
 		"map":      {what: "map type", fields: []string{"key", "value"}},

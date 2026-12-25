@@ -1,0 +1,32 @@
+// Package store keeps values that are made once and shared by all who ask for them.
+package store
+
+type Store[V any] struct {
+	made map[string]shared V
+}
+
+func (s inout Store[V]) Get(key sink string, make func(string) V) shared V {
+	if v := s.made[key] {
+		return v
+	}
+	v := shared(make(key))
+	s.made[key] = v
+	return v
+}
+
+func (s inout Store[V]) Forget() {
+	clear(s.made)
+}
+
+// Named is a constraint that a shared value meets with the methods of what it shares.
+type Named interface {
+	Limit(key string) int
+}
+
+func Largest[N Named](of []N, key string) int {
+	most := 0
+	for i := range of {
+		most = max(most, of[i].Limit(key))
+	}
+	return most
+}

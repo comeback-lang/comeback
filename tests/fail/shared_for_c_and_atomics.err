@@ -1,0 +1,28 @@
+error[E1102]: a parameter of the `extern` function `use` cannot have the type `shared Config`
+  at fail/shared_for_c_and_atomics.cb:9:19
+  |
+9 | extern func use(c shared Config)
+  |                   ^^^^^^^^^^^^^ a shared value counts its owners, and C knows nothing of that
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[Config]`, and pass the address of what is shared: `unsafe.Addr(&*s)`; C must not write to it
+
+error[E1010]: `unsafe.AtomicLoad` cannot work on a `shared Config`
+  at fail/shared_for_c_and_atomics.cb:16:28
+   |
+16 |         old := unsafe.AtomicLoad(unsafe.CellData(&cell))
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^ this points at a `shared Config`
+   |
+note: an atomic operation reads or writes its storage in one step of the processor, which a processor does for an integer and for a pointer: `int8` to `int64`, `uint8` to `uint64`, `int`, `uint`, `uintptr`, a type defined over one of them, and a raw pointer type
+note: a shared value counts its owners, and an atomic operation would copy the address and count nothing
+help: keep a raw pointer in the storage: `unsafe.Ptr[Config]`
+
+error[E0422]: `unsafe.Read` takes a value out of the storage a raw pointer points at, and `c` is of type `shared Config`
+  at fail/shared_for_c_and_atomics.cb:18:23
+   |
+18 |         println(unsafe.Read(c).n)
+   |                             ^ this is no raw pointer
+   |
+help: what is shared is read as `*c`, with no block, and nothing writes it
+
+cb: found 3 errors; run `cb explain E1102` to read more about the first

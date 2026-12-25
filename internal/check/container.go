@@ -16,7 +16,7 @@ import (
 func (c *checker) methodsLike(t types.Type, asked func(sel types.Selection, sig types.Type) bool) []string {
 	T := &c.info.Types
 	names := []string{}
-	if T.Under(t) == types.KindPointer {
+	if T.Points(t) {
 		t = T.Elem(T.Underlying(t)) // a method is called through a pointer as it stands
 	}
 	if t == types.Invalid || T.Kind(t) != types.KindNamed {
@@ -39,7 +39,7 @@ func (c *checker) methodsLike(t types.Type, asked func(sel types.Selection, sig 
 // the signature is known.
 func (c *checker) comesWithCb(t types.Type) bool {
 	T := &c.info.Types
-	if T.Under(t) == types.KindPointer {
+	if T.Points(t) {
 		t = T.Elem(T.Underlying(t))
 	}
 	pkg := T.Package(t)
@@ -51,7 +51,7 @@ func (c *checker) comesWithCb(t types.Type) bool {
 func (c *checker) receiverText(node int32) string {
 	n := c.tree.Node(node)
 	switch {
-	case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul && c.info.Types.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindPointer:
+	case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul && c.info.Types.Points(c.info.TypeOf[c.strip(n.A)]):
 		return c.receiverText(n.A)
 	case n.Kind == syntax.NodeUnary, n.Kind == syntax.NodeBinary, n.Kind == syntax.NodeOr:
 		return "(" + c.text(node) + ")"

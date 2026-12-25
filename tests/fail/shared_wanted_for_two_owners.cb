@@ -1,0 +1,80 @@
+package main
+
+type Config struct {
+	port  int
+	hosts []string
+}
+
+type Handler interface {
+	Serve(n int) int
+}
+
+func (c Config) Serve(n int) int {
+	return c.port + n
+}
+
+type Server struct {
+	cfg   shared Config
+	count int
+}
+
+func (s inout Server) Tick() {
+	s.count++
+}
+
+func (s inout Server) Use(c Config) {
+	s.count += c.port
+}
+
+type Table struct {
+	routes map[string]Handler
+	calls  [](func(int) int)
+}
+
+func (t inout Table) Handle(path string, h sink Handler) {
+	t.routes[path] = h
+}
+
+func pointers() {
+	p := new(Config{port: 1, hosts: []string{}})
+	a := p
+	b := p
+	println(a.port, b.port)
+}
+
+func handlers(t inout Table) {
+	h := Handler(Config{port: 1, hosts: []string{}})
+	t.Handle("/a", h)
+	t.Handle("/b", h)
+}
+
+func functions(t inout Table) {
+	f := func(n int) int { return n + 1 }
+	t.calls = append(t.calls, f)
+	t.calls = append(t.calls, f)
+}
+
+func twice() {
+	v := Config{port: 1, hosts: []string{}}
+	a := shared(v)
+	b := shared(v)
+	println(a.port, b.port)
+}
+
+func walk(s inout Server) {
+	for _, host := range s.cfg.hosts {
+		s.Tick()
+		println(host)
+	}
+	s.Use(s.cfg)
+}
+
+func main() {
+	s := Server{cfg: shared(Config{port: 80, hosts: []string{"a"}}), count: 0}
+	walk(&s)
+	t := Table{routes: map[string]Handler{}, calls: [](func(int) int){}}
+	handlers(&t)
+	functions(&t)
+	pointers()
+	twice()
+}

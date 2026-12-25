@@ -1,0 +1,16 @@
+package main
+
+var f func(shared Config) int
+
+var g func(string, shared Config?) (shared Table, error)
+
+var h func(shared A, shared B)
+
+var i func(key string, shared bool)
+
+var j func(cfg shared Config, shared bool)
+
+type Loader interface {
+	Load(string) (shared Config)
+	Keep(shared Config)
+}

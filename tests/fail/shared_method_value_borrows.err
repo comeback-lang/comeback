@@ -1,0 +1,16 @@
+error[E0810]: `c` is changed while `get` holds a part of it as its receiver
+  at fail/shared_method_value_borrows.cb:16:2
+   |
+15 |     get := c.Get
+   |            ~ the method value borrows `c` here
+16 |     c = shared(Counter{n: 2})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ `c` is changed here
+17 |     println(get())
+   |             ~~~~~ `get` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `get` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

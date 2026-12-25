@@ -1,0 +1,50 @@
+package main
+
+type Table struct {
+	rows []int
+}
+
+type Point struct {
+	x, y int
+}
+
+func each(xs shared []int, m shared map[string]int, t shared Table) int {
+	n := 0
+	for _, x := range xs {
+		n += x
+	}
+	for _, v := range m {
+		n += v
+	}
+	return n + len(m) + cap(xs) + len(t.rows)
+}
+
+func main() {
+	xs := shared([]int{1, 2, 3})
+	part := xs[1:]
+	all := append([]int{}, xs...)
+	n := copy(all, xs)
+	add := shared(func(x int) int { return x + 1 })
+	println(len(part), n, add(1))
+	count := shared(4)
+	println(count + 1, count)
+	text := shared([]byte{'a', 'b'})
+	println(string(text))
+	p := shared(Point{1, 2})
+	println(p == Point{1, 2})
+	q := Point(p)
+	println(q.x)
+	switch p {
+	case shared(Point{1, 2}):
+		println("one")
+	}
+	if on := shared(true); on {
+		println("on")
+	}
+	numbers([]int{1, 2, 3, 4}, shared(2), shared(true))
+}
+
+func numbers(xs []int, n shared int, b shared bool) {
+	println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+	println(len(make([]int, n)))
+}

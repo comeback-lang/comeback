@@ -16,6 +16,10 @@ error[E0422]: `len` cannot be applied to `p`, which is of type `*[3]int`
 5 |     println(p[0], len(p))
   |                       ^ this has no length
   |
-note: strings, arrays, slices and maps have a length
+note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that the pointer owns
+  |
+5 |     println(p[0], len(*p))
+  |                       +
 
 cb: found 2 errors; run `cb explain E0418` to read more about the first

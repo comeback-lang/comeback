@@ -1,0 +1,74 @@
+error[E0804]: `c.hosts[n:]` is a window and cannot be returned
+  at fail/shared_borrow_of_a_temporary.cb:18:9
+   |
+18 |     return c.hosts[n:]
+   |            ^^^^^^^^^^^ this refers to elements that `c` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+18 |     return clone(c.hosts[n:])
+   |            ++++++           +
+
+error[E1501]: `d.hosts[:]` is no place of `c`, and `given` returns only what it lends from there
+  at fail/shared_borrow_of_a_temporary.cb:23:9
+   |
+21 | func given(c shared Config) []string from c {
+   |                                      ~~~~~~ what `given` returns borrows from `c`
+22 |     d := c
+   |     ~ the value is copied into `d` here
+23 |     return d.hosts[:]
+   |            ^^^^^^^^^^ `d` holds a copy, which belongs to `given` and is gone when the function returns
+   |
+note: a result `from c` is lent and not given: the caller uses it where it is, in `c`, and frees nothing. So what is returned is a place of `c`: the parameter itself, or a field, an element or a window of it
+help: to return the place itself, bind `d` to it with `&`
+   |
+22 |     d := &c
+   |          +
+
+error[E0402]: `l.next or { panic("the last one") }` is of type `shared Linked`, but `After` lends a `Linked`
+  at fail/shared_borrow_of_a_temporary.cb:32:9
+   |
+31 | func (l Linked) After() Linked from l {
+   |                                ~~~~~~ what `After` returns borrows from `l`
+32 |     return l.next or { panic("the last one") }
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is one of the owners, and not the value that they share
+   |
+help: to lend what is shared, borrow it in a variable, `v := &l.next or { ... }`, and return `*v`
+
+error[E1501]: `(l.next or { panic("the last one") })...` is no place of `l`, and `NameAfter` returns only what it lends from there
+  at fail/shared_borrow_of_a_temporary.cb:36:9
+   |
+35 | func (l Linked) NameAfter() string from l {
+   |                                    ~~~~~~ what `NameAfter` returns borrows from `l`
+36 |     return (l.next or { panic("the last one") }).name
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this belongs to a copy of what `l.next` holds, which is gone when `NameAfter` returns
+   |
+note: a result `from l` is lent and not given: the caller uses it where it is, in `l`, and frees nothing. So what is returned is a place of `l`: the receiver itself, or a field, an element or a window of it
+help: to lend a place of what is held there, borrow it in a variable, `v := &l.next or { ... }`, and return the place of `v`
+
+error[E0813]: `hosts(config())` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/shared_borrow_of_a_temporary.cb:40:15
+   |
+12 | func hosts(c Config) []string from c {
+   |                               ~~~~~~ what `hosts` returns borrows from `c`
+  ...
+40 |     all := hosts(config())
+   |                  ^^^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the function with that: `items := config()`
+
+error[E0803]: `&config().name` refers to a value that is gone when the statement ends
+  at fail/shared_borrow_of_a_temporary.cb:41:10
+   |
+41 |     name := &config().name
+   |             ^^^^^^^^^^^^^^ no variable holds what this borrows
+   |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: remove the `&`, and `name` holds the value itself
+   |
+41 |     name := &config().name
+   |             -
+
+cb: found 6 errors; run `cb explain E0804` to read more about the first

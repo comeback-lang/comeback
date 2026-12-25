@@ -1,0 +1,74 @@
+error[E0201]: undefined type `a`
+  at fail/shared_read_as_a_type.cb:15:19
+   |
+15 | type Compare func(a, shared int) int
+   |                   ^ this is read as a type, and nothing with this name is declared
+   |                      ~~~~~~~~~~ this is a type, that of a value that several owners share
+   |
+note: a list of parameters in which `shared` would be the only name with a type behind it is a list of types
+help: for names, give each its type
+   |
+15 | type Compare func(a int, shared int) int
+   |                     +++
+
+error[E0201]: undefined type `ok`
+  at fail/shared_read_as_a_type.cb:17:14
+   |
+17 | func find() (ok, shared bool) {
+   |              ^^ this is read as a type, and nothing with this name is declared
+   |                  ~~~~~~~~~~~ this is a type, that of a value that several owners share
+   |
+note: a list of results in which `shared` would be the only name with a type behind it is a list of types
+help: for names, give each its type
+   |
+17 | func find() (ok bool, shared bool) {
+   |                 ++++
+
+error[E0409]: `shared` cannot be assigned to
+  at fail/shared_read_as_a_type.cb:23:17
+   |
+22 | func common(n int) (shared bool) {
+   |                     ~~~~~~~~~~~ read as a type: a `shared bool`
+23 |     defer func() { shared = !shared }()
+   |                    ^^^^^^ this is a builtin function
+   |
+note: in a list of results where no other result has a name, `shared bool` is a type, that of a value that several owners share
+help: for a result that the function assigns by its name, use another name, as in `(common bool)`
+
+error[E0403]: the builtin `shared` can only be called
+  at fail/shared_read_as_a_type.cb:23:27
+   |
+23 |     defer func() { shared = !shared }()
+   |                              ^^^^^^ `shared` is not called here
+   |
+note: a builtin function is not a value: it cannot be stored or passed
+help: to share a value, write it in parentheses, with no `&`: `shared(value)`
+
+error[E0409]: `shared` cannot be assigned to
+  at fail/shared_read_as_a_type.cb:24:2
+   |
+22 | func common(n int) (shared bool) {
+   |                     ~~~~~~~~~~~ read as a type: a `shared bool`
+23 |     defer func() { shared = !shared }()
+24 |     shared = n > 1
+   |     ^^^^^^ this is a builtin function
+   |
+note: in a list of results where no other result has a name, `shared bool` is a type, that of a value that several owners share
+help: for a result that the function assigns by its name, use another name, as in `(common bool)`
+
+error[E0606]: `Mutex` does not implement `Locker`: it has the method `Lock` with another signature
+  at fail/shared_read_as_a_type.cb:29:17
+   |
+ 4 |     Lock(shared bool) int
+   |     ~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Lock(shared bool) int`
+  ...
+11 | func (m Mutex) Lock(exclusive bool) int {
+   |                ~~~~~~~~~~~~~~~~~~~~~~~~ `Mutex` has `Lock(bool) int`
+  ...
+29 |     var l Locker = Mutex{n: 1}
+   |           ~~~~~~ variable `l` is declared here
+   |                    ^^^^^^^^^^^ this is of type `Mutex`, and variable `l` is a `Locker`
+   |
+note: in a method that an interface lists, `(shared bool)` is a parameter without a name, of the type `shared bool`; for one of the type `bool` write another name, or the type alone
+
+cb: found 6 errors; run `cb explain E0201` to read more about the first

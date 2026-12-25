@@ -88,7 +88,7 @@ func (p *parser) plainType() (int32, bool) {
 // TypeName      = identifier .
 // TypeLit       = ArrayType | SliceType | MapType | StructType | InterfaceType |
 //
-//	PointerType | FunctionType .
+//	PointerType | SharedType | FunctionType .
 //
 // ArrayType     = "[" ( Expression | "..." ) "]" CoreType .
 // SliceType     = "[" "]" CoreType .
@@ -124,10 +124,8 @@ func (p *parser) coreType() (int32, bool) {
 			})
 			return 0, false
 		}
-		if p.isWord(tok, "shared") && p.startsType(p.peek()) && p.peek().Kind != LeftParen {
-			p.mark(ClassOwnership)
-			p.unsupported(tok.Span, "`shared` types")
-			return 0, false
+		if p.startsShared(p.pos) {
+			return p.sharedType()
 		}
 		node = p.ident()
 		if p.tok().Kind == Period && p.peek().Kind == Ident {
@@ -288,6 +286,7 @@ func (p *parser) coreType() (int32, bool) {
 		if !ok {
 			return 0, false
 		}
+		p.withoutBody(signature)
 		node = p.add(Node{Kind: NodeFuncType, Flag: mutating, Span: p.span(start), B: signature})
 	case Interface:
 		i, ok := p.interfaceType()
@@ -425,6 +424,7 @@ func (p *parser) interfaceElement() (int32, bool) {
 		if !ok || single && !p.clauseOfDeclaration(signature, name, "method") {
 			return 0, false
 		}
+		p.withoutBody(signature)
 		return p.add(Node{Kind: NodeMethodSpec, Flag: flag, Span: p.span(start), A: name, B: signature}), true
 	}
 	terms := []int32{}

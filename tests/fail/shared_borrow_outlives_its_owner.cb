@@ -1,0 +1,62 @@
+package main
+
+type Config struct {
+	name  string
+	hosts []string
+}
+
+func config() shared Config {
+	return shared(Config{name: "c", hosts: []string{"h"}})
+}
+
+func hosts(c Config) []string from c {
+	return c.hosts[:]
+}
+
+func local() []string {
+	c := config()
+	return clone(hosts(c))
+}
+
+func reassigned() {
+	c := config()
+	name := &c.name
+	c = config()
+	println(name)
+}
+
+func lent() {
+	c := config()
+	all := hosts(c)
+	c = config()
+	println(len(all))
+}
+
+func movedAway() {
+	list := []shared Config{config()}
+	first := &list[0].name
+	list = append(list, config())
+	println(first)
+}
+
+func inCall() {
+	c := config()
+	both(c, set(&c))
+}
+
+func set(c inout shared Config) int {
+	c = config()
+	return 1
+}
+
+func both(c Config, n int) {
+	println(c.name, n)
+}
+
+func main() {
+	reassigned()
+	lent()
+	movedAway()
+	inCall()
+	println(len(local()))
+}

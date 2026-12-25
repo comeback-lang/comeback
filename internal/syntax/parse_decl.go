@@ -89,6 +89,50 @@ func (p *parser) modeFirst(at int, words int) bool {
 	return true
 }
 
+// sharedFirst reports `shared c Config` in a list of parameters, where the word stands before the
+// name in place of before the type. The answer is false for every list that can be read.
+func (p *parser) sharedFirst() bool {
+	if p.pos+2 >= len(p.toks) {
+		return false
+	}
+	word, name, after := p.toks[p.pos], p.toks[p.pos+1], p.toks[p.pos+2]
+	if !p.isWord(word, "shared") || name.Kind != Ident || p.isWord(name, "shared") || p.isMode(name) || !p.startsType(after) || after.Kind == Func && p.isWord(name, "mutating") {
+		return false
+	}
+	if after.Kind == LeftBracket {
+		// `shared Box[int]` is a type with its type arguments, or a parameter of one.
+		if to := p.closing(p.pos + 2); to < 0 || to+1 >= len(p.toks) || !p.startsType(p.toks[to+1]) {
+			return false
+		}
+	}
+	p.fail(diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "`shared` stands before the name `" + p.file.Slice(name.Span) + "`, and it is a part of the type",
+		Primary: diag.Label{Span: word.Span, Text: "read as the name of a parameter here"},
+		Notes:   []string{"`shared` makes a type of the one behind it, as `*` does: `c shared Config` is a parameter `c` of the type `shared Config`"},
+		Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: name.Span.End}, Replacement: p.file.Slice(name.Span) + " shared", Text: "write the word after the name"}},
+	})
+	return true
+}
+
+// sharedMode reports `c shared inout Config` in a list of parameters, where the mode stands behind
+// a word that is a part of the type.
+func (p *parser) sharedMode() bool {
+	if p.pos+3 >= len(p.toks) || p.tok().Kind != Ident || !p.isWord(p.toks[p.pos+1], "shared") || !p.isMode(p.toks[p.pos+2]) || !p.startsType(p.toks[p.pos+3]) {
+		return false
+	}
+	word, mode := p.toks[p.pos+1], p.toks[p.pos+2]
+	both := source.Span{Start: word.Span.Start, End: mode.Span.End}
+	p.fail(diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "the mode `" + p.file.Slice(mode.Span) + "` stands behind `shared`, which is a part of the type",
+		Primary: diag.Label{Span: both, Text: "the mode comes first, and then the type"},
+		Notes:   []string{"a mode follows the name of its parameter, and the type stands behind the mode: `c inout shared Config` lends a variable of the type `shared Config`"},
+		Fixes:   []diag.Fix{{Span: both, Replacement: p.file.Slice(mode.Span) + " shared", Text: "write the mode in front of the type"}},
+	})
+	return true
+}
+
 // varAlone reports `var` where a mode would stand, with no `inout` before it.
 func (p *parser) varAlone() {
 	word := p.tok()
@@ -484,6 +528,9 @@ func (p *parser) typeTermIn(i int, end int) bool {
 func (p *parser) typeEnd(i int, depth int) int {
 	if depth > 64 {
 		return -1
+	}
+	if p.startsShared(i) {
+		return p.typeEnd(i+1, depth+1)
 	}
 	switch p.kindAt(i) {
 	case Ident:
@@ -1487,7 +1534,7 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			p.varAlone()
 			return []int32{}, false
 		}
-		if what == "parameter" && p.modeFirst(p.pos, 1) {
+		if what == "parameter" && (p.modeFirst(p.pos, 1) || p.sharedFirst() || p.sharedMode()) {
 			return []int32{}, false
 		}
 		// `mutating func(...)` is a type: the word in front of `func` is no name.
@@ -1564,6 +1611,7 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 	}
 	p.advance()
 	p.parens--
+	p.sharedTypes(entries, what == "result")
 
 	named := int32(0)
 	for _, e := range entries {

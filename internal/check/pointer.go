@@ -13,11 +13,22 @@ import (
 // it, and take it out of a place that cannot be left empty: `new`, `clone`, `swap`,
 // `replace`, `take` and `pop`.
 
-// pointee returns what a pointer owns: a place when the pointer is one. What a pointer
-// that can be given away points at can be taken out of it, which frees the allocation.
+// pointee returns what a pointer owns, or what a shared value leads to: a place when the
+// pointer is one. What a pointer that can be given away points at can be taken out of it,
+// which frees the allocation.
 func (c *checker) pointee(x operand) operand {
 	T := &c.info.Types
 	y := operand{mode: modeValue, typ: T.Elem(x.typ)}
+	if T.IsShared(x.typ) {
+		// What is shared stays where it is, also behind a value that a call just made:
+		// others may own it as well.
+		if x.mode == modeVar {
+			y.mode, y.root = modeVar, x.root
+		} else {
+			y.place, y.root = true, x.root
+		}
+		return y
+	}
 	if x.mode == modeVar {
 		y.mode, y.root = modeVar, x.root
 		if x.reach == reachWhole || x.reach == reachField {
@@ -49,7 +60,7 @@ func (c *checker) deref(node int32) operand {
 	if x.mode == modeInvalid {
 		return invalid()
 	}
-	if T.Under(x.typ) == types.KindPointer {
+	if T.Points(x.typ) {
 		return c.pointee(x)
 	}
 	if T.Under(x.typ) == types.KindRaw {
@@ -60,8 +71,8 @@ func (c *checker) deref(node int32) operand {
 		}
 		return y
 	}
-	if c.wraps(x.typ) && T.Under(T.Elem(x.typ)) == types.KindPointer {
-		c.mayBeAbsent(x, "`*` reads what a pointer owns, and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
+	if c.wraps(x.typ) && T.Points(T.Elem(x.typ)) {
+		c.mayBeAbsent(x, "`*` reads what "+pick(T.IsShared(T.Elem(x.typ)), "is shared", "a pointer owns")+", and `"+c.text(n.A)+"` "+c.lost(x.typ), true)
 		return invalid()
 	}
 	d := diag.Diagnostic{
@@ -566,6 +577,9 @@ func (c *checker) exchanged(arg int32, name string) operand {
 		return invalid()
 	}
 	switch {
+	case x.root == 0 && c.sharedOn(inner) != 0:
+		c.sharedWritten(arg, c.sharedOn(inner), "`"+name+"` changes `"+c.text(inner)+"`")
+		return invalid()
 	case x.dropped || (x.root == 0 && c.behindRaw(inner) == 0):
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,

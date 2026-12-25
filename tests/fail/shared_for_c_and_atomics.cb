@@ -1,0 +1,20 @@
+package main
+
+import "unsafe"
+
+type Config struct {
+	n int64
+}
+
+extern func use(c shared Config)
+
+func main() {
+	c := shared(Config{n: 1})
+	cell := unsafe.Cell[shared Config](c)
+	unsafe {
+		use(c)
+		old := unsafe.AtomicLoad(unsafe.CellData(&cell))
+		println(old.n)
+		println(unsafe.Read(c).n)
+	}
+}

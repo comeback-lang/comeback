@@ -1,0 +1,14 @@
+package main
+
+type Config struct {
+	port int
+}
+
+func replace(c shared inout Config) {
+	c = shared(Config{port: 1})
+}
+
+func main() {
+	c := shared(Config{port: 2})
+	replace(&c)
+}

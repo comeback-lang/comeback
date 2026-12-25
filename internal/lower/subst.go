@@ -76,7 +76,7 @@ func (l *lowerer) selection(at int32) types.Selection {
 	}
 	if s.Kind == types.InterfaceSel && s.Recv != types.Invalid && T.IsParam(s.Recv) {
 		if to := l.sub(s.Recv); !T.IsParam(to) {
-			found := T.LookupFrom(to, s.Asked.Name, s.Asked.Pkg)
+			found := T.MethodOf(to, s.Asked.Name, s.Asked.Pkg)
 			if found.Kind != types.MethodSel && found.Kind != types.InterfaceSel {
 				broken("a type argument without a method that its constraint lists")
 			}

@@ -107,11 +107,18 @@ func (c *checker) statement(node int32) {
 			return
 		}
 		if !c.info.Types.IsNumeric(x.typ) {
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.InvalidOperation,
 				Message: "`" + n.Op.String() + "` needs a number, and `" + c.text(n.A) + "` is " + c.describe(x),
 				Primary: diag.Label{Span: n.Span, Text: "`++` adds 1 to a number, and `--` takes 1 away"},
-			})
+			}
+			if T := &c.info.Types; T.IsShared(x.typ) && T.IsNumeric(T.Elem(T.Underlying(x.typ))) {
+				// With the `*` the write would be refused.
+				d.Notes, d.Help = c.sharedNotes(n.A)
+			} else {
+				c.starWanted(&d, n.A, x.typ, false, func(elem types.Type) bool { return T.IsNumeric(elem) })
+			}
+			c.report(d)
 		}
 	case syntax.NodeVarDecl:
 		for i := 0; i < c.tree.ListLen(n.A); i++ {
@@ -282,6 +289,10 @@ func (c *checker) entryInPlace(node int32, x operand) bool {
 		return false
 	}
 	entry := c.text(c.tree.Node(node).A)
+	if T := &c.info.Types; T.IsShared(x.typ) || c.wraps(x.typ) && T.IsShared(T.Elem(T.Underlying(x.typ))) {
+		c.sharedEntry(node, entry)
+		return true
+	}
 	inside := "e" + strings.TrimPrefix(c.text(node), entry)
 	c.report(diag.Diagnostic{
 		Code:    diag.NotAssignable,
@@ -341,6 +352,11 @@ func (c *checker) notAssignable(node int32, x operand) {
 	T := &c.info.Types
 	inner := c.strip(node)
 	n := c.tree.Node(inner)
+	if by := c.sharedOn(node); by != 0 && x.mode != modeConst {
+		// Of a value that no variable holds: other owners may read what this one shares.
+		c.sharedWritten(node, by, "`"+c.text(node)+"` is assigned")
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.NotAssignable,
 		Message: "`" + c.text(node) + "` cannot be assigned to",
@@ -371,6 +387,7 @@ func (c *checker) notAssignable(node int32, x operand) {
 		d.Primary.Text = "this is a type"
 	case x.mode == modeBuiltin:
 		d.Primary.Text = "this is a builtin function"
+		c.sharedResult(&d, inner)
 	case n.Kind == syntax.NodeCall:
 		d.Primary.Text = "the result of a call is a value, not a place"
 	case n.Kind == syntax.NodeSelector || n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeOr:
@@ -1013,7 +1030,7 @@ func (c *checker) reachOf(node int32) reach {
 		return r
 	case n.Kind == syntax.NodeSelector:
 		r := c.reachOf(n.A)
-		if T.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindPointer {
+		if T.Points(c.info.TypeOf[c.strip(n.A)]) {
 			r = r.step("*;")
 		}
 		r = r.step("." + c.tree.Name(n.B) + ";")
@@ -1872,7 +1889,9 @@ func (c *checker) rangeStmt(node int32, label string) {
 				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice, a map or a function"},
 				Help:    c.loopHelp(x.typ, over),
 			}
-			c.shapeless(&d, ranged, "a loop over a value", "~[]int", "")
+			if borrowing || !c.starWanted(&d, over, x.typ, false, c.rangedOver) {
+				c.shapeless(&d, ranged, "a loop over a value", "~[]int", "")
+			}
 			c.report(d)
 		}
 	}
@@ -2005,9 +2024,9 @@ func (c *checker) rangeStmt(node int32, label string) {
 				// variable is the element itself when the loop gives it no other value.
 				ro := c.sealed(x.root, n.B)
 				_, again := c.rebound(c.tree.Name(v))
-				kind = local{window: true, ro: ro, stands: !ro && !again && c.tree.Name(v) != "_", cutAt: c.cut(n.B)}
+				kind = local{window: true, ro: ro, stands: !ro && !again && c.tree.Name(v) != "_", cutAt: c.cut(n.B), sharedAt: c.sharedOn(n.B)}
 			case i == 1:
-				kind = local{borrow: true, ro: c.sealed(x.root, n.B), cutAt: c.cut(n.B)}
+				kind = local{borrow: true, ro: c.sealed(x.root, n.B), cutAt: c.cut(n.B), sharedAt: c.sharedOn(n.B)}
 			case isMap && !T.IsCopy(t):
 				// The key of an entry is never written.
 				kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true}
@@ -2128,6 +2147,15 @@ func (c *checker) heldByLoop(node int32, x operand) bool {
 			d.Message = "`" + c.text(node) + "` cannot be assigned inside a loop that ranges over `" + c.text(r.over) + "`"
 			d.Primary.Text = "the " + what + " that the loop is walking is part of this"
 		}
+		if by := c.sharedOn(r.over); by != 0 && c.isPath(by) {
+			// The loop reads what is shared: any owner keeps it, and nobody changes it.
+			owner, over := c.span(by), c.span(r.over)
+			name := c.spare(c.lastName(by), "own", "kept", "held")
+			all := c.tree.Text(r.over)
+			d.Primary.Text = "the " + what + " that the loop is walking is reached through this"
+			d.Notes = []string{"a `range` loop holds the " + what + " it ranges over while it runs, and `" + c.text(by) + "` is the owner that it is reached through: were `" + c.text(by) + "` given another value, this one could end"}
+			d.Help = []string{"let the loop have an owner of its own: `" + name + " := " + c.text(by) + "` before the loop, and `range " + all[:owner.Start-over.Start] + name + all[owner.End-over.Start:] + "`; the copy costs a count, and what is shared is not copied"}
+		}
 		c.report(d)
 		return true
 	}
@@ -2158,6 +2186,9 @@ func (c *checker) switchStmt(node int32, label string) {
 				Primary: diag.Label{Span: c.span(n.B), Text: "`==` is not defined on `" + c.typeName(tag.typ) + "`"},
 			}
 			d.Notes, d.Help = c.noEquality(tag.typ)
+			if T.Points(tag.typ) && T.Comparable(T.Elem(T.Underlying(tag.typ))) {
+				d.Help = []string{"to compare the values that they lead to, write `*` before the value of the `switch` and of each `case`, as in `switch *a { case *b: }`"}
+			}
 			if T.IsUnion(tag.typ) {
 				d.Help = []string{"switch on the type it holds: `switch v := " + c.tree.Text(n.B) + ".(type) { ... }`"}
 			}
@@ -2668,10 +2699,14 @@ func (c *checker) returnStmt(node int32) {
 			Primary: diag.Label{Span: n.Span, Text: "a value is missing"},
 			Related: []diag.Label{{Span: c.resultsSpan(fn), Text: f.shown() + " promises this"}},
 		}
+		if c.sharedSaid["result "+strconv.Itoa(int(fn))] {
+			return // `shared = x > 1; return`: the first line was reported
+		}
 		if rt := c.info.Objects[f.Results[0]].Type; results == 1 && c.info.Types.Kind(rt) == types.KindOptional {
 			d.Primary.Text = "a value, or `none`, is missing"
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.End, End: n.Span.End}, Replacement: " none", Text: "to return no value, say so with `none`"}}
 		}
+		c.sharedResult(&d, 0)
 		c.report(d)
 	case results == 0:
 		list := check()

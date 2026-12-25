@@ -429,6 +429,8 @@ func (c *checker) rawCall(node int32, b Builtin) operand {
 		switch {
 		case T.Under(p.typ) == types.KindPointer:
 			help = []string{"what an owning pointer owns is read and written as `*" + text + "`, with no block: the compiler checks it"}
+		case T.IsShared(p.typ):
+			help = []string{"what is shared is read as `*" + text + "`, with no block, and nothing writes it"}
 		case T.Under(p.typ) == types.KindSlice && b == BuiltinSlice:
 			help = []string{"a window of a slice is written `" + text + "[a:b]`, and is checked", "for the pointer to its first element, write `" + u + ".SliceData(&" + text + ")`"}
 		case T.Under(p.typ) == types.KindSlice && p.mode == modeVar && p.root != 0:

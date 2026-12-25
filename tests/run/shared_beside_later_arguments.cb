@@ -1,0 +1,62 @@
+package main
+
+type Plain struct {
+	name string
+	n    int
+}
+
+func (p Plain) Add(more int) int {
+	return len(p.name) + p.n + more
+}
+
+func add(p Plain, more int) int {
+	return len(p.name) + p.n + more
+}
+
+func call(f func(int) int, n int) int {
+	return f(n)
+}
+
+func each(f func(int) int, more ...int) int {
+	return f(len(more))
+}
+
+type Caller interface {
+	Call(f func(int) int, p Plain) int
+}
+
+type One struct{}
+
+func (o One) Call(f func(int) int, p Plain) int {
+	return f(p.n)
+}
+
+// other gives the variable another value while the arguments are computed. A value that is
+// copied was read before that; one that is lent, as the function below, is read when the call
+// is made, as it is for a variable that is not shared.
+func other(c inout shared Plain) int {
+	c = shared(Plain{name: "zzz" + "z", n: 10})
+	return 2
+}
+
+func change(f inout shared (func(int) int)) int {
+	f = shared(func(x int) int { return x * 100 })
+	return 3
+}
+
+func main() {
+	c := shared(Plain{name: "a" + "b", n: 1})
+	println(add(c, other(&c)))
+	c = shared(Plain{name: "a" + "b", n: 1})
+	println(c.Add(other(&c)))
+	kept := c
+	println(add(kept, 0), add(*kept, 1))
+
+	f := shared(func(x int) int { return x + 1 })
+	println(call(f, 1), call(*f, 2), each(f, 7, 8, 9))
+	println(call(f, change(&f)))
+	var by Caller = One{}
+	println(by.Call(f, c), One{}.Call(f, *c))
+	apply := func(g func(int) int) int { return g(1) + g(2) }
+	println(apply(f))
+}

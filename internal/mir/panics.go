@@ -193,7 +193,8 @@ func (c Crossing) holds(p Program, t types.Type, seen map[types.Type]bool) bool 
 	switch p.Types.Kind(u) {
 	case types.KindFunc:
 		return true
-	case types.KindSlice, types.KindPointer, types.KindArray:
+	case types.KindSlice, types.KindPointer, types.KindShared, types.KindArray:
+		// The last owner of a shared value frees it, and any owner may be the last.
 		return c.holds(p, p.Types.Elem(u), seen)
 	case types.KindMap:
 		return c.holds(p, p.Types.Key(u), seen) || c.holds(p, p.Types.Elem(u), seen)

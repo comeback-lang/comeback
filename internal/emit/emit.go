@@ -440,7 +440,7 @@ func (e *emitter) shape(u types.Type) string {
 		return stringType
 	case types.KindSlice:
 		return sliceType
-	case types.KindMap, types.KindPointer, types.KindRaw:
+	case types.KindMap, types.KindPointer, types.KindShared, types.KindRaw:
 		return "ptr"
 	case types.KindBorrow:
 		if T.HoldsBits(u) {
@@ -727,9 +727,9 @@ func (e *emitter) address(place mir.Place) (string, types.Type) {
 			// The second check of the tag: see the note in alt.go.
 			e.proceed(e.def("icmp eq i8 " + e.tag(at, t) + ", " + strconv.Itoa(int(step.Field))))
 			at = e.payload(at, t)
-		case mir.ProjDeref:
-			// A pointer is never null. The second check of that costs one compare,
-			// and turns a mistake of the compiler into a stop, not a wild read.
+		case mir.ProjDeref, mir.ProjShared:
+			// A pointer is never null, nor is a shared value. The second check of that
+			// costs one compare, and turns a mistake of the compiler into a stop, not a wild read.
 			at = e.def("load ptr, ptr " + at)
 			e.proceed(e.def("icmp ne ptr " + at + ", null"))
 		case mir.ProjLent:
@@ -781,7 +781,7 @@ func (e *emitter) value(o mir.Operand) string {
 			return "0.0"
 		case e.isInt(o.Type) || e.kind(o.Type) == types.KindBool:
 			return "0"
-		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer || e.kind(o.Type) == types.KindRaw:
+		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer || e.kind(o.Type) == types.KindShared || e.kind(o.Type) == types.KindRaw:
 			return "null"
 		case e.kind(o.Type) == types.KindBorrow && !e.p.Types.HoldsBits(o.Type):
 			return e.none(e.p.Types.Elem(e.under(o.Type)))

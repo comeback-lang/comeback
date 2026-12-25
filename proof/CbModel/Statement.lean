@@ -121,7 +121,8 @@ types, and so are arrays, structs, optionals, results and unions built only from
 types. Slices, maps, owning pointers, owned interface values and values of function type
 are move types, and so is a struct or array that contains one, a struct with a field of
 type `nocopy`, and a type with a cleanup method. A closed enum is a number and a copy type
-(Enums), and a raw pointer is copied as an assignment copies it (Escape hatches).
+(Enums), and a raw pointer is copied as an assignment copies it (Escape hatches). So is a
+shared value, whatever it leads to: the copy is one more owner.
 
 A type the table does not have, the invalid type, and a type nested deeper than the table
 is long are taken to be move types: whatever is unclear is held to the stricter rule. So is a
@@ -140,6 +141,7 @@ def isMoveWithin : Nat → Array TypeEntry → Int → Bool
     | some (.raw _) => false
     | some (.enum _ _) => false
     | some (.borrow _ _ _) => true
+    | some (.shared _) => false
     | some (.struct _ fields) => fields.any fun fd => isMoveWithin depth types fd.type
     | some (.tuple elems) => elems.any (isMoveWithin depth types)
     | some (.optional elem) => isMoveWithin depth types elem
@@ -194,6 +196,7 @@ def stepType (types : Array TypeEntry) (t : Int) (p : Proj) : Int :=
   | .index, some (.array elem _) => elem
   | .index, some (.slice elem) => elem
   | .deref, some (.pointer elem) => elem
+  | .shared, some (.shared elem) => elem
   | .payload, some (.optional elem) => if p.field == 1 then elem else -1
   | .payload, some (.result value err) => if p.field == 1 then value else err
   | .payload, some (.interface _ members) =>
@@ -242,6 +245,7 @@ def sameKind (types : Array TypeEntry) (a b : Int) : Bool :=
   | some (.interface _ _), some (.interface _ _) => true
   | some (.pointer _), some (.pointer _) => true
   | some (.raw _), some (.raw _) => true
+  | some (.shared _), some (.shared _) => true
   | some (.enum _ _), some (.enum _ _) => true
   | _, _ => false
 
@@ -486,6 +490,7 @@ def toStep (p : Proj) : M Step :=
   | .deref => pure .deref
   | .concrete => throw (.outside "what an interface value holds")
   | .lent => throw (.outside "a place that a call lends")
+  | .shared => throw (.outside "what a shared value leads to")
 
 /-- Where a place leads. A place that starts at a local that borrows is reached through the
 loan of that local, which is a use of the loan. -/
@@ -702,6 +707,7 @@ def rvalue (prog : Program) (f : Func) (s : Stmt) : M Made := do
     use prog f s.a
     pure .value
   | .interface | .as => throw (.outside "an interface value")
+  | .share => throw (.outside "what a shared value leads to")
   | .closure => throw (.outside "a function literal")
   | .defer | .runDefers => throw (.outside "a deferred call")
   | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>

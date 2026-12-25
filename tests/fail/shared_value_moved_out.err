@@ -1,0 +1,76 @@
+error[E0701]: `c.hosts` cannot be returned: that would move it out of what `c` shares
+  at fail/shared_value_moved_out.cb:14:9
+   |
+14 |     return c.hosts
+   |            ^^^^^^^ a `[]string` is moved, not copied
+   |            ~ this is a `shared Config`, whose other owners read the same value
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.hosts)`
+help: to lend the caller elements that stay in `c`, say so in the signature
+   |
+13 | func hosts(c shared Config) []string from c {
+   |                                      ++++++
+
+error[E0701]: `*c` cannot be stored in the new variable `all`: that would move it out of what `c` shares
+  at fail/shared_value_moved_out.cb:19:9
+   |
+19 |     all := *c
+   |            ^^ a `Config` is moved, not copied
+   |             ~ this is a `shared Config`, whose other owners read the same value
+   |
+note: a `Config` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to give away one more owner and not the value, write `c`, and declare what takes it as a `shared Config`
+help: to look at the value where it is, borrow it
+   |
+19 |     all := &*c
+   |            +
+
+error[E0701]: `c.run` cannot be stored in the new variable `run`: that would move it out of what `c` shares
+  at fail/shared_value_moved_out.cb:20:9
+   |
+20 |     run := c.run
+   |            ^^^^^ a `func() int` is moved, not copied
+   |            ~ this is a `shared Config`, whose other owners read the same value
+   |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+20 |     run := &c.run
+   |            +
+
+error[E0701]: `c.next` cannot be stored in the new variable `next`: that would move it out of what `c` shares
+  at fail/shared_value_moved_out.cb:21:10
+   |
+21 |     next := c.next
+   |             ^^^^^^ a `*Config?` is moved, not copied
+   |             ~ this is a `shared Config`, whose other owners read the same value
+   |
+note: a `*Config?` holds an owning pointer, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+21 |     next := &c.next
+   |             +
+
+error[E0701]: `c.hosts` cannot be passed to parameter `hosts` of `take2`, which is `sink`: that would move it out of what `c` shares
+  at fail/shared_value_moved_out.cb:22:16
+   |
+22 |     println(take2(c.hosts), len(all.hosts), run(), next == none, len(hosts(c)))
+   |                   ^^^^^^^ a `[]string` is moved, not copied
+   |                   ~ this is a `shared Config`, whose other owners read the same value
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.hosts)`
+
+error[E1509]: `append` takes over `c.hosts`, but what `c` shares is never written
+  at fail/shared_value_moved_out.cb:23:17
+   |
+23 |     more := append(c.hosts, "x")
+   |                    ^^^^^^^ every owner of the value reads these elements where they are
+   |                    ~ this is a `shared Config`
+   |
+note: a `shared Config` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to make a slice of its own that starts with these elements, copy them first: `append(clone(c.hosts), ...)`
+help: to give the value what it is to hold, change it before it is shared: keep it in a variable of its own, `value := Config{...}`, and share that when it is complete
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

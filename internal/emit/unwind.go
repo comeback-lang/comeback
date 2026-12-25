@@ -134,7 +134,8 @@ func (e *emitter) prepare() {
 
 // ownsNothing holds a function that a panic passes unseen to own nothing where one
 // leaves it: nothing would free it. What it holds of a copy type are strings, and those are
-// the texts of the program and of the package, which no one counts or frees.
+// the texts of the program and of the package, which no one counts or frees; a function of the
+// package `runtime` makes no shared value.
 func (e *emitter) ownsNothing(at int32) {
 	f := e.p.Funcs[at]
 	for _, b := range f.Blocks {

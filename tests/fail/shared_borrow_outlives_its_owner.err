@@ -1,0 +1,55 @@
+error[E0810]: `c` is changed while `name` borrows from it
+  at fail/shared_borrow_outlives_its_owner.cb:24:2
+   |
+23 |     name := &c.name
+   |             ~~~~~~~ `name` borrows `c` here
+24 |     c = config()
+   |     ^^^^^^^^^^^^ `c` is changed here
+25 |     println(name)
+   |             ~~~~ `name` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `name` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `c` is changed while `all` borrows from it
+  at fail/shared_borrow_outlives_its_owner.cb:31:2
+   |
+30 |     all := hosts(c)
+   |                  ~ the result of `hosts(c)` borrows `c` here
+31 |     c = config()
+   |     ^^^^^^^^^^^^ `c` is changed here
+32 |     println(len(all))
+   |                 ~~~ `all` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `c`, and which place is not known here, so that all of `c` stays lent from the call to the last use of what is returned
+help: use `all` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `list` is changed while `first` borrows from it
+  at fail/shared_borrow_outlives_its_owner.cb:38:2
+   |
+37 |     first := &list[0].name
+   |              ~~~~~~~~~~~~~ `first` borrows `list` here
+38 |     list = append(list, config())
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `list` is changed here
+39 |     println(first)
+   |             ~~~~~ `first` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `first` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `c` is lent for writing while an earlier argument of the same call lends it
+  at fail/shared_borrow_outlives_its_owner.cb:44:14
+   |
+44 |     both(c, set(&c))
+   |          ~ `c` is lent to the call here, as it is at this point
+   |                 ^^ `c` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `c`: a `clone`
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

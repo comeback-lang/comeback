@@ -1,0 +1,56 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident A
+      type: StructType
+        Field
+          names:
+            Ident shared
+          type: Ident bool
+        Field
+          names:
+            Ident cfg
+          type: SharedType
+            element: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident shared
+      type: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident a
+      type: Selector
+        operand: Ident shared
+        name: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident b
+      type: Instance
+        type: Ident shared
+        arguments:
+          Ident int
+  FuncDecl
+    name: Ident f
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident t
+          type: Ident T
+      results:
+        Param
+          type: Ident shared
+      from: From
+        names:
+          Ident t
+    body: Block
+  FuncDecl
+    name: Ident g
+    signature: Signature
+      results:
+        Param
+          type: Ident shared
+    body: Block

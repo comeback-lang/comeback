@@ -440,12 +440,11 @@ func (l *lowerer) commit(p path) (mir.Place, types.Type) {
 			t = s.as
 			continue
 		}
-		if s.deref || (s.field >= 0 && T.Under(t) == types.KindPointer) {
-			// A field of what a pointer owns is reached through the pointer, also
-			// where the pointer is an embedded field on the way.
-			if T.Under(t) == types.KindPointer {
-				place = mir.Deref(place)
-				t = T.Elem(T.Underlying(t))
+		if s.deref || (s.field >= 0 && T.Points(t)) {
+			// A field of what a pointer or a shared value leads to is reached through
+			// it, also where the pointer is an embedded field on the way.
+			if T.Points(t) {
+				place, t = mir.Through(*T, place, t)
 			}
 			if s.deref {
 				continue

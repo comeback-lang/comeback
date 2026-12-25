@@ -896,7 +896,7 @@ func (c *checker) wantMethods(v types.Type, seen map[types.Type]bool) {
 		}
 	}
 	switch T.Under(v) {
-	case types.KindPointer:
+	case types.KindPointer, types.KindShared:
 		c.wantMethods(T.Elem(v), seen)
 	case types.KindStruct:
 		for i := 0; i < T.NumFields(v) && !T.IsCell(v); i++ {

@@ -1,0 +1,31 @@
+error[E0422]: `append` adds to a slice, and `t.rows` is of type `shared []int`
+  at fail/shared_slice_grown.cb:8:18
+  |
+8 |     t.rows = append(t.rows, n)
+  |                     ^^^^^^ not a slice
+  |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*t.rows)`; change that, and store it as the new value, `t.rows = shared(mine)`: the other owners keep the value that they have
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0422]: `append` adds to a slice, and `t.rows` is of type `shared []int`
+  at fail/shared_slice_grown.cb:9:17
+  |
+9 |     more := append(t.rows, n)
+  |                    ^^^^^^ not a slice
+  |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*t.rows)`; change that, and store it as the new value, `t.rows = shared(mine)`: the other owners keep the value that they have
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0403]: `++` needs a number, and `total` is of type `shared int`
+  at fail/shared_slice_grown.cb:17:2
+   |
+17 |     total++
+   |     ^^^^^^^ `++` adds 1 to a number, and `--` takes 1 away
+   |
+note: a `shared int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to give the value what it is to hold, change it before it is shared: keep it in a variable of its own, `value := 0`, and share that when it is complete
+help: to change a copy of your own, make it first: `mine := *total`; change that, and store it as the new value, `total = shared(mine)`: the other owners keep the value that they have
+
+cb: found 3 errors; run `cb explain E0422` to read more about the first

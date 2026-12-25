@@ -1,0 +1,20 @@
+package main
+
+type Config struct {
+	name string
+}
+
+func (c Config) Limit() int {
+	return len(c.name)
+}
+
+type Server struct {
+	shared Config
+	n      int
+}
+
+func main() {
+	s := Server{shared: Config{name: "c"}, n: 1}
+	println(s.name)
+	println(s.Limit())
+}

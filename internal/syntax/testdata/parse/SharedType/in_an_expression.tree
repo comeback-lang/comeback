@@ -1,0 +1,85 @@
+File package=main
+  FuncDecl
+    name: Ident f
+    signature: Signature
+    body: Block
+      ExprStmt
+        Call
+          function: Index
+            operand: Ident load
+            index: SharedType
+              element: Ident Config
+          arguments:
+            Ident path
+      ExprStmt
+        Call
+          function: Index
+            operand: Ident load
+            index: SharedType
+              element: SliceType
+                element: Ident byte
+          arguments:
+            Ident path
+      ExprStmt
+        Call
+          function: Instance
+            type: Ident load
+            arguments:
+              SharedType
+                element: ArrayType
+                  length: Int 4
+                  element: Ident int
+              SharedType
+                element: MapType
+                  key: Ident string
+                  value: Ident int
+          arguments:
+            Ident path
+      ExprStmt
+        Call
+          function: Ident shared
+          arguments:
+            Ident x
+      ExprStmt
+        Index
+          operand: Index
+            operand: Ident shared
+            index: Ident i
+          index: Ident j
+      ExprStmt
+        Binary *
+          Ident shared
+          Ident x
+      ExprStmt
+        Or
+          operand: Index
+            operand: Ident shared
+            index: Ident i
+          handler: Block
+            ExprStmt
+              Int 0
+      ExprStmt
+        Or
+          operand: Ident shared
+          handler: Block
+            ExprStmt
+              Int 0
+      Assign =
+        left:
+          Ident _
+        right:
+          TypeAssert
+            operand: Ident x
+            type: SharedType
+              element: Ident Config
+      Assign =
+        left:
+          Ident _
+        right:
+          CompositeLit
+            type: SliceType
+              element: SharedType
+                element: Ident Config
+            elements:
+              Ident a
+              Ident b

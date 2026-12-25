@@ -1,0 +1,23 @@
+package main
+
+type Point struct {
+	x int
+}
+
+func nothing() {}
+
+func two() (int, int) {
+	return 1, 2
+}
+
+func main() {
+	a := shared()
+	b := shared(1, 2)
+	c := shared(none)
+	d := shared(Point)
+	e := shared(nothing())
+	f := shared(two())
+	g := shared
+	h := shared(&Point{x: 1})
+	println(a, b, c, d, e, f, g, h)
+}

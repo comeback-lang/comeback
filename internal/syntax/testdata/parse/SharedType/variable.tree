@@ -1,0 +1,62 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident a
+      type: SharedType
+        element: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident b
+      type: SharedType
+        element: Instance
+          type: Selector
+            operand: Ident conf
+            name: Ident Table
+          arguments:
+            Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident c
+      type: SharedType
+        element: SliceType
+          element: Ident byte
+  VarDecl
+    VarSpec
+      names:
+        Ident d
+      type: SliceType
+        element: SharedType
+          element: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident e
+      type: MapType
+        key: Ident string
+        value: SharedType
+          element: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident f
+      type: PointerType
+        element: SharedType
+          element: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident g
+      type: SharedType
+        element: Paren
+          FuncType
+            signature: Signature
+  VarDecl
+    VarSpec
+      names:
+        Ident h
+      type: SharedType
+        element: PointerType
+          element: Ident Config

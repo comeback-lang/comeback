@@ -1,0 +1,26 @@
+package main
+
+type Config struct {
+	name  string
+	hosts []string
+}
+
+type Look view struct {
+	c    Config
+	from string
+}
+
+func config() shared Config {
+	return shared(Config{name: "c", hosts: []string{"h"}})
+}
+
+func look(c shared Config) Look from c {
+	return Look{c: c, from: "here"}
+}
+
+func main() {
+	c := config()
+	println(look(c).c.name)
+	seen := Look{c: config(), from: "there"}
+	println(seen.c.name, seen.from)
+}

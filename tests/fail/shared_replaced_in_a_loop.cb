@@ -1,0 +1,24 @@
+package main
+
+type Config struct {
+	hosts []string
+}
+
+type Server struct {
+	cfg   shared Config
+	names shared []string
+}
+
+func (s inout Server) Reload() {
+	for _, name := range *s.names {
+		s.names = shared([]string{name})
+	}
+	for _, host := range s.cfg.hosts {
+		s.cfg = shared(Config{hosts: []string{host}})
+	}
+}
+
+func main() {
+	s := Server{cfg: shared(Config{hosts: []string{}}), names: shared([]string{"a"})}
+	s.Reload()
+}

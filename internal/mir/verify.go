@@ -54,6 +54,7 @@ func VerifyEach(p Program) Findings {
 			starts[f] = true
 		}
 	}
+	shares := sharing(p.Types)
 	for i := range p.Funcs {
 		v.f = p.Funcs[i]
 		before := len(v.problems)
@@ -83,6 +84,9 @@ func VerifyEach(p Program) Findings {
 			v.borrowing()
 			v.borrows()
 			v.lends(i)
+			if shares {
+				v.shares()
+			}
 			v.unwinding()
 			if !starts[i] {
 				v.zeroed()
@@ -420,6 +424,9 @@ func (v *verifier) operand(o Operand) types.Type {
 			// The whole of what an interface value holds may leave it, which uses the
 			// interface value up. A part of it may not, nor anything that is only lent.
 			v.fail("what an interface value holds is moved out of it in part, or out of one that is lent")
+		}
+		if o.Kind == OperandMove && o.Place.IsShared() {
+			v.fail("a value is moved out of what a shared value leads to, which its other owners read")
 		}
 	case OperandZero:
 		// The zero value of a closed enum is its member with the value 0. A type with
@@ -1192,6 +1199,13 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("a value on the heap is owned by a " + v.name(dest) + ", which is no pointer")
 		} else if a != types.Invalid && !v.same(a, T.Elem(T.Underlying(dest))) {
 			v.fail("a " + v.name(a) + " on the heap is owned by a " + v.name(dest))
+		}
+	case RvShare:
+		a := v.operand(s.A)
+		if v.kind(dest) != types.KindShared {
+			v.fail("a value that owners share goes to a " + v.name(dest) + ", which is no shared value")
+		} else if a != types.Invalid && !v.same(a, T.Elem(T.Underlying(dest))) {
+			v.fail("a " + v.name(a) + " is shared as a " + v.name(dest))
 		}
 	case RvReplace:
 		a, base := v.operand(s.A), v.place(s.Base)

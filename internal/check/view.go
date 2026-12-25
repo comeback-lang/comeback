@@ -40,9 +40,13 @@ type viewLater struct {
 func (c *checker) composed(node int32) {
 	n := c.tree.Node(node)
 	switch n.Kind {
-	case syntax.NodeInstance, syntax.NodeIndex, syntax.NodeMapType, syntax.NodePointerType, syntax.NodeResultType, syntax.NodeStructType, syntax.NodeInterfaceType, syntax.NodeFuncType, syntax.NodeMethodSpec, syntax.NodeFuncLit, syntax.NodeSignature:
+	case syntax.NodeInstance, syntax.NodeIndex, syntax.NodeMapType, syntax.NodePointerType, syntax.NodeSharedType, syntax.NodeResultType, syntax.NodeStructType, syntax.NodeInterfaceType, syntax.NodeFuncType, syntax.NodeMethodSpec, syntax.NodeFuncLit, syntax.NodeSignature:
 	case syntax.NodeUnary:
 		if n.Op != syntax.Mul && n.Op != syntax.Not {
+			return
+		}
+	case syntax.NodeCall, syntax.NodeBinary:
+		if !c.sharedCallee(n.A) {
 			return
 		}
 	default:
@@ -107,6 +111,12 @@ func (c *checker) madeOfViews(node int32) {
 		} else if t != types.Invalid {
 			c.viewRefused(c.span(n.A), t, "a pointer cannot own a view", "a pointer can be kept anywhere, and for any time", "hold the view in a variable, and pass that to the functions that use it")
 		}
+	case syntax.NodeSharedType:
+		c.sharedView(n.A, held(n.A))
+	case syntax.NodeCall:
+		c.sharedView(c.tree.ListAt(n.B, 0), held(c.tree.ListAt(n.B, 0)))
+	case syntax.NodeBinary:
+		c.sharedView(n.B, held(n.B))
 	case syntax.NodeResultType:
 		if t := held(n.B); t != types.Invalid {
 			c.viewRefused(c.span(n.B), t, "an error cannot be a view", "an error is passed on, from function to function")
@@ -546,9 +556,9 @@ func (c *checker) fieldGiven(value int32, f types.Field, context string, away bo
 	before := x
 	outer := c.placeWanted
 	// A view that is kept refers to a place; one that is made for a call also to a value.
-	c.lendsWindow, c.placeWanted = true, !inCall
+	c.lendsWindow, c.lentField, c.placeWanted = true, true, !inCall
 	c.assign(&x, t, context, 0)
-	c.lendsWindow, c.placeWanted = false, outer
+	c.lendsWindow, c.lentField, c.placeWanted = false, false, outer
 	if x.mode == modeInvalid || before.mode == modeNone {
 		return x.mode != modeInvalid
 	}

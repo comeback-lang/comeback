@@ -1,0 +1,64 @@
+package main
+
+type Node struct {
+	id   int
+	kids []shared Node
+}
+
+func node(id int, kids sink []shared Node) shared Node {
+	return shared(Node{id: id, kids: kids})
+}
+
+func (n Node) Kids() []shared Node from n { return n.kids[:] }
+
+func leaf(id int) shared Node { return node(id, []shared Node{}) }
+
+func three(id int) []shared Node {
+	return []shared Node{leaf(id), leaf(id + 1), leaf(id + 2)}
+}
+
+func show(what string, xs []shared Node) {
+	print(what, ":")
+	for _, x := range xs {
+		print(" ", x.id)
+	}
+	println()
+}
+
+// up gives the slice the children of its first node, whose last owner is in the slice.
+func up(xs inout []shared Node) int { return copy(xs, xs[0].kids) }
+
+func main() {
+	xs := []shared Node{node(1, three(10)), leaf(2), leaf(3), leaf(4)}
+	println(copy(xs, xs[0].kids))
+	show("a field", xs)
+
+	xs[0] = node(1, three(20))
+	println(copy(xs, xs[0].kids[1:]))
+	show("a window", xs)
+
+	xs[0] = node(1, three(30))
+	println(copy(xs, xs[0].Kids()))
+	show("lent by a method", xs)
+
+	xs[0] = node(1, []shared Node{node(2, three(40)), node(3, three(50))})
+	println(copy(xs, xs[0].kids[1].kids))
+	show("two steps", xs)
+
+	xs[0] = node(1, three(60))
+	println(up(&xs))
+	show("in a function", xs)
+
+	four := [4]shared Node{node(1, three(70)), node(2, three(80)), leaf(3), leaf(4)}
+	println(copy(four[:], four[0].kids))
+	show("an array", four[:])
+	four[1] = node(1, three(90))
+	println(copy(four[1:], four[1].kids))
+	show("its window", four[:])
+
+	// Another owner keeps what is read.
+	first := node(1, three(100))
+	xs[0] = first
+	println(copy(xs, xs[0].kids), len(first.kids))
+	show("another owner", xs)
+}

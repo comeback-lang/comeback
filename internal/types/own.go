@@ -6,8 +6,8 @@ package types
 
 // NeedsDrop reports whether a value of x may own something that has to be given back
 // when the owner of the value dies: the bytes of a string, the buffer of a slice, a
-// map, what a pointer owns, what an interface value holds, a function value with what
-// it captured, and anything that holds one of them. A value of a type with a cleanup
+// map, what a pointer owns, the count of a shared value, what an interface value holds, a
+// function value with what it captured, and anything that holds one of them. A value of a type with a cleanup
 // method needs the call of that method. Numbers and booleans own nothing, nor does
 // what is made only of them.
 func (t Table) NeedsDrop(x Type) bool {
@@ -24,7 +24,7 @@ func (t Table) needsDrop(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindString, KindSlice, KindMap, KindPointer, KindFunc:
+	case KindString, KindSlice, KindMap, KindPointer, KindShared, KindFunc:
 		return true
 	case KindParam:
 		// A copy type may own memory, as a string does.
@@ -299,7 +299,8 @@ func (T Table) Clones(t Type) bool {
 }
 
 // HoldsRaw reports whether a value of a type holds a raw pointer anywhere: in a field,
-// an element, a member, or in what it owns through a slice, a map or a pointer.
+// an element, a member, or in what it owns through a slice, a map or a pointer. What a
+// shared value leads to does not count: it is never copied with the value.
 func (T Table) HoldsRaw(t Type) bool {
 	return T.holdsRaw(t, map[Type]bool{})
 }
@@ -418,7 +419,9 @@ func (T Table) clones(t Type, seen map[Type]bool) bool {
 // What a cell guards changes through a borrow for reading. So a function that was lent a
 // value alone may have reached what is behind a cell in it without the cell, and what it
 // returns may lie there. It never lies behind a raw pointer: no function lends its caller
-// storage that is found through one, so a raw pointer is no step of the way.
+// storage that is found through one, so a raw pointer is no step of the way. Neither is a
+// shared value: what it leads to is never lent for writing, so no function has that alone,
+// and a cell that lies there is only reached as every other owner reaches it.
 //
 // # Returns
 //

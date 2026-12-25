@@ -1,0 +1,70 @@
+error[E0206]: `shared` takes 1 argument, but none was given
+  at fail/shared_made_of_what_is_no_value.cb:14:14
+   |
+14 |     a := shared()
+   |                 ^ an argument is missing
+
+error[E0206]: `shared` takes 1 argument, but 2 were given
+  at fail/shared_made_of_what_is_no_value.cb:15:17
+   |
+15 |     b := shared(1, 2)
+   |                    ^ unexpected
+
+error[E0422]: `shared(none)` has no type: `none` is the missing value of every optional type
+  at fail/shared_made_of_what_is_no_value.cb:16:14
+   |
+16 |     c := shared(none)
+   |                 ^^^^ an optional of what?
+   |
+help: for a shared value that may be missing, declare the type: `var s shared T? = none`
+
+error[E0214]: `shared(Point)` is a type, not a value
+  at fail/shared_made_of_what_is_no_value.cb:17:7
+   |
+17 |     d := shared(Point)
+   |          ^^^^^^^^^^^^^ a value is needed here
+   |
+help: `shared` makes a shared value of a value, and `Point` is a type: write the value that is shared there
+
+error[E0208]: `nothing` does not return a value
+  at fail/shared_made_of_what_is_no_value.cb:18:14
+   |
+ 7 | func nothing() {}
+   |      ~~~~~~~ `nothing` is declared here without a result
+  ...
+18 |     e := shared(nothing())
+   |                 ^^^^^^^^^ this call produces no value, so it cannot be an argument
+   |
+help: call `nothing` in a statement of its own
+
+error[E0428]: `two()` returns 2 values, and one is needed here
+  at fail/shared_made_of_what_is_no_value.cb:19:14
+   |
+19 |     f := shared(two())
+   |                 ^^^^^ this call yields 2 values: `(int, int)`
+   |
+help: take the values apart first, as in `p, q := two()`
+
+error[E0403]: the builtin `shared` can only be called
+  at fail/shared_made_of_what_is_no_value.cb:20:7
+   |
+20 |     g := shared
+   |          ^^^^^^ `shared` is not called here
+   |
+note: a builtin function is not a value: it cannot be stored or passed
+help: to share a value, write it in parentheses, with no `&`: `shared(value)`
+
+error[E0801]: `&` before a literal does not exist in comeback
+  at fail/shared_made_of_what_is_no_value.cb:21:14
+   |
+21 |     h := shared(&Point{x: 1})
+   |                 ^ this would be Go's pointer to a new value
+   |
+note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`
+note: comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`
+help: remove the `&`: `shared` takes the value itself, and moves it to the heap
+   |
+21 |     h := shared(&Point{x: 1})
+   |                 -
+
+cb: found 8 errors; run `cb explain E0206` to read more about the first

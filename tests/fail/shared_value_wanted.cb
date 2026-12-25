@@ -1,0 +1,48 @@
+package main
+
+type Point struct {
+	x int
+}
+
+type Holder struct {
+	at shared Point
+}
+
+func origin() shared Point {
+	return Point{x: 0}
+}
+
+func owned() shared Point {
+	return new(Point{x: 1})
+}
+
+func borrowed() shared Point {
+	return &Point{x: 2}
+}
+
+func number() shared int {
+	return 3
+}
+
+func moved(p sink *Point) shared Point {
+	return p
+}
+
+func loaded() shared Point ! error {
+	return Point{x: 6}
+}
+
+func run(f sink func(int) int) int {
+	return f(1)
+}
+
+func element(ps []Point) Holder {
+	return Holder{at: ps[0]}
+}
+
+func main() {
+	p := &Point{x: 4}
+	println(p.x, origin().x, owned().x, borrowed().x, *number(), moved(new(Point{x: 5})).x, element([]Point{}).at.x)
+	f := shared(func(n int) int { return n + 1 })
+	println(run(f), (loaded() or { return }).x)
+}

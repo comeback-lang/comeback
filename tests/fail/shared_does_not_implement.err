@@ -1,0 +1,108 @@
+error[E0606]: storing a `shared N` in a `Namer` is not supported yet: its method `Name` is one of an `N`, which may stand for an interface type
+  at fail/shared_does_not_implement.cb:45:9
+   |
+33 |     Name() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Name() string`
+  ...
+44 | func keep[N Namer](n sink N) Namer {
+   |                              ~~~~~ the result of `keep` is declared here
+45 |     return shared(n)
+   |            ^^^^^^^^^ this is of type `shared N`, and the result of `keep` is a `Namer`
+   |
+help: lend what is shared: write `*` before the value where a parameter in the default mode takes it
+
+error[E0606]: `shared Config` does not implement `Renamer`: it shares a value whose method `Rename` changes its receiver
+  at fail/shared_does_not_implement.cb:54:18
+   |
+12 | func (c inout Config) Rename(name sink string) {
+   |                       ~~~~~~~~~~~~~~~~~~~~~~~~ `Config` has `Rename(_ sink string)`
+  ...
+25 |     inout Rename(name sink string)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `inout Rename(_ sink string)`
+  ...
+54 |     var r Renamer = c
+   |           ~~~~~~~ variable `r` is declared here
+   |                     ^ this is of type `shared Config`, and variable `r` is a `Renamer`
+   |
+note: a shared value has no methods of its own: it implements an interface with those of the value it leads to, where they only read their receiver
+
+error[E0606]: `shared Config` does not implement `Closer`: it shares a value whose method `Close` takes its receiver over
+  at fail/shared_does_not_implement.cb:55:17
+   |
+16 | func (c sink Config) Close() int {
+   |                      ~~~~~~~~~~~ `Config` has `Close() int`
+  ...
+29 |     sink Close() int
+   |     ~~~~~~~~~~~~~~~~ the interface asks for `sink Close() int`
+  ...
+55 |     var l Closer = c
+   |           ~~~~~~ variable `l` is declared here
+   |                    ^ this is of type `shared Config`, and variable `l` is a `Closer`
+   |
+note: a shared value has no methods of its own: it implements an interface with those of the value it leads to, where they only read their receiver
+
+error[E0606]: `shared Config` does not implement `Sizer`: it has no method `Size`
+  at fail/shared_does_not_implement.cb:56:16
+   |
+37 |     Size() int
+   |     ~~~~~~~~~~ the interface asks for `Size() int`
+  ...
+56 |     var s Sizer = c
+   |           ~~~~~ variable `s` is declared here
+   |                   ^ this is of type `shared Config`, and variable `s` is a `Sizer`
+   |
+note: a shared value has no methods of its own: it implements an interface with those of the value it leads to
+help: declare the method on `Config`: `func (x Config) Size() int { ... }`
+
+error[E0606]: `shared Config` does not implement `Firster`: it has the method `First` with a `from` clause, and the interface lists `First` without one
+  at fail/shared_does_not_implement.cb:57:18
+   |
+20 | func (c Config) First() []int from c {
+   |                 ~~~~~~~~~~~~~~~~~~~~ `Config` has `First() []int from c`
+  ...
+41 |     First() []int
+   |     ~~~~~~~~~~~~~ the interface asks for `First() []int`
+  ...
+57 |     var f Firster = c
+   |           ~~~~~~~ variable `f` is declared here
+   |                     ^ this is of type `shared Config`, and variable `f` is a `Firster`
+   |
+note: a shared value has no methods of its own: it implements an interface with those of the value it leads to
+note: what `First` returns borrows from its receiver `c`, which stays lent for as long as the result is used: who calls the method through the interface goes by what the interface lists, and would not know of it
+help: to let the callers know, list the clause in the interface
+   |
+41 |     First() []int from receiver
+   |                   +++++++++++++
+
+error[E0606]: storing a `shared Namer` in a `Namer` is not supported yet: its method `Name` is one of a `Namer`, which is an interface
+  at fail/shared_does_not_implement.cb:60:16
+   |
+33 |     Name() string
+   |     ~~~~~~~~~~~~~ the interface asks for `Name() string`
+  ...
+60 |     var m Namer = held
+   |           ~~~~~ variable `m` is declared here
+   |                   ^^^^ this is of type `shared Namer`, and variable `m` is a `Namer`
+   |
+help: lend what is shared: write `*` before the value where a parameter in the default mode takes it
+help: to keep it, declare what keeps it as a `shared Namer`, whose methods are called as before; or share the value and not the interface value that holds it: a `shared T` is stored in a `Namer` where `T` has the methods
+
+error[E1403]: `shared Config` does not satisfy `Renamer`: it shares a value whose method `Rename` changes its receiver
+  at fail/shared_does_not_implement.cb:61:9
+   |
+12 | func (c inout Config) Rename(name sink string) {
+   |                       ~~~~~~~~~~~~~~~~~~~~~~~~ `Config` has `Rename(_ sink string)`
+  ...
+25 |     inout Rename(name sink string)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `inout Rename(_ sink string)`
+  ...
+48 | func rename[R Renamer](r inout R) {
+   |             ~ `R` is declared here, with the constraint `Renamer`
+  ...
+61 |     rename(&c)
+   |            ^^ the type argument for `R`
+   |
+note: a shared value has no methods of its own: it implements an interface with those of the value it leads to, where they only read their receiver
+note: `R` is `shared Config` in this call: cb worked it out from this argument
+
+cb: found 7 errors; run `cb explain E0606` to read more about the first

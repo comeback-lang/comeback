@@ -1,0 +1,68 @@
+package main
+
+type Loud struct {
+	name string
+}
+
+func (l inout Loud) cleanup() {
+	println("free", l.name)
+}
+
+func (l Loud) Check(n int) int {
+	if n > 1 {
+		panic("checked")
+	}
+	return n
+}
+
+type Checker interface {
+	Check(n int) int
+}
+
+func two(a shared Loud, b shared Loud, n int) int {
+	return a.Check(n) + b.Check(n)
+}
+
+func inCall() (n int) {
+	defer func() {
+		if _ := recover() {
+			n = -1
+		}
+	}()
+	a := shared(Loud{name: "a"})
+	b := a
+	return two(b, shared(Loud{name: "b"}), 2)
+}
+
+func whileMade() (n int) {
+	defer func() {
+		if _ := recover() {
+			n = -2
+		}
+	}()
+	list := []shared Loud{shared(Loud{name: "c"}), shared(Loud{name: "d"}), shared(Loud{name: number(3)})}
+	return len(list)
+}
+
+func number(n int) string {
+	xs := []string{"zero"}
+	return xs[n]
+}
+
+func behindInterface(c shared Loud) (n int) {
+	defer func() {
+		if _ := recover() {
+			n = -3
+		}
+	}()
+	var k Checker = c
+	f := c.Check
+	return f(1) + k.Check(2)
+}
+
+func main() {
+	println(inCall())
+	println(whileMade())
+	c := shared(Loud{name: "g"})
+	println(behindInterface(c), c.name)
+}

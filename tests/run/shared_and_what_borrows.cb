@@ -1,0 +1,108 @@
+package main
+
+import "unsafe"
+
+type Page struct {
+	name  string
+	bytes []byte
+	cells []int
+	pins  unsafe.Cell[int]
+}
+
+func (p Page) Cell(i int) []byte from p {
+	return p.bytes[p.cells[i]:p.cells[i+1]]
+}
+
+func (p Page) Lengths() (func(int) int) from p {
+	return func(i int) int { return p.cells[i+1] - p.cells[i] }
+}
+
+func (p inout Page) cleanup() {
+	println("free", p.name)
+}
+
+// Row refers to bytes of a page, and keeps the page that they are in: the handle is its own.
+type Row view struct {
+	page  shared Page
+	key   []byte
+	value []byte
+}
+
+func (r Row) Own() string {
+	return r.page.name + ":" + string(r.key) + "=" + string(r.value)
+}
+
+func row(p shared Page, i int) Row from p {
+	return Row{page: p, key: p.Cell(i), value: p.Cell(i + 1)}
+}
+
+// Place refers to a page wherever it lives, and keeps none.
+type Place view struct {
+	page Page
+	cell int
+}
+
+func (l Place) Text() string {
+	return l.page.name + "." + string(l.page.Cell(l.cell))
+}
+
+func place(p shared Page, cell int) Place from p {
+	return Place{page: *p, cell: cell}
+}
+
+func first(p shared Page) []byte from p {
+	return p.Cell(0)
+}
+
+func name(p shared Page) string from p {
+	return p.name
+}
+
+func page(name string) shared Page {
+	return shared(Page{name: name, bytes: []byte("keyvalue"), cells: []int{0, 3, 8}})
+}
+
+type Cursor struct {
+	page shared Page
+	at   int
+}
+
+type Cell view struct {
+	bytes []byte
+}
+
+func (c inout Cursor) Next() Cell? from c {
+	if c.at+1 >= len(c.page.cells) {
+		return none
+	}
+	c.at++
+	return Cell{bytes: c.page.Cell(c.at - 1)}
+}
+
+func main() {
+	p := page("one")
+	r := row(p, 0)
+	println(string(r.key), string(r.value), r.page.name, r.Own())
+	println(string(first(p)), name(p))
+	length := p.Lengths()
+	println(length(0), length(1))
+
+	c := Cursor{page: p}
+	p = page("two")
+	for cell := c.Next() {
+		// The rest of the cursor is read meanwhile, also where the page has a cell: no function
+		// has what is shared to itself, so what it returns is good whoever reads the cursor.
+		println(string(cell.bytes), len(cell.bytes), c.at, c.page.name)
+	}
+	kept := row(p, 0).page
+	p = page("three")
+	println(kept.name, p.name)
+
+	// The window is of the page that the call makes, and is read before the page is freed.
+	println(string(page("made for the call").Cell(1)))
+
+	// A lent field takes what is shared, written with `*`, and no owner more.
+	here := place(p, 1)
+	println(here.Text(), Place{page: *kept, cell: 0}.Text(), Place{page: *page("in the call"), cell: 1}.Text())
+	println("end")
+}

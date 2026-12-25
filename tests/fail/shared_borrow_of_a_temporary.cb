@@ -1,0 +1,43 @@
+package main
+
+type Config struct {
+	name  string
+	hosts []string
+}
+
+func config() shared Config {
+	return shared(Config{name: "c", hosts: []string{"h"}})
+}
+
+func hosts(c Config) []string from c {
+	return c.hosts[:]
+}
+
+func inside(n int) []string {
+	c := config()
+	return c.hosts[n:]
+}
+
+func given(c shared Config) []string from c {
+	d := c
+	return d.hosts[:]
+}
+
+type Linked struct {
+	name string
+	next shared Linked?
+}
+
+func (l Linked) After() Linked from l {
+	return l.next or { panic("the last one") }
+}
+
+func (l Linked) NameAfter() string from l {
+	return (l.next or { panic("the last one") }).name
+}
+
+func main() {
+	all := hosts(config())
+	name := &config().name
+	println(len(all), name, len(inside(0)), len(given(config())))
+}

@@ -1,0 +1,34 @@
+error[E0222]: a method cannot be declared on `Handle`, which is a shared type
+  at fail/shared_type_with_methods.cb:9:9
+  |
+7 | type Handle shared Config
+  |      ~~~~~~ `Handle` is declared here
+8 |
+9 | func (h Handle) Name() string {
+  |         ^^^^^^ the methods of the value that is shared are called through it
+  |
+help: declare the method on `Config`: it is called on a `Handle` as it is
+
+error[E0222]: a method cannot be declared on `shared Config`
+  at fail/shared_type_with_methods.cb:13:9
+   |
+13 | func (s shared Config) Rename() {}
+   |         ^^^^^^^^^^^^^ the methods of the value that is shared are called through it
+   |
+help: declare the method on the type of the value, `Config`: it is called on a `shared Config` as it is, where it only reads its receiver
+
+error[E0219]: `Config` has no field or method `Name`
+  at fail/shared_type_with_methods.cb:17:12
+   |
+ 3 | type Config struct {
+   |      ~~~~~~ `Config` is declared here
+  ...
+17 |     println(h.Name())
+   |               ^^^^ nothing in `Config` has this name
+   |
+help: a field or method with a similar name exists
+   |
+17 |     println(h.name())
+   |               ~
+
+cb: found 3 errors; run `cb explain E0222` to read more about the first

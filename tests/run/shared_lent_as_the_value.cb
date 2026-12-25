@@ -1,0 +1,129 @@
+package main
+
+type Config struct {
+	name  string
+	parts []string
+}
+
+func (c Config) Greets(other Config) string {
+	return c.name + " greets " + other.name
+}
+
+func (c inout Config) cleanup() {
+	println("free", c.name)
+}
+
+type Point struct {
+	x, y int
+}
+
+type Table[K comparable, V any] struct {
+	m map[K]V
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) Area() int {
+	return s.side * s.side
+}
+
+type Greeter interface {
+	Greets(other Config) string
+}
+
+func config(name string) shared Config {
+	return shared(Config{name: name, parts: []string{"p", "q"}})
+}
+
+func name(c Config) string {
+	return c.name
+}
+
+func both(a Config, b Config) string {
+	return a.name + b.name
+}
+
+func parts(c Config) []string from c {
+	return c.parts[1:]
+}
+
+func norm(p Point) int {
+	return p.x*p.x + p.y*p.y
+}
+
+func total(xs []int) int {
+	n := 0
+	for _, x := range xs {
+		n += x
+	}
+	return n
+}
+
+func size[K comparable, V any](t Table[K, V]) int {
+	return len(t.m)
+}
+
+func count[T any](xs []T) int {
+	return len(xs)
+}
+
+func area(s Shape) int {
+	return s.Area()
+}
+
+func apply(f func(Config) string, c shared Config) string {
+	return f(c)
+}
+
+type Tree struct {
+	n           int
+	left, right shared Tree?
+}
+
+// A function on the value takes a shared one as it is, at every step.
+func sum(t Tree) int {
+	n := t.n
+	if l := t.left {
+		n += sum(l)
+	}
+	if r := t.right {
+		n += sum(r)
+	}
+	return n
+}
+
+func main() {
+	c := config("c")
+	println(name(c), name(*c), both(c, config("d")), c.Greets(c))
+	println(norm(shared(Point{x: 3, y: 4})), total(shared([]int{1, 2, 3})))
+
+	// What a call lends of the value stays lent, and so does the variable with the shared one.
+	p := parts(c)
+	println(len(p), p[0])
+
+	t := shared(Table[string, int]{m: map[string]int{"a": 1}})
+	println(size(t), size[string, int](t), count(shared([]string{"a", "b"})))
+
+	var s Shape = Square{side: 3}
+	shape := shared(s)
+	println(area(shape), shape.Area())
+
+	println(apply(name, c), apply(func(c Config) string { return "literal " + c.name }, c))
+	var g Greeter = c
+	println(g.Greets(c))
+
+	list := []shared Config{config("e"), c}
+	println(name(list[0]), name(list[1]))
+	var maybe shared Config? = c
+	println(name(maybe or { return }))
+
+	leaf := shared(Tree{n: 1})
+	println(sum(Tree{n: 5, left: leaf, right: shared(Tree{n: 2, left: leaf})}), sum(leaf))
+	println("end")
+}

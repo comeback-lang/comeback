@@ -398,9 +398,7 @@ func (c *checker) onlyTheWord(d *diag.Diagnostic, node int32, target types.Type)
 // `append` adds. The type is known as it is written, and no type parameter of a call
 // waits to be said.
 func (c *checker) expects(node int32, t types.Type, what string) {
-	if c.isNil(c.strip(node)) {
-		c.nilWanted, c.nilType, c.nilWhat = c.strip(node), t, what
-	}
+	c.forNode, c.forType, c.forWhat = c.strip(node), t, what
 	c.expecting(node, t, []types.Type{}, what)
 }
 
@@ -1063,6 +1061,15 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	name := c.tree.Name(n.B)
 	use := c.usedAs(node)
 	c.useNode = 0
+	by := c.sharedOn(n.A)
+	if c.info.Types.IsShared(c.info.TypeOf[c.strip(n.A)]) {
+		by = c.strip(n.A)
+	}
+	if decl := c.declOf(fi); mode == types.ModeSink && by != 0 && decl != 0 && c.tree.Node(decl).D != 0 {
+		// The method is one of the value that is shared, which no owner gives away.
+		c.sharedReceiver(n.A, by, "`"+name+"` consumes its receiver", diag.Label{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"})
+		return invalid()
+	}
 	if mode == types.ModeSink {
 		d := diag.Diagnostic{
 			Code:    diag.MovedOutOfPlace,
@@ -1135,7 +1142,9 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		}
 		y := x
 		y.node = n.A
-		if !c.consume(&y, "captured by the method value `"+c.text(node)+"`") {
+		if c.sharedHeld(node) != 0 && !c.info.Types.IsCopy(x.typ) {
+			c.info.Aux[node] = ValueShares
+		} else if !c.consume(&y, "captured by the method value `"+c.text(node)+"`") {
 			return invalid()
 		}
 	}
@@ -1189,6 +1198,10 @@ func (c *checker) unbind(obj int32, at int32) {
 	y := c.bound[node]
 	if y.typ != types.Invalid && c.info.Types.HoldsBorrow(y.typ) {
 		c.viewBound(node, y.typ, at, false)
+		return
+	}
+	if c.sharedHeld(node) != 0 && y.typ != types.Invalid && !c.info.Types.IsCopy(y.typ) {
+		c.info.Aux[node] = ValueShares
 		return
 	}
 	fn := c.fn
@@ -1297,6 +1310,10 @@ func (c *checker) givenAfterCall(obj int32, r int32) bool {
 // types.Table.HoldsMutating): a field of a receiver that is only read is not lent to be
 // called through `(mutating func() int)?(h.f)`, whatever `F` the field is declared with.
 func (c *checker) alone(node int32, f operand, doing string) bool {
+	if by := c.sharedOn(node); by != 0 && c.info.Types.HoldsMutating(c.info.TypeOf[c.bare(node)]) {
+		c.sharedCalled(node, by, doing)
+		return false
+	}
 	if (f.mode != modeVar && !f.place) || f.root == 0 {
 		// A value that no place holds. A place seen through a conversion between two
 		// names for one type is still that place, and is held to the rule.

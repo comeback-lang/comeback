@@ -1,0 +1,32 @@
+package main
+
+type Locker interface {
+	Lock(shared bool) int
+}
+
+type Mutex struct {
+	n int
+}
+
+func (m Mutex) Lock(exclusive bool) int {
+	return m.n
+}
+
+type Compare func(a, shared int) int
+
+func find() (ok, shared bool) {
+	ok, shared = true, false
+	return
+}
+
+func common(n int) (shared bool) {
+	defer func() { shared = !shared }()
+	shared = n > 1
+	return
+}
+
+func main() {
+	var l Locker = Mutex{n: 1}
+	_, _ = find()
+	_, _ = l, common(1)
+}

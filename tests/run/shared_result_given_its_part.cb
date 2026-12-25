@@ -1,0 +1,82 @@
+package main
+
+// A result that a deferred call gives a part of itself: the new value is out of the old one
+// before the old one is freed.
+type Node struct {
+	id   int
+	kids []shared Node
+}
+
+func (n inout Node) cleanup() {
+	println("freed", n.id)
+}
+
+type Tree interface { shared Node | []shared Node | int }
+
+func node(id int, kids sink []shared Node) shared Node {
+	return shared(Node{id: id, kids: kids})
+}
+
+func below(w shared Node) (r shared Node) {
+	defer func() {
+		r = r.kids[0]
+	}()
+	return w
+}
+
+func twice(w shared Node) (r shared Node, steps int) {
+	defer func() {
+		r = (*r).kids[0]
+		q := &r
+		r = q.kids[0]
+		steps += 2
+	}()
+	return w, 1
+}
+
+func first(t sink Tree) (r Tree) {
+	defer func() {
+		switch x := &r.(type) {
+		case shared Node:
+			r = x.kids[0]
+		case []shared Node:
+			r = x[0]
+		case int:
+			r = x + 1
+		}
+	}()
+	return t
+}
+
+type Leaf interface { shared Node | string }
+
+func same(l Leaf) (r Leaf) {
+	defer func() { r = r }()
+	return l
+}
+
+func show(t Tree) {
+	switch x := &t.(type) {
+	case shared Node:
+		println("node", x.id)
+	case []shared Node:
+		println("list", len(x))
+	case int:
+		println("number", x)
+	}
+}
+
+func main() {
+	println("below", below(node(1, []shared Node{node(2, []shared Node{})})).id)
+	r, steps := twice(node(3, []shared Node{node(4, []shared Node{node(5, []shared Node{})})}))
+	println("twice", r.id, steps)
+	show(first(node(6, []shared Node{node(7, []shared Node{})})))
+	show(first([]shared Node{node(8, []shared Node{}), node(9, []shared Node{})}))
+	show(first(1))
+	switch l := same(node(10, []shared Node{})).(type) {
+	case shared Node:
+		println("same", l.id)
+	case string:
+		println(l)
+	}
+}

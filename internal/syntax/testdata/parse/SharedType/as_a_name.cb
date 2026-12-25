@@ -1,0 +1,18 @@
+package main
+
+type A struct {
+	shared bool
+	cfg    shared Config
+}
+
+var shared Config
+
+var a shared.Config
+
+var b shared[int]
+
+func f(t T) shared from t {
+}
+
+func g() shared {
+}

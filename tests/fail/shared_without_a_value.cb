@@ -1,0 +1,20 @@
+package main
+
+type Point struct {
+	x int
+}
+
+type Holder struct {
+	at shared Point
+}
+
+var origin shared Point
+
+func main() {
+	h := Holder{}
+	list := make([]shared Point, 3)
+	var pair [2]shared Point
+	println(h.at.x, len(list), pair[0].x)
+	m := map[string]shared Point{}
+	println(m["a"].x)
+}

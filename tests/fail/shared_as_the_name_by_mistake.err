@@ -1,0 +1,36 @@
+error[E0402]: `shared(Config{port: 1})` is of type `shared Config`, but field `shared` of `Server` is `Config`
+  at fail/shared_as_the_name_by_mistake.cb:26:22
+   |
+26 |     s := Server{shared: shared(Config{port: 1})}
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^ expected `Config`, found `shared Config`
+   |
+note: `shared Config` in a struct declares a field with the name `shared`, of the type `Config`: a shared value is not embedded
+help: give the field a name in front of its type, as in `value shared Config`
+
+error[E0606]: `Log` does not implement `Sink`: it has the method `Put` with another signature
+  at fail/shared_as_the_name_by_mistake.cb:28:15
+   |
+12 |     Put(shared Config) int
+   |     ~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Put(shared Config) int`
+  ...
+17 | func (l Log) Put(shared Config) int {
+   |              ~~~~~~~~~~~~~~~~~~~~~~ `Log` has `Put(Config) int`
+  ...
+28 |     var k Sink = Log{}
+   |           ~~~~ variable `k` is declared here
+   |                  ^^^^^ this is of type `Log`, and variable `k` is a `Sink`
+   |
+note: in the parameters of a function `shared Config` is a parameter with the name `shared`, as in Go; one without a name of the shared type is written `_ shared Config`
+
+error[E0402]: `func(shared Config) int { return 1 }` is of type `func(Config) int`, but parameter `f` of `on` is `func(shared Config) int`
+  at fail/shared_as_the_name_by_mistake.cb:30:13
+   |
+21 | func on(f func(c shared Config) int) int {
+   |         ~ parameter `f` of `on` is declared here
+  ...
+30 |     println(on(func(shared Config) int { return 1 }))
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(shared Config) int`, found `func(Config) int`
+   |
+note: in the parameters of a function `shared Config` is a parameter with the name `shared`, as in Go; one without a name of the shared type is written `_ shared Config`
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

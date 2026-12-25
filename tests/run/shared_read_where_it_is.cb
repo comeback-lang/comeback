@@ -1,0 +1,87 @@
+package main
+
+type Point struct {
+	x, y int
+}
+
+type Inner struct {
+	at   Point
+	tags []string
+}
+
+type Config struct {
+	name  string
+	in    Inner
+	own   *Inner
+	table map[string][]int
+	maybe Point?
+	grid  [2][2]int
+}
+
+func (c Config) Name() string {
+	return c.name
+}
+
+func (i Inner) First() string {
+	return i.tags[0]
+}
+
+func config() shared Config {
+	return shared(Config{
+		name: "c", in: Inner{at: Point{x: 1, y: 2}, tags: []string{"t", "u"}},
+		own:  new(Inner{at: Point{x: 3, y: 4}, tags: []string{"v"}}), table: map[string][]int{"a": {1, 2, 3}},
+		maybe: Point{x: 5, y: 6}, grid: [2][2]int{{1, 2}, {3, 4}},
+	})
+}
+
+func length(tags []string) int {
+	return len(tags)
+}
+
+func main() {
+	c := config()
+
+	// Every place behind it is read as one that a variable holds.
+	println(c.name, c.in.at.x, c.in.tags[1], c.own.at.y, c.own.tags[0], c.grid[1][0], c.Name(), c.in.First())
+	p := c.maybe or { return }
+	println(p.x, (*c).name, len(c.name), length(c.in.tags), length(c.in.tags[1:]))
+	if row := &c.table["a"] {
+		println(len(row), row[2])
+	}
+
+	// A borrow and a window of what is shared: the variable that holds the shared value stays.
+	in := &c.in
+	tags := c.in.tags[:1]
+	println(in.at.y, len(tags), tags[0])
+	for i, tag := range c.in.tags {
+		println(i, tag)
+	}
+	n := 0
+	for _, row := range &c.table {
+		for _, v := range row {
+			n += v
+		}
+	}
+	println(n)
+
+	// `*c` is the value: it is compared, copied where its type is, and cloned.
+	a, b := shared(Point{x: 1, y: 1}), shared(Point{x: 1, y: 1})
+	println(*a == *b, *a == c.in.at)
+	q := *a
+	q.x = 9
+	println(q.x, a.x)
+	mine := clone(c.in)
+	mine.tags = append(mine.tags, "w")
+	println(len(mine.tags), len(c.in.tags))
+
+	// `clone(c)` is another owner of the same value.
+	d := clone(c)
+	println(d.name, d.in.at == c.in.at)
+
+	// A value that no variable holds is read as well, and freed where the statement ends.
+	println(config().name, config().in.First(), len(config().table))
+	switch config().name {
+	case "c":
+		println("switched")
+	}
+}

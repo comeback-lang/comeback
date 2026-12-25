@@ -66,6 +66,7 @@ const (
 	BuiltinPrintln
 	BuiltinRecover
 	BuiltinReplace
+	BuiltinShared
 	BuiltinSwap
 	BuiltinTake
 
@@ -100,8 +101,9 @@ var builtinNames = []string{
 	BuiltinClone: "clone", BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len",
 	BuiltinMake: "make", BuiltinMax: "max", BuiltinMin: "min", BuiltinNew: "new",
 	BuiltinPanic: "panic", BuiltinPop: "pop", BuiltinPrint: "print", BuiltinPrintln: "println",
-	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinSwap: "swap", BuiltinTake: "take",
-	BuiltinPtr: "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
+	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinShared: "shared", BuiltinSwap: "swap",
+	BuiltinTake: "take",
+	BuiltinPtr:  "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
 	BuiltinSliceData: "unsafe.SliceData", BuiltinStringData: "unsafe.StringData",
 	BuiltinAdd: "unsafe.Add", BuiltinSizeof: "unsafe.Sizeof", BuiltinAlignof: "unsafe.Alignof",
 	BuiltinOffsetof: "unsafe.Offsetof", BuiltinRead: "unsafe.Read", BuiltinWrite: "unsafe.Write",
@@ -217,6 +219,8 @@ type Object struct {
 	// cutAt is, for the variable of a loop, the window made without `&` that its
 	// elements are reached through: nothing is written through the variable then.
 	cutAt int32
+	// sharedAt is the shared value that they are reached through, in the same way.
+	sharedAt int32
 	// call is set for the place that a call lends its caller: the call. No name declares
 	// such an object, and what it borrows from is the argument of the call.
 	call int32
@@ -578,6 +582,9 @@ type Info struct {
 	// Several has the calls that return several values of which some borrow from an argument:
 	// the first of the nodes that stand for the values, a NodePart for each of them in turn.
 	Several map[int32]int32
+	// Opened has the arguments that are a shared value where the parameter asks for the value
+	// that it leads to: that is what the call is lent, as for an argument that is written `*x`.
+	Opened map[int32]bool
 	// Inst has, for a function with type parameters that is given its type arguments,
 	// as `Map[int, string]`, the entry of Funcs that the node stands for, plus one: the
 	// node is the name with its brackets.
@@ -606,8 +613,12 @@ const CallOpened = 1
 
 // ValueLent marks a method that is used as a value where it is only lent, to a
 // function parameter in the default mode: the function value borrows its receiver. In
-// every other position it owns the receiver.
+// every other position it owns the receiver, or shares it.
 const ValueLent = 2
+
+// ValueShares marks a method value that owns its receiver by being one more owner of the shared
+// value that the receiver is, or is a field of (see SharedHeld).
+const ValueShares = 3
 
 // How the block of an `or` expression ends.
 const (
@@ -780,11 +791,16 @@ type checker struct {
 	pending string
 	// broken holds the loops and switches that some `break` leaves.
 	broken map[int32]bool
-	// nilWanted is the `nil` that is read next where a value of the type nilType is needed, by
-	// what nilWhat names.
-	nilWanted int32
-	nilType   types.Type
-	nilWhat   string
+	// forNode is the expression that is read next where a value of the type forType is needed,
+	// by what forWhat names: a message on it can write what is meant.
+	forNode int32
+	forType types.Type
+	forWhat string
+	// sharing is the argument of the call of `shared` that is being checked.
+	sharing int32
+	// sharedSaid holds the shared values, by function, variable and how they are written, whose
+	// change was reported, and the functions that assign `shared` as if it were a result.
+	sharedSaid map[string]bool
 	// unclaused holds the functions that return what they borrow and whose signature does not
 	// say so, and resultsSaid the messages on what calls returned.
 	unclaused   map[int32]bool
@@ -1248,6 +1264,8 @@ type checker struct {
 	// converted to the type of the parameter: a window among the arguments is lent
 	// for the call, also as an interface value.
 	lendsWindow bool
+	// lentField is set while a value is given to a lent field of a view.
+	lentField bool
 	// partUsed is, while a capture of a whole value with a cleanup method is refused,
 	// the part of it that the literal uses.
 	partUsed int32
@@ -1417,7 +1435,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(lists, tree.Lists)
 	tree.Lists = lists
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, parts: map[int32]callParts{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, sharedSaid: map[string]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, parts: map[int32]callParts{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1436,6 +1454,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		Convs:      []Conv{{}},
 		Implicit:   make([]int32, n),
 		Several:    map[int32]int32{},
+		Opened:     map[int32]bool{},
 	}
 	c.universe = c.push(-1)
 	c.declareUniverse()
@@ -1964,7 +1983,7 @@ func (c *checker) declareError() {
 // the compiler does not implement. A program that uses one is not misspelling anything.
 func later(name string) (string, bool) {
 	switch name {
-	case "close", "complex", "imag", "real", "shared":
+	case "close", "complex", "imag", "real":
 		return "builtin function", true
 	case "complex64", "complex128":
 		return "predeclared type", true
@@ -2136,8 +2155,8 @@ func (c *checker) undefinedAs(ident int32, typed bool) {
 		}
 	}
 	c.report(d)
-	if ident == c.nilWanted && !typed {
-		c.nilStored(ident, c.nilType, c.nilWhat, 0)
+	if ident == c.forNode && name == "nil" && !typed {
+		c.nilStored(ident, c.forType, c.forWhat, 0)
 	}
 }
 

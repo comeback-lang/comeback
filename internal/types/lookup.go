@@ -72,6 +72,16 @@ func (t *Table) LookupFrom(x Type, name string, pkg int32) Selection {
 	return t.lookup(x, name, pkg)
 }
 
+// MethodOf finds the method of a name that a value of x has where an interface value holds it,
+// and where x is a type argument. It is what LookupFrom finds, but for a shared value: that has
+// no methods of its own, and those of the value it leads to are called through it.
+func (t *Table) MethodOf(x Type, name string, pkg int32) Selection {
+	if t.IsShared(x) {
+		x = t.Elem(t.Underlying(x))
+	}
+	return t.lookup(x, name, pkg)
+}
+
 // lookup finds a name by Go's rule: the shallowest one wins, and two at the same depth
 // are ambiguous. A type that is embedded by two paths of the same depth is there
 // twice, so what is found in it, or below it, is ambiguous as well.

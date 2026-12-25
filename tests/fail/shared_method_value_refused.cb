@@ -1,0 +1,53 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func (c Counter) Get() int {
+	return c.n
+}
+
+func (c inout Counter) Add(n int) {
+	c.n += n
+}
+
+func (c sink Counter) Close() int {
+	return c.n
+}
+
+func add(c shared Counter) (mutating func(int)) {
+	return c.Add
+}
+
+type Names struct {
+	list []string
+}
+
+func (n Names) Len() int {
+	return len(n.list)
+}
+
+type Group struct {
+	names []Names
+	by    map[string]Names
+}
+
+// Which element an index finds is not known when the function value is called.
+func first(g shared Group) func() int {
+	return g.names[0].Len
+}
+
+func named(g shared Group) func() int {
+	return (g.by["a"] or { panic("no a") }).Len
+}
+
+func main() {
+	c := shared(Counter{n: 1})
+	f := c.Add
+	f(2)
+	g := c.Close
+	println(g())
+	group := shared(Group{names: []Names{}, by: map[string]Names{}})
+	println(first(group)(), named(group)())
+}

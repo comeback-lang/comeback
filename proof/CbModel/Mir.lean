@@ -107,7 +107,8 @@ structure Borrowing where
 is written `mutating func`. A `borrow` is a borrow of a value that something else owns: what
 a function with a `from` clause returns when it lends its caller a place. It is written
 through where `writes` is set, and it is a window, the bits of a slice, where `bits` is set,
-and otherwise the address of the place. -/
+and otherwise the address of the place. A `shared` is one owner of a value that any number of
+owners read. -/
 inductive TypeEntry
   | basic (kind : BasicKind)
   | array (elem : Int) (len : Int)
@@ -125,6 +126,7 @@ inductive TypeEntry
   | raw (elem : Int)
   | enum (base : Int) (members : Array EnumMember)
   | borrow (elem : Int) (writes : Bool) (bits : Bool)
+  | shared (elem : Int)
   deriving Repr, BEq, Inhabited
 
 /-- What a local of a function is. -/
@@ -133,9 +135,10 @@ inductive LocalKind
   deriving Repr, BEq, Inhabited
 
 /-- How a projection goes from a value to a part of it. The step `lent` goes from a borrow to
-the place that is borrowed, which something else owns. -/
+the place that is borrowed, which something else owns, and the step `shared` from one owner of
+a shared value to the value. -/
 inductive ProjKind
-  | field | index | payload | concrete | deref | lent
+  | field | index | payload | concrete | deref | lent | shared
   deriving Repr, BEq, Inhabited
 
 /-- One step from a value to a part of it. `loc` is the local that holds the index of an
@@ -194,7 +197,7 @@ inductive StmtKind
 inductive RvalueKind
   | use | unary | binary | convert | len | cap | makeSlice | makeMap | window | grow
   | append | copy | mapEntry | mapEnd | mapNext | mapKey | mapValue | mapLookup | mapTake | pop
-  | build | tag | interface | «as» | decode | new | replace | clone | closure | defer
+  | build | tag | interface | «as» | decode | new | share | replace | clone | closure | defer
   | runDefers | addr | data | offset | pointee | read | rawSlice | atomic | extern | errno
   | member
   deriving Repr, BEq, Inhabited

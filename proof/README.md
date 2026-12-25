@@ -48,6 +48,8 @@ What is not proven:
 * A place that a call lends is out of scope too: a function with a `from` clause that returns
   a borrow of a place of its parameter, and every function that calls one. The other
   functions of such a program are judged as those of any program are.
+* What a shared value leads to is out of scope: a function that makes one, or that reads the
+  value behind one. A function that only copies and passes on shared values is in scope.
 * `cb`'s own code. The model is proven, and the compiler is tested against it.
 
 `Axioms.lean` checks that every declaration of the library rests on Lean's own three

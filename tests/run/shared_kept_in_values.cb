@@ -1,0 +1,85 @@
+package main
+
+type Loud struct {
+	name string
+}
+
+func (l inout Loud) cleanup() {
+	println("free", l.name)
+}
+
+func (l Loud) Name() string {
+	return l.name
+}
+
+type Namer interface {
+	Name() string
+}
+
+// Two is a value of its own with two owners in it: an interface value keeps it in a box.
+type Two struct {
+	left  shared Loud
+	right shared Loud
+	note  string
+}
+
+func (t Two) Name() string {
+	return t.left.name + t.right.name + t.note
+}
+
+type Lost struct {
+	what shared Loud
+	by   shared Loud
+}
+
+func (l Lost) Error() string {
+	return "lost " + l.what.name + " by " + l.by.name
+}
+
+func loud(name string) shared Loud {
+	return shared(Loud{name: name + "!"})
+}
+
+func boxed() {
+	a := loud("a")
+	two := Two{left: a, right: a, note: "?"}
+	var n Namer = two
+	println(n.Name())
+	list := []Namer{two, a, Two{left: loud("b"), right: a, note: ""}}
+	println(list[0].Name(), list[1].Name(), list[2].Name(), two.Name())
+}
+
+func failing(n int) int ! error {
+	c := loud("c")
+	if n > 0 {
+		return Lost{what: c, by: c}
+	}
+	return n
+}
+
+func raised(c shared Loud) {
+	panic(c)
+}
+
+func caught() {
+	defer func() {
+		if e := recover() {
+			if c := e.(shared Loud) {
+				println("caught", c.name)
+			}
+		}
+	}()
+	d := loud("d")
+	raised(d)
+	println("not reached", d.name)
+}
+
+func main() {
+	boxed()
+	n := failing(1) or err {
+		println(err.Error())
+		caught()
+		return
+	}
+	println(n)
+}

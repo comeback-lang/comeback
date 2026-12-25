@@ -1085,7 +1085,7 @@ func (c *checker) toldApart(x types.Type, y types.Type) (string, int32, int32) {
 				}
 			}
 			return "", 0, 0
-		case types.KindSlice, types.KindArray, types.KindPointer, types.KindOptional:
+		case types.KindSlice, types.KindArray, types.KindPointer, types.KindShared, types.KindOptional:
 			x, y = T.Elem(x), T.Elem(y)
 		default:
 			return "", 0, 0
@@ -1099,7 +1099,7 @@ func (c *checker) fieldDecl(t types.Type, sel types.Selection, name string) int3
 	T := &c.info.Types
 	for i := 0; i+1 < len(sel.Path); i++ {
 		t = T.Field(t, int(sel.Path[i])).Type
-		if T.Under(t) == types.KindPointer {
+		if T.Points(t) {
 			t = T.Elem(t)
 		}
 	}

@@ -762,6 +762,8 @@ func (c *checker) clausePath(f Func, item int32, receiver bool) ([]int32, types.
 		switch T.Under(typ) {
 		case types.KindPointer, types.KindRaw:
 			what, why = "a pointer", "what a pointer leads to lies elsewhere"
+		case types.KindShared:
+			what, why = "a shared value", "what is shared lies elsewhere"
 		case types.KindOptional:
 			what, why = "an optional", "an optional may hold nothing"
 		case types.KindResult:
@@ -1136,10 +1138,16 @@ func (c *checker) clauseSource(f Func, results []types.Type, names []clauseName,
 			Notes:   []string{"a value of a copy type is copied into the function, and the function value that is returned holds a copy too: nothing of the caller is borrowed, and the caller's variable stays free"},
 			Fixes:   []diag.Fix{remove},
 		}
-		if T.Under(o.Type) == types.KindString {
-			d.Notes = []string{"a string is a copy type: the function gets the string itself, and the function value that is returned keeps it; nothing of the caller is borrowed, and the caller's variable stays free"}
+		only := "this version of cb lets a result borrow a value of a copy type only where the parameter is `inout`, which lends the caller's variable itself"
+		switch T.Under(o.Type) {
+		case types.KindString:
+			d.Notes = []string{"a string is a copy type: the function gets the string itself, and the function value that is returned keeps it; nothing of the caller is borrowed, and the caller's variable stays free", only}
+		case types.KindShared:
+			d.Related[0].Text = "the function gets an owner of its own here"
+			d.Notes = []string{"the function value that is returned takes that owner along, so what is shared stays for as long as the function value does; nothing of the caller is borrowed, and the caller's variable stays free"}
+		default:
+			d.Notes = append(d.Notes, only)
 		}
-		d.Notes = append(d.Notes, "this version of cb lets a result borrow a value of a copy type only where the parameter is `inout`, which lends the caller's variable itself")
 		c.report(d)
 		return false
 	}

@@ -708,14 +708,15 @@ func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
 						t.Errorf("%s: %s: the third pass lists %s behind a call through `%s`, and the checker does not", path, f.Name, p.Funcs[fn].Name, T.String(iface))
 					}
 				}
-				name := T.IMethod(T.Underlying(iface), int(term.Slot)).Name
+				asked := T.IMethod(T.Underlying(iface), int(term.Slot))
+				name := asked.Name
 				for _, c := range held {
 					x := types.Type(c)
 					if T.Implements(x, iface).Kind != types.NoFlaw {
 						continue
 					}
 					stored++
-					sel := T.Lookup(x, name)
+					sel := T.MethodOf(x, name, asked.Pkg)
 					if sel.Kind != types.MethodSel || !in(first, sel.Method.Func) || !in(second, sel.Method.Func) {
 						t.Errorf("%s: %s: `%s` is stored in an interface value and fits `%s`, and its method %s is missing from a list", path, f.Name, T.String(x), T.String(iface), name)
 					}

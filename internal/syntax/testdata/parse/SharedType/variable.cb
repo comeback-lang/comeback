@@ -1,0 +1,17 @@
+package main
+
+var a shared Config
+
+var b shared conf.Table[int]
+
+var c shared []byte
+
+var d []shared Config
+
+var e map[string]shared Config
+
+var f *shared Config
+
+var g shared (func())
+
+var h shared *Config

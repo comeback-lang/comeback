@@ -167,12 +167,12 @@ def LocalKind.ofName? : String → Option LocalKind
 
 def ProjKind.name : ProjKind → String
   | .field => "field" | .index => "index" | .payload => "payload"
-  | .concrete => "concrete" | .deref => "deref" | .lent => "lent"
+  | .concrete => "concrete" | .deref => "deref" | .lent => "lent" | .shared => "shared"
 
 def ProjKind.ofName? : String → Option ProjKind
   | "field" => some .field | "index" => some .index | "payload" => some .payload
   | "concrete" => some .concrete | "deref" => some .deref | "lent" => some .lent
-  | _ => Option.none
+  | "shared" => some .shared | _ => Option.none
 
 def OperandKind.name : OperandKind → String
   | .none => "none" | .const => "const" | .copy => "copy" | .zero => "zero"
@@ -208,7 +208,7 @@ def RvalueKind.name : RvalueKind → String
   | .mapKey => "mapKey" | .mapValue => "mapValue" | .mapLookup => "mapLookup"
   | .mapTake => "mapTake" | .pop => "pop"
   | .build => "build" | .tag => "tag" | .interface => "interface"
-  | .«as» => "as" | .decode => "decode" | .new => "new" | .replace => "replace"
+  | .«as» => "as" | .decode => "decode" | .new => "new" | .share => "share" | .replace => "replace"
   | .clone => "clone" | .closure => "closure" | .defer => "defer"
   | .runDefers => "runDefers" | .addr => "addr" | .data => "data" | .offset => "offset"
   | .pointee => "pointee" | .read => "read" | .rawSlice => "rawSlice"
@@ -224,7 +224,8 @@ def RvalueKind.ofName? : String → Option RvalueKind
   | "mapLookup" => some .mapLookup | "mapTake" => some .mapTake | "pop" => some .pop
   | "build" => some .build
   | "tag" => some .tag | "interface" => some .interface | "as" => some .«as»
-  | "decode" => some .decode | "new" => some .new | "replace" => some .replace
+  | "decode" => some .decode | "new" => some .new | "share" => some .share
+  | "replace" => some .replace
   | "clone" => some .clone | "closure" => some .closure | "defer" => some .defer
   | "runDefers" => some .runDefers | "addr" => some .addr | "data" => some .data
   | "offset" => some .offset | "pointee" => some .pointee | "read" => some .read
@@ -387,6 +388,7 @@ def readTypeEntry (j : Json) : Read TypeEntry := do
   | "optional" => return .optional (← get j "elem" readInt)
   | "pointer" => return .pointer (← get j "elem" readInt)
   | "raw" => return .raw (← get j "elem" readInt)
+  | "shared" => return .shared (← get j "elem" readInt)
   | "borrow" =>
     return .borrow (← get j "elem" readInt) (← get j "writes" readBool) (← get j "bits" readBool)
   | "map" => return .map (← get j "key" readInt) (← get j "value" readInt)
@@ -418,6 +420,7 @@ def writeTypeEntry : TypeEntry → Json
   | .optional elem => Json.mkObj [("kind", .str "optional"), ("elem", int elem)]
   | .pointer elem => Json.mkObj [("kind", .str "pointer"), ("elem", int elem)]
   | .raw elem => Json.mkObj [("kind", .str "raw"), ("elem", int elem)]
+  | .shared elem => Json.mkObj [("kind", .str "shared"), ("elem", int elem)]
   | .borrow elem writes bits =>
     Json.mkObj [("kind", .str "borrow"), ("elem", int elem), ("writes", .bool writes),
       ("bits", .bool bits)]

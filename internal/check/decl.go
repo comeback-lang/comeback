@@ -222,6 +222,16 @@ func (c *checker) collectMethod(fi int32) {
 			return
 		}
 	}
+	if n := c.tree.Node(base); n.Kind == syntax.NodeSharedType {
+		c.leftMethods[name] = true
+		c.report(diag.Diagnostic{
+			Code:    diag.BadReceiver,
+			Message: "a method cannot be declared on `" + c.text(base) + "`",
+			Primary: diag.Label{Span: c.span(base), Text: "the methods of the value that is shared are called through it"},
+			Help:    []string{"declare the method on the type of the value, `" + c.text(n.A) + "`: it is called on a `" + c.text(base) + "` as it is, where it only reads its receiver"},
+		})
+		return
+	}
 	if c.tree.Node(base).Kind != syntax.NodeIdent {
 		c.report(diag.Diagnostic{
 			Code:    diag.BadReceiver,
@@ -310,6 +320,16 @@ func (c *checker) collectMethod(fi int32) {
 		return
 	}
 	shape := c.shape(named)
+	if T := &c.info.Types; T.Kind(shape) == types.KindShared {
+		c.report(diag.Diagnostic{
+			Code:    diag.BadReceiver,
+			Message: "a method cannot be declared on `" + typeName + "`, which is a shared type",
+			Primary: diag.Label{Span: c.span(base), Text: "the methods of the value that is shared are called through it"},
+			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "`" + typeName + "` is declared here"}},
+			Help:    []string{"declare the method on `" + c.typeName(T.Elem(shape)) + "`: it is called on " + c.a(named) + " as it is"},
+		})
+		return
+	}
 	if T := &c.info.Types; T.Kind(shape) == types.KindPointer {
 		d := diag.Diagnostic{
 			Code:    diag.BadReceiver,
@@ -1420,12 +1440,15 @@ func (c *checker) signature(fi int32) {
 	paramWholes := []bool{}
 	variadic := false
 	count := c.tree.ListLen(sig.A)
+	each := c.sharedMeant(sig.A, "parameter")
 	for i := 0; i < count; i++ {
 		group := c.tree.ListAt(sig.A, i)
 		g := c.tree.Node(group)
 		meant := c.nameAsType(sig.A, i, 0, "parameter")
 		t := types.Invalid
-		if meant == 0 {
+		if each != 0 {
+			meant, t = g.B, c.sigType(each, f.Abstract)
+		} else if meant == 0 {
 			t = c.sigType(g.B, f.Abstract)
 		}
 		mode := types.ModeDefault
@@ -1541,7 +1564,7 @@ func (c *checker) signature(fi int32) {
 			}
 			if names > 0 {
 			} else if meant != 0 {
-				o.Ident, o.Name = meant, c.tree.Name(meant)
+				o.Ident, o.Name = meant, c.nameMeant(meant)
 			}
 			f.Params = append(f.Params, c.add(o))
 			paramTypes = append(paramTypes, o.Type)
@@ -1550,12 +1573,15 @@ func (c *checker) signature(fi int32) {
 		}
 	}
 	resultTypes := []types.Type{}
+	each = c.sharedMeant(sig.B, "result")
 	for i := 0; i < c.tree.ListLen(sig.B); i++ {
 		group := c.tree.ListAt(sig.B, i)
 		g := c.tree.Node(group)
 		meant := c.nameAsType(sig.B, i, sig.C, "result")
 		t := types.Invalid
-		if meant == 0 {
+		if each != 0 {
+			meant, t = g.B, c.sigType(each, f.Abstract)
+		} else if meant == 0 {
 			t = c.sigType(g.B, f.Abstract)
 		}
 		if g.Flag&syntax.FlagVariadic != 0 {
@@ -1578,7 +1604,7 @@ func (c *checker) signature(fi int32) {
 				// the body assigns it, which the ownership checker sees to. One of the
 				// type `! E` starts as success.
 			} else if meant != 0 {
-				o.Ident, o.Name = meant, c.tree.Name(meant)
+				o.Ident, o.Name = meant, c.nameMeant(meant)
 			}
 			f.Results = append(f.Results, c.add(o))
 			resultTypes = append(resultTypes, t)
@@ -2059,6 +2085,23 @@ func (c *checker) typeOf(node int32) types.Type {
 			return types.Invalid
 		}
 		return c.info.Types.Pointer(elem)
+	case syntax.NodeSharedType:
+		return c.sharedType(n.A)
+	case syntax.NodeCall:
+		// `shared (T)`, where an expression was read.
+		if c.sharedCallee(n.A) && c.tree.ListLen(n.B) == 1 && n.Flag&syntax.FlagVariadic == 0 {
+			return c.sharedType(c.tree.ListAt(n.B, 0))
+		}
+	case syntax.NodeBinary:
+		// `shared *T`, where an expression was read, with the marks of `shared *T?`.
+		if n.Op == syntax.Mul && c.sharedCallee(n.A) {
+			inner, marks := n.B, []int32{}
+			for c.tree.Node(inner).Kind == syntax.NodeOptionalType {
+				marks = append(marks, inner)
+				inner = c.tree.Node(inner).A
+			}
+			return c.sharedPointer(inner, marks)
+		}
 	case syntax.NodeFuncType:
 		return c.funcType(node)
 	case syntax.NodeUnary:

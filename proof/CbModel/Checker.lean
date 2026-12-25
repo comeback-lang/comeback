@@ -408,6 +408,7 @@ def toStep (p : Proj) : AM Step :=
   | .deref => pure .deref
   | .concrete => throw (.outside "what an interface value holds")
   | .lent => throw (.outside "a place that a call lends")
+  | .shared => throw (.outside "what a shared value leads to")
 
 /-- The loan a local holds, which must surely be there and surely not be stale. -/
 def loanOf (d : Nat) : AM ALoan := do
@@ -875,6 +876,7 @@ def rvalue (c : Ctx) (s : Stmt) : AM AMade := do
     use c s.a
     pure .value
   | .interface | .as => throw (.outside "an interface value")
+  | .share => throw (.outside "what a shared value leads to")
   | .closure => throw (.outside "a function literal")
   | .defer | .runDefers => throw (.outside "a deferred call")
   | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>
@@ -1361,6 +1363,7 @@ def placeOutside (p : Place) : Option String :=
   if p.global then some "a package variable"
   else if p.proj.any (·.kind == .concrete) then some "what an interface value holds"
   else if p.proj.any (·.kind == .lent) then some "a place that a call lends"
+  else if p.proj.any (·.kind == .shared) then some "what a shared value leads to"
   else none
 
 /-- What a statement uses that part 1 leaves out. -/
@@ -1370,6 +1373,7 @@ def stmtOutside (s : Stmt) : Option String :=
   let byKind : Option String := if s.kind != .assign then none else
     match s.rv with
     | .interface | .as => some "an interface value"
+    | .share => some "what a shared value leads to"
     | .closure => some "a function literal"
     | .defer | .runDefers => some "a deferred call"
     | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>

@@ -372,7 +372,11 @@ func (l *lowerer) put(t target, v mir.Operand, span source.Span) {
 	}
 	if h, ok := l.whole(t.path); ok {
 		// A result that a deferred literal is handed through a holder: whatever the
-		// holder had, it holds this value from here on.
+		// holder had, it holds this value from here on. A value that is read from the
+		// result itself, as in `r = r.next`, is out of it before that.
+		if v.Reads() && !v.Place.Global && v.Place.Root == h {
+			v = l.fix(v, span)
+		}
 		v.Type = t.typ
 		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvBuild, Dest: mir.LocalPlace(h), Alt: mir.AltPresent, Args: []mir.Operand{l.give(v)}, Span: span})
 		return
@@ -1256,7 +1260,7 @@ func (l *lowerer) changes(node int32) bool {
 		case check.CallConversion:
 		case check.CallBuiltin:
 			switch call.Builtin {
-			case check.BuiltinLen, check.BuiltinCap, check.BuiltinMin, check.BuiltinMax, check.BuiltinNew, check.BuiltinMake:
+			case check.BuiltinLen, check.BuiltinCap, check.BuiltinMin, check.BuiltinMax, check.BuiltinNew, check.BuiltinShared, check.BuiltinMake:
 			default:
 				return true
 			}

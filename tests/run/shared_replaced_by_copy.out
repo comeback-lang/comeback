@@ -1,0 +1,25 @@
+free a.: c. d.
+free b.: c. d.
+copied 2
+free e.: c. d.
+free f.: c. d. h.3 g.2
+copied 1
+free i.: c. d. h.3 g.2 k.
+free j.: c. d. h.3 g.2 k.
+copied 3
+free 4.: c. d. h.3 g.2 k.
+copied 3
+up   1. 1. 2. 3.
+free 5.: c. d. h.3 g.2 k.
+copied 3
+down 6. 7. 8. 8.
+copied 4 0
+same 6. 7. 8. 8.
+both 8. 8. 2. 3.
+2 1. 8.
+free 1.: c. d. h.3 g.2 k.
+free 6.: c. d. h.3 g.2 k.
+free 7.: c. d. h.3 g.2 k.
+free 8.: c. d. h.3 g.2 k.
+free 2.: c. d. h.3 g.2 k.
+free 3.: c. d. h.3 g.2 k.

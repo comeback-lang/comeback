@@ -1,0 +1,24 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident a
+      type: OptionalType
+        element: SharedType
+          element: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident b
+      type: SharedType
+        element: Paren
+          OptionalType
+            element: Ident Config
+  VarDecl
+    VarSpec
+      names:
+        Ident c
+      type: ResultType
+        value: SharedType
+          element: Ident Config
+        error: Ident error

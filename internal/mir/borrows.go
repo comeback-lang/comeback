@@ -79,7 +79,7 @@ func (v *verifier) borrowTypes() {
 	for i := 0; i < T.NumTypes(); i++ {
 		x := types.Type(i)
 		switch T.Kind(x) {
-		case types.KindPointer, types.KindRaw:
+		case types.KindPointer, types.KindShared, types.KindRaw:
 			refuse(x, T.Elem(x))
 		case types.KindArray, types.KindSlice, types.KindBorrow:
 			bare(x, T.Elem(x))
@@ -242,7 +242,7 @@ func (v *verifier) own(p Place) bool {
 	t := v.f.Locals[p.Root].Type
 	for _, step := range p.Proj {
 		switch step.Kind {
-		case ProjDeref, ProjConcrete:
+		case ProjDeref, ProjShared, ProjConcrete:
 			return false
 		case ProjLent:
 			return T.HoldsBits(t)

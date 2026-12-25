@@ -1,0 +1,98 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident f
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              type: SharedType
+                element: Ident Config
+          results:
+            Param
+              type: Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident g
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              type: Ident string
+            Param
+              type: OptionalType
+                element: SharedType
+                  element: Ident Config
+          results:
+            Param
+              type: SharedType
+                element: Ident Table
+            Param
+              type: Ident error
+  VarDecl
+    VarSpec
+      names:
+        Ident h
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              type: SharedType
+                element: Ident A
+            Param
+              type: SharedType
+                element: Ident B
+  VarDecl
+    VarSpec
+      names:
+        Ident i
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              names:
+                Ident key
+              type: Ident string
+            Param
+              names:
+                Ident shared
+              type: Ident bool
+  VarDecl
+    VarSpec
+      names:
+        Ident j
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              names:
+                Ident cfg
+              type: SharedType
+                element: Ident Config
+            Param
+              names:
+                Ident shared
+              type: Ident bool
+  TypeDecl
+    TypeSpec
+      name: Ident Loader
+      type: InterfaceType
+        MethodSpec
+          name: Ident Load
+          signature: Signature
+            parameters:
+              Param
+                type: Ident string
+            results:
+              Param
+                type: SharedType
+                  element: Ident Config
+        MethodSpec
+          name: Ident Keep
+          signature: Signature
+            parameters:
+              Param
+                type: SharedType
+                  element: Ident Config

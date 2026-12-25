@@ -144,10 +144,10 @@ func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
 			targets = append(targets, s.Base)
 		}
 		for _, target := range targets {
-			// What a pointer owns lies outside the local that holds the pointer.
+			// What a pointer or a shared value leads to lies outside the local that holds it.
 			outside := false
 			for _, step := range target.Proj {
-				if step.Kind == ProjDeref {
+				if step.Kind == ProjDeref || step.Kind == ProjShared {
 					outside = true
 				}
 			}

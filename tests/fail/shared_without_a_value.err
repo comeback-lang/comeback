@@ -1,0 +1,43 @@
+error[E0511]: variable `origin` needs a value: `shared Point` has no zero value
+  at fail/shared_without_a_value.cb:11:5
+   |
+11 | var origin shared Point
+   |     ^^^^^^ declared without a value
+   |
+note: a shared value always leads to the value that it shares, and none can be chosen for the program
+note: this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment
+help: give it a value in the declaration: `var origin shared Point = ...`
+
+error[E0511]: field `at` of `Holder` needs a value: `shared Point` has no zero value
+  at fail/shared_without_a_value.cb:14:7
+   |
+14 |     h := Holder{}
+   |          ^^^^^^^^ this literal leaves `at` out
+   |
+note: a shared value always leads to the value that it shares, and none can be chosen for the program
+help: give it a value in the literal: `at: ...`
+
+error[E0511]: each element of this slice needs a value: `shared Point` has no zero value
+  at fail/shared_without_a_value.cb:15:31
+   |
+15 |     list := make([]shared Point, 3)
+   |                                  ^ `make` fills the slice with zero values
+   |
+note: a shared value always leads to the value that it shares, and none can be chosen for the program
+help: make the slice empty and `append` its values: `make([]shared Point, 0, 3)`
+
+error[E0502]: `m["a"].x` reads from `m["a"]`, which may be absent
+  at fail/shared_without_a_value.cb:19:10
+   |
+19 |     println(m["a"].x)
+   |             ^^^^^^ this is a `shared Point?`: a `shared Point`, or nothing
+   |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `m["a"] or { ... }` gives a value to use in its place, and `if v := m["a"] { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+19 |     println((m["a"] or return).x)
+   |             +       ++++++++++
+
+cb: found 4 errors; run `cb explain E0511` to read more about the first

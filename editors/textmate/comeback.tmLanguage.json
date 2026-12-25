@@ -604,8 +604,24 @@
           }
         },
         {
-          "comment": "A shared type, after a name or a type: var c shared Config, []shared T, (cfg shared Config). shared(v) is the builtin that makes one.",
-          "match": "(?:(?<=[\\p{L}\\p{Nd}_]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)|(?<=[\\]*(]))(shared)(?=\\s+(?:[\\p{L}_*\\[]))",
+          "comment": "A parameter or a result named shared, in the parentheses of a function with a body or beside another that has a name: func set(shared bool, n int) { ... }, (v any, err error, shared bool). Where the name would stand there twice, and in results without another name, as in (int, shared Config), the word starts a type.",
+          "match": "(?<=[\\p{L}\\p{Nd}_\\]]\\(|\\)\\s\\()(?<!\\[\\]\\()(?!(?:(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+,\\s*)*shared\\s+(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+,\\s*(?:(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+,\\s*)*shared\\s)(?=(?:(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+,\\s*)*(?!shared\\b)[\\p{L}_][\\p{L}\\p{Nd}_]*\\s+(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+[,)]|(?<!\\)\\s\\()(?:(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+,\\s*)*[\\p{L}_][\\p{L}\\p{Nd}_]*\\s+(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+,?\\s*\\)(?:(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])|,)*\\{)((?:(?:[^(),\\[\\]{}]|\\([^()]*\\)|\\[[^\\[\\]]*\\])+,\\s*)*)(shared)(?=\\s)",
+          "captures": {
+            "1": {
+              "patterns": [
+                {
+                  "include": "$self"
+                }
+              ]
+            },
+            "2": {
+              "name": "variable.parameter.comeback"
+            }
+          }
+        },
+        {
+          "comment": "A shared type, where a type may stand and another type follows the word: var c shared Config, []shared T, (cfg shared Config), load[shared Config]. shared(v) is the builtin that makes one.",
+          "match": "(?:(?<=[\\p{L}\\p{Nd}_]\\s)(?<!\\breturn\\s|\\brange\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)|(?<=[\\[\\]*(~])|(?<=\\s\\s|[,)|!]\\s|\\binterface\\s\\{\\s))(shared)(?=\\s+(?:(?!or\\b|from\\b)[\\p{L}_]|\\*\\S|\\[|\\())",
           "captures": {
             "1": {
               "name": "storage.modifier.ownership.comeback"

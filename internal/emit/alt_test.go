@@ -86,6 +86,7 @@ func manyTypes() (types.Table, []types.Type) {
 			add(&next, table.Array(t, 0))
 			add(&next, table.Array(t, 3))
 			add(&next, table.Optional(t))
+			add(&next, table.Shared(t))
 			add(&next, table.Struct([]types.Field{{Name: "a", Type: types.Int8}, {Name: "b", Type: t}}))
 			add(&next, table.Struct([]types.Field{{Name: "a", Type: t}, {Name: "b", Type: types.Bool}, {Name: "c", Type: u}}))
 			add(&next, table.Result(t, u))

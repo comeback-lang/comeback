@@ -1,0 +1,65 @@
+package main
+
+type Config struct {
+	name string
+	xs   []int
+}
+
+func (c Config) Name() string {
+	return c.name
+}
+
+func (c inout Config) Rename(name sink string) {
+	c.name = name
+}
+
+func (c sink Config) Close() int {
+	return len(c.xs)
+}
+
+func (c Config) First() []int from c {
+	return c.xs[:1]
+}
+
+type Renamer interface {
+	inout Rename(name sink string)
+}
+
+type Closer interface {
+	sink Close() int
+}
+
+type Namer interface {
+	Name() string
+}
+
+type Sizer interface {
+	Size() int
+}
+
+type Firster interface {
+	First() []int
+}
+
+func keep[N Namer](n sink N) Namer {
+	return shared(n)
+}
+
+func rename[R Renamer](r inout R) {
+	r.Rename("x")
+}
+
+func main() {
+	c := shared(Config{name: "c", xs: []int{1}})
+	var r Renamer = c
+	var l Closer = c
+	var s Sizer = c
+	var f Firster = c
+	var n Namer = Config{name: "n", xs: []int{}}
+	held := shared(n)
+	var m Namer = held
+	rename(&c)
+	println(keep(Config{name: "k", xs: []int{}}).Name(), m.Name(), s.Size(), len(f.First()))
+	r.Rename("y")
+	println(l.Close())
+}

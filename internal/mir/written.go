@@ -19,19 +19,46 @@ import "github.com/comeback-lang/comeback/internal/types"
 // to that place is.
 func Written(p Program, f Func) []bool {
 	out := make([]bool, len(f.Locals))
-	called := func(arg Arg) bool {
-		return arg.Pass == PassLend && arg.Value.Reads() && Mutates(p, f, arg.Value)
-	}
-	mark := func(p Place) {
+	eachWrite(p, f, func(_ int, _ int, p Place) {
 		if !p.Global && (f.Locals[p.Root].Dependent || f.Locals[p.Root].Ref || p.Leads()) {
 			out[p.Root] = true
 		}
+	})
+	for changed := true; changed; {
+		changed = false
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				if s.Kind == StmtAssign && s.Rv == RvUse && s.A.Kind == OperandCopy && holdsBits(f, s.Dest) && holdsBits(f, s.A.Place) && out[s.Dest.Root] && !out[s.A.Place.Root] {
+					out[s.A.Place.Root] = true
+					changed = true
+				}
+			}
+		}
 	}
-	bits := func(p Place) bool {
-		return !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Dependent && !f.Locals[p.Root].Ref
+	return out
+}
+
+// holdsBits reports whether a place is the whole of a local that holds the bits of a value
+// which something else owns.
+func holdsBits(f Func, p Place) bool {
+	return !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Dependent && !f.Locals[p.Root].Ref
+}
+
+// eachWrite calls see for every place that a function stores in, changes where it is, or lends
+// to be written, with the block and the position of the statement, minus one for the
+// terminator. A local that is given something to stand for, or the bits of a value, is not
+// written by that.
+func eachWrite(p Program, f Func, see func(block int, stmt int, place Place)) {
+	called := func(arg Arg) bool {
+		return arg.Pass == PassLend && arg.Value.Reads() && Mutates(p, f, arg.Value)
 	}
-	for _, block := range f.Blocks {
-		for _, s := range block.Stmts {
+	for i, block := range f.Blocks {
+		at := 0
+		mark := func(place Place) {
+			see(i, at, place)
+		}
+		for j, s := range block.Stmts {
+			at = j
 			switch s.Kind {
 			case StmtDelete:
 				mark(s.Base)
@@ -46,7 +73,7 @@ func Written(p Program, f Func) []bool {
 					mark(s.Base)
 				}
 			case StmtAssign:
-				if !bits(s.Dest) && !(s.Binds() && len(s.Dest.Proj) == 0) {
+				if !holdsBits(f, s.Dest) && !(s.Binds() && len(s.Dest.Proj) == 0) {
 					mark(s.Dest)
 				}
 				switch s.Rv {
@@ -78,6 +105,7 @@ func Written(p Program, f Func) []bool {
 				}
 			}
 		}
+		at = -1
 		t := block.Term
 		for k, arg := range t.Args {
 			if (arg.Pass == PassInout && arg.Value.Reads()) || (called(arg) && !OnlyRead(p, t, k)) {
@@ -97,18 +125,6 @@ func Written(p Program, f Func) []bool {
 			mark(t.A.Place)
 		}
 	}
-	for changed := true; changed; {
-		changed = false
-		for _, block := range f.Blocks {
-			for _, s := range block.Stmts {
-				if s.Kind == StmtAssign && s.Rv == RvUse && s.A.Kind == OperandCopy && bits(s.Dest) && bits(s.A.Place) && out[s.Dest.Root] && !out[s.A.Place.Root] {
-					out[s.A.Place.Root] = true
-					changed = true
-				}
-			}
-		}
-	}
-	return out
 }
 
 // Filled returns the place whose elements `copy` or `clear` writes, for the place that it

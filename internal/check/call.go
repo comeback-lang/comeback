@@ -143,7 +143,10 @@ func (c *checker) callAs(node int32, f operand) operand {
 			Primary: diag.Label{Span: c.span(n.A), Text: "this is not a function"},
 			Notes:   []string{"only functions can be called"},
 		}
-		c.shapeless(&d, called, "a call", "~func(int) int", "")
+		if !c.starWanted(&d, n.A, called, true, func(elem types.Type) bool { return c.oneKind(elem, types.KindFunc) }) {
+			c.shapeless(&d, called, "a call", "~func(int) int", "")
+		}
+		c.sharedAsName(&d, n.A)
 		c.report(d)
 	}
 	c.rest(n.B, 0)
@@ -325,8 +328,11 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				// The sequence that an adapter takes over, with what it borrows from.
 				c.expect(arg, useGiven)
 			}
+			if nparams > 0 && !infer {
+				c.forNode, c.forType = c.strip(arg), c.info.Objects[f.Params[min(i, nparams-1)]].Type
+			}
 			x := c.argument(arg)
-			c.useNode = 0
+			c.useNode, c.forNode = 0, 0
 			if x.parts != 0 && nargs == 1 && n.Flag&syntax.FlagVariadic == 0 && c.takesParts(f, T.Count(x.typ), variadic) {
 				n.B, _ = c.partsFor(x, T.Count(x.typ), 0, 0)
 				c.tree.Nodes[node] = n
@@ -711,6 +717,10 @@ func (c *checker) appendedTo(node int32) bool {
 // frozenAs is frozen for a write that may also be one to the length of a slice, as the one
 // of `pop`: such a parameter is declared `inout var`, where it is itself the slice.
 func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
+	if by := c.sharedOn(node); by != 0 {
+		c.sharedWritten(node, by, action)
+		return
+	}
 	if cut := c.cut(node); cut != 0 && !c.locked(root) {
 		c.cutWritten(node, cut, action)
 		return
@@ -859,7 +869,7 @@ func (c *checker) size(node int32, what string) int64 {
 		return int64(v.Uint64())
 	}
 	if !T.IsInteger(x.typ) {
-		c.badArgument(node, "the "+what+" given to `make` must be an integer, and `"+c.text(node)+"` is "+c.describe(x), "not an integer", []string{}, []string{})
+		c.badShape(node, x.typ, "the "+what+" given to `make` must be an integer, and `"+c.text(node)+"` is "+c.describe(x), "not an integer", []string{}, []string{}, "`make`", "~int")
 		return -1
 	}
 	c.defaultType(&x)
@@ -896,6 +906,8 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		switch b {
 		case BuiltinNew:
 			return c.newCall(node)
+		case BuiltinShared:
+			return c.sharedCall(node)
 		case BuiltinClone:
 			return c.cloneCall(node)
 		case BuiltinSwap:
@@ -1009,7 +1021,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		case T.IsByte(elem) && c.bytesOrStrings(src.typ):
 			// A string or a slice of bytes, whichever the type parameter stands for.
 		default:
-			return c.badShape(arg(1), from, "`copy` cannot copy from `"+c.text(arg(1))+"`, which is "+c.describe(src), "the destination holds `"+c.typeName(elem)+"` elements", []string{"`copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes"}, []string{}, "`copy`", "~[]int")
+			return c.badShape(arg(1), from, "`copy` cannot copy from `"+c.text(arg(1))+"`, which is "+c.describe(src), "the destination holds `"+c.typeName(elem)+"` elements", []string{"`copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes"}, []string{}, "`copy` from", "~[]"+c.typeName(elem))
 		}
 		return operand{mode: modeValue, typ: types.Int}
 
@@ -1142,6 +1154,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			help := []string{"a variable of this type starts at its zero value: `var x " + c.text(arg(0)) + "`"}
 			if T.IsParam(made) {
 				help = []string{}
+			}
+			if T.Points(made) && T.Kind(made) != types.KindNamed {
+				elem := c.typeName(T.Elem(made))
+				help = []string{"make the value, and " + pick(T.IsShared(made), "share it: `shared("+elem+"{ ... })`", "put it on the heap: `new("+elem+"{ ... })`")}
 			}
 			headline, label := "`make` builds slices and maps, and `"+c.typeName(made)+"` is neither", "not a slice or map type"
 			if T.Under(made) == types.KindParam {
@@ -1317,7 +1333,15 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				}
 				c.report(d)
 			default:
-				c.badArgument(arg(i), "`"+name+"` cannot write `"+c.text(arg(i))+"`, which is "+c.describe(x), "not a number, a string or a boolean", []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"}, []string{"write its parts one by one"})
+				d := diag.Diagnostic{
+					Code:    diag.InvalidArgument,
+					Message: "`" + name + "` cannot write `" + c.text(arg(i)) + "`, which is " + c.describe(x),
+					Primary: diag.Label{Span: c.span(arg(i)), Text: "not a number, a string or a boolean"},
+					Notes:   []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"},
+					Help:    []string{"write its parts one by one"},
+				}
+				c.starWanted(&d, arg(i), x.typ, false, func(elem types.Type) bool { return T.IsNumeric(elem) || T.IsString(elem) || T.IsBoolean(elem) })
+				c.report(d)
 			}
 		}
 		return operand{mode: modeNoValue}
@@ -1454,6 +1478,14 @@ func (c *checker) appendCall(node int32) operand {
 			}
 			return grows("`"+o.Name+"` holds a window", 0)
 		}
+		if by := c.sharedOn(first); by != 0 {
+			// The same: a write to the place is told where it is assigned.
+			if target == 0 || !c.samePlace(target, first) {
+				c.sharedGrown(first, by)
+			}
+			c.rest(n.B, 1)
+			return invalid()
+		}
 		if s.root != 0 && c.readOnly(s.root) {
 			// When the result goes back to the same place, the assignment has said it.
 			if target == 0 || !c.samePlace(target, first) {
@@ -1461,6 +1493,10 @@ func (c *checker) appendCall(node int32) operand {
 			}
 			c.rest(n.B, 1)
 			return invalid()
+		}
+		if T := &c.info.Types; T.IsShared(s.typ) && T.Under(T.Elem(T.Underlying(s.typ))) == types.KindSlice {
+			// The next line says it: a shared slice does not grow, wherever the result goes.
+			break
 		}
 		if target == 0 || !c.samePlace(target, first) {
 			d := diag.Diagnostic{

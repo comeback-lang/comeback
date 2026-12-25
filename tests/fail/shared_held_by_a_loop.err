@@ -1,0 +1,24 @@
+error[E0809]: `s` cannot be lent for writing inside a loop that ranges over `*s.names`
+  at fail/shared_held_by_a_loop.cb:20:3
+   |
+19 |     for _, name := range *s.names {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the loop holds `*s.names` until it ends
+20 |         s.Tick()
+   |         ^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `s.names` is the owner that it is reached through: were `s.names` given another value, this one could end
+help: let the loop have an owner of its own: `names := s.names` before the loop, and `range *names`; the copy costs a count, and what is shared is not copied
+
+error[E0812]: `s.cfg` is lent for reading while the body of the loop changes it
+  at fail/shared_held_by_a_loop.cb:23:20
+   |
+23 |     for host := range s.cfg.each {
+   |                       ^^^^^^^^^^ `s.cfg` is lent for reading here, for the whole loop
+24 |         s.Tick()
+   |         ~ the body of the loop changes `s` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long
+help: let the loop have an owner of its own: `cfg := s.cfg` before the loop, and `cfg` in place of `s.cfg` after `range`; the copy costs a count, and what is shared is not copied
+
+cb: found 2 errors; run `cb explain E0809` to read more about the first

@@ -1131,6 +1131,9 @@ func Implementing(p Program, iface types.Type, slot int32) ([]int32, bool) {
 			// No value of a type parameter exists in MIR, so none is behind a call.
 			continue
 		}
+		if T.IsShared(x) {
+			continue // what it runs is a method of the type that is shared, which the table has too
+		}
 		fits := true
 		behind := int32(-1)
 		for m := 0; m < count && fits; m++ {
@@ -1205,7 +1208,7 @@ func takenAs(T types.Table, x types.Type, iface types.Type) bool {
 	u := T.Underlying(iface)
 	for m := 0; m < T.NumIMethods(u); m++ {
 		asked := T.IMethod(u, m)
-		if sel := T.LookupFrom(x, asked.Name, asked.Pkg); sel.Kind == types.MethodSel && !Stands(T, sel.Method.Sig, asked.Sig) {
+		if sel := T.MethodOf(x, asked.Name, asked.Pkg); sel.Kind == types.MethodSel && !Stands(T, sel.Method.Sig, asked.Sig) {
 			return false
 		}
 	}

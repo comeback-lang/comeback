@@ -1,0 +1,2 @@
+panic: checked
+  at shared_and_panics.cb:13:3, in main.Loud.Check

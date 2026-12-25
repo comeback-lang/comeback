@@ -67,8 +67,9 @@ func (c *checker) selector(node int32) operand {
 	}
 	c.complete(x.typ)
 	raw := false
-	if T.Under(x.typ) == types.KindPointer {
-		// Fields and methods are reached through the pointer, as in Go.
+	if T.Points(x.typ) {
+		// Fields and methods are reached through the pointer, as in Go, and through a
+		// shared value.
 		x = c.pointee(x)
 		x.node = n.A
 		c.complete(x.typ)
@@ -302,7 +303,7 @@ func choice(items []string) string {
 func (c *checker) embeddedAt(t types.Type, path []int32) bool {
 	T := &c.info.Types
 	for i, at := range path {
-		if T.Under(t) == types.KindPointer {
+		if T.Points(t) {
 			t = T.Elem(T.Underlying(t))
 		}
 		if T.Under(t) != types.KindStruct || int(at) >= T.NumFields(t) {
@@ -392,6 +393,8 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		d.Related = []diag.Label{{Span: c.span(spec.A), Text: "`" + c.typeName(t) + "` is declared here"}}
 	}
 	switch similar, found := closest(name, candidates); {
+	case literal == "" && c.sharedField(&d, t, name), literal != "" && c.sharedKey(&d, t, name):
+		// `shared Thing` in the struct, which reads as an embedded shared value.
 	case T.IsCell(t) && literal == "":
 		// What the cell holds may have the name: the cell does not show it.
 		d.Code = diag.CellUse
@@ -429,6 +432,14 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 			d.Notes = []string{"`" + c.typeName(t) + "` asks for no methods, so nothing can be called on it"}
 		}
 		d.Help = []string{"find out which type it holds, with `switch v := " + c.text(c.tree.Node(node).A) + ".(type) { ... }` or a type assertion, and use that"}
+	case literal == "" && c.doubled(c.tree.Node(node).A):
+		// A pointer to a shared value, say: one step is done by itself, and not two.
+		over := c.tree.Node(node).A
+		t := c.info.TypeOf[c.strip(over)]
+		d.Notes = []string{"fields and methods are reached through one pointer or one shared value by themselves, and `" + c.text(over) + "` leads to " + c.a(T.Elem(T.Underlying(t))) + ", which is another"}
+		if T.LookupFrom(T.Elem(T.Underlying(T.Elem(T.Underlying(t)))), name, c.at).Kind != types.NotFound {
+			d.Fixes = []diag.Fix{{Span: c.span(over), Replacement: "(*" + c.enclose(over) + ")", Text: "take the first step with `*`"}}
+		}
 	case len(candidates) == 0:
 		d.Notes = []string{"`" + c.typeName(t) + "` has no fields and no methods"}
 	case T.Under(t) == types.KindStruct && T.NumFields(t) > 0 && T.NumFields(t) <= 8:
@@ -659,6 +670,13 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		}
 		c.report(d)
 		return false
+	case c.info.Types.IsShared(c.info.TypeOf[n.A]) || c.sharedOn(n.A) != 0:
+		by := c.sharedOn(n.A)
+		if by == 0 {
+			by = n.A // the method is called through the shared value itself
+		}
+		c.sharedReceiver(n.A, by, "`"+name+"` "+does, declared)
+		return false
 	case sel.Method.Mode != types.ModeSink && c.sealed(x.root, n.A):
 		c.frozen(n.A, x.root, "`"+name+"` "+does+"")
 		return false
@@ -740,11 +758,13 @@ func (c *checker) indexValue(node int32, bound bool, length int64, of string) (i
 		return -1, false
 	}
 	bad := func(message string, label string) (int64, bool) {
-		c.report(diag.Diagnostic{
+		d := diag.Diagnostic{
 			Code:    diag.InvalidIndex,
 			Message: message,
 			Primary: diag.Label{Span: c.span(node), Text: label},
-		})
+		}
+		c.starWanted(&d, node, x.typ, false, func(elem types.Type) bool { return T.IsInteger(elem) })
+		c.report(d)
 		return -1, false
 	}
 	if x.mode == modeConst && (x.val.Kind == constant.Integer || x.val.Kind == constant.Float) {
@@ -995,11 +1015,19 @@ func (c *checker) index(node int32) operand {
 			}
 		}
 	}
-	if T.Under(x.typ) == types.KindPointer {
+	for _, p := range c.written {
+		if at := c.strip(n.A); p == node && T.IsShared(x.typ) && c.oneKind(T.Elem(T.Underlying(x.typ)), types.KindArray, types.KindSlice, types.KindMap) {
+			// With the `*` the write would be refused.
+			c.sharedWritten(node, at, "`"+c.text(node)+"` is assigned")
+			return invalid()
+		}
+	}
+	if T.Points(x.typ) {
+		shared := T.IsShared(x.typ)
 		switch T.Under(T.Elem(x.typ)) {
 		case types.KindString, types.KindArray, types.KindSlice, types.KindMap:
-			d.Notes = []string{"fields and methods are reached through a pointer by themselves; elements are not"}
-			d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "(*" + c.tree.Text(n.A) + ")", Text: "index what the pointer owns"}}
+			d.Notes = []string{"fields and methods are reached through a " + pick(shared, "shared value", "pointer") + " by themselves; elements are not"}
+			d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "(*" + c.tree.Text(n.A) + ")", Text: "index what " + pick(shared, "is shared", "the pointer owns")}}
 		}
 	}
 	c.report(d)
@@ -1097,7 +1125,9 @@ func (c *checker) sliceExpr(node int32) operand {
 		Message: "`" + c.text(n.A) + "` is " + c.describe(x) + " and has no part to take",
 		Primary: diag.Label{Span: c.span(n.A), Text: "not a string, an array or a slice"},
 	}
-	c.shapeless(&d, cut, "a slice expression", "~[]int", "")
+	if !c.starWanted(&d, n.A, cut, true, func(elem types.Type) bool { return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice) }) {
+		c.shapeless(&d, cut, "a slice expression", "~[]int", "")
+	}
 	c.report(d)
 	return invalid()
 }
@@ -1203,6 +1233,9 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 			Message: "`" + c.typeName(written) + "` has no literal written with braces",
 			Primary: diag.Label{Span: n.Span, Text: "braces build structs, arrays, slices and maps"},
 			Help:    []string{"to convert a value to `" + c.typeName(written) + "`, use parentheses: `" + c.typeName(written) + "(x)`"},
+		}
+		if T.IsShared(written) {
+			c.sharedBraces(&d, node, written)
 		}
 		if T.IsParam(written) {
 			d.Help = []string{}

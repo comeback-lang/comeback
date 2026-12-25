@@ -1,0 +1,7 @@
+package main
+
+var x = shared Config{name: "a"}
+
+var y = shared func(n int) int { return n }
+
+var z = shared func(int) int { return 1 }

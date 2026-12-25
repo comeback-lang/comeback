@@ -1,0 +1,111 @@
+package main
+
+type Routes struct {
+	paths []string
+}
+
+func (r Routes) Has(path string) bool {
+	for _, p := range r.paths {
+		if p == path {
+			return true
+		}
+	}
+	return false
+}
+
+type Server struct {
+	name   string
+	routes Routes
+	main   *Routes
+	inner  shared Routes
+}
+
+func (s Server) Handle(path string) string {
+	return s.name + path
+}
+
+func (s Server) Split(n int) (string, int) {
+	return s.name, n * 2
+}
+
+func (s inout Server) cleanup() {
+	println("free", s.name)
+}
+
+type Wide struct {
+	Server
+	n int
+}
+
+type Handler interface {
+	Handle(path string) string
+}
+
+type Either interface {
+	Server | Wide
+	Handle(path string) string
+}
+
+func server(name string) shared Server {
+	return shared(Server{name: name, routes: Routes{paths: []string{"/a"}}, main: new(Routes{paths: []string{"/b"}}), inner: shared(Routes{paths: []string{"/c"}})})
+}
+
+// The function value is one more owner of the server.
+func handler(s shared Server) func(string) string {
+	return s.Handle
+}
+
+func routes(s shared Server) [](func(string) bool) {
+	return [](func(string) bool){s.routes.Has, s.main.Has, s.inner.Has, (*s).routes.Has}
+}
+
+func later(s shared Server) func() func(string) bool {
+	return func() func(string) bool { return s.routes.Has }
+}
+
+func call(f func(string) string) string {
+	return f("/called")
+}
+
+func held[H Handler](h sink H) func(string) string {
+	return h.Handle
+}
+
+type Mux struct {
+	run map[string]func(string) string
+}
+
+func main() {
+	h := handler(server("one"))
+	println(h("/a"), h("/b"))
+
+	s := server("two")
+	mux := Mux{run: map[string]func(string) string{"x": s.Handle}}
+	// One that is only called borrows the server from the variable, as every method value does.
+	split := s.Split
+	name, n := split(4)
+	println(name, n)
+	s = server("three")
+	if f := &mux.run["x"] {
+		println(f("/x"))
+	}
+
+	for _, has := range &routes(s) {
+		print(has("/a"), has("/b"), has("/c"), " ")
+	}
+	println()
+	println(later(s)()("/a"), call(s.Handle))
+
+	wide := shared(Wide{Server: Server{name: "wide", routes: Routes{paths: []string{}}, main: new(Routes{paths: []string{}}), inner: s.inner}, n: 1})
+	w, inner := wide.Handle, wide.Server.Handle
+	println(w("/w"), inner("/i"))
+
+	var i Handler = Server{name: "behind an interface", routes: Routes{paths: []string{}}, main: new(Routes{paths: []string{}}), inner: s.inner}
+	var u Either = Wide{Server: Server{name: "in a union", routes: Routes{paths: []string{}}, main: new(Routes{paths: []string{}}), inner: s.inner}, n: 2}
+	of, member := shared(i), shared(u)
+	a, b := of.Handle, member.Handle
+	println(a("/a"), b("/b"))
+
+	println(held(s)("/held"), held(server("four"))("/held"))
+	println("end")
+}

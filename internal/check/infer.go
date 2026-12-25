@@ -197,6 +197,9 @@ func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operan
 				continue
 			}
 			have = x.typ
+			if !variadic || i < nparams-1 || spread {
+				have = c.sharedSays(have, want, p)
+			}
 		}
 		before, was := types.CopyOf(bound), copyFlags(fixed)
 		fits, bad := c.argumentSays(want, have, params, bound, fixed, c.saysLoosely(p))
@@ -412,7 +415,11 @@ func (c *checker) boundSoFar(gfi int32, given []types.Type, args []operand, spre
 		if want == types.Invalid || !typed || x.typ == types.Invalid || T.IsUntyped(x.typ) || T.Kind(x.typ) == types.KindTuple {
 			continue
 		}
-		if _, bad := c.argumentSays(want, x.typ, d.params, bound, fixed, c.saysLoosely(p)); bad >= 0 {
+		have := x.typ
+		if !variadic || i < nparams-1 || spread {
+			have = c.sharedSays(have, want, p)
+		}
+		if _, bad := c.argumentSays(want, have, d.params, bound, fixed, c.saysLoosely(p)); bad >= 0 {
 			return []types.Type{}, false
 		}
 	}
@@ -1152,7 +1159,7 @@ func (c *checker) sameForm(want types.Type, have types.Type, params []types.Type
 			inner = marksExact
 		}
 		return c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, inner)
-	case types.KindSlice, types.KindPointer:
+	case types.KindSlice, types.KindPointer, types.KindShared:
 		return c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, below)
 	case types.KindArray:
 		return T.Len(a) == T.Len(b) && c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, below)

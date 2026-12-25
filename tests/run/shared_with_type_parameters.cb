@@ -1,0 +1,143 @@
+package main
+
+type Lookuper interface {
+	Lookup(key string) int
+}
+
+type Copied interface {
+	copyable
+	Lookup(key string) int
+}
+
+type Config struct {
+	limits map[string]int
+}
+
+func (c Config) Lookup(key string) int {
+	return c.limits[key] or { -1 }
+}
+
+type Wide struct {
+	Config
+	n int
+}
+
+type Number struct {
+	n int
+}
+
+func (n Number) Lookup(key string) int {
+	return n.n + len(key)
+}
+
+// Cache holds shared values of any type, and gives each caller an owner of its own.
+type Cache[K comparable, V any] struct {
+	entries map[K]shared V
+	made    int
+}
+
+func (c inout Cache[K, V]) Get(key sink K, make func(K) V) shared V {
+	if v := c.entries[key] {
+		return v
+	}
+	v := shared(make(key))
+	c.made++
+	c.entries[key] = v
+	return v
+}
+
+type Stack[T any] struct {
+	top shared Cell[T]?
+}
+
+type Cell[T any] struct {
+	value T
+	below shared Cell[T]?
+}
+
+func (s Stack[T]) Push(v sink T) Stack[T] {
+	return Stack[T]{top: shared(Cell[T]{value: v, below: s.top})}
+}
+
+func (s Stack[T]) Pop() Stack[T] {
+	c := s.top or { return Stack[T]{} }
+	return Stack[T]{top: c.below}
+}
+
+func (s Stack[T]) Len() int {
+	n, at := 0, s.top
+	for c := at {
+		n++
+		at = c.below
+	}
+	return n
+}
+
+func twice[L Lookuper](l L) int {
+	return l.Lookup("a") + l.Lookup("b")
+}
+
+func method[L Lookuper](l sink L) func(string) int {
+	return l.Lookup
+}
+
+func copied[L Copied](l L) (func(string) int, int) {
+	return l.Lookup, l.Lookup("a")
+}
+
+func pointed[L Lookuper](l *L) int {
+	f := l.Lookup
+	return l.Lookup("a") + f("a")
+}
+
+func shares[L Lookuper](l sink L) (shared L, int) {
+	s := shared(l)
+	return s, s.Lookup("a")
+}
+
+func keeps[L Lookuper](l sink L) Lookuper {
+	return l
+}
+
+func same[T comparable](a shared T, b shared T) bool {
+	return *a == *b
+}
+
+func values[T cloneable](xs []shared T) []T {
+	out := []T{}
+	for _, x := range xs {
+		out = append(out, clone(*x))
+	}
+	return out
+}
+
+func config(n int) Config {
+	return Config{limits: map[string]int{"a": n}}
+}
+
+func main() {
+	cache := Cache[string, []int]{}
+	a := cache.Get("abc", func(k string) []int { return []int{len(k)} })
+	b := cache.Get("abc", func(k string) []int { return []int{} })
+	println((*a)[0], (*b)[0], cache.made)
+
+	one := Stack[string]{}.Push("x")
+	two := one.Push("y").Push("z")
+	println(one.Len(), two.Len(), two.Pop().Pop().Len(), (two.top or { return }).value)
+
+	println(twice(shared(config(1))), twice(shared(Wide{Config: config(2), n: 1})), twice(shared(Number{n: 3})), twice(config(4)))
+	println(method(shared(config(1)))("a"), method(shared(Wide{Config: config(2), n: 1}))("a"), method(config(4))("a"))
+	f, n := copied(shared(config(5)))
+	g, m := copied(Number{n: 6})
+	println(f("a"), n, g("a"), m)
+	println(pointed(new(shared(Wide{Config: config(2), n: 1}))), pointed(new(config(3))))
+
+	s, k := shares(config(7))
+	deep, l := shares(s)
+	println(s.Lookup("a"), k, (*deep).Lookup("a"), l)
+	println(keeps(shared(config(8))).Lookup("a"))
+
+	println(same(shared("x"), shared("x")), same(shared(1), shared(2)))
+	xs := values([]shared []int{a, shared([]int{4, 5})})
+	println(len(xs), xs[1][1])
+}

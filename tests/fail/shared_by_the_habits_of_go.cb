@@ -1,0 +1,43 @@
+package main
+
+type Config struct {
+	name string
+	port int
+}
+
+type Server struct {
+	cfg  shared Config
+	next shared Config?
+}
+
+type Point struct {
+	x int
+}
+
+type Handle shared Point
+
+func keep(c shared Config) int {
+	return c.port
+}
+
+func point(p shared Point) int {
+	return p.x
+}
+
+func main() {
+	s := Server{cfg: shared(Config{name: "s"}), next: none}
+	s.next = &Config{name: "assigned"}
+	var c shared Config = &Config{name: "declared"}
+	var may shared Config? = &Config{name: "maybe"}
+	println(keep(&Config{name: "argument"}), keep(c), s.cfg.port)
+	if m := may {
+		println(m.name)
+	}
+	brief := []shared Point{{x: 1}}
+	h := Handle{x: 2}
+	made := make(shared Point)
+	println(brief[0].x, h.x, made.x)
+	loose := Point{x: 3}
+	println(point(shared loose))
+	println((shared &Config{name: "and"}).port)
+}

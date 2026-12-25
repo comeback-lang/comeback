@@ -1217,7 +1217,7 @@ func (c *checker) orExpr(node int32) operand {
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "remove the `or`"}},
 		}
 		c.oneValue(&d, n.A, x.typ)
-		if star := c.starBefore(n.A); star >= 0 && T.Under(x.typ) == types.KindPointer && c.wraps(T.Elem(x.typ)) {
+		if star := c.starBefore(n.A); star >= 0 && T.Points(x.typ) && c.wraps(T.Elem(x.typ)) {
 			// `*p or { ... }` handles `p`, which a unary operator does not take
 			// along: what the pointer owns is the optional.
 			owned := "*" + c.text(n.A)
@@ -2266,6 +2266,8 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		why = "an interface value holds a value of some type that implements it, and none can be chosen for the program"
 	case k == types.KindPointer:
 		why = "an owning pointer always points at a value on the heap, and none can be chosen for the program"
+	case k == types.KindShared:
+		why = "a shared value always leads to the value that it shares, and none can be chosen for the program"
 	case k == types.KindFunc:
 		why = "a function value always refers to a function, and none can be chosen for the program"
 	}
@@ -2316,6 +2318,12 @@ func (c *checker) appendFromZero(first int32, x operand) bool {
 	}
 	entry := c.text(first)
 	e := c.spare("e", "entry")
+	if c.info.Types.IsShared(x.typ) {
+		// The slice behind the entry has other owners, and does not grow under them.
+		mine := c.spare("mine", "own")
+		c.noZero(first, x.typ, "the entry `"+entry+"`", "`append` starts from the zero value when the key is missing", "what an entry shares never changes: grow a copy and store that, and say what happens where there is no entry: `if "+e+" := "+entry+" { "+mine+" := clone(*"+e+"); "+mine+" = append("+mine+", ...); "+entry+" = shared("+mine+") } else { "+entry+" = shared(...) }`", false)
+		return true
+	}
 	c.noZero(first, x.typ, "the entry `"+entry+"`", "`append` starts from the zero value when the key is missing", "grow the entry where there is one, and say what happens where there is none: `if "+e+" := &"+entry+" { "+e+" = append("+e+", ...) } else { "+entry+" = ... }`", false)
 	return true
 }

@@ -31,6 +31,13 @@ const (
 	// interface value it would look like any other value, and the error would be
 	// forgotten without a word.
 	HoldsError
+	// MethodNotShared is a method with a receiver that is changed or taken over, of a value
+	// that is shared: nothing does either to that.
+	MethodNotShared
+	// SharedDynamic is a method of an interface value that is shared, or of a value that is
+	// shared and whose type a type parameter stands for. This version of cb calls it through
+	// the shared value, and makes no method table with it.
+	SharedDynamic
 )
 
 // CarriesError reports whether x is a result type, or an optional of one.
@@ -108,7 +115,8 @@ type Flaw struct {
 // A type that is itself an interface has the methods it asks for. A union has, beyond
 // those it lists, every method that all of its members have: it is stored in an
 // interface as the member it holds, so the members are what must fit. Any other type
-// has the methods declared on it and those promoted from its embedded fields.
+// has the methods declared on it and those promoted from its embedded fields. A shared
+// value has the methods of the value it leads to that only read their receiver.
 func (t *Table) Implements(x Type, iface Type) Flaw {
 	if t.MayCarryError(x) {
 		return Flaw{Kind: HoldsError}
@@ -161,10 +169,18 @@ func (t *Table) Implements(x Type, iface Type) Flaw {
 // has reports whether a type that is not an interface has a method an interface asks
 // for, declared on it or promoted from an embedded field.
 func (t *Table) has(x Type, asked IMethod) Flaw {
-	sel := t.LookupFrom(x, asked.Name, asked.Pkg)
+	sel := t.MethodOf(x, asked.Name, asked.Pkg)
+	if t.IsShared(x) {
+		switch {
+		case sel.Kind == InterfaceSel, t.IsUnion(t.Elem(t.Underlying(x))):
+			return Flaw{Kind: SharedDynamic, Asked: asked}
+		case (sel.Kind == MethodSel || sel.Kind == SinkNotPromoted) && sel.Method.Mode != ModeDefault:
+			return Flaw{Kind: MethodNotShared, Asked: asked, Found: sel}
+		}
+	}
 	switch sel.Kind {
 	case NotFound:
-		if other := t.Lookup(x, asked.Name); other.Kind == MethodSel {
+		if other := t.MethodOf(x, asked.Name, bySpelling); other.Kind == MethodSel {
 			// A method of that spelling, which is the name of another package.
 			return Flaw{Kind: MethodOfOtherPackage, Asked: asked, Found: other}
 		}

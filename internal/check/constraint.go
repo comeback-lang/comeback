@@ -1185,6 +1185,18 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 		d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
 		d.Help = []string{"use as the key what tells two values apart and never changes, such as a name or a number"}
 	}
+	part := key
+	if !T.IsShared(key) {
+		part, _ = c.partWithoutEquality(key, "", 0)
+	}
+	if part != types.Invalid && T.IsShared(part) {
+		why, _ := c.noEquality(key)
+		d.Notes = []string{"a map finds an entry by comparing keys, so its key type must be comparable", why[0]}
+		d.Help = []string{"use as the key what tells two values apart, such as a name or a number"}
+		if elem := T.Elem(part); part == key && T.Comparable(elem) {
+			d.Help = []string{"to find an entry by the value that is shared, make the key type `" + c.typeName(elem) + "`, and write `*` before the shared value that is looked for"}
+		}
+	}
 	if p := c.paramWithoutEquality(key, 0); p != types.Invalid && p != key && !c.neverCompared(key, 0) {
 		// A key type made with a type parameter that may stand for a type without `==`.
 		why, help := c.noEquality(key)
@@ -1535,7 +1547,12 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 		if l.told {
 			return
 		}
-		r.Message += ": it " + l.reason
+		if l.reason == "" {
+			// What this version of cb does not do yet.
+			r.Message += " in this version of cb: " + l.limit
+		} else {
+			r.Message += ": it " + l.reason
+		}
 		r.Primary.Text = "the type argument for `" + param + "`"
 		r.Related = append(r.Related, l.related...)
 		r.Notes = append(r.Notes, l.notes...)

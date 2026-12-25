@@ -251,7 +251,7 @@ func (c *checker) part(place mir.Place) (string, bool) {
 	}
 	for i, step := range place.Proj {
 		switch {
-		case step.Kind == mir.ProjDeref && T.Under(t) == types.KindPointer:
+		case step.Kind == mir.ProjDeref && T.Under(t) == types.KindPointer, step.Kind == mir.ProjShared:
 			if i == len(place.Proj)-1 {
 				name = "*" + name
 			}
@@ -462,6 +462,9 @@ func (c *checker) breaks(ls loans, x clash) {
 		return
 	}
 	if l.kind == loanHold {
+		if name, ok := c.part(l.place); ok {
+			lent = "`" + name + "`" // also behind a pointer or a shared value: `s.cfg.hosts`
+		}
 		c.heldByLoop(x, l, what, lent)
 		return
 	}
@@ -947,6 +950,9 @@ func (c *checker) breaks(ls loans, x clash) {
 	}
 	if l.via == viaClosure && l.loop {
 		c.loopWords(&d, l, what)
+		if owner, name := c.sharedArgument(x.acc); owner != "" && x.acc.how == accLend {
+			d.Help = []string{"let the loop have an owner of its own: `" + name + " := " + owner + "` before the loop, and `" + name + "` in place of `" + owner + "` after `range`; the copy costs a count, and what is shared is not copied"}
+		}
 	} else if x.acc.captured && x.acc.loop {
 		c.bodyWords(&d, x, whose)
 	}
@@ -2041,6 +2047,12 @@ func (c *checker) heldByLoop(x clash, l loan, what string, lent string) {
 		d.Notes = []string{"a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice"}
 		d.Help = []string{"a loop that counts, `for i := 0; i < len(" + strings.Trim(lent, "`") + "); i++`, holds nothing: its body may change " + lent + " freely"}
 	}
+	if owner, name, through, ok := c.ownerOf(l.place); ok {
+		// The loop reads what is shared: any owner keeps it, and nobody changes it.
+		d.Primary.Text = "the " + kind + " that the loop is walking is reached through this"
+		d.Notes = []string{"a `range` loop holds the " + kind + " it ranges over while it runs, and `" + owner + "` is the owner that it is reached through: were `" + owner + "` given another value, this one could end"}
+		d.Help = []string{"let the loop have an owner of its own: `" + name + " := " + owner + "` before the loop, and `range " + through + "`; the copy costs a count, and what is shared is not copied"}
+	}
 	if x.acc.captured && x.acc.loop && x.acc.how == accBorrowMut && what == lent {
 		// The body of a loop over a function, inside the loop that walks the place:
 		// nobody wrote a borrow, and what the body does may be what the loop allows.
@@ -2133,6 +2145,9 @@ func (c *checker) overlap(ls loans, x clash) {
 	default:
 		d.Notes = []string{"what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument"}
 		d.Help = []string{"give the call values that do not overlap: read or `clone` one of them into a variable before the call"}
+		if owner, name := c.sharedArgument(q); owner != "" && p.how.changes() && !q.how.changes() {
+			d.Help = []string{"give the call an owner of its own: `" + name + " := " + owner + "` before the call, and `" + name + "` in place of `" + owner + "`; the copy costs a count, and what is shared is not copied"}
+		}
 		if x.beside && c.cut(p.span) && c.cut(q.span) {
 			d.Notes = append(d.Notes, "two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs")
 			d.Help = []string{"lend the slice once, with the index where its parts meet, and let the function work on one part after the other", "or give the call a value of its own for one of them, made with `clone` before the call"}

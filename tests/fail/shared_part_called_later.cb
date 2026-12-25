@@ -1,0 +1,15 @@
+package main
+
+type Hook struct {
+	run func(int)
+}
+
+func hook(name string) shared Hook {
+	return shared(Hook{run: func(n int) { println(name, n) }})
+}
+
+func main() {
+	defer hook("last").run(1)
+	h := hook("first")
+	defer h.run(2)
+}

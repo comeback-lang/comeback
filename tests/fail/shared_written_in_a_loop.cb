@@ -1,0 +1,30 @@
+package main
+
+type Config struct {
+	port  int
+	hosts []string
+}
+
+func change(cs inout []shared Config, m inout map[string]shared Config) {
+	for _, c := range &cs {
+		c.port = 1
+	}
+	for i, c := range cs {
+		c.port = i
+	}
+	for _, c := range cs {
+		c.port = 2
+		c.port = 3
+	}
+	if c := m["a"] {
+		c.port = 4
+	}
+	c := m["a"] or { return }
+	c.port = 5
+}
+
+func main() {
+	cs := []shared Config{shared(Config{port: 1, hosts: []string{}})}
+	m := map[string]shared Config{"a": cs[0]}
+	change(&cs, &m)
+}

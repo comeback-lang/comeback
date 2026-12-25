@@ -1,0 +1,34 @@
+package main
+
+func keep(cfg shared Config) shared Config {
+}
+
+func parts(cfg shared Config) (shared Table, error) {
+}
+
+func do(key string) (v any, err error, shared bool) {
+}
+
+func mark(shared bool) {
+}
+
+func both(shared bool) (shared Table, shared Table) {
+}
+
+func load() (shared Config) {
+}
+
+func find() (shared Config?) {
+}
+
+func several() (int, shared Config) {
+}
+
+func failing() (int, string, shared Config?) ! error {
+}
+
+func named() (ok bool, shared bool) {
+}
+
+func modes(shared inout Config, a, b sink Config) {
+}

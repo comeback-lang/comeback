@@ -1,0 +1,105 @@
+error[E0801]: `&` before a literal does not exist in comeback
+  at fail/shared_by_the_habits_of_go.cb:29:11
+   |
+29 |     s.next = &Config{name: "assigned"}
+   |              ^ this would be Go's pointer to a new value
+   |
+note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`
+note: comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`
+help: to share the value, write `shared`
+   |
+29 |     s.next = shared(Config{name: "assigned"})
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0803]: `&Config{name: "declared"}` refers to a value that is gone when the statement ends
+  at fail/shared_by_the_habits_of_go.cb:30:24
+   |
+30 |     var c shared Config = &Config{name: "declared"}
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what this borrows
+   |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: to share the value, write `shared`
+   |
+30 |     var c shared Config = shared(Config{name: "declared"})
+   |                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0803]: `&Config{name: "maybe"}` refers to a value that is gone when the statement ends
+  at fail/shared_by_the_habits_of_go.cb:31:27
+   |
+31 |     var may shared Config? = &Config{name: "maybe"}
+   |                              ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what this borrows
+   |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: to share the value, write `shared`
+   |
+31 |     var may shared Config? = shared(Config{name: "maybe"})
+   |                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0801]: `&` marks an argument that the function may change, and parameter `c` of `keep` is not `inout`
+  at fail/shared_by_the_habits_of_go.cb:32:15
+   |
+19 | func keep(c shared Config) int {
+   |           ~ declared here without `inout`
+  ...
+32 |     println(keep(&Config{name: "argument"}), keep(c), s.cfg.port)
+   |                  ^ the function only reads its argument
+   |
+help: to share the value, write `shared`
+   |
+32 |     println(keep(shared(Config{name: "argument"})), keep(c), s.cfg.port)
+   |                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0420]: `shared Point` has no literal written with braces
+  at fail/shared_by_the_habits_of_go.cb:36:26
+   |
+36 |     brief := []shared Point{{x: 1}}
+   |                             ^^^^^^ braces build structs, arrays, slices and maps
+   |
+note: braces build a value, and a shared value is made of one: `shared(...)` moves it into storage that all its owners read
+help: make the value, and share it
+   |
+36 |     brief := []shared Point{shared(Point{x: 1})}
+   |                             ++++++++++++      +
+
+error[E0420]: `Handle` has no literal written with braces
+  at fail/shared_by_the_habits_of_go.cb:37:7
+   |
+37 |     h := Handle{x: 2}
+   |          ^^^^^^^^^^^^ braces build structs, arrays, slices and maps
+   |
+note: braces build a value, and a shared value is made of one: `shared(...)` moves it into storage that all its owners read
+help: make the value, and share it
+   |
+37 |     h := Handle(shared(Point{x: 2}))
+   |                ~~~~~~~~~~~~~~~~~~~~~
+
+error[E0422]: `make` builds slices and maps, and `shared Point` is neither
+  at fail/shared_by_the_habits_of_go.cb:38:15
+   |
+38 |     made := make(shared Point)
+   |                  ^^^^^^^^^^^^ not a slice or map type
+   |
+help: make the value, and share it: `shared(Point{ ... })`
+
+error[E0213]: `loose` is not a type
+  at fail/shared_by_the_habits_of_go.cb:41:23
+   |
+41 |     println(point(shared loose))
+   |                          ^^^^^ `shared` is followed by a type here, and this is a value
+   |
+note: in front of a type the word makes another type, `shared T`; a value is shared by the builtin of the same name, which is called
+help: share the value
+   |
+41 |     println(point(shared(loose)))
+   |                         ~~~~~~~
+
+error[E0403]: the builtin `shared` can only be called
+  at fail/shared_by_the_habits_of_go.cb:42:11
+   |
+42 |     println((shared &Config{name: "and"}).port)
+   |              ^^^^^^ `shared` is not called here
+   |
+note: a builtin function is not a value: it cannot be stored or passed
+help: to share a value, write it in parentheses, with no `&`: `shared(value)`
+
+cb: found 9 errors; run `cb explain E0801` to read more about the first

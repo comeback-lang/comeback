@@ -239,7 +239,7 @@ TypeArgs  = "[" Type { "," Type } [ "," ] "]" .
 QualifiedIdent = PackageName "." identifier .
 
 TypeLit   = ArrayType | SliceType | MapType | StructType | InterfaceType |
-            PointerType | FunctionType .
+            PointerType | SharedType | FunctionType .
 
 ArrayType = "[" ( Expression | "..." ) "]" CoreType .
 SliceType = "[" "]" CoreType .
@@ -254,8 +254,18 @@ MapType   = "map" "[" PlainType "]" CoreType .
 // around it, or a method value of a method with an inout receiver. The word is a
 // keyword only where func follows it, so in (mutating func()) it is the mark of the
 // type and not the name of a parameter. A function literal is not written with it.
+//
+// shared T is a value that several owners share and that none of them changes; the word
+// binds like the star, so shared Config? is an optional of a shared Config. It is a
+// keyword only where a type is expected and one follows it. In the parameters of a
+// function that has a body it is a name wherever the list can be read so, as in
+// (shared bool). In every other list, that of the results and those of a function type
+// and of a method that an interface lists, it is a name only beside an entry that has
+// one: (v any, err error, shared bool) are three names, and (int, shared Config) and
+// (shared Config) are types.
 
 PointerType  = "*" CoreType .
+SharedType   = "shared" CoreType .
 FunctionType = [ "mutating" ] "func" Signature .
 
 // An interface lists methods, or the member types of a closed union, or both. The mode

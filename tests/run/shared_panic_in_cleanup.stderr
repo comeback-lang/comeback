@@ -1,0 +1,5 @@
+fatal error: a panic left the cleanup method `main.Loud.cleanup`
+panic: cleaning abc
+  at shared_panic_in_cleanup.cb:9:3, in main.Loud.cleanup
+  called from shared_panic_in_cleanup.cb:17:2, in main.work (freeing a `Loud`)
+  called from shared_panic_in_cleanup.cb:21:10, in main.main

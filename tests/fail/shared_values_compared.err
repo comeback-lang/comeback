@@ -1,0 +1,44 @@
+error[E0425]: values of type `shared Point` cannot be compared with `==`
+  at fail/shared_values_compared.cb:17:12
+   |
+17 |     println(a == b)
+   |               ^^ `==` is not defined on `shared Point`
+   |
+note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+help: to compare the values that are shared, write `*` before each side, as in `*a == *b`
+
+error[E0425]: values of type `shared List` cannot be compared with `!=`
+  at fail/shared_values_compared.cb:19:12
+   |
+19 |     println(l != l)
+   |               ^^ `!=` is not defined on `shared List`
+   |
+note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+help: compare what tells two of the values apart, such as a name or a number
+
+error[E0425]: values of type `Holder` cannot be compared with `==`
+  at fail/shared_values_compared.cb:20:24
+   |
+20 |     println(Holder{at: a} == Holder{at: b})
+   |                           ^^ `==` is not defined on `Holder`
+   |
+note: a `Holder` holds a shared value in its field `at`, and `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+
+error[E0503]: `a` is always there: it is of type `shared Point`
+  at fail/shared_values_compared.cb:21:15
+   |
+21 |     println(a == none)
+   |             ~ this is `shared Point`
+   |                  ^^^^ only an optional, written `T?`, can be compared with `none`
+
+error[E0425]: `shared Point` cannot be the key type of a map
+  at fail/shared_values_compared.cb:22:14
+   |
+22 |     seen := map[shared Point]bool{}
+   |                 ^^^^^^^^^^^^ values of this type cannot be compared with `==`
+   |
+note: a map finds an entry by comparing keys, so its key type must be comparable
+note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+help: to find an entry by the value that is shared, make the key type `Point`, and write `*` before the shared value that is looked for
+
+cb: found 5 errors; run `cb explain E0425` to read more about the first

@@ -210,6 +210,7 @@ const (
 	ViewSource            = "E1506"
 	ViewGiven             = "E1507"
 	ViewOfItself          = "E1508"
+	SharedWritten         = "E1509"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -3160,11 +3161,12 @@ interface, or give Label the method:
     }
 `},
 	{MovedOutOfPlace, "a value of a move type is taken out of a place that cannot be left empty", `
-Every value has one owner. A value of a copy type, such as an int, a string or a struct
-of them, is copied wherever it is stored. A value of a move type is not: a slice, a map,
-an owning pointer, a function value, an interface value, and every struct, array, optional
-or result that holds one. Storing it somewhere else, returning it, or passing it to a
-sink parameter moves it, and the place it came from is left without a value.
+Every value has one owner, but for one that is made with shared(...), which has as many as
+there are copies of its shared T. A value of a copy type, such as an int, a string, a shared
+T or a struct of them, is copied wherever it is stored. A value of a move type is not: a
+slice, a map, an owning pointer, a function value, an interface value, and every struct,
+array, optional or result that holds one. Storing it somewhere else, returning it, or
+passing it to a sink parameter moves it, and the place it came from is left without a value.
 
 Only two kinds of place can be left without a value: a whole local variable and a sink
 parameter, and a field of one of them. An element of a slice, an entry of a map, a
@@ -3378,10 +3380,10 @@ it where it is.
 	{UsedBeforeValue, "a variable or a result is used before it has a value", `
 Most types have a zero value, and a variable of such a type that is declared without a
 value starts there, as in Go: 0, false, the empty string, an empty slice or map, none.
-Some types have none: an owning pointer, an interface value, a function value, a result
-type, and every struct or array that holds one. A variable of such a type holds nothing
-until it is assigned, and the compiler checks, on every way through the function, that
-it is assigned before it is used.
+Some types have none: an owning pointer, a shared value, an interface value, a function
+value, a result type, and every struct or array that holds one. A variable of such a type
+holds nothing until it is assigned, and the compiler checks, on every way through the
+function, that it is assigned before it is used.
 
 Example of the mistake:
 
@@ -7244,8 +7246,10 @@ types, such as ~int | ~string, grants both.
 comparable admits the types that == compares: numbers, strings, booleans, enums,
 interface values, and a struct, an array or an optional made of such types. A
 slice, a map and a function value have no ==, and an owning pointer is the only pointer to
-its value, so two of them are never the same. A struct or an array that holds one of these
-is not comparable either, and the message names the field that stands in the way.
+its value, so two of them are never the same. Two shared values have none either: it could
+ask whether they are one value or whether the values are equal. A struct or an array that
+holds one of these is not comparable either, and the message names the field that stands in
+the way.
 
 A type parameter is a type argument where its own constraint says as much: inside
 func Find[T any], a T does not satisfy comparable, since T may stand for a slice. Give T
@@ -8086,6 +8090,41 @@ Keep the position instead, and take the part where it is used:
 
 The clause from &s lends the scanner itself, and not only what it refers to: the caller
 keeps it where it is for as long as it uses the token.
+`},
+	{SharedWritten, "a write to what several owners share", `
+A shared T is one of the owners of a value on the heap. It is copied, each copy is one more
+owner, and the value is freed with the last of them. Every owner may read the value at any
+time, so nothing changes it as long as there is one.
+
+Example of the mistake:
+
+    type Config struct {
+        Name  string
+        ports []int
+    }
+
+    func main() {
+        cfg := shared(Config{Name: "a", ports: []int{80}})
+        other := cfg
+        cfg.ports[0] = 81        refused: other reads it too
+        println(other.ports[0])
+    }
+
+The same holds for everything that is reached through the value: a field, an element, an
+entry of a map, what a pointer in it owns. None of it is assigned, lent with &, moved out,
+or changed by a method, and a mutating func that is kept there is not called.
+
+To change a value, change it before it is shared, or change a copy and share that:
+
+    mine := clone(*cfg)
+    mine.ports[0] = 81
+    cfg = shared(mine)
+
+The variable cfg is then the owner of another value, and other still reads the first one.
+
+Where every change makes a new value in this way, the owners that kept the old one go on
+reading what they had. A value that several owners change in place needs a lock around it,
+which this version of cb does not have yet.
 `},
 }
 

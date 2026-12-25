@@ -1,0 +1,18 @@
+package main
+
+type Config struct {
+	name string
+}
+
+type Handle shared Config
+
+func (h Handle) Name() string {
+	return h.name
+}
+
+func (s shared Config) Rename() {}
+
+func main() {
+	h := Handle(shared(Config{name: "c"}))
+	println(h.Name())
+}

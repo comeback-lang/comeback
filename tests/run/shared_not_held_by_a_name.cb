@@ -1,0 +1,87 @@
+package main
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct {
+	sides []int
+}
+
+func (s Square) Area() int { return s.sides[0] * s.sides[0] }
+
+type Inner struct {
+	times func(int) int
+}
+
+type Tool struct {
+	add    func(int) int
+	inner  Inner
+	each   func(yield func(int) bool)
+	square Square
+	maybe  Square?
+	number int
+	where  *Square
+}
+
+// cleanup shows when the last owner went.
+func (t inout Tool) cleanup() { println("gone", t.number) }
+
+func tool(k int) shared Tool {
+	return shared(Tool{
+		add:   func(n int) int { return n + k },
+		inner: Inner{times: func(n int) int { return n * k }},
+		each: func(yield func(int) bool) {
+			for i := range k {
+				if !yield(i) {
+					return
+				}
+			}
+		},
+		square: Square{sides: []int{k, k}},
+		maybe:  Square{sides: []int{k}},
+		number: k,
+		where:  new(Square{sides: []int{k + 1}}),
+	})
+}
+
+func seen(k int) shared Tool? {
+	if k == 0 {
+		return none
+	}
+	return tool(k)
+}
+
+func double() shared func(int) int {
+	return shared(func(n int) int { return 2 * n })
+}
+
+func area(s Shape) int { return s.Area() }
+
+func show(v any) bool {
+	if s := &v.(Square) {
+		return s.sides[0] == 6
+	}
+	return false
+}
+
+func main() {
+	// A function that lies in what is shared is called where it is.
+	println(tool(1).add(2))
+	println(tool(2).inner.times(3))
+	println((*double())(4))
+	println((seen(3) or { return }).add(1))
+	println((seen(0) or { tool(4) }).inner.times(5))
+	for i := range tool(3).each {
+		print(i, " ")
+	}
+	println()
+	// A part of a move type is lent to the call as an interface value.
+	println(area(tool(5).square), show(tool(6).square), area(*tool(7).where))
+	if _ := tool(8).maybe {
+		println("there")
+	}
+	var _ Shape = tool(9).square
+	var kept any = tool(10)
+	println((kept.(shared Tool) or { return }).add(1))
+}

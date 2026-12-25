@@ -1,0 +1,34 @@
+File package=main
+
+error[E0101]: a shared value is made with `shared(...)`
+  at SharedType/with_braces.cb:3:9
+  |
+3 | var x = shared Config{name: "a"}
+  |         ^^^^^^^^^^^^^ this is the type of a shared value
+  |
+note: `shared(v)` moves a value into storage of its own, which every copy of the result owns together with the others
+help: make the value, and share it
+  |
+3 | var x = shared(Config{name: "a"})
+  |               ~~~~~~~~~~~~~~~~~~~
+
+error[E0101]: a shared value is made with `shared(...)`
+  at SharedType/with_braces.cb:5:9
+  |
+5 | var y = shared func(n int) int { return n }
+  |         ^^^^^^^^^^^^^^^^^^^^^^ this is the type of a shared value
+  |
+note: `shared(v)` moves a value into storage of its own, which every copy of the result owns together with the others
+help: make the value, and share it
+  |
+5 | var y = shared(func(n int) int { return n })
+  |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0101]: a shared value is made with `shared(...)`
+  at SharedType/with_braces.cb:7:9
+  |
+7 | var z = shared func(int) int { return 1 }
+  |         ^^^^^^^^^^^^^^^^^^^^ this is the type of a shared value
+  |
+note: `shared(v)` moves a value into storage of its own, which every copy of the result owns together with the others
+help: write the value between the parentheses, as in `shared(func(int) int{ ... })`

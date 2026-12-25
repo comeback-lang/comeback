@@ -1,0 +1,15 @@
+package main
+
+type List struct {
+	items []int
+}
+
+// What is returned has an owner of its own, and borrows nothing.
+func at(l shared List) (func(int) int) from l {
+	return func(i int) int { return l.items[i] }
+}
+
+func main() {
+	l := shared(List{items: []int{1, 2}})
+	println(at(l)(1))
+}

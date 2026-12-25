@@ -434,7 +434,7 @@ func (c *checker) shapeless(d *diag.Diagnostic, typ types.Type, op string, such 
 		return
 	}
 	name := c.typeName(typ)
-	once := "the function is checked once, for every type `" + name + "` may stand for: " + op + " is allowed when all of them have one underlying type, and that type allows it"
+	once := "the function is checked once, for every type `" + name + "` may stand for: " + strings.TrimSuffix(op, " from") + " is allowed when all of them have one underlying type, and that type allows it"
 	set, known := T.StandsFor(typ)
 	core := T.Core(typ)
 	switch {
@@ -506,7 +506,9 @@ func (c *checker) badShapeFor(node int32, typ types.Type, message string, label 
 		Notes:   notes,
 		Help:    help,
 	}
-	c.shapeless(&d, typ, op, such, reason)
+	if !c.starShape(&d, node, typ, op, such) {
+		c.shapeless(&d, typ, op, such, reason)
+	}
 	c.report(d)
 	return invalid()
 }
