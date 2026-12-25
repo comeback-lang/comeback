@@ -1,0 +1,78 @@
+error[E0410]: `&lists[0:1][0] or { return }` lends `lists[0:1][0] or { return }` for writing, but `lists[0:1]` is a read only window
+  at fail/inline_window_element_found_written.cb:32:6
+   |
+32 |     set(&lists[0:1][0] or { return })
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the window only reads
+   |          ~~~~~~~~~~ `lists[0:1]` is a window made without `&`
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `w := &lists[0:1]`
+
+error[E0410]: `list[0]` is assigned, but `list` is a read only window
+  at fail/inline_window_element_found_written.cb:34:2
+   |
+33 |     list := &lists[0:1][0] or { return }
+   |              ~~~~~~~~~~ `list` is made through `lists[0:1]`, a window made without `&`
+34 |     list[0] = 8
+   |     ^^^^^^^ this would change what `list` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and make `list` through that: `w := &lists[0:1]`
+
+error[E0410]: `&shapes[0:1][0].(Square) or { return }` lends `shapes[0:1][0].(Square) or { return }` for writing, but `shapes[0:1]` is a read only window
+  at fail/inline_window_element_found_written.cb:36:7
+   |
+36 |     grow(&shapes[0:1][0].(Square) or { return })
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the window only reads
+   |           ~~~~~~~~~~~ `shapes[0:1]` is a window made without `&`
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `w := &shapes[0:1]`
+
+error[E0410]: `s.side` is assigned, but `s` is a borrow that cannot be written through
+  at fail/inline_window_element_found_written.cb:38:3
+   |
+37 |     if s := &shapes[0:1][0].(Square) {
+   |              ~~~~~~~~~~~ `s` is made through `shapes[0:1]`, a window made without `&`
+38 |         s.side = 9
+   |         ^^^^^^ this would change what `s` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and make `s` through that: `w := &shapes[0:1]`
+
+error[E0410]: `s.side` is assigned, but `s` is a borrow that cannot be written through
+  at fail/inline_window_element_found_written.cb:42:3
+   |
+40 |     switch s := &shapes[0:1][0].(type) {
+   |                  ~~~~~~~~~~~ `s` is made through `shapes[0:1]`, a window made without `&`
+41 |     case Square:
+42 |         s.side = 10
+   |         ^^^^^^ this would change what `s` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and make `s` through that: `w := &shapes[0:1]`
+
+error[E0410]: `m[0]` is assigned, but `m` is a read only window
+  at fail/inline_window_element_found_written.cb:45:3
+   |
+44 |     if m := &maps[0:1][0]["a"] or { return } {
+   |              ~~~~~~~~~ `m` is made through `maps[0:1]`, a window made without `&`
+45 |         m[0] = 11
+   |         ^^^^ this would change what `m` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and make `m` through that: `w := &maps[0:1]`
+
+error[E0410]: `n` is assigned, but `n` is a borrow that cannot be written through
+  at fail/inline_window_element_found_written.cb:48:3
+   |
+47 |     for _, n := range &lists[0:1][0] or { return } {
+   |                        ~~~~~~~~~~ `n` is made through `lists[0:1]`, a window made without `&`
+48 |         n = 12
+   |         ^ this would change what `n` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: to make `n` borrow another place from here on, lend it that place: `n = &...`. Without `&` an assignment writes to the place that `n` borrows
+help: give the window a name and make `n` through that: `w := &lists[0:1]`
+
+cb: found 7 errors; run `cb explain E0410` to read more about the first

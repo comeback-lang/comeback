@@ -1,0 +1,76 @@
+// A conversion between names for one type changes nothing of a value of a move type, so a
+// part of a place that is seen under another name is a part of the place, also under one
+// more conversion: `&Nums(Holder(h).list)` lends `h.list`. What no variable holds is lent
+// the same way, and is freed when the statement ends.
+package main
+
+type Ints []int
+
+type Nums []int
+
+type Holder struct {
+	list  Ints
+	lists []Ints
+	two   [2]Ints
+}
+
+type Box Holder
+
+// Shown says when it is cleaned up.
+type Shown []int
+
+func (s inout Shown) cleanup() {
+	println("cleaned up", len(s))
+}
+
+func seen(s Shown) int {
+	return s[0]
+}
+
+func numbers(n int) Nums {
+	return Nums{n, n}
+}
+
+func (n inout Nums) set(i int, v int) {
+	n[i] = v
+}
+
+func first(n Nums) int {
+	return n[0]
+}
+
+func put(n inout Nums, v int) {
+	n[0] = v
+}
+
+func grow(n inout var Nums) {
+	n = append(n, 99)
+}
+
+func box() Box {
+	return Box{list: Ints{1, 2}, lists: []Ints{Ints{3}, Ints{4}}, two: [2]Ints{Ints{5}, Ints{6}}}
+}
+
+func main() {
+	b := box()
+	put(&Nums(Holder(b).list), 10)
+	put(&Nums(Holder(b).two[1]), 60)
+	put(&Nums(Holder(b).lists[1]), 40)
+	i := 0
+	put(&Nums(Holder(b).two[i]), 50)
+	println(b.list[0], b.two[0][0], b.two[1][0], b.lists[1][0])
+
+	grow(&Nums(Holder(b).list))
+	list := &Nums(Holder(b).list)
+	list.set(1, 20)
+	println(len(b.list), b.list[1], b.list[2])
+	println(first(Nums(Holder(b).list)), len(Nums(Holder(b).two[1])))
+
+	put(&Nums(box().list), 7)
+	put(&Nums(Holder(box()).two[i]), 7)
+	println(first(Nums(box().list)), first(Nums(box().two[1])), len(Nums(box().lists[0])))
+
+	// The whole of what a call made becomes a Shown, and is cleaned up as one.
+	println(seen(Shown(numbers(8))))
+	println(len(Shown(numbers(9))))
+}

@@ -142,12 +142,7 @@ func (l *lowerer) path(node int32) path {
 		return l.path(n.A)
 	case syntax.NodeUnary:
 		if n.Op == syntax.And {
-			// The place a borrow stands for: a place of the program, or what an `or`
-			// under the `&` finds in one.
-			if inner := l.strip(n.A); l.tree.Node(inner).Kind == syntax.NodeOr {
-				return l.orPlace(inner, false)
-			}
-			return l.path(n.A)
+			return l.found(n.A)
 		}
 		if n.Op == syntax.Mul {
 			// `*p`: what the pointer owns.
@@ -208,10 +203,13 @@ func (l *lowerer) path(node int32) path {
 		// never held an entry and has no header that the two could share, and
 		// `len(Names(t.list))` reads the slice where it is. The same holds for a
 		// function seen under a type that takes by `inout var` what it takes by `inout`.
+		// So does a part of what the expression made, as in `Names(mk().list)`: it stays
+		// a part of that. The whole of what the expression made is a value, which
+		// conversion gives a temporary of its new type.
 		T := &l.info.Types
 		if l.info.ValueOf[node].Kind == constant.Unknown && l.callOf(node).Kind == check.CallConversion && l.tree.ListLen(n.B) == 1 {
 			arg := l.tree.ListAt(n.B, 0)
-			if T.Relabels(l.typeOf(arg), l.typeOf(node)) && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg) {
+			if T.Relabels(l.typeOf(arg), l.typeOf(node)) && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && (l.placeUnder(arg) || l.partUnder(arg)) {
 				p := l.path(arg)
 				p.steps = append(p.steps, step{as: l.typeOf(node)})
 				return p
@@ -222,6 +220,15 @@ func (l *lowerer) path(node int32) path {
 	// the expression read from a place stays there.
 	o := l.value(node, types.Invalid)
 	return path{root: l.view(o, n.Span), typ: o.Type, steps: []step{}}
+}
+
+// found lowers the place that is written under a `&`: a place of the program, or what an
+// `or` finds in one.
+func (l *lowerer) found(node int32) path {
+	if inner := l.strip(node); l.tree.Node(inner).Kind == syntax.NodeOr {
+		return l.orPlace(inner, false)
+	}
+	return l.path(node)
 }
 
 // placeUnder reports whether an expression is a place, or a place seen through
@@ -238,6 +245,33 @@ func (l *lowerer) placeUnder(node int32) bool {
 	}
 	arg := l.tree.ListAt(n.B, 0)
 	return T.Relabels(l.typeOf(arg), l.typeOf(node)) && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.placeUnder(arg)
+}
+
+// partUnder reports whether an expression is a part of something, of a place or of what
+// the expression made, or such a part seen through conversions between names for one type:
+// `Names(mk().list)`.
+func (l *lowerer) partUnder(node int32) bool {
+	T := &l.info.Types
+	node = l.strip(node)
+	n := l.tree.Node(node)
+	if l.info.ValueOf[node].Kind != constant.Unknown {
+		return false
+	}
+	switch n.Kind {
+	case syntax.NodeSelector:
+		return l.namedFunc(node) < 0 && !l.isMethodValue(node)
+	case syntax.NodeIndex:
+		return l.namedFunc(node) < 0 && l.under(l.typeOf(n.A)) != types.KindMap
+	case syntax.NodeUnary:
+		return n.Op == syntax.Mul
+	case syntax.NodeCall:
+		if l.callOf(node).Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
+			return false
+		}
+		arg := l.tree.ListAt(n.B, 0)
+		return T.Relabels(l.typeOf(arg), l.typeOf(node)) && !T.IsCopy(l.typeOf(arg)) && l.sameValue(arg) && l.partUnder(arg)
+	}
+	return false
 }
 
 // sameValue reports whether the argument of a conversion goes into it as the value it

@@ -332,6 +332,8 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 	node = l.strip(node)
 	n := l.tree.Node(node)
 	s := spot{}
+	outer := l.writes
+	l.writes = write
 	switch {
 	case n.Kind == syntax.NodeIndex && T.Under(l.typeOf(n.A)) == types.KindMap:
 		mt := l.typeOf(n.A)
@@ -375,7 +377,7 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 		}
 		l.cur = s.absent
 	default:
-		place, t := l.place(node)
+		place, t := l.commit(l.found(node))
 		held := l.stand(place, t, write, span)
 		s.absent, s.present = l.block(), l.block()
 		l.split(held, t, []int32{s.absent, s.present}, span)
@@ -384,6 +386,7 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 			s.fails, s.err, s.et = true, mir.Payload(held, mir.AltAbsent), T.Err(t)
 		}
 	}
+	l.writes = outer
 	return s
 }
 
@@ -419,7 +422,11 @@ func (l *lowerer) orPlace(node int32, looked bool) path {
 		if obj := l.info.Implicit[node]; obj != 0 && s.fails {
 			l.refer(obj, s.err, span) // the error stays where it is
 		}
+		// The statements of the block are no part of the place.
+		outer := l.writes
+		l.writes = false
 		l.stmts(handler.A)
+		l.writes = outer
 		l.close(source.Span{Start: handler.Span.End - 1, End: handler.Span.End})
 		if l.info.Aux[node] == check.OrLeaves {
 			l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})

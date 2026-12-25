@@ -1,0 +1,109 @@
+// `if v := &x or { ... }` looks twice where x is: `or` finds what x holds, which is an
+// optional once more, and `if` finds what that holds. Nothing is taken out of x or copied
+// on the way, so what is written through `v` stays in x.
+package main
+
+type Ints []int
+
+type Point struct {
+	x int
+	y int
+}
+
+func (p inout Point) right() {
+	p.x += 10
+}
+
+type Holder struct {
+	lists map[string](Ints?)
+	list  Ints??
+	point Point??
+	spots [](Point??)
+	count map[string](int?)
+}
+
+func add(n inout int, by int) {
+	n += by
+}
+
+// found says what is under a key, as it is written there.
+func found(h Holder, key string) {
+	if v := &h.lists[key] or { println(key, "is not there"); return } {
+		println(key, "holds", len(v), "and starts with", v[0])
+	} else {
+		println(key, "holds nothing")
+	}
+}
+
+func (h inout Holder) bump() {
+	if p := &h.point or { return } {
+		p.y--
+	}
+}
+
+func main() {
+	h := Holder{
+		lists: map[string](Ints?){"a": Ints{1, 2}, "b": none},
+		list:  Ints?(Ints{3}),
+		point: Point?(Point{x: 1, y: 2}),
+		spots: [](Point??){Point?(Point{x: 5, y: 6}), Point?(none), none},
+		count: map[string](int?){"n": 7, "none": none},
+	}
+
+	// Values of a move type: they stay with their owner.
+	if v := &h.lists["a"] or { return } {
+		v[0] = 10
+		add(&v[1], 20)
+	}
+	found(h, "a")
+	found(h, "b")
+	found(h, "c")
+	if v := &h.list or { return } {
+		v = Ints{30, 31}
+	}
+	if v := &h.list or { return } {
+		println(len(v), v[1])
+	}
+
+	// Values that are copied when they are read: what is written is not written to a copy.
+	if p := &h.point or { return } {
+		p.x = 40
+		p.right()
+		add(&p.y, 1)
+	}
+	h.bump()
+	if p := h.point or { return } {
+		println(p.x, p.y)
+	}
+	for i := range 3 {
+		if p := &h.spots[i] or { println("spot", i, "is empty"); continue } {
+			p.right()
+		} else {
+			println("spot", i, "has no point")
+		}
+	}
+	if p := h.spots[0] or { return } {
+		println(p.x, p.y)
+	}
+	if n := &h.count["n"] or { return } {
+		n++
+	}
+	if n := &h.count["n"] or { return } {
+		println(n)
+	}
+
+	// The same through a borrow of the place, and in a literal that reaches it.
+	place := &h.point
+	if p := &place or { return } {
+		p.y = 90
+	}
+	again := func() {
+		if p := &h.point or { return } {
+			p.y++
+		}
+	}
+	again()
+	if p := h.point or { return } {
+		println(p.x, p.y)
+	}
+}

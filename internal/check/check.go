@@ -206,7 +206,10 @@ type Object struct {
 	undecided bool
 	// rootless is set for a window or a borrow that was declared from a value that no
 	// variable holds, as the variable of a loop over `range &rows()`.
-	rootless   bool
+	rootless bool
+	// cutAt is, for the variable of a loop, the window made without `&` that its
+	// elements are reached through: nothing is written through the variable then.
+	cutAt      int32
 	consumedAt int32
 	writtenAt  int32
 	// calledLent is, for a borrow of the function inside an optional parameter in

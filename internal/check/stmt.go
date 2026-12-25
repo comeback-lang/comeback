@@ -1822,11 +1822,11 @@ func (c *checker) rangeStmt(node int32, label string) {
 			case i == 1 && T.Under(t) == types.KindSlice:
 				// A borrow of a slice is a window. An element owns its slice, so the
 				// variable is the element itself when the loop gives it no other value.
-				ro := c.sealed(x.root, over)
+				ro := c.sealed(x.root, n.B)
 				_, again := c.rebound(c.tree.Name(v))
-				kind = local{window: true, ro: ro, stands: !ro && !again && c.tree.Name(v) != "_"}
+				kind = local{window: true, ro: ro, stands: !ro && !again && c.tree.Name(v) != "_", cutAt: c.cut(n.B)}
 			case i == 1:
-				kind = local{borrow: true, ro: c.sealed(x.root, over)}
+				kind = local{borrow: true, ro: c.sealed(x.root, n.B), cutAt: c.cut(n.B)}
 			case isMap && !T.IsCopy(t):
 				// The key of an entry is never written.
 				kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true}

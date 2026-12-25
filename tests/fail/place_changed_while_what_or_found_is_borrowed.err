@@ -1,0 +1,40 @@
+error[E0812]: `lists` is changed while `v` borrows from it for writing
+  at fail/place_changed_while_what_or_found_is_borrowed.cb:11:3
+   |
+10 |     if v := &lists[0] or { return } {
+   |              ~~~~~~~~~~~~~~~~~~~~~~ `v` borrows `lists` here, to write through it
+11 |         lists = append(lists, none)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `lists` is changed here
+12 |         v[0] = 2
+   |         ~~~~ `v` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `v` for the last time before this, or reach the value through `v` until then
+
+error[E0812]: `counts` is changed while `n` borrows from it for writing
+  at fail/place_changed_while_what_or_found_is_borrowed.cb:17:3
+   |
+16 |     if n := &counts[0] or { return } {
+   |              ~~~~~~~~~~~~~~~~~~~~~~~ `n` borrows `counts` here, to write through it
+17 |         counts = append(counts, none)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `counts` is changed here
+18 |         n = 2
+   |         ~~~~~ `n` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `n` for the last time before this, or reach the value through `n` until then
+
+error[E0812]: `counts` is read while `n` borrows from it for writing
+  at fail/place_changed_while_what_or_found_is_borrowed.cb:21:11
+   |
+20 |     if n := &counts[0] or { return } {
+   |              ~~~~~~~~~~~~~~~~~~~~~~~ `n` borrows `counts` here, to write through it
+21 |         println(counts[0] == none)
+   |                 ^^^^^^^^^ `counts` is read here
+22 |         n++
+   |         ~~~ `n` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `n` for the last time before this, or reach the value through `n` until then
+
+cb: found 3 errors; run `cb explain E0812` to read more about the first

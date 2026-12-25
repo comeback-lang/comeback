@@ -2702,6 +2702,7 @@ type local struct {
 	stands bool  // with window: it is the place it was declared from, which owns its slice
 	ro     bool  // nothing can be written through it
 	open   bool  // a window given without `&`: to write through when the function does
+	cutAt  int32 // the window made without `&` that a loop reaches its elements through
 	lit    int32 // the function literal it is declared from, plus one
 	bound  int32 // the method value it is declared from, plus one
 	seen   bool  // with borrow: an interface value that is lent the place it was declared from
@@ -2716,10 +2717,17 @@ type local struct {
 // is, as in `&xs[0:2]`, is not one of them. It returns 0 when there is none.
 func (c *checker) cut(node int32) int32 {
 	node = c.bare(node)
+	top := true // node is the whole of the place
 	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
 		node = c.bare(n.A)
+		// What an `or` or a type assertion finds under a `&` lies in the place that it
+		// looks into.
+		for c.tree.Node(node).Kind == syntax.NodeOr || c.tree.Node(node).Kind == syntax.NodeTypeAssert {
+			node = c.bare(c.tree.Node(node).A)
+			top = false
+		}
 	}
-	for top := true; node != 0; top = false {
+	for ; node != 0; top = false {
 		n := c.tree.Node(node)
 		switch {
 		case n.Kind == syntax.NodeSlice && !top:
@@ -3071,7 +3079,7 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 // variable declares a local variable of a kind. from is the value it is declared from,
 // and root the variable that value is part of.
 func (c *checker) variable(ident int32, t types.Type, kind local, from int32, root int32) int32 {
-	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
+	obj := c.add(Object{Kind: ObjVar, Name: c.tree.Name(ident), Type: t, Ident: ident, Func: c.fn, Window: kind.window, Borrow: kind.borrow, Seen: kind.seen, Stands: kind.window && kind.stands, ReadOnly: kind.ro, open: kind.open, cutAt: kind.cutAt, From: from, Source: root, Lit: kind.lit, Bound: kind.bound, Lenders: kind.lenders, rootless: (kind.window || kind.borrow) && root == 0, state: resolved})
 	c.declare(obj)
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
@@ -3146,8 +3154,11 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "make the window with `&`"}}
 			}
 		}
-	case o.From != 0 && c.cut(o.From) != 0:
-		cut := c.cut(o.From)
+	case o.cutAt != 0 || (o.From != 0 && c.cut(o.From) != 0):
+		cut := o.cutAt
+		if cut == 0 {
+			cut = c.cut(o.From)
+		}
 		window := "`" + c.text(cut) + "`"
 		d.Related = []diag.Label{{Span: c.span(cut), Text: "`" + o.Name + "` is made through " + window + ", a window made without `&`"}}
 		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"}

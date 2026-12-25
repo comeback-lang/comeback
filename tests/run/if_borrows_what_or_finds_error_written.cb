@@ -1,0 +1,55 @@
+// The error that `or` names under a `&` lies in the place that `or` looks into, as what
+// it finds does: what is written to it is written there.
+package main
+
+type Failed struct {
+	why   string
+	times int
+}
+
+func (f Failed) Error() string {
+	return f.why
+}
+
+type Ints []int
+
+type Read struct {
+	list  Ints? ! Failed
+	count int? ! Failed
+}
+
+func fails(why string) Ints? ! Failed {
+	return Failed{why: why}
+}
+
+func counts(n int) int? ! Failed {
+	if n < 0 {
+		return Failed{why: "below zero"}
+	}
+	return n
+}
+
+func look(r inout Read) {
+	if v := &r.list or e { e.why += "!"; e.times++; println("list:", e.why, e.times); return } {
+		v[0]++
+		println("list:", v[0])
+	} else {
+		println("list: none")
+	}
+	if n := &r.count or e { e.why += "?"; e.times += 2; println("count:", e.why, e.times); return } {
+		n += 10
+		println("count:", n)
+	}
+}
+
+func main() {
+	r := Read{list: Ints{1}, count: counts(5)}
+	look(&r)
+	look(&r)
+	r.count = counts(-1)
+	look(&r)
+	look(&r)
+	r.list = fails("no list")
+	look(&r)
+	look(&r)
+}

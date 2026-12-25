@@ -1,0 +1,62 @@
+// What `or` or a type assertion finds in an element of a window lies in the window: where
+// the window was made without `&`, nothing is written through it.
+package main
+
+type Ints []int
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) Area() int {
+	return s.side * s.side
+}
+
+func grow(s inout Square) {
+	s.side++
+}
+
+func set(n inout Ints) {
+	n[0] = 7
+}
+
+func main() {
+	lists := [](Ints?){Ints{1}, none}
+	shapes := []Shape{Square{side: 1}}
+	maps := []map[string](Ints?){map[string](Ints?){"a": Ints{1}}}
+
+	set(&lists[0:1][0] or { return })
+	list := &lists[0:1][0] or { return }
+	list[0] = 8
+
+	grow(&shapes[0:1][0].(Square) or { return })
+	if s := &shapes[0:1][0].(Square) {
+		s.side = 9
+	}
+	switch s := &shapes[0:1][0].(type) {
+	case Square:
+		s.side = 10
+	}
+	if m := &maps[0:1][0]["a"] or { return } {
+		m[0] = 11
+	}
+	for _, n := range &lists[0:1][0] or { return } {
+		n = 12
+	}
+
+	// To read through one is fine.
+	if s := &shapes[0:1][0].(Square) {
+		println(s.side)
+	}
+	// So is a window that was made to be written through.
+	some := &lists[0:1]
+	set(&some[0] or { return })
+	for _, n := range &some[0] or { return } {
+		n++
+	}
+	println(len(lists))
+}

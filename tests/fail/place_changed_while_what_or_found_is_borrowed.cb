@@ -1,0 +1,30 @@
+// What `or` finds under a `&` lies in the place that it looks into, so the place is
+// borrowed for as long as the borrow is used, also where the value is one that is copied
+// when it is read.
+package main
+
+type Ints []int
+
+func main() {
+	lists := [](Ints??){Ints?(Ints{1})}
+	if v := &lists[0] or { return } {
+		lists = append(lists, none)
+		v[0] = 2
+	}
+
+	counts := [](int??){int?(1)}
+	if n := &counts[0] or { return } {
+		counts = append(counts, none)
+		n = 2
+	}
+	if n := &counts[0] or { return } {
+		println(counts[0] == none)
+		n++
+	}
+
+	// Once the borrow is used for the last time, the place is free again.
+	if n := &counts[0] or { return } {
+		n++
+		counts = append(counts, none)
+	}
+}
