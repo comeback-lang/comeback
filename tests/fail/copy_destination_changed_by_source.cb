@@ -1,0 +1,38 @@
+// The slice that `copy` fills stays lent while the slice that it reads is computed, also
+// where it is a window that is written in the call.
+package main
+
+type Ints []int
+
+type Row struct {
+	cells []int
+}
+
+func grow(xs inout var []int) []int {
+	xs = append(xs, 1)
+	return []int{5, 6}
+}
+
+func eaten(xs sink []int) []int {
+	return []int{len(xs)}
+}
+
+func straight(xs inout var []int, r inout Row) {
+	println(copy(xs[1:], grow(&xs)))
+	println(copy(xs, grow(&xs)))
+	println(copy(Ints(xs[1:]), Ints(grow(&xs))))
+	println(copy(r.cells[1:], grow(&r.cells)))
+}
+
+func byLiteral(xs inout var []int) {
+	fill := func() int { return copy(xs[1:], grow(&xs)) }
+	println(fill())
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	r := Row{cells: []int{1, 2}}
+	straight(&xs, &r)
+	byLiteral(&xs)
+	println(copy(xs[1:], eaten(xs)))
+}

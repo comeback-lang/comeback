@@ -1,0 +1,117 @@
+error[E0810]: `values` is changed while `v` borrows from it
+  at fail/window_filled_while_borrowed.cb:29:3
+   |
+27 |     switch v := &values[1].(type) {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `v` borrows `values` here
+28 |     case string:
+29 |         copy(values[1:], []Value{Value(Pair{a: 1, b: 2})})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `values` is changed here
+30 |         println(v)
+   |                 ~ `v` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `v` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `values` is borrowed while `change` captures it for writing
+  at fail/window_filled_while_borrowed.cb:40:2
+   |
+38 |         copy(values[1:], []Value{Value(Pair{a: 1, b: 2})})
+   |              ~~~~~~ the function literal writes `values` here
+39 |     }
+40 |     switch v := &values[1].(type) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `values` is borrowed here
+41 |     case string:
+42 |         change()
+   |         ~~~~~~~~ `change` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `change` for the last time before this, or reach the value through `change` until then
+
+error[E0810]: `xs` is changed while `p` borrows from it
+  at fail/window_filled_while_borrowed.cb:51:2
+   |
+50 |     p := &xs[1]
+   |          ~~~~~~ `p` borrows `xs` here
+51 |     clear(xs[1:])
+   |     ^^^^^^^^^^^^^ `xs` is changed here
+52 |     println(p)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is lent for writing while `p` borrows from it
+  at fail/window_filled_while_borrowed.cb:57:17
+   |
+56 |     p := &xs[1]
+   |          ~~~~~~ `p` borrows `xs` here
+57 |     func() { clear(xs[1:]) }()
+   |                    ^^ `xs` is lent for writing here: the call may change it
+58 |     println(p)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is captured by a function literal that writes it while `p` borrows from it
+  at fail/window_filled_while_borrowed.cb:63:26
+   |
+62 |     p := &xs[1]
+   |          ~~~~~~ `p` borrows `xs` here
+63 |     change := func() { copy(xs, two(3)) }
+   |                             ^^ `xs` is captured by a function literal that writes it here
+64 |     change()
+65 |     println(p)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is changed while `w` borrows from it
+  at fail/window_filled_while_borrowed.cb:70:2
+   |
+69 |     w := xs[1:]
+   |          ~~~~~~ `w` borrows `xs` here
+70 |     copy(Ints(xs[1:]), Ints(two(3)))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `xs` is changed here
+71 |     println(w[0])
+   |             ~~~~ `w` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `w` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `g.cell` is changed while `p` borrows from it
+  at fail/window_filled_while_borrowed.cb:76:2
+   |
+75 |     p := &g.cell[1]
+   |          ~~~~~~~~~~ `p` borrows `g.cell` here
+76 |     copy(g.cell[1:], two(3))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ `g.cell` is changed here
+77 |     println(p)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `row` is changed while `q` borrows from it
+  at fail/window_filled_while_borrowed.cb:80:3
+   |
+79 |         q := &row[1]
+   |              ~~~~~~~ `q` borrows `row` here
+80 |         copy(row[1:], two(4))
+   |         ^^^^^^^^^^^^^^^^^^^^^ `row` is changed here
+81 |         println(q)
+   |                 ~ `q` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `q` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

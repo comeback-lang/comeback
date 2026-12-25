@@ -1,0 +1,96 @@
+// `copy` and `clear` write the elements of the slice that they are given, also where it
+// is a window that is written in the call: `copy(xs[1:], ys)` writes xs. Nothing else
+// borrows xs then, in the function itself and where a function literal does it.
+package main
+
+type Pair struct {
+	a int
+	b int
+}
+
+type Value interface {
+	Pair | string
+}
+
+type Ints []int
+
+type Grid struct {
+	rows [][]int
+	cell [4]int
+}
+
+func two(n int) []int {
+	return []int{n, n + 1}
+}
+
+func kind(values inout []Value) {
+	switch v := &values[1].(type) {
+	case string:
+		copy(values[1:], []Value{Value(Pair{a: 1, b: 2})})
+		println(v)
+	case Pair:
+		println(v.a)
+	}
+}
+
+func kindByLiteral(values inout []Value) {
+	change := func() {
+		copy(values[1:], []Value{Value(Pair{a: 1, b: 2})})
+	}
+	switch v := &values[1].(type) {
+	case string:
+		change()
+		println(v)
+	case Pair:
+		println(v.a)
+	}
+}
+
+func cleared(xs inout []int) {
+	p := &xs[1]
+	clear(xs[1:])
+	println(p)
+}
+
+func clearedByLiteral(xs inout []int) {
+	p := &xs[1]
+	func() { clear(xs[1:]) }()
+	println(p)
+}
+
+func besideCall(xs inout []int) {
+	p := &xs[1]
+	change := func() { copy(xs, two(3)) }
+	change()
+	println(p)
+}
+
+func converted(xs inout []int) {
+	w := xs[1:]
+	copy(Ints(xs[1:]), Ints(two(3)))
+	println(w[0])
+}
+
+func parts(g inout Grid) {
+	p := &g.cell[1]
+	copy(g.cell[1:], two(3))
+	println(p)
+	for _, row := range &g.rows {
+		q := &row[1]
+		copy(row[1:], two(4))
+		println(q)
+	}
+}
+
+func main() {
+	values := []Value{Value("first"), Value("second")}
+	kind(&values)
+	kindByLiteral(&values)
+	xs := []int{1, 2, 3}
+	cleared(&xs)
+	clearedByLiteral(&xs)
+	besideCall(&xs)
+	converted(&xs)
+	g := Grid{rows: [][]int{[]int{1, 2}}, cell: [4]int{1, 2, 3, 4}}
+	parts(&g)
+}

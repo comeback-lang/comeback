@@ -1,0 +1,75 @@
+// `copy` and `clear` take a window that is written in the call, and write the elements of
+// what it was cut from. The source of a `copy` may be the same slice, or a window of it.
+package main
+
+type Grid struct {
+	rows [][]int
+	cell [4]int
+	name map[string][]int
+}
+
+func two(n int) []int {
+	return []int{n, n + 1}
+}
+
+func show(name string, xs []int) {
+	print(name, ": ")
+	for _, x := range xs {
+		print(x, " ")
+	}
+	println()
+}
+
+func fill(g inout Grid, xs inout []int, ys inout var []int) {
+	println(copy(g.rows[0][1:], ys), copy(g.cell[2:], xs), copy(xs[1:2], ys))
+	println(copy(ys[1:], ys), copy(ys[:1], ys[2:]), copy(xs[1:], two(20)))
+	for i := range g.rows {
+		println(copy(g.rows[i][1:], g.rows[i]))
+	}
+	for _, row := range &g.rows {
+		copy(row[1:], row)
+		clear(row[2:])
+	}
+	if r := &g.name["a"] {
+		copy(r[1:], two(30))
+		clear(r[:1])
+	}
+	w := &xs[1:]
+	copy(w[1:], two(40))
+	again := func() {
+		copy(xs[2:], two(50))
+		copy(ys, two(60))
+		clear(g.cell[:1])
+	}
+	again()
+	// Once a borrow is used for the last time, the slice is free again.
+	p := &xs[0]
+	println(p)
+	copy(xs[:1], two(70))
+}
+
+func letters(b inout []byte, s string) int {
+	return copy(b[1:], s) + copy(b, s[1:])
+}
+
+func main() {
+	g := Grid{
+		rows: [][]int{[]int{1, 2, 3}, []int{4, 5, 6}},
+		cell: [4]int{1, 2, 3, 4},
+		name: map[string][]int{"a": []int{7, 8, 9}},
+	}
+	xs := []int{11, 12, 13, 14}
+	ys := []int{15, 16, 17}
+	fill(&g, &xs, &ys)
+	show("xs", xs)
+	show("ys", ys)
+	for _, row := range &g.rows {
+		show("row", row)
+	}
+	show("cell", g.cell[:])
+	if r := &g.name["a"] {
+		show("a", r)
+	}
+	b := []byte("hello")
+	println(letters(&b, "xyz"), string(b))
+}

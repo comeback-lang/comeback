@@ -1,0 +1,23 @@
+error[E0703]: `a` is used after it was moved
+  at fail/result_filled_by_same_return.cb:11:17
+   |
+11 |     return a, copy(a[1:], []int{5, 6})
+   |            ~ `a` is moved here
+   |                    ^^^^^ `a` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: give the results after `a` their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it
+
+error[E0703]: `a` is used after it was moved
+  at fail/result_filled_by_same_return.cb:16:17
+   |
+16 |     return a, copy(a, two(5))
+   |            ~ `a` is moved here
+   |                    ^ `a` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: give the results after `a` their values before the `return`: a result that is named in its own position stays where it is, where no value after it can change it
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

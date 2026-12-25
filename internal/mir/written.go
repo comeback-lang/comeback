@@ -30,8 +30,11 @@ func Written(p Program, f Func) []bool {
 	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
 			switch s.Kind {
-			case StmtDelete, StmtClear:
+			case StmtDelete:
 				mark(s.Base)
+			case StmtClear:
+				mark(s.Base)
+				mark(Filled(f, s.Base))
 			case StmtSwap:
 				mark(s.Dest)
 				mark(s.Base)
@@ -47,6 +50,7 @@ func Written(p Program, f Func) []bool {
 				case RvCopy:
 					if s.A.Reads() {
 						mark(s.A.Place)
+						mark(Filled(f, s.A.Place))
 					}
 				case RvReplace, RvMapEntry, RvMapTake:
 					mark(s.Base)
@@ -102,6 +106,50 @@ func Written(p Program, f Func) []bool {
 		}
 	}
 	return out
+}
+
+// Filled returns the place whose elements `copy` or `clear` writes, for the place that it
+// is given. In `copy(xs[1:], xs)` it is given a window that is made for the call alone.
+// MIR does not mark that window as one to write through, since the source may be the same
+// slice, so whoever asks what the statement writes asks for the place behind it: `xs`. For
+// every other place the answer is the place itself.
+func Filled(f Func, given Place) Place {
+	for range f.Locals {
+		from, found := windowOf(f, given)
+		if !found {
+			break
+		}
+		given = from
+	}
+	return given
+}
+
+// windowOf returns the place that a window was made of, where a local that the compiler
+// made holds the window and nothing else.
+func windowOf(f Func, held Place) (Place, bool) {
+	from, times := Place{}, 0
+	if held.Global || len(held.Proj) != 0 || f.Locals[held.Root].Kind != LocalTemp {
+		return from, false
+	}
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if (s.Kind != StmtAssign && s.Kind != StmtBorrow) || s.Dest.Global || s.Dest.Root != held.Root {
+				continue
+			}
+			switch {
+			case len(s.Dest.Proj) != 0:
+				return from, false
+			case s.Kind == StmtBorrow, s.Rv == RvWindow:
+				from = s.Base
+			case s.Rv == RvUse && s.A.Kind == OperandCopy:
+				from = s.A.Place
+			default:
+				return from, false
+			}
+			times++
+		}
+	}
+	return from, times == 1
 }
 
 // OnlyRead reports whether argument k of a call goes to a parameter that only reads

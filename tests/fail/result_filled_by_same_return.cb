@@ -1,0 +1,23 @@
+// A `return` gives back what a named result held before the calls beside it. A slice
+// cannot be copied to keep that value, so nothing in the same `return` changes it.
+package main
+
+func two(n int) []int {
+	return []int{n, n + 1}
+}
+
+func filled() (a []int, n int) {
+	a = []int{1, 2}
+	return a, copy(a[1:], []int{5, 6})
+}
+
+func filledWhole() (a []int, n int) {
+	a = []int{1, 2}
+	return a, copy(a, two(5))
+}
+
+func main() {
+	a, n := filled()
+	b, m := filledWhole()
+	println(a[1], n, b[1], m)
+}

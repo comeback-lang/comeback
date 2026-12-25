@@ -754,8 +754,10 @@ func (ls *loans) writes(b int, j int) []through {
 	// the loans of the place from here on.
 	carried := ls.definesHolder(s)
 	switch s.Kind {
-	case mir.StmtDelete, mir.StmtClear:
+	case mir.StmtDelete:
 		out = append(out, through{place: s.Base, span: s.Span})
+	case mir.StmtClear:
+		out = append(out, through{place: s.Base, span: s.Span}, through{place: mir.Filled(f, s.Base), span: s.Span})
 	case mir.StmtSwap:
 		out = append(out, through{place: s.Dest, span: s.Span}, through{place: s.Base, span: s.Span})
 	case mir.StmtBorrow:
@@ -769,7 +771,8 @@ func (ls *loans) writes(b int, j int) []through {
 		switch s.Rv {
 		case mir.RvCopy:
 			if s.A.Reads() {
-				out = append(out, through{place: s.A.Place, span: pick(s.A, s.Span)})
+				span := pick(s.A, s.Span)
+				out = append(out, through{place: s.A.Place, span: span}, through{place: mir.Filled(f, s.A.Place), span: span})
 			}
 		case mir.RvReplace, mir.RvMapEntry, mir.RvMapTake:
 			out = append(out, through{place: s.Base, span: s.Span})
@@ -928,7 +931,7 @@ func (ls *loans) accesses(b int, j int) []access {
 		out = append(out, access{place: elems(s.Base), how: accWrite, span: s.Span})
 		return out
 	case mir.StmtClear:
-		out = append(out, access{place: elems(s.Base), how: accWrite, span: s.Span})
+		out = append(out, access{place: elems(mir.Filled(ls.f, s.Base)), how: accWrite, span: s.Span})
 		return out
 	case mir.StmtSwap:
 		out = append(out, access{place: s.Dest, how: accWrite, span: s.Span})
@@ -1019,9 +1022,16 @@ func (ls *loans) accesses(b int, j int) []access {
 	inPlace := s.Rv == mir.RvGrow || s.Rv == mir.RvAppend
 	switch {
 	case s.Rv == mir.RvCopy:
-		// The elements of the first slice are written.
+		// The elements of the first slice are written: those of the slice behind it,
+		// where it is a window that was made for the call.
 		if s.A.Reads() {
-			out = append(out, access{place: elems(s.A.Place), how: accWrite, span: pick(s.A, s.Span)})
+			into, span := mir.Filled(ls.f, s.A.Place), pick(s.A, s.Span)
+			out = append(out, access{place: elems(into), how: accWrite, span: span})
+			if relate(into, s.A.Place) != same {
+				// The window itself is used here too: what it borrows stays lent
+				// while the second slice is computed, as in `copy(xs[1:], grow(&xs))`.
+				out = append(out, access{place: elems(s.A.Place), how: accWrite, span: span})
+			}
 		}
 	case inPlace && s.A.Reads() && relate(s.A.Place, s.Dest) == same:
 		// The slice grows where it is: the write below is the use of it.
