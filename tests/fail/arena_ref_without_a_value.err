@@ -1,0 +1,83 @@
+error[E0511]: variable `root` needs a value: `arena.Ref[Node]` has no zero value
+  at fail/arena_ref_without_a_value.cb:19:5
+   |
+19 | var root arena.Ref[Node]
+   |     ^^^^ declared without a value
+   |
+note: `arena.Ref[Node]` always names a value of a Log, and none can be chosen for the program. An optional, `arena.Ref[Node]?`, says that there may be none, and takes no more room
+note: this version of cb asks for the value in the declaration; a later version follows a variable to its first assignment
+help: give it a value in the declaration: `var root arena.Ref[Node] = ...`
+
+error[E0511]: field `to` of `Edge` needs a value: `arena.Ref[Node]` has no zero value
+  at fail/arena_ref_without_a_value.cb:24:7
+   |
+24 |     e := Edge{from: n}
+   |          ^^^^^^^^^^^^^ this literal leaves `to` out
+   |
+note: `arena.Ref[Node]` always names a value of a Log, and none can be chosen for the program. An optional, `arena.Ref[Node]?`, says that there may be none, and takes no more room
+help: give it a value in the literal: `to: ...`
+
+error[E0511]: this literal needs a value: `arena.Ref[Node]` has no zero value
+  at fail/arena_ref_without_a_value.cb:25:7
+   |
+25 |     r := arena.Ref[Node]{}
+   |          ^^^^^^^^^^^^^^^^^ written with no value in it
+   |
+note: `arena.Ref[Node]` always names a value of a Log, and none can be chosen for the program. An optional, `arena.Ref[Node]?`, says that there may be none, and takes no more room
+help: `Push` returns the Ref of the value that it adds, and `arena.RefFrom[Node](i)` makes one again from the index `i` that was kept of it
+
+error[E0511]: this literal needs a value: `Mark` has no zero value
+  at fail/arena_ref_without_a_value.cb:26:7
+   |
+26 |     m := Mark{}
+   |          ^^^^^^ written with no value in it
+   |
+note: `Mark` always names a value of a Log, and none can be chosen for the program. An optional, `Mark?`, says that there may be none, and takes no more room
+help: convert a Ref to it: `Mark(...)`
+
+error[E0511]: each element of this slice needs a value: `arena.Ref[Node]` has no zero value
+  at fail/arena_ref_without_a_value.cb:27:34
+   |
+27 |     refs := make([]arena.Ref[Node], 8)
+   |                                     ^ `make` fills the slice with zero values
+   |
+note: `arena.Ref[Node]` always names a value of a Log, and none can be chosen for the program. An optional, `arena.Ref[Node]?`, says that there may be none, and takes no more room
+help: make the slice empty and `append` its values: `make([]arena.Ref[Node], 0, 8)`
+
+error[E0511]: each element of this slice needs a value: `Edge` has no zero value
+  at fail/arena_ref_without_a_value.cb:28:24
+   |
+28 |     edges := make([]Edge, 8)
+   |                           ^ `make` fills the slice with zero values
+   |
+note: its field `from` is an `arena.Ref[Node]`, which has no zero value
+help: make the slice empty and `append` its values: `make([]Edge, 0, 8)`
+
+error[E0511]: the value that `new(arena.Ref[Node])` puts on the heap needs a value: `arena.Ref[Node]` has no zero value
+  at fail/arena_ref_without_a_value.cb:29:11
+   |
+29 |     p := new(arena.Ref[Node])
+   |              ^^^^^^^^^^^^^^^ `new` of a type starts from its zero value
+   |
+note: `arena.Ref[Node]` always names a value of a Log, and none can be chosen for the program. An optional, `arena.Ref[Node]?`, says that there may be none, and takes no more room
+help: give `new` the value to start from: `new(...)` takes any expression
+
+error[E0511]: every element of this literal needs a value: `arena.Ref[Node]` has no zero value
+  at fail/arena_ref_without_a_value.cb:30:9
+   |
+30 |     two := [2]arena.Ref[Node]{n}
+   |            ^^^^^^^^^^^^^^^^^^^^^ this literal leaves 1 element out
+   |
+note: `arena.Ref[Node]` always names a value of a Log, and none can be chosen for the program. An optional, `arena.Ref[Node]?`, says that there may be none, and takes no more room
+help: give every element a value
+
+error[E0511]: this literal needs a value: `arena.Ref[Node]` has no zero value
+  at fail/arena_ref_without_a_value.cb:31:11
+   |
+31 |     if n == (arena.Ref[Node]{}) {
+   |              ^^^^^^^^^^^^^^^^^ written with no value in it
+   |
+note: `arena.Ref[Node]` always names a value of a Log, and none can be chosen for the program. An optional, `arena.Ref[Node]?`, says that there may be none, and takes no more room
+help: `Push` returns the Ref of the value that it adds, and `arena.RefFrom[Node](i)` makes one again from the index `i` that was kept of it
+
+cb: found 9 errors; run `cb explain E0511` to read more about the first

@@ -117,7 +117,7 @@ func main() {
 `
 
 func TestLogAtItsEnds(t *testing.T) {
-	small := smaller(t, "log.cb", []change{{"uint32", "uint8", 15}, {"1<<32 - 256", "1<<8 - 16", 1}, {"typeName(l.items[0])", "\"int\"", 1}})
+	small := smaller(t, "log.cb", []change{{"uint32", "uint8", 16}, {"1<<32 - 256", "1<<8 - 16", 1}, {"typeName(l.items[0])", "\"int\"", 1}})
 	want := "five arena: no more than 4294967040 values fit in a Log\nfalse 236\n240 239 4 4\n0 4\nreserved arena: no value of a Log has an index above 4294967039\nfalse\nlast true\n"
 	panicsAtItsEnd(t, small, logAtItsEnds, want, "arena: no more than 4294967040 values fit in a Log")
 }

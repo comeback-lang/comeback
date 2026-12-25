@@ -1,0 +1,24 @@
+4 24
+4 8 4 12 8
+none true
+ref 0 false true 0
+false 4294967039
+true none
+none ref 0 ref 0 ref 3
+ref 5
+true
+false true
+ref 5
+false true
+none ref 0 none 3
+nothing first true 3
+none ref 1 true
+false true none ref 0
+at 0
+a name
+true true
+ref 0 none ref 1 none none root
+ref 1 ref 0 none ref 2 none a
+ref 2 ref 0 none none ref 0 without a name
+true true
+1

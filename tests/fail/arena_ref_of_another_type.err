@@ -3,9 +3,9 @@ error[E0402]: `s` is of type `arena.Ref[Symbol]`, but parameter `r` of `nodes.Ge
     |
  18 |     println(nodes.Get(s).name)
     |                       ^ expected `arena.Ref[Node]`, found `arena.Ref[Symbol]`
-  at cb:arena/log.cb:152:21
+  at cb:arena/log.cb:158:21
     |
-152 | func (l Log[T]) Get(r Ref[T]) T from l {
+158 | func (l Log[T]) Get(r Ref[T]) T from l {
     |                     ~ parameter `r` of `nodes.Get` is declared here
     |
 note: `arena.Ref[Symbol]` and `arena.Ref[Node]` are instances of one type for different type arguments, and a value of the one is no value of the other
@@ -15,9 +15,9 @@ error[E0402]: `0` is an integer constant, but parameter `r` of `nodes.Get` is `a
     |
  19 |     println(nodes.Get(0).name)
     |                       ^ expected `arena.Ref[Node]`, found an integer constant
-  at cb:arena/log.cb:152:21
+  at cb:arena/log.cb:158:21
     |
-152 | func (l Log[T]) Get(r Ref[T]) T from l {
+158 | func (l Log[T]) Get(r Ref[T]) T from l {
     |                     ~ parameter `r` of `nodes.Get` is declared here
     |
 note: `Push` gives the `arena.Ref` that finds a value, and a program keeps that: it says of which type the value is, which a number does not
@@ -50,18 +50,17 @@ help: to leave the function when there is no value, write `or return`
 21 |     println(symbols.Get(nodes.Get(n).symbol or return).name)
    |                                             +++++++++
 
-error[E0910]: the field `index` of `arena.Ref[Node]` is not exported
+error[E0219]: `arena.Ref[Node]` has no field or method `index`
   at fail/arena_ref_of_another_type.cb:22:12
    |
 22 |     println(n.index)
-   |               ^^^^^ this field can be used inside `arena` only
-  at cb:arena/log.cb:16:2
+   |               ^^^^^ nothing in `arena.Ref[Node]` has this name
+  at cb:arena/log.cb:16:6
    |
-16 |     index uint32
-   |     ~~~~~ `index` is declared here: a name that starts with a lower case letter belongs to its package
+16 | type Ref[T any] struct {
+   |      ~~~ `arena.Ref[Node]` is declared here
    |
-note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
-help: the type exports a method with this name
+help: a method with a similar name exists
    |
 22 |     println(n.Index())
    |               ~~~~~~~
@@ -71,9 +70,9 @@ error[E0910]: the field `items` of `arena.Log[Node]` is not exported
     |
  23 |     println(nodes.items[0].name)
     |                   ^^^^^ this field can be used inside `arena` only
-  at cb:arena/log.cb:101:2
+  at cb:arena/log.cb:107:2
     |
-101 |     items []T
+107 |     items []T
     |     ~~~~~ `items` is declared here: a name that starts with a lower case letter belongs to its package
     |
 note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package

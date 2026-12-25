@@ -235,8 +235,8 @@ func (t Table) lay(u Type, l Layout) extent {
 		return row(parts)
 	case KindOptional:
 		if t.Null(u) {
-			// The address is never null, so the null pointer stands for none.
-			return pointer
+			// What it holds is never 0, so 0 stands for none.
+			return t.extent(n.elem, l)
 		}
 		return row([]extent{{size: 1, align: 1}, t.extent(n.elem, l)})
 	case KindInterface:

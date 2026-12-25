@@ -12,8 +12,9 @@ import (
 //
 // In memory such a value is a tag of one byte, which says which alternative it is, and
 // after it the room for what that alternative holds. An optional `T?` is `{ i8, T }`.
-// One optional is denser: a pointer is never null, so `*T?` is one word, and the null
-// pointer is `none` (see `dense`).
+// Two optionals are denser: a pointer is never null, so `*T?` is one word, and the null
+// pointer is `none`; and the number in an `arena.Ref` is never 0, so an optional of it is
+// that number, and 0 is `none` (see `dense`).
 // A result or a union has alternatives of several types, so its room is an array of
 // integers: as aligned as its most aligned alternative, and as large as its largest.
 // What an alternative holds is read and written through the address of the room.
@@ -38,18 +39,28 @@ import (
 // The room is computed with the layout of the target (e.layout); `rooms` catches a
 // layout that is wrong.
 
-// dense reports whether a type is an optional of an address that is never null, as a
-// pointer is, which is kept in the one word of the address: null when it holds nothing.
-// The package types lays it out the same way.
+// dense reports whether a type is an optional of what is never 0, an address or the number of
+// a Ref, which is kept in the room of that alone: null, or 0, when it holds nothing. The
+// package types lays it out the same way.
 func (e *emitter) dense(t types.Type) bool {
 	return e.p.Types.Null(t)
+}
+
+// whether returns the LLVM type of what tells whether a dense optional holds something, and the
+// value of it that says none.
+func (e *emitter) whether(t types.Type) (string, string) {
+	T := e.p.Types
+	if held := T.Elem(e.under(t)); T.IsFilled(held) {
+		return e.ty(T.Field(held, 0).Type), "0"
+	}
+	return "ptr", "null"
 }
 
 // alternatives returns the LLVM type of an optional, a result or a union.
 func (e *emitter) alternatives(u types.Type) string {
 	T := e.p.Types
 	if e.dense(u) {
-		return "ptr"
+		return e.ty(T.Elem(u))
 	}
 	if T.Kind(u) == types.KindOptional {
 		return "{ i8, " + e.ty(T.Elem(u)) + " }"
@@ -69,7 +80,8 @@ func (e *emitter) alternatives(u types.Type) string {
 // tag returns the tag of the value of type t, one with alternatives, at an address.
 func (e *emitter) tag(at string, t types.Type) string {
 	if e.dense(t) {
-		return e.def("zext i1 " + e.def("icmp ne ptr "+e.def("load ptr, ptr "+at)+", null") + " to i8")
+		ty, none := e.whether(t)
+		return e.def("zext i1 " + e.def("icmp ne "+ty+" "+e.def("load "+ty+", ptr "+at)+", "+none) + " to i8")
 	}
 	return e.def("load i8, ptr " + at)
 }
@@ -78,9 +90,10 @@ func (e *emitter) tag(at string, t types.Type) string {
 // alternative holds is stored after it.
 func (e *emitter) setTag(at string, t types.Type, alt int) {
 	if e.dense(t) {
-		// The pointer that is stored next is the tag. Nothing is null.
+		// What is stored next is the tag, and it is never null, or 0.
 		if alt == mir.AltAbsent {
-			e.line("store ptr null, ptr " + at)
+			ty, none := e.whether(t)
+			e.line("store " + ty + " " + none + ", ptr " + at)
 		}
 		return
 	}

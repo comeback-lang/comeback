@@ -173,7 +173,7 @@ func (c inout Checker) TypeOfSymbol(id ast.SymbolID) TypeRef {
 // a copy of the shared program, and not the checker.
 func (c inout Checker) CheckFile(file int) {
 	program := c.program
-	root := program.Files[file].At(program.Files[file].Root)
+	root := program.Files[file].Top()
 	c.node(root)
 }
 

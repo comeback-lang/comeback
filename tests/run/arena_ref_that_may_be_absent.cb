@@ -1,0 +1,145 @@
+package main
+
+import (
+	"arena"
+	"unsafe"
+)
+
+// A Ref[T]? is as large as a Ref: the number in a Ref is never 0, and 0 says none.
+type Node struct {
+	kind   uint32
+	pos	uint32
+	parent NodeRef?
+	first  NodeRef?
+	next   NodeRef?
+	name   arena.Ref[string]?
+}
+
+type NodeRef = arena.Ref[Node]
+
+type Mark arena.Ref[Node]
+
+type Pair struct {
+	left  NodeRef
+	right NodeRef?
+}
+
+type Place interface {
+	NodeRef | string
+}
+
+func sizes() {
+	println(unsafe.Sizeof(arena.RefFrom[Node](0)), unsafe.Sizeof(Node{}))
+	var o NodeRef?
+	var oo NodeRef??
+	var m Mark?
+	var row [3](NodeRef?)
+	println(unsafe.Sizeof(o), unsafe.Sizeof(oo), unsafe.Sizeof(m), unsafe.Sizeof(row), unsafe.Sizeof(Pair{left: arena.RefFrom[Node](1)}))
+}
+
+func show(o NodeRef?) string {
+	if r := o {
+		return "ref " + string(rune('0' + int32(r.Index())))
+	}
+	return "none"
+}
+
+// first is the Ref that has the index 0, which is a value and not none.
+func optionals() {
+	first, last := arena.RefFrom[Node](0), arena.RefFrom[Node](4294967039)
+	var o NodeRef?
+	println(show(o), o == none)
+	o = first
+	println(show(o), o == none, o == first, (o or { last }).Index())
+	o = last
+	println(o == none, (o or { first }).Index())
+	println((take(&o) or { first }) == last, show(o))
+	var a, b NodeRef? = first, none
+	swap(&a, &b)
+	println(show(a), show(b), show(replace(&b, arena.RefFrom[Node](3))), show(b))
+	if r := &b {
+		r = arena.RefFrom[Node](5)
+	}
+	println(show(b))
+	var oo NodeRef??
+	println(oo == none)
+	oo = a
+	println(oo == none, (oo or { first }) == none)
+	oo = b
+	println(show(oo or { none }))
+	mark := Mark(first)
+	var m Mark? = mark
+	println(m == none, NodeRef(m or { return }) == first)
+}
+
+func containers() {
+	first, second := arena.RefFrom[Node](0), arena.RefFrom[Node](1)
+	row := make([](NodeRef?), 3)
+	row[1] = first
+	for _, o := range row {
+		print(show(o), " ")
+	}
+	println(len(row))
+	seen := map[NodeRef?]string{none: "nothing", first: "first", second: "second"}
+	println(seen[none] or { "?" }, seen[row[1]] or { "?" }, seen[arena.RefFrom[Node](2)] == none, len(seen))
+	next := map[string](NodeRef?){"a": none, "b": second}
+	println(show(next["a"] or { first }), show(next["b"] or { first }), next["c"] == none)
+	p, q := Pair{left: first}, Pair{left: first, right: first}
+	println(p == q, p == Pair{left: first}, show(p.right), show(q.right))
+	places := []Place{first, "a name"}
+	for _, x := range places {
+		switch v := x.(type) {
+		case NodeRef:
+			println("at", v.Index())
+		case string:
+			println(v)
+		}
+	}
+	var held any = row[1]
+	println(held.(NodeRef?) == row[1], held.(NodeRef) == none)
+}
+
+type Missing struct {
+	kind uint32
+}
+
+func (m Missing) Error() string { return "no such kind" }
+
+func find(nodes arena.Log[Node], kind uint32) NodeRef ! Missing {
+	for r, n := range nodes.All() {
+		if n.kind == kind {
+			return r
+		}
+	}
+	return Missing{kind}
+}
+
+func tree() {
+	var nodes arena.Log[Node]
+	var names arena.Log[string]
+	root := nodes.Push(Node{kind: 1, name: names.Push("root")})
+	a := nodes.Push(Node{kind: 2, parent: root, name: names.Push("a")})
+	b := nodes.Push(Node{kind: 3, parent: root})
+	nodes.At(root).first = a
+	nodes.At(a).next = b
+	var shown arena.Table[Node, NodeRef]
+	shown.Set(b, root)
+	for r := range nodes.Refs() {
+		n := nodes.Get(r)
+		name := "without a name"
+		if at := n.name {
+			name = names.Get(at)
+		}
+		println(show(r), show(n.parent), show(n.first), show(n.next), show(shown.Get(r)), name)
+	}
+	println((find(nodes, 3) or { root }) == b, (find(nodes, 9) or { root }) == root)
+	copied := clone(nodes)
+	println(copied.Get(copied.Get(b).parent or { return }).kind)
+}
+
+func main() {
+	sizes()
+	optionals()
+	containers()
+	tree()
+}

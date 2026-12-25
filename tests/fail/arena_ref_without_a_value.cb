@@ -1,0 +1,35 @@
+package main
+
+import "arena"
+
+// A Ref always names a value, so nothing starts as one: each place says which Ref it holds, or is
+// declared as one that may be absent.
+type Node struct {
+	kind int
+}
+
+type Mark arena.Ref[Node]
+
+type Edge struct {
+	from   arena.Ref[Node]
+	to	 arena.Ref[Node]
+	marked Mark?
+}
+
+var root arena.Ref[Node]
+
+func main() {
+	var nodes arena.Log[Node]
+	n := nodes.Push(Node{kind: 1})
+	e := Edge{from: n}
+	r := arena.Ref[Node]{}
+	m := Mark{}
+	refs := make([]arena.Ref[Node], 8)
+	edges := make([]Edge, 8)
+	p := new(arena.Ref[Node])
+	two := [2]arena.Ref[Node]{n}
+	if n == (arena.Ref[Node]{}) {
+		println("the first one")
+	}
+	println(nodes.Get(root).kind, e.to == n, r == n, len(refs), len(edges), *p == n, two[0] == n, m == Mark(n))
+}

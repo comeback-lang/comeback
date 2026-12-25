@@ -36,4 +36,7 @@ func main() {
 	votes["a"] = "b"
 	votes = append(votes, "b")
 	println(votes.last)
+	found := map[string]arena.Ref[Node]{}
+	found["a"]++
+	println(len(found))
 }

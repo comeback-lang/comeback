@@ -23,7 +23,7 @@ import (
 // TestFamilyOfTypes asks for every function with type parameters of the run cases with
 // each type of a family: a number, a string, a copy struct, a move struct, a struct
 // with a cleanup method, a struct that holds a cell, a slice, a map, an owning pointer,
-// an optional, a shared value, a closed enum, a closed union, interface types, function types with and
+// an optional, a shared value, a Ref and a Handle of an arena, a closed enum, a closed union, interface types, function types with and
 // without `mutating`, arrays, and types made of those. A list that the constraints do
 // not admit is refused where it is written, and is no finding; every other report is.
 //
@@ -48,6 +48,8 @@ type FamEnum enum {
 type FamUnion interface { int | []int }
 type FamNamedFunc func(int) int
 type FamIface interface { Fam() int }
+type FamRef arena.Ref[FamMove]
+type FamHandle arena.Handle[FamMove]
 `
 
 // family lists the types every type parameter is replaced by.
@@ -55,7 +57,7 @@ var family = []string{
 	"int", "string", "float64", "bool", "FamCopy", "FamMove", "FamClean", "FamCell", "[]int", "map[string]int",
 	"*int", "int?", "FamEnum", "FamUnion", "any", "error", "func()", "mutating func()", "[2]int", "[2]FamMove",
 	"[]FamClean", "*FamClean", "FamMove?", "FamNamedFunc", "FamIface", "func(int) int", "(mutating func())?", "[]any",
-	"shared FamMove", "shared FamCell?", "shared any",
+	"shared FamMove", "shared FamCell?", "shared any", "FamRef", "FamRef?", "FamHandle",
 }
 
 // genericFuncs returns the functions that a file declares with type parameters, each
@@ -263,8 +265,10 @@ func TestFamilyOfTypes(t *testing.T) {
 		if len(names) == 0 {
 			continue
 		}
-		if !strings.Contains(text, `"unsafe"`) {
-			text = regexp.MustCompile(`(?m)^(package \w+\n)`).ReplaceAllString(text, "$1\nimport \"unsafe\"\n")
+		for _, path := range []string{"unsafe", "arena"} {
+			if !strings.Contains(text, `"`+path+`"`) {
+				text = regexp.MustCompile(`(?m)^(package \w+\n)`).ReplaceAllString(text, "$1\nimport \""+path+"\"\n")
+			}
 		}
 		text += familyDecls
 		for i, name := range names {

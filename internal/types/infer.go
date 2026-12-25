@@ -216,7 +216,7 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 		}
 		return true
 	case KindStruct:
-		if n.cell != m.cell || n.view != m.view || n.count != m.count {
+		if n.cell != m.cell || n.view != m.view || n.filled != m.filled || n.count != m.count {
 			return false
 		}
 		for i := 0; i < int(n.count); i++ {

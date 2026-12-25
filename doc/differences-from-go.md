@@ -112,7 +112,8 @@ The features themselves are described, with programs, in the pages of the
   `nodes.Get(r)` finds the node with no test for a missing one. The children of a node are an
   `arena.Span[Node]`, a run of nodes that were added together. What is learned about the graph
   later is kept beside it, in an `arena.Table`: `uses.AtOr(r, 0) += 1`. A link that may be
-  absent is an `arena.Ref[Node]?`.
+  absent is an `arena.Ref[Node]?`, which takes 4 bytes too. A Ref itself always names a value:
+  it has no zero value, and a literal that leaves such a field out is an error.
 * Code that walks a graph reads as it does in Go, `for n.kind == Name { n = n.parent or {
   return false } }`, where `n` is a cursor. An `arena.Cursor[File, Node]` is a place in a
   `File`, a struct that has the Logs of its values as fields. It has the fields and the

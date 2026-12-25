@@ -250,6 +250,7 @@ type info struct {
 	methods  int32  // Named: the first method in Table.methods, or -1
 	cell     bool   // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
 	view     bool   // Struct: it is a `view struct`, which may hold borrows
+	filled   bool   // Struct: its one field is an integer that is never 0 (see Filled)
 	ofC      uint8  // Named: a type of package `c`, or a type defined over one (see OfC)
 	tildes   int32  // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
 	cflags   uint8  // Interface: what it says as a constraint (ConsComparable and the others)
@@ -565,22 +566,41 @@ func (t *Table) Map(key Type, value Type) Type {
 
 // Struct returns the struct type with the given fields.
 func (t *Table) Struct(fields []Field) Type {
-	return t.fielded(fields, false)
+	return t.fielded(fields, false, false)
 }
 
 // ViewStruct returns the type of a `view struct` with the given fields.
 func (t *Table) ViewStruct(fields []Field) Type {
-	return t.fielded(fields, true)
+	return t.fielded(fields, true, false)
 }
 
-func (t *Table) fielded(fields []Field, view bool) Type {
+// Filled returns the type of a struct with the fields of x, one of a single integer, whose value
+// the package that declares it never makes 0. It has no zero value, and an optional of it takes no
+// more room than it does: 0 stands for none (see Null). `arena.Ref` is one.
+func (t *Table) Filled(x Type) Type {
+	n := t.types[t.Underlying(x)]
+	if n.kind != KindStruct || n.count != 1 || n.view || n.cell || !t.IsInteger(t.fields[n.first].Type) {
+		return x
+	}
+	return t.fielded([]Field{t.fields[n.first]}, false, true)
+}
+
+// IsFilled reports whether x is a struct of an integer that is never 0, or a type declared over one.
+func (t Table) IsFilled(x Type) bool {
+	return x != Invalid && t.types[t.Underlying(x)].filled
+}
+
+func (t *Table) fielded(fields []Field, view bool, filled bool) Type {
 	key := fieldsKey(fields, view)
+	if filled {
+		key = "filled " + key
+	}
 	if found, ok := t.interned[key]; ok {
 		return found
 	}
 	first := int32(len(t.fields))
 	t.fields = append(t.fields, fields...)
-	return t.add(info{kind: KindStruct, first: first, count: int32(len(fields)), view: view}, key)
+	return t.add(info{kind: KindStruct, first: first, count: int32(len(fields)), view: view, filled: filled}, key)
 }
 
 // fieldsKey returns what tells a struct type from every other: its fields.
@@ -1076,8 +1096,9 @@ func (t Table) LentToWrite(x Type) bool {
 	return false
 }
 
-// Null reports whether x is an optional of what is an address and never null, a pointer, a
-// shared value or a borrow: the null pointer stands for none then.
+// Null reports whether x is an optional of what is never 0: an address, as a pointer, a shared
+// value or a borrow is, or a struct of an integer that is never 0 (see Filled). The null pointer,
+// or the number 0, stands for none then, and the optional is as large as what it holds.
 func (t Table) Null(x Type) bool {
 	n := t.types[t.Underlying(x)]
 	if n.kind != KindOptional {
@@ -1089,6 +1110,8 @@ func (t Table) Null(x Type) bool {
 		return true
 	case KindBorrow:
 		return !t.types[held].bits
+	case KindStruct:
+		return t.types[held].filled
 	}
 	return false
 }
@@ -2323,7 +2346,8 @@ func (t Table) HasCleanup(x Type) bool {
 // cleanup method has none: its method would run for a value that nothing made. An array
 // or a struct that holds such a type has none either. Of the fields of a view that borrow,
 // those of a slice, a map or an optional type have one, an empty window, an empty map and
-// none: any other refers to a value, and there is none to refer to.
+// none: any other refers to a value, and there is none to refer to. A struct of an integer that is
+// never 0 has none (see Filled).
 func (t Table) HasZero(x Type) bool {
 	if t.comesBack(x) {
 		return false
@@ -2354,6 +2378,9 @@ func (t Table) hasZero(x Type) bool {
 	case KindArray:
 		return n.length == 0 || t.hasZero(n.elem)
 	case KindStruct:
+		if n.filled {
+			return false
+		}
 		for i := 0; i < int(n.count); i++ {
 			f := t.fields[int(n.first)+i]
 			if t.apart(f) {

@@ -480,7 +480,9 @@ is a `none` that the program answers, and never another task.
 
 A syntax tree is built, then read, and dropped whole. Nothing is taken out of it, so a link
 needs no test for a value that is gone. An `arena.Log[Node]` holds the nodes one after the
-other, and an `arena.Ref[Node]`, half the size of a pointer, finds one:
+other, and an `arena.Ref[Node]`, half the size of a pointer, finds one. A Ref always names a
+value and has no zero value, so a field of this type cannot be forgotten in a literal. A link
+that may be absent is an `arena.Ref[Node]?`, which takes no more room than the Ref:
 
 ```go
 package main

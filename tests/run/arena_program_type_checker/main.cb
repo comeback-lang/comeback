@@ -57,5 +57,5 @@ func main() {
 	c.CheckFile(0)
 	d.CheckFile(1)
 	types(&c)
-	println(c.Visited(), d.Visited(), program.Files[1].At(program.Files[1].Root).AsFunctionDeclaration().SymbolName())
+	println(c.Visited(), d.Visited(), program.Files[1].Top().AsFunctionDeclaration().SymbolName())
 }

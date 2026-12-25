@@ -739,6 +739,10 @@ func (c *checker) resolveType(obj int32) {
 	if generic != 0 {
 		c.close()
 	}
+	if o := c.info.Objects[obj]; o.Name == "Ref" && under != types.Invalid && c.info.Packages[o.Pkg].Held && c.info.Packages[o.Pkg].Path == "arena" {
+		// The number in a Ref is never 0, which leaves 0 for the none of a Ref[T]?.
+		under = c.info.Types.Filled(under)
+	}
 	c.reading, c.readFrom = reading, readFrom
 	c.depth--
 	doubt := c.doubt

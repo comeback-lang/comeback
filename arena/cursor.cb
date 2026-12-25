@@ -72,7 +72,7 @@ type Cursor[G any, T any] view struct {
 //
 // It panics when r is out of range, as [Log.Get] does.
 func CursorOf[G any, T any](g G, r Ref[T]) Cursor[G, T] from g {
-	if int(r.index) >= logIn(g, r).Len() {
+	if int(r.Index()) >= logIn(g, r).Len() {
 		logIn(g, r).outside(r)
 	}
 	return Cursor[G, T]{graph: g, ref: r}
@@ -179,7 +179,7 @@ func logIn[G any, T any](g G, r Ref[T]) Log[T] from g {
 // element lends the value that a cursor is at. It is *c, and what the fields and the methods
 // of c are read from.
 func element[G any, T any](c Cursor[G, T]) T from c {
-	return logIn(c.graph, c.ref).items[c.ref.index]
+	return logIn(c.graph, c.ref).items[c.ref.Index()]
 }
 
 // field lends the field of the value at c that lies at an offset, in bytes, and has the type F.

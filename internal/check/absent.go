@@ -2252,6 +2252,8 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		why = "`" + c.typeName(t) + "` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it. An optional, `" + c.typeName(t) + "?`, says that there may be none"
 	case T.IsCell(t):
 		why = "a cell starts as the zero value of what it holds, and " + c.a(T.CellElem(t)) + " has none"
+	case T.IsFilled(t):
+		why = refAlways(c.typeName(t))
 	case k == types.KindStruct:
 		for i := 0; i < T.NumFields(t); i++ {
 			if f := T.Field(t, i); c.fieldNeedsValue(f) {
@@ -2307,11 +2309,22 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 	c.report(d)
 }
 
+// refAlways says why a type of the given name, which is `arena.Ref` or one declared over it, has no
+// zero value, and what is written where there may be none.
+func refAlways(name string) string {
+	return "`" + name + "` always names a value of a Log, and none can be chosen for the program. An optional, `" + name + "?`, says that there may be none, and takes no more room"
+}
+
 // entryFromZero reports an update in place of a map entry whose type has no zero value,
 // as in `m[k]++`: the update starts from the zero value when the key is missing. A type
-// of another package with a cleanup method is left to the rule on its operators.
+// of another package with a cleanup method is left to the rule on its operators, and so is
+// one that has no operators, as a struct has none.
 func (c *checker) entryFromZero(node int32, place int32, x operand) bool {
 	if x.mode != modeMapEntry || !c.needsValue(x.typ) || c.elsewhere(x.typ) >= 0 {
+		return false
+	}
+	switch c.info.Types.Under(x.typ) {
+	case types.KindStruct, types.KindShared, types.KindArray, types.KindFunc:
 		return false
 	}
 	entry := c.text(place)

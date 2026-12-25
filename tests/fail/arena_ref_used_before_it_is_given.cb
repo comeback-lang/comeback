@@ -1,0 +1,32 @@
+package main
+
+import "arena"
+
+// A local variable may be declared without a Ref, and is given one before it is used.
+type Node struct {
+	kind int
+}
+
+func pick(nodes arena.Log[Node], kind int) arena.Ref[Node] {
+	var found arena.Ref[Node]
+	for r, n := range nodes.All() {
+		if n.kind == kind {
+			found = r
+		}
+	}
+	return found
+}
+
+func either(a arena.Ref[Node], b arena.Ref[Node], left bool) arena.Ref[Node] {
+	var one arena.Ref[Node]
+	if left {
+		one = a
+	}
+	return one
+}
+
+func main() {
+	var nodes arena.Log[Node]
+	r := nodes.Push(Node{kind: 1})
+	println(pick(nodes, 1) == either(r, r, true))
+}

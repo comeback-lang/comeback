@@ -2772,9 +2772,11 @@ stores the optional itself, and a test for presence stores what it holds:
 A variable declared without a value starts at the zero value of its type: 0, the empty
 string, none for an optional. A result (T ! E), a union, an interface, an owning pointer
 and a function have no zero value, because there is no value, member or implementation
-that the compiler could pick on the programmer's behalf. The same holds for a struct or
-an array that holds one. A closed enum has the member with the value 0 as its zero
-value, and none when no member has that value, as an enum of the bytes 'Q' and 'P'.
+that the compiler could pick on the programmer's behalf. An arena.Ref has none either: it
+always names a value of a Log, and an arena.Ref[T]? says that there may be none. The same
+holds for a struct or an array that holds one of these. A closed enum has the member with
+the value 0 as its zero value, and none when no member has that value, as an enum of the
+bytes 'Q' and 'P'.
 
 A local variable or a named result of such a type may still be declared without a value:
 the compiler follows it and sees to it that it is assigned before it is used (E0704).

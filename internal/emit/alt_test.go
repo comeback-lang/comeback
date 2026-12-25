@@ -60,6 +60,8 @@ func manyTypes() (types.Table, []types.Type) {
 		types.Bool, types.Int8, types.Uint8, types.Int16, types.Uint16, types.Int32, types.Uint32,
 		types.Int64, types.Uint64, types.Int, types.Uint, types.Uintptr, types.Float32, types.Float64, types.String,
 		table.Struct([]types.Field{}),
+		// A struct as arena.Ref is, whose number is never 0.
+		table.Filled(table.Struct([]types.Field{{Name: "number", Type: types.Uint32}})),
 		// Two interfaces that list no members: what a value of one holds is known only
 		// when the program runs, and the value is two words whatever it holds.
 		table.Interface([]types.IMethod{}, []types.Type{}),

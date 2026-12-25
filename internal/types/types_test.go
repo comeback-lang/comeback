@@ -1102,3 +1102,40 @@ func TestSpell(t *testing.T) {
 		}
 	}
 }
+
+// TestFilled says what a struct of an integer that is never 0 has: no zero value, and an optional
+// that is as large as it is.
+func TestFilled(t *testing.T) {
+	T := New()
+	plain := T.Struct([]Field{{Name: "number", Type: Uint32}})
+	filled := T.Filled(plain)
+	if filled == plain || filled != T.Filled(plain) || !T.IsFilled(filled) || T.IsFilled(plain) {
+		t.Fatalf("a filled struct is one type of its own")
+	}
+	over := T.NewNamed("Ref", 0)
+	T.SetUnderlying(over, filled)
+	again := T.NewNamed("Mark", 0)
+	T.SetUnderlying(again, over)
+	l := Layout{Pointer: 8}
+	for _, c := range []struct {
+		x    Type
+		zero bool
+		size int64
+		none int64
+	}{
+		{plain, true, 4, 8}, {filled, false, 4, 4}, {over, false, 4, 4}, {again, false, 4, 4},
+		{T.Array(filled, 2), false, 8, 12}, {T.Array(filled, 0), true, 0, 4}, {T.Optional(over), true, 4, 8},
+		{T.Struct([]Field{{Name: "to", Type: over}}), false, 4, 8},
+	} {
+		if T.HasZero(c.x) != c.zero || T.Size(c.x, l) != c.size || T.Size(T.Optional(c.x), l) != c.none {
+			t.Errorf("%s: zero value %v, size %d, optional %d; want %v, %d, %d", T.String(c.x), T.HasZero(c.x), T.Size(c.x, l), T.Size(T.Optional(c.x), l), c.zero, c.size, c.none)
+		}
+	}
+	for _, x := range []Type{
+		T.Struct([]Field{{Name: "a", Type: Uint32}, {Name: "b", Type: Uint32}}), T.Struct([]Field{{Name: "a", Type: String}}), T.Struct([]Field{}), T.Cell(Uint32),
+	} {
+		if T.Filled(x) != x {
+			t.Errorf("%s was made a type that is never 0", T.String(x))
+		}
+	}
+}

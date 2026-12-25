@@ -10,14 +10,20 @@ import "iter"
 // value, as an index may in another slice. In a clone of the Log it finds the clone of the
 // value.
 //
-// The zero value of a Ref is that of the first value of a Log. A link that may be absent is a
-// Ref[T]?, which is none until it is given a Ref.
+// A Ref always names a value, so it has no zero value: a struct with a field of this type is given
+// a Ref for it where it is made. A link that may be absent is a Ref[T]?, which is none until it is
+// given a Ref, and takes 4 bytes as well.
 type Ref[T any] struct {
-	index uint32
+	number uint32 // the index plus one: 0 is what a Ref[T]? holds that is none
 }
 
-// most is the most values that a Log holds. The numbers from it on are never the index of a
-// value, so that a type which holds a Ref may use them for something else.
+// refAt returns the Ref with an index, which is less than most.
+func refAt[T any](i uint32) Ref[T] {
+	return Ref[T]{number: i + 1}
+}
+
+// most is the most values that a Log holds. No Ref holds a number above it, so that a type which
+// holds a Ref may use those for something else.
 const most = 1<<32 - 256
 
 // RefFrom returns the Ref with an index, which [Ref.Index] gave before, as for a file that is
@@ -31,12 +37,12 @@ func RefFrom[T any](i uint32) Ref[T] {
 	if i >= most {
 		panic("arena: no value of a Log has an index above 4294967039")
 	}
-	return Ref[T]{index: i}
+	return refAt[T](i)
 }
 
 // Index returns the place of the value in its [Log]: 0 for the value that was added first.
 func (r Ref[T]) Index() uint32 {
-	return r.index
+	return r.number - 1
 }
 
 // Span names a run of values in a [Log] that were added together, by [Log.PushAll]. It is a
@@ -60,7 +66,7 @@ func (s Span[T]) Ref(i int) Ref[T] {
 	if i < 0 || i >= int(s.count) {
 		panic("arena: the place is outside of the span")
 	}
-	return Ref[T]{index: s.start + uint32(i)}
+	return refAt[T](s.start + uint32(i))
 }
 
 // Refs ranges over the Refs of the values in the span. The loop borrows nothing, so it may
@@ -72,7 +78,7 @@ func (s Span[T]) Ref(i int) Ref[T] {
 func (s Span[T]) Refs() iter.Seq[Ref[T]] {
 	return func(yield func(Ref[T]) bool) {
 		for i := range s.Len() {
-			if !yield(Ref[T]{index: s.start + uint32(i)}) {
+			if !yield(refAt[T](s.start + uint32(i))) {
 				return
 			}
 		}
@@ -112,7 +118,7 @@ func (l inout Log[T]) Push(v sink T) Ref[T] {
 		panic("arena: no more than 4294967040 values fit in a Log")
 	}
 	l.items = append(l.items, v)
-	return Ref[T]{index: uint32(i)}
+	return refAt[T](uint32(i))
 }
 
 // PushAll adds the values of vs at the end of the Log, one after the other, and returns the
@@ -150,10 +156,10 @@ func (l Log[T]) Len() int {
 //
 // It panics when r is out of range, which no Ref is that this Log gave.
 func (l Log[T]) Get(r Ref[T]) T from l {
-	if int(r.index) >= len(l.items) {
+	if int(r.Index()) >= len(l.items) {
 		l.outside(r)
 	}
-	return l.items[r.index]
+	return l.items[r.Index()]
 }
 
 // At lends the value that r names, to change it.
@@ -162,19 +168,19 @@ func (l Log[T]) Get(r Ref[T]) T from l {
 //
 // It panics when r is out of range, which no Ref is that this Log gave.
 func (l inout Log[T]) At(r Ref[T]) T from l {
-	if int(r.index) >= len(l.items) {
+	if int(r.Index()) >= len(l.items) {
 		l.outside(r)
 	}
-	return l.items[r.index]
+	return l.items[r.Index()]
 }
 
 // Lookup lends the value that r names, to read it, or returns none when r is out of range. It
 // is for a Ref that comes from outside of the program, made by [RefFrom].
 func (l Log[T]) Lookup(r Ref[T]) T? from l {
-	if int(r.index) >= len(l.items) {
+	if int(r.Index()) >= len(l.items) {
 		return none
 	}
-	return l.items[r.index]
+	return l.items[r.Index()]
 }
 
 // Items lends the values of a span as a slice, to read them.
@@ -193,7 +199,7 @@ func (l Log[T]) Items(s Span[T]) []T from l {
 // outside panics for a Ref that is out of range. It is a function of its own so that a lookup,
 // which is a comparison and a read, is small enough to be put in the place of its call.
 func (l Log[T]) outside(r Ref[T]) {
-	panic(l.missing("Ref " + digits(uint64(r.index))))
+	panic(l.missing("Ref " + digits(uint64(r.Index()))))
 }
 
 // beyond panics for a Span that is out of range, as outside does for a Ref.
@@ -223,7 +229,7 @@ func digits(n uint64) string {
 func (l Log[T]) All() iter.Seq2[Ref[T], T] from l {
 	return func(yield func(Ref[T], T) bool) {
 		for i, v := range &l.items {
-			if !yield(Ref[T]{index: uint32(i)}, v) {
+			if !yield(refAt[T](uint32(i)), v) {
 				return
 			}
 		}
@@ -245,7 +251,7 @@ func (l Log[T]) Refs() iter.Seq[Ref[T]] {
 //	}
 func (l inout Log[T]) Each(yield func(r Ref[T], v inout T) bool) {
 	for i, v := range &l.items {
-		if !yield(Ref[T]{index: uint32(i)}, &v) {
+		if !yield(refAt[T](uint32(i)), &v) {
 			return
 		}
 	}
@@ -265,33 +271,33 @@ type Table[T any, V any] struct {
 
 // Get lends the value that the table has for r, to read it, or returns none where it has none.
 func (t Table[T, V]) Get(r Ref[T]) V? from t {
-	if int(r.index) >= len(t.slots) {
+	if int(r.Index()) >= len(t.slots) {
 		return none
 	}
-	return t.slots[r.index]
+	return t.slots[r.Index()]
 }
 
 // At lends the value that the table has for r, to change it, or returns none where it has none.
 func (t inout Table[T, V]) At(r Ref[T]) V? from t {
-	if int(r.index) >= len(t.slots) {
+	if int(r.Index()) >= len(t.slots) {
 		return none
 	}
-	return t.slots[r.index]
+	return t.slots[r.Index()]
 }
 
 // Set gives the table the value v for r, in place of the one that it has.
 func (t inout Table[T, V]) Set(r Ref[T], v sink V) {
 	t.reach(r)
-	t.slots[r.index] = v
+	t.slots[r.Index()] = v
 }
 
 // Remove takes the value that the table has for r out of it and returns it, or returns none
 // where it has none.
 func (t inout Table[T, V]) Remove(r Ref[T]) V? {
-	if int(r.index) >= len(t.slots) {
+	if int(r.Index()) >= len(t.slots) {
 		return none
 	}
-	return take(&t.slots[r.index])
+	return take(&t.slots[r.Index()])
 }
 
 // AtOr lends the value that the table has for r, to change it. Where it has none, v is its
@@ -300,7 +306,7 @@ func (t inout Table[T, V]) Remove(r Ref[T]) V? {
 //	uses.AtOr(r, 0) += 1
 func (t inout Table[T, V]) AtOr(r Ref[T], v sink V) V from t {
 	t.reach(r)
-	s := &t.slots[r.index]
+	s := &t.slots[r.Index()]
 	if s == none {
 		s = v
 	}
@@ -309,7 +315,7 @@ func (t inout Table[T, V]) AtOr(r Ref[T], v sink V) V from t {
 
 // reach gives the table room for r.
 func (t inout Table[T, V]) reach(r Ref[T]) {
-	for len(t.slots) <= int(r.index) {
+	for len(t.slots) <= int(r.Index()) {
 		t.slots = append(t.slots, none)
 	}
 }
@@ -320,7 +326,7 @@ func (t Table[T, V]) All() iter.Seq2[Ref[T], V] from t {
 	return func(yield func(Ref[T], V) bool) {
 		for i, s := range &t.slots {
 			if v := &s {
-				if !yield(Ref[T]{index: uint32(i)}, v) {
+				if !yield(refAt[T](uint32(i)), v) {
 					return
 				}
 			}
@@ -333,7 +339,7 @@ func (t Table[T, V]) All() iter.Seq2[Ref[T], V] from t {
 func (t inout Table[T, V]) Each(yield func(r Ref[T], v inout V) bool) {
 	for i, s := range &t.slots {
 		if v := &s {
-			if !yield(Ref[T]{index: uint32(i)}, &v) {
+			if !yield(refAt[T](uint32(i)), &v) {
 				return
 			}
 		}

@@ -38,9 +38,9 @@ error[E0410]: `nodes.Get(r).name` is assigned, but what `nodes.Get(r)` returns i
     |
  23 |     nodes.Get(r).name = "changed"
     |     ^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
-  at cb:arena/log.cb:152:33
+  at cb:arena/log.cb:158:33
     |
-152 | func (l Log[T]) Get(r Ref[T]) T from l {
+158 | func (l Log[T]) Get(r Ref[T]) T from l {
     |                                 ~~~~~~ what `Get` returns borrows from `l`
     |
 note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `Get` takes `l` in the default mode, which lends it for reading
@@ -51,9 +51,9 @@ error[E0409]: `notes.Get(r)` cannot be assigned to: `Get` lends the `[]string` t
     |
  28 |     notes.Get(r) = []string{"y"}
     |     ^^^^^^^^^^^^ there may be no `[]string` here to write to
-  at cb:arena/log.cb:267:39
+  at cb:arena/log.cb:273:39
     |
-267 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
+273 | func (t Table[T, V]) Get(r Ref[T]) V? from t {
     |                                       ~~~~~~ what `Get` returns borrows from `t`
     |
 note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `t`

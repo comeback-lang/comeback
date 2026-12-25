@@ -93,6 +93,14 @@ var arenaRules = []bodyRule{
 		fails: []string{"arena_ref_of_another_type"},
 	},
 	{
+		section: arenaLogs, rule: "A Ref always names a value and has no zero value, so each place that would start as one is given its Ref. A `Ref[T]?` may be none, and takes 4 bytes as a Ref does: the index 0 is a value there and not none",
+		accepts: []use{
+			{"arena_ref_that_may_be_absent", "o = first\n\tprintln(show(o), o == none"}, {"arena_ref_that_may_be_absent", "unsafe.Sizeof(o), unsafe.Sizeof(oo), unsafe.Sizeof(m)"},
+			{"arena_ref_that_may_be_absent", "seen := map[NodeRef?]string{none: \"nothing\", first: \"first\""}, {"arena_ref_that_may_be_absent", "shown.Set(b, root)"},
+		},
+		fails: []string{"arena_ref_without_a_value", "arena_ref_used_before_it_is_given"},
+	},
+	{
 		section: arenaLogs, rule: "What a Log lends stays in it, and the Log is lent for as long as that is in use: nothing is added meanwhile. `All()` and `Each` give a loop each Ref with its value, in the order in which they were added",
 		accepts: []use{
 			{"arena_log_tree", "f.nodes.At(f.links.Get(span.Ref(i))).parent = r"}, {"arena_log_tree", "for r, n := range f.nodes.All() {"},
@@ -193,7 +201,7 @@ var arenaRules = []bodyRule{
 		accepts: []use{
 			{"arena_cursor_methods", "func (n NodeAt) Text() string {"}, {"arena_cursor_methods", "func (s arena.Cursor[File, Symbol]) Used() bool { return s.uses > 0 }"},
 			{"arena_cursor_methods", "func (n NodeAt) Pick[T any](x sink T, y sink T) T {"}, {"arena_cursor_methods", "s.decl.Root().Text()"}, {"arena_cursor_methods", "shown(c.Text)"},
-			{"arena_program_type_checker", "program.Files[1].At(program.Files[1].Root).AsFunctionDeclaration().SymbolName()"},
+			{"arena_program_type_checker", "program.Files[1].Top().AsFunctionDeclaration().SymbolName()"},
 		},
 		fails: []string{"arena_cursor_method_receivers", "arena_cursor_method_of_an_import", "arena_cursor_method_calls", "arena_cursor_method_of_a_type_of_its_own", "arena_cursor_method_changes_the_graph"},
 	},

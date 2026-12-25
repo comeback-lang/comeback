@@ -76,7 +76,7 @@ type Symbol struct {
 type SourceFile struct {
 	Index    uint32
 	FileName string
-	Root     NodeRef
+	Root     NodeRef? // none until the whole tree is there
 	nodes    arena.Log[Node]
 	lists    arena.Log[NodeList]
 	items    arena.Log[NodeRef]
@@ -95,6 +95,15 @@ type NameAt = arena.Cursor[SourceFile, Identifier]
 
 // At is the place of a node.
 func (f SourceFile) At(r NodeRef) NodeAt from f { return arena.CursorOf(f, r) }
+
+// Top is the place of the root of the tree.
+//
+// # Panics
+//
+// It panics when the file has no root yet.
+func (f SourceFile) Top() NodeAt from f {
+	return f.At(f.Root or { panic("Top: the tree has no root yet") })
+}
 
 // Len counts the nodes.
 func (f SourceFile) Len() int { return f.nodes.Len() }

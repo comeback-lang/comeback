@@ -68,9 +68,9 @@ error[E0219]: `arena.Ref[Node]` has no field or method `Indx`
    |
 43 |     println(r.Indx(), r.name, r.kinds)
    |               ^^^^ nothing in `arena.Ref[Node]` has this name
-  at cb:arena/log.cb:15:6
+  at cb:arena/log.cb:16:6
    |
-15 | type Ref[T any] struct {
+16 | type Ref[T any] struct {
    |      ~~~ `arena.Ref[Node]` is declared here
    |
 help: a field or method with a similar name exists
@@ -83,9 +83,9 @@ error[E0219]: `arena.Ref[Node]` has no field or method `name`
    |
 43 |     println(r.Indx(), r.name, r.kinds)
    |                         ^^^^ nothing in `arena.Ref[Node]` has this name
-  at cb:arena/log.cb:15:6
+  at cb:arena/log.cb:16:6
    |
-15 | type Ref[T any] struct {
+16 | type Ref[T any] struct {
    |      ~~~ `arena.Ref[Node]` is declared here
    |
 note: a Ref is the name of a value, and has none of its fields and methods
@@ -96,9 +96,9 @@ error[E0219]: `arena.Ref[Node]` has no field or method `kinds`
    |
 43 |     println(r.Indx(), r.name, r.kinds)
    |                                 ^^^^^ nothing in `arena.Ref[Node]` has this name
-  at cb:arena/log.cb:15:6
+  at cb:arena/log.cb:16:6
    |
-15 | type Ref[T any] struct {
+16 | type Ref[T any] struct {
    |      ~~~ `arena.Ref[Node]` is declared here
    |
 note: a Ref is the name of a value, and has none of its fields and methods

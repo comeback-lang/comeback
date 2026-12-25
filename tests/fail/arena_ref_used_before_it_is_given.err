@@ -1,0 +1,29 @@
+error[E0704]: `found` is used by the body of a loop over a function before it has a value
+  at fail/arena_ref_used_before_it_is_given.cb:14:4
+   |
+11 |     var found arena.Ref[Node]
+   |         ~~~~~ `found` is declared here without a value
+  ...
+14 |             found = r
+   |             ^^^^^ the body of the loop uses `found` here, and `found` has no value yet
+   |
+note: `arena.Ref[Node]` always names a value of a Log and has no zero value, so `found` holds nothing until it is assigned
+note: where there may be none, an optional says so: `arena.Ref[Node]?` starts as `none`, and takes no more room
+note: the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: the variable has to hold a value where the loop starts
+help: give `found` a value where it is declared
+
+error[E0704]: `one` is used where it may have no value yet
+  at fail/arena_ref_used_before_it_is_given.cb:25:9
+   |
+21 |     var one arena.Ref[Node]
+   |         ~~~ `one` is declared here without a value
+  ...
+25 |     return one
+   |            ^^^ `one` has no value on some of the ways to this point
+   |
+note: `arena.Ref[Node]` always names a value of a Log and has no zero value, so `one` holds nothing until it is assigned
+note: where there may be none, an optional says so: `arena.Ref[Node]?` starts as `none`, and takes no more room
+note: the compiler follows every way through the function, and one that leaves `one` without a value is enough
+help: assign `one` on every way that leads here, or give it a value where it is declared
+
+cb: found 2 errors; run `cb explain E0704` to read more about the first

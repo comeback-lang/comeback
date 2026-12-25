@@ -420,6 +420,15 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// `n.Ref()`, which a function of package `arena` does.
 	case literal == "" && c.calledOtherwise(&d, at, t, name):
 		// `nodes.Add(n)` on an `arena.Log`, where `At` is the closest name.
+	case found && literal == "" && T.LookupFrom(t, similar, c.at).Kind == types.MethodSel && !c.called(c.span(at)):
+		// `r.index` for a method `Index`: what is read is what the method returns. A method
+		// gives no place to assign to, and one that takes arguments is only named.
+		sig := c.methodSig(T.LookupFrom(t, similar, c.at))
+		if c.getsValue(c.span(at)) || sig == types.Invalid || T.Count(sig) > 0 {
+			d.Help = []string{"a method with a similar name exists, `" + similar + "`, and a method is called: `" + c.text(c.tree.Node(node).A) + "." + similar + pick(sig != types.Invalid && T.Count(sig) > 0, "(...)`", "()`")}
+			break
+		}
+		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar + "()", Text: "a method with a similar name exists"}}
 	case found:
 		d.Fixes = []diag.Fix{{Span: c.span(at), Replacement: similar, Text: "a " + what + " with a similar name exists"}}
 	case T.IsUnion(t) && literal == "":
@@ -1598,6 +1607,14 @@ func (c *checker) listLit(node int32, elem types.Type, length int64, t types.Typ
 // zero value. set holds the fields that the literal names.
 func (c *checker) unset(node int32, t types.Type, set map[int]int32) bool {
 	T := &c.info.Types
+	if T.IsFilled(t) && len(set) == 0 {
+		help := "convert a Ref to it: `" + c.typeName(t) + "(...)`"
+		if c.isRef(t) {
+			help = "`Push` returns the Ref of the value that it adds, and `" + T.Packages()[T.Package(t)] + ".RefFrom[" + c.typeName(T.TypeArgs(t)[0]) + "](i)` makes one again from the index `i` that was kept of it"
+		}
+		c.noZero(node, t, "this literal", "written with no value in it", help, false)
+		return false
+	}
 	ok := true
 	for k := 0; k < T.NumFields(t); k++ {
 		f := T.Field(t, k)

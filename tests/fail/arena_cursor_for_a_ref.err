@@ -55,9 +55,9 @@ error[E0402]: `p` is of type `arena.Cursor[File, Node]`, but parameter `r` of `f
     |
  44 |     println(f.nodes.Get(p).name, arena.CursorOf(f, n.parent) == none)
     |                         ^ expected `arena.Ref[Node]`, found `arena.Cursor[File, Node]`
-  at cb:arena/log.cb:152:21
+  at cb:arena/log.cb:158:21
     |
-152 | func (l Log[T]) Get(r Ref[T]) T from l {
+158 | func (l Log[T]) Get(r Ref[T]) T from l {
     |                     ~ parameter `r` of `f.nodes.Get` is declared here
     |
 note: a cursor is a view, which borrows the graph; what a graph, a map or a slice keeps of a place in it is the Ref

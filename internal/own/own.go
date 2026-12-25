@@ -607,6 +607,12 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 		d.Notes = []string{typeName + " has no zero value: a cell starts as the zero value of what it holds, and " + T.A(T.CellElem(local.Type)) + " has none. So " + root + " holds nothing until it is assigned"}
 	} else if T.IsEnum(local.Type) {
 		d.Notes = []string{typeName + " has no zero value: the zero value of a closed enum is the member with the value 0, and " + typeName + " has none. So " + root + " holds nothing until it is assigned"}
+	} else if T.IsFilled(local.Type) {
+		// A Ref: what a search declares before it has found anything.
+		d.Notes = []string{
+			typeName + " always names a value of a Log and has no zero value, so " + root + " holds nothing until it is assigned",
+			"where there may be none, an optional says so: `" + T.String(local.Type) + "?` starts as `none`, and takes no more room",
+		}
 	} else if T.Under(local.Type) == types.KindStruct {
 		// A struct has no zero value through a field: the message names it.
 		for i := 0; i < T.NumFields(local.Type); i++ {
