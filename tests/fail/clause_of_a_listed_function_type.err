@@ -1,0 +1,44 @@
+error[E0606]: `T` does not implement `S`: it has the method `counter` with a `from` clause, and the interface lists `counter` without one
+  at fail/clause_of_a_listed_function_type.cb:39:6
+   |
+ 7 |     counter() func() int
+   |     ~~~~~~~~~~~~~~~~~~~~ the interface asks for `counter() func() int`
+  ...
+14 | func (t T) counter() (func() int) from t {
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `T` has `counter() (func() int) from t`
+  ...
+30 | func run(s S) {
+   |          ~ parameter `s` of `run` is declared here
+  ...
+39 |     run(T{list: []int{1}})
+   |         ^^^^^^^^^^^^^^^^^ this is of type `T`, and parameter `s` of `run` is an `S`
+   |
+note: what `counter` returns borrows from its receiver `t`, which stays lent for as long as the result is used: who calls the method through the interface goes by what the interface lists, and would not know of it
+help: to let the callers know, list the clause in the interface
+   |
+ 7 |     counter() (func() int) from receiver
+   |               +          +++++++++++++++
+
+error[E0606]: `U` does not implement `P`: it has the method `size` without the `from` clause that the interface lists
+  at fail/clause_of_a_listed_function_type.cb:40:7
+   |
+23 |     size() (func() int) from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `size() (func() int) from receiver`
+  ...
+26 | func (u U) size() func() int {
+   |            ~~~~~~~~~~~~~~~~~ `U` has `size() func() int`
+  ...
+34 | func runp(p P) {
+   |           ~ parameter `p` of `runp` is declared here
+  ...
+40 |     runp(U{list: []int{1}})
+   |          ^^^^^^^^^^^^^^^^^ this is of type `U`, and parameter `p` of `runp` is a `P`
+   |
+note: by the interface, what `size` returns borrows from the value that it is called on: the function value refers to what is there. A method without the clause returns a function value that borrows from nothing
+help: to give callers a function value that owns what it needs instead, list the method as `size() func() int` in `P`
+help: to return what the interface lists, say so in the signature
+   |
+26 | func (u U) size() (func() int) from u {
+   |                   +          ++++++++
+
+cb: found 2 errors; run `cb explain E0606` to read more about the first

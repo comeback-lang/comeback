@@ -1,0 +1,22 @@
+error[E0199]: views, returned from inside a loop over a function, are not supported yet
+  at fail/view_item_of_a_loop_returned_or_gathered.cb:35:11
+   |
+35 |             return r
+   |                    ^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: `r` is an item of the loop, and what it borrows may be gone after its turn: keep what finds it again, such as its number, leave the loop with `break`, and make the view again after the loop
+
+error[E0804]: `l.All()` borrows from what `l` refers to, and cannot be stored or given away
+  at fail/view_item_of_a_loop_returned_or_gathered.cb:48:18
+   |
+22 | func (l Leaf) All() iter.Seq[Row] from l {
+   |                                   ~~~~~~ what `All` returns borrows from `l`
+  ...
+48 |     fs = append(fs, l.All())
+   |                     ^^^^^^^ this function value borrows from what `l` refers to
+   |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+help: to keep the items, gather values that own their data while what they are read from is there: give `Row` a method that returns one, `Own` by convention, and write `for v := range l.All() { items = append(items, v.Own()) }`
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

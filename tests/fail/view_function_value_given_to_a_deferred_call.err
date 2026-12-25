@@ -1,0 +1,80 @@
+error[E0810]: `text` is changed while the result of `shown(text)` borrows from it
+  at fail/view_function_value_given_to_a_deferred_call.cb:29:2
+   |
+27 |     show := shown(text)
+   |                   ~~~~ the result of `shown(text)` borrows `text` here
+28 |     defer run(show)
+29 |     text[0] = 'x'
+   |     ^^^^^^^^^^^^^ `text` is changed here
+30 | }
+   | ~ a deferred call uses the result of `shown(text)` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: make the change before the result of `shown(text)` is declared: the deferred call uses the result of `shown(text)` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `text` is changed while `mark` uses `line`, which borrows from it
+  at fail/view_function_value_given_to_a_deferred_call.cb:38:2
+   |
+34 |     line := Line{text: text}
+   |                        ~~~~ `line` borrows `text` here
+  ...
+38 |     text[0] = 'x'
+   |     ^^^^^^^^^^^^^ `text` is changed here
+39 | }
+   | ~ a deferred call uses `mark` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `mark` uses `line`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `line` borrows `text`: `mark` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `line`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: `text` is changed while `show` uses `line`, which borrows from it
+  at fail/view_function_value_given_to_a_deferred_call.cb:46:2
+   |
+43 |     line := Line{text: text}
+   |                        ~~~~ `line` borrows `text` here
+  ...
+46 |     text = []byte("other")
+   |     ^^^^^^^^^^^^^^^^^^^^^^ `text` is changed here
+47 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `show` uses `line`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `line` borrows `text`: `show` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `line`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: `line.n` is changed while `show` holds `line` as its receiver, for a deferred call
+  at fail/view_function_value_given_to_a_deferred_call.cb:54:2
+   |
+52 |     show := line.show
+   |             ~~~~ `show` holds `line` as its receiver from here on
+53 |     defer run(show)
+54 |     line.n = 4
+   |     ^^^^^^^^^^ `line.n` is changed here
+55 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: until then the receiver may be read, and may not be changed, moved or freed
+help: make the change before the method value is made
+help: or defer a function literal that calls the method on `line`: a literal uses the variable as it is when the function returns
+
+error[E0810]: `text` is changed while `show` uses `line`, which borrows from it
+  at fail/view_function_value_given_to_a_deferred_call.cb:63:2
+   |
+59 |     line := Line{text: text}
+   |                        ~~~~ `line` borrows `text` here
+  ...
+63 |     text = []byte("other")
+   |     ^^^^^^^^^^^^^^^^^^^^^^ `text` is changed here
+64 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `show` uses `line`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `line` borrows `text`: `show` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `line`: a deferred function literal reaches such a variable as it is when the function returns
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

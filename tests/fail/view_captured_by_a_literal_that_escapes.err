@@ -1,0 +1,107 @@
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `Row`
+  at fail/view_captured_by_a_literal_that_escapes.cb:16:38
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+16 |     x := Box{f: func() int { return len(r.Key) }}
+   |                 ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                         ^ `r` refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `Row`
+  at fail/view_captured_by_a_literal_that_escapes.cb:29:31
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+29 |     keep(func() int { return len(r.Key) })
+   |          ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                  ^ `r` refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `Row`
+  at fail/view_captured_by_a_literal_that_escapes.cb:36:38
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+36 |     x := Box{f: func() int { return len(r.Key) }}
+   |                 ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                         ^ `r` refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `Row`
+  at fail/view_captured_by_a_literal_that_escapes.cb:50:31
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+50 |     keep(func() int { return len(r.Key) })
+   |          ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                  ^ `r` refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `[]Row`
+  at fail/view_captured_by_a_literal_that_escapes.cb:57:31
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+57 |     keep(func() int { return len(r[0].Key) })
+   |          ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                  ^ `r` may hold a `Row`, which refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `Row?`
+  at fail/view_captured_by_a_literal_that_escapes.cb:64:28
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+64 |     keep(func() int { if x := r { return x.n }; return 0 })
+   |          ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                               ^ `r` may hold a `Row`, which refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `Row`
+  at fail/view_captured_by_a_literal_that_escapes.cb:71:45
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+71 |     f := func() { keep(func() int { return len(r.Key) }) }
+   |                        ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                                ^ `r` refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `r`, which is a `Row`
+  at fail/view_captured_by_a_literal_that_escapes.cb:79:31
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+79 |     f := func() int { return len(r.Key) }
+   |                                  ^ `r` refers to values that live elsewhere
+80 |     println(f())
+81 |     x := Box{f: f}
+   |                 ~ the function literal is not only called here: it is stored, returned or given away, so it owns what it captures
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+cb: found 8 errors; run `cb explain E0807` to read more about the first

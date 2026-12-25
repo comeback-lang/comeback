@@ -1,0 +1,116 @@
+package main
+
+import "iter"
+
+// A method that an interface lists with a `from receiver` clause may return a function value
+// that borrows from what the interface value holds: a loop ranges over it, and a variable
+// holds it.
+
+type Walk interface { All() iter.Seq[int] from receiver }
+
+type Set struct { xs []int }
+
+func (s Set) All() iter.Seq[int] from s {
+	return func(yield func(int) bool) {
+		for _, x := range s.xs {
+			if !yield(x) { return }
+		}
+	}
+}
+
+// A loop over an iterator that borrows.
+func aLoopOverAnIteratorThatBorrows() {
+	var w Walk = Set{xs: []int{1, 2, 3}}
+	for x := range w.All() { println(x) }
+}
+
+// An iterator that borrows kept in a variable.
+func anIteratorThatBorrowsKeptInAVariable() {
+	var w Walk = Set{xs: []int{1, 2, 3}}
+	it := w.All()
+	for x := range it { println(x) }
+}
+
+type P struct { n int }
+
+func (p P) Walk(xs []int) iter.Seq[int] from xs {
+	return func(yield func(int) bool) {
+		for i := range p.n {
+			if !yield(xs[i]) { return }
+		}
+	}
+}
+
+type Walker interface { Walk(xs []int) iter.Seq[int] from xs }
+
+// A method value whose result is an iterator over a parameter.
+func aMethodValueWhoseResultIsAnIteratorOverAParameter() {
+	xs := []int{1, 2, 3}
+	p := P{n: 1}
+	f := p.Walk
+	for x := range f(xs) { println(x) }
+	var w Walker = P{n: 2}
+	g := w.Walk
+	for x := range g(xs[1:]) { println(x) ; break }
+	for x := range w.Walk(xs[1:]) { println(x) ; break }
+}
+
+type Drain interface { inout Take() (mutating func(yield func(int) bool)) from receiver }
+
+type Q struct { xs []int; taken int }
+
+func (q inout Q) Take() (mutating func(yield func(int) bool)) from q {
+	return func(yield func(int) bool) {
+		for q.taken < len(q.xs) {
+			q.taken++
+			if !yield(q.xs[q.taken-1]) { return }
+		}
+	}
+}
+
+// An exclusive iterator through an inout method.
+func anExclusiveIteratorThroughAnInoutMethod() {
+	var d Drain = Q{xs: []int{1, 3, 5}}
+	for x := range d.Take() {
+		println(x)
+		if x == 3 { break }
+	}
+	for x := range d.Take() { println(x) }
+}
+
+func over(f func(xs []int) iter.Seq[int] from xs, xs []int) {
+	for x := range f(xs) { println(x) }
+}
+
+func from(k int) func(xs []int) iter.Seq[int] from xs {
+	return func(xs []int) iter.Seq[int] from xs {
+		return func(yield func(int) bool) {
+			for _, x := range xs[k:] {
+				if !yield(x) { return }
+			}
+		}
+	}
+}
+
+// A function value that captured and lends an iterator.
+func aFunctionValueThatCapturedAndLendsAnIterator() {
+	xs := []int{1, 2, 3}
+	n := 2
+	g := func(ys []int) iter.Seq[int] from ys {
+		return func(yield func(int) bool) {
+			for _, y := range ys[n:] {
+				if !yield(y) { return }
+			}
+		}
+	}
+	over(from(1), xs)
+	over(g, xs)
+}
+
+func main() {
+	aLoopOverAnIteratorThatBorrows()
+	anIteratorThatBorrowsKeptInAVariable()
+	aMethodValueWhoseResultIsAnIteratorOverAParameter()
+	anExclusiveIteratorThroughAnInoutMethod()
+	aFunctionValueThatCapturedAndLendsAnIterator()
+}

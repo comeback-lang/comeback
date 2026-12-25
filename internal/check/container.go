@@ -206,7 +206,9 @@ func (c *checker) twin(node int32, writes bool) (other string, does string) {
 		return "", ""
 	}
 	names := c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
-		return sig == want && (sel.Method.Mode == types.ModeInout) == writes
+		// The two are told apart by whether what they lend can be written through.
+		from, borrows := T.Borrows(sig)
+		return borrows && from < 0 && T.Owning(sig) == T.Owning(want) && (T.Lends(sig)^T.Lends(want))&^types.LendsWrites == 0 && (sel.Method.Mode == types.ModeInout) == writes
 	})
 	if len(names) == 1 {
 		other = names[0]

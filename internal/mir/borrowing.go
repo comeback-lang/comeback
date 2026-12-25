@@ -123,6 +123,36 @@ func (v *verifier) borrowing() {
 	lentParam := func(o Operand) bool {
 		return o.Kind == OperandCopy && whole(o.Place) && f.Locals[o.Place.Root].Kind == LocalParam
 	}
+	// behind returns the temporary that stands for what the view at a place borrows, for the
+	// carrier of the function value that a statement or a call is about to make of the view.
+	// It is made right before: nothing comes between that gives the view something else. The
+	// flag that says whether a view which is moved there has a value is set in between.
+	flag := func(s Stmt) bool {
+		if s.Kind != StmtAssign || s.Dest.Global {
+			return false
+		}
+		for _, given := range f.Flags {
+			if given.Local == s.Dest.Root {
+				return true
+			}
+		}
+		return false
+	}
+	behind := func(block int, stmt int, place Place) (int32, bool) {
+		for j := stmt - 1; j >= 0; j-- {
+			s := f.Blocks[block].Stmts[j]
+			if flag(s) {
+				continue
+			}
+			if s.Kind != StmtBorrow {
+				return 0, false
+			}
+			if samePlace(s.Base, Lent(place)) && !s.Dest.Global && len(s.Dest.Proj) == 0 {
+				return s.Dest.Root, true
+			}
+		}
+		return 0, false
+	}
 	// stands returns the temporary that an operand reads whole, where that is one
 	// which stands for a place.
 	stands := func(o Operand) (int32, bool) {
@@ -209,10 +239,6 @@ func (v *verifier) borrowing() {
 				}
 				callee := v.p.Funcs[s.Func]
 				passed := s.Passed()
-				if callee.From != 0 {
-					// Its result would borrow from an argument that no call names.
-					v.fail(callee.Name + ", which has a `from` clause, is made a function value")
-				}
 				switch {
 				case callee.Carrier:
 					// The carrier: the owner first, then what the owner borrows from.
@@ -260,6 +286,19 @@ func (v *verifier) borrowing() {
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed where it is by a function value that owns its environment, and the parameter that `from` names is a value of this function")
 							case param.Borrow == BorrowWrite && v.ownWindow(at, 0):
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed where it is by a function value that owns its environment, and is a window that this function made")
+							default:
+								sources = append(sources, at)
+							}
+							continue
+						}
+						if T.HoldsBorrow(param.Type) {
+							// The environment has the view itself, or a copy of it.
+							borrows = true
+							switch at, ok := behind(b, j, arg.Value.Place); {
+							case !arg.Value.Reads() || arg.Pass != PassCopy && arg.Pass != PassMove:
+								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " holds a view, and is neither copied nor moved into the environment that owns it")
+							case !ok:
+								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " holds a view, and nothing before says that what it borrows is held")
 							default:
 								sources = append(sources, at)
 							}
@@ -346,14 +385,23 @@ func (v *verifier) borrowing() {
 		from := int32(-1)
 		borrows := false
 		if t.Kind == TermCall && int(t.Func) >= 0 && int(t.Func) < len(v.p.Funcs) {
-			callee := v.p.Funcs[t.Func]
-			if callee.From != 0 && int(callee.From) > len(t.Args) {
+			if callee := v.p.Funcs[t.Func]; callee.From != 0 && int(callee.From) > len(t.Args) {
 				v.fail("the call of " + callee.Name + " has no argument for the parameter that its `from` clause names")
 			}
-			if k := int(callee.From) - 1; k >= 0 && k < len(t.Args) && k < len(callee.Params) && !callee.LendsPlace(*T) {
+		}
+		if callee, ok := v.p.Yields(t); ok {
+			if k := callee.Arg; len(t.Dests) == 1 && !T.HoldsBorrow(PlaceType(v.p, f, t.Dests[0])) {
 				arg := t.Args[k]
-				switch param := callee.Locals[callee.Params[k]]; {
-				case param.Carried:
+				switch {
+				case callee.Viewed && !callee.Self:
+					// The result borrows what the view in the argument does.
+					borrows = true
+					if at, ok := behind(b, len(block.Stmts), arg.Value.Place); !arg.Value.Reads() || !ok {
+						v.fail("the result of " + callee.Name + " borrows what a view does, and nothing before the call says that this is held")
+					} else {
+						sources = append(sources, at)
+					}
+				case callee.Over:
 					// An adapter: the result borrows from what the argument borrowed
 					// from.
 					if arg.Value.Kind == OperandMove && whole(arg.Value.Place) {
@@ -410,6 +458,9 @@ func (v *verifier) borrowing() {
 			// What is returned borrows from places of the parameter that From names,
 			// and from nothing else.
 			for _, source := range needed[local] {
+				if v.standsBehind(source) {
+					continue // the pass on borrows knows what a view borrows
+				}
 				if named < 0 || f.Locals[named].Carried || !v.standsFor(source, named, map[int32]bool{}) {
 					v.fail("the function returns a function value that borrows from _" + strconv.Itoa(int(source)) + ", which is no place of the parameter that `from` names")
 				}
@@ -485,6 +536,18 @@ func (v *verifier) borrowing() {
 			v.fail("a carrier is made of an owner that is given no value")
 		}
 	}
+}
+
+// standsBehind reports whether a temporary stands for what a view borrows, which is no place.
+func (v *verifier) standsBehind(local int32) bool {
+	for _, block := range v.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == StmtBorrow && !s.Dest.Global && s.Dest.Root == local && s.Base.Leads() {
+				return !v.p.Types.IsBorrow(PlaceType(v.p, v.f, s.Base.Holding()))
+			}
+		}
+	}
+	return false
 }
 
 // needs works out what a marked local borrows from: the temporaries that the

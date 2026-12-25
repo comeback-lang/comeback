@@ -421,8 +421,8 @@ func (p *parser) interfaceElement() (int32, bool) {
 	}
 	if p.tok().Kind == Ident && p.peek().Kind == LeftParen {
 		name := p.ident()
-		signature, _, ok := p.signature()
-		if !ok {
+		signature, single, ok := p.signatureOf(true)
+		if !ok || single && !p.clauseOfDeclaration(signature, name, "method") {
 			return 0, false
 		}
 		return p.add(Node{Kind: NodeMethodSpec, Flag: flag, Span: p.span(start), A: name, B: signature}), true

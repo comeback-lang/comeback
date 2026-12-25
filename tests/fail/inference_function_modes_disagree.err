@@ -1,11 +1,11 @@
-error[E0402]: `show` is of type `func(int)`, but parameter `f` of `Each` is `mutating func(_ inout int)`
+error[E0402]: `show` is of type `func(int)`, but parameter `f` of `Each` is `func(_ inout int)`
   at fail/inference_function_modes_disagree.cb:27:12
    |
  6 | func Each[T any](xs inout []T, f func(x inout T)) {
    |                                ~ parameter `f` of `Each` is declared here
   ...
 27 |     Each(&xs, show)
-   |               ^^^^ this takes parameter 1 in the default mode, and `mutating func(_ inout int)` takes it by `inout`
+   |               ^^^^ this takes parameter 1 in the default mode, and `func(_ inout int)` takes it by `inout`
    |
 note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
 note: `T` is `int` in this call: cb worked it out from `&xs`, the first argument that says what `T` is

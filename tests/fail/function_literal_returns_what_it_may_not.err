@@ -1,0 +1,50 @@
+error[E1501]: a function literal returns a borrow of `c`, and its result borrows from `b` alone
+  at fail/function_literal_returns_what_it_may_not.cb:17:39
+   |
+17 |     println(each(b, func(b []byte) Row { return Row{Key: c, n: 0} }))
+   |                          ~ with no `from` clause, the result borrows from `b`, the one parameter that it can borrow from
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `b` and nothing else
+note: `c` belongs to the function around the literal: whoever calls the literal knows what it passes, and nothing of what the literal captures
+help: give the literal a parameter that `c` is passed to, and name that one in the clause
+help: or return a value that owns what it holds, made with `clone`
+
+error[E1501]: a function literal returns a borrow of `c`, which is gone when the function returns
+  at fail/function_literal_returns_what_it_may_not.cb:25:3
+   |
+23 |     println(each(b, func(b []byte) Row {
+   |                          ~ with no `from` clause, the result borrows from `b`, the one parameter that it can borrow from
+24 |         c := clone(b)
+25 |         return Row{Key: c, n: 0}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: what is returned is lent by `b` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1501]: a function literal returns a borrow of what `r` borrows, and its result borrows from `b` alone
+  at fail/function_literal_returns_what_it_may_not.cb:33:39
+   |
+33 |     println(each(b, func(b []byte) Row { return r }))
+   |                          ~ with no `from` clause, the result borrows from `b`, the one parameter that it can borrow from
+   |                                          ^^^^^^^^ this may refer to what `r` borrows
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `b` and nothing else
+note: `r` belongs to the function around the literal: whoever calls the literal knows what it passes, and nothing of what the literal captures
+help: give the literal a parameter that `r` is passed to, and name that one in the clause
+help: or return a value that owns what it holds, made with `clone`
+
+error[E1501]: a function literal returns a borrow of `c`, and its result borrows from `b` alone
+  at fail/function_literal_returns_what_it_may_not.cb:40:28
+   |
+40 |     r := func(b []byte) Row { return Row{Key: c, n: 1} }(b)
+   |               ~ with no `from` clause, the result borrows from `b`, the one parameter that it can borrow from
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `b` and nothing else
+note: `c` belongs to the function around the literal: whoever calls the literal knows what it passes, and nothing of what the literal captures
+help: give the literal a parameter that `c` is passed to, and name that one in the clause
+help: or return a value that owns what it holds, made with `clone`
+
+cb: found 4 errors; run `cb explain E1501` to read more about the first

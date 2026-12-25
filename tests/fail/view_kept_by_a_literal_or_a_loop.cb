@@ -1,0 +1,121 @@
+package main
+
+// A function literal is lent the view that it is called with, and a loop over a function the view of\neach turn: neither keeps it.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf struct { data [][]byte }
+
+func (l Leaf) Rows(yield func(Row) bool) {
+	for i, k := range &l.data {
+		if !yield(Row{Key: k, n: i}) { return }
+	}
+}
+
+func split(b []byte) []Row from b {
+	out := []Row{}
+	from := 0
+	for i, c := range b {
+		if c == ' ' {
+			out = append(out, Row{Key: b[from:i], n: len(out)})
+			from = i + 1
+		}
+	}
+	out = append(out, Row{Key: b[from:], n: len(out)})
+	return out
+}
+
+func leaf() Leaf { return Leaf{data: [][]byte{[]byte("a"), []byte("bb"), []byte("ccc")}} }
+
+func with(b []byte, f func(Row)) { f(Row{Key: b}) }
+
+func change(r inout Row, f func(x inout Row)) { f(&r) }
+
+// Inout view to a literal given another source.
+func inoutViewToALiteralGivenAnotherSource() {
+	b := []byte("abc")
+	c := []byte("abc")
+	r := Row{Key: b, n: 1}
+	change(&r, func(x inout Row) { x.Key = c[1:] })
+	println(string(r.Key))
+}
+
+// A literal keeps the view it is given.
+func aLiteralKeepsTheViewItIsGiven() {
+	b := []byte("abc")
+	last := Row{Key: b}
+	with(b, func(r Row) { last = r })
+	println(string(last.Key))
+}
+
+// A literal keeps a part of the view it is given.
+func aLiteralKeepsAPartOfTheViewItIsGiven() {
+	b := []byte("abc")
+	last := Row{Key: b}
+	with(b, func(r Row) { last.Key = r.Key })
+	println(string(last.Key))
+}
+
+// A literal collects the views it is given.
+func aLiteralCollectsTheViewsItIsGiven() {
+	b := []byte("abc")
+	rows := []Row{}
+	with(b, func(r Row) { rows = append(rows, r) })
+	println(len(rows))
+}
+
+// A loop that keeps an item.
+func aLoopThatKeepsAnItem() {
+	l := leaf()
+	b := []byte("x")
+	last := Row{Key: b}
+	for r := range l.Rows { last = r }
+	println(string(last.Key))
+}
+
+// A loop that collects items.
+func aLoopThatCollectsItems() {
+	l := leaf()
+	rows := []Row{}
+	for r := range l.Rows { rows = append(rows, r) }
+	println(len(rows))
+}
+
+// A loop that assigns its item.
+func aLoopThatAssignsItsItem() {
+	l := leaf()
+	b := []byte("x")
+	last := Row{Key: b}
+	for last = range l.Rows { }
+	println(string(last.Key))
+}
+
+func own(yield func(Row) bool) { b := []byte("own"); _ = yield(Row{Key: b}) }
+
+// A sequence that hands out a view of its own local, kept.
+func aSequenceThatHandsOutAViewOfItsOwnLocalKept() {
+	b := []byte("x")
+	last := Row{Key: b}
+	for r := range own { last = r }
+	println(string(last.Key))
+}
+
+func ask(b []byte, f func(x sink []Row)) { f(split(b)) }
+
+// A slice of views given away and kept.
+func aSliceOfViewsGivenAwayAndKept() { b := []byte("a b c"); all := []Row{}; ask(b, func(rows sink []Row) { all = rows }); println(len(all)) }
+
+func main() {
+	inoutViewToALiteralGivenAnotherSource()
+	aLiteralKeepsTheViewItIsGiven()
+	aLiteralKeepsAPartOfTheViewItIsGiven()
+	aLiteralCollectsTheViewsItIsGiven()
+	aLoopThatKeepsAnItem()
+	aLoopThatCollectsItems()
+	aLoopThatAssignsItsItem()
+	aSequenceThatHandsOutAViewOfItsOwnLocalKept()
+	aSliceOfViewsGivenAwayAndKept()
+}

@@ -1,0 +1,65 @@
+package main
+
+import "iter"
+
+// What is lent through a function value holds what it was lent of, as with every call.
+
+type Entry struct {
+	name string
+	hits int
+	list []int
+}
+
+func at(es []Entry, i int) Entry from es { return es[i] }
+
+func atw(es inout []Entry, i int) Entry from es { return es[i] }
+
+func window(e Entry) []int from e { return e.list[1:] }
+
+// A lent place while the slice is changed.
+func aLentPlaceWhileTheSliceIsChanged() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}}
+	f := at
+	e := &f(es, 0)
+	es = append(es, Entry{name: "b", hits: 7, list: []int{}})
+	println(e.name)
+}
+
+// Two places lent for writing at once.
+func twoPlacesLentForWritingAtOnce() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}, Entry{name: "b", hits: 1, list: []int{}}}
+	f := atw
+	a := &f(&es, 0)
+	b := &f(&es, 1)
+	a.hits = 2
+	b.hits = 3
+}
+
+// A window through a value while its owner changes.
+func aWindowThroughAValueWhileItsOwnerChanges() {
+	e := Entry{name: "a", hits: 1, list: []int{3, 2, 3}}
+	f := window
+	w := f(e)
+	e.list = []int{}
+	println(len(w))
+}
+
+type Set struct { xs []int }
+
+func values(s Set) iter.Seq[int] from s { return func(yield func(int) bool) { for _, x := range s.xs { if !yield(x) { return } } } }
+
+// A sequence through a value while its source changes.
+func aSequenceThroughAValueWhileItsSourceChanges() {
+	s := Set{xs: []int{1, 2}}
+	f := values
+	q := f(s)
+	s.xs = []int{}
+	for x := range q { println(x) }
+}
+
+func main() {
+	aLentPlaceWhileTheSliceIsChanged()
+	twoPlacesLentForWritingAtOnce()
+	aWindowThroughAValueWhileItsOwnerChanges()
+	aSequenceThroughAValueWhileItsSourceChanges()
+}

@@ -1,0 +1,4 @@
+package main
+
+func common(a []int, b []int) []int from (a, b {
+}

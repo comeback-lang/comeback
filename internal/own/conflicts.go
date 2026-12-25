@@ -394,7 +394,7 @@ func (c *checker) breaks(ls loans, x clash) {
 	if deferred && maker != "" {
 		// The deferred call was given the borrow the loan was made for, or one that
 		// was made from it: that one is what is still in use.
-		names := c.deferredBorrows(x.user)
+		names, _ := c.deferredBorrows(x.user)
 		known := false
 		for _, name := range names {
 			known = known || name == maker
@@ -408,7 +408,7 @@ func (c *checker) breaks(ls loans, x clash) {
 		// The borrow was made for a variable by a form that unwraps it, as
 		// `u := &o or { ... }` or `switch v := &s.(type)`, and the deferred call was
 		// given that variable.
-		if names := c.deferredBorrows(x.user); len(names) == 1 {
+		if names, all := c.deferredBorrows(x.user); all && len(names) == 1 {
 			maker, holder, unwrapped = names[0], names[0], true
 		}
 	}
@@ -514,10 +514,18 @@ func (c *checker) breaks(ls loans, x clash) {
 		if l.kind == loanExcl {
 			made.Text = "the method value borrows " + lent + " here, and its method changes it"
 		}
+		of := "it"
+		if steps := l.place.Proj; what != lent {
+			of = lent
+		} else if len(steps) > 0 && steps[len(steps)-1].Kind == mir.ProjIndex {
+			of = "an element of it"
+		} else if len(steps) > 0 {
+			of = "a part of it"
+		}
 		if holder == "" {
-			who, whose, it = "a method value holds it", "the method value", "the method value"
+			who, whose, it = "a method value holds "+of+" as its receiver", "the method value", "the method value"
 		} else {
-			who = "`" + holder + "` holds it as its receiver"
+			who = "`" + holder + "` holds " + of + " as its receiver"
 		}
 		if l.kind == loanExcl {
 			who += " for writing"
@@ -876,6 +884,17 @@ const (
 // does, and only a value that owns the parts is free of what they were taken from.
 func (c *checker) ownedForm(x clash, l loan, help []string) []string {
 	T := c.p.Types
+	if at := mir.PlaceType(c.p, c.f, l.place); T.Under(at) == types.KindFunc && !l.place.Global && c.f.Locals[l.place.Root].Carried {
+		// A function value that borrows has no clone. It can be made when it is needed.
+		out := []string{}
+		for _, h := range help {
+			if h == deferCloned {
+				h = "defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns"
+			}
+			out = append(out, h)
+		}
+		return out
+	}
 	views := func(t types.Type) bool { return T.HoldsBorrow(t) && !T.IsBorrow(t) }
 	held, rows := false, false
 	see := func(t types.Type) {
@@ -1190,9 +1209,10 @@ func (c *checker) deferredHolder(ls loans, d *diag.Diagnostic, x clash, l loan, 
 }
 
 // deferredBorrows returns the names of the borrows and the windows of the program
-// that the deferred calls of a function are given.
-func (c *checker) deferredBorrows(holder int32) []string {
-	names := []string{}
+// that the deferred calls of a function are given, and whether these are all: a call may also
+// be given a view or a borrow that no variable of the program holds.
+func (c *checker) deferredBorrows(holder int32) ([]string, bool) {
+	names, all := []string{}, true
 	for _, block := range c.f.Blocks {
 		for _, s := range block.Stmts {
 			if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || s.Dest.Global || s.Dest.Root != holder {
@@ -1204,6 +1224,9 @@ func (c *checker) deferredBorrows(holder int32) []string {
 					continue
 				}
 				at := c.f.Locals[o.Place.Root]
+				if at.Name == "" && c.p.Types.HoldsBorrow(at.Type) {
+					all = false
+				}
 				if (!at.Dependent && !at.Ref) || at.Kind != mir.LocalVar || at.Name == "" {
 					continue
 				}
@@ -1217,7 +1240,7 @@ func (c *checker) deferredBorrows(holder int32) []string {
 			}
 		}
 	}
-	return names
+	return names, all
 }
 
 // lentByCall returns the ways out where a value is reached while a call has lent a place
@@ -1279,6 +1302,12 @@ func (c *checker) deferredHelp(l loan, whose string, first string) []string {
 			help = append(help, "or defer the function literal itself, as `defer func() { ... }()`: a deferred literal reaches a variable or a borrow where it is, so the function can go on using it")
 		}
 		return help
+	}
+	if l.via == viaMethod {
+		if whose == "the method value" {
+			first = "make the change before the `defer` statement"
+		}
+		return []string{first, "or defer a function literal that calls the method on " + c.quoted(l.place, l.span) + ": a literal uses the variable as it is when the function returns"}
 	}
 	if whose == "the borrow" {
 		// What the deferred call was lent is its own argument, which no variable holds.
@@ -1444,6 +1473,14 @@ func (c *checker) isDeferHolder(local int32) bool {
 	return l.Dependent && !l.Ref && l.Name == "" && c.p.Types.Underlying(l.Type) == types.Int
 }
 
+// isDeferred reports whether what stands at a place in the program is the function that a
+// `defer` statement calls: the word stands right before it.
+func (c *checker) isDeferred(at source.Span) bool {
+	const reach = 32 // blanks and an opening parenthesis may stand between the two
+	from := source.Span{Start: max(at.Start-reach, 0), End: at.Start}
+	return strings.HasSuffix(strings.TrimRight(c.p.File.Slice(from), " \t("), "defer")
+}
+
 // heldByDefer reports a use of a place that a deferred call forbids: the call holds
 // what it was given until the function returns.
 func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
@@ -1452,6 +1489,11 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 	given := diag.Label{Span: l.span, Text: lent + " is lent to a deferred call here, until the function returns"}
 	if l.kind == loanKeep {
 		given.Text = "a deferred call uses " + lent + " here, and it runs when the function returns"
+	}
+	method := l.kind == loanShared && c.text(l.carrier) != "" // a method value that a variable holds
+	if method {
+		given.Text = "`" + c.text(l.carrier) + "` holds " + lent + " as its receiver from here on"
+		runs = "a deferred call uses `" + c.text(l.carrier) + "` here, when the function returns"
 	}
 	if x.acc.how == accFree && !x.acc.place.Global && c.f.Locals[x.acc.place.Root].Dependent {
 		// One mistake, one message: a window or a borrow that a loop declares ends
@@ -1482,6 +1524,8 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 			d.Related[0].Text = "the value is freed here, where its statement ends"
 			d.Notes = []string{"a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends"}
 			d.Help = []string{"give the value a name in the outermost block of the function, and defer the call with that variable"}
+		} else if method {
+			d.Help = []string{"declare " + what + " in the outermost block of the function, so that it lives until the function returns"}
 		}
 	case x.acc.how == accMove:
 		d.Code = diag.MovedWhileBorrowed
@@ -1492,6 +1536,10 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		d.Help = []string{"give the deferred call a value of its own: a copy or a `clone`", "or give the value to the deferred call itself, through a parameter that is declared `sink`"}
 		if !x.acc.place.Global && l.literal && c.f.Locals[x.acc.place.Root].Kind == mir.LocalResult && len(x.acc.place.Proj) == 0 {
 			d.Help = append(d.Help, "or leave it where it is: a result is not moved by a `return` alone, nor by one that names it in its own position, where no value after it can change it: give the other results their values first")
+		}
+		if method {
+			d.Notes = []string{"a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: the receiver has to be there until then, and a value that is moved is no longer there"}
+			d.Help = []string{"give the method value a receiver of its own: a variable that is declared for it, with a copy or a `clone` of " + lent}
 		}
 	default:
 		d.Code = diag.ChangedWhileBorrowed
@@ -1515,6 +1563,18 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 			d.Help = []string{"defer a function literal that names " + lent + ": a literal uses the variable as it is when the function returns", "or give the value to the deferred call itself, through a parameter that is declared `sink`, and keep the new value in a variable of its own"}
 		}
 		switch {
+		case method:
+			held := lent
+			if what == lent {
+				held = "it"
+			}
+			d.Message = what + " " + did(x.acc.how) + " while `" + c.text(l.carrier) + "` holds " + held + " as its receiver, for a deferred call"
+			d.Notes = []string{"a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: until then the receiver may be read, and may not be changed, moved or freed"}
+			d.Help = []string{"make the change before the method value is made", "or defer a function literal that calls the method on " + lent + ": a literal uses the variable as it is when the function returns"}
+			if t := mir.PlaceType(c.p, c.f, l.place); x.acc.span.End <= given.Span.Start && (c.p.Types.IsCopy(t) || c.p.Types.Cloneable(t)) {
+				// The change of the next turn of a loop.
+				d.Help[0] = "give the method value a receiver of its own in each turn of the loop: a variable that is declared for it there, with a copy or a `clone` of " + lent
+			}
 		case l.literal:
 			// What a deferred function literal uses of the function around it. It
 			// reaches where it is a variable that owns its value, and one that was
@@ -1544,7 +1604,7 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 			d.Message = what + " " + verb + " while a deferred call holds it"
 			d.Primary.Text = what + " " + verb + " here"
 			given.Text = lent + " is lent to a deferred call here, until the function returns: the call may call it"
-			if strings.HasPrefix(c.p.File.Slice(l.span), "defer") {
+			if c.isDeferred(l.span) {
 				given.Text = lent + " is held for a deferred call here, until the function returns: the call is made through it"
 			}
 			d.Related = []diag.Label{given}
@@ -1969,14 +2029,24 @@ func (c *checker) overlap(ls loans, x clash) {
 				}
 			}
 		}
-		if name := c.text(p.by); name != "" && p.how.changes() && first != second {
+		if p.by.End > p.by.Start && p.how.changes() {
 			// A function value that the statement holds for a call, and that changes
 			// what the statement also borrows.
-			d.Message = "calling `" + name + "` changes " + first + ", and " + second + " " + did(q.how) + " by the same statement"
-			d.Primary = diag.Label{Span: p.by, Text: "`" + name + "` is held here, to be called"}
-			d.Related = []diag.Label{{Span: q.span, Text: "and " + second + " " + did(q.how) + " here"}, {Span: p.span, Text: "`" + name + "` borrows " + first + " here, to write through it"}}
+			name := "the function value"
+			if strings.HasPrefix(c.p.File.Slice(p.by), "func(") {
+				name = "the function literal"
+			} else if text := c.text(p.by); text != "" {
+				name = "`" + text + "`"
+			}
+			also := second
+			if first == second {
+				also = "it"
+			}
+			d.Message = "calling " + name + " changes " + first + ", and " + also + " " + did(q.how) + " by the same statement"
+			d.Primary = diag.Label{Span: p.by, Text: name + " is held here, to be called"}
+			d.Related = []diag.Label{{Span: q.span, Text: "and " + second + " " + did(q.how) + " here"}, {Span: p.span, Text: name + " borrows " + first + " here, to write through it"}}
 			d.Notes = []string{"what a call is lent for writing has to be the only way it reaches that value, and a function value that changes a value is such a way: the call could change the value through the one while it reads it through the other"}
-			d.Help = []string{"give the call a value of its own in place of " + second + ": a copy or a `clone`"}
+			d.Help = []string{"give the call a value of its own in place of " + second + ": a copy or a `clone`", "or let the function work on what the call hands it, gather in a variable of its own what is to be done, and do that to " + first + " after the call"}
 		}
 	}
 	c.diags = append(c.diags, d)
@@ -2017,7 +2087,7 @@ func (c *checker) lentNamed(x clash) {
 					through = "a function value"
 				}
 				run, short = "`"+run+"`", "`"+run+"`"
-				if dot := strings.LastIndex(c.p.Funcs[ran].Name, ".func"); dot >= 0 && !strings.Contains(c.p.Funcs[ran].Name[dot+1:], ".") {
+				if isLiteral(c.p.Funcs[ran]) {
 					run, short = "a function literal", "the literal"
 				}
 				to = "`" + callee + "`, which may run " + run + " through " + through + ", and " + short + " uses it by name"

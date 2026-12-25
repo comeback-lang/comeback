@@ -1,0 +1,86 @@
+error[E0810]: `c` is changed while `p` borrows from it
+  at fail/from_listed_small_value_changed.cb:30:2
+   |
+29 |     p := &c.Get()
+   |           ~ the result of `c.Get()` borrows `c` here
+30 |     c = Big{a: [4]int{0, 0, 8, 0}}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `c` is changed here
+31 |     println(p)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `c`, and which place is not known here, so that all of `c` stays lent from the call to the last use of what is returned
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `c` is lent for writing while the result of `c.Ref()` borrows from it for writing
+  at fail/from_listed_small_value_changed.cb:38:19
+   |
+38 |     swap2(&c.Ref(), &c.Ref())
+   |           ~~~~~~~~ the result of `c.Ref()` is used here, by the same statement
+   |            ~ the result of `c.Ref()` borrows `c` here, to write through it
+   |                      ^ `c` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `c`, and which place is not known here, so that all of `c` stays lent from the call to the last use of what is returned
+help: compute the value that needs `c` first, in a statement of its own, and use the variable that holds it in this one
+
+error[E0812]: `c` is lent for reading while `p` borrows from it for writing
+  at fail/from_listed_small_value_changed.cb:44:10
+   |
+43 |     p := &c.Ref()
+   |           ~ the result of `c.Ref()` borrows `c` here, to write through it
+44 |     println(c.Get())
+   |             ^ `c` is lent for reading here
+45 |     p = 3
+   |     ~~~~~ `p` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `c`, and which place is not known here, so that all of `c` stays lent from the call to the last use of what is returned
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0810]: `c` is given another value while `p` borrows from it
+  at fail/from_listed_small_value_changed.cb:54:6
+   |
+54 |         if c := &as[i].(Cell) {
+   |            ^^^^^^^^^^^^^^^^^^ `c` is given another value here when the loop comes round
+55 |             println(p)
+   |                     ~ `p` is used here, after that
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. A borrow of it is good until the next one is made in its place
+note: `p` was made from `c`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `p` for the last time before this
+help: or keep a borrow of the place that is asked, and ask it again where the methods are called
+
+error[E0810]: `cs` is changed while `p` borrows from it
+  at fail/from_listed_small_value_changed.cb:69:2
+   |
+67 |         p = &cs[i].Get()
+   |              ~~~~~ the result of `cs[i].Get()` borrows `cs` here
+68 |     }
+69 |     cs[0] = Small{v: 4}
+   |     ^^^^^^^^^^^^^^^^^^^ `cs` is changed here
+70 |     println(p)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `cs`, and which place is not known here, so that all of `cs` stays lent from the call to the last use of what is returned
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is changed while `a` borrows from it
+  at fail/from_listed_small_value_changed.cb:86:2
+   |
+85 |     a := &p.Pick(xs)
+   |                  ~~ the result of `p.Pick(xs)` borrows `xs` here
+86 |     xs = append(xs, 4)
+   |     ^^^^^^^^^^^^^^^^^^ `xs` is changed here
+87 |     println(a)
+   |             ~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `xs`, and which place is not known here, so that all of `xs` stays lent from the call to the last use of what is returned
+help: use `a` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first

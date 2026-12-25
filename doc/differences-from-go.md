@@ -71,7 +71,9 @@ The features themselves are described, with programs, in the pages of the
   s`. The value is ranged over, called, lent and held in a local variable while the set
   stays lent, and it is not stored or sent anywhere that could outlive the set. An
   adapter such as `Filter` takes its sequence over with `sink` and names it after
-  `from`. A function without the clause returns a value that owns all it holds.
+  `from`. A function without the clause returns a value that owns all it holds. An
+  interface lists such a method with a word for the value that it is called on:
+  `All() iter.Seq[E] from receiver`.
 * A function that returns a pointer into what it was given, in Go, returns the place itself
   here: `func (t inout Table) At(i int) Row from t { return t.rows[i] }`. The call is then
   used as the place is, `t.At(3).Name = "x"`, and nothing is copied or moved out of the
@@ -106,7 +108,9 @@ The features themselves are described, with programs, in the pages of the
   changed in between. The deferred calls run the last one first, each to its end, and the
   checker follows that order. A deferred function literal reaches the variables, the
   borrows and the windows it names where they are, so the function goes on using them, as
-  in Go; so does a literal that a variable held, and an argument written with `&`.
+  in Go; so does a literal that a variable held, and an argument written with `&`. A
+  method value that only reads its receiver has a copy of it in Go: here the receiver
+  stays as it was where the method value was made, until the deferred call has run.
 * `recover()` yields an `any?`, which is none when there is nothing to recover:
   `r := recover() or { return }`. It yields a panic only in the function that a `defer`
   statement names, a literal or not, and `defer recover()` is an error.

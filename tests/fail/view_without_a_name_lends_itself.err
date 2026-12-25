@@ -1,0 +1,13 @@
+error[E0813]: `num(rowOf(b))` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/view_without_a_name_lends_itself.cb:20:12
+   |
+14 | func num(r Row) int from &r {
+   |                     ~~~~~~~ what `num` returns borrows from `r`
+  ...
+20 |     n := &num(rowOf(b))
+   |               ^^^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the function with that: `items := rowOf(b)`
+
+cb: found 1 error; run `cb explain E0813` to read more about it

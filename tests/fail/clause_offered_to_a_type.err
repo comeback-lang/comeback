@@ -1,0 +1,27 @@
+error[E0402]: `trim` is of type `func(p []uint8) []uint8 from p`, but parameter `c` of `use` is `Conv`
+  at fail/clause_offered_to_a_type.cb:24:18
+   |
+ 6 | type Conv func(b []byte) []byte
+   |      ~~~~ `Conv` is declared here, without a clause
+  ...
+18 | func use(c Conv, b []byte) []byte {
+   |          ~ parameter `c` of `use` is declared here
+  ...
+24 |     println(len(use(trim, b)))
+   |                     ^^^^ expected `Conv`, found `func(p []uint8) []uint8 from p`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: to give the caller a copy of what is lent, pass a function that makes one: `func(p []uint8) []uint8 { return clone(trim(p)) }`
+help: or end the type `Conv` with `from b`: what a call returns is then lent there too
+
+error[E0402]: `other` is of type `func(_ []uint8, p []uint8) []uint8 from p`, but variable `t` is `Two`
+  at fail/clause_offered_to_a_type.cb:25:14
+   |
+25 |     var t Two = other
+   |           ~~~ variable `t` is declared here
+   |                 ^^^^^ expected `Two`, found `func(_ []uint8, p []uint8) []uint8 from p`
+   |
+note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps the argument lent that the clause names, and leaves the others free, so neither function stands for the other
+help: to use this function here, let the type that is expected name its second parameter after `from`
+
+cb: found 2 errors; run `cb explain E0402` to read more about the first

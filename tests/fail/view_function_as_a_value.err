@@ -1,24 +1,33 @@
-error[E0828]: `row` returns a view, and cannot be used as a value
-  at fail/view_function_as_a_value.cb:13:7
+error[E0828]: `b.row` returns what borrows from its receiver, and cannot be used as a value
+  at fail/view_function_as_a_value.cb:15:7
    |
-13 |     f := row
-   |          ^^^ `row` is not called here
-   |
-note: what a view refers to stays lent for as long as the view is used. A function value is called wherever it ends up, by code that cannot know which argument that is: no function type can say it yet
-help: call the function where its result is needed: `row(...)`
-help: where a function value is what is wanted, write a function literal that makes the call and uses the result itself; it cannot return what borrows
-
-error[E0828]: `first` is declared with `from` and cannot be used as a value
-  at fail/view_function_as_a_value.cb:14:7
-   |
- 9 | func first(b []byte, n int) Row from b { return Row{Key: b[:n]} }
-   |                                 ~~~~~~ what `first` returns borrows from `b`
+ 9 | func (b Box) row() Row from b { return Row{Key: b.buf} }
+   |                        ~~~~~~ what `row` returns borrows from `b`
   ...
-14 |     g := first
-   |          ^^^^^ `first` is not called here
+15 |     f := b.row
+   |          ^^^^^ `b.row` is not called here
    |
-note: what such a function returns borrows from an argument, which stays lent for as long as the result is used. A function value is called wherever it ends up, by code that cannot know of the clause: no function type can say `from` yet
-help: call the function where its result is needed: `first(...)`
-help: where a function value is what is wanted, write a function literal that makes the call and uses the result itself; it cannot return what borrows
+note: as a value the method would hold its receiver, and what it returns borrows from that. The type of a function value names a parameter after `from`, and never something that the value holds itself
+help: for a value that can be called again, pass what the result borrows from each time: `func(b Box) Row from b { return b.row() }`
+help: call the method
+   |
+15 |     f := b.row()
+   |               ++
+
+error[E0828]: `r.first` returns what borrows from its receiver, and cannot be used as a value
+  at fail/view_function_as_a_value.cb:17:7
+   |
+11 | func (r Row) first() Row from r { return Row{Key: r.Key[:1]} }
+   |                          ~~~~~~ what `first` returns borrows from `r`
+  ...
+17 |     g := r.first
+   |          ^^^^^^^ `r.first` is not called here
+   |
+note: as a value the method would hold its receiver, and what it returns borrows from that. The type of a function value names a parameter after `from`, and never something that the value holds itself
+help: for a value that can be called again, pass what the result borrows from each time: `func(r Row) Row from r { return r.first() }`
+help: call the method
+   |
+17 |     g := r.first()
+   |                 ++
 
 cb: found 2 errors; run `cb explain E0828` to read more about the first

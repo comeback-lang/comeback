@@ -4,13 +4,16 @@ type Row view struct {
 	Key []byte
 }
 
-func row(b []byte) Row { return Row{Key: b} }
+type Box struct{ buf []byte }
 
-func first(b []byte, n int) Row from b { return Row{Key: b[:n]} }
+func (b Box) row() Row from b { return Row{Key: b.buf} }
+
+func (r Row) first() Row from r { return Row{Key: r.Key[:1]} }
 
 func main() {
-	b := []byte("x")
-	f := row
-	g := first
-	println(len(f(b).Key), len(g(b, 1).Key))
+	b := Box{buf: []byte("x")}
+	f := b.row
+	r := b.row()
+	g := r.first
+	println(len(f().Key), len(g().Key))
 }

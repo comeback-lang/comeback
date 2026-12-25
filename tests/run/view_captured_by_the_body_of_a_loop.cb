@@ -1,0 +1,32 @@
+package main
+
+// The body of a loop over a function is a function literal too, and uses the views around it.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func count(yield func(int) bool) { _ = yield(1) && yield(2) && yield(3) }
+
+func (r inout Row) cut() { r.Key = r.Key[1:] }
+
+// Body of a loop over a function reads.
+func bodyOfALoopOverAFunctionReads() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	for i := range count { println(i, string(r.Key)) }
+}
+
+// Body of a loop over a function changes the view.
+func bodyOfALoopOverAFunctionChangesTheView() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	for i := range count { r.n += i; if i < 3 { r.cut() } }
+	println(r.n, string(r.Key))
+}
+
+func main() {
+	bodyOfALoopOverAFunctionReads()
+	bodyOfALoopOverAFunctionChangesTheView()
+}

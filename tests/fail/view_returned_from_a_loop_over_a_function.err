@@ -1,0 +1,28 @@
+error[E0199]: views, returned from inside a loop over a function, are not supported yet
+  at fail/view_returned_from_a_loop_over_a_function.cb:21:22
+   |
+21 |         if i == n { return Row{Key: b, n: i} }
+   |                            ^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: leave the loop first, as with `break`, and return the view after the loop
+
+error[E0199]: views, returned from inside a loop over a function, are not supported yet
+  at fail/view_returned_from_a_loop_over_a_function.cb:29:22
+   |
+29 |         if i == 2 { return r }
+   |                            ^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: leave the loop first, as with `break`, and return the view after the loop
+
+error[E0199]: views, returned from inside a loop over a function, are not supported yet
+  at fail/view_returned_from_a_loop_over_a_function.cb:37:10
+   |
+37 |         return made(b)
+   |                ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: leave the loop first, as with `break`, and return the view after the loop
+
+cb: found 3 errors; run `cb explain E0199` to read more about the first

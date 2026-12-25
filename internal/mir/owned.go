@@ -132,21 +132,6 @@ func (v *verifier) passed(arg Arg, what string) {
 	}
 }
 
-// wanted returns how argument k goes to a function of a type: the type says it, and
-// every function of the type takes its arguments the same way.
-func (v *verifier) wanted(sig types.Type, k int) PassKind {
-	T := v.p.Types
-	switch mode := T.ParamMode(sig, k); {
-	case mode == types.ModeInout:
-		return PassInout
-	case !v.moves(T.At(sig, k)):
-		return PassCopy
-	case mode == types.ModeSink:
-		return PassMove
-	}
-	return PassLend
-}
-
 // ownership checks the four rules on one function.
 func (v *verifier) ownership(index int) {
 	f := v.f
@@ -479,17 +464,7 @@ func (v *verifier) ownership(index int) {
 				}
 				// The method is declared by the interface type: every type that
 				// implements it takes its arguments the same way.
-				want := PassCopy
-				switch mode := T.ParamMode(m.Sig, k-1); {
-				case mode == types.ModeInout:
-					want = PassInout
-				case !v.moves(T.At(m.Sig, k-1)):
-				case mode == types.ModeSink:
-					want = PassMove
-				default:
-					want = PassLend
-				}
-				if arg.Pass != want {
+				if arg.Pass != PassAt(T, m.Sig, k-1) {
 					v.fail(what + " is passed the wrong way")
 					continue
 				}
@@ -518,7 +493,7 @@ func (v *verifier) ownership(index int) {
 			}
 			for k, arg := range t.Args {
 				what := "argument " + strconv.Itoa(k+1) + " of a call through a function value"
-				if want := v.wanted(sig, k); arg.Pass != want {
+				if want := PassAt(T, sig, k); arg.Pass != want {
 					v.fail(what + " is passed the wrong way")
 					continue
 				}

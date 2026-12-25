@@ -1,0 +1,24 @@
+package main
+
+// Function values that borrow from a view: a temporary stands for what the view borrows, right
+// before the literal is made and before each call, and the carrier holds it.
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) size() (func() int) from l { return func() int { return len(l.data) + l.n } }
+
+func (l inout Leaf) marks() (mutating func() int) from &l { return func() int { l.n++; return l.n } }
+
+func again(l Leaf) (func() int) from l { return l.size() }
+
+func main() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 1}
+	f := again(l)
+	println(f())
+	g := l.marks()
+	println(g())
+}

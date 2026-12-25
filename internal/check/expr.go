@@ -289,7 +289,7 @@ func (c *checker) ident(node int32) operand {
 		}
 		if o.Bound != 0 {
 			if use := c.usedAs(node); use != useCalled && !(use == useLent && c.info.Types.Under(o.Type) == types.KindFunc) {
-				c.unbind(obj)
+				c.unbind(obj, node)
 			}
 		}
 		if o.Param && o.Mode != types.ModeSink && !o.Whole && c.info.Types.Under(o.Type) == types.KindSlice {
@@ -792,6 +792,9 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 	if !twins {
 		c.wordWritten(&d, node, target)
 		c.onlyTheWord(&d, node, target)
+		if c.clausesApart(&d, node, target) {
+			return
+		}
 	}
 	switch T := &c.info.Types; {
 	case twins:
@@ -1348,16 +1351,17 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 	a, b := T.Underlying(fa), T.Underlying(fb)
 	i := c.passedOtherwise(fa, fb)
 	ordinal := "parameter " + strconv.Itoa(i+1)
-	this, that := "this takes ", "`"+c.typeName(target)+"` takes it "
+	asked := "`" + c.typeName(c.namedAsWritten(target, decl, x.typ)) + "`"
+	this, that := "this takes ", asked+" takes it "
 	if fa != x.typ {
 		this = "the function this holds takes "
 	}
 	if fb != target {
-		that = "the function `" + c.typeName(target) + "` holds takes it "
+		that = "the function " + asked + " holds takes it "
 	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
-		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", but " + context + " is `" + c.typeName(target) + "`",
+		Message: "`" + c.text(x.node) + "` is " + c.describe(x) + ", but " + context + " is " + asked,
 		Primary: diag.Label{Span: c.span(x.node), Text: this + ordinal + " " + c.passing(a, i) + ", and " + that + c.passing(b, i)},
 		Notes:   []string{"the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way"},
 	}
@@ -1735,6 +1739,9 @@ func (c *checker) assignable(v types.Type, target types.Type, at int32, index in
 	}
 	if T.IsDynamic(target) {
 		l := c.lack(v, target, c.flaw(v, target))
+		if l.told {
+			return false
+		}
 		d.Code = l.code
 		d.Message = what + " is of type `" + c.typeName(v) + "`, which does not implement `" + c.typeName(target) + "`: it " + l.reason
 		d.Primary.Text = context + " is " + c.a(target)

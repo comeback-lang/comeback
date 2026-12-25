@@ -69,6 +69,12 @@ func (c *checker) placeOfCall(node int32, x operand, opened bool) operand {
 	case from.arg != 0 && c.behindRaw(from.arg) != 0:
 		// Storage behind a raw pointer: when it ends is for the program to know.
 		o.Source = 0
+	case from.temp && from.behind:
+		// What a view borrows is a place of something else, and goes on where the view
+		// has no name.
+		o.Source, o.behind = 0, true
+	case from.behind:
+		o.behind = true
 	case from.temp:
 		o.Source, o.rootless = 0, true
 	}
@@ -119,20 +125,74 @@ func (c *checker) lentAt(node int32) int32 {
 	return 0
 }
 
+// lendsBy is what a message says of a call that lends a place: the function that is called, and
+// what the place is a part of. For a function that has a declaration these are its name and
+// that of the parameter, and related shows its clause. A function value is named as the call
+// writes it, and what is lent is a place of the argument: its type names no parameter, and says
+// in what mode it takes the argument. A method that an interface lists has no name for the
+// value that it is called on.
+type lendsBy struct {
+	name    string
+	source  string
+	related []diag.Label
+	value   types.Type // the type of a function value that is called, or types.Invalid
+	listed  bool       // an interface lists the method, and lends a place of what it is called on
+}
+
+// whoLends returns the words for the function that a call which lends a place calls.
+func (c *checker) whoLends(call int32) lendsBy {
+	made := c.info.Calls[call]
+	f := c.info.Funcs[made.Func]
+	if callee := c.strip(c.tree.Node(call).A); made.Kind == CallValue && c.tree.Node(callee).Kind != syntax.NodeFuncLit {
+		by := lendsBy{name: "`" + c.text(callee) + "`", source: "what is passed to it", related: []diag.Label{}, value: c.info.TypeOf[callee]}
+		if from := c.lentFrom(call); from != 0 {
+			by.source = "`" + c.text(c.placeOf(from)) + "`"
+		}
+		return by
+	}
+	by := lendsBy{name: f.shown(), source: "`" + c.info.Objects[c.info.Source(f)].Name + "`", related: c.declaredWithFrom(made.Func)}
+	if c.listedOn(made.Func) {
+		by.source, by.listed = "the value that it is called on", true
+	}
+	return by
+}
+
+// toWrite says how the function that a call goes to would lend its caller the same place to be
+// written, or nothing where that is not for the program to change.
+func (c *checker) toWrite(call int32) string {
+	fi := c.info.Calls[call].Func
+	f := c.info.Funcs[fi]
+	src := c.info.Source(f)
+	switch {
+	case c.foreign(f.Object):
+		return ""
+	case c.listedOn(fi):
+		return "list the method as `inout " + c.info.Types.Listed(f.Name, f.Sig) + "` in the interface"
+	}
+	return "declare the " + c.what(src) + " `" + c.info.Objects[src].Name + "` of " + f.shown() + " in the mode `inout`"
+}
+
 // lentWindowGiven reports an assignment that gives the window which a call lends another
 // slice. l is the left side of it, node the call or the `or` around one.
 func (c *checker) lentWindowGiven(l int32, node int32) {
-	fi := c.info.Calls[c.info.Objects[c.lentAt(node)].call].Func
-	src := c.info.Objects[c.info.Source(c.info.Funcs[fi])]
+	call := c.info.Objects[c.lentAt(node)].call
+	src := c.info.Objects[c.info.Source(c.info.Funcs[c.info.Calls[call].Func])]
+	by := c.whoLends(call)
+	owner := "assign the place that owns it, in a function that takes `" + src.Name + " inout " + c.typeName(src.Type) + "`"
+	if by.value != types.Invalid {
+		owner = "assign the place of " + by.source + " that owns it"
+	} else if by.listed {
+		owner = "assign the place that owns it, in a method of the type that has it"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.WindowLength,
 		Message: "`" + c.text(node) + "` is a window, and cannot be given another slice",
 		Primary: diag.Label{Span: c.span(l), Text: "this refers to elements that something else owns"},
-		Related: c.declaredWithFrom(fi),
+		Related: by.related,
 		Notes:   []string{"a function that returns a slice with a `from` clause lends a window, which may be a part of a slice, as `xs[1:3]` is: its elements can be written, its length cannot change"},
 		Help: []string{
 			"to change elements, name them: `" + c.text(l) + "[i] = ...`",
-			"to replace the slice, assign the place that owns it, in a function that takes `" + src.Name + " inout " + c.typeName(src.Type) + "`",
+			"to replace the slice, " + owner,
 		},
 	})
 }
@@ -157,10 +217,10 @@ func (c *checker) lentIn(node int32) int32 {
 // optionalNotLent reports an assignment to a call that lends a place or nothing: what the
 // call lends is what the optional holds, and not the place of the optional.
 func (c *checker) optionalNotLent(node int32, call int32) {
-	fi := c.info.Calls[call].Func
-	f := c.info.Funcs[fi]
+	f := c.info.Funcs[c.info.Calls[call].Func]
 	result := c.info.Objects[f.Results[0]].Type
 	src := c.info.Objects[c.info.Source(f)]
+	by := c.whoLends(call)
 	text, held := c.text(node), "`"+c.typeName(c.info.Lent(f, result))+"`"
 	nothing := "nothing"
 	if f.Fails {
@@ -176,15 +236,17 @@ func (c *checker) optionalNotLent(node int32, call int32) {
 		}
 	}
 	help := []string{"to give the value that is there another one, " + unwrap + ": `(" + writes + " or { return }) = ...`, with a block that leaves"}
-	if !c.foreign(f.Object) {
+	if by.listed && !c.foreign(f.Object) {
+		help = append(help, "to fill a place that is empty, let the interface list a method that sets it, as `inout Set"+f.Name+"(v "+c.typeName(c.info.Lent(f, result))+")`")
+	} else if by.value == types.Invalid && !by.listed && !c.foreign(f.Object) {
 		help = append(help, "to fill a place that is empty, write a function that takes `"+src.Name+" inout "+c.typeName(src.Type)+"` and assigns it there")
 	}
 	c.report(diag.Diagnostic{
 		Code:    diag.NotAssignable,
-		Message: "`" + text + "` cannot be assigned to: `" + f.Name + "` lends the " + held + " that is there, or " + nothing,
+		Message: "`" + text + "` cannot be assigned to: " + by.name + " lends the " + held + " that is there, or " + nothing,
 		Primary: diag.Label{Span: c.span(node), Text: "there may be no " + held + " here to write to"},
-		Related: c.declaredWithFrom(fi),
-		Notes:   []string{"what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `" + src.Name + "`"},
+		Related: by.related,
+		Notes:   []string{"what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with " + by.source},
 		Help:    help,
 	})
 }
@@ -320,7 +382,7 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		at := c.ampSpan(n.A)
 		c.report(diag.Diagnostic{
 			Code:    diag.BorrowMisplaced,
-			Message: "`return` takes no `&` in `" + f.Name + "`, which lends a place",
+			Message: "`return` takes no `&` in " + f.shown() + ", which lends a place",
 			Primary: diag.Label{Span: source.Span{Start: at.Start, End: at.Start + 1}, Text: "the signature says already that the result is a borrow"},
 			Related: c.declaredWithFrom(fn),
 			Fixes:   []diag.Fix{{Span: at, Replacement: "", Text: "remove the `&`"}},
@@ -379,7 +441,7 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		at := c.span(value).Start
 		c.report(diag.Diagnostic{
 			Code:    diag.WrongType,
-			Message: "`" + c.text(value) + "` is of type `" + c.typeName(x.typ) + "`, but `" + f.Name + "` lends " + c.a(held),
+			Message: "`" + c.text(value) + "` is of type `" + c.typeName(x.typ) + "`, but " + f.shown() + " lends " + c.a(held),
 			Primary: diag.Label{Span: c.span(value), Text: "this is the pointer, and not what it owns"},
 			Related: c.declaredWithFrom(fn),
 			Fixes:   []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "*", Text: "to lend what the pointer owns, name that"}},
@@ -476,7 +538,7 @@ func (c *checker) placeClause(node int32, x operand) []diag.Fix {
 		return none
 	}
 	f := c.info.Funcs[c.fn]
-	if _, has := T.Borrows(f.Sig); has || f.Lit || f.Waits != 0 || c.declOf(c.fn) == 0 || len(f.Results) != 1 {
+	if !c.takesClause(c.fn) || len(f.Results) != 1 {
 		return none
 	}
 	r := c.info.Objects[f.Results[0]]
@@ -585,7 +647,7 @@ func (c *checker) startsAt(root int32, src int32) (int32, bool) {
 	}
 	for _, at := range c.reached(root) {
 		o := c.info.Objects[at]
-		if at == src || o.field != 0 {
+		if at == src || o.field != 0 || o.behind {
 			// What a view borrows is known to the ownership checker, which follows it.
 			continue
 		}
@@ -644,7 +706,7 @@ func (c *checker) pointerLent(x operand, value int32, fn int32) {
 	have, want := c.typeName(x.typ), c.typeName(c.info.Objects[f.Results[0]].Type)
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
-		Message: "`" + c.text(value) + "` is of type `" + have + "`, but the result of `" + f.Name + "` is `" + want + "`",
+		Message: "`" + c.text(value) + "` is of type `" + have + "`, but the result of " + f.shown() + " is `" + want + "`",
 		Primary: diag.Label{Span: c.span(value), Text: "expected `" + want + "`, found `" + have + "`"},
 		Related: c.declaredWithFrom(fn),
 		Notes:   []string{"a pointer owns a value that lives on the heap. A place that is lent is written with its own type, and the `from` clause says that the caller gets the place itself, and no copy"},
@@ -667,7 +729,7 @@ func (c *checker) absentReturned(x operand, value int32, fn int32) {
 		c.entryOptional(&x)
 	}
 	x.node = value
-	d := c.absentValue(x, "`"+text+"` may be absent, and `"+f.Name+"` lends "+c.a(c.info.Objects[f.Results[0]].Type)+" that is there")
+	d := c.absentValue(x, "`"+text+"` may be absent, and "+f.shown()+" lends "+c.a(c.info.Objects[f.Results[0]].Type)+" that is there")
 	d.Related = append(d.Related, c.declaredWithFrom(fn)...)
 	if node := c.resultNode(fn, 0); node != 0 && !f.Fails && !f.Lit {
 		end := c.span(node).End
@@ -684,8 +746,8 @@ func (c *checker) viewLent(value int32, as types.Type, fn int32) {
 	src := c.info.Objects[c.info.Source(f)]
 	c.report(diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
-		Message: "`" + c.text(value) + "` is no place of `" + src.Name + "`, and `" + f.Name + "` returns only what it lends from there",
-		Primary: diag.Label{Span: c.span(value), Text: c.a(as) + " is made here, which belongs to `" + f.Name + "` and is gone when the function returns"},
+		Message: "`" + c.text(value) + "` is no place of `" + src.Name + "`, and " + f.shown() + " returns only what it lends from there",
+		Primary: diag.Label{Span: c.span(value), Text: c.a(as) + " is made here, which belongs to " + f.shown() + " and is gone when the function returns"},
 		Related: c.declaredWithFrom(fn),
 		Notes:   []string{c.lentNote(fn), "to see a value as an interface type, as `x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `" + src.Name + "`"},
 		Help:    c.viewedHelp(value, c.info.Source(f)),
@@ -701,7 +763,7 @@ func (c *checker) wrappedReturned(x operand, value int32, fn int32) {
 	src := c.info.Objects[c.info.Source(f)]
 	result := c.info.Objects[f.Results[0]].Type
 	held := c.info.Lent(f, result)
-	text, name, have := "`"+c.text(value)+"`", "`"+f.Name+"`", "`"+c.typeName(x.typ)+"`"
+	text, name, have := "`"+c.text(value)+"`", f.shown(), "`"+c.typeName(x.typ)+"`"
 	d := diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
 		Message: text + " is " + c.a(x.typ) + ", and " + name + " lends a place that holds " + c.a(held),
@@ -728,8 +790,8 @@ func (c *checker) ownReturned(x operand, value int32, fn int32) {
 	src := c.info.Objects[c.info.Source(f)]
 	d := diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
-		Message: "`" + c.text(value) + "` is no place of `" + src.Name + "`, and `" + f.Name + "` returns only what it lends from there",
-		Primary: diag.Label{Span: c.span(value), Text: "this value is made here, and nobody would own it once `" + f.Name + "` has returned"},
+		Message: "`" + c.text(value) + "` is no place of `" + src.Name + "`, and " + f.shown() + " returns only what it lends from there",
+		Primary: diag.Label{Span: c.span(value), Text: "this value is made here, and nobody would own it once " + f.shown() + " has returned"},
 		Related: c.declaredWithFrom(fn),
 		Notes:   []string{c.lentNote(fn)},
 	}
@@ -817,7 +879,7 @@ func (c *checker) windowAsPlace(x operand, value int32, fn int32) {
 	name := c.typeName(x.typ)
 	c.report(diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
-		Message: "`" + c.text(value) + "` is a window, and `" + f.Name + "` returns the place that holds " + c.a(x.typ),
+		Message: "`" + c.text(value) + "` is a window, and " + f.shown() + " returns the place that holds " + c.a(x.typ),
 		Primary: diag.Label{Span: c.span(value), Text: "a window is a part of a slice, and no place holds it"},
 		Related: c.declaredWithFrom(fn),
 		Notes:   []string{"the result is declared with a type parameter, so it is the place of `" + src.Name + "` that holds a whole `" + name + "`, for every type that the parameter stands for: a caller that is lent it for writing may give it another value"},
@@ -832,8 +894,8 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 	src := c.info.Objects[c.info.Source(f)]
 	d := diag.Diagnostic{
 		Code:    diag.ReturnNotLent,
-		Message: "`" + c.text(value) + "` is no place of `" + src.Name + "`, and `" + f.Name + "` returns only what it lends from there",
-		Primary: diag.Label{Span: c.span(value), Text: "this belongs to a value that no variable holds, which is gone when `" + f.Name + "` returns"},
+		Message: "`" + c.text(value) + "` is no place of `" + src.Name + "`, and " + f.shown() + " returns only what it lends from there",
+		Primary: diag.Label{Span: c.span(value), Text: "this belongs to a value that no variable holds, which is gone when " + f.shown() + " returns"},
 		Related: c.declaredWithFrom(fn),
 		Notes:   []string{c.lentNote(fn)},
 	}
@@ -851,9 +913,9 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 	at := c.viewAt(other)
 	switch {
 	case at != 0:
-		d.Primary.Text = "`" + o.Name + "` belongs to `" + f.Name + "`, and is gone when the function returns"
+		d.Primary.Text = "`" + o.Name + "` belongs to " + f.shown() + ", and is gone when the function returns"
 		if n := c.tree.Node(c.bare(value)); n.Kind != syntax.NodeIdent || c.info.Ref[c.bare(value)] != other {
-			d.Primary.Text = "this is reached through `" + o.Name + "`, which belongs to `" + f.Name + "` and is gone when the function returns"
+			d.Primary.Text = "this is reached through `" + o.Name + "`, which belongs to " + f.shown() + " and is gone when the function returns"
 		}
 		d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: "`" + o.Name + "` is given a value here that shows what another one holds as " + c.a(o.Type)})
 		d.Notes = append(d.Notes, "to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `"+src.Name+"`, and neither is what is reached through it")
@@ -861,12 +923,17 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 	case o.Func == -1:
 		d.Primary.Text = "this is a place of the package variable `" + o.Name + "`"
 		d.Help = []string{c.nothingToLend(fn), "a value that stands in where there is no other can be a field of `" + src.Name + "`, which is a place of it"}
+	case o.Func != fn && f.Lit:
+		// A variable that the literal captures.
+		d.Primary.Text = "`" + o.Name + "` belongs to the function around the literal, and the clause of the literal does not name it"
+		d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"})
+		d.Help = []string{"to lend a place of `" + o.Name + "`, give the literal a parameter that `" + o.Name + "` is passed to, and name the parameter in the clause"}
 	case o.Loop:
-		d.Primary.Text = "this is lent to the body of the loop, and only while `" + f.Name + "` runs"
+		d.Primary.Text = "this is lent to the body of the loop, and only while " + f.shown() + " runs"
 		d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is what the function that the loop ranges over lends in each turn: nothing says that it is a place of `" + src.Name + "`"})
 		d.Help = []string{"to lend an element, keep where it is, as its index, and return that place of `" + src.Name + "` after the loop"}
 	case o.Param && o.Mode != types.ModeSink:
-		d.Primary.Text = "this is a place of `" + o.Name + "`, which the caller lent only while `" + f.Name + "` runs"
+		d.Primary.Text = "this is a place of `" + o.Name + "`, which the caller lent only while " + f.shown() + " runs"
 		d.Help = []string{"where every `return` gives a place of `" + o.Name + "`, name that in the clause: `from " + o.Name + "`", "to choose between places of two parameters, return what tells them apart, and let the caller choose"}
 		d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "the " + c.what(other) + " `" + o.Name + "` is not what the clause names"})
 		if root := c.rootOf(value); root != other {
@@ -878,7 +945,7 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 			}
 		}
 	default:
-		d.Primary.Text = "`" + o.Name + "` belongs to `" + f.Name + "`, and is gone when the function returns"
+		d.Primary.Text = "`" + o.Name + "` belongs to " + f.shown() + ", and is gone when the function returns"
 		loop := false
 		at, loop = c.copiedFrom(other, c.info.Source(f))
 		switch {
@@ -897,7 +964,7 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 			}
 		case at != 0:
 			start := c.span(at).Start
-			d.Primary.Text = "`" + o.Name + "` holds a copy, which belongs to `" + f.Name + "` and is gone when the function returns"
+			d.Primary.Text = "`" + o.Name + "` holds a copy, which belongs to " + f.shown() + " and is gone when the function returns"
 			d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: pick(loop, "each "+pick(c.info.Types.Under(c.info.TypeOf[c.strip(at)]) == types.KindMap, "value", "element")+" is copied into `"+o.Name+"`", "the value is copied into `"+o.Name+"` here")})
 			if to := c.tree.Node(c.info.Funcs[fn].Decl).C; c.mayChange(to, c.info.Objects[other].Name, o.Ident) {
 				// With `&` the variable is the place, and what is written to it is written there.
@@ -1102,7 +1169,7 @@ func (c *checker) lentByTemporary(value int32, root int32) {
 		Code:    diag.BorrowOutlives,
 		Message: "`" + c.text(call) + "` lends a place of a value that no variable holds, and a variable cannot be bound to it",
 		Primary: diag.Label{Span: c.span(call), Text: "what the call lends is gone when the statement ends"},
-		Related: c.declaredWithFrom(c.info.Calls[call].Func),
+		Related: c.whoLends(call).related,
 		Notes:   []string{"a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable"},
 	}
 	f := c.info.Funcs[c.info.Calls[call].Func]
@@ -1113,6 +1180,9 @@ func (c *checker) lentByTemporary(value int32, root int32) {
 		written = c.info.TypeOf[c.strip(from)]
 	}
 	switch kind := T.Under(src.Type); {
+	case from != 0 && c.listedOn(c.info.Calls[call].Func):
+		d.Primary = diag.Label{Span: c.span(from), Text: "this value has no name: it is dropped when the statement ends"}
+		d.Help = []string{"give the value a name first, and call the method on that: `value := " + c.text(from) + "`"}
 	case from == 0 && T.Variadic(f.Sig) && c.info.Source(f) == f.Params[len(f.Params)-1]:
 		at := call
 		if list := c.tree.Node(call).B; c.tree.ListLen(list) >= len(f.Params) {
@@ -1171,7 +1241,12 @@ func (c *checker) lentGrown(root int32) []string {
 		if o.call != 0 {
 			f := c.info.Funcs[c.info.Calls[o.call].Func]
 			src := c.info.Objects[c.info.Source(f)]
-			return []string{"to grow the slice itself, append to it in a function that takes `" + src.Name + " inout " + c.typeName(src.Type) + "`, where the slice is a place of `" + src.Name + "`: what `" + f.Name + "` returns is a window, which may be a part of a slice"}
+			if by := c.whoLends(o.call); by.value != types.Invalid {
+				return []string{"to grow the slice itself, append to it where it is, as a place of " + by.source + ": what " + by.name + " returns is a window, which may be a part of a slice"}
+			} else if by.listed {
+				return []string{"to grow the slice itself, append to it in a method of the type that has it: what " + by.name + " returns is a window, which may be a part of a slice"}
+			}
+			return []string{"to grow the slice itself, append to it in a function that takes `" + src.Name + " inout " + c.typeName(src.Type) + "`, where the slice is a place of `" + src.Name + "`: what " + f.shown() + " returns is a window, which may be a part of a slice"}
 		}
 		if !o.Borrow && !o.Window {
 			break
@@ -1187,22 +1262,42 @@ func (c *checker) callReads(d *diag.Diagnostic, call int32) {
 	fi := c.info.Calls[call].Func
 	f := c.info.Funcs[fi]
 	src := c.info.Objects[c.info.Source(f)]
-	d.Related = append(d.Related, c.declaredWithFrom(fi)...)
+	by := c.whoLends(call)
+	d.Related = append(d.Related, by.related...)
 	if c.info.Types.HoldsBorrow(src.Type) {
-		d.Notes = append(d.Notes, viewReads(src))
+		d.Notes = append(d.Notes, viewReads(by))
 		return
 	}
-	d.Notes = append(d.Notes, "the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `"+f.Name+"` takes `"+src.Name+"` in the default mode, which lends it for reading")
+	d.Notes = append(d.Notes, "the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: "+c.takesToRead(by))
+	if by.value != types.Invalid {
+		d.Help = append(d.Help, "to write through what the call returns, give "+by.name+" a function that takes the parameter with `inout`, and a type that says so")
+		return
+	}
 	if other, does := c.twin(call, true); other != "" {
-		d.Help = append(d.Help, "to write through what the call returns, call `"+other+"` in place of `"+f.Name+"`: it "+does+", and takes the receiver with `inout`")
-	} else if !c.foreign(f.Object) {
-		d.Help = append(d.Help, "to write through what the call returns, declare the "+c.what(c.info.Source(f))+" `"+src.Name+"` of `"+f.Name+"` in the mode `inout`")
+		d.Help = append(d.Help, "to write through what the call returns, call `"+other+"` in place of "+f.shown()+": it "+does+", and takes the receiver with `inout`")
+	} else if how := c.toWrite(call); how != "" {
+		d.Help = append(d.Help, "to write through what the call returns, "+how)
 	}
 }
 
+// takesToRead says of a function that it only reads what it lends a place of.
+func (c *checker) takesToRead(by lendsBy) string {
+	if by.value != types.Invalid {
+		return by.name + " is of the type `" + c.typeName(by.value) + "`, which takes it in the default mode, for reading"
+	}
+	if by.listed {
+		return by.name + " is listed without a mode, so " + by.source + " is lent to it for reading"
+	}
+	return by.name + " takes " + by.source + " in the default mode, which lends it for reading"
+}
+
 // viewReads is the note for a write through what a call lends of a view.
-func viewReads(src Object) string {
-	return "`" + src.Name + "` is a view, and what a function lends of a view is lent for reading, whatever the mode of `" + src.Name + "` is: a view reads what it refers to"
+func viewReads(by lendsBy) string {
+	mode := by.source
+	if by.value != types.Invalid {
+		mode = "the parameter"
+	}
+	return by.source + " is a view, and what a function lends of a view is lent for reading, whatever the mode of " + mode + " is: a view reads what it refers to"
 }
 
 // readCall returns the call that lends for reading what a variable stands for, or 0. The
@@ -1233,16 +1328,21 @@ func (c *checker) boundToRead(d *diag.Diagnostic, o Object) {
 		fi := c.info.Calls[c.info.Objects[o.Source].call].Func
 		f := c.info.Funcs[fi]
 		src := c.info.Objects[c.info.Source(f)]
-		d.Related = append(d.Related, c.declaredWithFrom(fi)...)
+		by := c.whoLends(c.info.Objects[o.Source].call)
+		d.Related = append(d.Related, by.related...)
 		if c.info.Types.HoldsBorrow(src.Type) {
-			d.Notes = []string{viewReads(src)}
+			d.Notes = []string{viewReads(by)}
 			return
 		}
-		d.Notes = []string{"the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `" + f.Name + "` takes `" + src.Name + "` in the default mode, which lends it for reading"}
+		d.Notes = []string{"the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: " + c.takesToRead(by)}
+		if by.value != types.Invalid {
+			d.Help = []string{"to write through `" + o.Name + "`, give " + by.name + " a function that takes the parameter with `inout`, and a type that says so; then bind `" + o.Name + "` with `&` in front of the call"}
+			return
+		}
 		if other, does := c.twin(c.info.Objects[o.Source].call, true); other != "" {
-			d.Help = []string{"to write through `" + o.Name + "`, call `" + other + "` in place of `" + f.Name + "`, and bind `" + o.Name + "` with `&` in front of the call: `" + other + "` " + does + ", and takes the receiver with `inout`"}
-		} else if !c.foreign(f.Object) {
-			d.Help = []string{"to write through `" + o.Name + "`, declare the " + c.what(c.info.Source(f)) + " `" + src.Name + "` of `" + f.Name + "` in the mode `inout`, and bind `" + o.Name + "` with `&` in front of the call"}
+			d.Help = []string{"to write through `" + o.Name + "`, call `" + other + "` in place of " + f.shown() + ", and bind `" + o.Name + "` with `&` in front of the call: `" + other + "` " + does + ", and takes the receiver with `inout`"}
+		} else if how := c.toWrite(c.info.Objects[o.Source].call); how != "" {
+			d.Help = []string{"to write through `" + o.Name + "`, " + how + ", and bind `" + o.Name + "` with `&` in front of the call"}
 		}
 		return
 	}

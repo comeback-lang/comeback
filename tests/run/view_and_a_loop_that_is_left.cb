@@ -1,0 +1,131 @@
+package main
+
+// The body of a loop over a function leaves the function around it without a view: with `none`, with an
+// error, or with `or return`.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Bad struct{ n int }
+
+func (e Bad) Error() string { return "bad" }
+
+func fail(n int) int ! error { if n > 1 { return Bad{n: n} }; return n }
+
+func may(n int) int? { if n > 1 { return none }; return n }
+
+func count(yield func(int) bool) { for i := 0; i < 4; i++ { if !yield(i) { return } } }
+
+func over(xs []int) (func(yield func(int) bool)) from xs { return func(yield func(int) bool) { for _, x := range xs { if !yield(x) { return } } } }
+
+type Loud struct{ n int }
+
+func (l inout Loud) cleanup() { println("clean", l.n) }
+
+func first(b []byte, n int) Row? { for i := range count { if i > n { return none } }; return Row{Key: b} }
+
+// None, and the view.
+func withNone() { b := []byte("abc"); if r := first(b, 1) { println(r.Key[0]) } else { println("no") }; if r := first(b, 9) { println(len(r.Key)) } }
+
+func first2(b []byte, n int) Row ! error { for i := range count { if i > n { return Bad{n: i} } }; return Row{Key: b} }
+
+// An error.
+func withError() { b := []byte("abc"); r := first2(b, 1) or { println(err.Error()); return }; println(len(r.Key)) }
+
+func first3(b []byte) Row ! error { s := 0; for i := range count { x := fail(i) or return; s += x }; return Row{Key: b, n: s} }
+
+// `or return` of an error.
+func orReturnOfAnError() { b := []byte("abc"); r := first3(b) or { println(err.Error()); return }; println(len(r.Key)) }
+
+func first4(b []byte) Row? { s := 0; for i := range count { x := may(i) or return; s += x }; return Row{Key: b, n: s} }
+
+// `or return` of an absence.
+func orReturnOfAnAbsence() { b := []byte("abc"); r := first4(b) or { println("absent"); return }; println(len(r.Key)) }
+
+func first5(b []byte) Row? { s := 0; for i := range count { x := may(i) or { return none }; s += x }; return Row{Key: b, n: s} }
+
+// A block of `or` with `return none`.
+func orBlockWithReturnNone() { b := []byte("abc"); r := first5(b) or { println("absent"); return }; println(len(r.Key)) }
+
+func first6(b []byte) Row ! error { s := 0; for i := range count { x := fail(i) or { return err }; s += x }; return Row{Key: b, n: s} }
+
+// A block of `or` with `return err`.
+func orBlockWithReturnErr() { b := []byte("abc"); r := first6(b) or { println(err.Error()); return }; println(len(r.Key)) }
+
+func first7(b []byte, n int) Row? { for i := range count { for j := range count { if i * j > n { return none } } }; return Row{Key: b} }
+
+// Nested loops.
+func nestedLoops() { b := []byte("abc"); if _ := first7(b, 3) { println("yes") } else { println("no") }; if _ := first7(b, 9) { println("yes") } else { println("no") } }
+
+func first8(b []byte, n int) Row? { l := Loud{n: 1}; for i := range count { k := Loud{n: 2}; if i > n { return none }; println(k.n) }; println(l.n); return Row{Key: b} }
+
+// With a cleanup.
+func aCleanup() { b := []byte("abc"); if _ := first8(b, 0) { println("yes") } else { println("no") } }
+
+func first9(b []byte, n int) Row? { defer println("done"); for i := range count { if i > n { return none } }; return Row{Key: b} }
+
+// With a defer.
+func aDefer() { b := []byte("abc"); if _ := first9(b, 0) { println("yes") } else { println("no") } }
+
+func first10(b []byte, xs []int) Row? from b { for x := range over(xs) { if x > 2 { return none } }; return Row{Key: b} }
+
+// A loop over what borrows from the same place.
+func aLoopOverWhatBorrowsFromTheSamePlace() { b := []byte("abc"); xs := []int{1, 3}; if _ := first10(b, xs) { println("yes") } else { println("no") } }
+
+func last(b []byte) Row? { r := Row{Key: b}; for i := range count { if i > 7 { return none }; r.n = i }; return r }
+
+// A variable holds the view until the end.
+func aVariableHoldsTheViewUntilTheEnd() { b := []byte("abc"); if r := last(b) { println(r.n, len(r.Key)) } }
+
+func at(rs []Row, k int) Row? from &rs { for i := range count { if i > k { return none } }; return rs[k] }
+
+// A lent view that may be absent.
+func aLentViewThatMayBeAbsent() { b := []byte("abc"); rs := []Row{Row{Key: b, n: 1}, Row{Key: b, n: 2}}; if v := at(rs, 1) { println(v.n) } else { println("no") } }
+
+func at2(rs []Row, k int) Row ! error from &rs { for i := range count { x := fail(i) or return; println(x) }; return rs[k] }
+
+// A lent view that may fail.
+func aLentViewThatMayFail() { b := []byte("abc"); rs := []Row{Row{Key: b, n: 1}, Row{Key: b, n: 2}}; v := at2(rs, 1) or { println(err.Error()); return }; println(v.n) }
+
+func odd(yield func(int) bool) { if !yield(1) { panic("late") } }
+func at3(xs []int, k int) int? from xs { defer println("bye"); for i := range odd { if i > k { return none } }; return xs[k] }
+func try(xs []int) { defer func() { if _ := recover() { println("caught") } }(); if v := &at3(xs, 0) { println(v) } }
+
+// A panic after the body said none.
+func aPanicAfterTheBodySaidNone() { xs := []int{4}; try(xs) }
+
+func first11(b []byte, k int) Row? { defer println("bye"); for i := range odd { if i > k { return none } }; return Row{Key: b} }
+func try2(b []byte) { defer func() { if _ := recover() { println("caught") } }(); if v := first11(b, 0) { println(v.n) } }
+
+// A view, and a panic after the body said none.
+func aViewAndAPanicAfterTheBodySaidNone() { b := []byte("abc"); try2(b) }
+
+type Own struct { what []int }
+func (o Own) Error() string { return "own" }
+func (o inout Own) cleanup() { println("own ends") }
+func first12(b []byte, k int) Row ! Own { defer println("bye"); for i := range odd { if i > k { return Own{what: []int{i}} } }; return Row{Key: b} }
+func try3(b []byte) { defer func() { if _ := recover() { println("caught") } }(); if v := first12(b, 0) { println(v.n) } else { println(err.what[0]) } }
+
+// A view, and a panic after the body gave an error that owns.
+func aViewAndAPanicAfterTheBodyGaveAnErrorThatOwns() { b := []byte("abc"); try3(b) }
+
+func main() {
+	withNone()
+	withError()
+	orReturnOfAnError()
+	orReturnOfAnAbsence()
+	orBlockWithReturnNone()
+	orBlockWithReturnErr()
+	nestedLoops()
+	aCleanup()
+	aDefer()
+	aLoopOverWhatBorrowsFromTheSamePlace()
+	aVariableHoldsTheViewUntilTheEnd()
+	aLentViewThatMayBeAbsent()
+	aLentViewThatMayFail()
+	aPanicAfterTheBodySaidNone()
+	aViewAndAPanicAfterTheBodySaidNone()
+	aViewAndAPanicAfterTheBodyGaveAnErrorThatOwns()
+}

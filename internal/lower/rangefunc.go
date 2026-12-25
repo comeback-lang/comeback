@@ -256,6 +256,9 @@ func (l *lowerer) takeOver(start int32, failing func() int32, givens []int32, sp
 func (l *lowerer) takers() []int32 {
 	T := &l.info.Types
 	out := []int32{}
+	if l.info.Lends(l.self(l.fn)) {
+		return out // it has no result with a name, and recovers from nothing: nobody sees its result
+	}
 	for _, ret := range l.self(l.fn).Rets {
 		t := mir.Holds(*T, l.f.Locals[l.unseen(ret).Root].Type, mir.AltPresent)
 		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Span: l.f.Span})
@@ -385,6 +388,23 @@ func (l *lowerer) returnOut(span source.Span) {
 	l.handBack(loopReturn, false, span)
 }
 
+// nothingLent lowers the return of a function that lends a place, where the body of a loop
+// over a function said that there is none: what it gave is absence or an error.
+func (l *lowerer) nothingLent(given mir.Operand, span source.Span) {
+	held := l.temp(given.Type, span)
+	l.use(mir.LocalPlace(held), given, span)
+	present, absent := l.block(), l.block()
+	targets := make([]int32, 2)
+	targets[mir.AltPresent], targets[mir.AltAbsent] = present, absent
+	l.split(held, given.Type, targets, span)
+	l.cur = present
+	// The checker lets no place be returned from a body.
+	l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
+	l.cur = absent
+	l.build(mir.LocalPlace(l.f.Results[0]), mir.AltAbsent, l.taken(held, given.Type, mir.AltAbsent, span), span)
+	l.leave(span)
+}
+
 // returned lowers what the function around a loop over a function does when the body
 // was left by a `return`. The body of another such loop hands it on. The function that
 // returns takes the values out of its variables, unless the results are returned as
@@ -409,8 +429,13 @@ func (l *lowerer) returned(bare bool, span source.Span) {
 		return
 	}
 	values := []mir.Operand{}
+	lends := l.info.Lends(cf)
 	for i, ret := range l.info.Funcs[l.fn].Rets {
 		t := l.f.Locals[l.f.Results[i]].Type
+		if lends {
+			// A body returns no place, so what it gave holds no borrow.
+			t = mir.Holds(*T, l.f.Locals[l.unseen(ret).Root].Type, mir.AltPresent)
+		}
 		opt := T.Optional(t)
 		held := l.unseen(ret)
 		present, absent := l.block(), l.block()
@@ -422,6 +447,10 @@ func (l *lowerer) returned(bare bool, span source.Span) {
 		l.end(mir.Term{Kind: mir.TermUnreachable, Span: span})
 		l.cur = present
 		values = append(values, l.taken(held.Root, opt, mir.AltPresent, span)[0])
+	}
+	if lends {
+		l.nothingLent(values[0], span)
+		return
 	}
 	if cf.Fails {
 		l.returnFailingAs(0, values[0], true, span)

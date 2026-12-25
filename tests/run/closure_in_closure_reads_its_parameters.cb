@@ -1,0 +1,18 @@
+package main
+
+import "iter"
+
+func mk(k int) func(n int) iter.Seq[int] {
+	return func(n int) iter.Seq[int] {
+		return func(yield func(int) bool) {
+			yield(n + k)
+		}
+	}
+}
+
+func main() {
+	f := mk(1)
+	for x := range f(2) {
+		println(x)
+	}
+}

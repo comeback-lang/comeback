@@ -127,6 +127,12 @@ type reach struct {
 	// keep is set for a variable that a deferred call reaches where it is: the local
 	// stays good while the variable is there, whatever is written to it.
 	keep bool
+	// then is set for what a function value needs as it was when the value was made,
+	// whenever it is called: what it borrows from under a clause, the receiver of a
+	// method value that only reads it, and what a view borrows that it reaches. A deferred
+	// call that is given the value does not find such a place where it is. Where it writes
+	// the place, by names the value, by which the program may write it until then.
+	then bool
 	// slot is set for a local that has a window, where what is borrowed is the slice that
 	// is there and not its elements (see WindowIn).
 	slot bool
@@ -153,6 +159,11 @@ type reach struct {
 	// called where it stands; a `defer` statement that is given the value makes it by,
 	// and leaves led as it is.
 	led int32
+	// view is set for what a view borrows that a function value reaches where the view is:
+	// one more than the number of the view among the dependent locals. A `defer` statement
+	// that is given the function value leaves such a place out, since the deferred call finds
+	// what the view borrows when it runs.
+	view int32
 	// back is, where by or led is set, how many places that borrow was given since:
 	// 0, 1, or maxBack for that many and more. A write through the borrow, or through
 	// a local that was made from it, is a write through the borrow as it stood then
@@ -1600,7 +1611,7 @@ func samePlaces(a Place, b Place) bool {
 
 // sameOwner reports whether two reaches start at one owner and are of one kind.
 func sameOwner(a reach, b reach) bool {
-	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.by == b.by && a.led == b.led && a.back == b.back && a.slot == b.slot
+	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot
 }
 
 // alikeSteps returns how many of their first steps two places of one owner have alike.
@@ -1623,7 +1634,7 @@ func alikeSteps(a Place, b Place) int {
 // followed to its end: a write to the place, or to what it is a part of, changes it,
 // and of a write to a part of it the pass does not say that it does.
 func loose(r reach, k int) reach {
-	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, keep: r.keep, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, back: r.back, facts: r.facts, made: []stand{}, tail: []Proj{}}
+	out := reach{place: Place{Global: r.place.Global, Root: r.place.Root, Proj: []Proj{}}, deep: true, hold: r.hold, writes: r.writes, keep: r.keep, then: r.then, slot: r.slot, all: true, sum: r.sum, by: r.by, led: r.led, view: r.view, back: r.back, facts: r.facts, made: []stand{}, tail: []Proj{}}
 	for i := 0; i < k && i < len(r.place.Proj); i++ {
 		out.place.Proj = append(out.place.Proj, r.place.Proj[i])
 	}
@@ -2429,9 +2440,15 @@ func (c *staleCheck) changed(targets reaches, through int32, skip int32) {
 // that was made from a borrow on one way may refer to another place on another way.
 // So the borrow alone does not decide: the two places do, wherever the pass followed
 // the place that is written to its end, as leaves has it.
+//
+// What a function value needs as it was is written by a call of that value alone, or of one
+// that was made from it: that leaves it good for the next call, whenever that is made.
 func (c *staleCheck) spared(target reach, r reach, through int32) bool {
 	if r.by == 0 || through < 0 {
 		return false
+	}
+	if r.then {
+		return r.back == 0 && through == r.by-1 || among(c.st[through].from, asThen(r.by-1, r.back))
 	}
 	if c.st[through].many {
 		same := target.by == r.by || target.led == r.by || lists(target.made, r.by-1)
@@ -2555,9 +2572,9 @@ func (c *staleCheck) steady(p Place) bool {
 }
 
 // lend adds to what a function value, or the local of a `defer` statement, refers to
-// one thing it is given to reach or to look at. bits is set for a slice that it has for
-// itself (KeepsBits).
-func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, bits bool) {
+// one thing it is given to reach or to look at. then is set for what a function value
+// needs as it is now, and bits for a slice that it has for itself (KeepsBits).
+func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, then bool, bits bool) {
 	o := arg.Value
 	if !o.Reads() {
 		return
@@ -2584,13 +2601,26 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, bi
 		// address where they are, as the deferred call of a literal does.
 		still := deferred && c.p.Types.Under(o.Type) == types.KindFunc
 		for _, r := range c.st[src].reach {
-			if still && !r.deep && !r.hold && (r.place.Global || c.number[r.place.Root] < 0) {
-				// Not a variable that holds a window or a function value: what such
-				// a variable holds when the call runs is nothing the call was lent.
-				r.keep = c.steady(r.place)
+			if still && r.view > 0 && c.keptIn(c.st[src], r.view-1) {
+				continue // the deferred call finds in the view what it borrows by then
+			}
+			if still && c.staysFor(r) {
+				r.keep = true
 			}
 			// What the other local keeps in one reach is one reach of this one.
 			r.sum = false
+			if still && r.writes && !r.keep && r.led == 0 && r.by == 0 {
+				// A place that does not stay by itself, as an element, which the value
+				// writes: it has to be there for the deferred call as it is now.
+				r.then = true
+			}
+			if still && r.then {
+				// Another call of the same value writes the place as this one does.
+				r.by, r.led, r.back = 0, 0, 0
+				if r.writes {
+					r.by = src + 1
+				}
+			}
 			if still && r.led != 0 {
 				// What the literal reaches through a borrow that it names: the
 				// deferred call reaches it there, as a deferred literal does, whether
@@ -2608,7 +2638,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, bi
 		c.st[d].from, _ = withAll(withOne(c.st[d].from, src), c.st[src].from)
 		if arg.Pass != PassLend {
 			// The variable itself too, which has to be there when it is called.
-			c.add(&c.st[d], reach{place: LocalPlace(o.Place.Root)})
+			c.add(&c.st[d], reach{place: LocalPlace(o.Place.Root), then: then})
 		}
 		if view {
 			made, through, ok := c.behind(o)
@@ -2632,6 +2662,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, bi
 	for i := range made {
 		made[i].writes = arg.Pass == PassInout
 		made[i].keep = keep
+		made[i].then = then
 		// The borrow leads where it leads, whether the pass followed it to the end
 		// or not.
 		made[i].by = by
@@ -2641,6 +2672,14 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, bi
 	if view {
 		if !keep {
 			made, through, ok := c.behind(o)
+			if at := c.number[o.Place.Root]; !deferred && arg.Pass != PassLend && c.holder(o.Place) {
+				for i := range made {
+					made[i].view = at + 1
+				}
+			}
+			for i := range made {
+				made[i].then = !deferred
+			}
 			c.also(local, made, through, ok)
 		}
 		return
@@ -2652,6 +2691,38 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, bi
 		c.add(&c.st[d], reach{place: LocalPlace(o.Place.Root)})
 		c.st[d].parts = true
 	}
+}
+
+// takenThen reports whether a function value that is made of a function needs argument i
+// as it is where the value is made. A function that lends its sources to the value needs
+// each of them. A method value stands for a method that was given its receiver there, as in
+// Go: a method that only reads the receiver finds in it what it was, while one that writes
+// it finds the variable.
+func (c *staleCheck) takenThen(fn int32, i int) bool {
+	if fn < 0 || int(fn) >= len(c.p.Funcs) {
+		return false
+	}
+	f := c.p.Funcs[fn]
+	return f.Carrier || f.Bound && i == 0 && c.readsOf(fn, i)
+}
+
+// staysFor reports whether a place that a function value reaches is one that a deferred call
+// of the value finds where it is: a variable, or a field of one. It is no variable that holds
+// a window or a function value: what such a variable holds when the call runs is nothing that
+// the call was lent. And it is none that the value needs as it was (then).
+func (c *staleCheck) staysFor(r reach) bool {
+	owned := r.place.Global || c.number[r.place.Root] < 0 || c.holder(r.place) && !crosses(r.place)
+	return owned && !r.then && !r.deep && !r.hold && c.steady(r.place)
+}
+
+// keptIn reports whether a deferred call of a function value finds a view where it is.
+func (c *staleCheck) keptIn(value reaches, view int32) bool {
+	for _, r := range value.reach {
+		if !r.place.Global && r.place.Root == c.deps[view] && c.staysFor(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // namedBorrow reports whether a place is a variable of the program that was declared
@@ -3132,13 +3203,22 @@ func (c *staleCheck) holder(place Place) bool {
 // that From names, and of nothing else. The caller holds that parameter alone for as long
 // as it uses the result.
 func (c *staleCheck) handsOut(result int32) {
-	d := c.number[result]
-	if c.st[d].lost || c.f.From < 1 || int(c.f.From) > len(c.f.Params) {
+	c.lentOut(result, -1)
+}
+
+// lentOut checks what a local borrows that the function returns. owner is the result where the
+// local is the carrier of it, and -1 where the local is the result itself.
+func (c *staleCheck) lentOut(local int32, owner int32) {
+	d := c.number[local]
+	if d < 0 || c.st[d].lost || c.f.From < 1 || int(c.f.From) > len(c.f.Params) {
 		return
 	}
 	source := c.f.Params[c.f.From-1]
-	foreign := len(c.st[d].reach) == 0 && c.st[d].blind && !c.view(result)
+	foreign := len(c.st[d].reach) == 0 && c.st[d].blind && !c.view(local) && owner < 0
 	for _, r := range c.st[d].reach {
+		if owner >= 0 && !r.place.Global && r.place.Root == owner {
+			continue
+		}
 		// A view lends what it borrows, and itself only where the clause says so.
 		own := c.view(source) && !c.f.FromSelf && !crosses(r.place)
 		// A slice that was lent by its bits lies in a local of the function.
@@ -3146,6 +3226,22 @@ func (c *staleCheck) handsOut(result int32) {
 	}
 	if foreign {
 		c.say("foreign", "the result leads to a place that _"+strconv.Itoa(int(source))+" did not lend")
+	}
+}
+
+// carriesOut is handsOut for a function value that borrows: its carrier, which is made before
+// the function returns, holds what it borrows.
+func (c *staleCheck) carriesOut(result int32) {
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != StmtAssign || s.Rv != RvClosure || s.Dest.Global || len(s.Dest.Proj) > 0 || int(s.Func) < 0 || int(s.Func) >= len(c.p.Funcs) || !c.p.Funcs[s.Func].Carrier {
+				continue
+			}
+			if passed := s.Passed(); len(passed) == 0 || !passed[0].Value.Reads() || passed[0].Value.Place.Global || passed[0].Value.Place.Root != result {
+				continue
+			}
+			c.lentOut(s.Dest.Root, result)
+		}
 	}
 }
 
@@ -3255,7 +3351,13 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			return
 		}
 		made, through, ok := c.resolve(s.Base, []Proj{})
-		more := c.viewsAt(s.Dest.Root, s.Base)
+		at := s.Base
+		if at.Leads() && !T.IsBorrow(PlaceType(c.p, c.f, at.Holding())) {
+			// What a view borrows, for the carrier of a function value that has a copy of
+			// the view: the views there are those of the copy.
+			at = at.Holding()
+		}
+		more := c.viewsAt(s.Dest.Root, at)
 		c.bind(s.Dest.Root, c.taken(s.Dest.Root, s.Base, made, through), through, ok, s.Flag)
 		c.seated(s)
 		c.withViews(s.Dest.Root, more)
@@ -3380,7 +3482,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 			captures := c.literalCaptures(s)
 			for i, arg := range s.Passed() {
-				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < captures, KeepsBits(c.p, s.Func, arg))
+				c.lend(s.Dest.Root, arg, s.Rv == RvDefer, i < captures, s.Rv == RvClosure && c.takenThen(s.Func, i), KeepsBits(c.p, s.Func, arg))
 			}
 			return
 		}
@@ -3572,6 +3674,9 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 			if c.holder(LocalPlace(r)) {
 				c.use(LocalPlace(r))
 				c.handsOut(r)
+			}
+			if c.f.Locals[r].Carried {
+				c.carriesOut(r)
 			}
 		}
 	case TermGoto:
@@ -4107,7 +4212,7 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 		for _, r := range b.reach {
 			found := false
 			for _, o := range a.reach {
-				found = found || (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.back == r.back && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+				found = found || (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false

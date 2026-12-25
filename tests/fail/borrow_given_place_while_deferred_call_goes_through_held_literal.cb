@@ -1,0 +1,27 @@
+// A function literal goes on with the place that a borrow referred to where the literal was
+// written. In Go it would follow the variable, so a borrow that such a literal names is not
+// given another place, also where the variable that holds the literal is what is deferred.
+package main
+
+func run(f func()) { f() }
+
+func called() {
+	a, b := 1, 2
+	at := &a
+	show := func() { println(at) }
+	defer show()
+	at = &b
+}
+
+func lent() {
+	a, b := 1, 2
+	at := &a
+	show := func() { println(at) }
+	defer run(show)
+	at = &b
+}
+
+func main() {
+	called()
+	lent()
+}

@@ -1,0 +1,154 @@
+from _0 func main.at(_0 es ref []entry, _1 i int) (_2 &inout entry) {
+    _3 int
+    _4 int
+b0:
+    _3 = _1
+    _4 = len(_0)
+    check index _3 < _4 -> b1
+b1:
+    _2 = &mut _0[_3]
+    return
+b2:
+    unreachable
+}
+
+from _0 func main.rowOf(_0 e ref read entry) (_1 row) {
+    _2 row
+    _3 &[]int
+b0:
+    _2 = zero row
+    _3 = &_0.keys
+    _2.keys = _3, first value
+    _1 = _2
+    end _2
+    return
+b1:
+    unreachable
+}
+
+func main.sum(_0 r row, _1 f lent mutating func(entry) row) (_2 int) {
+    _3 []entry
+    _4 entry
+    _5 []int
+    _6 es []entry
+    _7 int
+    _8 row
+    _9 other row
+    _10 lent []int
+    _11 int
+    _12 lent []int
+    _13 int
+    _14 int
+b0:
+    _3 = make([]entry, 1, 1)
+    _4 = zero entry
+    _5 = make([]int, 1, 1)
+    _5[0] = 1, first value
+    _4.keys = move _5, first value
+    _3[0] = move _4, first value
+    _6 = move _3
+    end _5, _4, _3
+    _7 = len(_6)
+    check index 0 < _7 -> b1 unwind b4
+b1:
+    _8 = call value _1(ref _6[0]) -> b2 unwind b4
+b2:
+    _8 held by _6[0]
+    _9 = _8
+    end _8
+    _10 = &_0.keys.^
+    _11 = len(_10)
+    _12 = &_9.keys.^
+    _13 = len(_12)
+    _14 = _11 + _13
+    _2 = _14
+    drop _6
+    end _9, _6
+    return
+b3:
+    unreachable
+b4:
+    drop _6
+    end _6
+    resume
+}
+
+func main.main() {
+    _0 []entry
+    _1 entry
+    _2 entry
+    _3 es []entry
+    _4 func(_ inout []entry, _ int) &inout entry
+    _5 pick func(_ inout []entry, _ int) &inout entry
+    _6 &inout entry
+    _7 ref entry
+    _8 int
+    _9 row
+    _10 r row
+    _11 lent func() int
+    _12 show lent func() int
+    _13 int
+b0:
+    _0 = make([]entry, 2, 2)
+    _1 = zero entry
+    _0[0] = move _1, first value
+    _2 = zero entry
+    _0[1] = move _2, first value
+    _3 = move _0
+    end _2, _1, _0
+    _4 = own closure main.at[]
+    _5 = move _4
+    end _4
+    _6 = call value _5(&_3, 1) -> b1 unwind b6
+b1:
+    _6 held by mut _3
+    _7 = &mut _6.^
+    _7.hits = 2
+    _8 = len(_3)
+    check index 0 < _8 -> b2 unwind b6
+b2:
+    _9 = call main.rowOf(ref _3[0]) -> b3 unwind b6
+b3:
+    _9 held by _3[0]
+    _10 = _9
+    end _9
+    _11 = closure main.main.func1[ref _10]
+    _12 = _11
+    _13 = call value _12() -> b4 unwind b5
+b4:
+    println(_13)
+    drop _5
+    drop _3
+    end _10, _5, _3
+    return
+b5:
+    end _10
+    goto b6
+b6:
+    drop _5
+    end _5
+    goto b7
+b7:
+    drop _3
+    end _3
+    resume
+}
+
+func main.main.func1(_0 r ref read row) (_1 int) {
+    _2 func(entry) row
+    _3 int
+b0:
+    _2 = own closure main.rowOf[]
+    _3 = call main.sum(_0, lend _2) -> b1 unwind b3
+b1:
+    _1 = _3
+    drop _2
+    end _2
+    return
+b2:
+    unreachable
+b3:
+    drop _2
+    end _2
+    resume
+}

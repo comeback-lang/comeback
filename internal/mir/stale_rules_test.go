@@ -1527,7 +1527,7 @@ func TestValueLentWhatALocalRefersTo(t *testing.T) {
 		{place: fieldsOf(ruleS, 1), made: []stand{}},
 	}
 	window := c.f.Locals[ruleW].Type
-	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), window), Pass: PassLend}, false, false, false)
+	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), window), Pass: PassLend}, false, false, false, false)
 	got := c.st[1]
 	if len(got.reach) != 2 || !got.many || !sameNumbers(got.from, []int32{0}) {
 		t.Fatalf("the value has %d reaches, many %v, made through %v", len(got.reach), got.many, got.from)
@@ -1542,7 +1542,7 @@ func TestValueLentWhatALocalRefersTo(t *testing.T) {
 	c = ruleCheck()
 	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, led: 1, back: 1}}
 	value := c.p.Types.Func([]types.Type{}, []types.Mode{}, []bool{}, false, c.p.Types.Tuple([]types.Type{}))
-	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), value), Pass: PassLend}, true, false, false)
+	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), value), Pass: PassLend}, true, false, false, false)
 	if got := c.st[1].reach; len(got) != 1 || got[0].by != 1 || got[0].led != 1 || got[0].back != 1 {
 		t.Errorf("what a deferred function value reaches by a borrow that moved on since: %d reaches, first %+v", len(got), got)
 	}

@@ -2,24 +2,55 @@ package main
 
 import "iter"
 
-type Set struct{ items []int }
+type Set struct {
+	items []int
+}
 
 func (s Set) All() iter.Seq[int] from s {
-	return func(yield func(int) bool) {}
+	return func(yield func(int) bool) {
+		for _, x := range s.items {
+			if !yield(x) {
+				return
+			}
+		}
+	}
 }
 
-func Values(xs []int) iter.Seq[int] from xs {
-	return func(yield func(int) bool) {}
-}
+func (s Set) First() int { return s.items[0] }
 
 type Lister interface {
 	All() iter.Seq[int]
 }
 
 func Sum[T Lister](x T) int {
-	return 0
+	n := 0
+	for v := range x.All() {
+		n += v
+	}
+	return n
+}
+
+func First[T interface{ First() int from receiver }](x T) int {
+	return x.First()
+}
+
+type One struct {
+	n int
+}
+
+func (o One) First() int { return o.n }
+
+func (s Set) Last() int from s { return s.items[len(s.items)-1] }
+
+func (o One) Last() int { return o.n }
+
+// Each member has the method as the union lists it.
+type Either interface {
+	Set | One
+	Last() int from receiver
 }
 
 func main() {
 	println(Sum(Set{}))
+	println(First(Set{}))
 }

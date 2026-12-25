@@ -1,0 +1,101 @@
+package main
+
+import "iter"
+
+// Sequences of views: each view is there for one turn of the loop.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf struct { data [][]byte }
+
+func (l Leaf) Rows(yield func(Row) bool) {
+	for i, k := range &l.data {
+		if !yield(Row{Key: k, n: i}) { return }
+	}
+}
+
+func leaf() Leaf { return Leaf{data: [][]byte{[]byte("a"), []byte("bb"), []byte("ccc")}} }
+
+// A loop over a method.
+func aLoopOverAMethod() {
+	l := leaf()
+	for r := range l.Rows { println(r.n, string(r.Key)) }
+}
+
+// A loop over a method, left early.
+func aLoopOverAMethodLeftEarly() {
+	l := leaf()
+	for r := range l.Rows {
+		println(r.n, string(r.Key))
+		if r.n == 1 { break }
+	}
+}
+
+// A loop that stores a copy.
+func aLoopThatStoresACopy() {
+	l := leaf()
+	out := [][]byte{}
+	for r := range l.Rows { out = append(out, clone(r.Key)) }
+	println(len(out))
+}
+
+func total(s iter.Seq[Row]) int {
+	t := 0
+	for r := range s { t += len(r.Key) }
+	return t
+}
+
+// A parameter that is a sequence.
+func aParameterThatIsASequence() {
+	l := leaf()
+	println(total(func(yield func(Row) bool) { l.Rows(yield) }))
+}
+
+func total2(s iter.Seq[Row]) int {
+	t := 0
+	for r := range s { t += len(r.Key) }
+	return t
+}
+
+// A method value as a sequence.
+func aMethodValueAsASequence() {
+	l := leaf()
+	println(total2(l.Rows))
+}
+
+func long(s iter.Seq[Row], yield func(Row) bool) {
+	for r := range s { if len(r.Key) > 1 { if !yield(r) { return } } }
+}
+
+// An adapter that hands on.
+func anAdapterThatHandsOn() {
+	l := leaf()
+	long(l.Rows, func(r Row) bool { println(string(r.Key)); return true })
+}
+
+func own(yield func(Row) bool) { b := []byte("own"); _ = yield(Row{Key: b}) }
+
+// A sequence that hands out a view of its own local.
+func aSequenceThatHandsOutAViewOfItsOwnLocal() { for r := range own { println(string(r.Key)) } }
+
+func each(s iter.Seq2[int, Row]) { for i, r := range s { println(i, string(r.Key)) } }
+
+// Seq2.
+func seq2() {
+	l := leaf()
+	each(func(yield func(int, Row) bool) { for i, k := range &l.data { if !yield(i, Row{Key: k}) { return } } })
+}
+
+func main() {
+	aLoopOverAMethod()
+	aLoopOverAMethodLeftEarly()
+	aLoopThatStoresACopy()
+	aParameterThatIsASequence()
+	aMethodValueAsASequence()
+	anAdapterThatHandsOn()
+	aSequenceThatHandsOutAViewOfItsOwnLocal()
+	seq2()
+}

@@ -1378,8 +1378,8 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 		return false
 	}
 	fn := c.returnsFrom()
-	if !quiet && !c.returnsThrough(false, c.handlerSpan(node)) {
-		return true
+	if !quiet {
+		c.returnsThrough(false)
 	}
 	f := c.info.Funcs[fn]
 	if T.Under(x.typ) == types.KindResult {
@@ -1407,6 +1407,9 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 				if T.IsDynamic(f.Err) {
 					// Say what keeps the error from being one of the interface.
 					l := c.lack(err, f.Err, c.flaw(err, f.Err))
+					if l.told {
+						return false
+					}
 					d.Primary.Text = "`" + c.typeName(err) + "` does not implement `" + c.typeName(f.Err) + "`: it " + l.reason
 					d.Related = append(d.Related, l.related...)
 					d.Notes = append(d.Notes, l.notes...)
@@ -2542,6 +2545,9 @@ func (c *checker) returnResult(node int32) {
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results && results > 1 {
 			// The values of a call become the values of this function.
 			for i := 0; i < results; i++ {
+				if c.viewOut(c.info.Objects[f.Results[i]].Type, value) {
+					return
+				}
 				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
 			}
 			return
@@ -2584,6 +2590,9 @@ func (c *checker) returnResult(node int32) {
 		context := "the result of " + f.shown()
 		before := x
 		c.assign(&x, whole.typ, context, 0)
+		if x.mode != modeInvalid && before.mode != modeNone && !c.failing(value) && c.viewOut(whole.typ, value) {
+			return
+		}
 		c.noWindow(x, "returned")
 		c.given(before, &x, "returned")
 	case count == results:
@@ -2592,6 +2601,9 @@ func (c *checker) returnResult(node int32) {
 			x := c.expr(c.tree.ListAt(n.A, i))
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
+			if x.mode != modeInvalid && before.mode != modeNone && c.viewOut(c.info.Objects[f.Results[i]].Type, c.tree.ListAt(n.A, i)) {
+				continue
+			}
 			c.noWindow(x, "returned")
 			c.given(before, &x, "returned")
 		}

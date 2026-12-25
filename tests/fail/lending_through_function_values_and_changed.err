@@ -1,0 +1,60 @@
+error[E0810]: `es` is changed while `e` borrows from it
+  at fail/lending_through_function_values_and_changed.cb:24:2
+   |
+23 |     e := &f(es, 0)
+   |             ~~ the result of `f(es, 0)` borrows `es` here
+24 |     es = append(es, Entry{name: "b", hits: 7, list: []int{}})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `es` is changed here
+25 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `es`, and which place is not known here, so that all of `es` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `es` is lent for writing while `a` borrows from it for writing
+  at fail/lending_through_function_values_and_changed.cb:33:10
+   |
+32 |     a := &f(&es, 0)
+   |             ~~~ the result of `f(&es, 0)` borrows `es` here, to write through it
+33 |     b := &f(&es, 1)
+   |             ^^^ `es` is lent for writing here
+34 |     a.hits = 2
+   |     ~~~~~~~~~~ `a` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `es`, and which place is not known here, so that all of `es` stays lent from the call to the last use of what is returned
+help: use `a` for the last time before this, or reach the value through `a` until then
+
+error[E0810]: `e.list` is changed while `w` borrows from `e`
+  at fail/lending_through_function_values_and_changed.cb:43:2
+   |
+42 |     w := f(e)
+   |            ~ the result of `f(e)` borrows `e` here
+43 |     e.list = []int{}
+   |     ^^^^^^^^^^^^^^^^ `e.list` is changed here
+44 |     println(len(w))
+   |                 ~ `w` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `e`, and which place is not known here, so that all of `e` stays lent from the call to the last use of what is returned
+help: use `w` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `s.xs` is changed while `q` borrows from it
+  at fail/lending_through_function_values_and_changed.cb:56:2
+   |
+55 |     q := f(s)
+   |            ~ the result of `f(s)` borrows `s` here
+56 |     s.xs = []int{}
+   |     ^^^^^^^^^^^^^^ `s.xs` is changed here
+57 |     for x := range q { println(x) }
+   |                    ~ `q` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `q` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 4 errors; run `cb explain E0810` to read more about the first

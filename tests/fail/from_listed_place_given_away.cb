@@ -1,0 +1,50 @@
+package main
+
+type Entry struct {
+	name string
+	list []int
+}
+
+type Table struct {
+	es []Entry
+}
+
+func (t Table) At(i int) Entry from t { return t.es[i] }
+
+type Source interface {
+	At(i int) Entry from receiver
+}
+
+func keep(e sink Entry) { println(e.name) }
+
+// What is lent is not given away: not to a parameter, a literal or the caller.
+func given(s Source) Entry {
+	keep(s.At(0))
+	println(len([]Entry{s.At(0)}))
+	return s.At(0)
+}
+
+// A local is gone when the function returns, and what it lends with it.
+func local(s Source) Entry from s {
+	var own Source = Table{es: []Entry{}}
+	return own.At(0)
+}
+
+// What an assertion shows is a value of the function.
+func shown(a any) Entry from a {
+	s := &a.(Source) or { panic("no source") }
+	return s.At(0)
+}
+
+// A function value would hold the source.
+func called(s Source) {
+	at := s.At
+	println(at(0).name)
+}
+
+func main() {
+	var s Source = Table{es: []Entry{}}
+	keep(given(s))
+	called(s)
+	println(local(s).name, shown(1).name)
+}

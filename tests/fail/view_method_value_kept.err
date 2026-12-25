@@ -1,0 +1,141 @@
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:20:21
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+20 |     fs := []func() int{r.size}
+   |                        ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:28:7
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+28 |     f := r.size
+   |          ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+29 |     fs := []func() int{f}
+   |                        ~ it is stored, returned or given away here
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:34:42
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+34 | func returned(r Row) func() int { return r.size }
+   |                                          ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+help: or return a function literal that calls the method, from a function whose `from` clause names what `r` borrows from: such a literal may hold a view
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:37:63
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+37 | func returnedUnderAClause(r Row) (func() int) from r { return r.size }
+   |                                                               ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+help: or return a function literal that calls the method, from a function whose `from` clause names what `r` borrows from: such a literal may hold a view
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:45:15
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+45 |     println(keep(r.size))
+   |                  ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:52:7
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+52 |     f := r.size
+   |          ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+53 |     fs := []func() int{func() int { return f() }}
+   |                                            ~ it is stored, returned or given away here
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:61:14
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+61 |     var a any = r.size
+   |                 ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+
+error[E0807]: the method value `r.tail().size` cannot be held in a variable: `r.tail()`, its receiver, is a `Row` that no variable holds
+  at fail/view_method_value_kept.cb:69:7
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+69 |     f := r.tail().size
+   |          ^^^^^^^^^^^^^ the view has no name, and is gone when the statement ends
+   |
+note: a method value that a variable holds uses its receiver where that is, for as long as it is only called or lent
+help: give the view a name first, and take the method of that: `v := r.tail()`, and then `v.size`
+
+error[E0807]: the method value `r.tail().size` cannot be kept: it would hold `r.tail()`, which is a `Row`
+  at fail/view_method_value_kept.cb:77:21
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+77 |     fs := []func() int{r.tail().size}
+   |                        ^^^^^^^^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r.tail()` refers to values that live elsewhere
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.tail().size` to a call that uses it and keeps nothing: there the view is used where it is
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:87:6
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+87 |     f = r.size
+   |         ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+
+error[E0807]: the method value `r.size` cannot be kept: it would hold `r`, which is a `Row`
+  at fail/view_method_value_kept.cb:95:7
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+95 |     f := r.size
+   |          ^^^^^^ a method value that is stored, returned or given away owns its receiver, and `r` refers to values that live elsewhere
+96 |     f = func() int { return 1 }
+   |     ~ `f` is given another function here, so it owns its function value
+   |
+note: a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from
+help: call the method where it is needed, or pass `r.size` to a call that uses it and keeps nothing: there the view is used where it is
+
+cb: found 11 errors; run `cb explain E0807` to read more about the first

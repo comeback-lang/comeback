@@ -1,0 +1,70 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident both
+      values:
+        FuncLit
+          signature: Signature
+            parameters:
+              Param
+                names:
+                  Ident a
+                type: SliceType
+                  element: Ident int
+              Param
+                names:
+                  Ident b
+                type: SliceType
+                  element: Ident int
+            results:
+              Param
+                type: SliceType
+                  element: Ident int
+            from: From
+              names:
+                Ident a
+                Ident b view
+          body: Block
+            Return
+              Ident a
+  VarDecl
+    VarSpec
+      names:
+        Ident one
+      values:
+        Call
+          function: Ident use
+          arguments:
+            FuncLit
+              signature: Signature
+                parameters:
+                  Param
+                    names:
+                      Ident a
+                    type: SliceType
+                      element: Ident int
+                results:
+                  Param
+                    type: SliceType
+                      element: Ident int
+                from: From
+                  names:
+                    Ident a
+              body: Block
+                Return
+                  Ident a
+            Ident b
+
+error[E0101]: several names after `from` stand in parentheses
+  at Signature/from_clause_of_a_literal_without_parentheses.cb:3:46
+  |
+3 | var pick = func(a []int, b []int) []int from a, b { return a }
+  |                                         ~~~~ `from` says which parameter the result borrows from
+  |                                              ^^^^ a list without parentheses
+  |
+note: in a list of parameters, a comma after the clause of a function type starts the next parameter
+help: put the names in parentheses
+  |
+3 | var pick = func(a []int, b []int) []int from (a, b) { return a }
+  |                                              +    +

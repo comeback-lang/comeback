@@ -1,0 +1,60 @@
+File package=main
+  FuncDecl
+    name: Ident pick
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident f
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident a
+                  type: SliceType
+                    element: Ident byte
+              results:
+                Param
+                  type: SliceType
+                    element: Ident byte
+              from: From
+                names:
+                  Ident a
+        Param
+          names:
+            Ident b
+          type: SliceType
+            element: Ident byte
+        Param
+          names:
+            Ident g
+          type: FuncType
+            signature: Signature
+              parameters:
+                Param
+                  names:
+                    Ident a
+                    Ident b
+                  type: SliceType
+                    element: Ident byte
+              results:
+                Param
+                  type: SliceType
+                    element: Ident byte
+              from: From
+                names:
+                  Ident a
+                  Ident b
+        Param
+          names:
+            Ident n
+          type: Ident int
+      results:
+        Param
+          type: SliceType
+            element: Ident byte
+      from: From
+        names:
+          Ident b
+    body: Block

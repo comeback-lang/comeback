@@ -994,6 +994,21 @@ func (c *checker) twins(d *diag.Diagnostic, found types.Type, target types.Type,
 	// without a name is by its parts.
 	unnamed := found != types.Invalid && target != types.Invalid && (T.Kind(found) != types.KindNamed || T.Origin(found) != types.Invalid) && (T.Kind(target) != types.KindNamed || T.Origin(target) != types.Invalid)
 	if unnamed && found != target && c.typeName(found) == c.typeName(target) {
+		if a, b := c.heldPair(found, target); T.Kind(T.Underlying(a)) == types.KindFunc && T.Kind(T.Underlying(b)) == types.KindFunc && !T.SameLending(T.Underlying(a), T.Underlying(b)) {
+			// A function with type parameters lends the place that holds the value,
+			// whatever its type is, which no type that a program writes says.
+			held := "`" + c.typeName(c.info.lentValue(T.Underlying(b))) + "`"
+			d.Notes = append(d.Notes,
+				"the two types are written alike, and they are two types: where the result is declared with a type parameter, the function lends the place that holds the whole "+held+", which can be given another value there",
+				"a function whose result is declared as "+held+" lends no such place: of a slice it lends a window, which may be a part of the slice",
+			)
+			if T.Lends(T.Underlying(b))&types.LendsWhole != 0 {
+				d.Help = append(d.Help, "a function that declares its result with a type parameter lends such a place for every type: `func pick[E any](xs []E, i int) E from xs { return xs[i] }`, passed as `pick["+c.typeName(c.info.lentValue(T.Underlying(b)))+"]`")
+			} else {
+				d.Help = append(d.Help, "a function that is declared for "+held+" itself, without a type parameter, is of the type that is written")
+			}
+			return true
+		}
 		// Two types without a name that are written alike: what tells them apart is
 		// a name in them that is not exported, which belongs to the package that
 		// wrote it.

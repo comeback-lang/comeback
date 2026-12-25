@@ -1,0 +1,127 @@
+package main
+
+import "iter"
+
+// A function value that is returned borrows what the clause of the function names, also where a
+// view stands between.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) Row(i int) Row { return Row{Key: l.data[i:i+1], n: i} }
+
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.Row(i)) { return }
+		}
+	}
+}
+
+type Page struct { data []byte }
+
+func (p Page) leaf() Leaf { return Leaf{data: p.data, n: len(p.data)} }
+
+func (p Page) Rows() iter.Seq[Row] from p {
+	leaf := p.leaf()
+	return func(yield func(Row) bool) {
+		for i := range leaf.n {
+			if !yield(leaf.Row(i)) { return }
+		}
+	}
+}
+
+type Lexer view struct {
+	rest []byte
+	seen int
+}
+
+func (l inout Lexer) next() []byte? from l {
+	if len(l.rest) == 0 { return none }
+	w := l.rest[:1]
+	l.rest = l.rest[1:]
+	l.seen++
+	return w
+}
+
+func (l inout Lexer) Words() (mutating func(yield func([]byte) bool)) from &l {
+	return func(yield func([]byte) bool) {
+		for w := l.next() {
+			if !yield(w) { return }
+		}
+	}
+}
+
+func count(it iter.Seq[Row]) int {
+	n := 0
+	for r := range it { n += len(r.Key) }
+	return n
+}
+
+// A function that returns what another parameter lends.
+func rows(l Leaf, m Leaf) iter.Seq[Row] from l { return m.All() }
+
+// A literal that holds a view of another parameter.
+func rows2(l Leaf, m Leaf) iter.Seq[Row] from l {
+	return func(yield func(Row) bool) { yield(m.Row(0)); yield(l.Row(0)) }
+}
+
+// A literal that holds a view of a local.
+func rows3(l Leaf) iter.Seq[Row] from l {
+	b := []byte("abc")
+	m := Leaf{data: b, n: 3}
+	return func(yield func(Row) bool) { yield(m.Row(0)); yield(l.Row(0)) }
+}
+
+// The value itself lent under a clause without the mark.
+func (l inout Lexer) W() (mutating func(yield func([]byte) bool)) from l { return l.Words() }
+
+// The value itself lent under a clause without the mark, default mode.
+type Req view struct { Path []byte; own sink []int }
+func (r Req) Nums() iter.Seq[int] from &r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+func (r Req) N2() iter.Seq[int] from r { return r.Nums() }
+
+// On two ways, one of another view.
+func rows4(l Leaf, m Leaf, all bool) iter.Seq[Row] from l {
+	if all { return l.All() }
+	return m.All()
+}
+
+// A view given a local on one way.
+func rows5(l Leaf, all bool) iter.Seq[Row] from l {
+	own := []byte("abc")
+	m := l
+	if all { m.data = own }
+	return m.All()
+}
+
+// A view given a local on one way, in a literal.
+func rows6(l Leaf, all bool) iter.Seq[Row] from l {
+	own := []byte("abc")
+	m := l
+	if all { m = Leaf{data: own, n: 1} }
+	return func(yield func(Row) bool) { yield(m.Row(0)) }
+}
+
+// A slice of views moved into the literal, one of a local.
+func (l Leaf) Split() iter.Seq[Row] from l {
+	own := []byte("abc")
+	rows := []Row{l.Row(0), Row{Key: own, n: 1}}
+	return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+}
+
+// An adapter that holds a view of another parameter.
+func first(it sink iter.Seq[Row], l Leaf) iter.Seq[Row] from it {
+	return func(yield func(Row) bool) { yield(l.Row(0)); for r := range it { if !yield(r) { return } } }
+}
+
+func main() {}

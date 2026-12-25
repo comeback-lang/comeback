@@ -1,0 +1,110 @@
+package main
+
+// A method value of a view uses the view where it is, and is not kept.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func (r Row) size() int { return len(r.Key) + r.n }
+
+func (r Row) tail() Row { return Row{Key: r.Key[1:], n: r.n} }
+
+func run(f func() int) int { return f() }
+
+// Kept in a slice.
+func keptInASlice() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	fs := []func() int{r.size}
+	println(fs[0]())
+}
+
+// Kept later.
+func keptLater() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	fs := []func() int{f}
+	println(fs[0]())
+}
+
+// Returned.
+func returned(r Row) func() int { return r.size }
+
+// Returned under a clause.
+func returnedUnderAClause(r Row) (func() int) from r { return r.size }
+
+func keep(f sink func() int) int { return f() }
+
+// Given to a parameter that keeps it.
+func givenToAParameterThatKeepsIt() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	println(keep(r.size))
+}
+
+// Captured by a literal that is kept.
+func capturedByALiteralThatIsKept() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	fs := []func() int{func() int { return f() }}
+	println(fs[0]())
+}
+
+// In an interface value.
+func inAnInterfaceValue() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	var a any = r.size
+	if _ := &a.(func() int) { println(1) }
+}
+
+// Held of a view without a name.
+func heldOfAViewWithoutAName() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.tail().size
+	println(f())
+}
+
+// Kept of a view without a name.
+func keptOfAViewWithoutAName() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	fs := []func() int{r.tail().size}
+	println(fs[0]())
+}
+
+// Given to another variable.
+func givenToAnotherVariable() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := func() int { return 1 }
+	println(f())
+	f = r.size
+	println(f())
+}
+
+// The variable given another function.
+func theVariableGivenAnotherFunction() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	f = func() int { return 1 }
+	println(f())
+}
+
+func main() {
+	keptInASlice()
+	keptLater()
+	givenToAParameterThatKeepsIt()
+	capturedByALiteralThatIsKept()
+	inAnInterfaceValue()
+	heldOfAViewWithoutAName()
+	keptOfAViewWithoutAName()
+	givenToAnotherVariable()
+	theVariableGivenAnotherFunction()
+}

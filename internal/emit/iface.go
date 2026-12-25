@@ -20,7 +20,8 @@ import (
 // A method of the value is called through its table: the entry for a method is a
 // function the compiler writes for it, whose parameters depend on the interface alone.
 // It receives the address of the value and hands a copy to the method of the type, or
-// the address itself where the method changes its receiver or the value holds a cell.
+// the address itself where the method changes its receiver, where it lends its caller a part
+// of it, or where the value holds a cell.
 //
 // Memory safety rests on three things here. What an interface value holds must never
 // be read as a value of another type: lowering reads it only behind the test that
@@ -204,11 +205,19 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		// A call through an interface value would reach it with no block around it.
 		broken("a method table with the method " + callee.Name + ", which is an `unsafe func`")
 	}
-	changes := callee.Locals[callee.Params[0]].Ref
-	if changes && sel.Method.Mode != types.ModeInout {
+	recv := callee.Locals[callee.Params[0]]
+	changes := recv.Ref
+	if changes && !recv.ReadOnly && sel.Method.Mode != types.ModeInout {
 		broken("a method table with the method " + callee.Name + ", which takes its receiver over")
 	}
 	sig := sel.Method.Sig
+	// Who calls through the table goes by the signature that the interface lists: a result
+	// that borrows from the value it is called on is freed by nobody, and any other by the
+	// caller.
+	from, borrows := T.Borrows(sig)
+	if borrows != (callee.From != 0) || borrows && int32(from)+2 != callee.From {
+		broken("a method table with the method " + callee.Name + ", whose result borrows from something else than its signature says")
+	}
 	state := e.aside()
 	params := []string{"ptr %self"}
 	args := []string{}
@@ -228,8 +237,9 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	}
 	if changes || (!owned && T.HoldsCell(t)) {
 		// The method works on the value where the interface value holds it: one
-		// that changes its receiver, and one that reads a receiver which holds a
-		// cell, since a copy of that would be a second cell.
+		// that changes its receiver, one that lends a part of it, and one that
+		// reads a receiver which holds a cell, since a copy of that would be a
+		// second cell.
 		args = append(args, "ptr "+at)
 	} else if e.inMemory(t) {
 		own := e.room(t)

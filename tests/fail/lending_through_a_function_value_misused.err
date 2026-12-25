@@ -1,0 +1,125 @@
+error[E0410]: `e.size` is assigned, but `e` is a borrow that cannot be written through
+  at fail/lending_through_a_function_value_misused.cb:28:2
+   |
+27 |     e := f(es, 0)
+   |     ~ `e` is bound to what the call lends without `&`, which is to read it
+28 |     e.size = 3
+   |     ^^^^^^ this would change what `e` only reads
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `f` is of the type `func(p []Entry, _ int) Entry from p`, which takes it in the default mode, for reading
+help: to write through `e`, give `f` a function that takes the parameter with `inout`, and a type that says so; then bind `e` with `&` in front of the call
+
+error[E0410]: `f(es, 0).size` is assigned, but what `f(es, 0)` returns is lent for reading
+  at fail/lending_through_a_function_value_misused.cb:32:2
+   |
+32 |     f(es, 0).size = 4
+   |     ^^^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `f` is of the type `func(p []Entry, _ int) Entry from p`, which takes it in the default mode, for reading
+help: to write through what the call returns, give `f` a function that takes the parameter with `inout`, and a type that says so
+
+error[E0410]: `f(es, 0)` is assigned, but what `f(es, 0)` returns is lent for reading
+  at fail/lending_through_a_function_value_misused.cb:33:2
+   |
+33 |     f(es, 0) = Entry{key: []byte("b"), size: 2}
+   |     ^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `f` is of the type `func(p []Entry, _ int) Entry from p`, which takes it in the default mode, for reading
+help: to write through what the call returns, give `f` a function that takes the parameter with `inout`, and a type that says so
+
+error[E0701]: `f(es, 0).key` cannot be stored in the new variable `k`: that would move it out of `es`, which `f(es, 0)` only lends
+  at fail/lending_through_a_function_value_misused.cb:34:7
+   |
+34 |     k := f(es, 0).key
+   |          ^^^^^^^^^^^^ a `[]uint8` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(f(es, 0).key)`
+help: to look at the value where it is, borrow it
+   |
+34 |     k := &f(es, 0).key
+   |          +
+
+error[E0410]: `x.size` is assigned, but `x` is a borrow that cannot be written through
+  at fail/lending_through_a_function_value_misused.cb:39:2
+   |
+38 |     x := g(&es, 0)
+   |     ~ `x` is bound to what the call lends without `&`, which is to read it
+39 |     x.size = 5
+   |     ^^^^^^ this would change what `x` only reads
+   |
+note: a function with a `from` clause lends a place that stays where it is. A variable that is declared from the call reads that place, and one that is declared with `&` before the call can be written through: the `&` shows that the write reaches another value
+help: to write through `x`, bind it with `&`
+   |
+38 |     x := &g(&es, 0)
+   |          +
+
+error[E0409]: `look(m, "a")` cannot be assigned to: `look` lends the `Entry` that is there, or nothing
+  at fail/lending_through_a_function_value_misused.cb:43:2
+   |
+43 |     look(m, "a") = Entry{key: []byte("b"), size: 2}
+   |     ^^^^^^^^^^^^ there may be no `Entry` here to write to
+   |
+note: what the call lends is the value inside, where there is one. The place of the optional, which could be filled or emptied, stays with `m`
+help: to give the value that is there another one, unwrap it: `(look(m, "a") or { return }) = ...`, with a block that leaves
+
+error[E0410]: `q.size` is assigned, but `q` is a borrow that cannot be written through
+  at fail/lending_through_a_function_value_misused.cb:45:3
+   |
+44 |     if q := look(m, "a") {
+   |        ~ `q` is bound to what the call lends without `&`, which is to read it
+45 |         q.size = 3
+   |         ^^^^^^ this would change what `q` only reads
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `look` is of the type `func(p map[string]Entry, _ string) Entry? from p`, which takes it in the default mode, for reading
+help: to write through `q`, give `look` a function that takes the parameter with `inout`, and a type that says so; then bind `q` with `&` in front of the call
+
+error[E0410]: `s[0]` is assigned, but `s` is a read only window
+  at fail/lending_through_a_function_value_misused.cb:50:2
+   |
+49 |     s := w(ns)
+   |     ~ `s` is bound to what the call lends without `&`, which is to read it
+50 |     s[0] = 3
+   |     ^^^^ this would change what `s` only reads
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `w` is of the type `func(p []int) []int from p`, which takes it in the default mode, for reading
+help: to write through `s`, give `w` a function that takes the parameter with `inout`, and a type that says so; then bind `s` with `&` in front of the call
+
+error[E0422]: `s` is a window and cannot grow
+  at fail/lending_through_a_function_value_misused.cb:51:13
+   |
+51 |     s = append(s, 4)
+   |                ^ `s` holds a window
+   |
+note: a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
+help: to grow the slice itself, append to it where it is, as a place of `ns`: what `w` returns is a window, which may be a part of a slice
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(s)`
+
+error[E0410]: `swap` changes `f(es, 0)`, but what `f(es, 0)` returns is lent for reading
+  at fail/lending_through_a_function_value_misused.cb:52:7
+   |
+52 |     swap(&f(es, 0), &es[0])
+   |          ^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `f` is of the type `func(p []Entry, _ int) Entry from p`, which takes it in the default mode, for reading
+help: to write through what the call returns, give `f` a function that takes the parameter with `inout`, and a type that says so
+
+error[E0701]: `f(es, 0)` cannot be passed to parameter `e` of `consume`, which is `sink`: that would move it out of `es`, which `f(es, 0)` only lends
+  at fail/lending_through_a_function_value_misused.cb:53:10
+   |
+53 |     consume(f(es, 0))
+   |             ^^^^^^^^ an `Entry` is moved, not copied
+   |
+note: an `Entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(f(es, 0))`
+
+error[E0410]: `t.get(t.es, 0).size` is assigned, but what `t.get(t.es, 0)` returns is lent for reading
+  at fail/lending_through_a_function_value_misused.cb:55:2
+   |
+55 |     t.get(t.es, 0).size = 3
+   |     ^^^^^^^^^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `t.get` is of the type `func(p []Entry, _ int) Entry from p`, which takes it in the default mode, for reading
+help: to write through what the call returns, give `t.get` a function that takes the parameter with `inout`, and a type that says so
+
+cb: found 12 errors; run `cb explain E0410` to read more about the first

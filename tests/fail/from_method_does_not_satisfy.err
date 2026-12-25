@@ -1,20 +1,63 @@
-error[E1403]: `Set` does not satisfy `Lister`: it has the method `All` with a `from` clause, and such a method is none that an interface or a constraint lists
-  at fail/from_method_does_not_satisfy.cb:24:14
+error[E0606]: `One` is listed as a member of this union and has the method `Last` without the `from` clause that the interface lists
+  at fail/from_method_does_not_satisfy.cb:49:8
    |
- 7 | func (s Set) All() iter.Seq[int] from s {
-   |                                  ~~~~~~ what `All` returns borrows from `s`
+45 | func (o One) Last() int { return o.n }
+   |              ~~~~~~~~~~ `One` has `Last() int`
   ...
-16 |     All() iter.Seq[int]
+49 |     Set | One
+   |           ^^^ every member needs the method `Last`
+50 |     Last() int from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Last() int from receiver`
+   |
+note: a method that a union lists can be called on its values, whichever member they hold; so every member has to implement it
+note: by the interface, what `Last` returns borrows from the value that it is called on: the caller uses the place where it is, and frees nothing. A method without the clause gives the caller a value of its own
+help: to give callers a value of their own instead, list the method as `Last() int` in `Either`
+help: to return what the interface lists, say so in the signature
+   |
+45 | func (o One) Last() int from o { return o.n }
+   |                         ++++++
+
+error[E1403]: `Set` does not satisfy `Lister`: it has the method `All` with a `from` clause, and the interface lists `All` without one
+  at fail/from_method_does_not_satisfy.cb:54:14
+   |
+ 9 | func (s Set) All() iter.Seq[int] from s {
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~~ `Set` has `All() iter.Seq[int] from s`
+  ...
+22 |     All() iter.Seq[int]
    |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `All() iter.Seq[int]`
   ...
-19 | func Sum[T Lister](x T) int {
+25 | func Sum[T Lister](x T) int {
    |          ~ `T` is declared here, with the constraint `Lister`
   ...
-24 |     println(Sum(Set{}))
+54 |     println(Sum(Set{}))
    |                 ^^^^^ the type argument for `T`
    |
-note: what a method with `from` returns borrows from an argument, which stays lent for as long as the result is used; code that calls the method through an interface value or a type parameter does not know of the clause, since no interface can list it yet
+note: what `All` returns borrows from its receiver `s`, which stays lent for as long as the result is used: who calls the method through the interface goes by what the interface lists, and would not know of it
 note: `T` is `Set` in this call: cb worked it out from this argument
-help: have the interface ask for a method that a loop ranges over by its name, as in `Each(yield func(E) bool)`, and declare that one on `Set`: it ranges over `All()` and passes each item to `yield`
+help: to let the callers know, list the clause in the interface
+   |
+22 |     All() iter.Seq[int] from receiver
+   |                         +++++++++++++
 
-cb: found 1 error; run `cb explain E1403` to read more about it
+error[E1403]: `Set` does not satisfy `interface{ First() int from receiver }`: it has the method `First` without the `from` clause that the interface lists
+  at fail/from_method_does_not_satisfy.cb:55:16
+   |
+19 | func (s Set) First() int { return s.items[0] }
+   |              ~~~~~~~~~~~ `Set` has `First() int`
+  ...
+33 | func First[T interface{ First() int from receiver }](x T) int {
+   |            ~ `T` is declared here, with the constraint `interface{ First() int from receiver }`
+   |                         ~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `First() int from receiver`
+  ...
+55 |     println(First(Set{}))
+   |                   ^^^^^ the type argument for `T`
+   |
+note: by the interface, what `First` returns borrows from the value that it is called on: the caller uses the place where it is, and frees nothing. A method without the clause gives the caller a value of its own
+note: `T` is `Set` in this call: cb worked it out from this argument
+help: to give callers a value of their own instead, list the method as `First() int` in `interface{ First() int from receiver }`
+help: to return what the interface lists, say so in the signature
+   |
+19 | func (s Set) First() int from s { return s.items[0] }
+   |                          ++++++
+
+cb: found 3 errors; run `cb explain E0606` to read more about the first

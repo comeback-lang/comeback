@@ -1,0 +1,138 @@
+error[E1501]: `rows` returns a function value that borrows what `m` borrows, and its result borrows from `l` alone
+  at fail/view_sequence_from_something_else.cb:69:50
+   |
+69 | func rows(l Leaf, m Leaf) iter.Seq[Row] from l { return m.All() }
+   |                                         ~~~~~~ the result borrows from `l`
+   |                                                  ^^^^^^^^^^^^^^ this may refer to what `m` borrows
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `l` and nothing else
+help: say that the result borrows from `m`, if that is what is meant
+   |
+69 | func rows(l Leaf, m Leaf) iter.Seq[Row] from m { return m.All() }
+   |                                              ~
+
+error[E1501]: `rows2` returns a function value that borrows what `m` borrows, and its result borrows from `l` alone
+  at fail/view_sequence_from_something_else.cb:73:2
+   |
+72 | func rows2(l Leaf, m Leaf) iter.Seq[Row] from l {
+   |                                          ~~~~~~ the result borrows from `l`
+73 |     return func(yield func(Row) bool) { yield(m.Row(0)); yield(l.Row(0)) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `m` borrows
+   |                                               ~ the function literal holds `m`, and with it what `m` borrows
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `l` and nothing else
+help: a result borrows from one parameter: gather what is needed of the other one into a value of its own before the literal, with `clone`, and let the literal use that
+
+error[E1501]: `rows3` returns a function value that borrows `b`, which is gone when the function returns
+  at fail/view_sequence_from_something_else.cb:80:2
+   |
+77 | func rows3(l Leaf) iter.Seq[Row] from l {
+   |                                  ~~~~~~ the result borrows from `l`
+78 |     b := []byte("abc")
+79 |     m := Leaf{data: b, n: 3}
+   |                     ~ `b` is borrowed here
+80 |     return func(yield func(Row) bool) { yield(m.Row(0)); yield(l.Row(0)) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `b`
+   |
+note: what is returned is lent by `l` and not given: it refers to what the caller has already
+help: to hand out what the function makes, let a function literal own it: capture `b` in the literal that is returned, and make the view of it there
+
+error[E1501]: `Lexer.W` returns a function value that borrows `l` itself, and its result borrows what `l` borrows
+  at fail/view_sequence_from_something_else.cb:84:76
+   |
+84 | func (l inout Lexer) W() (mutating func(yield func([]byte) bool)) from l { return l.Words() }
+   |                                                                   ~~~~~~ the result borrows from `l`
+   |                                                                            ^^^^^^^^^^^^^^^^ this may refer to `l`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from l` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `l` where it is for as long as it uses the result
+   |
+84 | func (l inout Lexer) W() (mutating func(yield func([]byte) bool)) from &l { return l.Words() }
+   |                                                                        +
+
+error[E1501]: `Req.N2` returns a function value that borrows `r` itself, and its result borrows what `r` borrows
+  at fail/view_sequence_from_something_else.cb:91:42
+   |
+91 | func (r Req) N2() iter.Seq[int] from r { return r.Nums() }
+   |                                 ~~~~~~ the result borrows from `r`
+   |                                          ^^^^^^^^^^^^^^^ this may refer to `r`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from r` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `r` where it is for as long as it uses the result
+   |
+91 | func (r Req) N2() iter.Seq[int] from &r { return r.Nums() }
+   |                                      +
+
+error[E1501]: `rows4` returns a function value that borrows what `m` borrows, and its result borrows from `l` alone
+  at fail/view_sequence_from_something_else.cb:96:2
+   |
+94 | func rows4(l Leaf, m Leaf, all bool) iter.Seq[Row] from l {
+   |                                                    ~~~~~~ the result borrows from `l`
+95 |     if all { return l.All() }
+96 |     return m.All()
+   |     ^^^^^^^^^^^^^^ this may refer to what `m` borrows
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `l` and nothing else
+help: say that the result borrows from `m`, if that is what is meant
+   |
+94 | func rows4(l Leaf, m Leaf, all bool) iter.Seq[Row] from m {
+   |                                                         ~
+
+error[E1501]: `rows5` returns a function value that borrows `own`, which is gone when the function returns
+  at fail/view_sequence_from_something_else.cb:104:2
+    |
+100 | func rows5(l Leaf, all bool) iter.Seq[Row] from l {
+    |                                            ~~~~~~ the result borrows from `l`
+   ...
+103 |     if all { m.data = own }
+    |                       ~~~ `own` is borrowed here
+104 |     return m.All()
+    |     ^^^^^^^^^^^^^^ this may refer to `own`
+    |
+note: what is returned is lent by `l` and not given: it refers to what the caller has already
+help: to hand out what the function makes, let a function literal own it: capture `own` in the literal that is returned, and make the view of it there
+
+error[E1501]: `rows6` returns a function value that borrows `own`, which is gone when the function returns
+  at fail/view_sequence_from_something_else.cb:112:2
+    |
+108 | func rows6(l Leaf, all bool) iter.Seq[Row] from l {
+    |                                            ~~~~~~ the result borrows from `l`
+   ...
+111 |     if all { m = Leaf{data: own, n: 1} }
+    |                             ~~~ `own` is borrowed here
+112 |     return func(yield func(Row) bool) { yield(m.Row(0)) }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `own`
+    |
+note: what is returned is lent by `l` and not given: it refers to what the caller has already
+help: to hand out what the function makes, let a function literal own it: capture `own` in the literal that is returned, and make the view of it there
+
+error[E1501]: `Leaf.Split` returns a function value that borrows `own`, which is gone when the function returns
+  at fail/view_sequence_from_something_else.cb:119:2
+    |
+116 | func (l Leaf) Split() iter.Seq[Row] from l {
+    |                                     ~~~~~~ the result borrows from `l`
+117 |     own := []byte("abc")
+118 |     rows := []Row{l.Row(0), Row{Key: own, n: 1}}
+    |                                      ~~~ `own` is borrowed here
+119 |     return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `own`
+    |
+note: what is returned is lent by `l` and not given: it refers to what the caller has already
+help: to hand out what the function makes, let a function literal own it: capture `own` in the literal that is returned, and make the view of it there
+
+error[E1501]: `first` returns a function value that borrows what `l` borrows, and its result borrows from `it` alone
+  at fail/view_sequence_from_something_else.cb:124:2
+    |
+123 | func first(it sink iter.Seq[Row], l Leaf) iter.Seq[Row] from it {
+    |                                                         ~~~~~~~ the result borrows from `it`
+124 |     return func(yield func(Row) bool) { yield(l.Row(0)); for r := range it { if !yield(r) { return } } }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `l` borrows
+    |                                               ~ the function literal holds `l`, and with it what `l` borrows
+    |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `it` and nothing else
+help: say that the result borrows from `l`, if that is what is meant
+    |
+123 | func first(it sink iter.Seq[Row], l Leaf) iter.Seq[Row] from l {
+    |                                                              ~
+
+cb: found 10 errors; run `cb explain E1501` to read more about the first

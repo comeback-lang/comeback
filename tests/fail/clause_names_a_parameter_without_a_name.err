@@ -1,0 +1,14 @@
+error[E0822]: `from` names `es`, which is no parameter of `Pick`
+  at fail/clause_names_a_parameter_without_a_name.cb:11:23
+   |
+11 |     Pick([]Ent) Ent from es
+   |                          ^^ the parameter of `Pick` is written without a name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+note: a method of an interface has no name for the value that it is called on, and the clause calls that value `receiver`
+help: give the parameter this name
+   |
+11 |     Pick(es []Ent) Ent from es
+   |          ++
+
+cb: found 1 error; run `cb explain E0822` to read more about it

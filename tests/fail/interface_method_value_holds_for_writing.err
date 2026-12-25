@@ -4,7 +4,7 @@ error[E0812]: `a` is lent for reading while `step` holds it as its receiver for 
 23 |     step := a.Step
    |             ~ the method value borrows `a` here, and its method changes it
 24 |     println(a.Value())
-   |             ^^^^^^^^^ `a` is lent for reading here
+   |             ^ `a` is lent for reading here
 25 |     println(step())
    |             ~~~~~~ `step` is used here, after that
    |

@@ -1,0 +1,33 @@
+error[E1506]: the result of `Row` could borrow from the value that it is called on or `b`
+  at fail/view_listed_with_unclear_source.cb:9:16
+  |
+9 |     Row(b []byte) Row
+  |                   ^^^ a `Row` refers to values that live elsewhere
+  |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names the one that stays lent for as long as the caller uses the result
+help: when it refers to the value that it is called on, say so
+  |
+9 |     Row(b []byte) Row from receiver
+  |                       +++++++++++++
+help: when it refers to `b`, say so
+  |
+9 |     Row(b []byte) Row from b
+  |                       ++++++
+
+error[E0606]: `Buffer` does not implement `Cutter`: it has the method `Cut`, whose result borrows from its receiver `x`, and the interface lists one whose result borrows from `b`
+  at fail/view_listed_with_unclear_source.cb:33:17
+   |
+19 |     Cut(b []byte) Row from b
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Cut(p []uint8) Row from p`
+  ...
+28 | func (x Buffer) Cut(other []byte) Row from x { return Row{Key: x.data} }
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Buffer` has `Cut([]uint8) Row from x`
+  ...
+33 |     var c Cutter = Buffer{data: []byte("abc")}
+   |           ~~~~~~ variable `c` is declared here
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is of type `Buffer`, and variable `c` is a `Cutter`
+   |
+note: a call keeps lent what the clause names, for as long as the result is used, and leaves everything else free: who calls the method through the interface would keep the wrong value lent
+help: when the method is right, list it as `Cut([]uint8) Row from receiver` in `Cutter`
+
+cb: found 2 errors; run `cb explain E1506` to read more about the first

@@ -9,7 +9,7 @@ error[E0813]: a value that no variable holds does not live until the function re
    | ~ the deferred call runs here
    |
 note: a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends
-help: give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here
+help: defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns
 help: or give the value a name in the outermost block of the function, and defer the call with that variable
 
 cb: found 1 error; run `cb explain E0813` to read more about it

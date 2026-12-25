@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [3] with length 1
+  at view_itself_lent_to_a_function_value.cb:278:116, in main.at.func1

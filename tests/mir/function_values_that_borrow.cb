@@ -1,0 +1,29 @@
+package main
+
+type entry struct {
+	keys []int
+	hits int
+}
+
+type row view struct {
+	keys []int
+}
+
+func at(es inout []entry, i int) entry from es { return es[i] }
+
+func rowOf(e entry) row { return row{keys: e.keys} }
+
+func sum(r row, f func(e entry) row) int {
+	es := []entry{entry{keys: []int{1}}}
+	other := f(es[0])
+	return len(r.keys) + len(other.keys)
+}
+
+func main() {
+	es := []entry{entry{}, entry{}}
+	pick := at
+	pick(&es, 1).hits = 2
+	r := rowOf(es[0])
+	show := func() int { return sum(r, rowOf) }
+	println(show())
+}

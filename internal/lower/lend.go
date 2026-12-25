@@ -39,29 +39,17 @@ func (l *lowerer) lentOf(cf check.Func) types.Type {
 
 // passTo returns how a value goes to a parameter of a function, or to its receiver. The one
 // that a function lends a place of is lent where it is, a value of a copy type too: what the
-// function returns is a part of it. A slice is lent as one is everywhere else, by its bits,
-// since its elements are where they are: but for a function that may return the place of the
-// slice itself. A view is copied: what is returned is a part of what it borrows, and only
-// `from &p` says that it may be a part of the view.
+// function returns is a part of it (see types.LentWhole).
 func (l *lowerer) passTo(cf check.Func, obj int32) mir.PassKind {
 	pass := l.passOf(obj)
-	viewed := l.yieldsView(cf)
-	if pass == mir.PassInout || l.info.Source(cf) != obj || !viewed && !l.info.Lends(cf) {
+	o := l.obj(obj)
+	if o.Mode != types.ModeDefault || l.info.Source(cf) != obj || len(cf.Results) != 1 {
 		return pass
 	}
-	t := l.obj(obj).Type
-	if l.info.Types.HoldsBorrow(t) && !l.fromSelf(cf) {
-		return pass
+	if l.info.Types.LentWhole(o.Type, l.obj(cf.Results[0]).Type, l.info.Types.Lends(cf.Sig)) {
+		return mir.PassRef
 	}
-	if l.under(t) == types.KindSlice {
-		if viewed && !l.info.Types.RefersToSlice(l.obj(cf.Results[0]).Type) {
-			return pass
-		}
-		if held := t; !viewed && (l.lentOf(cf) != held || l.info.LendsWindow(cf, held)) {
-			return pass
-		}
-	}
-	return mir.PassRef
+	return pass
 }
 
 // yieldsView reports whether a function returns a view, or a value that may hold one.
@@ -81,7 +69,7 @@ func (l *lowerer) fromSelf(cf check.Func) bool {
 
 // clause returns where the `from` clause of a function stands, or where one would.
 func (l *lowerer) clause(cf check.Func) source.Span {
-	if cf.Decl == 0 || cf.Lit {
+	if cf.Decl == 0 {
 		return source.Span{}
 	}
 	sig := l.tree.Node(l.tree.Node(cf.Decl).B)
@@ -90,6 +78,11 @@ func (l *lowerer) clause(cf check.Func) source.Span {
 	}
 	if sig.E != 0 {
 		return l.tree.Node(sig.E).Span
+	}
+	if cf.Lit {
+		// The type of a literal is the one that is asked for where it stands, so no place is
+		// given for a clause that it lacks.
+		return source.Span{}
 	}
 	return source.Span{Start: sig.Span.End, End: sig.Span.End}
 }
@@ -153,7 +146,7 @@ func (l *lowerer) lentCall(node int32) (check.Func, bool) {
 		return check.Func{}, false
 	}
 	c := l.callOf(node)
-	if (c.Kind != check.CallFunc && c.Kind != check.CallMethod) || c.Func < 0 {
+	if (c.Kind != check.CallFunc && c.Kind != check.CallMethod && c.Kind != check.CallValue && c.Kind != check.CallInterface) || c.Func < 0 {
 		return check.Func{}, false
 	}
 	cf := l.info.Funcs[c.Func]
@@ -218,21 +211,32 @@ func (l *lowerer) unlent(o mir.Operand, span source.Span) mir.Operand {
 // says adds, after a call that yields a borrow, the statement that says what is borrowed: the
 // place that the call was lent for the parameter which the `from` clause names.
 func (l *lowerer) says(t mir.Term) {
-	if t.Kind != mir.TermCall || !l.prog.Funcs[t.Func].LendsPlace(l.info.Types) {
+	T := l.info.Types
+	if len(t.Dests) != 1 || !T.HoldsBorrow(l.f.Locals[t.Dests[0].Root].Type) {
 		return
 	}
-	T := l.info.Types
-	callee := l.prog.Funcs[t.Func]
-	arg := t.Args[callee.From-1]
+	callee, ok := l.yielded(t)
+	if !ok {
+		broken("a call that yields a borrow of nothing it is given")
+	}
+	arg := t.Args[callee.Arg]
 	span := t.Span
 	if arg.Value.Span.End > arg.Value.Span.Start {
 		span = arg.Value.Span
 	}
 	base := arg.Value.Place
-	if T.HoldsBorrow(callee.Locals[callee.Params[callee.From-1]].Type) && !callee.FromSelf {
+	if callee.Viewed && !callee.Self {
 		base = mir.Lent(base) // what the view borrows, and nothing of the view
 	}
-	l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: t.Dests[0], Base: base, Mut: T.Writes(T.Borrowed(callee.Locals[callee.Results[0]].Type)), Span: span})
+	l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: t.Dests[0], Base: base, Mut: T.Writes(T.Borrowed(l.f.Locals[t.Dests[0].Root].Type)), Span: span})
+}
+
+// yielded returns what a call says of its result (see mir.Yields).
+func (l *lowerer) yielded(t mir.Term) (mir.Yield, bool) {
+	// The program gets its types when lowering ends; the question needs them now.
+	now := l.prog
+	now.Types = l.info.Types
+	return now.Yields(t)
 }
 
 // lentResult returns the value of a call that lends a place, which the call put in the local

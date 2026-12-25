@@ -1,0 +1,145 @@
+package main
+
+// A function literal, or the body of a loop over a function, may give a view of the function around it\nonly what that view borrows already.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func split(b []byte) []Row from b {
+	out := []Row{}
+	from := 0
+	for i, c := range b {
+		if c == ' ' {
+			out = append(out, Row{Key: b[from:i], n: len(out)})
+			from = i + 1
+		}
+	}
+	out = append(out, Row{Key: b[from:], n: len(out)})
+	return out
+}
+
+func change(f mutating func()) { f() }
+
+func count(yield func(int) bool) { _ = yield(1) && yield(2) && yield(3) }
+
+// Literal gives a view another source.
+func literalGivesAViewAnotherSource() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b, n: 1}
+	change(func() { r.Key = c })
+	println(string(r.Key))
+}
+
+// Literal gives a view a local of its own.
+func literalGivesAViewALocalOfItsOwn() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	change(func() { c := []byte("def"); r.Key = c })
+	println(string(r.Key))
+}
+
+// Literal gives a view another whole value.
+func literalGivesAViewAnotherWholeValue() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b, n: 1}
+	change(func() { r = Row{Key: c} })
+	println(string(r.Key))
+}
+
+// Literal gives a view what another view borrows.
+func literalGivesAViewWhatAnotherViewBorrows() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b, n: 1}
+	s := Row{Key: c, n: 1}
+	change(func() { r = s })
+	println(string(r.Key))
+}
+
+// Literal swaps two views.
+func literalSwapsTwoViews() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b, n: 1}
+	s := Row{Key: c, n: 1}
+	change(func() { swap(&r, &s) })
+	println(string(r.Key), string(s.Key))
+}
+
+// Body gives the view another source.
+func bodyGivesTheViewAnotherSource() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b}
+	for i := range count { if i == 2 { r.Key = c } }
+	println(string(r.Key))
+}
+
+// Body gives the view a local of the body.
+func bodyGivesTheViewALocalOfTheBody() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	for i := range count { c := []byte("def"); if i == 2 { r.Key = c } }
+	println(string(r.Key))
+}
+
+// An inout view parameter given another source.
+func anInoutViewParameterGivenAnotherSource() {}
+
+// An inout view parameter given a local.
+func anInoutViewParameterGivenALocal() {}
+
+// A slice of views given another source in a literal.
+func aSliceOfViewsGivenAnotherSourceInALiteral() {
+	b := []byte("a bb ccc")
+	c := []byte("def")
+	rows := split(b)
+	change(func() { rows[1].Key = c })
+	println(string(rows[1].Key))
+}
+
+// A slice of views grown in a literal with another source.
+func aSliceOfViewsGrownInALiteralWithAnotherSource() {
+	b := []byte("a bb ccc")
+	c := []byte("def")
+	rows := split(b)
+	change(func() { rows = append(rows, Row{Key: c}) })
+	println(string(rows[3].Key))
+}
+
+// A literal in a literal gives another source.
+func aLiteralInALiteralGivesAnotherSource() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b}
+	change(func() { change(func() { r.Key = c }) })
+	println(string(r.Key))
+}
+
+// An optional view given another source.
+func anOptionalViewGivenAnotherSource() {
+	b := []byte("abc")
+	r := Row?(none)
+	change(func() { r = Row{Key: b, n: 1} })
+	if x := r { println(x.n, string(x.Key)) }
+}
+
+func main() {
+	literalGivesAViewAnotherSource()
+	literalGivesAViewALocalOfItsOwn()
+	literalGivesAViewAnotherWholeValue()
+	literalGivesAViewWhatAnotherViewBorrows()
+	literalSwapsTwoViews()
+	bodyGivesTheViewAnotherSource()
+	bodyGivesTheViewALocalOfTheBody()
+	anInoutViewParameterGivenAnotherSource()
+	anInoutViewParameterGivenALocal()
+	aSliceOfViewsGivenAnotherSourceInALiteral()
+	aSliceOfViewsGrownInALiteralWithAnotherSource()
+	aLiteralInALiteralGivesAnotherSource()
+	anOptionalViewGivenAnotherSource()
+}

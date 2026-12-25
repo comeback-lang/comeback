@@ -1,0 +1,309 @@
+package main
+
+import "iter"
+
+// Function values that use a view where it is, by a clause with `&`, and those that hold what
+// a view owns.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) Row(i int) Row { return Row{Key: l.data[i:i+1], n: i} }
+
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.Row(i)) { return }
+		}
+	}
+}
+
+type Page struct { data []byte }
+
+func (p Page) leaf() Leaf { return Leaf{data: p.data, n: len(p.data)} }
+
+func (p Page) Rows() iter.Seq[Row] from p {
+	leaf := p.leaf()
+	return func(yield func(Row) bool) {
+		for i := range leaf.n {
+			if !yield(leaf.Row(i)) { return }
+		}
+	}
+}
+
+type Lexer view struct {
+	rest []byte
+	seen int
+}
+
+func (l inout Lexer) next() []byte? from l {
+	if len(l.rest) == 0 { return none }
+	w := l.rest[:1]
+	l.rest = l.rest[1:]
+	l.seen++
+	return w
+}
+
+func (l inout Lexer) Words() (mutating func(yield func([]byte) bool)) from &l {
+	return func(yield func([]byte) bool) {
+		for w := l.next() {
+			if !yield(w) { return }
+		}
+	}
+}
+
+func count(it iter.Seq[Row]) int {
+	n := 0
+	for r := range it { n += len(r.Key) }
+	return n
+}
+
+// A cursor walked.
+func aCursorWalked() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	for w := range l.Words() { println(string(w)) }
+	println(l.seen)
+}
+
+// A cursor left and walked on.
+func aCursorLeftAndWalkedOn() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	for w := range l.Words() { println(string(w)); break }
+	for w := range l.Words() { println(string(w)) }
+}
+
+func vals(xs []byte) iter.Seq[byte] from xs {
+	return func(yield func(byte) bool) { for _, x := range xs { if !yield(x) { return } } }
+}
+func (l inout Lexer) Left() iter.Seq[byte] from l { l.rest = l.rest[1:]; return vals(l.rest) }
+
+// A cursor that lends what is left.
+func aCursorThatLendsWhatIsLeft() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	it := l.Left()
+	w := l.next() or { return }
+	n := 0
+	for range it { n++ }
+	println(n, string(w))
+}
+
+func each(rows []Row) iter.Seq[Row] from &rows {
+	return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+}
+
+// A slice of views lent as it is.
+func aSliceOfViewsLentAsItIs() {
+	b := []byte("ab")
+	rs := []Row{{Key: b[:1]}, {Key: b[1:]}}
+	println(count(each(rs)))
+}
+
+type Req view struct {
+	Path []byte
+	own  sink []int
+}
+func (r Req) Nums() iter.Seq[int] from &r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+
+// A view that owns storage, lent as it is.
+func aViewThatOwnsStorageLentAsItIs() {
+	b := []byte("abc")
+	r := Req{Path: b, own: []int{1, 2}}
+	n := 0
+	for range r.Nums() { n++ }
+	println(n)
+}
+
+type Req2 view struct {
+	Path []byte
+	own  sink []int
+}
+func vals2(xs []byte) iter.Seq[byte] from xs {
+	return func(yield func(byte) bool) { for _, x := range xs { if !yield(x) { return } } }
+}
+func (r Req2) Bytes() iter.Seq[byte] from r { return vals2(r.Path) }
+
+// A view that owns storage lends what is behind it.
+func aViewThatOwnsStorageLendsWhatIsBehindIt() {
+	b := []byte("abc")
+	r := Req2{Path: b, own: []int{1, 2}}
+	it := r.Bytes()
+	r.own = append(r.own, 3)
+	n := 0
+	for range it { n++ }
+	println(n)
+}
+
+func (l Lexer) Own() (mutating func(yield func([]byte) bool)) from l {
+	mine := l
+	return func(yield func([]byte) bool) { for w := mine.next() { if !yield(w) { return } } }
+}
+
+// A cursor of its own in the literal.
+func aCursorOfItsOwnInTheLiteral() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	for w := range l.Own() { println(string(w)) }
+	println(l.seen)
+}
+
+type Req3 view struct { Path []byte; own sink []int }
+func (r Req3) Nums() iter.Seq[int] from &r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+func (r Req3) N2() iter.Seq[int] from &r { return r.Nums() }
+
+// The value itself lent under a clause with the mark.
+func theValueItselfLentUnderAClauseWithTheMark() {
+	b := []byte("a")
+	r := Req3{Path: b, own: []int{1, 2}}
+	n := 0
+	for range r.N2() { n++ }
+	println(n)
+}
+
+func (l Leaf) A2() iter.Seq[Row] from &l { return l.All() }
+
+// What is behind lent under a clause with the mark.
+func whatIsBehindLentUnderAClauseWithTheMark() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	println(count(l.A2()))
+}
+
+func (l Leaf) Split() iter.Seq[Row] from l {
+	rows := []Row{l.Row(0), l.Row(1)}
+	return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+}
+
+// A slice of views moved into the literal.
+func aSliceOfViewsMovedIntoTheLiteral() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	println(count(l.Split()))
+}
+
+type Req4 view struct { Path []byte; own sink []int }
+func nums(r sink Req4) iter.Seq[int] from r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+
+// An owning view given over and held.
+func anOwningViewGivenOverAndHeld() {
+	b := []byte("a")
+	r := Req4{Path: b, own: []int{1, 2}}
+	n := 0
+	for range nums(r) { n++ }
+	println(n)
+}
+
+func rows(l Leaf) iter.Seq[Row] from l {
+	defer func() { println(l.n-2) }()
+	return l.All()
+}
+
+// A deferred call uses the view that was copied.
+func aDeferredCallUsesTheViewThatWasCopied() {
+	b := []byte("abc")
+	println(count(rows(Leaf{data: b, n: 3})))
+}
+
+func (p Page) lexer() Lexer { return Lexer{rest: p.data} }
+
+// A cursor that a temporary holds.
+func aCursorThatATemporaryHolds() {
+	p := Page{data: []byte("abc")}
+	n := 0
+	l := p.lexer()
+	for w := range l.Words() { n += len(w) }
+	println(n)
+}
+
+type Req5 view struct { Path []byte; own sink []int }
+func (r Req5) Nums() iter.Seq[int] from &r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+func req(b []byte) Req5 { return Req5{Path: b, own: []int{1, 2}} }
+
+// The view itself of a value without a name, ranged over.
+func theViewItselfOfAValueWithoutANameRangedOver() {
+	b := []byte("a")
+	n := 0
+	for range req(b).Nums() { n++ }
+	println(n)
+}
+
+type Loud struct { name string }
+func (l inout Loud) cleanup() { println("end", l.name) }
+type Req6 view struct { Path []byte; own sink Loud }
+func size(r sink Req6) (func() int) from r { return func() int { return len(r.Path) + len(r.own.name) } }
+func use() {
+	b := []byte("a")
+	f := size(Req6{Path: b, own: Loud{name: "a"}})
+	println("in", f())
+}
+
+// An owning view ends with the function value.
+func anOwningViewEndsWithTheFunctionValue() {
+	use()
+	println("out")
+}
+
+type Loud2 struct { name string }
+func (l inout Loud2) cleanup() { println("end", l.name) }
+type Req7 view struct { Path []byte; own sink Loud2 }
+func size2(r sink Req7) (func() int) from r { n := len(r.Path); return func() int { return n } }
+
+// An owning view that is mentioned nowhere ends where it is.
+func anOwningViewThatIsMentionedNowhereEndsWhereItIs() {
+	b := []byte("a")
+	f := size2(Req7{Path: b, own: Loud2{name: "a"}})
+	println(f())
+}
+
+type Loud3 struct { name string }
+func (l inout Loud3) cleanup() { println("end", l.name) }
+type Req8 view struct { Path []byte; own sink Loud3 }
+func at(r sink Req8) (func(i int) byte) from r { return func(i int) byte { println(len(r.own.name)); return r.Path[i] } }
+func use2(i int) {
+	b := []byte("a")
+	f := at(Req8{Path: b, own: Loud3{name: "a"}})
+	println(f(i))
+}
+
+// A panic in the literal frees the view it owns.
+func aPanicInTheLiteralFreesTheViewItOwns() {
+	defer func() { if _ := recover() { println("stopped") } }()
+	use2(3)
+}
+
+func main() {
+	aCursorWalked()
+	aCursorLeftAndWalkedOn()
+	aCursorThatLendsWhatIsLeft()
+	aSliceOfViewsLentAsItIs()
+	aViewThatOwnsStorageLentAsItIs()
+	aViewThatOwnsStorageLendsWhatIsBehindIt()
+	aCursorOfItsOwnInTheLiteral()
+	theValueItselfLentUnderAClauseWithTheMark()
+	whatIsBehindLentUnderAClauseWithTheMark()
+	aSliceOfViewsMovedIntoTheLiteral()
+	anOwningViewGivenOverAndHeld()
+	aDeferredCallUsesTheViewThatWasCopied()
+	aCursorThatATemporaryHolds()
+	theViewItselfOfAValueWithoutANameRangedOver()
+	anOwningViewEndsWithTheFunctionValue()
+	anOwningViewThatIsMentionedNowhereEndsWhereItIs()
+	aPanicInTheLiteralFreesTheViewItOwns()
+}

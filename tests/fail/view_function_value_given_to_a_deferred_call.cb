@@ -1,0 +1,72 @@
+// A function value that borrows from a view, or that reaches one, and is given to a
+// deferred call needs what the view borrows until the function returns.
+package main
+
+type Line view struct {
+	text []byte
+	n    int
+}
+
+func (l Line) show() { println(string(l.text), l.n) }
+
+func (l inout Line) marks() (mutating func()) from &l {
+	return func() {
+		l.n++
+		println(string(l.text), l.n)
+	}
+}
+
+func shown(text []byte) (func()) from text { return func() { println(string(text)) } }
+
+func run(f func()) { f() }
+
+func drive(f mutating func()) { f() }
+
+func fromASlice() {
+	text := []byte("abc")
+	show := shown(text)
+	defer run(show)
+	text[0] = 'x'
+}
+
+func fromAView() {
+	text := []byte("abc")
+	line := Line{text: text}
+	mark := line.marks()
+	defer drive(mark)
+	mark()
+	text[0] = 'x'
+}
+
+func aMethodValue() {
+	text := []byte("abc")
+	line := Line{text: text}
+	show := line.show
+	defer run(show)
+	text = []byte("other")
+}
+
+func theReceiver() {
+	text := []byte("abc")
+	line := Line{text: text}
+	show := line.show
+	defer run(show)
+	line.n = 4
+}
+
+func throughABorrow() {
+	text := []byte("abc")
+	line := Line{text: text}
+	at := &line
+	show := func() { at.show() }
+	defer run(show)
+	text = []byte("other")
+}
+
+func main() {
+	fromASlice()
+	fromAView()
+	aMethodValue()
+	theReceiver()
+	throughABorrow()
+}

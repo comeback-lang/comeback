@@ -5,7 +5,7 @@ error[E0704]: `s` is used where it may have no value yet
    |         ~ `s` is declared here without a value
   ...
 18 |     return s.Area()
-   |            ^^^^^^^^ `s` has no value on some of the ways to this point
+   |            ^ `s` has no value on some of the ways to this point
    |
 note: `Shape` has no zero value, so `s` holds nothing until it is assigned
 note: the compiler follows every way through the function, and one that leaves `s` without a value is enough

@@ -1,17 +1,148 @@
-error[E0606]: `Set` does not implement `Lister`: it has the method `All` with a `from` clause, and such a method is none that an interface or a constraint lists
-  at fail/from_method_does_not_implement.cb:20:17
+error[E0606]: `Placer` does not implement `Copier`: it has the method `At` with a `from` clause, and the interface lists `At` without one
+  at fail/from_method_does_not_implement.cb:80:17
    |
- 7 | func (s Set) All() iter.Seq[int] from s {
-   |                                  ~~~~~~ what `All` returns borrows from `s`
+72 |     At(i int) Entry
+   |     ~~~~~~~~~~~~~~~ the interface asks for `At(int) Entry`
   ...
-16 |     All() iter.Seq[int]
+76 |     At(i int) Entry from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Placer` lists `At(int) Entry from receiver`
+  ...
+80 |     var c Copier = p
+   |           ~~~~~~ variable `c` is declared here
+   |                    ^ this is of type `Placer`, and variable `c` is a `Copier`
+   |
+note: what `At` returns borrows from the value that it is called on, which stays lent for as long as the result is used: who calls the method through the interface goes by what the interface lists, and would not know of it
+help: to let the callers know, list the clause in the interface
+   |
+72 |     At(i int) Entry from receiver
+   |                     +++++++++++++
+
+error[E0606]: `Set` does not implement `Lister`: it has the method `All` with a `from` clause, and the interface lists `All` without one
+  at fail/from_method_does_not_implement.cb:85:17
+   |
+15 | func (s Set) All() iter.Seq[int] from s {
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~~ `Set` has `All() iter.Seq[int] from s`
+  ...
+39 |     All() iter.Seq[int]
    |     ~~~~~~~~~~~~~~~~~~~ the interface asks for `All() iter.Seq[int]`
   ...
-20 |     var l Lister = Set{}
-   |           ~~~~~~ variable `l` is declared here
-   |                    ^^^^^ this is of type `Set`, and variable `l` is a `Lister`
+85 |     var a Lister = Set{}
+   |           ~~~~~~ variable `a` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `a` is a `Lister`
    |
-note: what a method with `from` returns borrows from an argument, which stays lent for as long as the result is used; code that calls the method through an interface value or a type parameter does not know of the clause, since no interface can list it yet
-help: have the interface ask for a method that a loop ranges over by its name, as in `Each(yield func(E) bool)`, and declare that one on `Set`: it ranges over `All()` and passes each item to `yield`
+note: what `All` returns borrows from its receiver `s`, which stays lent for as long as the result is used: who calls the method through the interface goes by what the interface lists, and would not know of it
+help: to let the callers know, list the clause in the interface
+   |
+39 |     All() iter.Seq[int] from receiver
+   |                         +++++++++++++
 
-cb: found 1 error; run `cb explain E0606` to read more about it
+error[E0606]: `Set` does not implement `Lender`: it has the method `Own` without the `from` clause that the interface lists
+  at fail/from_method_does_not_implement.cb:86:17
+   |
+25 | func (s Set) Own() Entry { return Entry{name: "", list: []int{}} }
+   |              ~~~~~~~~~~~ `Set` has `Own() Entry`
+  ...
+44 |     Own() Entry from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Own() Entry from receiver`
+  ...
+86 |     var b Lender = Set{}
+   |           ~~~~~~ variable `b` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `b` is a `Lender`
+   |
+note: by the interface, what `Own` returns borrows from the value that it is called on: the caller uses the place where it is, and frees nothing. A method without the clause gives the caller a value of its own
+help: to give callers a value of their own instead, list the method as `Own() Entry` in `Lender`
+help: to return what the interface lists, say so in the signature
+   |
+25 | func (s Set) Own() Entry from s { return Entry{name: "", list: []int{}} }
+   |                          ++++++
+
+error[E0606]: `Set` does not implement `Walker`: it has the method `Each` without the `from` clause that the interface lists
+  at fail/from_method_does_not_implement.cb:87:17
+   |
+27 | func (s Set) Each() iter.Seq[int] { return func(yield func(int) bool) {} }
+   |              ~~~~~~~~~~~~~~~~~~~~ `Set` has `Each() iter.Seq[int]`
+  ...
+48 |     Each() iter.Seq[int] from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Each() iter.Seq[int] from receiver`
+  ...
+87 |     var c Walker = Set{}
+   |           ~~~~~~ variable `c` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `c` is a `Walker`
+   |
+note: by the interface, what `Each` returns borrows from the value that it is called on: the function value refers to what is there. A method without the clause returns a function value that borrows from nothing
+help: to give callers a function value that owns what it needs instead, list the method as `Each() iter.Seq[int]` in `Walker`
+help: to return what the interface lists, say so in the signature
+   |
+27 | func (s Set) Each() iter.Seq[int] from s { return func(yield func(int) bool) {} }
+   |                                   ++++++
+
+error[E0606]: `Set` does not implement `Finder`: it has the method `Pick`, whose result borrows from `xs`, and the interface lists one whose result borrows from the value that it is called on
+  at fail/from_method_does_not_implement.cb:88:17
+   |
+29 | func (s Set) Pick(xs []int) int from xs { return xs[0] }
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~~ `Set` has `Pick(p []int) int from p`
+  ...
+53 |     Pick(xs []int) int from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Pick([]int) int from receiver`
+  ...
+88 |     var d Finder = Set{}
+   |           ~~~~~~ variable `d` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `d` is a `Finder`
+   |
+note: a call keeps lent what the clause names, for as long as the result is used, and leaves everything else free: who calls the method through the interface would keep the wrong value lent
+help: when the method is right, list it as `Pick(p []int) int from p` in `Finder`
+
+error[E0606]: `Set` does not implement `Picker`: it has the method `Find`, whose result borrows from its receiver `s`, and the interface lists one whose result borrows from `xs`
+  at fail/from_method_does_not_implement.cb:89:17
+   |
+31 | func (s Set) Find(xs []int) int from s { return s.items[0] }
+   |              ~~~~~~~~~~~~~~~~~~~~~~~~~ `Set` has `Find([]int) int from s`
+  ...
+57 |     Find(xs []int) int from xs
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Find(p []int) int from p`
+  ...
+89 |     var e Picker = Set{}
+   |           ~~~~~~ variable `e` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `e` is a `Picker`
+   |
+note: a call keeps lent what the clause names, for as long as the result is used, and leaves everything else free: who calls the method through the interface would keep the wrong value lent
+help: when the method is right, list it as `Find([]int) int from receiver` in `Picker`
+
+error[E0606]: `Set` does not implement `Writer`: it has the method `At`, which lends a place to be read, and the caller may write through what the interface lists
+  at fail/from_method_does_not_implement.cb:90:17
+   |
+33 | func (s Set) At(i int) Entry from s { return s.es[i] }
+   |              ~~~~~~~~~~~~~~~~~~~~~~ `Set` has `At(int) Entry from s`
+  ...
+62 |     inout At(i int) Entry from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `inout At(int) Entry from receiver`
+  ...
+90 |     var f Writer = Set{}
+   |           ~~~~~~ variable `f` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `f` is a `Writer`
+   |
+note: a method that an interface lists as `inout`, with a `from` clause that names the receiver, lends a place that can be written through; a method lends such a place only when its own receiver is `inout`
+help: to let callers only read the place, list the method as `At(int) Entry from receiver` in `Writer`
+help: to lend the place for writing, declare the receiver of `At` `inout`
+   |
+33 | func (s inout Set) At(i int) Entry from s { return s.es[i] }
+   |         +++++
+
+error[E0606]: `Set` does not implement `Reader`: it has the method `Ref` with an `inout` receiver, and the interface only lets `Ref` read the value
+  at fail/from_method_does_not_implement.cb:91:17
+   |
+35 | func (s inout Set) Ref(i int) Entry from s { return s.es[i] }
+   |      ~~~~~~~~~~~~~ `Ref` takes its receiver by `inout`
+  ...
+67 |     Ref(i int) Entry from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `Ref(int) Entry from receiver`
+  ...
+91 |     var g Reader = Set{}
+   |           ~~~~~~ variable `g` is declared here
+   |                    ^^^^^ this is of type `Set`, and variable `g` is a `Reader`
+   |
+note: an interface grants each method what it may do to the value: a method listed as `sink M()` may take it over, one listed as `inout M()` may change it, and one listed without a mode only reads it; a type implements the method when its own receiver asks for no more than the interface grants
+help: to let the method change the value through the interface, list it as `inout Ref(int) Entry from receiver` in `Reader`
+help: or declare the receiver of `Ref` without `inout`, when the method changes nothing
+
+cb: found 8 errors; run `cb explain E0606` to read more about the first

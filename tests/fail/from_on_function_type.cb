@@ -2,6 +2,16 @@ package main
 
 import "iter"
 
-type Cut func(b []byte) iter.Seq[byte] from b
+type Cut func([]byte) iter.Seq[byte] from b
+
+type Two func([]byte, int) iter.Seq[byte] from data
+
+type Pick func(xs []int, n int) int from n
+
+type Copy func(xs []int, ys []int) int from (xs, ys)
+
+type Walk func(xs []int) (int, int) from xs
+
+type None func(xs []int) from xs
 
 func main() {}

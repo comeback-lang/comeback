@@ -1341,6 +1341,9 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 			c.flaw(arg, constraint)
 		}
 		if u := T.Satisfies(arg, constraint); u.Kind != types.Met {
+			if u.Kind == types.UnmetView && c.viewFits(d, i, constraint) == viewFits {
+				continue
+			}
 			c.unsatisfied(args[i-a.lead], arg, constraint, u, d, i)
 			valid = false
 		}
@@ -1379,7 +1382,18 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 	}
 	name, param := c.typeName(arg), c.typeName(d.params[at])
 	if u.Kind == types.UnmetView {
-		c.viewRefused(c.span(node), arg, "`"+name+"` cannot be given for the type parameter `"+param+"` of `"+d.name+"`", "code that is written for every type may store the value in a struct, in a map or behind a pointer")
+		why := "code that is written for every type may store the value in a struct, in a map or behind a pointer"
+		switch c.viewFits(d, at, constraint) {
+		case viewReturned:
+			why = "a function that returns a view has a `from` clause, which says what the view borrows from, and the type of a function that `" + d.name + "` declares has none"
+		case viewInMethods:
+			why = "the methods of `" + d.name + "` are written for every type, and may store the value in a struct, in a map or behind a pointer"
+		}
+		help := []string{}
+		if !d.isType {
+			help = append(help, "where nothing is kept, as in an adapter of a sequence, write a function for the view itself: one that has the type `"+name+"` where `"+d.name+"` has `"+param+"`")
+		}
+		c.viewRefused(c.span(node), arg, "`"+name+"` cannot be given for the type parameter `"+param+"` of `"+d.name+"`", why, help...)
 		return
 	}
 	declared := T.ParamConstraint(d.params[at])
@@ -1518,11 +1532,15 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 			from = own
 		}
 		l := c.lack(from, constraint, u.Flaw)
+		if l.told {
+			return
+		}
 		r.Message += ": it " + l.reason
 		r.Primary.Text = "the type argument for `" + param + "`"
 		r.Related = append(r.Related, l.related...)
 		r.Notes = append(r.Notes, l.notes...)
 		r.Help = append(r.Help, l.help...)
+		r.Fixes = append(r.Fixes, l.fixes...)
 		if isParam && u.Flaw.Kind == types.MethodMissing {
 			r.Notes = append(r.Notes, "a type parameter has the methods that its constraint lists")
 			r.Help = append(r.Help, "list the method in the constraint of `"+name+"`: `"+c.asked(u.Flaw.Asked)+"`")

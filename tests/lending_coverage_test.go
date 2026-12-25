@@ -7,11 +7,13 @@ const (
 	lendInside = "Results that borrow: inside the function"
 	lendCalls  = "Results that borrow: the call is a place"
 	lendHeld   = "Results that borrow: how long the source stays lent"
+	lendValues = "Results that borrow: function types and function values"
 )
 
 // lendingRules has a row for each thing that a function which lends its caller a place is held
 // to: what may be lent, what the function may return, what the caller does with the place, and
-// how long the source stays lent. The function values that borrow have a table of their own.
+// how long the source stays lent. The results that are function values and borrow have a table of
+// their own.
 var lendingRules = []bodyRule{
 	{
 		section: lendClause, rule: "A declared function or method with one result that has no name may end its signature with `from p`. The result is then a place in what `p` names: `p` itself, a field, an element, an entry of a map, what a pointer owns, or a window of a slice",
@@ -20,7 +22,7 @@ var lendingRules = []bodyRule{
 			{"lending_places", "func (d drawing) Self() drawing from d { return d }"}, {"lending_places", "func (d inout drawing) RestRef() []int from d { return d.rest[1:3] }"},
 			{"lending_optional_places", "func (t inout table) NamedRef(name string) entry? from t { return t.names[name] }"},
 		},
-		fails: []string{"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place", "lending_clause_refused_is_told_once", "lending_pointer_and_place", "from_on_function_type", "from_on_function_literal", "from_on_interface_method", "from_several_parameters"},
+		fails: []string{"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place", "lending_clause_refused_is_told_once", "lending_pointer_and_place", "from_on_function_type", "from_on_function_literal", "from_several_parameters"},
 	},
 	{
 		section: lendClause, rule: "A function may lend a place or nothing, with `T?`, and a place or an error, with `T ! E`. The error is a value of its own, which the caller gets. An optional that can also fail waits for a later version",
@@ -53,7 +55,14 @@ var lendingRules = []bodyRule{
 			{"lending_places", "p := &d.parts[i]\n\t\treturn p"}, {"lending_windows_and_loops", "return []int{}"},
 			{"lending_optional_places", "if e := &t.Find(a) {\n\t\treturn e\n\t}"},
 		},
-		fails: []string{"lending_no_place_of_the_parameter", "lending_what_the_function_makes", "lending_value_of_a_loop", "lending_value_made_around_a_place", "lending_returned_from_a_loop_over_a_function", "lending_place_given_after_the_return", "lending_copied_variable_that_changes"},
+		fails: []string{"lending_no_place_of_the_parameter", "lending_what_the_function_makes", "lending_value_of_a_loop", "lending_value_made_around_a_place", "lending_place_given_after_the_return", "lending_copied_variable_that_changes"},
+	},
+	{
+		section: lendInside, rule: "The body of a loop over a function leaves the function with `none`, with an error or by `or return`. A place is returned after the loop",
+		accepts: []use{
+			{"lending_and_a_loop_that_is_left", "for i := range count { if i > k { return none } }; return xs[k]"}, {"lending_and_a_loop_that_is_left", "x := may(i) or return"},
+		},
+		fails: []string{"lending_returned_from_a_loop_over_a_function"},
 	},
 	{
 		section: lendInside, rule: "What the function sees through `&x.(I)`, where `I` is an interface type, is a value of its own, and so is a variable of an interface type that shows a place: neither is returned, and nothing that is reached in them. The place of a type that is no interface is asked of `x` itself, and lent",
@@ -65,7 +74,7 @@ var lendingRules = []bodyRule{
 	},
 	{
 		section: lendInside, rule: "The function is lent the caller's place itself, also where `p` has a type that is copied everywhere else. A parameter in the default mode is therefore not assigned, and a slice moves its ends and is given no other elements",
-		accepts: []use{{"lending_what_is_made_for_the_call", "xs = xs[n:]\n\treturn xs"}},
+		accepts: []use{{"lending_what_is_made_for_the_call", "xs = xs[n:]\n\treturn xs"}, {"view_of_a_slice_that_moved_its_ends", "rows = rows[1:]\n\treturn Of[[]int]{x: rows[0]}"}, {"view_of_a_slice_that_moved_its_ends", "s = s[1:]\n\treturn s[0]"}},
 		fails:   []string{"lending_parameter_given_another_value"},
 	},
 	{
@@ -173,6 +182,29 @@ var lendingRules = []bodyRule{
 		section: lendHeld, rule: "A borrow is an address that is never null, for a type without size too, and an optional of one is the address with null for `none`. A panic in the function, or while the place is lent, leaves the source whole",
 		accepts:     []use{{"lending_places_without_size", "if n := &b.Find(1) {"}, {"lending_and_panics", "panic(\"while the place is lent\")"}},
 		onlyAccepts: "it is about what a program does while it runs; the run suite under the address sanitizer and its leak checker sees a wild read, and a value freed twice or never",
+	},
+	{
+		section: lendValues, rule: "A function type and a function literal may end with the clause, as a declaration may, and name the one parameter that the result borrows from. The clause is a part of the type: two function types are the same only where their results borrow from the same parameter in the same way",
+		accepts: []use{
+			{"lending_through_function_values", "func pick(es []Entry, f func(es []Entry, i int) Entry from es) string { return f(es, 1).name }"},
+			{"lending_through_function_values", "println(pick2(es, func(es []Entry, i int) Entry from es { return es[i-1] }))"},
+			{"lending_through_function_values", "pick4(es, nth2[Entry], func(e Entry) { println(e.name) })"},
+			{"function_type_with_a_clause_in_a_literal", "func() {\n\t\tvar f func(b []Entry) Entry from b ="}, {"function_type_with_a_clause_in_a_literal", "for i := range two {\n\t\tvar f func(b []Entry, i int) Entry from b ="},
+		},
+		fails: []string{"from_on_function_type", "function_types_that_borrow_otherwise"},
+	},
+	{
+		section: lendValues, rule: "A literal with the clause lends a place of the parameter that the clause names, by the rules on declared functions. What it captured belongs to the function around it, and is no such place",
+		accepts: []use{{"lending_through_function_values", "func(es []Entry, i int) Entry from es { return es[i-1] }"}},
+		fails:   []string{"function_literal_lends_no_place"},
+	},
+	{
+		section: lendValues, rule: "A call through a function value lends as a call by name does: the result is the place itself, it is written through where the type takes the parameter with `inout`, and the argument stays lent for as long as it is used. A method is a value where its result does not borrow from the receiver",
+		accepts: []use{
+			{"lending_through_function_values", "f(&es, 0).hits += 4"}, {"lending_through_function_values", "if e := &f(es, \"a\") { println(e.hits) }"},
+			{"lending_through_function_values", "f := c.of"}, {"from_function_values", "for x := range f(s) { println(x) }"},
+		},
+		fails: []string{"lending_through_a_function_value_misused", "lending_through_function_values_and_changed", "from_function_as_value"},
 	},
 }
 

@@ -1,0 +1,59 @@
+package main
+
+// A method value that changes its receiver may be called while a deferred call holds it, also
+// where the receiver is an element or lies behind a pointer. A function literal that is passed
+// to a deferred call uses the variables as they are when the call runs.
+
+type Count struct {
+	n int
+}
+
+func (c inout Count) inc() {
+	c.n++
+	println(c.n)
+}
+
+func drive(f mutating func()) {
+	f()
+}
+
+func show(f func() int) {
+	println("shown", f())
+}
+
+func element() {
+	cs := []Count{Count{n: 1}, Count{n: 10}}
+	m := cs[1].inc
+	defer drive(m)
+	m()
+}
+
+func array() {
+	cs := [2]Count{Count{n: 20}, Count{n: 30}}
+	m := cs[0].inc
+	defer m()
+	m()
+	m()
+}
+
+func pointer() {
+	p := new(Count{n: 40})
+	m := p.inc
+	defer drive(m)
+	m()
+}
+
+func later() {
+	n := 1
+	defer show(func() int { return n })
+	held := func() int { return n * 100 }
+	defer show(held)
+	n = 2
+}
+
+func main() {
+	element()
+	array()
+	pointer()
+	later()
+}

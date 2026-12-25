@@ -1,0 +1,77 @@
+package main
+
+// A call through a function value lends a view as every call does.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf struct { data [][]byte }
+
+func (l Leaf) Rows(yield func(Row) bool) {
+	for i, k := range &l.data {
+		if !yield(Row{Key: k, n: i}) { return }
+	}
+}
+
+func leaf() Leaf { return Leaf{data: [][]byte{[]byte("a"), []byte("bb"), []byte("ccc")}} }
+
+// A loop that changes the source.
+func aLoopThatChangesTheSource() {
+	l := leaf()
+	for r := range l.Rows { l.data = [][]byte{}; println(string(r.Key)) }
+}
+
+// A view changed while a function value has it.
+func aViewChangedWhileAFunctionValueHasIt() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := func(x Row) int { r.n = 2; return x.n + len(x.Key) }
+	println(f(r))
+}
+
+// A view by value while the literal changes the variable.
+func aViewByValueWhileTheLiteralChangesTheVariable() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := func(x Row) int { r.n = 2; return x.n }
+	println(f(r))
+}
+
+// An argument whose source the literal changes.
+func anArgumentWhoseSourceTheLiteralChanges() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := func(x Row) { b[0] = 'x'; println(string(x.Key)) }
+	f(r)
+}
+
+// An argument whose source the literal frees.
+func anArgumentWhoseSourceTheLiteralFrees() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := func(x Row) { b = []byte("zz"); println(string(x.Key)) }
+	f(r)
+}
+
+// An argument whose source another argument changes.
+func anArgumentWhoseSourceAnotherArgumentChanges() {}
+
+// A deferred call through a value, source changed.
+func aDeferredCallThroughAValueSourceChanged() {
+	b := []byte("abc")
+	f := func(x Row) { println(string(x.Key)) }
+	defer f(Row{Key: b})
+	b[0] = 'x'
+}
+
+func main() {
+	aLoopThatChangesTheSource()
+	aViewChangedWhileAFunctionValueHasIt()
+	aViewByValueWhileTheLiteralChangesTheVariable()
+	anArgumentWhoseSourceTheLiteralChanges()
+	anArgumentWhoseSourceTheLiteralFrees()
+	anArgumentWhoseSourceAnotherArgumentChanges()
+	aDeferredCallThroughAValueSourceChanged()
+}

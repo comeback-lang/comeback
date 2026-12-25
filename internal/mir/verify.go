@@ -298,7 +298,7 @@ func (v *verifier) place(place Place) types.Type {
 			v.fail("what a cell holds is named by something other than the taking of its address")
 			return types.Invalid
 		}
-		if step.Kind == ProjLent && !((v.leads && v.p.Types.IsBorrow(t) || v.behind) && k == len(place.Proj)-1) {
+		if step.Kind == ProjLent && !((v.leads || v.behind) && k == len(place.Proj)-1) {
 			v.fail("what a borrow leads to is named by something other than the statement that borrows it again")
 			return types.Invalid
 		}
@@ -760,7 +760,9 @@ func (v *verifier) stmt(s Stmt) {
 			return
 		}
 		if s.Base.Leads() {
-			v.through(s)
+			if !v.through(s) {
+				return
+			}
 		}
 		if T.IsBorrow(dest) {
 			v.borrowed(s, base, dest)
@@ -1414,6 +1416,7 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " may call the function it is lent, and " + v.name(dest) + " lends it for reading only")
 		}
 	}
+	v.clause(callee, sig, int(callee.Captures), dest)
 	for i, r := range callee.Results {
 		if !v.same(callee.Locals[r].Type, T.At(T.Results(sig), i)) {
 			v.fail("result " + strconv.Itoa(i+1) + " of " + callee.Name + " as a " + v.name(dest))
@@ -1594,8 +1597,9 @@ func (v *verifier) term(t Term) {
 			}
 		}
 		yields := []types.Type{}
-		for i := 0; i < T.Count(T.Results(m.Sig)); i++ {
-			yields = append(yields, T.At(T.Results(m.Sig), i))
+		results := T.LentResults(m.Sig)
+		for i := 0; i < T.Count(results); i++ {
+			yields = append(yields, T.At(results, i))
 		}
 		v.results(t.Dests, yields, name, t.Args)
 	case TermCallValue:

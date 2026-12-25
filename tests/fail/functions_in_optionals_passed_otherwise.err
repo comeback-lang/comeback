@@ -1,11 +1,11 @@
-error[E0402]: `y` is of type `(func(_ inout var []int))?`, but parameter `g` of `useo` is `(mutating func(_ inout []int))?`
+error[E0402]: `y` is of type `(func(_ inout var []int))?`, but parameter `g` of `useo` is `(func(_ inout []int))?`
   at fail/functions_in_optionals_passed_otherwise.cb:17:15
    |
  7 | func useo(g (func(s inout []int))?) int {
    |           ~ parameter `g` of `useo` is declared here
   ...
 17 |     println(useo(y))
-   |                  ^ the function this holds takes parameter 1 by `inout var`, and the function `(mutating func(_ inout []int))?` holds takes it by `inout`
+   |                  ^ the function this holds takes parameter 1 by `inout var`, and the function `(func(_ inout []int))?` holds takes it by `inout`
    |
 note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
 note: a function that takes a slice by `inout var` may grow it, and one that is called through `mutating func(_ inout []int)` may be lent a window, which cannot grow

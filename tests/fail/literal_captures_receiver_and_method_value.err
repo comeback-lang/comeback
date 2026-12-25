@@ -1,4 +1,4 @@
-error[E0812]: `b.items` is captured by a function literal while `push` holds it as its receiver for writing
+error[E0812]: `b.items` is captured by a function literal while `push` holds `b` as its receiver for writing
   at fail/literal_captures_receiver_and_method_value.cb:17:8
    |
 15 |     push := b.Push

@@ -1,0 +1,30 @@
+package main
+
+// A function literal that lends returns a place of the parameter that its clause names, as a
+// declared function does. What it captures is no such place.
+
+type Entry struct {
+	key  []byte
+	size int
+}
+
+func main() {
+	other := []Entry{Entry{key: []byte("a"), size: 1}}
+	es := []Entry{Entry{key: []byte("b"), size: 2}}
+	f1 := func(p []Entry) Entry from p { return other[0] }
+	f2 := func(p []Entry) Entry from p {
+		mine := []Entry{Entry{key: []byte("c"), size: 3}}
+		return mine[0]
+	}
+	f3 := func(p []Entry) Entry from p { return Entry{key: []byte("c"), size: 3} }
+	f4 := func(p []Entry) Entry from p { return &p[0] }
+	f5 := func(p []Entry, q []Entry) Entry from p { return q[0] }
+	f7 := func(m map[string]Entry) Entry from m { return m["a"] }
+	f8 := func(m map[string]Entry) Entry? from m { return m["a"] }
+	f9 := func(p []Entry) int from p { return 3 }
+	g := func(p []int) []int from p { return []int{1} }
+	h := func(p []Entry) *Entry from p { return p[0] }
+	k := func(p []Entry) any from p { return p[0] }
+	println(f1(es).size, f2(es).size, f3(es).size, f4(es).size, f5(es, es).size, f7(map[string]Entry{}).size, f8(map[string]Entry{}) == none, f9(es), len(g([]int{1})), h(es).size)
+	_ = k(es)
+}

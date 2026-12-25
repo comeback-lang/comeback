@@ -1,0 +1,7 @@
+package main
+
+var pick = func(a []int, b []int) []int from a, b { return a }
+
+var both = func(a []int, b []int) []int from (a, &b) { return a }
+
+var one = use(func(a []int) []int from a { return a }, b)

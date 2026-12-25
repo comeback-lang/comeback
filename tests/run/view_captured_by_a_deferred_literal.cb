@@ -1,0 +1,83 @@
+package main
+
+// A deferred function literal uses the views around it when the function returns.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+// Deferred literal reads the view at the end.
+func deferredLiteralReadsTheViewAtTheEnd() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b}
+	defer func() { println("end", string(r.Key), r.n) }()
+	r = Row{Key: c}
+	b[0] = 'x'
+}
+
+// Deferred literal, source declared after it.
+func deferredLiteralSourceDeclaredAfterIt() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	defer func() { println("end", string(r.Key), r.n) }()
+	c := []byte("def")
+	r = Row{Key: c}
+}
+
+// Deferred variable that holds a literal.
+func deferredVariableThatHoldsALiteral() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	f := func() { println("end", string(r.Key), r.n) }
+	defer f()
+	r.n = 5
+}
+
+// A deferred literal reads a number of a view.
+func aDeferredLiteralReadsANumberOfAView() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	defer func() { println(r.n) }()
+	b[0] = 'x'
+}
+
+// A deferred literal writes a number of a view.
+func aDeferredLiteralWritesANumberOfAView() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	defer func() { println(r.n) }()
+	defer func() { r.n += 2 }()
+	r = Row{n: 1}
+	b[0] = 'x'
+}
+
+// A deferred variable, view given another value.
+func aDeferredVariableViewGivenAnotherValue() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b}
+	f := func() { println(string(r.Key)) }
+	defer f()
+	r = Row{Key: c}
+	b[0] = 'x'
+}
+
+// Deferred literals, the reader runs first.
+func deferredLiteralsTheReaderRunsFirst() {
+	b := []byte("abc")
+	defer func() { b[0] = 'x'; println(len(b)-2) }()
+	r := Row{Key: b}
+	defer func() { println(string(r.Key)) }()
+}
+
+func main() {
+	deferredLiteralReadsTheViewAtTheEnd()
+	deferredLiteralSourceDeclaredAfterIt()
+	deferredVariableThatHoldsALiteral()
+	aDeferredLiteralReadsANumberOfAView()
+	aDeferredLiteralWritesANumberOfAView()
+	aDeferredVariableViewGivenAnotherValue()
+	deferredLiteralsTheReaderRunsFirst()
+}

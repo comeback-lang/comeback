@@ -1,0 +1,41 @@
+package main
+
+// A result that is a function type stands in parentheses where a clause follows, and so it does
+// in what the messages offer.
+
+type S interface {
+	counter() func() int
+}
+
+type T struct {
+	list []int
+}
+
+func (t T) counter() (func() int) from t {
+	return func() int { return len(t.list) }
+}
+
+type U struct {
+	list []int
+}
+
+type P interface {
+	size() (func() int) from receiver
+}
+
+func (u U) size() func() int {
+	return func() int { return 1 }
+}
+
+func run(s S) {
+	println(s.counter()())
+}
+
+func runp(p P) {
+	println(p.size()())
+}
+
+func main() {
+	run(T{list: []int{1}})
+	runp(U{list: []int{1}})
+}

@@ -1,0 +1,152 @@
+package main
+
+import "iter"
+
+// Function values that borrow what a view refers to go no further than a clause says, and what a
+// returned literal may hold.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) Row(i int) Row { return Row{Key: l.data[i:i+1], n: i} }
+
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.Row(i)) { return }
+		}
+	}
+}
+
+type Page struct { data []byte }
+
+func (p Page) leaf() Leaf { return Leaf{data: p.data, n: len(p.data)} }
+
+func (p Page) Rows() iter.Seq[Row] from p {
+	leaf := p.leaf()
+	return func(yield func(Row) bool) {
+		for i := range leaf.n {
+			if !yield(leaf.Row(i)) { return }
+		}
+	}
+}
+
+type Lexer view struct {
+	rest []byte
+	seen int
+}
+
+func (l inout Lexer) next() []byte? from l {
+	if len(l.rest) == 0 { return none }
+	w := l.rest[:1]
+	l.rest = l.rest[1:]
+	l.seen++
+	return w
+}
+
+func (l inout Lexer) Words() (mutating func(yield func([]byte) bool)) from &l {
+	return func(yield func([]byte) bool) {
+		for w := l.next() {
+			if !yield(w) { return }
+		}
+	}
+}
+
+func count(it iter.Seq[Row]) int {
+	n := 0
+	for r := range it { n += len(r.Key) }
+	return n
+}
+
+// A slice of views held without the mark.
+func each(rows []Row) iter.Seq[Row] from rows {
+	return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+}
+
+// A view that owns storage held without the mark.
+type Req view struct {
+	Path []byte
+	own  sink []int
+}
+func (r Req) Nums() iter.Seq[int] from r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+
+// A function value that borrows returned without a clause.
+func rows(l Leaf) iter.Seq[Row] { return l.All() }
+
+// A literal that captures the view returned without a clause.
+func rows2(l Leaf) iter.Seq[Row] { return func(yield func(Row) bool) { yield(l.Row(0)) } }
+
+// A parameter captured beside the view.
+func (l Leaf) With(k []int) iter.Seq[Row] from l {
+	return func(yield func(Row) bool) { yield(Row{Key: l.data, n: k[0]}) }
+}
+
+// A second literal that keeps the view.
+func rows3(m Leaf) iter.Seq[Row] from m {
+	f := func() int { return m.n }
+	g := func() int { return len(m.data) }
+	fs := []func() int{f, g}
+	println(len(fs))
+	return m.All()
+}
+
+// A literal inside the returned one that is kept.
+func rows4(q Leaf) (func() func() int) from q {
+	return func() func() int { return func() int { return len(q.data) } }
+}
+
+type H struct { f func() int }
+func (l Leaf) Len() (func() int) from l { return func() int { return len(l.data) } }
+
+// A callback kept in a field.
+func aCallbackKeptInAField() {
+	b := []byte("abc")
+	h := H{f: Leaf{data: b, n: 3}.Len()}
+	println(h.f())
+}
+
+// A callback kept in a package variable.
+var g func() int = func() int { return 0 }
+func init() {
+	b := []byte("abc")
+	g = Leaf{data: b, n: 3}.Len()
+}
+
+// A window of what the view borrows held by the literal.
+func (l Leaf) Bytes() (func(i int) byte) from l {
+	data := l.data
+	return func(i int) byte { return data[i] }
+}
+
+// A window of a value held by the literal.
+func (p Page) Bytes() (func(i int) byte) from p {
+	data := p.data
+	return func(i int) byte { return data[i] }
+}
+
+type Held view struct { Path []byte; own sink []int }
+func (r Held) Nums() iter.Seq[int] from &r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+func req(b []byte) Held { return Held{Path: b, own: []int{1, 2}} }
+
+// The view itself of a value without a name, held.
+func theViewItselfOfAValueWithoutANameHeld() {
+	b := []byte("a")
+	it := req(b).Nums()
+	for range it { }
+}
+
+func main() {
+	theViewItselfOfAValueWithoutANameHeld()
+	aCallbackKeptInAField()
+}

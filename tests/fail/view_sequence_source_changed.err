@@ -1,0 +1,359 @@
+error[E0810]: `b` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:72:2
+   |
+70 |     l := Leaf{data: b, n: 3}
+   |                     ~ `l` borrows `b` here
+71 |     it := l.All()
+72 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+73 |     for r := range it { println(string(r.Key)) }
+   |                    ~~ `it` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `it` was made from `l`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed by the body of the loop while `l` borrows from it
+  at fail/view_sequence_source_changed.cb:82:3
+   |
+79 |     l := Leaf{data: b, n: 3}
+   |                     ~ `l` borrows `b` here
+80 |     for r := range l.All() {
+   |                    ~~~~~~~ the loop uses `l` here, and runs its body from inside that use
+81 |         println(string(r.Key))
+82 |         b[0] = 'x'
+   |         ^ `b` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `l` is no longer used
+
+error[E0810]: `p.data` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:90:2
+   |
+89 |     it := p.Rows()
+   |           ~ the result of `p.Rows()` borrows `p` here
+90 |     p.data = []byte("cd")
+   |     ^^^^^^^^^^^^^^^^^^^^^ `p.data` is changed here
+91 |     println(count(it))
+   |                   ~~ `it` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p` is changed by the body of the loop while the result of `p.Rows()` borrows from it
+  at fail/view_sequence_source_changed.cb:99:3
+   |
+97 |     for r := range p.Rows() {
+   |                    ~ the result of `p.Rows()` borrows `p` here
+   |                    ~~~~~~~~ the loop uses the result of `p.Rows()` here, and runs its body from inside that use
+98 |         println(string(r.Key))
+99 |         p = Page{data: []byte("cd")}
+   |         ^ `p` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `p.Rows()` is no longer used
+help: gather in a variable of its own what is to be changed, and change `p` after the loop
+
+error[E0810]: `p.data` is changed while `it` borrows from `p`
+  at fail/view_sequence_source_changed.cb:107:2
+    |
+106 |     it := p.leaf().All()
+    |           ~ the result of `p.leaf()` borrows `p` here
+107 |     p.data = []byte{}
+    |     ^^^^^^^^^^^^^^^^^ `p.data` is changed here
+108 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `p`, and what the view refers to is not known here, so that all of `p` stays lent from the call to the last use of the view
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `l.seen` is used by the body of the loop while the result of `l.Words()` borrows from it for writing
+  at fail/view_sequence_source_changed.cb:116:22
+    |
+115 |     for w := range l.Words() {
+    |                    ~ the result of `l.Words()` borrows `l` here, to write through it
+    |                    ~~~~~~~~~ the loop uses the result of `l.Words()` here, and runs its body from inside that use
+116 |         println(string(w), l.seen)
+    |                            ^^^^^^ `l.seen` is used here, by the body of the loop
+    |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `l.Words()` is no longer used
+help: gather in a variable of its own what is to be changed, and change `l.seen` after the loop
+
+error[E0812]: `l.seen` is changed while `ws` borrows from it for writing
+  at fail/view_sequence_source_changed.cb:125:2
+    |
+124 |     ws := l.Words()
+    |           ~ the result of `l.Words()` borrows `l` here, to write through it
+125 |     l.seen = 0
+    |     ^^^^^^^^^^ `l.seen` is changed here
+126 |     for w := range ws { println(string(w)) }
+    |                    ~~ `ws` is used here, after that
+    |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `ws` for the last time before this, or reach the value through `ws` until then
+
+error[E0810]: `b` is changed while `ws` borrows from it
+  at fail/view_sequence_source_changed.cb:134:2
+    |
+132 |     l := Lexer{rest: b}
+    |                      ~ `l` borrows `b` here
+133 |     ws := l.Words()
+134 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+135 |     for w := range ws { println(string(w)) }
+    |                    ~~ `ws` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `ws` was made from `l`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `ws` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `rs` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:147:2
+    |
+146 |     it := each(rs)
+    |                ~~ the result of `each(rs)` borrows `rs` here
+147 |     rs[0] = rs[1]
+    |     ^^^^^^^^^^^^^ `rs` is changed here
+148 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:160:2
+    |
+158 |     rs := []Row{{Key: b[:1]}, {Key: b[1:]}}
+    |                       ~~~~~ `rs` borrows `b` here
+159 |     it := each2(rs)
+160 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+161 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `it` was made from `rs`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:172:2
+    |
+171 |     it := each3(Row{Key: b})
+    |                          ~ `it` borrows `b` here
+172 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+173 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:185:2
+    |
+183 |     l := Leaf{data: b, n: 3}
+    |                     ~ `l` borrows `b` here
+184 |     it := first(l.All())
+185 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+186 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `it` was made from `l`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `other` borrows from it
+  at fail/view_sequence_source_changed.cb:195:2
+    |
+192 |     l := Leaf{data: b, n: 3}
+    |                     ~ `l` borrows `b` here
+   ...
+195 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+196 |     println(count(other))
+    |                   ~~~~~ `other` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `other` was made from `l`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `other` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:204:2
+    |
+203 |     it := f(Leaf{data: b, n: 3})
+    |                        ~ `it` borrows `b` here
+204 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+205 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r.own` is changed by the body of the loop while the result of `r.Nums()` borrows from it
+  at fail/view_sequence_source_changed.cb:220:28
+    |
+220 |     for n := range r.Nums() { r.own = append(r.own, n) }
+    |                    ~ the result of `r.Nums()` borrows `r` here
+    |                    ~~~~~~~~ the loop uses the result of `r.Nums()` here, and runs its body from inside that use
+    |                               ^^^^^ `r.own` is changed here, by the body of the loop
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where the result of `r.Nums()` is no longer used
+help: gather in a variable of its own what is to be changed, and change `r.own` after the loop
+
+error[E0810]: `b` is changed by the body of the loop while `l` borrows from it
+  at fail/view_sequence_source_changed.cb:232:47
+    |
+231 |     l := Lexer{rest: b}
+    |                      ~ `l` borrows `b` here
+232 |     for w := range l.Own() { println(string(w)); b[2] = 'x' }
+    |                    ~~~~~~~ the loop uses `l` here, and runs its body from inside that use
+    |                                                  ^ `b` is changed here, by the body of the loop
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `l` is no longer used
+
+error[E0810]: `l` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:243:2
+    |
+242 |     it := l.A2()
+    |           ~ the result of `l.A2()` borrows `l` here
+243 |     l = Leaf{data: c, n: 1}
+    |     ^^^^^^^^^^^^^^^^^^^^^^^ `l` is changed here
+244 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:257:2
+    |
+255 |     l := Leaf{data: b, n: 3}
+    |                     ~ `l` borrows `b` here
+256 |     it := l.Split()
+257 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+258 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `it` was made from `l`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:270:2
+    |
+269 |     it := nums(Req2{Path: b, own: []int{1, 2}})
+    |                           ~ `it` borrows `b` here
+270 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+271 |     for range it { }
+    |               ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `m` borrows from it
+  at fail/view_sequence_source_changed.cb:278:17
+    |
+277 |     m := Leaf{data: b, n: 2}
+    |                     ~ `m` borrows `b` here
+278 |     defer func() { b[0] = 'x' }()
+    |                    ^ `b` is changed here, by a deferred call: it runs after the value to return was made
+279 |     return m.All()
+    |     ~~~~~~~~~~~~~~ `m` is returned here, and the caller uses it after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then
+help: do this in the function itself, before `m` is made: a deferred call runs when the value to return is already there
+
+error[E1501]: `rows` returns a function value that borrows `b`, which is gone when the function returns
+  at fail/view_sequence_source_changed.cb:279:2
+    |
+275 | func rows(l Leaf) iter.Seq[Row] from l {
+    |                                 ~~~~~~ the result borrows from `l`
+276 |     b := []byte("abc")
+277 |     m := Leaf{data: b, n: 2}
+    |                     ~ `b` is borrowed here
+278 |     defer func() { b[0] = 'x' }()
+279 |     return m.All()
+    |     ^^^^^^^^^^^^^^ this may refer to `b`
+    |
+note: what is returned is lent by `l` and not given: it refers to what the caller has already
+help: to hand out what the function makes, let a function literal own it: capture `b` in the literal that is returned, and make the view of it there
+
+error[E0812]: `l.seen` is changed while the result of `l.Words()` borrows from it for writing
+  at fail/view_sequence_source_changed.cb:284:17
+    |
+284 |     defer func() { l.seen = 0 }()
+    |                    ^^^^^^ `l.seen` is changed here, by a deferred call: it runs after the value to return was made
+285 |     return l.Words()
+    |     ~~~~~~~~~~~~~~~~ the result of `l.Words()` is returned here, and the caller uses it after that
+    |            ~ the result of `l.Words()` borrows `l` here, to write through it
+    |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+note: what a function with a `from` clause returns stays lent, with what it borrows from, up to the `return`: the caller reads through it what is there then
+help: do this in the function itself, before the result of `l.Words()` is made: a deferred call runs when the value to return is already there
+
+error[E0810]: `p.data` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:297:2
+    |
+296 |     it := p.Two()
+    |           ~ the result of `p.Two()` borrows `p` here
+297 |     p.data[0] = 'x'
+    |     ^^^^^^^^^^^^^^^ `p.data` is changed here
+298 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `t.root` is changed while `it` borrows from it
+  at fail/view_sequence_source_changed.cb:311:2
+    |
+310 |     it := t.Rows()
+    |           ~ the result of `t.Rows()` borrows `t` here
+311 |     t.root = new(Page{data: []byte("cd")})
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `t.root` is changed here
+312 |     println(count(it))
+    |                   ~~ `it` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `it` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 24 errors; run `cb explain E0810` to read more about the first

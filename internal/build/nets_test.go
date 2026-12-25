@@ -95,7 +95,7 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"literal_passes_on_writer_in_loop", diag.UsedWhileLent},
 		{"literal_captures_receiver_and_method_value", diag.UsedWhileLent},
 		{"literal_lends_two_writers", diag.UsedWhileLent},
-		{"deferred_call_beside_writing_literal", diag.UsedWhileLent},
+		{"deferred_call_beside_writing_literal", diag.OperandsOverlap},
 		// A variable that holds a window is given another one while a function value
 		// or a deferred call reaches the variable.
 		{"window_rebound_while_captured", diag.ChangedWhileBorrowed},

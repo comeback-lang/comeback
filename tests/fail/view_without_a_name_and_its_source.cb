@@ -1,0 +1,34 @@
+package main
+
+// What a view without a name lends belongs to what the view borrows, and stays lent with it. A
+// place of the view itself is gone with the view.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func rowOf(b []byte) Row {
+	return Row{Key: b, n: len(b)}
+}
+
+func key(r Row) []byte from r {
+	return r.Key
+}
+
+func changed() {
+	b := []byte("abc")
+	k := key(rowOf(b))
+	b = []byte("x")
+	println(string(k))
+}
+
+func made() {
+	k := key(rowOf([]byte("abc")))
+	println(string(k))
+}
+
+func main() {
+	changed()
+	made()
+}

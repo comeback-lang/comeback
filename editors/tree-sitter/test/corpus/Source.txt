@@ -53,7 +53,7 @@ func (r reader) pending() []byte from r.buf {
 	return r.buf
 }
 
-type F func(a, b []byte) []byte from a, &b
+type F func(a, b []byte) []byte from (a, &b)
 
 ---
 

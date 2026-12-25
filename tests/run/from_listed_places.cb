@@ -1,0 +1,382 @@
+package main
+
+// Methods that an interface lists with a `from receiver` clause lend a place of the value
+// that the interface value holds: it is read, held in a variable and written through where
+// it is, and the value stays lent for as long.
+
+type Entry struct {
+	name string
+	hits int
+	list []int
+}
+
+type Source interface {
+	Len() int
+	At(i int) Entry from receiver
+}
+
+type Table struct { es []Entry }
+
+func (t Table) Len() int { return len(t.es) }
+
+func (t Table) At(i int) Entry from t { return t.es[i] }
+
+type One struct { e Entry }
+
+func (o One) Len() int { return 1 }
+
+func (o One) At(i int) Entry from o { return o.e }
+
+type Cell interface { Get() int from receiver }
+
+type Small struct { v int }
+
+func small(v int) Small { return Small{v: v} }
+
+func (s Small) Get() int from s { return s.v }
+
+type Num struct { n int }
+
+func (s Num) Get() int from s { return s.n }
+
+type Big struct { a [4]int }
+
+func (s Big) Get() int from s { return s.a[2] }
+
+type Slot interface { inout Ref() int from receiver }
+
+func (s inout Num) Ref() int from s { return s.n }
+
+func (s inout Big) Ref() int from s { return s.a[2] }
+
+func table() Table { return Table{es: []Entry{{name: "a", hits: 1, list: []int{1}}, {name: "b", hits: 2, list: []int{2, 3}}}} }
+
+func first(s Source) Entry from s { return s.At(0) }
+
+// A place read through an interface value.
+func aPlaceReadThroughAnInterfaceValue() {
+	var s Source = table()
+	println(s.At(1).name, s.At(1).hits, s.Len())
+}
+
+// A place borrowed through an interface value.
+func aPlaceBorrowedThroughAnInterfaceValue() {
+	var s Source = table()
+	e := &s.At(1)
+	println(e.name, e.list[1])
+}
+
+// A variable lent as an interface value.
+func aVariableLentAsAnInterfaceValue() {
+	t := table()
+	println(first(t).name, first(t).list[0])
+}
+
+// A value in a box whose place is lent.
+func aValueInABoxWhosePlaceIsLent() {
+	var s Source = One{e: Entry{name: "z", hits: 9, list: []int{4}}}
+	e := &s.At(0)
+	println(e.name, e.hits)
+}
+
+// A small value in the second word.
+func aSmallValueInTheSecondWord() {
+	var c Cell = small(7)
+	p := &c.Get()
+	println(p, c.Get())
+}
+
+// A place that a plain variable is declared from.
+func aPlaceThatAPlainVariableIsDeclaredFrom() {
+	var s Source = table()
+	e := s.At(1)
+	println(e.name)
+}
+
+// A place written through an interface value.
+func aPlaceWrittenThroughAnInterfaceValue() {
+	var s Slot = Num{n: 1}
+	s.Ref() = 4
+	s.Ref()++
+	p := &s.Ref()
+	println(p, s.Ref())
+}
+
+func set(s inout Slot, v int) { s.Ref() = v }
+
+// A place written through a lent variable.
+func aPlaceWrittenThroughALentVariable() {
+	a := Num{n: 1}
+	b := Big{}
+	set(&a, 11)
+	set(&b, 9)
+	println(a.n, b.a[2])
+}
+
+func pick[S Source](s S, i int) Entry from s { return s.At(i) }
+
+// An interface type as the type argument.
+func anInterfaceTypeAsTheTypeArgument() {
+	var s Source = table()
+	println(pick(s, 1).name)
+}
+
+type Picker interface { Pick(xs []int) int from xs }
+
+type Last struct {}
+
+func (l Last) Pick(xs []int) int from xs { return xs[len(xs)-1] }
+
+type At2 struct { i int }
+
+func (l At2) Pick(ys []int) int from ys { return ys[l.i] }
+
+// A clause that names a parameter.
+func aClauseThatNamesAParameter() {
+	xs := []int{1, 2, 3}
+	var p Picker = At2{i: 1}
+	a := &p.Pick(xs)
+	p = Last{}
+	println(a, p.Pick(xs))
+}
+
+type Finder interface { Find(name string) Entry? from receiver }
+
+func (t Table) Find(name string) Entry? from t {
+	for i := range t.es {
+		if t.es[i].name == name { return t.es[i] }
+	}
+	return none
+}
+
+// An entry that may be absent.
+func anEntryThatMayBeAbsent() {
+	var f Finder = table()
+	if e := &f.Find("a") { println(e.hits) }
+	if e := &f.Find("q") { println(e.hits) } else { println("none") }
+}
+
+type Seeker interface { Seek(name string) Entry ! error from receiver }
+
+type missing struct { name string }
+
+func (m missing) Error() string { return "no " + m.name }
+
+func (t Table) Seek(name string) Entry ! error from t {
+	for i := range t.es {
+		if t.es[i].name == name { return t.es[i] }
+	}
+	return missing{name: name}
+}
+
+// A result that may fail.
+func aResultThatMayFail() {
+	var f Seeker = table()
+	e := &f.Seek("b") or { return }
+	println(e.hits)
+	x := &f.Seek("q") or err { println(err.Error()); return }
+	println(x.hits)
+}
+
+type Holder struct { s Source }
+
+func (h Holder) At(i int) Entry from h { return h.s.At(i) }
+
+// An interface value in a field.
+func anInterfaceValueInAField() {
+	h := Holder{s: table()}
+	println(h.At(1).name)
+}
+
+type Outer struct { Table; n int }
+
+// A method of an embedded struct.
+func aMethodOfAnEmbeddedStruct() {
+	var s Source = Outer{Table: table(), n: 1}
+	println(s.At(1).name)
+}
+
+// A deferred call.
+func aDeferredCall() {
+	var c Cell = small(7)
+	defer c.Get()
+	println(1, c.Get())
+}
+
+// In a loop that makes a value each turn.
+func inALoopThatMakesAValueEachTurn() {
+	for i := range 3 {
+		var c Cell = small(i)
+		p := &c.Get()
+		println(p)
+	}
+}
+
+type Outer2 interface { Inner() Source from receiver }
+
+type Wrap struct { s Source }
+
+func (w Wrap) Inner() Source from w { return w.s }
+
+// A chain of interface values.
+func aChainOfInterfaceValues() {
+	var o Outer2 = Wrap{s: table()}
+	println(o.Inner().At(1).name)
+}
+
+type More interface { Source; Extra() int }
+
+func (t Table) Extra() int { return 2 }
+
+// An interface that embeds another one.
+func anInterfaceThatEmbedsAnotherOne() {
+	var m More = table()
+	println(m.At(1).name, m.Extra())
+	var s Source = m
+	println(s.Len())
+}
+
+type Dict interface { Get(k string) []int? from receiver }
+
+type M struct { m map[string][]int }
+
+func (m M) Get(k string) []int? from m { return m.m[k] }
+
+// A map entry through an interface.
+func aMapEntryThroughAnInterface() {
+	var d Dict = M{m: map[string][]int{"a": []int{3, 4}}}
+	if xs := d.Get("a") { println(xs[1]) }
+	if xs := d.Get("b") { println(xs[1]) } else { println("none") }
+}
+
+// A pointer in an interface.
+func aPointerInAnInterface() {
+	p := new(table())
+	var s Source = *p
+	println(s.At(1).name)
+}
+
+type Store[T any] interface { At(i int) T from receiver }
+
+type List[T any] struct { items []T }
+
+func (l List[T]) At(i int) T from l { return l.items[i] }
+
+// An element that is a slice.
+func anElementThatIsASlice() {
+	var s Store[[]int] = List[[]int]{items: [][]int{{1, 2}}}
+	println(len(s.At(0)))
+}
+
+type Store2[T any] interface { inout Ref(i int) T from receiver }
+
+type List2[T any] struct { items []T }
+
+func (l inout List2[T]) Ref(i int) T from l { return l.items[i] }
+
+// An exclusive place of a slice in an interface.
+func anExclusivePlaceOfASliceInAnInterface() {
+	var s Store2[int] = List2[int]{items: []int{1, 2}}
+	s.Ref(1) = 9
+	p := &s.Ref(1)
+	println(p)
+}
+
+type List3[T any] struct { items []T }
+
+func (l inout List3[T]) Ref(i int) T from l { return l.items[i] }
+
+// An exclusive slice element grown in place.
+func anExclusiveSliceElementGrownInPlace() {
+	println(3)
+}
+
+type W struct { v int }
+
+func (w inout W) Ref() int from w { return w.v }
+
+func bump(s inout Slot) { s.Ref() += 1 }
+
+// A small value of one word whose place is lent for writing.
+func aSmallValueOfOneWordWhosePlaceIsLentForWriting() {
+	w := W{v: 5}
+	bump(&w)
+	var s Slot = w
+	println(w.v, s.Ref())
+}
+
+// Two readers at once.
+func twoReadersAtOnce() {
+	var s Source = table()
+	a := &s.At(0)
+	b := &s.At(1)
+	println(a.name, b.name)
+}
+
+func add(a int, b int) int { return a + b }
+
+// Lent to a function twice.
+func lentToAFunctionTwice() {
+	var s Source = table()
+	println(add(s.At(0).hits, s.At(1).hits))
+}
+
+// Swapped through the interface.
+func swappedThroughTheInterface() {
+	var s Slot = Num{n: 1}
+	var t Slot = Num{n: 2}
+	swap(&s.Ref(), &t.Ref())
+	println(s.Ref(), t.Ref())
+}
+
+var g Cell = Num{n: 4}
+
+// A global.
+func aGlobal() { println(g.Get()) }
+
+type Adder interface { inout Add(e sink Entry) Entry from receiver }
+
+func (t inout Table) Add(e sink Entry) Entry from t {
+	t.es = append(t.es, e)
+	return t.es[len(t.es)-1]
+}
+
+// A sink parameter beside.
+func aSinkParameterBeside() {
+	var a Adder = Table{es: []Entry{}}
+	a.Add(Entry{name: "q", hits: 1, list: []int{}}).hits++
+	a.Add(Entry{name: "q", hits: 1, list: []int{}}).hits++
+	println(2)
+}
+
+func main() {
+	aPlaceReadThroughAnInterfaceValue()
+	aPlaceBorrowedThroughAnInterfaceValue()
+	aVariableLentAsAnInterfaceValue()
+	aValueInABoxWhosePlaceIsLent()
+	aSmallValueInTheSecondWord()
+	aPlaceThatAPlainVariableIsDeclaredFrom()
+	aPlaceWrittenThroughAnInterfaceValue()
+	aPlaceWrittenThroughALentVariable()
+	anInterfaceTypeAsTheTypeArgument()
+	aClauseThatNamesAParameter()
+	anEntryThatMayBeAbsent()
+	aResultThatMayFail()
+	anInterfaceValueInAField()
+	aMethodOfAnEmbeddedStruct()
+	aDeferredCall()
+	inALoopThatMakesAValueEachTurn()
+	aChainOfInterfaceValues()
+	anInterfaceThatEmbedsAnotherOne()
+	aMapEntryThroughAnInterface()
+	aPointerInAnInterface()
+	anElementThatIsASlice()
+	anExclusivePlaceOfASliceInAnInterface()
+	anExclusiveSliceElementGrownInPlace()
+	aSmallValueOfOneWordWhosePlaceIsLentForWriting()
+	twoReadersAtOnce()
+	lentToAFunctionTwice()
+	swappedThroughTheInterface()
+	aGlobal()
+	aSinkParameterBeside()
+}

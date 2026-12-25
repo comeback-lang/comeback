@@ -1,0 +1,4 @@
+package main
+
+func pick(f func(a []byte) []byte from a, b []byte, g func(a, b []byte) []byte from (a, b), n int) []byte from b {
+}

@@ -1,0 +1,174 @@
+package main
+
+// What a captured view borrows stays lent for as long as the function literal is used.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func count(yield func(int) bool) { _ = yield(1) && yield(2) && yield(3) }
+
+func (r Row) size() int { return len(r.Key) }
+
+// Source changed while the literal is used.
+func sourceChangedWhileTheLiteralIsUsed() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	h := func() int { return r.size() + r.n }
+	b[0] = 'x'
+	println(h())
+}
+
+// Source moved while the literal is used.
+func sourceMovedWhileTheLiteralIsUsed() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	h := func() int { return r.size() }
+	c := b
+	println(h(), len(c))
+}
+
+// Source ends before the literal is used.
+func sourceEndsBeforeTheLiteralIsUsed() {
+	c := []byte("zz")
+	r := Row{Key: c}
+	h := func() int { return r.size() }
+	{
+		b := []byte("abc")
+		r = Row{Key: b}
+	}
+	println(h())
+}
+
+// Source ends before the literal is used, made later.
+func sourceEndsBeforeTheLiteralIsUsedMadeLater() {
+	c := []byte("zz")
+	r := Row{Key: c}
+	{
+		b := []byte("abc")
+		r = Row{Key: b}
+	}
+	h := func() int { return r.size() }
+	println(h())
+}
+
+// View changed while the literal is used.
+func viewChangedWhileTheLiteralIsUsed() {
+	c := []byte("zz")
+	b := []byte("abc")
+	r := Row{Key: c}
+	h := func() int { return r.size() }
+	r = Row{Key: b}
+	println(h())
+}
+
+// Body changes the source.
+func bodyChangesTheSource() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	for i := range count { b[0] = byte(i); println(string(r.Key)) }
+}
+
+// Deferred literal, source changed.
+func deferredLiteralSourceChanged() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	defer func() { println("end", string(r.Key), r.n) }()
+	b[0] = 'x'
+}
+
+// Deferred literal, field given, old source changed.
+func deferredLiteralFieldGivenOldSourceChanged() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b}
+	defer func() { println("end", string(r.Key), r.n) }()
+	r.Key = c
+	b[0] = 'x'
+}
+
+// Deferred literal, new source ends.
+func deferredLiteralNewSourceEnds() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	defer func() { println("end", string(r.Key), r.n) }()
+	if len(b) > 1 {
+		c := []byte("def")
+		r = Row{Key: c}
+		println(len(r.Key))
+	}
+}
+
+// Deferred variable that holds a literal, source changed.
+func deferredVariableThatHoldsALiteralSourceChanged() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	f := func() { println("end", string(r.Key), r.n) }
+	defer f()
+	b[0] = 'x'
+}
+
+func both(f func() int, r inout Row) { println(f()) }
+
+// Called while the view is changed.
+func calledWhileTheViewIsChanged() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	both(func() int { return len(r.Key) }, &r)
+}
+
+// A deferred variable, view given another value, that changes.
+func aDeferredVariableViewGivenAnotherValueThatChanges() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b}
+	f := func() { println(string(r.Key)) }
+	defer f()
+	r = Row{Key: c}
+	c[0] = 'x'
+}
+
+// A deferred call that is given a literal, source changed.
+func aDeferredCallThatIsGivenALiteralSourceChanged() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	f := func() int { return len(r.Key) }
+	defer show(f)
+	b = []byte("zz")
+}
+
+func show(f func() int) { println(f()) }
+
+// Deferred literal that captures the source and a view.
+func deferredLiteralThatCapturesTheSourceAndAView() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	defer func() { b[0] = 'x'; println(string(r.Key)) }()
+}
+
+// Deferred literals, one writes what the other's view borrows.
+func deferredLiteralsOneWritesWhatTheOtherSViewBorrows() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	defer func() { println(string(r.Key)) }()
+	defer func() { b[0] = 'x' }()
+}
+
+func main() {
+	sourceChangedWhileTheLiteralIsUsed()
+	sourceMovedWhileTheLiteralIsUsed()
+	sourceEndsBeforeTheLiteralIsUsed()
+	sourceEndsBeforeTheLiteralIsUsedMadeLater()
+	viewChangedWhileTheLiteralIsUsed()
+	bodyChangesTheSource()
+	deferredLiteralSourceChanged()
+	deferredLiteralFieldGivenOldSourceChanged()
+	deferredLiteralNewSourceEnds()
+	deferredVariableThatHoldsALiteralSourceChanged()
+	calledWhileTheViewIsChanged()
+	aDeferredVariableViewGivenAnotherValueThatChanges()
+	aDeferredCallThatIsGivenALiteralSourceChanged()
+	deferredLiteralThatCapturesTheSourceAndAView()
+	deferredLiteralsOneWritesWhatTheOtherSViewBorrows()
+}

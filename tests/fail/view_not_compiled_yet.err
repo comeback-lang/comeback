@@ -16,76 +16,13 @@ error[E0199]: views among several results, or in a result with a name, are not s
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: declare one result without a name: a `view struct` may have a field for each value that belongs together
 
-error[E0199]: function types with views are not supported yet
-  at fail/view_not_compiled_yet.cb:13:28
-   |
-13 | func each(b []byte, f func(Row)) { f(Row{Key: b}) }
-   |                            ^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare a function or a method that takes the view, with a name at the top level of the file
-
-error[E0199]: views in the methods of an interface are not supported yet
-  at fail/view_not_compiled_yet.cb:16:9
-   |
-16 |     Next() Row?
-   |            ^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare a function or a method that takes the view, with a name at the top level of the file
-
 error[E0199]: views, returned from inside a loop over a function, are not supported yet
-  at fail/view_not_compiled_yet.cb:26:4
+  at fail/view_not_compiled_yet.cb:26:11
    |
 26 |             return Row{Key: b[i:]}
-   |             ^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |                    ^^^^^^^^^^^^^^^ not supported by this version of cb
    |
 note: this is part of the comeback language, but this version of cb does not compile it yet
 help: leave the loop first, as with `break`, and return the view after the loop
 
-error[E0199]: functions that take a view and are used as values are not supported yet
-  at fail/view_not_compiled_yet.cb:35:7
-   |
-35 |     f := size
-   |          ^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: call the function where it is needed: `size(...)`
-
-error[E0199]: methods of a view that are used as values are not supported yet
-  at fail/view_not_compiled_yet.cb:37:7
-   |
-37 |     g := r.Len
-   |          ^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: call the method where it is needed: `r.Len(...)`
-
-error[E0199]: views that a function literal takes from the function around it are not supported yet
-  at fail/view_not_compiled_yet.cb:39:31
-   |
-39 |     h := func() int { return len(r.Key) }
-   |                                  ^^^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: read what the literal needs before it, into variables that hold values of their own
-
-error[E0199]: function literals that take or return views are not supported yet
-  at fail/view_not_compiled_yet.cb:41:14
-   |
-41 |     k := func(x Row) int { return 1 }
-   |                 ^^^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare a function or a method that takes the view, with a name at the top level of the file
-
-error[E0199]: views that a function literal takes from the function around it are not supported yet
-  at fail/view_not_compiled_yet.cb:44:14
-   |
-44 |         println(i, r.Len())
-   |                    ^ not supported by this version of cb
-   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: read what the literal needs before it, into variables that hold values of their own
-
-cb: found 10 errors; run `cb explain E0199` to read more about the first
+cb: found 3 errors; run `cb explain E0199` to read more about the first

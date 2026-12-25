@@ -1,13 +1,13 @@
-error[E0812]: `xs` is borrowed while a function literal captures it for writing
-  at fail/deferred_call_beside_writing_literal.cb:11:13
+error[E0814]: calling the function literal changes `xs`, and it is borrowed by the same statement
+  at fail/deferred_call_beside_writing_literal.cb:11:17
    |
 11 |     defer each(xs, func(x int) { xs = append(xs, x, x, x, x, x, x, x, x) })
-   |                ^^ `xs` is borrowed here
-   |                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
-   |                                  ~~ the function literal writes `xs` here
+   |                ~~ and `xs` is borrowed here
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the function literal is held here, to be called
+   |                                  ~~ the function literal borrows `xs` here, to write through it
    |
-note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
-note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
-help: the call takes the function literal while `xs` is lent to it, so the literal cannot use `xs`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `xs` after the call
+note: what a call is lent for writing has to be the only way it reaches that value, and a function value that changes a value is such a way: the call could change the value through the one while it reads it through the other
+help: give the call a value of its own in place of `xs`: a copy or a `clone`
+help: or let the function work on what the call hands it, gather in a variable of its own what is to be done, and do that to `xs` after the call
 
-cb: found 1 error; run `cb explain E0812` to read more about it
+cb: found 1 error; run `cb explain E0814` to read more about it

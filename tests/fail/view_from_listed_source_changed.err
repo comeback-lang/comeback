@@ -1,0 +1,89 @@
+error[E0810]: `r` is changed while `x` borrows from it
+  at fail/view_from_listed_source_changed.cb:42:2
+   |
+41 |     x := r.Row(1)
+   |          ~ the result of `r.Row(1)` borrows `r` here
+42 |     r = Raw([]byte("de"))
+   |     ^^^^^^^^^^^^^^^^^^^^^ `r` is changed here
+43 |     println(string(x.Key))
+   |                    ~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `h` is changed while `x` borrows from it
+  at fail/view_from_listed_source_changed.cb:49:2
+   |
+48 |     x := h.Head()
+   |          ~ the result of `h.Head()` borrows `h` here
+49 |     h = Buf{data: []byte("de")}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `h` is changed here
+50 |     println(string(x.Key))
+   |                    ~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `h`, and what the view refers to is not known here, so that all of `h` stays lent from the call to the last use of the view
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `h` is changed while `x` borrows from it
+  at fail/view_from_listed_source_changed.cb:56:3
+   |
+55 |     for x := h.Next(1) {
+   |              ~ the result of `h.Next(1)` borrows `h` here
+56 |         h = Buf{data: []byte("de")}
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `h` is changed here
+57 |         println(string(x.Key))
+   |                        ~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `h`, and what the view refers to is not known here, so that all of `h` stays lent from the call to the last use of the view
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: `r` does not live as long as the borrow of it
+  at fail/view_from_listed_source_changed.cb:66:7
+   |
+66 |         x = r.Row(1)
+   |             ^ the result of `r.Row(1)` borrows `r` here
+67 |     }
+   |     ~ `r` is freed here, where its scope ends
+68 |     println(string(x.Key))
+   |                    ~~~~~ and `x` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: declare `r` where `x` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `u` is changed while `x` borrows from it
+  at fail/view_from_listed_source_changed.cb:79:2
+   |
+78 |     x := u.Row(1)
+   |          ~ the result of `u.Row(1)` borrows `u` here
+79 |     u = Raw([]byte("de"))
+   |     ^^^^^^^^^^^^^^^^^^^^^ `u` is changed here
+80 |     println(string(x.Key))
+   |                    ~~~~~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `u`, and what the view refers to is not known here, so that all of `u` stays lent from the call to the last use of the view
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r` is given another value while `x` borrows from it
+  at fail/view_from_listed_source_changed.cb:88:6
+   |
+88 |         if r := &as[i].(Rows) {
+   |            ^^^^^^^^^^^^^^^^^^ `r` is given another value here when the loop comes round
+89 |             println(string(x.Key))
+   |                            ~~~~~ `x` is used here, after that
+   |
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. A borrow of it is good until the next one is made in its place
+note: `x` was made from `r`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `x` for the last time before this
+help: or keep a borrow of the place that is asked, and ask it again where the methods are called
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first

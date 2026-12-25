@@ -1,4 +1,4 @@
 package main
 
-func Zip(a []int, b []int) iter.Seq[int] from a, b {
+func Zip(a []int, b []int) iter.Seq[int] from (a, b) {
 }

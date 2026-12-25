@@ -1,0 +1,87 @@
+error[E0810]: `c.n` is changed while `show` holds `c` as its receiver, for a deferred call
+  at fail/method_value_given_to_a_deferred_call.cb:28:2
+   |
+26 |     show := c.show
+   |             ~ `show` holds `c` as its receiver from here on
+27 |     defer run(show)
+28 |     c.n = 2
+   |     ^^^^^^^ `c.n` is changed here
+29 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: until then the receiver may be read, and may not be changed, moved or freed
+help: make the change before the method value is made
+help: or defer a function literal that calls the method on `c`: a literal uses the variable as it is when the function returns
+
+error[E0810]: `c` is lent for writing while `show` holds it as its receiver, for a deferred call
+  at fail/method_value_given_to_a_deferred_call.cb:35:2
+   |
+33 |     show := c.show
+   |             ~ `show` holds `c` as its receiver from here on
+34 |     defer show()
+35 |     c.bump()
+   |     ^ `c` is lent for writing here
+36 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: until then the receiver may be read, and may not be changed, moved or freed
+help: make the change before the method value is made
+help: or defer a function literal that calls the method on `c`: a literal uses the variable as it is when the function returns
+
+error[E0810]: `d.last` is changed while `show` holds `d` as its receiver, for a deferred call
+  at fail/method_value_given_to_a_deferred_call.cb:42:2
+   |
+40 |     show := d.show
+   |             ~ `show` holds `d` as its receiver from here on
+41 |     defer run(show)
+42 |     d.last[1] = 2
+   |     ^^^^^^^^^^^^^ `d.last` is changed here
+43 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: until then the receiver may be read, and may not be changed, moved or freed
+help: make the change before the method value is made
+help: or defer a function literal that calls the method on `d`: a literal uses the variable as it is when the function returns
+
+error[E0810]: `l.items` is changed while `show` holds `l` as its receiver, for a deferred call
+  at fail/method_value_given_to_a_deferred_call.cb:49:2
+   |
+47 |     show := l.show
+   |             ~ `show` holds `l` as its receiver from here on
+48 |     defer func() { show() }()
+49 |     l.items = append(l.items, 3)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `l.items` is changed here
+50 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: until then the receiver may be read, and may not be changed, moved or freed
+help: make the change before the method value is made
+help: or defer a function literal that calls the method on `l`: a literal uses the variable as it is when the function returns
+
+error[E0811]: `l` is moved while a deferred call still needs it
+  at fail/method_value_given_to_a_deferred_call.cb:56:15
+   |
+54 |     show := l.show
+   |             ~ `show` holds `l` as its receiver from here on
+55 |     defer run(show)
+56 |     println(keep(l))
+   |                  ^ `l` is moved here
+57 | }
+   | ~ a deferred call uses `show` here, when the function returns
+   |
+note: a method value is called on the receiver that it was made with, and a deferred call runs when the function returns: the receiver has to be there until then, and a value that is moved is no longer there
+help: give the method value a receiver of its own: a variable that is declared for it, with a copy or a `clone` of `l`
+
+error[E0813]: `l` does not live until the function returns, where a deferred call uses it
+  at fail/method_value_given_to_a_deferred_call.cb:62:11
+   |
+62 |         show := l.show
+   |                 ^ `show` holds `l` as its receiver from here on
+63 |         defer run(show)
+64 |     }
+   |     ~ `l` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: declare `l` in the outermost block of the function, so that it lives until the function returns
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first

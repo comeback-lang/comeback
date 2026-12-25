@@ -1,0 +1,24 @@
+package main
+
+// A function literal lends what it was passed as a declared function does, and is offered the
+// same clause.
+
+type Request view struct {
+	Path []byte
+	n    int
+}
+
+type Set struct {
+	list []Item
+}
+
+type Item struct {
+	name []byte
+}
+
+func main() {
+	f := func(r Request) []byte { return r.Path }
+	g := func(s Set, i int) Item { return s.list[i] }
+	s := Set{list: []Item{Item{name: []byte("a")}}}
+	println(len(f(Request{Path: s.list[0].name, n: 1})), len(g(s, 0).name))
+}

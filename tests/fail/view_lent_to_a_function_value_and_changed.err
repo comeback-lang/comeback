@@ -1,0 +1,80 @@
+error[E0812]: `l` is lent for reading while the body of the loop changes it
+  at fail/view_lent_to_a_function_value_and_changed.cb:23:17
+   |
+23 |     for r := range l.Rows { l.data = [][]byte{}; println(string(r.Key)) }
+   |                    ^ `l` is lent for reading here, for the whole loop
+   |                             ~~~~~~ the body of the loop changes `l.data` here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: what the call is lent stays lent until the loop has ended, and the body borrows the variables it uses for as long
+help: let the body work on what each turn hands it, gather in a variable that is declared before the loop what is to be done, and do that to `l` after the loop
+
+error[E0812]: `r` is read while `f` captures it for writing
+  at fail/view_lent_to_a_function_value_and_changed.cb:31:12
+   |
+30 |     f := func(x Row) int { r.n = 2; return x.n + len(x.Key) }
+   |                            ~~~ the function literal writes `r.n` here
+31 |     println(f(r))
+   |             ~~~~ `f` is used here, by the same statement
+   |               ^ `r` is read here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0812]: `r` is read while `f` captures it for writing
+  at fail/view_lent_to_a_function_value_and_changed.cb:39:12
+   |
+38 |     f := func(x Row) int { r.n = 2; return x.n }
+   |                            ~~~ the function literal writes `r.n` here
+39 |     println(f(r))
+   |             ~~~~ `f` is used here, by the same statement
+   |               ^ `r` is read here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0810]: `b` is captured by a function literal that writes it while `r` borrows from it
+  at fail/view_lent_to_a_function_value_and_changed.cb:46:21
+   |
+45 |     r := Row{Key: b, n: 1}
+   |                   ~ `r` borrows `b` here
+46 |     f := func(x Row) { b[0] = 'x'; println(string(x.Key)) }
+   |                        ^ `b` is captured by a function literal that writes it here
+47 |     f(r)
+   |       ~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is captured by a function literal that writes it while `r` borrows from it
+  at fail/view_lent_to_a_function_value_and_changed.cb:54:21
+   |
+53 |     r := Row{Key: b, n: 1}
+   |                   ~ `r` borrows `b` here
+54 |     f := func(x Row) { b = []byte("zz"); println(string(x.Key)) }
+   |                        ^ `b` is captured by a function literal that writes it here
+55 |     f(r)
+   |       ~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while it is borrowed
+  at fail/view_lent_to_a_function_value_and_changed.cb:66:2
+   |
+65 |     defer f(Row{Key: b})
+   |                      ~ `b` is borrowed here
+66 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+67 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or give the deferred call what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+cb: found 6 errors; run `cb explain E0812` to read more about the first

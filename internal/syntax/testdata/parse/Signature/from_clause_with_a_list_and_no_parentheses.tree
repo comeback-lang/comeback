@@ -1,0 +1,14 @@
+File package=main
+
+error[E0101]: several names after `from` stand in parentheses
+  at Signature/from_clause_with_a_list_and_no_parentheses.cb:3:47
+  |
+3 | func Zip(a []int, b []int) iter.Seq[int] from a, b {
+  |                                          ~~~~ `from` says which parameter the result borrows from
+  |                                               ^^^^ a list without parentheses
+  |
+note: in a list of parameters, a comma after the clause of a function type starts the next parameter
+help: put the names in parentheses
+  |
+3 | func Zip(a []int, b []int) iter.Seq[int] from (a, b) {
+  |                                               +    +

@@ -1,0 +1,105 @@
+error[E0810]: `s` is lent for writing while `e` borrows from it
+  at fail/from_listed_source_changed.cb:43:2
+   |
+42 |     e := s.At(1)
+   |          ~ the result of `s.At(1)` borrows `s` here
+43 |     s.Add("c")
+   |     ^ `s` is lent for writing here: the call may change it
+44 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `s` is changed while `e` borrows from it
+  at fail/from_listed_source_changed.cb:50:2
+   |
+49 |     e := &s.At(1)
+   |           ~ the result of `s.At(1)` borrows `s` here
+50 |     s = One{e: Entry{name: "z", list: []int{}}}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `s` is changed here
+51 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `s` is moved while `e` borrows from it
+  at fail/from_listed_source_changed.cb:57:7
+   |
+56 |     e := &s.At(1)
+   |           ~ the result of `s.At(1)` borrows `s` here
+57 |     keep(s)
+   |          ^ `s` is moved here
+58 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there is declared with a `from` clause: it returns a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before `s` is moved: a borrow ends where it is last used
+
+error[E0810]: `h.s` is changed while `e` borrows from it
+  at fail/from_listed_source_changed.cb:68:2
+   |
+67 |     e := &h.s.At(1)
+   |           ~~~ the result of `h.s.At(1)` borrows `h.s` here
+68 |     h.s = table()
+   |     ^^^^^^^^^^^^^ `h.s` is changed here
+69 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `h.s`, and which place is not known here, so that all of `h.s` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `t.es` is changed while `e` borrows from `t`
+  at fail/from_listed_source_changed.cb:78:2
+   |
+77 |     e := &pick(t, 1)
+   |                ~ the result of `pick(t, 1)` borrows `t` here
+78 |     t.es = []Entry{}
+   |     ^^^^^^^^^^^^^^^^ `t.es` is changed here
+79 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `u` is changed while `e` borrows from it
+  at fail/from_listed_source_changed.cb:90:2
+   |
+89 |     e := &u.At(1)
+   |           ~ the result of `u.At(1)` borrows `u` here
+90 |     u = One{e: Entry{name: "z", list: []int{}}}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `u` is changed here
+91 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `u`, and which place is not known here, so that all of `u` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `a` is changed while `e` borrows from it
+  at fail/from_listed_source_changed.cb:98:2
+   |
+96 |     s := &a.(Source) or { return }
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~ `e` borrows `a` here
+97 |     e := &s.At(0)
+98 |     a = 3
+   |     ^^^^^ `a` is changed here
+99 |     println(e.name)
+   |             ~~~~~~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 7 errors; run `cb explain E0810` to read more about the first

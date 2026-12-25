@@ -1,0 +1,221 @@
+error[E0810]: `b` is changed while `h` borrows from it
+  at fail/view_captured_and_its_source_changed.cb:19:2
+   |
+17 |     r := Row{Key: b, n: 1}
+   |                   ~ `r` borrows `b` here
+18 |     h := func() int { return r.size() + r.n }
+19 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+20 |     println(h())
+   |             ~~~ `h` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `h` was made from `r`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `h` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `b` is moved while `h` borrows from it
+  at fail/view_captured_and_its_source_changed.cb:28:7
+   |
+26 |     r := Row{Key: b, n: 1}
+   |                   ~ `r` borrows `b` here
+27 |     h := func() int { return r.size() }
+28 |     c := b
+   |          ^ `b` is moved here
+29 |     println(h(), len(c))
+   |             ~~~ `h` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: `h` was made from `r`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `h` for the last time before `b` is moved: a borrow ends where it is last used
+
+error[E0810]: `r` is changed while `h` captures it
+  at fail/view_captured_and_its_source_changed.cb:39:3
+   |
+36 |     h := func() int { return r.size() }
+   |                              ~ the function literal uses `r` here
+  ...
+39 |         r = Row{Key: b}
+   |         ^^^^^^^^^^^^^^^ `r` is changed here
+40 |     }
+41 |     println(h())
+   |             ~~~ `h` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `h` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: `b` does not live as long as the borrow of it
+  at fail/view_captured_and_its_source_changed.cb:50:16
+   |
+50 |         r = Row{Key: b}
+   |                      ^ `r` borrows `b` here
+51 |     }
+   |     ~ `b` is freed here, where its scope ends
+52 |     h := func() int { return r.size() }
+   |                              ~ and `r` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+help: declare `b` where `r` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `r` is changed while `h` captures it
+  at fail/view_captured_and_its_source_changed.cb:62:2
+   |
+61 |     h := func() int { return r.size() }
+   |                              ~ the function literal uses `r` here
+62 |     r = Row{Key: b}
+   |     ^^^^^^^^^^^^^^^ `r` is changed here
+63 |     println(h())
+   |             ~~~ `h` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `h` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed by the body of the loop while `r` borrows from it
+  at fail/view_captured_and_its_source_changed.cb:70:25
+   |
+69 |     r := Row{Key: b}
+   |                   ~ `r` borrows `b` here
+70 |     for i := range count { b[0] = byte(i); println(string(r.Key)) }
+   |                            ^ `b` is changed here, by the body of the loop
+   |                                                           ~ the loop uses `r` here, and runs its body from inside that use
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `r` is no longer used
+
+error[E0810]: `b` is changed while `r` borrows from it
+  at fail/view_captured_and_its_source_changed.cb:78:2
+   |
+76 |     r := Row{Key: b}
+   |                   ~ `r` borrows `b` here
+77 |     defer func() { println("end", string(r.Key), r.n) }()
+78 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+79 | }
+   | ~ a deferred call uses `r` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `r` is declared: the deferred call uses `r` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `b` is changed while `r` borrows from it
+  at fail/view_captured_and_its_source_changed.cb:88:2
+   |
+85 |     r := Row{Key: b}
+   |                   ~ `r` borrows `b` here
+  ...
+88 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+89 | }
+   | ~ a deferred call uses `r` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `r` is declared: the deferred call uses `r` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0813]: `c` does not live as long as the borrow of it
+  at fail/view_captured_and_its_source_changed.cb:98:16
+    |
+ 98 |         r = Row{Key: c}
+    |                      ^ `r` borrows `c` here
+ 99 |         println(len(r.Key))
+100 |     }
+    |     ~ `c` is freed here, where its scope ends
+101 | }
+    | ~ and a deferred call uses `r` here, when the function returns
+    |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+help: declare `c` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `b` is changed while `f` uses `r`, which borrows from it
+  at fail/view_captured_and_its_source_changed.cb:109:2
+    |
+106 |     r := Row{Key: b}
+    |                   ~ `r` borrows `b` here
+   ...
+109 |     b[0] = 'x'
+    |     ^^^^^^^^^^ `b` is changed here
+110 | }
+    | ~ a deferred call uses `f` here, when the function returns
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` uses `r`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `r` borrows `b`: `f` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `r`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: `r` is lent for writing while a function literal captures it
+  at fail/view_captured_and_its_source_changed.cb:118:41
+    |
+118 |     both(func() int { return len(r.Key) }, &r)
+    |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+    |                                  ~ the function literal uses `r` here
+    |                                            ^^ `r` is lent for writing here: the call may change it
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: the call takes the function literal while `r` is lent to it, so the literal cannot use `r`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `r` after the call
+
+error[E0810]: `c` is changed while `f` uses `r`, which borrows from it
+  at fail/view_captured_and_its_source_changed.cb:129:2
+    |
+128 |     r = Row{Key: c}
+    |                  ~ `r` borrows `c` here
+129 |     c[0] = 'x'
+    |     ^^^^^^^^^^ `c` is changed here
+130 | }
+    | ~ a deferred call uses `f` here, when the function returns
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` uses `r`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `r` borrows `c`: `f` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `r`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: `b` is changed while `f` uses `r`, which borrows from it
+  at fail/view_captured_and_its_source_changed.cb:138:2
+    |
+135 |     r := Row{Key: b}
+    |                   ~ `r` borrows `b` here
+   ...
+138 |     b = []byte("zz")
+    |     ^^^^^^^^^^^^^^^^ `b` is changed here
+139 | }
+    | ~ a deferred call uses `f` here, when the function returns
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` uses `r`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `r` borrows `b`: `f` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `r`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: a deferred call changes `b` while it uses `r`, which borrows from it
+  at fail/view_captured_and_its_source_changed.cb:147:17
+    |
+146 |     r := Row{Key: b}
+    |                   ~ `r` borrows `b` here, and the deferred call uses that borrow when it runs
+147 |     defer func() { b[0] = 'x'; println(string(r.Key)) }()
+    |                    ^ the deferred call changes `b` here, when it runs
+    |
+note: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: defer a call of its own that uses `r`, after this one: the deferred calls run in the reverse order of their `defer` statements
+help: or leave `r` out of the deferred call
+
+error[E0810]: a deferred call changes `b` while `r`, which another deferred call uses, borrows from it
+  at fail/view_captured_and_its_source_changed.cb:155:17
+    |
+153 |     r := Row{Key: b}
+    |                   ~ `r` borrows `b` here
+154 |     defer func() { println(string(r.Key)) }()
+    |                                   ~ this deferred call uses `r` when it runs, which is after that
+155 |     defer func() { b[0] = 'x' }()
+    |                    ^ this deferred call changes `b` when it runs
+    |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: if the call that uses `r` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+cb: found 15 errors; run `cb explain E0810` to read more about the first

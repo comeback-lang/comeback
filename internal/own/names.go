@@ -5,7 +5,6 @@ import (
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 	"strconv"
-	"strings"
 )
 
 // naming says which package variables every function of a program uses by name,
@@ -371,7 +370,7 @@ func (ls *loans) deferredAndNamed(n naming, b int, j int, st *held) []lentNamed 
 		if f := ls.p.Funcs[callee]; f.Bound {
 			// A method value: the call goes through a function value.
 			callee, value = -1, true
-		} else if dot := strings.LastIndex(f.Name, ".func"); dot >= 0 && !strings.Contains(f.Name[dot+1:], ".") {
+		} else if isLiteral(f) {
 			literal = true
 		}
 	}

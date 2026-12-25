@@ -1,0 +1,97 @@
+package main
+
+// An interface value holds a small value itself, and in no box: what is lent of it is a
+// place inside the interface value.
+
+type Cell interface {
+	Get() int from receiver
+	inout Ref() int from receiver
+}
+
+type Small struct {
+	v int
+}
+
+func (s Small) Get() int from s { return s.v }
+
+func (s inout Small) Ref() int from s { return s.v }
+
+type Big struct {
+	a [4]int
+}
+
+func (b Big) Get() int from b { return b.a[2] }
+
+func (b inout Big) Ref() int from b { return b.a[2] }
+
+func replaced() {
+	var c Cell = Small{v: 7}
+	p := &c.Get()
+	c = Big{a: [4]int{0, 0, 8, 0}}
+	println(p)
+}
+
+func swap2(a, b inout int) { a, b = b, a }
+
+func twoAtOnce() {
+	var c Cell = Small{v: 7}
+	swap2(&c.Ref(), &c.Ref())
+}
+
+func readWhileWritten() {
+	var c Cell = Big{a: [4]int{0, 0, 8, 0}}
+	p := &c.Ref()
+	println(c.Get())
+	p = 3
+}
+
+// Each assertion shows a value of its own, and the next one is made in its place.
+func nextTurn() {
+	as := []any{Small{v: 1}, Small{v: 2}, Small{v: 3}}
+	n := 0
+	p := &n
+	for i := range 3 {
+		if c := &as[i].(Cell) {
+			println(p)
+			p = &c.Get()
+		}
+	}
+	println(p)
+}
+
+func elementGiven() {
+	cs := []Cell{Small{v: 1}, Big{a: [4]int{0, 0, 2, 0}}}
+	n := 1
+	p := &n
+	for i := range cs {
+		p = &cs[i].Get()
+	}
+	cs[0] = Small{v: 4}
+	println(p)
+}
+
+type Picker interface {
+	Pick(xs []int) int from xs
+}
+
+type Last struct{}
+
+func (l Last) Pick(xs []int) int from xs { return xs[len(xs)-1] }
+
+// The clause names the parameter, and the parameter stays lent.
+func parameter() {
+	xs := []int{1, 2, 3}
+	var p Picker = Last{}
+	a := &p.Pick(xs)
+	xs = append(xs, 4)
+	println(a)
+}
+
+func main() {
+	replaced()
+	twoAtOnce()
+	readWhileWritten()
+	nextTurn()
+	elementGiven()
+	parameter()
+}

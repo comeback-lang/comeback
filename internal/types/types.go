@@ -646,8 +646,8 @@ func (t *Table) Mutating(x Type) Type {
 // type x, whose one result borrows from parameter from, or from the receiver of the
 // method when from is -1. Whoever calls such a function holds a value that borrows from
 // an argument, so the mark is part of the type: a function with it stands for no
-// function without it, a method with it is none that an interface lists, and no
-// constraint is satisfied by it. No program writes such a type.
+// function without it, a method with it is none that an interface lists without it, and
+// no constraint is satisfied by it.
 //
 // How the result borrows is part of the mark, since a type argument would hide it: see
 // Lending.
@@ -656,6 +656,7 @@ func (t *Table) Borrowing(x Type, from int, how Lending) Type {
 	if n.kind != KindFunc || n.borrows != 0 || from < -1 || from >= int(n.count) {
 		return x
 	}
+	how = t.lendingAs(n.results, how)
 	n.borrows, n.owning, n.lending = int32(from)+2, x, how
 	return t.add(n, "from "+strconv.Itoa(from)+" "+strconv.Itoa(int(how))+" "+id(x))
 }
@@ -678,6 +679,11 @@ const (
 	// LendsSelf is set for a clause that names the variable which holds a view, `from &p`: the
 	// result may refer to what the view itself holds, and not only to what the view borrows.
 	LendsSelf
+	// LendsWrites is set for a method with an `inout` receiver that lends a place of it, which
+	// can be written through. Of a parameter the mode in the type says so; of a receiver the
+	// type of a method says nothing else, and an interface that lists such a method is not
+	// implemented by one that lends the place for reading.
+	LendsWrites
 )
 
 // LendingOf returns how a result of the type x borrows where a function is declared.
@@ -690,6 +696,145 @@ func (t Table) LendingOf(x Type) Lending {
 		how |= LendsWhole
 	}
 	return how
+}
+
+// lendingAs returns how with nothing in it that makes no difference for a function with the
+// results given. LendsWhole tells the place of a slice from a window, the place of an optional
+// from an optional that holds a borrow, and the place of a function value from one that
+// borrows. An instance whose type argument is any other type lends what a function does that
+// is written with that type, and the two have one type.
+func (t Table) lendingAs(results Type, how Lending) Lending {
+	if how&LendsWhole == 0 || t.Count(results) != 1 {
+		return how
+	}
+	held := t.At(results, 0)
+	if t.Kind(held) == KindResult {
+		held = t.Value(held)
+	}
+	if how&LendsMaybe != 0 && t.Under(held) == KindOptional {
+		held = t.Elem(t.Underlying(held))
+	}
+	if t.Kind(held) == KindParam {
+		return how
+	}
+	switch t.Under(held) {
+	case KindSlice, KindOptional, KindFunc:
+		return how
+	}
+	return how &^ LendsWhole
+}
+
+// SameLending reports whether two function types say the same of what their results borrow.
+func (t Table) SameLending(x Type, y Type) bool {
+	return t.types[x].borrows == t.types[y].borrows && t.types[x].lending == t.types[y].lending
+}
+
+// LentResults returns the results of a function type as the passes after the checker have
+// them: where the result is a place of the parameter that the type names, the borrow of it,
+// alone, in the optional or in the result that is declared. Every other function type has
+// the results that it is written with.
+func (t *Table) LentResults(x Type) Type {
+	n := t.types[x]
+	if n.kind != KindFunc || n.borrows == 0 || t.Count(n.results) != 1 {
+		return n.results
+	}
+	// A receiver stands in no function type. That of a method which an interface lists is a
+	// value of any type, and no view.
+	mode, viewed := ModeDefault, false
+	if n.lending&LendsWrites != 0 {
+		mode = ModeInout
+	}
+	if n.borrows > 1 {
+		from := int(n.borrows) - 2
+		mode, viewed = t.ParamMode(x, from), t.HoldsBorrow(t.At(x, from))
+	}
+	whole := t.At(n.results, 0)
+	held := whole
+	fails := t.Kind(whole) == KindResult
+	if fails {
+		held = t.Value(whole)
+	}
+	maybe := n.lending&LendsMaybe != 0 && t.Under(held) == KindOptional
+	inner := held
+	if maybe {
+		inner = t.Elem(t.Underlying(held))
+	}
+	switch {
+	case mode == ModeSink:
+		return n.results
+	case t.HoldsBorrow(held):
+		// A view is a value, and a slice of views too, but for a window of what the
+		// parameter holds.
+		if n.lending&LendsSelf == 0 || t.Under(inner) != KindSlice {
+			return n.results
+		}
+	case n.lending&^LendsSelf == 0 && t.Under(held) == KindFunc:
+		return n.results // a function value that borrows
+	}
+	lent := t.Borrow(inner, mode == ModeInout && !viewed, t.lendsWindow(inner, n.lending))
+	if maybe {
+		lent = t.Optional(lent)
+	}
+	if fails {
+		lent = t.Result(lent, t.Err(whole))
+	}
+	return t.Tuple([]Type{lent})
+}
+
+// lendsWindow reports whether a function that lends a place of the type held lends a window of
+// a slice, and not the place of the slice itself.
+func (t Table) lendsWindow(held Type, how Lending) bool {
+	return t.Under(held) == KindSlice && how&LendsWhole == 0
+}
+
+// LentWhole reports whether the parameter that a `from` clause names is lent where it is,
+// by its address, though a value of its type is passed on its own everywhere else: the
+// result of the function may be a part of it. param is its type, result what the function is
+// declared to return, without the error, and how what its type says of the result.
+//
+// A slice is lent as one is everywhere else, by its bits, since its elements are where they
+// are, but for a function that may return the place of the slice itself. A view is copied:
+// what is returned is a part of what it borrows, and only `from &p` says that it may be a part
+// of the view.
+func (t Table) LentWhole(param Type, result Type, how Lending) bool {
+	held := result
+	if how&LendsMaybe != 0 && t.Under(held) == KindOptional {
+		held = t.Elem(t.Underlying(held))
+	}
+	viewed := t.HoldsBorrow(result)
+	switch {
+	case !viewed && how&^LendsSelf == 0 && t.Under(result) == KindFunc:
+		// A function value that borrows: it holds the address of what it was lent, or the
+		// bits of a slice. Of a view it holds a copy, but where the clause names the view.
+		return how&LendsSelf != 0 && t.HoldsBorrow(param) && t.Under(param) != KindSlice
+	case t.HoldsBorrow(param) && how&LendsSelf == 0:
+		return false
+	case t.Under(param) != KindSlice:
+		return true
+	case viewed:
+		return t.refersTo(result, KindSlice, 0)
+	}
+	return held == param && !t.lendsWindow(held, how)
+}
+
+// ParamLentWhole reports what LentWhole does for parameter i of a function type.
+func (t Table) ParamLentWhole(x Type, i int) bool {
+	n := t.types[x]
+	if n.kind != KindFunc || int(n.borrows) != i+2 || t.Count(n.results) != 1 || t.ParamMode(x, i) != ModeDefault {
+		return false
+	}
+	result, how := t.At(n.results, 0), n.lending
+	if t.Kind(result) == KindResult {
+		result = t.Value(result)
+	}
+	// The passes after the checker have a borrow in place of what is lent (see LentResults).
+	if t.Kind(result) == KindOptional && t.Kind(t.Elem(result)) == KindBorrow {
+		result, how = t.Elem(result), how&^LendsMaybe
+	}
+	if t.Kind(result) == KindBorrow {
+		result = t.Elem(result)
+	}
+	return t.LentWhole(t.At(x, i), result, how)
 }
 
 // Lends returns how the result of a function type borrows (see Borrows).
@@ -781,7 +926,7 @@ func (t Table) ReadsApart(x Type, y Type) (int, bool) {
 	if t.types[b].mutating {
 		a, b = t.Promising(a), t.Promising(b)
 	}
-	if a == b || t.types[a].mutating != t.types[b].mutating || t.types[a].borrows != t.types[b].borrows {
+	if a == b || t.types[a].mutating != t.types[b].mutating || !t.SameLending(a, b) {
 		return -1, false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
@@ -1706,7 +1851,7 @@ func (t Table) text(x Type, brief bool) string {
 			case m.Mode == ModeInout:
 				mode = "inout "
 			}
-			parts = append(parts, mode+m.Name+strings.TrimPrefix(t.part(m.Sig, brief), "func"))
+			parts = append(parts, mode+m.Name+strings.TrimPrefix(t.signature(m.Sig, brief, true), "func"))
 		}
 		if n.count > 0 {
 			members := []string{}
@@ -1767,49 +1912,112 @@ func (t Table) text(x Type, brief bool) string {
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
 	case KindFunc:
-		// A mode follows a name, so a type that has one names its parameters `_`.
-		parts := []string{}
-		for i := 0; i < int(n.count); i++ {
-			p := t.elems[int(n.first)+i]
-			lead := ""
-			if n.mfirst >= 0 {
-				lead = "_ "
-				switch t.modes[int(n.mfirst)+i] {
-				case ModeInout:
-					lead = "_ inout "
-					if t.wholes[int(n.mfirst)+i] {
-						lead = "_ inout var "
-					}
-				case ModeSink:
-					lead = "_ sink "
-				}
-			}
-			if n.variadic && i == int(n.count)-1 {
-				parts = append(parts, lead+"..."+t.part(t.Elem(p), brief))
-			} else {
-				parts = append(parts, lead+t.part(p, brief))
-			}
-		}
-		text := "func(" + strings.Join(parts, ", ") + ")"
-		if n.mutating {
-			text = "mutating " + text
-		}
-		switch t.Count(n.results) {
-		case 0:
-		case 1:
-			text += " " + t.part(t.At(n.results, 0), brief)
-		default:
-			text += " " + t.part(n.results, brief)
-		}
-		switch {
-		case n.borrows == 1:
-			text += " from the receiver"
-		case n.borrows > 1:
-			text += " from parameter " + strconv.Itoa(int(n.borrows)-1)
-		}
-		return text
+		return t.signature(x, brief, false)
 	}
 	return basicNames[n.kind]
+}
+
+// signature writes a function type. With listed set it is that of a method which an interface
+// lists, whose result may borrow from the value that the method is called on as well.
+func (t Table) signature(x Type, brief bool, listed bool) string {
+	n := t.types[x]
+	// A mode follows a name, so a type that has one names its parameters `_`. So does
+	// one with a clause, but for the parameter that the clause names.
+	parts := []string{}
+	clause := t.clauseText(x, listed)
+	for i := 0; i < int(n.count); i++ {
+		p := t.elems[int(n.first)+i]
+		lead, name := "", "_ "
+		if int(n.borrows) == i+2 && clause != "" {
+			name = "p "
+		}
+		if n.mfirst >= 0 || n.borrows > 1 && clause != "" {
+			lead = name
+		}
+		if n.mfirst >= 0 {
+			switch t.modes[int(n.mfirst)+i] {
+			case ModeInout:
+				lead = name + "inout "
+				if t.wholes[int(n.mfirst)+i] {
+					lead = name + "inout var "
+				}
+			case ModeSink:
+				lead = name + "sink "
+			}
+		}
+		if n.variadic && i == int(n.count)-1 {
+			parts = append(parts, lead+"..."+t.part(t.Elem(p), brief))
+		} else {
+			parts = append(parts, lead+t.part(p, brief))
+		}
+	}
+	text := "func(" + strings.Join(parts, ", ") + ")"
+	if n.mutating {
+		text = "mutating " + text
+	}
+	switch t.Count(n.results) {
+	case 0:
+	case 1:
+		result := t.At(n.results, 0)
+		if clause != "" && t.endsInFunc(result) {
+			text += " (" + t.part(result, brief) + ")"
+			break
+		}
+		text += " " + t.part(result, brief)
+	default:
+		text += " " + t.part(n.results, brief)
+	}
+	return text + clause
+}
+
+// Listed writes a method as an interface lists it, without its mode: `At(int) Row from receiver`.
+func (t Table) Listed(name string, sig Type) string {
+	return name + strings.TrimPrefix(t.signature(sig, false, true), "func")
+}
+
+// endsInFunc reports whether the text of a type ends in a function type, which would take a
+// `from` clause that stands behind it for its own.
+func (t Table) endsInFunc(x Type) bool {
+	switch t.Kind(x) {
+	case KindFunc:
+		return true
+	case KindSlice, KindArray, KindPointer, KindMap:
+		return t.endsInFunc(t.Elem(x))
+	}
+	return false
+}
+
+// clauseText returns the `from` clause of a function type as a program writes it, or nothing
+// where the type has none, or where it needs none: the result is a view, and a view can refer
+// to one parameter alone. With listed set the type is that of a method which an interface
+// lists: a view could refer to the value that it is called on, too.
+func (t Table) clauseText(x Type, listed bool) string {
+	n := t.types[x]
+	if n.kind != KindFunc || n.borrows == 0 {
+		return ""
+	}
+	could := 0
+	for i := 0; i < int(n.count); i++ {
+		p := t.elems[int(n.first)+i]
+		mode := t.ParamMode(x, i)
+		if t.HoldsBorrow(p) || !t.IsCopy(p) && mode != ModeSink && t.Under(p) != KindFunc {
+			could++
+		}
+	}
+	self := ""
+	if n.lending&LendsSelf != 0 {
+		self = "&"
+	}
+	if listed || n.borrows == 1 {
+		could++
+	}
+	switch {
+	case could == 1 && self == "" && t.Count(n.results) == 1 && t.HoldsBorrow(t.At(n.results, 0)):
+		return ""
+	case n.borrows == 1:
+		return " from " + self + "receiver"
+	}
+	return " from " + self + "p"
 }
 
 // ---- Predicates. Each looks at the underlying type.
@@ -2441,9 +2649,10 @@ func (t Table) Widens(v Type, target Type) bool {
 	if t.types[a].mutating && !t.types[b].mutating {
 		return false
 	}
-	if t.types[a].borrows != t.types[b].borrows {
+	if !t.SameLending(a, b) {
 		// A function whose result borrows stands for none whose result is an owner,
-		// and the other way round: see Borrowing.
+		// and the other way round: see Borrowing. Nor does one that lends a window
+		// for one that lends the place of a slice.
 		return false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
@@ -2483,7 +2692,7 @@ func (t Table) SameButWhole(a Type, b Type) bool {
 	if a == b {
 		return a != Invalid
 	}
-	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating || t.types[a].borrows != t.types[b].borrows {
+	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating || !t.SameLending(a, b) {
 		return false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {
@@ -2594,7 +2803,8 @@ func (t Table) convertible(v Type, target Type, step bool) bool {
 // type declared with type parameters has the methods that were written into it, and
 // no others (see BindMethod), and such a declaration has none itself: its methods are
 // templates, for which no code is made. A field of a view that borrows has the type of the
-// borrow in it, so that a view is a struct like any other there.
+// borrow in it, so that a view is a struct like any other there. So has the result of a
+// function type that lends a place.
 func (t Table) Backend() Table {
 	kept := t
 	kept.backend = true
@@ -2625,6 +2835,19 @@ func (t Table) Backend() Table {
 		}
 		f.By = Invalid
 		kept.fields = append(kept.fields, f)
+	}
+	for i, n := range t.types {
+		if n.kind != KindFunc || n.borrows == 0 {
+			continue
+		}
+		if shared {
+			kept.interned, shared = map[string]Type{}, false
+			for key, x := range t.interned {
+				kept.interned[key] = x
+			}
+		}
+		results := kept.LentResults(Type(i))
+		kept.types[i].results = results
 	}
 	kept.joinViews()
 	kept.changes++

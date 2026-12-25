@@ -42,7 +42,9 @@ func (c *checker) selector(node int32) operand {
 	}
 	x := c.expr(n.A)
 	c.selecting, c.selectedAt = 0, 0
-	if lend {
+	if lend || x.typ != types.Invalid && T.HoldsBorrow(x.typ) {
+		// A method value of a view is lent, also of one that no variable holds: it could not
+		// own the view.
 		c.useNode, c.useKind = useNode, useKind
 	}
 	if x.mode == modeInvalid {

@@ -1,0 +1,276 @@
+package main
+
+import "iter"
+
+// Methods with a `from` clause that a union lists, or the constraint of a type parameter:
+// each call goes to the method of the member that is there.
+
+type Entry struct {
+	name string
+	hits int
+	list []int
+}
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Source interface {
+	Len() int
+	At(i int) Entry from receiver
+}
+
+type Table struct { es []Entry }
+
+func (t Table) Len() int { return len(t.es) }
+
+func (t Table) At(i int) Entry from t { return t.es[i] }
+
+type One struct { e Entry }
+
+func (o One) Len() int { return 1 }
+
+func (o One) At(i int) Entry from o { return o.e }
+
+type Cell interface { Get() int from receiver }
+
+type Small struct { v int }
+
+func small(v int) Small { return Small{v: v} }
+
+func (s Small) Get() int from s { return s.v }
+
+type Num struct { n int }
+
+func (s Num) Get() int from s { return s.n }
+
+type Big struct { a [4]int }
+
+func (s Big) Get() int from s { return s.a[2] }
+
+func (s inout Num) Ref() int from s { return s.n }
+
+func (s inout Big) Ref() int from s { return s.a[2] }
+
+type Buf struct { data []byte }
+
+func (b Buf) Row(i int) Row from b { return Row{Key: b.data[i:], n: i} }
+
+type Raw []byte
+
+func (b Raw) Row(i int) Row from b { return Row{Key: b[i:], n: i} }
+
+type Set struct { xs []int }
+
+func (s Set) All() iter.Seq[int] from s {
+	return func(yield func(int) bool) {
+		for _, x := range s.xs {
+			if !yield(x) { return }
+		}
+	}
+}
+
+func table() Table { return Table{es: []Entry{{name: "a", hits: 1, list: []int{1}}, {name: "b", hits: 2, list: []int{2, 3}}}} }
+
+type U interface {
+	Num | Big
+	Get() int from receiver
+}
+
+// A union that lists the method.
+func aUnionThatListsTheMethod() {
+	var u U = Num{n: 3}
+	p := &u.Get()
+	println(p)
+	u = Big{a: [4]int{0, 0, 7, 0}}
+	println(u.Get())
+}
+
+type U2 interface {
+	Num | Big
+	inout Ref() int from receiver
+}
+
+// A union written through.
+func aUnionWrittenThrough() {
+	var u U2 = Big{}
+	u.Ref() = 8
+	println(u.Ref())
+}
+
+type U3 interface {
+	Table | One
+	At(i int) Entry from receiver
+}
+
+// A union of move types.
+func aUnionOfMoveTypes() {
+	var u U3 = table()
+	e := &u.At(1)
+	println(e.name, e.list[1])
+}
+
+func pick[S Source](s S, i int) Entry from s { return s.At(i) }
+
+func get[C Cell](c C) int { return c.Get() }
+
+// A constraint that lists such a method.
+func aConstraintThatListsSuchAMethod() {
+	t := table()
+	println(pick(t, 1).name, get(small(7)))
+}
+
+func pick2[S Source](s S, i int) Entry from s { return s.At(i) }
+
+// An interface type as the type argument.
+func anInterfaceTypeAsTheTypeArgument() {
+	var s Source = table()
+	println(pick2(s, 1).name)
+}
+
+type Ones struct { n int; pad []int }
+
+func (o Ones) All() iter.Seq[int] from o {
+	return func(yield func(int) bool) {
+		if !yield(o.n) { return }
+		yield(o.n + 1)
+	}
+}
+
+type U4 interface {
+	Set | Ones
+	All() iter.Seq[int] from receiver
+}
+
+// A union with an iterator that borrows.
+func aUnionWithAnIteratorThatBorrows() {
+	var u U4 = Set{xs: []int{1, 2}}
+	for x := range u.All() { println(x) }
+	u = Ones{n: 5, pad: []int{}}
+	it := u.All()
+	for x := range it { println(x) }
+}
+
+type U5 interface {
+	Buf | Raw
+	Row(i int) Row from receiver
+}
+
+// A union with a view.
+func aUnionWithAView() {
+	var u U5 = Buf{data: []byte("abc")}
+	r := u.Row(1)
+	println(string(r.Key))
+	u = Raw([]byte("abcd"))
+	println(string(u.Row(2).Key))
+}
+
+type Last struct {}
+
+func (l Last) Pick(xs []int) int from xs { return xs[len(xs)-1] }
+
+type At2 struct { i int }
+
+func (l At2) Pick(ys []int) int from ys { return ys[l.i] }
+
+type U6 interface {
+	Last | At2
+	Pick(xs []int) int from xs
+}
+
+// A union whose clause names a parameter.
+func aUnionWhoseClauseNamesAParameter() {
+	xs := []int{1, 2, 3}
+	var u U6 = At2{i: 1}
+	a := &u.Pick(xs)
+	u = Last{}
+	println(a, u.Pick(xs))
+	u = At2{i: 0}
+	f := u.Pick
+	println(f(xs))
+}
+
+type U7 interface {
+	Num | Big
+	Get() int from receiver
+}
+
+// A deferred call on a union.
+func aDeferredCallOnAUnion() {
+	var u U7 = Num{n: 3}
+	defer u.Get()
+	println(1, u.Get())
+}
+
+type U8 interface {
+	Table | One
+	Len() int
+	At(i int) Entry from receiver
+}
+
+func pick3[S Source](s S, i int) Entry from s { return s.At(i) }
+
+// A union as a type argument.
+func aUnionAsATypeArgument() {
+	var u U8 = table()
+	println(pick3(u, 1).name)
+	var s Source = u
+	println(s.Len())
+	u = One{e: Entry{name: "z", hits: 9, list: []int{4}}}
+	println(pick3(u, 0).name)
+}
+
+type U9 interface { Table | One }
+
+// A union without the method in its list, as its members.
+func aUnionWithoutTheMethodInItsListAsItsMembers() {
+	var u U9 = table()
+	var s Source = u
+	println(s.At(1).name)
+}
+
+type Store[T any] interface { At(i int) T from receiver }
+
+type List[T any] struct { items []T }
+
+func (l List[T]) At(i int) T from l { return l.items[i] }
+
+func head[T any](s Store[T]) T from s { return s.At(0) }
+
+// Generic interface.
+func genericInterface() {
+	println(head[int](List[int]{items: []int{5}}))
+	var s Store[string] = List[string]{items: []string{"x"}}
+	println(head(s))
+}
+
+type Store2[T any] interface { At(i int) T from receiver }
+
+type List2[T any] struct { items []T }
+
+func (l List2[T]) At(i int) T from l { return l.items[i] }
+
+func head2[T any, S Store2[T]](s S) T from s { return s.At(0) }
+
+// Generic constraint with a type parameter.
+func genericConstraintWithATypeParameter() {
+	println(head2[int](List2[int]{items: []int{5}}))
+	println(head2[Entry](Table{es: []Entry{{name: "b", hits: 1, list: []int{}}}}).name)
+}
+
+func main() {
+	aUnionThatListsTheMethod()
+	aUnionWrittenThrough()
+	aUnionOfMoveTypes()
+	aConstraintThatListsSuchAMethod()
+	anInterfaceTypeAsTheTypeArgument()
+	aUnionWithAnIteratorThatBorrows()
+	aUnionWithAView()
+	aUnionWhoseClauseNamesAParameter()
+	aDeferredCallOnAUnion()
+	aUnionAsATypeArgument()
+	aUnionWithoutTheMethodInItsListAsItsMembers()
+	genericInterface()
+	genericConstraintWithATypeParameter()
+}

@@ -1,0 +1,68 @@
+// A view that is copied leaves the other one free: what a function value writes in the copy
+// is no write in the first, and both go on with what they borrow. A function value that
+// borrows from a view and waits in a deferred call is called again before that.
+package main
+
+type Line view struct {
+	text []byte
+	n    int
+}
+
+func (l inout Line) cut() {
+	l.text = l.text[1:]
+	l.n++
+}
+
+func (l inout Line) cuts() (mutating func()) from &l {
+	return func() {
+		l.cut()
+		println("cuts", string(l.text), l.n)
+	}
+}
+
+func (l Line) show() { println("show", string(l.text), l.n) }
+
+func drive(f mutating func()) { f() }
+
+func assigned() {
+	one, two := []byte("abc"), []byte("def")
+	a := Line{text: two}
+	b := Line{text: one, n: 1}
+	a = b
+	more := func() {
+		b.n += 5
+		println("more", string(b.text), b.n)
+	}
+	more()
+	cut := a.cuts()
+	cut()
+	more()
+	a.show()
+	b.show()
+}
+
+func declared() {
+	text := []byte("abc")
+	b := Line{text: text, n: 1}
+	a := b
+	cut := a.cuts()
+	b.cut()
+	cut()
+	b.show()
+	cut()
+}
+
+func waits() {
+	text := []byte("abcd")
+	line := Line{text: text}
+	cut := line.cuts()
+	defer drive(cut)
+	cut()
+	drive(cut)
+}
+
+func main() {
+	assigned()
+	declared()
+	waits()
+}

@@ -1,0 +1,97 @@
+package main
+
+import "iter"
+
+// A function value that borrows from what an interface value holds is used, and what it
+// borrows from is changed or used beside it.
+
+type Walk interface {
+	All() iter.Seq[int] from receiver
+}
+
+type Set struct {
+	xs []int
+}
+
+func (s Set) All() iter.Seq[int] from s {
+	return func(yield func(int) bool) {
+		for _, x := range s.xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+// An iterator that borrows used after its source is replaced.
+func replaced() {
+	var w Walk = Set{xs: []int{1, 2, 3}}
+	it := w.All()
+	w = Set{xs: []int{4}}
+	for x := range it {
+		println(x)
+	}
+}
+
+// The source replaced in the loop.
+func replacedInLoop() {
+	var w Walk = Set{xs: []int{1, 2, 3}}
+	for x := range w.All() {
+		println(x)
+		w = Set{xs: []int{4}}
+	}
+}
+
+type U interface {
+	Set
+	All() iter.Seq[int] from receiver
+}
+
+// A union with an iterator that borrows, changed in the loop.
+func unionInLoop() {
+	var u U = Set{xs: []int{1, 2}}
+	for x := range u.All() {
+		u = Set{xs: []int{1, 2}}
+		println(x)
+	}
+}
+
+type Drain interface {
+	inout Take() (mutating func(yield func(int) bool)) from receiver
+}
+
+type Q struct {
+	xs    []int
+	taken int
+}
+
+func (q inout Q) Take() (mutating func(yield func(int) bool)) from q {
+	return func(yield func(int) bool) {
+		for q.taken < len(q.xs) {
+			q.taken++
+			if !yield(q.xs[q.taken-1]) {
+				return
+			}
+		}
+	}
+}
+
+// An exclusive iterator and another use of its source.
+func twoWriters() {
+	var d Drain = Q{xs: []int{1, 3, 5}}
+	a := d.Take()
+	b := d.Take()
+	for x := range a {
+		println(x)
+	}
+	for x := range b {
+		println(x)
+	}
+}
+
+func main() {
+	replaced()
+	replacedInLoop()
+	unionInLoop()
+	twoWriters()
+}

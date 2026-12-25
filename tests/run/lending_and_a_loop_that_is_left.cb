@@ -1,0 +1,81 @@
+package main
+
+// The body of a loop over a function leaves a function that lends a place without one: with `none`, with
+// an error, or with `or return`.
+
+type Bad struct{ n int }
+
+func (e Bad) Error() string { return "bad" }
+
+func fail(n int) int ! error { if n > 1 { return Bad{n: n} }; return n }
+
+func may(n int) int? { if n > 1 { return none }; return n }
+
+func count(yield func(int) bool) { for i := 0; i < 4; i++ { if !yield(i) { return } } }
+
+type Loud struct{ n int }
+
+func (l inout Loud) cleanup() { println("clean", l.n) }
+
+func at(xs []int, k int) int? from xs { for i := range count { if i > k { return none } }; return xs[k] }
+
+// A lent place that may be absent.
+func aLentPlaceThatMayBeAbsent() { xs := []int{4, 5, 6, 7}; if v := &at(xs, 1) { println(v) } else { println("no") }; if v := &at(xs, 3) { println(v) } }
+
+type Own struct { what []int }
+func (o Own) Error() string { return "own" }
+func (o inout Own) cleanup() { println("own ends") }
+func at2(xs []int, k int) int ! Own from xs { for i := range count { for j := range count { if i + j > k { return Own{what: []int{i, j}} } } }; return xs[k] }
+
+// A lent place, nested loops and an error that owns.
+func aLentPlaceNestedLoopsAndAnErrorThatOwns() { xs := []int{4, 5, 6, 7}; if v := &at2(xs, 1) { println(v) } else { println(err.what[1]) }; if v := &at2(xs, 3) { println(v) } else { println(err.Error()) } }
+
+func at3(xs []int, k int) int? from xs { defer println("bye"); l := Loud{n: k}; for i := range count { if i > k { return none } }; println(l.n); return xs[k] }
+
+// A lent place with a defer.
+func aLentPlaceWithADefer() { xs := []int{4, 5, 6, 7}; if v := &at3(xs, 1) { println(v) } else { println("no") }; if v := &at3(xs, 3) { println(v) } }
+
+func at4(xs []int, k int) int ! error from xs { defer println("bye"); for i := range count { x := fail(i - k) or return; println(x) }; return xs[k] }
+
+// A lent place with or return.
+func aLentPlaceWithOrReturn() { xs := []int{4, 5, 6, 7}; if v := &at4(xs, 1) { println(v) } else { println("no") }; if v := &at4(xs, 3) { println(v) } else { println(err.Error()) } }
+
+func at5(m map[string]int, k string) int? from m { for i := range count { x := may(i) or return; println(x) }; return m[k] }
+
+// A lent place with or return of an absence.
+func aLentPlaceWithOrReturnOfAnAbsence() { m := map[string]int{"a": 1}; if v := &at5(m, "a") { println(v) } else { println("no") } }
+
+func at6(xs inout []int, k int) int? from xs { for i := range count { if i > k { return none } }; return xs[k] }
+
+// A lent place that is written.
+func aLentPlaceThatIsWritten() { xs := []int{4, 5, 6, 7}; if v := &at6(&xs, 3) { v += 9 }; if v := &at6(&xs, 0) { v += 9 }; println(xs[3], xs[0]) }
+
+func at7(xs [][]int, k int) []int? from xs { for i := range count { if i > k { return none } }; return xs[k] }
+
+// A lent place of a move type.
+func aLentPlaceOfAMoveType() { xs := [][]int{[]int{1}, []int{2}, []int{3}, []int{4, 5}}; if v := &at7(xs, 1) { println(len(v)) } else { println("no") }; if v := &at7(xs, 3) { println(len(v)) } }
+
+type Finder interface { Find(k int) int? from receiver }
+type T struct { xs []int }
+func (t T) Find(k int) int? from t { for i := range count { if i > k { return none } }; return t.xs[k] }
+func ask(f Finder, k int) { if v := &f.Find(k) { println(v) } else { println("no") } }
+
+// A lent place in an interface method.
+func aLentPlaceInAnInterfaceMethod() { t := T{xs: []int{4, 5, 6, 7}}; ask(t, 1); ask(t, 3) }
+
+func at8[E any](xs []E, k int) E? from xs { for i := range count { if i > k { return none } }; return xs[k] }
+
+// A lent place in a generic function.
+func aLentPlaceInAGenericFunction() { xs := []string{"a", "b", "c", "d"}; if v := &at8(xs, 1) { println(v) } else { println("no") }; if v := &at8(xs, 3) { println(v) } }
+
+func main() {
+	aLentPlaceThatMayBeAbsent()
+	aLentPlaceNestedLoopsAndAnErrorThatOwns()
+	aLentPlaceWithADefer()
+	aLentPlaceWithOrReturn()
+	aLentPlaceWithOrReturnOfAnAbsence()
+	aLentPlaceThatIsWritten()
+	aLentPlaceOfAMoveType()
+	aLentPlaceInAnInterfaceMethod()
+	aLentPlaceInAGenericFunction()
+}

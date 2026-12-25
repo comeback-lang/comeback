@@ -5,7 +5,7 @@ error[E0703]: `c` is used after it was moved
    |         ~ `c` is consumed here: `Closer` lists `Close` as `sink`
 33 |     }
 34 |     println(c.Name())
-   |             ^^^^^^^^ `c` may hold no value here
+   |             ^ `c` may hold no value here
    |
 note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and a value that is moved is no longer where it was
 note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function

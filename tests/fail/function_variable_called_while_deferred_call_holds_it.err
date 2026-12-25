@@ -2,7 +2,7 @@ error[E0812]: `f` is called while a deferred call holds it
   at fail/function_variable_called_while_deferred_call_holds_it.cb:11:2
    |
 10 |     defer f(st)
-   |     ~~~~~~~~~~~ `f` is held for a deferred call here, until the function returns: the call is made through it
+   |           ~ `f` is held for a deferred call here, until the function returns: the call is made through it
 11 |     f(st)
    |     ^^^^^ `f` is called here
 12 | }

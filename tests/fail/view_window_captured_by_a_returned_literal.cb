@@ -1,0 +1,33 @@
+package main
+
+// A view that refers to the variable of a slice is good while that variable stays: a literal
+// that is returned with the view outlives the parameter that has the slice.
+
+type Of[T any] view struct {
+	x T
+}
+
+func of[T any](x T) Of[T] from x {
+	return Of[T]{x: x}
+}
+
+func length(xs []int) (func() int) from xs {
+	p := Of[[]int]{x: xs}
+	return func() int { return len(p.x) }
+}
+
+func byCall(xs []int) (func() int) from xs {
+	p := of(xs)
+	return func() int { return len(p.x) }
+}
+
+func rest(xs []int) (func() int) from xs {
+	ys := xs[1:]
+	p := Of[[]int]{x: ys}
+	return func() int { return len(p.x) }
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	println(length(xs)(), byCall(xs)(), rest(xs)())
+}

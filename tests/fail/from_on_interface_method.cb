@@ -2,8 +2,43 @@ package main
 
 import "iter"
 
+type Entry struct {
+	name string
+	list []int
+}
+
+// The value that a listed method is called on has no name of its own.
 type Lister interface {
 	All() iter.Seq[int] from l
 }
+
+// `receiver` is that value, so no parameter has the name.
+type Counter interface {
+	Count(receiver int) Entry from receiver
+}
+
+// No interface value holds a view, so there is no view to borrow from.
+type Keeper interface {
+	Kept(i int) Entry from &receiver
+}
+
+// The method takes the value over, and nothing of it is left to lend.
+type Giver interface {
+	sink Give() Entry from receiver
+}
+
+// The clause stands on a method whose one result is a place, a view or a function value.
+type Pair interface {
+	Two() (Entry, Entry) from receiver
+	Named() (e Entry) from receiver
+	None() from receiver
+}
+
+// `receiver` is a word of an interface: a method that is declared names its own.
+type Table struct {
+	es []Entry
+}
+
+func (t Table) At(i int) Entry from receiver { return t.es[i] }
 
 func main() {}

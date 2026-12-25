@@ -733,7 +733,9 @@ func (e *emitter) address(place mir.Place) (string, types.Type) {
 		case mir.ProjLent:
 			// The borrow of a window is the window itself. Every other one is the address
 			// of the place, which is never null: the second check is that of a pointer.
-			if !T.HoldsBits(u) {
+			// What the fields of a view lead to is no one place: whoever is given that
+			// holds it for the ownership checker, and reads nothing there.
+			if T.IsBorrow(u) && !T.HoldsBits(u) {
 				at = e.def("load ptr, ptr " + at)
 				e.proceed(e.def("icmp ne ptr " + at + ", null"))
 			}

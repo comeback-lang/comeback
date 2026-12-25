@@ -1,0 +1,49 @@
+error[E0813]: `given(t).At(0)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/from_listed_of_value_without_name.cb:38:8
+   |
+27 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+38 |     e := &given(t).At(0)
+   |           ^^^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the method on that: `value := given(t)`
+
+error[E0813]: `source().At(0)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/from_listed_of_value_without_name.cb:46:8
+   |
+27 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+46 |     e := &source().At(0)
+   |           ^^^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: give the value a name first, and call the method on that: `value := source()`
+
+error[E0813]: `source().Names()` borrows from a value that no variable holds, and cannot be held in a variable
+  at fail/from_listed_of_value_without_name.cb:51:11
+   |
+28 |     Names() iter.Seq[string] from receiver
+   |                              ~~~~~~~~~~~~~ what `Names` returns borrows from the value that it is called on
+  ...
+51 |     names := source().Names()
+   |              ^^^^^^^^ this value has no name: it is dropped when the statement ends
+   |
+note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
+help: give the value a name first, and call the method on that: `items := source()`
+
+error[E0813]: `first(t)` lends a place of a value that no variable holds, and a variable cannot be bound to it
+  at fail/from_listed_of_value_without_name.cb:56:14
+   |
+35 | func first(s Source) Entry from s { return s.At(0) }
+   |                            ~~~~~~ what `first` returns borrows from `s`
+  ...
+56 |     f := &first(t)
+   |                 ^ `t` is made a `Source` for the call: that value has no name, and is dropped when the statement ends
+   |
+note: a value that no variable holds lives until the end of its statement: what is lent of it can be used in that statement, and not kept in a variable
+help: hold the value in a variable of the type `Source` first, and call the function with that variable
+
+cb: found 4 errors; run `cb explain E0813` to read more about the first

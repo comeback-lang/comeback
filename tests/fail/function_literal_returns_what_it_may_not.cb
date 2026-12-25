@@ -1,0 +1,50 @@
+package main
+
+// A function literal with a clause returns only what borrows from the parameter that it names.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func rowOf(b []byte) Row { return Row{Key: b, n: len(b)} }
+
+func each(b []byte, f func(b []byte) Row) int { return len(f(b).Key) }
+
+// A literal that returns what it captured.
+func aLiteralThatReturnsWhatItCaptured() {
+	b, c := []byte("abc"), []byte("def")
+	println(each(b, func(b []byte) Row { return Row{Key: c, n: 0} }))
+}
+
+// A literal that returns a view of its own local.
+func aLiteralThatReturnsAViewOfItsOwnLocal() {
+	b := []byte("abc")
+	println(each(b, func(b []byte) Row {
+		c := clone(b)
+		return Row{Key: c, n: 0}
+	}))
+}
+
+// A literal that returns a captured view.
+func aLiteralThatReturnsACapturedView() {
+	b, c := []byte("abc"), []byte("def")
+	r := rowOf(c)
+	println(each(b, func(b []byte) Row { return r }))
+}
+
+// A literal called where it is written returns what it captures.
+func aLiteralCalledWhereItIsWrittenReturnsWhatItCaptures() {
+	b := []byte("abc")
+	c := []byte("abc")
+	r := func(b []byte) Row { return Row{Key: c, n: 1} }(b)
+	c = []byte("x")
+	println(len(r.Key))
+}
+
+func main() {
+	aLiteralThatReturnsWhatItCaptured()
+	aLiteralThatReturnsAViewOfItsOwnLocal()
+	aLiteralThatReturnsACapturedView()
+	aLiteralCalledWhereItIsWrittenReturnsWhatItCaptures()
+}

@@ -1,0 +1,25 @@
+error[E0822]: `from` names `leaf`, which is no parameter of `All`
+  at fail/clause_refused_is_told_once.cb:21:40
+   |
+21 | func (l Leaf) All() iter.Seq[Row] from leaf {
+   |                                        ^^^^ no parameter and no receiver of `All` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `l`
+   |
+21 | func (l Leaf) All() iter.Seq[Row] from leaf {
+   |                                         ---
+
+error[E0822]: `from` names `set`, which is no parameter of `At`
+  at fail/clause_refused_is_told_once.cb:39:33
+   |
+39 | func (s Set) At(i int) Ent from set {
+   |                                 ^^^ no parameter and no receiver of `At` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `s`
+   |
+39 | func (s Set) At(i int) Ent from set {
+   |                                  --
+
+cb: found 2 errors; run `cb explain E0822` to read more about the first

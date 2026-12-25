@@ -1,0 +1,104 @@
+error[E1501]: `other[0]` is no place of `p`, and the function literal returns only what it lends from there
+  at fail/function_literal_lends_no_place.cb:14:46
+   |
+12 |     other := []Entry{Entry{key: []byte("a"), size: 1}}
+   |     ~~~~~ `other` is declared here
+13 |     es := []Entry{Entry{key: []byte("b"), size: 2}}
+14 |     f1 := func(p []Entry) Entry from p { return other[0] }
+   |                                                 ^^^^^^^^ `other` belongs to the function around the literal, and the clause of the literal does not name it
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
+help: to lend a place of `other`, give the literal a parameter that `other` is passed to, and name the parameter in the clause
+
+error[E1501]: `mine[0]` is no place of `p`, and the function literal returns only what it lends from there
+  at fail/function_literal_lends_no_place.cb:17:10
+   |
+16 |         mine := []Entry{Entry{key: []byte("c"), size: 3}}
+   |         ~~~~ `mine` is declared here
+17 |         return mine[0]
+   |                ^^^^^^^ `mine` belongs to the function literal, and is gone when the function returns
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `Entry{key: []byte("c"), size: 3}` is no place of `p`, and the function literal returns only what it lends from there
+  at fail/function_literal_lends_no_place.cb:19:46
+   |
+19 |     f3 := func(p []Entry) Entry from p { return Entry{key: []byte("c"), size: 3} }
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this value is made here, and nobody would own it once the function literal has returned
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `Entry? from p`
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `p` is returned
+
+error[E0801]: `return` takes no `&` in the function literal, which lends a place
+  at fail/function_literal_lends_no_place.cb:20:46
+   |
+20 |     f4 := func(p []Entry) Entry from p { return &p[0] }
+   |                                                 ^ the signature says already that the result is a borrow
+   |
+help: remove the `&`
+   |
+20 |     f4 := func(p []Entry) Entry from p { return &p[0] }
+   |                                                 -
+
+error[E1501]: `q[0]` is no place of `p`, and the function literal returns only what it lends from there
+  at fail/function_literal_lends_no_place.cb:21:57
+   |
+21 |     f5 := func(p []Entry, q []Entry) Entry from p { return q[0] }
+   |                           ~ the parameter `q` is not what the clause names
+   |                                                            ^^^^ this is a place of `q`, which the caller lent only while the function literal runs
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
+help: where every `return` gives a place of `q`, name that in the clause: `from q`
+help: to choose between places of two parameters, return what tells them apart, and let the caller choose
+
+error[E0502]: `m["a"]` may be absent, and the function literal lends an `Entry` that is there
+  at fail/function_literal_lends_no_place.cb:22:55
+   |
+22 |     f7 := func(m map[string]Entry) Entry from m { return m["a"] }
+   |                                                          ^^^^^^ this is an `Entry?`: an `Entry`, or nothing
+   |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to leave the function where there is none, say so behind the place: `m["a"] or { panic("...") }`
+
+error[E1501]: `3` is no place of `p`, and the function literal returns only what it lends from there
+  at fail/function_literal_lends_no_place.cb:24:44
+   |
+24 |     f9 := func(p []Entry) int from p { return 3 }
+   |                                               ^ this is a value, and no place of `p` holds it
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
+help: where there is nothing to lend, return `none`, and declare the result as an optional: `int? from p`
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `[]int{1}` is no place of `p`, and the function literal returns only what it lends from there
+  at fail/function_literal_lends_no_place.cb:25:43
+   |
+25 |     g := func(p []int) []int from p { return []int{1} }
+   |                                              ^^^^^^^^ this value is made here, and nobody would own it once the function literal has returned
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
+help: where there are no elements to lend, return `[]int{}`: that is a window of nothing
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `p` is returned
+
+error[E0402]: `p[0]` is of type `Entry`, but the result of the function literal is `*Entry`
+  at fail/function_literal_lends_no_place.cb:26:46
+   |
+26 |     h := func(p []Entry) *Entry from p { return p[0] }
+   |                                                 ^^^^ expected `*Entry`, found `Entry`
+   |
+note: a pointer owns a value that lives on the heap. A place that is lent is written with its own type, and the `from` clause says that the caller gets the place itself, and no copy
+help: declare the result `Entry`
+
+error[E1501]: `p[0]` is an `Entry`, and the function literal lends a place that holds an `any`
+  at fail/function_literal_lends_no_place.cb:27:43
+   |
+27 |     k := func(p []Entry) any from p { return p[0] }
+   |                                              ^^^^ to return this, an `any` would be made around it here, and nobody would own that
+   |
+note: a result `from p` is lent and not given: the caller uses it where it is, in `p`, and frees nothing. So what is returned is a place of `p`: the parameter itself, or a field, an element or a window of it
+help: declare the result with the type of the place, `Entry`: what is lent can be passed where an `any` is asked for
+
+cb: found 10 errors; run `cb explain E1501` to read more about the first

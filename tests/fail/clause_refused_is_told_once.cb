@@ -1,0 +1,54 @@
+package main
+
+// A clause that names no parameter is told once. What follows from it, as that the method does
+// not implement an interface or returns what it was lent, is no mistake of its own.
+
+import "iter"
+
+type Row view struct {
+	Key []byte
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) row(i int) Row from l {
+	return Row{Key: l.data[i:]}
+}
+
+func (l Leaf) All() iter.Seq[Row] from leaf {
+	return func(yield func(Row) bool) {
+		yield(l.row(0))
+	}
+}
+
+type Ent struct {
+	name []byte
+}
+
+type Set struct {
+	list []Ent
+}
+
+type At interface {
+	At(i int) Ent from receiver
+}
+
+func (s Set) At(i int) Ent from set {
+	return s.list[i]
+}
+
+func show(a At) {
+	println(len(a.At(0).name))
+}
+
+func main() {
+	show(Set{list: []Ent{Ent{name: []byte("abc")}}})
+	b := []byte("abc")
+	l := Leaf{data: b, n: 1}
+	for r := range l.All() {
+		println(len(r.Key))
+	}
+}

@@ -1,0 +1,11 @@
+more abc 6
+cuts bc 2
+more abc 11
+show bc 2
+show abc 11
+cuts bc 2
+show bc 2
+cuts c 3
+cuts bcd 1
+cuts cd 2
+cuts d 3

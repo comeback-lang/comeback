@@ -10,11 +10,13 @@ const (
 	viewOwned    = "Views: fields that belong to the view"
 	viewRows     = "Views: slices and arrays of views"
 	viewHeld     = "Views: how long the source stays lent"
+	viewCalled   = "Views: function literals, function values and loops over functions"
 )
 
 // viewRules has a row for each thing that a view is held to: what its fields are, what they are
 // given, what is done with the view, what a function that returns one says of it, which part of
-// what it holds is its own, and how long what it refers to stays lent.
+// what it holds is its own, how long what it refers to stays lent, and what a function value may
+// do with one.
 var viewRules = []bodyRule{
 	{
 		section: viewDeclared, rule: "`type T view struct { ... }` declares a struct whose fields refer to values that live elsewhere. A field of a copy type is a value, as in any struct; any other field is lent the value that it is given, and owns nothing of it",
@@ -103,8 +105,16 @@ var viewRules = []bodyRule{
 		fails: []string{"view_source_left_open", "view_of_a_copied_parameter", "view_that_refers_to_nothing"},
 	},
 	{
+		section: viewReturned, rule: "A method that an interface lists may return a view. It borrows from the value that the method is called on, named `receiver`, or from a parameter, and the clause may be left out where the view can refer to one of them alone. A type implements it with a method whose view borrows from the same",
+		accepts: []use{
+			{"view_from_listed_methods", "type Rows interface { Row(i int) Row from receiver }"}, {"view_from_listed_methods", "type R3 interface { Row(i int) Row }"},
+			{"view_from_listed_methods", "Next(n int) Row ! error from receiver"}, {"view_from_listed_methods", "if c := &as[i].(Rows) {"},
+		},
+		fails: []string{"view_from_listed_source_changed", "view_listed_with_unclear_source"},
+	},
+	{
 		section: viewReturned, rule: "Every borrow in what is returned refers to what the named parameter lends: a borrow of another parameter, of a variable of the function or of a package variable is refused at the `return`",
-		accepts: []use{{"view_records_of_a_page", "best = r"}, {"view_tokenizer", "ahead := l\n\treturn ahead.next()"}},
+		accepts: []use{{"view_records_of_a_page", "best = r"}, {"view_tokenizer", "ahead := l\n\treturn ahead.next()"}, {"view_of_a_slice_that_moved_its_ends", "rows = rows[1:]\n\treturn Of[[]int]{x: rows[0]}"}},
 		fails:   []string{"view_returned_from_elsewhere", "view_returned_of_a_local_copy", "view_lends_itself_from_a_local", "view_source_of_other_package"},
 	},
 	{
@@ -112,8 +122,9 @@ var viewRules = []bodyRule{
 		accepts: []use{
 			{"view_tokenizer", "first := l.next() or { return }"}, {"view_lent_itself", "func (s Scanner) token() []byte from &s { return s.saved[:s.size] }"},
 			{"view_lent_itself", "l := s.left()\n\ts.size = 3"}, {"view_lent_itself_or_none", "func (c Cell[T]) must(i int) int ! TooFar from &c {"}, {"view_lent_itself_or_none", "w := l.taken(3) or { return }"},
+			{"view_without_a_name_lends", "k := key(rowOf(b))"}, {"view_without_a_name_lends", "h := &Seen{e: e}.hits()"}, {"view_without_a_name_lends", "return rowOf(b).rest()"},
 		},
-		fails: []string{"view_returned_of_its_own_storage", "view_lent_itself_and_moved", "view_clause_with_the_wrong_mark"},
+		fails: []string{"view_returned_of_its_own_storage", "view_lent_itself_and_moved", "view_clause_with_the_wrong_mark", "view_without_a_name_and_its_source", "view_without_a_name_lends_itself"},
 	},
 	{
 		section: viewOwned, rule: "A field that is marked `sink` takes its value over, as a parameter with that mode does. The view writes it, grows it and gives its parts away as any struct does, and it is freed with the view",
@@ -209,12 +220,92 @@ var viewRules = []bodyRule{
 			{"view_window_that_stays", "r := bits(ys)\n\tys = ys[1:]"}, {"view_window_that_stays", "ys := xs[1:]\n\treturn R{x: ys}"},
 			{"view_window_that_stays", "q := P[[]int]{x: xs[1:]}"}, {"view_window_that_stays", "defer show(p)"},
 		},
-		fails: []string{"view_window_returned", "view_window_changed_or_gone"},
+		fails: []string{"view_window_returned", "view_window_changed_or_gone", "view_window_captured_by_a_returned_literal"},
 	},
 	{
 		section: viewHeld, rule: "A panic leaves what a view refers to whole, and frees once what the view owns and what it borrows",
 		accepts:     []use{{"view_and_panics", "x := l.rest[0]"}, {"view_and_panics_with_storage", "r = made(b, \"s\", i-1)"}},
 		onlyAccepts: "what a panic frees shows when the program runs",
+	},
+	{
+		section: viewCalled, rule: "A function literal that is called where it stands, lent to a call or deferred uses the views around it where they are, and so does the body of a loop over a function. What such a view borrows stays lent for as long as the function value is used",
+		accepts: []use{
+			{"view_captured_by_a_literal", "h := func() int { return r.size() + r.n }"}, {"view_captured_with_others", "change(func() { rows = append(rows, rows[0]) })"},
+			{"view_captured_by_a_deferred_literal", "defer func() { println(\"end\", string(r.Key), r.n) }()\n\tr = Row{Key: c}\n\tb[0] = 'x'"},
+			{"view_captured_by_the_body_of_a_loop", "for i := range count { r.n += i; if i < 3 { r.cut() } }"},
+		},
+		fails: []string{"view_captured_and_its_source_changed"},
+	},
+	{
+		section: viewCalled, rule: "A function literal that is stored, returned or given away owns what it captures, and a view owns nothing of what it borrows. Such a literal captures no view, unless the function returns it under a `from` clause, and is given what it needs of the view as values of its own",
+		accepts: []use{{"view_captured_with_others", "n, key := r.n, clone(r.Key)\n\tf := held(func() int { return n + len(key) })"}},
+		fails:   []string{"view_captured_by_a_literal_that_escapes", "view_sequence_kept_or_without_a_clause"},
+	},
+	{
+		section: viewCalled, rule: "A function value that is returned under `from l`, where `l` is a view, borrows what `l` refers to. The literal holds a copy of `l`, or another view that borrows from there, and the function value may be used when `l` is gone or was given another value. What it borrows stays as it is until then",
+		accepts: []use{
+			{"view_lends_a_sequence", "func (l Leaf) All() iter.Seq[Row] from l {"}, {"view_lends_a_sequence", "leaf := p.leaf()\n\treturn func(yield func(Row) bool) {"},
+			{"view_lends_a_sequence", "func rows(l Leaf) iter.Seq[Row] from l { return l.All() }"}, {"view_lends_a_sequence", "func each3(r sink Row) iter.Seq[Row] from r {"},
+			{"view_taken_over_behind_a_flag", "if len(b) > 1 {\n\t\tprintln(size(p)())"}, {"view_taken_over_behind_a_flag", "f := with(q, fresh(4))"}, {"view_taken_over_behind_a_flag", "return count(rows)"},
+		},
+		fails: []string{"view_sequence_source_changed", "view_sequence_from_something_else"},
+	},
+	{
+		section: viewCalled, rule: "Under `from &l` the function value uses the view itself where it is, which stays lent with what it refers to. One that changes an `inout` view, and one that reads what the view owns, are returned so",
+		accepts: []use{
+			{"view_itself_lent_to_a_function_value", "func (l inout Lexer) Words() (mutating func(yield func([]byte) bool)) from &l {"},
+			{"view_itself_lent_to_a_function_value", "func (r Req) Nums() iter.Seq[int] from &r {"}, {"view_itself_lent_to_a_function_value", "func each(rows []Row) iter.Seq[Row] from &rows {"},
+		},
+		fails: []string{"view_sequence_with_a_copy_of_the_view", "view_sequence_source_changed"},
+	},
+	{
+		section: viewCalled, rule: "A method of a view is a value that uses the view where it is. It is passed to a call, also for a view that no variable holds, or held in a variable that is only called or passed on, and it is not kept. The view and what it borrows stay as they are for as long as it is used",
+		accepts: []use{
+			{"view_method_value", "println(run(r.tail().size)-1)"}, {"view_method_value", "f, g := r.size, r.at"}, {"view_method_value", "twice(r.cut)"},
+			{"view_method_value", "for x := range r.each {"},
+		},
+		fails: []string{"view_method_value_kept", "view_method_value_and_changes"},
+	},
+	{
+		section: viewCalled, rule: "A deferred call that is given a function value which borrows from a view, or which uses one, holds what the view borrows until it runs. The function value may be called before that. A copy of a view leaves the view that it was copied from free",
+		accepts: []use{
+			{"view_copied_beside_function_values", "defer drive(cut)\n\tcut()\n\tdrive(cut)"}, {"view_copied_beside_function_values", "cut := a.cuts()\n\tb.cut()"},
+			{"view_copied_beside_function_values", "cut()\n\tmore()"},
+		},
+		fails: []string{"view_function_value_given_to_a_deferred_call"},
+	},
+	{
+		section: viewCalled, rule: "The body of a loop over a function leaves a function that returns a view with `none`, with an error or by `or return`. A view is returned after the loop",
+		accepts: []use{
+			{"view_and_a_loop_that_is_left", "for i := range count { if i > n { return none } }"}, {"view_and_a_loop_that_is_left", "x := fail(i) or return"},
+		},
+		fails: []string{"view_returned_from_a_loop_over_a_function", "view_item_of_a_loop_returned_or_gathered"},
+	},
+	{
+		section: viewCalled, rule: "A literal that changes a view of the function around it stores there what the view borrows already, and nothing else: that function is not told what the literal stores",
+		accepts: []use{
+			{"view_captured_by_a_literal", "change(func() { r.Key = r.Key[1:] })"}, {"view_captured_by_a_literal", "func next(r inout Row) { change(func() { r.Key = r.Key[1:]; r.n++ }) }"},
+			{"view_captured_with_others", "change(func() { rows[0].n = 9; rows[1] = rows[2] })"},
+		},
+		fails: []string{"view_given_another_source_by_a_literal"},
+	},
+	{
+		section: viewCalled, rule: "A function value is lent the views that it is passed for one call, and a loop over a function lends its body each view for one turn. Neither keeps them for longer. What they borrow stays as it is until the call has ended, and for a deferred call until the function returns",
+		accepts: []use{
+			{"view_lent_to_a_function_value", "with(b, func(r Row) { n = len(r.Key) })"}, {"view_lent_to_a_function_value", "change(&r, func(x inout Row) { x.Key = x.Key[1:] })"},
+			{"view_in_a_sequence", "for r := range l.Rows { out = append(out, clone(r.Key)) }"}, {"view_in_a_sequence", "println(total2(l.Rows))"},
+			{"view_lent_to_a_deferred_function_value", "defer f(Row{Key: b})"},
+		},
+		fails: []string{"view_kept_by_a_literal_or_a_loop", "view_lent_to_a_function_value_and_changed"},
+	},
+	{
+		section: viewCalled, rule: "A function that returns a view is a value like any other, and its type says which parameter the view borrows from: by its clause, or without one where the view can borrow from one parameter alone. The view may outlive the function value. A literal returns what its parameter lends, and never what it captured",
+		accepts: []use{
+			{"view_returned_by_a_function_value", "f := rowOf"}, {"view_returned_by_a_function_value", "println(each(b, func(b []byte) Row { return Row{Key: b[1:], n: 0} }))"},
+			{"view_returned_by_a_function_value", "r := fs[0](b)\n\tfs = []func(b []byte) Row{}\n\tprintln(len(r.Key), len(fs))"},
+			{"lending_through_function_values", "func run(b []byte, f func(b []byte) Row ! Bad) {"},
+		},
+		fails: []string{"view_returned_by_a_function_value_and_changed", "function_literal_returns_what_it_may_not", "function_types_that_borrow_otherwise", "view_function_as_a_value"},
 	},
 }
 

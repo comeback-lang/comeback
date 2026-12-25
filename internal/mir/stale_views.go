@@ -244,7 +244,7 @@ func (c *staleCheck) viewsWait(args []Operand) {
 			continue
 		}
 		for _, kept := range c.st[c.wholeDep(y.Place)].reach {
-			if !kept.keep || !c.holder(kept.place) {
+			if !kept.keep || !c.holder(kept.place) || !c.viewed(kept.place) {
 				continue
 			}
 			view := c.st[c.number[kept.place.Root]]
@@ -284,7 +284,7 @@ func (c *staleCheck) keptViews(place Place) {
 		return
 	}
 	for _, r := range c.st[d].reach {
-		if r.keep && c.holder(r.place) && among(c.st[d].spoiled, c.number[r.place.Root]) {
+		if (r.keep || r.by != 0) && c.holder(r.place) && c.viewed(r.place) && among(c.st[d].spoiled, c.number[r.place.Root]) {
 			c.fresh(c.number[r.place.Root], r.place)
 		}
 	}
@@ -295,7 +295,7 @@ func (c *staleCheck) keptViews(place Place) {
 func (c *staleCheck) spoil(view int32) {
 	for _, d := range c.waiters[view] {
 		for _, r := range c.st[d].reach {
-			if r.keep && !r.place.Global && c.number[r.place.Root] == view {
+			if (r.keep || r.by != 0) && !r.place.Global && c.number[r.place.Root] == view {
 				c.st[d].spoiled = withOne(c.st[d].spoiled, view)
 				break
 			}
@@ -311,24 +311,75 @@ func (c *staleCheck) renewed(view int32) {
 	}
 }
 
-// waitsFor returns the views that a deferred call of the function reaches where they are, and
-// beside each of them the local of the `defer` statement, by its number, or -1.
+// waitsFor returns the views that a deferred call of the function may reach where they are,
+// and beside each of them the local of the `defer` statement, by its number, or -1. A
+// function value that is deferred may be any literal of the function, so it is taken to
+// reach every view that one of them is given.
 func (c *staleCheck) waitsFor() ([]int32, []int32) {
 	views, waiters := []int32{}, []int32{}
+	given := c.viewsGiven(RvClosure)
 	for _, block := range c.f.Blocks {
 		for _, s := range block.Stmts {
 			if s.Kind != StmtAssign || s.Rv != RvDefer {
 				continue
 			}
 			for _, arg := range s.Passed() {
-				if (arg.Pass == PassRef || arg.Pass == PassInout) && arg.Value.Reads() && c.viewed(arg.Value.Place) {
-					views = append(views, arg.Value.Place.Root)
+				reached := []int32{}
+				if c.givenView(arg) {
+					reached = append(reached, arg.Value.Place.Root)
+				}
+				if arg.Value.Reads() && c.p.Types.Under(arg.Value.Type) == types.KindFunc {
+					reached = append(reached, given...)
+				}
+				for _, view := range c.standFor(reached) {
+					views = append(views, view)
 					waiters = append(waiters, c.wholeDep(s.Dest))
 				}
 			}
 		}
 	}
 	return views, waiters
+}
+
+// standFor adds to the views that a deferred call reaches those that a borrow among them may
+// lead to, which is any view of the function.
+func (c *staleCheck) standFor(reached []int32) []int32 {
+	out := reached
+	for _, view := range reached {
+		if !c.refersToViews(view) {
+			continue
+		}
+		for _, d := range c.deps {
+			if c.view(d) && !c.refersToViews(d) {
+				out = withOne(out, d)
+			}
+		}
+		break
+	}
+	return out
+}
+
+// viewsGiven returns the views that the statements of a kind are given where they are.
+func (c *staleCheck) viewsGiven(kind RvalueKind) []int32 {
+	views := []int32{}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != StmtAssign || s.Rv != kind {
+				continue
+			}
+			for _, arg := range s.Passed() {
+				if c.givenView(arg) {
+					views = withOne(views, arg.Value.Place.Root)
+				}
+			}
+		}
+	}
+	return views
+}
+
+// givenView reports whether an argument is a view that a function reaches where it is.
+func (c *staleCheck) givenView(arg Arg) bool {
+	return (arg.Pass == PassRef || arg.Pass == PassInout) && arg.Value.Reads() && c.viewed(arg.Value.Place)
 }
 
 // reachesBehind reports whether an argument of a call is a view that borrows from a place

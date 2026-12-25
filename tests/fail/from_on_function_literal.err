@@ -1,10 +1,42 @@
-error[E0199]: `from` clauses on function literals are not supported yet
-  at fail/from_on_function_literal.cb:6:36
+error[E0822]: `from` names `ys`, which is no parameter of the function literal
+  at fail/from_on_function_literal.cb:6:41
   |
-6 |     g := func(xs []int) iter.Seq[int] from xs {
-  |                                       ^^^^^^^ not supported by this version of cb
+6 |     f := func(xs []int) iter.Seq[int] from ys {
+  |                                            ^^ no parameter of the function literal has this name
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: declare the function with a name at the top level of the file: a declared function or method may end its signature with `from`
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `xs`
+  |
+6 |     f := func(xs []int) iter.Seq[int] from xs {
+  |                                            ~
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+error[E0701]: `ys` cannot be captured by a function literal that escapes: that would move it out of the parameter `ys`, which the caller lent
+  at fail/from_on_function_literal.cb:11:22
+   |
+ 9 |     g := func(xs []int, ys []int) iter.Seq[int] from xs {
+   |                         ~~ `ys` is declared in the default mode, which borrows it from the caller
+10 |         return func(yield func(int) bool) {
+11 |             for _, y := range ys {
+   |                               ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the `from` clause lets what is returned borrow `xs`, and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(ys)`
+
+error[E0701]: `xs` cannot be captured by a function literal that escapes: that would move it out of the parameter `xs`, which the caller lent
+  at fail/from_on_function_literal.cb:20:22
+   |
+18 |     k := func(xs []int) iter.Seq[int] {
+   |               ~~ `xs` is declared in the default mode, which borrows it from the caller
+19 |         return func(yield func(int) bool) {
+20 |             for _, x := range xs {
+   |                               ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(xs)`
+help: say in the signature that what the function literal returns borrows from `xs`
+   |
+18 |     k := func(xs []int) iter.Seq[int] from xs {
+   |                                       +++++++
+
+cb: found 3 errors; run `cb explain E0822` to read more about the first

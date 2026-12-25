@@ -9,5 +9,6 @@ error[E0814]: calling `push` changes `b`, and `b.items` is borrowed by the same 
    |
 note: what a call is lent for writing has to be the only way it reaches that value, and a function value that changes a value is such a way: the call could change the value through the one while it reads it through the other
 help: give the call a value of its own in place of `b.items`: a copy or a `clone`
+help: or let the function work on what the call hands it, gather in a variable of its own what is to be done, and do that to `b` after the call
 
 cb: found 1 error; run `cb explain E0814` to read more about it

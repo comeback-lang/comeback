@@ -1,0 +1,380 @@
+package main
+
+import "iter"
+
+// Function values that borrow what a view refers to: the view may be copied, given another
+// value or gone while they are used.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) Row(i int) Row { return Row{Key: l.data[i:i+1], n: i} }
+
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.Row(i)) { return }
+		}
+	}
+}
+
+type Page struct { data []byte }
+
+func (p Page) leaf() Leaf { return Leaf{data: p.data, n: len(p.data)} }
+
+func (p Page) Rows() iter.Seq[Row] from p {
+	leaf := p.leaf()
+	return func(yield func(Row) bool) {
+		for i := range leaf.n {
+			if !yield(leaf.Row(i)) { return }
+		}
+	}
+}
+
+type Lexer view struct {
+	rest []byte
+	seen int
+}
+
+func (l inout Lexer) next() []byte? from l {
+	if len(l.rest) == 0 { return none }
+	w := l.rest[:1]
+	l.rest = l.rest[1:]
+	l.seen++
+	return w
+}
+
+func (l inout Lexer) Words() (mutating func(yield func([]byte) bool)) from &l {
+	return func(yield func([]byte) bool) {
+		for w := l.next() {
+			if !yield(w) { return }
+		}
+	}
+}
+
+func count(it iter.Seq[Row]) int {
+	n := 0
+	for r := range it { n += len(r.Key) }
+	return n
+}
+
+// A loop over what a view lends.
+func aLoopOverWhatAViewLends() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	for r := range l.All() { println(string(r.Key)) }
+}
+
+// Held in a variable, and the view given another value.
+func heldInAVariableAndTheViewGivenAnotherValue() {
+	b := []byte("abc")
+	c := []byte("xyz")
+	l := Leaf{data: b, n: 3}
+	it := l.All()
+	l = Leaf{data: c, n: 1}
+	for r := range it { println(string(r.Key)) }
+}
+
+// The source written after the loop.
+func theSourceWrittenAfterTheLoop() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	println(count(l.All()))
+	b[0] = 'x'
+	println(string(b[:1]))
+}
+
+// A local view that the literal holds.
+func aLocalViewThatTheLiteralHolds() {
+	p := Page{data: []byte("ab")}
+	for r := range p.Rows() { println(string(r.Key)) }
+}
+
+// Of a view that no variable holds.
+func ofAViewThatNoVariableHolds() {
+	p := Page{data: []byte("ab")}
+	println(count(p.leaf().All()))
+}
+
+// Of a view that no variable holds, in a variable.
+func ofAViewThatNoVariableHoldsInAVariable() {
+	p := Page{data: []byte("ab")}
+	it := p.leaf().All()
+	println(count(it))
+}
+
+func rows(l Leaf) iter.Seq[Row] from l { return l.All() }
+
+// A function with a parameter that is a view.
+func aFunctionWithAParameterThatIsAView() {
+	b := []byte("abc")
+	println(count(rows(Leaf{data: b, n: 3})))
+}
+
+func rows2(l Leaf) iter.Seq[Row] from l { return l.All() }
+
+// Kept from a call of rows.
+func keptFromACallOfRows() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	it := rows2(l)
+	println(count(it))
+}
+
+func vals(xs []byte) iter.Seq[byte] from xs {
+	return func(yield func(byte) bool) { for _, x := range xs { if !yield(x) { return } } }
+}
+func (l Leaf) Bytes() iter.Seq[byte] from l { return vals(l.data) }
+
+// A window behind the view.
+func aWindowBehindTheView() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	n := 0
+	for range l.Bytes() { n++ }
+	println(n)
+}
+
+func each(rows [2]Row) iter.Seq[Row] from rows {
+	return func(yield func(Row) bool) { for i := range 2 { if !yield(rows[i]) { return } } }
+}
+
+// An array of views is copied.
+func anArrayOfViewsIsCopied() {
+	b := []byte("ab")
+	rs := [2]Row{{Key: b[:1]}, {Key: b[1:]}}
+	it := each(rs)
+	rs[0] = Row{Key: b}
+	println(count(it))
+}
+
+func each2(r Row?) iter.Seq[Row] from r {
+	return func(yield func(Row) bool) { if x := r { yield(x) } }
+}
+
+// An optional view.
+func anOptionalView() {
+	b := []byte("a")
+	println(count(each2(Row{Key: b})), count(each2(none)))
+}
+
+func each3(r sink Row) iter.Seq[Row] from r {
+	return func(yield func(Row) bool) { yield(r) }
+}
+
+// A view taken over.
+func aViewTakenOver() {
+	b := []byte("a")
+	println(count(each3(Row{Key: b})))
+}
+
+func first(it sink iter.Seq[Row]) iter.Seq[Row] from it {
+	return func(yield func(Row) bool) { for r := range it { yield(r); return } }
+}
+
+// Through an adapter.
+func throughAnAdapter() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	println(count(first(l.All())))
+}
+
+// Moved to another variable.
+func movedToAnotherVariable() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	it := l.All()
+	other := it
+	println(count(other))
+}
+
+// Through a function value.
+func throughAFunctionValue() {
+	b := []byte("abc")
+	f := func(l Leaf) iter.Seq[Row] from l { return l.All() }
+	it := f(Leaf{data: b, n: 3})
+	println(count(it))
+}
+
+func rows3(l Leaf) iter.Seq[Row] from l { return l.All() }
+func words(l inout Lexer) (mutating func(yield func([]byte) bool)) from &l { return l.Words() }
+
+// A declared function as a value.
+func aDeclaredFunctionAsAValue() {
+	b := []byte("abc")
+	f, g := rows3, words
+	println(count(f(Leaf{data: b, n: 3})))
+	x := Lexer{rest: b}
+	n := 0
+	for w := range g(&x) { n += len(w) }
+	println(n)
+}
+
+func (l Leaf) From(at int, k []int) iter.Seq[Row] from l {
+	own := clone(k)
+	return func(yield func(Row) bool) { for i := range l.n { yield(Row{Key: l.data[i:], n: at + own[0]}) } }
+}
+
+// A function that captures the view and more.
+func aFunctionThatCapturesTheViewAndMore() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	println(count(l.From(1, []int{2})))
+}
+
+// Returned out of an inner function.
+func returnedOutOfAnInnerFunction() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	n := func(l Leaf) int { return count(l.All()) }(l)
+	println(n)
+}
+
+type Of[T any] view struct { xs []T }
+func (o Of[T]) All() iter.Seq[T] from o {
+	return func(yield func(T) bool) { for i := range o.xs { if !yield(o.xs[i]) { return } } }
+}
+
+// A generic view.
+func aGenericView() {
+	xs := [][]int{[]int{1}, []int{2, 3}}
+	n := 0
+	for x := range (Of[[]int]{xs: xs}).All() { n += len(x) }
+	println(n-1)
+}
+
+func rows4(l Leaf) iter.Seq[Row] from l { it := l.All(); return it }
+
+// Through a variable of the function.
+func throughAVariableOfTheFunction() {
+	b := []byte("abc")
+	println(count(rows4(Leaf{data: b, n: 3})))
+}
+
+func rows5(l Leaf) iter.Seq[Row] from l { it := func(yield func(Row) bool) { yield(l.Row(0)) }; return it }
+
+// Through a literal in a variable.
+func throughALiteralInAVariable() {
+	b := []byte("abc")
+	println(count(rows5(Leaf{data: b, n: 3})))
+}
+
+func rows6(l Leaf, all bool) iter.Seq[Row] from l {
+	if all { return l.All() }
+	return func(yield func(Row) bool) { yield(l.Row(0)) }
+}
+
+// On two ways.
+func onTwoWays() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	println(count(rows6(l, true)), count(rows6(l, false)))
+}
+
+func rows7(l Leaf) iter.Seq[Row] from l {
+	own := []byte("abc")
+	m := Leaf{data: own, n: 1}
+	println(m.n)
+	m = l
+	return func(yield func(Row) bool) { yield(m.Row(0)) }
+}
+
+// A view given a local and then its own again.
+func aViewGivenALocalAndThenItsOwnAgain() {
+	b := []byte("abc")
+	println(count(rows7(Leaf{data: b, n: 3})))
+}
+
+func rows8(l Leaf) iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		one := func(i int) bool { return yield(l.Row(i)) }
+		for i := range l.n { if !one(i) { return } }
+	}
+}
+
+// A literal inside the returned one.
+func aLiteralInsideTheReturnedOne() {
+	b := []byte("abc")
+	println(count(rows8(Leaf{data: b, n: 3})))
+}
+
+func first2(it sink iter.Seq[Row], l Leaf) iter.Seq[Row] from it {
+	return func(yield func(Row) bool) { for r := range it { if !yield(r) { return } } }
+}
+
+// Beside a function value taken over.
+func besideAFunctionValueTakenOver() {
+	b := []byte("ab")
+	l := Leaf{data: b, n: 2}
+	println(count(first2(l.All(), l)))
+}
+
+func (p Page) Two(k int) iter.Seq[Row] from p {
+	a, b := Leaf{data: p.data[:1], n: 1}, Leaf{data: p.data[1:], n: 1}
+	return func(yield func(Row) bool) { if yield(a.Row(0)) { yield(b.Row(0)) } }
+}
+
+// A view made in a function that borrows from a value.
+func aViewMadeInAFunctionThatBorrowsFromAValue() {
+	p := Page{data: []byte("abc")}
+	println(count(p.Two(1)))
+}
+
+type Tree struct { root *Page }
+func (t Tree) Rows() iter.Seq[Row] from t {
+	leaf := t.root.leaf()
+	return func(yield func(Row) bool) { for i := range leaf.n { if !yield(leaf.Row(i)) { return } } }
+}
+
+// A pointer to a page.
+func aPointerToAPage() {
+	t := Tree{root: new(Page{data: []byte("ab")})}
+	println(count(t.Rows()))
+}
+
+func (l Leaf) Len() (func() int) from l { return func() int { return len(l.data) } }
+
+// A callback of numbers from a view.
+func aCallbackOfNumbersFromAView() {
+	b := []byte("abc")
+	f := Leaf{data: b, n: 3}.Len()
+	println(f())
+}
+
+func main() {
+	aLoopOverWhatAViewLends()
+	heldInAVariableAndTheViewGivenAnotherValue()
+	theSourceWrittenAfterTheLoop()
+	aLocalViewThatTheLiteralHolds()
+	ofAViewThatNoVariableHolds()
+	ofAViewThatNoVariableHoldsInAVariable()
+	aFunctionWithAParameterThatIsAView()
+	keptFromACallOfRows()
+	aWindowBehindTheView()
+	anArrayOfViewsIsCopied()
+	anOptionalView()
+	aViewTakenOver()
+	throughAnAdapter()
+	movedToAnotherVariable()
+	throughAFunctionValue()
+	aDeclaredFunctionAsAValue()
+	aFunctionThatCapturesTheViewAndMore()
+	returnedOutOfAnInnerFunction()
+	aGenericView()
+	throughAVariableOfTheFunction()
+	throughALiteralInAVariable()
+	onTwoWays()
+	aViewGivenALocalAndThenItsOwnAgain()
+	aLiteralInsideTheReturnedOne()
+	besideAFunctionValueTakenOver()
+	aViewMadeInAFunctionThatBorrowsFromAValue()
+	aPointerToAPage()
+	aCallbackOfNumbersFromAView()
+}

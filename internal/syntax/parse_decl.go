@@ -1006,7 +1006,7 @@ func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
 		p.fail(p.expected("`(`", "a "+what+" name is followed by its parameter list"))
 		return 0, false
 	}
-	signature, single, ok := p.signature()
+	signature, single, ok := p.signatureOf(true)
 	if !ok {
 		return 0, false
 	}
@@ -1142,8 +1142,9 @@ func (p *parser) pointerReceiver(name int32, flag uint16) {
 	p.fail(d)
 }
 
-// Signature = Parameters [ Result ] [ "!" PlainType ] [ "from" [ "&" ] identifier ] .
+// Signature = Parameters [ Result ] [ "!" PlainType ] [ "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) ] .
 // Result    = Parameters | PlainType .
+// Source    = [ "&" ] identifier { "." identifier } .
 //
 // The type after `!` is the error the function may return in place of its results.
 // The name after `from` is the parameter, or the receiver, that the result borrows
@@ -1151,6 +1152,12 @@ func (p *parser) pointerReceiver(name int32, flag uint16) {
 // The second result says whether the signature has one result written without
 // parentheses.
 func (p *parser) signature() (int32, bool, bool) {
+	return p.signatureOf(false)
+}
+
+// signatureOf is signature. declared says that the signature ends a line, or stands before
+// the body of a function, so that no comma after it belongs to a list around it.
+func (p *parser) signatureOf(declared bool) (int32, bool, bool) {
 	start := p.tok().Span.Start
 	params, ok := p.parameters("parameter")
 	if !ok {
@@ -1203,7 +1210,7 @@ func (p *parser) signature() (int32, bool, bool) {
 	// After a result the word can only be the clause. With no result,
 	// `func f() from {` is a function whose result has the type `from`.
 	if p.isWord(p.tok(), "from") && (p.peek().Kind != LeftBrace || len(results) > 0 || failure != 0) {
-		f, ok := p.fromClause()
+		f, ok := p.fromClause(declared)
 		if !ok {
 			return 0, false, false
 		}
@@ -1213,13 +1220,21 @@ func (p *parser) signature() (int32, bool, bool) {
 }
 
 // fromClause parses the `from` clause that ends a signature: the word, and the name of
-// the parameter or the receiver that the result borrows from. A list of names is read
-// as one, so that the checker can say that a result has one source.
-func (p *parser) fromClause() (int32, bool) {
+// the parameter or the receiver that the result borrows from, or several in parentheses.
+// Without them a comma would belong to the clause or to the list that the signature stands
+// in, as in `func f(g func(a []byte) []byte from a, b []byte)`. Where it can only belong to
+// the clause, declared is set, and the message says what is missing.
+func (p *parser) fromClause(declared bool) (int32, bool) {
 	word := p.tok()
 	p.mark(ClassOwnership)
 	p.advance()
+	listed := p.tok().Kind == LeftParen
+	open := p.tok().Span
+	if listed {
+		p.advance()
+	}
 	names := []int32{}
+	first, commas := p.tok().Span, false
 	for {
 		lent := uint16(0)
 		if p.tok().Kind == And && p.peek().Kind == Ident {
@@ -1244,12 +1259,55 @@ func (p *parser) fromClause() (int32, bool) {
 			p.unsupportedWithHelp(source.Span{Start: word.Span.Start, End: p.through().End}, "`from` clauses that name a part of a parameter", []string{"name the parameter itself: `from " + p.tree.Name(names[len(names)-1]) + "`; the result then borrows the whole of it"})
 			return 0, false
 		}
-		if p.tok().Kind != Comma || p.peek().Kind != Ident && p.peek().Kind != And {
+		if p.tok().Kind != Comma || !listed && !(declared && (p.peek().Kind == Ident || p.peek().Kind == And)) && !p.namesOfLiteral() {
 			break
+		}
+		commas = true
+		p.advance()
+		if listed && p.tok().Kind == RightParen {
+			break // a comma after the last one, as every list may have
+		}
+	}
+	if commas && !listed {
+		all := source.Span{Start: first.Start, End: p.toks[p.pos-1].Span.End}
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "several names after `from` stand in parentheses",
+			Primary: diag.Label{Span: all, Text: "a list without parentheses"},
+			Related: []diag.Label{{Span: word.Span, Text: "`from` says which parameter the result borrows from"}},
+			Notes:   []string{"in a list of parameters, a comma after the clause of a function type starts the next parameter"},
+			Fixes:   []diag.Fix{{Span: all, Replacement: "(" + p.file.Slice(all) + ")", Text: "put the names in parentheses"}},
+		})
+		return 0, false
+	}
+	if listed {
+		if p.tok().Kind != RightParen {
+			d := p.expected("`)`", "the names after `from` end here")
+			d.Related = append(d.Related, diag.Label{Span: open, Text: "the list starts here"})
+			p.fail(d)
+			return 0, false
 		}
 		p.advance()
 	}
 	return p.add(Node{Kind: NodeFrom, Span: p.span(word.Span.Start), A: p.addList(names)}), true
+}
+
+// namesOfLiteral reports whether a comma behind a name of a `from` clause goes on with names of
+// the same clause, up to the body of a function literal: `func(a []int, b []int) int from a, b {`.
+// No list that a function type stands in has a name before a brace there.
+func (p *parser) namesOfLiteral() bool {
+	n := 0
+	for p.peekAt(n).Kind == Comma {
+		n++
+		if p.peekAt(n).Kind == And {
+			n++
+		}
+		if p.peekAt(n).Kind != Ident {
+			return false
+		}
+		n++
+	}
+	return n > 0 && p.peekAt(n).Kind == LeftBrace
 }
 
 // clauseOfDeclaration reports a `from` clause that was meant for the declaration name

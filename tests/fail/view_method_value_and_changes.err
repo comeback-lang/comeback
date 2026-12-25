@@ -1,0 +1,114 @@
+error[E0810]: `b` is changed while `f` borrows from it
+  at fail/view_method_value_and_changes.cb:19:2
+   |
+17 |     r := Row{Key: b, n: 1}
+   |                   ~ `r` borrows `b` here
+18 |     f := r.size
+19 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+20 |     println(f())
+   |             ~~~ `f` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` was made from `r`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `f` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r.n` is changed while `f` holds `r` as its receiver
+  at fail/view_method_value_and_changes.cb:28:2
+   |
+27 |     f := r.size
+   |          ~ the method value borrows `r` here
+28 |     r.n = 4
+   |     ^^^^^^^ `r.n` is changed here
+29 |     println(f())
+   |             ~~~ `f` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `f` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r` is changed while `f` holds it as its receiver
+  at fail/view_method_value_and_changes.cb:38:2
+   |
+37 |     f := r.size
+   |          ~ the method value borrows `r` here
+38 |     r = Row{Key: c, n: 1}
+   |     ^^^^^^^^^^^^^^^^^^^^^ `r` is changed here
+39 |     println(f())
+   |             ~~~ `f` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `f` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `r.n` is read while `f` holds `r` as its receiver for writing
+  at fail/view_method_value_and_changes.cb:47:10
+   |
+46 |     f := r.cut
+   |          ~ the method value borrows `r` here, and its method changes it
+47 |     println(r.n)
+   |             ^^^ `r.n` is read here
+48 |     f()
+   |     ~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+error[E0810]: `b` is changed while `f` uses `r`, which borrows from it
+  at fail/view_method_value_and_changes.cb:59:2
+   |
+56 |     r := Row{Key: b, n: 1}
+   |                   ~ `r` borrows `b` here
+  ...
+59 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+60 | }
+   | ~ a deferred call uses `f` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `f` uses `r`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
+help: do this before `r` borrows `b`: `f` is used when the function returns, so the borrow does not end before that
+help: or defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `r`: a deferred function literal reaches such a variable as it is when the function returns
+
+error[E0810]: `b` is changed by the body of the loop while `r` borrows from it
+  at fail/view_method_value_and_changes.cb:68:50
+   |
+67 |     r := Row{Key: b, n: 1}
+   |                   ~ `r` borrows `b` here
+68 |     for x := range r.each { println(string(x.Key)); b[0] = 'x' }
+   |                    ~~~~~~ the loop uses `r` here, and runs its body from inside that use
+   |                                                     ^ `b` is changed here, by the body of the loop
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a loop over a function is one call of that function, which runs the body of the loop for every turn: the body borrows the variables it uses until the loop has ended
+help: do this after the loop, where `r` is no longer used
+
+error[E0812]: `r` is borrowed for writing while a method value holds it as its receiver for writing
+  at fail/view_method_value_and_changes.cb:77:14
+   |
+77 |     both(r.cut, r.cut)
+   |          ~ the method value borrows `r` here, and its method changes it
+   |          ~~~~~ the method value is used here, by the same statement
+   |                 ^ `r` is borrowed for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use the method value for the last time before this, or reach the value through the method value until then
+
+error[E0812]: `r` is borrowed while a method value holds it as its receiver for writing
+  at fail/view_method_value_and_changes.cb:86:15
+   |
+86 |     both2(r.cut, r.size)
+   |           ~ the method value borrows `r` here, and its method changes it
+   |           ~~~~~ the method value is used here, by the same statement
+   |                  ^ `r` is borrowed here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use the method value for the last time before this, or reach the value through the method value until then
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

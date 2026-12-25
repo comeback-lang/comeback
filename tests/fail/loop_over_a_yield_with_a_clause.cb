@@ -1,0 +1,25 @@
+package main
+
+// The body of a loop returns a `bool` of its own to the function that calls it, and lends none.
+
+type Row view struct {
+	n   int
+	Key []byte
+}
+
+func seq(yield func(b []bool) bool from b) {
+	yield([]bool{true})
+}
+
+func pairs(yield func(i int, b []bool) bool from b) {
+	yield(1, []bool{true})
+}
+
+func main() {
+	for b := range seq {
+		println(len(b))
+	}
+	for i, b := range pairs {
+		println(i, len(b))
+	}
+}

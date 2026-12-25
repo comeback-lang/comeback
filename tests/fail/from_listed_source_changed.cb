@@ -1,0 +1,110 @@
+package main
+
+// What a method lends that an interface lists stays in the value it is called on, and the
+// value is not changed, moved or replaced for as long as the place is used.
+
+type Entry struct {
+	name string
+	list []int
+}
+
+type Source interface {
+	At(i int) Entry from receiver
+	inout Add(name string)
+}
+
+type Table struct {
+	es []Entry
+}
+
+func (t Table) At(i int) Entry from t { return t.es[i] }
+
+func (t inout Table) Add(name string) {
+	t.es = append(t.es, Entry{name: name, list: []int{}})
+}
+
+type One struct {
+	e Entry
+}
+
+func (o One) At(i int) Entry from o { return o.e }
+
+func (o inout One) Add(name string) { o.e.name = name }
+
+func table() Table {
+	return Table{es: []Entry{Entry{name: "a", list: []int{}}, Entry{name: "b", list: []int{}}}}
+}
+
+func keep(s sink Source) {}
+
+func changed() {
+	var s Source = table()
+	e := s.At(1)
+	s.Add("c")
+	println(e.name)
+}
+
+func replaced() {
+	var s Source = table()
+	e := &s.At(1)
+	s = One{e: Entry{name: "z", list: []int{}}}
+	println(e.name)
+}
+
+func moved() {
+	var s Source = table()
+	e := &s.At(1)
+	keep(s)
+	println(e.name)
+}
+
+type Holder struct {
+	s Source
+}
+
+func inField() {
+	h := Holder{s: table()}
+	e := &h.s.At(1)
+	h.s = table()
+	println(e.name)
+}
+
+// The constraint lists the clause, and `pick` passes on what the method lends.
+func pick[S Source](s S, i int) Entry from s { return s.At(i) }
+
+func throughConstraint() {
+	t := table()
+	e := &pick(t, 1)
+	t.es = []Entry{}
+	println(e.name)
+}
+
+type Either interface {
+	Table | One
+	At(i int) Entry from receiver
+}
+
+func throughUnion() {
+	var u Either = table()
+	e := &u.At(1)
+	u = One{e: Entry{name: "z", list: []int{}}}
+	println(e.name)
+}
+
+func throughAssertion() {
+	var a any = table()
+	s := &a.(Source) or { return }
+	e := &s.At(0)
+	a = 3
+	println(e.name)
+}
+
+func main() {
+	changed()
+	replaced()
+	moved()
+	inField()
+	throughConstraint()
+	throughUnion()
+	throughAssertion()
+}

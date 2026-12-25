@@ -16,7 +16,7 @@ var rangeFuncRules = []bodyRule{
 		section: rangeFuncs, rule: "A loop ranges over a function that takes `yield` and returns nothing: the function is called once, the body of the loop is its `yield`, and the loop variables are the parameters of `yield`, none, one or two",
 		accepts: []use{{"rangefunc_as_in_go", "for v := range upTo {"}, {"rangefunc_as_in_go", "for k, name := range pairs {"}, {"rangefunc_as_in_go", "for range upTo {"}, {"rangefunc_as_in_go", "for last = range count(4) {"}},
 		fails: []string{
-			"rangefunc_shape_of_the_function", "rangefunc_shape_of_yield", "rangefunc_method_that_returns_the_function",
+			"rangefunc_shape_of_the_function", "rangefunc_shape_of_yield", "loop_over_a_yield_with_a_clause", "rangefunc_method_that_returns_the_function",
 			"rangefunc_more_variables_than_values", "rangefunc_borrowed_operand", "rangefunc_variable_never_used",
 			"rangefunc_function_that_fails",
 		},

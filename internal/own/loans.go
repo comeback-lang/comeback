@@ -489,7 +489,18 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 			if !ls.stays(c.Value.Place) && !reached {
 				continue
 			}
-			out = append(out, loan{kind: loanKeep, mut: c.Pass == mir.PassInout, place: c.Value.Place, holder: s.Dest.Root, span: pick(c.Value, lit.Span), via: viaDefer, carrier: pick(o, source.Span{}), reach: reached})
+			keep := loan{kind: loanKeep, mut: c.Pass == mir.PassInout, place: c.Value.Place, holder: s.Dest.Root, span: pick(c.Value, lit.Span), via: viaDefer, carrier: pick(o, source.Span{}), reach: reached}
+			if int(lit.Func) >= 0 && int(lit.Func) < len(ls.p.Funcs) && ls.p.Funcs[lit.Func].Bound && !keep.mut {
+				// A method that reads its receiver: in Go its value holds the receiver as it
+				// was where the value was made, so nothing may change it before the call runs.
+				keep.kind, keep.reach = loanShared, false
+				if ls.viewed(keep.place) {
+					behind := keep
+					behind.place = mir.Lent(keep.place)
+					out = append(out, behind)
+				}
+			}
+			out = append(out, keep)
 		}
 	}
 	return out
@@ -516,9 +527,11 @@ func (ls *loans) deferredCaptures(s mir.Stmt) int {
 
 // literal returns the statement that makes the function value of a local, with its
 // block and position, when the local is a variable that holds one function literal
-// which borrows what it captured: such a variable is given its value once.
+// which borrows what it captured, or the temporary of a literal that is passed where it
+// is written: such a local is given its value once.
 func (ls *loans) literal(local int32) (mir.Stmt, int, int, bool) {
-	if ls.f.Locals[local].Kind != mir.LocalVar {
+	temp := ls.f.Locals[local].Kind == mir.LocalTemp
+	if !temp && ls.f.Locals[local].Kind != mir.LocalVar {
 		return mir.Stmt{}, 0, 0, false
 	}
 	// The value is made in a temporary and copied to the variable.
@@ -545,7 +558,7 @@ func (ls *loans) literal(local int32) (mir.Stmt, int, int, bool) {
 			return found, 0, 0, false
 		}
 		if found.Rv == mir.RvClosure {
-			return found, fb, fj, true
+			return found, fb, fj, !temp || step == 0 && int(found.Func) >= 0 && int(found.Func) < len(ls.p.Funcs) && isLiteral(ls.p.Funcs[found.Func])
 		}
 		if found.Rv != mir.RvUse || found.A.Kind != mir.OperandCopy || found.A.Place.Global || len(found.A.Place.Proj) != 0 {
 			return found, 0, 0, false
@@ -727,6 +740,17 @@ func (ls *loans) begins(b int, j int) []loan {
 		}
 		return out
 	}
+	if s.Kind == mir.StmtBorrow && leads(s.Base) && !T.IsBorrow(ls.typeOf(s.Base.Holding())) {
+		// What a view borrows, for the carrier of a function value that has a copy of the
+		// view.
+		l := loan{kind: loanShared, place: s.Base, holder: dest, span: s.Span}
+		out = append(out, l)
+		if ls.beside[ls.number[dest]] >= 0 {
+			l.second = true
+			out = append(out, l)
+		}
+		return out
+	}
 	if s.Kind == mir.StmtBorrow {
 		l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span, byUse: true}
 		if call, ok := ls.resultOf(dest); ok {
@@ -790,7 +814,7 @@ func (ls *loans) begins(b int, j int) []loan {
 				out = append(out, ls.alsoLent(dest, s.A.Place, l.span)...)
 			} else if T.HoldsBorrow(s.A.Type) {
 				// A copy of a borrow leads where the borrow does.
-				l.kind, l.place = loanExcl, mir.Lent(s.A.Place)
+				l = ls.copied(s.A, dest, s.Span)
 				if ls.lendsViews(dest) {
 					out = append(out, loan{kind: loanShared, place: mir.Lent(l.place), holder: dest, span: l.span, second: true})
 				}
@@ -832,7 +856,7 @@ func (ls *loans) begins(b int, j int) []loan {
 	for i, o := range operands {
 		if o.Reads() && T.HoldsBorrow(o.Type) {
 			// The optional or the result that holds a borrow leads where that does.
-			out = append(out, loan{kind: loanExcl, place: mir.Lent(o.Place), holder: dest, span: pick(o, s.Span), byUse: true})
+			out = append(out, ls.copied(o, dest, s.Span))
 			continue
 		}
 		lent := i == 0 && s.Rv == mir.RvInterface && s.Flag
@@ -843,21 +867,31 @@ func (ls *loans) begins(b int, j int) []loan {
 	return out
 }
 
+// copied returns the loan that a local gets with a copy of a borrow, or of a view: it leads where
+// that does. What a view borrows is read and never written through, whatever is done with the
+// view itself, so a copy leaves the view that it was made of free to change.
+func (ls *loans) copied(o mir.Operand, holder int32, at source.Span) loan {
+	l := loan{kind: loanExcl, place: mir.Lent(o.Place), holder: holder, span: pick(o, at), byUse: true}
+	if ls.p.Types.Borrowed(o.Type) == types.Invalid {
+		l.kind, l.byUse = loanShared, false
+	}
+	return l
+}
+
 // calledFor returns the call that yields what a StmtHeld is about, and the place that is
 // borrowed for as long as its result is used: the one that the call was lent, or the
 // elements of it where the call has the bits of a slice.
 func (ls *loans) calledFor(b int, held mir.Stmt) (source.Span, mir.Place) {
 	for _, block := range ls.f.Blocks {
 		t := block.Term
-		if t.Kind != mir.TermCall || len(t.Dests) != 1 || relate(t.Dests[0], held.Dest) != same || int(t.Func) < 0 || int(t.Func) >= len(ls.p.Funcs) {
+		if len(t.Dests) != 1 || relate(t.Dests[0], held.Dest) != same {
 			continue
 		}
-		callee := ls.p.Funcs[t.Func]
-		if callee.From < 1 || int(callee.From) > len(callee.Params) {
+		callee, ok := ls.p.Yields(t)
+		if !ok {
 			continue
 		}
-		param := callee.Locals[callee.Params[callee.From-1]]
-		if ls.isSlice(held.Base) && !(param.Ref && (param.ReadOnly || param.Whole)) {
+		if ls.isSlice(held.Base) && !callee.Whole {
 			return t.Span, elems(held.Base)
 		}
 		return t.Span, held.Base
@@ -1404,6 +1438,26 @@ func (ls *loans) lends() []int32 {
 		if ls.p.Types.HoldsBorrow(ls.f.Locals[r].Type) {
 			out = append(out, r)
 		}
+		if ls.f.Locals[r].Carried {
+			out = append(out, ls.carriersOf(r)...)
+		}
+	}
+	return out
+}
+
+// carriersOf returns the locals that hold what a function value borrows which another local
+// owns: its carriers.
+func (ls *loans) carriersOf(owner int32) []int32 {
+	out := []int32{}
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || ls.whole(s.Dest) < 0 || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) || !ls.p.Funcs[s.Func].Carrier {
+				continue
+			}
+			if passed := s.Passed(); len(passed) > 0 && passed[0].Value.Reads() && !passed[0].Value.Place.Global && passed[0].Value.Place.Root == owner {
+				out = append(out, s.Dest.Root)
+			}
+		}
 	}
 	return out
 }
@@ -1728,9 +1782,9 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 			// A literal held in a variable: the call holds what the literal borrows,
 			// but for the variables that stay, which it reaches where they are.
 			if _, lb, lj, ok := ls.literal(o.Place.Root); ok {
-				through := ls.number[o.Place.Root]
+				held := ls.withoutViews(st, ls.number[o.Place.Root], ls.made[lb][lj])
 				for i := 0; i < w; i++ {
-					st.put(h, i, st.word(h, i)|st.word(through, i))
+					st.put(h, i, st.word(h, i)|held[i])
 				}
 				for _, own := range ls.made[lb][lj] {
 					if ls.stays(ls.list[own].place) || ls.staysBorrowed(ls.list[own].place) {

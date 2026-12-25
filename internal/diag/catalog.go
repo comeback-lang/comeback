@@ -1297,6 +1297,20 @@ a window be lent. A parameter e inout Editor, without var, only calls what it is
 and stores nothing there, so &w is lent to it. Between two function types that both have
 a name, the conversion is written out: Editor(w).
 
+The type of a function says what its result borrows from, too. A function with a from
+clause lends its caller a place of what it was passed, or a value that refers to it,
+and one without the clause gives a value that the caller owns:
+
+    func first(es []Entry) Entry from es { return es[0] }
+
+    func use(f func(es []Entry) Entry) { ... }
+
+    use(first)               refused: the caller in use would free what first only lends
+    use(func(es []Entry) Entry { return clone(first(es)) })
+
+So a function with the clause stands for none without it, for none that names another
+parameter, and the other way round.
+
 The type of a function also says whether a call may change what the function captured.
 A func() int promises that it changes nothing, so it is called through any place that
 can be read. A function literal that assigns a variable of the function around it,
@@ -3025,6 +3039,25 @@ the outer type, and give the field away by name there.
 The same holds for a union that lists methods: every member has to implement them, since
 a method of the union can be called whichever member the value holds.
 
+A method whose result borrows is listed with the from clause that its declaration has. A
+method of an interface has no name for the value that it is called on, and the clause
+calls that value receiver:
+
+    type Source interface {
+        At(i int) Item from receiver
+        inout Ref(i int) Item from receiver
+    }
+
+    func (s Set) At(i int) Item from s { return s.list[i] }
+
+    func (s inout Set) Ref(i int) Item from s { return s.list[i] }
+
+The clause is a part of what is asked, in both directions. Without it the caller would
+free a place that the value still owns, or would not know that the value stays lent. So a
+method with the clause implements only one that is listed with it, for the same source,
+and a method without it only one that is listed without it. What Ref lends here can be
+written through, and a method that lends for reading does not implement it.
+
 A method declared unsafe func implements no method of an interface: a call through the
 interface would not stand in an unsafe block.
 
@@ -3881,6 +3914,36 @@ or copy the elements, so that the literal captures a slice that owns them:
         mine := clone(all[1:])
         return func() int { return len(mine) }
     }
+
+A view, which is declared as a view struct, refers to values that live elsewhere, and
+is held to the same rule. Read what the literal needs of it before, or make a value
+that owns its data, as the method Own does by convention:
+
+    mine := line.Own()
+    return func() int { return len(mine.Text) }
+
+A function with a from clause may return a literal that holds a view, since the caller
+keeps what the view borrows in place for as long as the function value is used. The view
+borrows from the parameter that the clause names:
+
+    func (l Leaf) Rows() iter.Seq[Row] from l {
+        return func(yield func(Row) bool) {
+            for i := range l.count {
+                if !yield(l.Row(i)) {
+                    return
+                }
+            }
+        }
+    }
+
+A method value holds its receiver as a literal holds what it captures. The method of a
+view is passed to a call, or held in a variable that is only called or passed on, and
+then uses the view where it is. It is not kept, and not returned either: return a
+literal that calls the method.
+
+    size := row.Size
+    println(size(), measure(row.Size))
+    sizes = append(sizes, row.Size)         refused
 `},
 	{CallNeedsExclusive, "a function value called through a place that can only be read", `
 A function type written mutating func is the type of a function that may change what
@@ -4106,6 +4169,26 @@ is therefore not given another one while the function value is still used:
 first would read through w, which now refers to ys, and ys was never lent to it.
 Declare a second variable for the other window, or use first for the last time before
 w is given another value.
+
+A method value finds its receiver as it was where the value was made, as in Go, where
+it holds a copy. A deferred call that is given one keeps the receiver from changes
+until the function returns:
+
+    type Count struct{ n int }
+
+    func (c Count) show() { println(c.n) }
+
+    func run(f func()) { f() }
+
+    func main() {
+        c := Count{n: 1}
+        show := c.show
+        defer run(show)
+        c.n = 2
+    }
+
+Defer a function literal that calls the method, func() { c.show() }, to see what c is
+when the function returns.
 
 The arguments of one call follow the same rule. What an argument lends stays lent
 while the arguments after it are computed, so a later argument may read it and may not
@@ -4740,6 +4823,15 @@ use the copy, as in mine := n before the literal. For one that changes the calle
 variable, give it the variable when it is called: func(n inout int) { n++ }, and &x at
 the call.
 
+A function that is declared with from may also return a literal that uses the caller's
+variable itself, which stays lent for as long as the function value is used. For an
+inout view the clause needs an & for that. Without it, the result borrows what the view
+refers to, and the literal would go on in a copy of the view:
+
+    func (l inout Lexer) Marks() (mutating func() int) from &l {
+        return func() int { l.marks++; return l.marks }
+    }
+
 A method value is a function value too: c.Inc holds its receiver. When it is only
 called by the function that made it, it borrows c and changes it. When it is kept, it
 holds a copy of a receiver of a copy type. For a method that reads its receiver that is
@@ -5027,11 +5119,23 @@ Where the receiver has no name, give it one, and name it:
 
     func (Set) All() iter.Seq[int] from s        becomes
     func (s Set) All() iter.Seq[int] from s
+
+A method that an interface lists has no name for the value that it is called on. There,
+and only there, the clause calls it receiver:
+
+    type Lister interface {
+        All() iter.Seq[int] from receiver
+    }
+
+A function type has the clause as well, and the parameter that it names then has a name:
+
+    type Lister func([]int) iter.Seq[int] from xs        becomes
+    type Lister func(xs []int) iter.Seq[int] from xs
 `},
 	{FromSeveral, "a from clause that names more than one parameter", `
 The result of a function borrows from one parameter:
 
-    func Zip(a []int, b []int) iter.Seq[int] from a, b { ... }      refused
+    func Zip(a []int, b []int) iter.Seq[int] from (a, b) { ... }      refused
 
 What the clause names stays lent for as long as the result is used. Every other
 parameter is lent only while the function runs, so the function value that is returned
@@ -5051,7 +5155,7 @@ take that one along:
 A result that is a place is a place of one value for the same reason. This cannot say
 which of its two arguments it lends:
 
-    func Longer(a Text, b Text) Text from a, b { ... }      refused
+    func Longer(a Text, b Text) Text from (a, b) { ... }      refused
 
 Return what tells them apart, as a number or a boolean, and let the caller choose; or
 return a value of its own, with clone, and no clause.
@@ -5169,48 +5273,54 @@ The same holds for an optional of a function, and for a parameter whose type is 
 parameter that may stand for a function type. Give such a parameter a shape that is no
 function, as in []T, or take it with sink.
 `},
-	{FromNotAValue, "a function with a from clause used as a value", `
-A function or method that is declared with from returns a value that borrows from an
-argument. Whoever calls it must know that, so that the argument stays lent for as long
-as the result is used. A call through a function value does not know: no function type
-can say from yet. So such a function is called by its name, and is no value:
+	{FromNotAValue, "a method that lends from its receiver used as a value", `
+A function that is declared with from is a value like any other. The clause is a part
+of its type, which says which argument stays lent for as long as the result of a call
+is used:
 
     func Values(xs []int) iter.Seq[int] from xs { ... }
 
-    make := Values                  refused: a function value of Values
-    seqs := Map(lists, Values)      refused as well
+    make := Values                  a func(xs []int) iter.Seq[int] from xs
+    for v := range make(list) { ... }
 
-Call it where the result is needed:
+A method value holds its receiver. Where the clause names the receiver, what a call
+returns would borrow from something that the function value holds itself, and that no
+type can say:
 
-    for v := range Values(xs) { ... }
+    func (s Set) At(i int) Item from s { return s.list[i] }
 
-Where a function value is what is wanted, write a function literal that makes the call.
-It must not return what borrows, so it does the work with the sequence itself:
+    at := s.At                      refused: at would hold s, and lend a place of it
 
-    total := func(xs []int) int { return Sum(Values(xs)) }
+Call the method where its result is needed:
+
+    x := &s.At(i)
+
+Or write a function literal that is passed what the result borrows from:
+
+    at := func(s Set, i int) Item from s { return s.At(i) }
+    x := &at(s, i)
+
+A method whose clause names another parameter than the receiver is a value, as a
+function is.
 
 A method that is declared with from is ranged over by its result, with the parentheses:
 
     for v := range s.All { ... }        refused where All is declared with from
     for v := range s.All() { ... }
 
-A function that lends a place is called by its name for the same reason: at := c.At is
-refused, and x := &c.At(i) binds x to the element.
-
-For the same reason a method with from is none of the methods that an interface lists,
-and no constraint is satisfied by it. An interface can list a method that a loop ranges
-over by its name, which needs no clause:
+An interface lists such a method with the word receiver, and then lends what the value
+in it lends (cb explain E0606):
 
     type Lister interface {
-        Each(yield func(int) bool)
+        All() iter.Seq[int] from receiver
     }
 
-    func (s Set) Each(yield func(int) bool) {
-        for v := range s.All() {
-            if !yield(v) {
-                return
-            }
+    func total(l Lister) int {
+        n := 0
+        for v := range l.All() {
+            n += v
         }
+        return n
     }
 `},
 	{NoModule, "an import of the program's own package, and no cb.mod", `
@@ -7461,6 +7571,26 @@ the function and not of the parameter. Bind it with & to return the place:
 
 In a loop the & stands before what is ranged over, as in Get above.
 
+A function literal with the clause lends what it is passed. What it captured belongs to
+the function around it, and whoever calls the literal knows nothing of that: give the
+literal a parameter for it, and name the parameter in the clause.
+
+A function value that is returned is made by the function, and borrows from the
+parameter through what its literal captures. Each of these has to be borrowed from what
+the clause names, or be owned by the literal. A literal that borrows from another
+parameter as well is refused:
+
+    func Both(l Leaf, other Leaf) iter.Seq[Row] from l {
+        return func(yield func(Row) bool) {
+            if yield(l.Row(0)) {
+                yield(other.Row(0))         other is not in the clause
+            }
+        }
+    }
+
+Where the parameter is a view, the clause from l stands for what the view refers to, and
+from &l for the view itself, which then has to stay where it is as well.
+
 A result that is declared as a type parameter is the place that holds the whole value,
 for every type that the parameter stands for. A window is a part of a slice, and no place
 holds it, so it cannot be returned there. Declare the result as a slice, as in
@@ -7665,6 +7795,13 @@ whose type is copied, as an array is, does not count, and the clause can name it
 
     func (b Buffer) Line() Line from b { ... }     Buffer holds a [64]byte
 
+The value that a method of an interface is called on counts too, and is named receiver:
+
+    type Lines interface {
+        Line(i int) Line                           refers to the value that has it
+        After(prefix []byte) Line from receiver
+    }
+
 Example of the mistake:
 
     func longer(a []byte, b []byte) Line { ... }
@@ -7724,6 +7861,17 @@ holds the view:
 
 The same holds for a borrow of a view that the function has itself: after e := &l, write
 l.rest = other and not e.rest = other.
+
+A function literal that changes a view of the function around it is held to the same
+rule, since that function is not told what the literal stores. What the literal is
+given is lent to it for one call, and is not kept in such a view:
+
+    last := Lexer{rest: buf}
+    each(files, func(l Lexer) { last = l })          refused
+
+The body of a loop over a function is such a literal too, and each item is lent to it
+for one turn. Keep what tells the item, such as its number, or a value that owns its
+data.
 `},
 	{ViewOfItself, "a view that refers to its own storage", `
 A view may have storage of its own, as an array in a field is, or what a field that is

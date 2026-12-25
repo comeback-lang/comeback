@@ -3427,7 +3427,7 @@ func (c *checker) changes(obj int32, node int32, how uint8) {
 	}
 	for _, root := range c.reached(obj) {
 		at := c.info.Objects[root]
-		if at.Kind != ObjVar {
+		if at.Kind != ObjVar || !c.sees(at.Func) {
 			continue
 		}
 		for fi := c.fn; fi >= 0 && fi != at.Func && c.info.Funcs[fi].Lit; fi = c.info.Funcs[fi].Outer {
@@ -3437,6 +3437,21 @@ func (c *checker) changes(obj int32, node int32, how uint8) {
 			}
 		}
 	}
+}
+
+// sees reports whether what the function fi declares is known to the code being checked:
+// fi is the function that is checked, or one around it, or -1 for the package. What a literal
+// inside that function declares is not, and is met where the writes of the literal are
+// followed again.
+func (c *checker) sees(fi int32) bool {
+	if fi < 0 {
+		return true
+	}
+	at := c.fn
+	for at >= 0 && at != fi && c.info.Funcs[at].Lit {
+		at = c.info.Funcs[at].Outer
+	}
+	return at == fi
 }
 
 // litWrite is a write made inside a function literal: the variable it goes through,
@@ -3463,10 +3478,14 @@ func (c *checker) reached(obj int32) []int32 {
 		}
 		seen[root] = true
 		out = append(out, root)
-		if c.info.Objects[root].field != 0 {
+		o := c.info.Objects[root]
+		if o.field != 0 || o.behind {
 			continue // what a view borrows is no part of the variable that holds the view
 		}
-		todo = append(todo, c.info.Objects[root].Source)
+		if o.Borrow || o.Window || o.call != 0 {
+			// A variable that holds a copy stands for itself alone.
+			todo = append(todo, o.Source)
+		}
 		for _, b := range c.binds {
 			if b.borrow == root {
 				todo = append(todo, b.source)
@@ -3667,7 +3686,11 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 		ro := c.sealed(x.root, value)
 		return x, local{borrow: !window, window: window, ro: ro, stands: c.ownsSlice(x, x.typ, value, name, ro)}
 	}
-	c.expect(value, useHeld)
+	use := useHeld
+	if typed && T.Under(declared) == types.KindInterface {
+		use = useStored // the interface value owns the function that is put in it
+	}
+	c.expect(value, use)
 	self := c.selfName
 	if c.tree.Node(c.strip(value)).Kind == syntax.NodeFuncLit {
 		c.selfName = name

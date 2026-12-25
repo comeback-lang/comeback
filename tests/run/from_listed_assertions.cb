@@ -1,0 +1,160 @@
+package main
+
+// An assertion and a type switch find a method by its whole signature, the `from` clause
+// with it, and what is seen through one lends like any other interface value.
+
+type Entry struct {
+	name string
+	hits int
+	list []int
+}
+
+type Source interface {
+	Len() int
+	At(i int) Entry from receiver
+}
+
+type Table struct { es []Entry }
+
+func (t Table) Len() int { return len(t.es) }
+
+func (t Table) At(i int) Entry from t { return t.es[i] }
+
+type Cell interface { Get() int from receiver }
+
+type Small struct { v int }
+
+func small(v int) Small { return Small{v: v} }
+
+func (s Small) Get() int from s { return s.v }
+
+type Num struct { n int }
+
+func (s Num) Get() int from s { return s.n }
+
+func (s inout Num) Ref() int from s { return s.n }
+
+func table() Table { return Table{es: []Entry{{name: "a", hits: 1, list: []int{1}}, {name: "b", hits: 2, list: []int{2, 3}}}} }
+
+// An assertion that finds the method.
+func anAssertionThatFindsTheMethod() {
+	var a any = small(7)
+	if c := a.(Cell) { println(c.Get()) }
+	a = "x"
+	if c := a.(Cell) { println(c.Get()) } else { println("none") }
+}
+
+type Plain struct { n int }
+
+func (p Plain) Get() int { return p.n }
+
+// A method without the clause is told apart when the program runs.
+func aMethodWithoutTheClauseIsToldApartWhenTheProgramRuns() {
+	var a any = Plain{n: 1}
+	if c := a.(Cell) { println(c.Get()) } else { println("no") }
+}
+
+// Seen through an assertion.
+func seenThroughAnAssertion() {
+	var a any = small(7)
+	c := &a.(Cell) or { return }
+	p := &c.Get()
+	println(p)
+	a = Num{n: 3}
+	d := &a.(Cell) or { return }
+	println(d.Get())
+}
+
+// An item of a loop kept past its turn.
+func anItemOfALoopKeptPastItsTurn() {
+	cs := []Cell{small(1), Num{n: 2}}
+	b := 1
+	p := &b
+	for _, c := range &cs {
+		p = &c.Get()
+	}
+	println(p)
+}
+
+// An item of a loop over a borrowed slice kept.
+func anItemOfALoopOverABorrowedSliceKept() {
+	cs := []Cell{small(1), Num{n: 2}}
+	b := 1
+	p := &b
+	for i := range cs {
+		p = &cs[i].Get()
+	}
+	println(p)
+}
+
+func show(a any) {
+	switch c := &a.(type) {
+	case Cell:
+		println(c.Get())
+	case Source:
+		println(c.At(1).name)
+	default:
+		println("no")
+	}
+}
+
+// A type switch.
+func aTypeSwitch() {
+	show(small(7))
+	show(table())
+}
+
+// Seen through an assertion in a loop, method.
+func seenThroughAnAssertionInALoopMethod() {
+	as := []any{small(1), small(2), small(3)}
+	b := 0
+	p := &b
+	for i := range 3 {
+		println(p)
+		if c := &as[i].(Cell) { p = &c.Get() }
+	}
+	println(p)
+}
+
+func get(c Cell) int from c { return c.Get() }
+
+// Seen through an assertion in a loop, function.
+func seenThroughAnAssertionInALoopFunction() {
+	as := []any{small(1), small(2), small(3)}
+	b := 0
+	p := &b
+	for i := range 3 {
+		println(p)
+		if c := &as[i].(Cell) { p = &get(c) }
+	}
+	println(p)
+}
+
+type Two interface { Get() int from receiver ; Extra() int }
+
+func (s Small) Extra() int { return 1 }
+
+// Seen through a conversion in a loop, method.
+func seenThroughAConversionInALoopMethod() {
+	as := []Two{small(1), small(2), small(3)}
+	b := 0
+	p := &b
+	for i := range 3 {
+		println(p)
+		c := &as[i]
+		p = &c.Get()
+	}
+	println(p)
+}
+
+func main() {
+	anAssertionThatFindsTheMethod()
+	aMethodWithoutTheClauseIsToldApartWhenTheProgramRuns()
+	seenThroughAnAssertion()
+	anItemOfALoopKeptPastItsTurn()
+	anItemOfALoopOverABorrowedSliceKept()
+	aTypeSwitch()
+	seenThroughAnAssertionInALoopMethod()
+	seenThroughAnAssertionInALoopFunction()
+	seenThroughAConversionInALoopMethod()
+}

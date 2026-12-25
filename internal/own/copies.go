@@ -538,6 +538,10 @@ func (c *checker) callers(k kept) {
 			"or give the literal the value when it is called: a parameter `" + parameterFor(text) + " " + t + "`",
 		}
 	}
+	if from := c.f.From; from > 0 && !c.f.FromSelf && int(from) <= len(c.f.Params) && c.f.Params[from-1] == k.place.Root && c.p.Types.HoldsBorrow(param.Type) && c.clauseWritten() && c.borrowsReturned() {
+		// The clause names what the view borrows, and can name the view.
+		d.Fixes = c.clauseFix("&"+param.Name, "to let the literal use the caller's `"+param.Name+"` where it is, name that in the clause: the caller then leaves it alone for as long as it uses the result")
+	}
 	c.diags = append(c.diags, d)
 }
 

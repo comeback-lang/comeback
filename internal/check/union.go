@@ -32,36 +32,7 @@ func (c *checker) asked(m types.IMethod) string {
 	case types.ModeSink:
 		mode = "sink "
 	}
-	return mode + m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
-}
-
-// withoutClause says what an interface can ask for in place of a method that is declared with
-// a `from` clause, which it cannot list: sig is the type of the method name of the type v.
-func (c *checker) withoutClause(sig types.Type, name string, v string) string {
-	T := &c.info.Types
-	result := types.Invalid
-	if results := T.Results(sig); results != types.Invalid && T.Count(results) == 1 {
-		result = T.At(results, 0)
-	}
-	switch {
-	case result != types.Invalid && T.Under(result) != types.KindFunc && T.IsCopy(result):
-		return "remove the clause of `" + name + "`: `" + c.typeName(result) + "` is a type that is copied, so the caller can be given a copy, and the method is then one that the interface lists"
-	case result != types.Invalid && T.Under(result) != types.KindFunc:
-		held := result
-		if k := T.Under(held); k == types.KindOptional || k == types.KindResult {
-			held = T.Elem(T.Underlying(held))
-		}
-		params := strings.TrimPrefix(c.typeName(sig), "func(")
-		if at := strings.LastIndex(params, ")"); at >= 0 && T.Count(sig) > 0 && at+2 < len(params) && params[at+2:] == c.typeName(result) {
-			params = params[:at] + ", "
-		} else if T.Count(sig) > 0 {
-			params = "..., "
-		} else {
-			params = ""
-		}
-		return "have the interface ask for a method that is given what to do with the place, as in `With(" + params + "func(" + c.typeName(held) + "))`, and declare that one on `" + v + "`: it passes on what `" + name + "` lends"
-	}
-	return "have the interface ask for a method that a loop ranges over by its name, as in `Each(yield func(E) bool)`, and declare that one on `" + v + "`: it ranges over `" + name + "()` and passes each item to `yield`"
+	return mode + c.info.Types.Listed(m.Name, m.Sig)
 }
 
 // methodLine returns the first line of a method of a type that implements a method an
@@ -74,7 +45,16 @@ func (c *checker) methodLine(t types.Type, m types.IMethod) string {
 	case types.ModeSink:
 		mode = "sink "
 	}
-	return "func (x " + mode + c.typeName(c.declaring(t)) + ") " + m.Name + strings.TrimPrefix(c.typeName(m.Sig), "func")
+	return "func (x " + mode + c.typeName(c.declaring(t)) + ") " + c.listedAs(m.Name, m.Sig, "x")
+}
+
+// listedAs writes a method with its signature, where on is the name that its receiver has.
+func (c *checker) listedAs(name string, sig types.Type, on string) string {
+	text := c.info.Types.Listed(name, sig)
+	if end := " from " + receiverName; strings.HasSuffix(text, end) {
+		return strings.TrimSuffix(text, receiverName) + on
+	}
+	return text
 }
 
 // declaring returns the type whose declaration gives a type its methods: for an
@@ -589,6 +569,9 @@ func (c *checker) checkUnions() {
 				asks = named
 			}
 			l := c.lack(member, asks, f)
+			if l.told {
+				continue
+			}
 			at := n.Span
 			if term, found := where[member]; found {
 				at = c.span(term)
@@ -602,6 +585,7 @@ func (c *checker) checkUnions() {
 				Related: l.related,
 				Notes:   notes,
 				Help:    l.help,
+				Fixes:   l.fixes,
 			})
 		}
 	}
@@ -646,6 +630,8 @@ type lack struct {
 	related []diag.Label
 	notes   []string
 	help    []string
+	fixes   []diag.Fix
+	told    bool // the clause of one of the two signatures was refused, and nothing more is said
 }
 
 // lack puts a flaw into words.
@@ -667,7 +653,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		l.notes = append(l.notes, "a union is stored in an interface as the member it holds, so it fits when it lists the methods the interface asks for, or when every one of its members has them")
 		return l
 	}
-	l := lack{code: diag.DoesNotImplement, related: []diag.Label{}, notes: []string{}, help: []string{}}
+	l := lack{code: diag.DoesNotImplement, related: []diag.Label{}, notes: []string{}, help: []string{}, fixes: []diag.Fix{}}
 	if p := T.MayBeResult(v); f.Kind == types.HoldsError && p != types.Invalid {
 		// A type parameter with the constraint `returnable`, or an optional of one.
 		l.reason = "may stand for a result type, which may hold an error that nothing has handled"
@@ -704,7 +690,11 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		if f.Found.Kind == types.MethodSel {
 			sig = c.methodSig(f.Found)
 		}
-		text := "`" + c.typeName(f.Found.Recv) + "` has `" + c.tree.Text(decl.A) + strings.TrimPrefix(c.typeName(sig), "func") + "`"
+		on := receiverName
+		if have.Recv != 0 && c.info.Objects[have.Recv].Name != "" {
+			on = c.info.Objects[have.Recv].Name
+		}
+		text := "`" + c.typeName(f.Found.Recv) + "` has `" + c.listedAs(c.tree.Text(decl.A), sig, on) + "`"
 		return []diag.Label{{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: text}}
 	}
 	switch f.Kind {
@@ -753,14 +743,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 			l.help = append(l.help, "use a type that package `"+asks.Name+"` offers for this, or export the method in the interface and in the type")
 		}
 	case types.MethodDiffers:
-		if _, borrows := T.Borrows(f.Have); borrows && f.Found.Kind == types.MethodSel {
-			// A method that is declared with `from`: no interface lists one.
-			l.reason = "has the method `" + name + "` with a `from` clause, and such a method is none that an interface or a constraint lists"
-			related := c.declaredWithFrom(f.Found.Method.Func)
-			related = append(related, l.related...)
-			l.related = related
-			l.notes = append(l.notes, "what a method with `from` returns borrows from an argument, which stays lent for as long as the result is used; code that calls the method through an interface value or a type parameter does not know of the clause, since no interface can list it yet")
-			l.help = append(l.help, c.withoutClause(T.Owning(f.Have), name, c.typeName(v)))
+		if c.clauseLack(&l, v, iface, f) {
 			break
 		}
 		l.reason = "has the method `" + name + "` with another signature"
@@ -768,7 +751,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		related = append(related, l.related...)
 		l.related = related
 		if T.IsInterface(v) {
-			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+name+strings.TrimPrefix(c.typeName(f.Have), "func")+"`")
+			l.notes = append(l.notes, "`"+c.typeName(v)+"` asks for `"+T.Listed(name, f.Have)+"`")
 		}
 		if at := T.WholeLost(f.Have, f.Asked.Sig); at >= 0 {
 			// The one difference is a parameter that the method takes as the
@@ -875,6 +858,168 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 	return l
 }
 
+// lenderOf names what the result of a method borrows from: of the declared method fi, or of one
+// that an interface lists, whose signature is sig. counted is set to say which parameter it is,
+// where the name alone would say too little.
+func (c *checker) lenderOf(fi int32, sig types.Type, counted bool) string {
+	T := &c.info.Types
+	from, _ := T.Borrows(sig)
+	f := c.info.Funcs[fi]
+	name, what := "", "the value that it is called on"
+	if from >= 0 {
+		what = "its " + c.ordinalOf(from)
+		if from < len(f.Params) {
+			name = c.info.Objects[f.Params[from]].Name
+		}
+	} else if !f.Abstract && f.Recv != 0 {
+		name, what = c.info.Objects[f.Recv].Name, "its receiver"
+	}
+	switch {
+	case name == "" || name == "_":
+		return what
+	case from < 0:
+		return what + " `" + name + "`"
+	}
+	return pick(counted, what+" ", "") + "`" + pick(T.Lends(sig)&types.LendsSelf != 0, "&", "") + name + "`"
+}
+
+// ownFunc reports whether a function is declared in the package that is being checked, where a
+// fix may change what it says.
+func (c *checker) ownFunc(fi int32) bool {
+	f := c.info.Funcs[fi]
+	return f.Decl != 0 && f.Pkg == c.at
+}
+
+// clauseLack puts into words that what a method returns borrows in another way than the
+// interface lists, where the two signatures are the same in everything else. It returns false
+// where they differ in more.
+func (c *checker) clauseLack(l *lack, v types.Type, iface types.Type, f types.Flaw) bool {
+	T := &c.info.Types
+	name := "`" + f.Asked.Name + "`"
+	have, asked := f.Have, f.Asked.Sig
+	if T.SameLending(have, asked) || T.Owning(have) != T.Owning(asked) && !T.WidensWhole(T.Owning(have), T.Owning(asked)) {
+		return false
+	}
+	// The method that the type declares, or the one that an interface type or the constraint
+	// of a type parameter lists.
+	declared := f.Found.Kind == types.MethodSel
+	fi := f.Found.Method.Func
+	if !declared {
+		fi = f.Found.Asked.Func
+		if at := T.IMethodIndex(v, f.Asked.Name, f.Asked.Pkg); f.Found.Kind != types.InterfaceSel && at >= 0 {
+			fi = T.IMethod(v, at).Func
+		}
+	}
+	l.told = declared && c.info.Funcs[fi].Waits != 0 || f.Asked.Func >= 0 && c.info.Funcs[f.Asked.Func].Waits != 0
+	from, lends := T.Borrows(have)
+	at, wanted := T.Borrows(asked)
+	either := asked
+	if lends {
+		either = have
+	}
+	held := c.info.lentValue(either)
+	function := T.Under(held) == types.KindFunc && T.Lends(either) == 0
+	related := []diag.Label{}
+	decl := c.info.Funcs[fi].Decl
+	if decl != 0 {
+		n := c.tree.Node(decl)
+		text := c.typeName(v)
+		if declared {
+			text = c.typeName(f.Found.Recv)
+		}
+		on := receiverName
+		if r := c.info.Funcs[fi].Recv; declared && r != 0 && c.info.Objects[r].Name != "" {
+			on = c.info.Objects[r].Name
+		}
+		span := source.Span{Start: c.span(n.A).Start, End: c.span(n.B).End}
+		related = append(related, diag.Label{Span: span, Text: "`" + text + "` " + pick(declared, "has", "lists") + " `" + c.listedAs(f.Asked.Name, have, on) + "`"})
+	}
+	related = append(related, l.related...)
+	l.related = related
+	// How the interface would list the method that the type has.
+	want := f.Asked
+	want.Sig = have
+	if mode := f.Found.Method.Mode; declared && lends && T.Lends(have)&^types.LendsSelf != 0 && from < 0 {
+		want.Mode, want.Whole = mode, f.Found.Method.Whole
+	}
+	in := "` in `" + c.typeName(iface) + "`"
+	lent := "what " + name + " returns borrows from " + c.lenderOf(fi, have, false) + ", which stays lent for as long as the result is used"
+	switch {
+	case wanted && !lends:
+		l.reason = "has the method " + name + " without the `from` clause that the interface lists"
+		what := "the caller uses the place where it is, and frees nothing. A method without the clause gives the caller a value of its own"
+		if function {
+			what = "the function value refers to what is there. A method without the clause returns a function value that borrows from nothing"
+		}
+		l.notes = append(l.notes, "by the interface, what "+name+" returns borrows from "+c.lenderOf(f.Asked.Func, asked, false)+": "+what)
+		src := int32(0)
+		if g := c.info.Funcs[fi]; declared && at < 0 {
+			src = g.Recv
+		} else if declared && at < len(g.Params) {
+			src = g.Params[at]
+		}
+		could := false
+		if src != 0 {
+			o := c.info.Objects[src]
+			could = o.Name != "" && o.Name != "_" && !c.plainValue(o.Type) && o.Mode != types.ModeSink && !(function && T.IsCopy(o.Type))
+			if could && c.ownFunc(fi) {
+				if T.Lends(asked)&types.LendsWrites != 0 && o.Mode != types.ModeInout {
+					// The clause alone would lend a place that is only read.
+					l.help = append(l.help, "to return what the interface lists, declare the receiver of "+name+" `inout`, and end the signature with `from "+o.Name+"`: the interface lists the method as `inout`, so the caller may write through the result")
+				} else {
+					l.fixes = append(l.fixes, c.clauseAdded(decl, pick(T.Lends(asked)&types.LendsSelf != 0, "&", "")+o.Name, "to return what the interface lists, say so in the signature"))
+				}
+			}
+		}
+		l.help = append(l.help, "to give callers "+pick(function, "a function value that owns what it needs", "a value of their own")+" instead, list the method as `"+c.asked(want)+in)
+	case lends && !wanted:
+		l.reason = "has the method " + name + " with a `from` clause, and the interface lists " + name + " without one"
+		l.notes = append(l.notes, lent+": who calls the method through the interface goes by what the interface lists, and would not know of it")
+		who := receiverName
+		if g := c.info.Funcs[f.Asked.Func]; from >= 0 {
+			who = ""
+			if from < len(g.Params) && c.info.Objects[g.Params[from]].Name != "_" {
+				who = pick(T.Lends(have)&types.LendsSelf != 0, "&", "") + c.info.Objects[g.Params[from]].Name
+			}
+		}
+		if spec := c.info.Funcs[f.Asked.Func].Decl; who != "" && who != "&" && want.Mode == f.Asked.Mode && c.ownFunc(f.Asked.Func) {
+			l.fixes = append(l.fixes, c.clauseAdded(spec, who, "to let the callers know, list the clause in the interface"))
+		} else {
+			l.help = append(l.help, "to let the callers know, list the method as `"+c.asked(want)+in)
+		}
+		if declared && !function && T.IsCopy(held) && !T.HoldsBorrow(held) {
+			l.help = append(l.help, "to give callers a value of their own, remove the clause of "+name+": "+c.a(held)+" is copied")
+		}
+	case from != at || (T.Lends(have)^T.Lends(asked))&types.LendsSelf != 0:
+		counted := from != at && c.lenderOf(fi, have, false) == c.lenderOf(f.Asked.Func, asked, false)
+		l.reason = "has the method " + name + ", whose result borrows from " + c.lenderOf(fi, have, counted) + ", and the interface lists one whose result borrows from " + c.lenderOf(f.Asked.Func, asked, counted)
+		l.notes = append(l.notes, "a call keeps lent what the clause names, for as long as the result is used, and leaves everything else free: who calls the method through the interface would keep the wrong value lent")
+		l.help = append(l.help, "when the method is right, list it as `"+c.asked(want)+in)
+	case (T.Lends(have)^T.Lends(asked))&types.LendsWrites != 0:
+		l.reason = "has the method " + name + ", which lends a place to be read, and the caller may write through what the interface lists"
+		l.notes = append(l.notes, "a method that an interface lists as `inout`, with a `from` clause that names the receiver, lends a place that can be written through; a method lends such a place only when its own receiver is `inout`")
+		if g := c.info.Funcs[fi]; declared && c.ownFunc(fi) && c.tree.Node(decl).D != 0 {
+			start := c.span(c.tree.Node(c.tree.Node(decl).D).B).Start
+			l.fixes = append(l.fixes, diag.Fix{Span: source.Span{Start: start, End: start}, Replacement: "inout ", Text: "to lend the place for writing, declare the receiver of `" + g.Name + "` `inout`"})
+		}
+		want.Mode, want.Whole = types.ModeDefault, false
+		l.help = append(l.help, "to let callers only read the place, list the method as `"+c.asked(want)+in)
+	default:
+		// The place of a whole slice, or a window of it: which of the two is no part of what
+		// is written.
+		l.reason = "has the method " + name + " with another signature"
+		text := "`" + c.typeName(held) + "`"
+		l.notes = append(l.notes,
+			"the two signatures are written alike, and they are two: where the result is declared with a type parameter, the method lends the place that holds the whole "+text+", which can be given another value there",
+			"a method whose result is declared as "+text+" lends no such place: of a slice it lends a window, which may be a part of the slice",
+		)
+		if T.Lends(asked)&types.LendsWhole != 0 {
+			l.help = append(l.help, "a method that declares its result with a type parameter of its type lends such a place for every type, as `At` of `type List[T any] struct { items []T }` does with `func (l List[T]) At(i int) T from l`")
+		}
+	}
+	return true
+}
+
 // wholeNote says what `inout var` on a method of an interface is for.
 const wholeNote = "a method with an `inout var` receiver may grow the slice it is called on, so it needs the variable that owns the slice; a method listed as `inout M()` gets the value as a window, which may be a part of a slice and cannot grow. A method listed as `inout var M()` gets the variable"
 
@@ -918,6 +1063,9 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 		}
 		want := f.Asked
 		want.Mode, want.Whole = f.Found.Method.Mode, f.Found.Method.Whole
+		if have := c.methodSig(f.Found); have != types.Invalid && c.onlyClause(have, want.Sig) {
+			want.Sig = have
+		}
 		if f.Found.Method.Whole && f.Found.Method.Mode <= f.Asked.Mode {
 			// The interface lists the method as `inout`, and the type's may grow.
 			l.reason = "has the method `" + name + "` with an `inout var` receiver, and the interface lists `" + name + "` as `inout`, which lends a window"
@@ -968,6 +1116,9 @@ func (c *checker) lackChanges(l lack, v types.Type, iface types.Type, f types.Fl
 func (c *checker) doesNotImplement(x operand, v types.Type, target types.Type, context string, decl int32) {
 	f := c.flaw(v, target)
 	l := c.lack(v, target, f)
+	if l.told {
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    l.code,
 		Message: "`" + c.typeName(v) + "` does not implement `" + c.typeName(target) + "`: it " + l.reason,
@@ -975,6 +1126,7 @@ func (c *checker) doesNotImplement(x operand, v types.Type, target types.Type, c
 		Related: l.related,
 		Notes:   l.notes,
 		Help:    l.help,
+		Fixes:   l.fixes,
 	}
 	if c.info.Types.IsUntyped(x.typ) {
 		d.Primary.Text = "this constant is stored as " + c.a(v) + ", and " + context + " is " + c.a(target)
@@ -1149,13 +1301,16 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		return true
 	}
 	l := c.lack(t, xt, f)
+	if l.told {
+		return false
+	}
 	d.Message = "`" + c.text(value) + "` never holds " + c.a(t) + ": `" + c.typeName(t) + "` does not implement `" + c.typeName(xt) + "`"
 	d.Primary.Text = "`" + c.typeName(t) + "` " + l.reason
 	d.Related = append(d.Related, l.related...)
 	notes := []string{c.a(xt) + " holds a value of a type that implements it; " + strings.ToLower(where[:1]) + where[1:] + " because no such value is " + c.a(t)}
 	notes = append(notes, l.notes...)
 	d.Notes = notes
-	d.Help = l.help
+	d.Help, d.Fixes = l.help, l.fixes
 	c.report(d)
 	return false
 }

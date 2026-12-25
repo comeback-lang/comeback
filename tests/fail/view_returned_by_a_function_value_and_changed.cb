@@ -1,0 +1,82 @@
+package main
+
+import "iter"
+
+// What a function value returns borrows from what it was passed, as its type says.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func rowOf(b []byte) Row { return Row{Key: b, n: len(b)} }
+
+// Its source changed while the view is used.
+func itsSourceChangedWhileTheViewIsUsed() {
+	f := rowOf
+	b := []byte("abc")
+	r := f(b)
+	b[0] = 'x'
+	println(string(r.Key))
+}
+
+// Its source appended to while the view is used.
+func itsSourceAppendedToWhileTheViewIsUsed() {
+	f := rowOf
+	b := []byte("abc")
+	r := f(b)
+	b = append(b, 'x')
+	println(string(r.Key))
+}
+
+func eat(b sink []byte) {}
+
+// Its source given away while the view is used.
+func itsSourceGivenAwayWhileTheViewIsUsed() {
+	f := rowOf
+	b := []byte("abc")
+	r := f(b)
+	eat(b)
+	println(string(r.Key))
+}
+
+type Codec struct { read func(b []byte) Row }
+
+// In a field, its source changes.
+func inAFieldItsSourceChanges() {
+	c := Codec{read: rowOf}
+	b := []byte("abc")
+	r := c.read(b)
+	b = []byte("xy")
+	println(len(r.Key))
+}
+
+// A literal called where it is written, source changed.
+func aLiteralCalledWhereItIsWrittenSourceChanged() {
+	b := []byte("abc")
+	r := func(b []byte) Row { return Row{Key: b, n: 1} }(b)
+	b = []byte("x")
+	println(len(r.Key))
+}
+
+type Set struct { xs []int }
+
+func values(s Set) iter.Seq[int] from s { return func(yield func(int) bool) { for _, x := range s.xs { if !yield(x) { return } } } }
+
+// A sequence through a value while its source changes.
+func aSequenceThroughAValueWhileItsSourceChanges() {
+	s := Set{xs: []int{1, 2}}
+	f := values
+	q := f(s)
+	s.xs = []int{}
+	for x := range q { println(x) }
+}
+
+func main() {
+	itsSourceChangedWhileTheViewIsUsed()
+	itsSourceAppendedToWhileTheViewIsUsed()
+	itsSourceGivenAwayWhileTheViewIsUsed()
+	inAFieldItsSourceChanges()
+	aLiteralCalledWhereItIsWrittenSourceChanged()
+	aSequenceThroughAValueWhileItsSourceChanges()
+}

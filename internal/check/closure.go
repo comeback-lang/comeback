@@ -162,6 +162,11 @@ func (c *checker) methodFor(m types.IMethod) int32 {
 			c.info.Objects[made.Params[i]].Name, c.info.Objects[made.Params[i]].Ident = c.info.Objects[p].Name, c.info.Objects[p].Ident
 		}
 	}
+	if like.Recv != 0 {
+		o := c.info.Objects[like.Recv]
+		o.Func = fi
+		made.Recv = c.add(o)
+	}
 	c.info.Funcs[fi] = made
 	c.methodOf[key] = fi
 	return fi
@@ -293,7 +298,11 @@ func (c *checker) funcLit(node int32) operand {
 	c.useNode = 0
 	fi := int32(len(c.info.Funcs))
 	obj := c.add(Object{Kind: ObjFunc, Func: fi})
-	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Pkg: c.at, File: c.file})
+	wanted := types.Invalid
+	if c.wantLit == node+1 {
+		wanted = c.wantType
+	}
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Pkg: c.at, File: c.file})
 	c.signature(fi)
 	if c.wantLit == node+1 {
 		c.shapeLit(fi, c.fromLit(fi, c.wantType, c.wantOpen), c.wantFor)
@@ -636,14 +645,10 @@ func (c *checker) captures(fi int32) {
 }
 
 func (c *checker) capturesIn(node int32, fi int32, list *[]Capture, seen map[string]bool) {
+	if c.tree.Node(node).Kind == syntax.NodeFrom {
+		return // the clause of a type or of a literal names a parameter of its own
+	}
 	if obj := c.capturePath(node, fi); obj != 0 {
-		if c.anyView && c.info.Objects[obj].Type != types.Invalid && c.info.Types.HoldsBorrow(c.info.Objects[obj].Type) {
-			if !seen[c.info.Objects[obj].Name] {
-				seen[c.info.Objects[obj].Name] = true
-				c.notYet(c.span(node), "views that a function literal takes from the function around it", []string{"read what the literal needs before it, into variables that hold values of their own"})
-			}
-			return
-		}
 		key := c.text(node)
 		if !seen[key] {
 			seen[key] = true
@@ -682,6 +687,9 @@ func (c *checker) capturePath(node int32, fi int32) int32 {
 		if t := c.info.TypeOf[n.A]; t == types.Invalid || T.Under(t) != types.KindStruct {
 			return 0 // through a pointer: the pointer is what is captured
 		}
+		if _, lent := c.borrowingField(node); lent {
+			return 0 // what a view borrows is reached through the view
+		}
 		return c.capturePath(n.A, fi)
 	}
 	return 0
@@ -711,13 +719,18 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 	if returned && f.Outer >= 0 {
 		src = c.info.Source(c.info.Funcs[f.Outer])
 	}
-	borrowed := src != 0 && c.info.Objects[src].Mode != types.ModeSink
+	borrowed, view := src != 0 && c.info.Objects[src].Mode != types.ModeSink, false
+	if borrowed && T.HoldsBorrow(c.info.Objects[src].Type) && T.Lends(c.info.Funcs[f.Outer].Sig)&types.LendsSelf == 0 {
+		// The clause names what a view borrows, and not the view: the literal holds the
+		// view, or a copy of it.
+		borrowed, view = false, true
+	}
 	f.Escapes, f.EscapesAt, f.Returned = true, at, src != 0
 	f.Captures = c.takenWhole(f.Captures)
 	for i, cap := range f.Captures {
 		// A place of a lent parameter stays where it is; a copy type that is only
 		// read is copied, as into any literal that escapes.
-		if cap.Obj == src && borrowed && cap.Type != types.Invalid && (c.info.Objects[src].Mode == types.ModeInout || !T.IsCopy(cap.Type)) {
+		if cap.Obj == src && borrowed && cap.Type != types.Invalid && (c.info.Objects[src].Mode == types.ModeInout || !T.IsCopy(cap.Type) || T.HoldsBorrow(cap.Type)) {
 			f.Captures[i].Lent = true
 		}
 	}
@@ -727,9 +740,10 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 		// borrows one parameter, the clause is what is missing.
 		c.captureFix = c.clauseFor(f.Outer, f.Captures)
 	}
-	if src != 0 && borrowed {
-		c.captureNote = "the `from` clause lets what is returned borrow `" + c.info.Objects[src].Name + "`, and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`"
+	if borrowed || view {
+		c.captureNote = "the `from` clause lets what is returned borrow " + pick(view, "what `"+c.info.Objects[src].Name+"` refers to", "`"+c.info.Objects[src].Name+"`") + ", and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`"
 	}
+	note, fix := c.captureNote, c.captureFix
 	lit := c.tree.Node(f.Decl)
 	keyword := source.Span{Start: lit.Span.Start, End: lit.Span.Start + len("func")}
 	why := diag.Label{Span: keyword, Text: "this function literal is stored, returned or given away, so it owns what it captures"}
@@ -749,7 +763,7 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			// A literal inside this one could not take the place either, and said so.
 			continue
 		}
-		if cap.Lent {
+		if cap.Lent || c.returning != 0 && c.returning == c.strip(at) && c.clauseTold(cap.Obj, "returned") {
 			continue
 		}
 		if len(o.Lenders) > 0 && cap.Obj != src {
@@ -763,7 +777,12 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			// A literal held in a variable that this one takes with it escapes too.
 			c.escape(o.Lit-1, cap.Node)
 		}
-		c.unbind(cap.Obj)
+		c.unbind(cap.Obj, cap.Node)
+		c.captureNote, c.captureFix = note, fix
+		if view && cap.Obj == src {
+			// What the view has itself: the clause can name that too.
+			c.captureNote, c.captureFix = "", c.clauseMarked(f.Outer, src)
+		}
 		switch {
 		case cap.Type == types.Invalid:
 		case o.Borrow || (o.Window && T.Under(o.Type) == types.KindSlice):
@@ -787,10 +806,21 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			if c.cloneable(cap.Type) {
 				d.Help = []string{"make a value of its own before the literal, and capture that: `mine := clone(" + c.text(cap.Node) + ")`"}
 			}
+			if at := c.rootIdent(o.From); src != 0 && !o.Param && o.From != 0 && at != 0 && c.info.Ref[at] == src && c.info.Objects[src].Mode != types.ModeSink {
+				// The literal may use what the clause names, by the name that it has there.
+				from := "`" + c.text(o.From) + "`"
+				help := []string{"use " + from + " in the literal, in place of " + name + ": what this function returns borrows from `" + c.info.Objects[src].Name + "`, so the literal may refer to that"}
+				help = append(help, d.Help...)
+				d.Help = help
+			}
 			c.refused[key] = true
 			c.report(d)
+		case T.HoldsBorrow(cap.Type) && src == 0:
+			c.refused[key] = true
+			c.viewCaptured(cap, name, why, !returned && c.returning != 0 && c.returning == c.strip(at))
 		case T.IsCopy(cap.Type):
-			// Copied into the function value.
+			// Copied into the function value. What a view borrows goes on to be borrowed,
+			// and the ownership checker holds that to the clause.
 		default:
 			x := operand{mode: modeVar, typ: cap.Type, root: cap.Obj, node: cap.Node, reach: reachWhole}
 			if c.tree.Node(c.bare(cap.Node)).Kind != syntax.NodeIdent {
@@ -825,6 +855,60 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			Help:    []string{"compute the value while the program is initialized, or pass the variable to the function as an `inout` parameter"},
 		})
 	}
+}
+
+// viewCaptured reports a function literal that escapes and captures a view. returned is set
+// where the literal is returned by a function that has no `from` clause.
+func (c *checker) viewCaptured(cap Capture, name string, why diag.Label, returned bool) {
+	view := c.viewIn(cap.Type)
+	label := name + " refers to values that live elsewhere"
+	if view != cap.Type {
+		label = name + " may hold " + c.a(view) + ", which refers to values that live elsewhere"
+	}
+	related := []diag.Label{why}
+	related = append(related, c.viewDeclared(view)...)
+	d := diag.Diagnostic{
+		Code:    diag.CaptureEscapes,
+		Message: "a function literal that escapes cannot capture " + name + ", which is " + c.a(cap.Type),
+		Primary: diag.Label{Span: c.span(cap.Node), Text: label},
+		Related: related,
+		Notes:   []string{"a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from"},
+		Help:    []string{"read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`"},
+	}
+	if owned, ok := c.ownedForm(view); ok && view == cap.Type {
+		d.Help = []string{"make a value that owns its data before the literal, and capture that: `mine := " + c.text(cap.Node) + ".Own()`, which is " + c.a(owned)}
+	}
+	o := c.info.Objects[cap.Obj]
+	local := !o.Param && o.Func == c.fn
+	if returned && local && c.fn >= 0 && !c.hasLender(c.fn) {
+		// What the view borrows belongs to this function.
+		d.Help = append(d.Help, "or capture the variable that "+name+" borrows from, which the literal then takes over, and make the view in the literal")
+	}
+	if own := local && c.clauseFits(c.fn) && c.hasLender(c.fn); returned && (own || len(c.captureFix) > 0) {
+		d.Notes = append(d.Notes, "a function with a `from` clause may return a literal that holds a view: the clause names the parameter that the view borrows from, and the caller keeps that in use for as long as it uses the function value")
+		if len(c.captureFix) > 0 {
+			d.Fixes = append(d.Fixes, c.captureFix...)
+			d.Help = []string{}
+		} else {
+			d.Help = append(d.Help, "or end the signature with `from` and the parameter that "+name+" borrows from")
+		}
+	}
+	c.report(d)
+}
+
+// hasLender reports whether a function has a parameter, or a receiver, that a `from` clause
+// could name.
+func (c *checker) hasLender(fi int32) bool {
+	f := c.info.Funcs[fi]
+	if f.Recv != 0 && c.canLend(f.Recv) {
+		return true
+	}
+	for _, p := range f.Params {
+		if c.canLend(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // takenWhole returns what a literal that escapes captures, given the places it uses. A
@@ -914,14 +998,6 @@ func (c *checker) funcValue(x *operand) {
 		c.externValue(x.node, fi)
 		sig = types.Invalid
 	}
-	if _, borrows := c.info.Types.Borrows(sig); borrows {
-		c.fromValue(x.node, fi, false)
-		sig = types.Invalid
-	}
-	if sig != types.Invalid && c.takesView(sig) {
-		c.notYet(c.span(x.node), "functions that take a view and are used as values", []string{"call the function where it is needed: `" + c.text(x.node) + "(...)`"})
-		sig = types.Invalid
-	}
 	if sig == types.Invalid || !c.sound(fi) {
 		x.mode = modeInvalid
 		c.info.TypeOf[x.node] = types.Invalid
@@ -944,10 +1020,6 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	name := c.tree.Name(n.B)
 	use := c.usedAs(node)
 	c.useNode = 0
-	if x.typ != types.Invalid && c.info.Types.HoldsBorrow(x.typ) {
-		c.notYet(c.span(node), "methods of a view that are used as values", []string{"call the method where it is needed: `" + c.text(node) + "(...)`"})
-		return invalid()
-	}
 	if mode == types.ModeSink {
 		d := diag.Diagnostic{
 			Code:    diag.MovedOutOfPlace,
@@ -974,8 +1046,8 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		c.unsafeValue(node, fi)
 		return invalid()
 	}
-	if _, borrows := c.info.Types.Borrows(sig); borrows {
-		c.fromValue(node, fi, true)
+	if from, borrows := c.info.Types.Borrows(sig); borrows && from < 0 {
+		c.fromValue(node, fi)
 		return invalid()
 	}
 	c.signatureOf(sig, fi)
@@ -1014,6 +1086,10 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 			c.noWindow(x, "captured by the method value `"+c.text(node)+"`")
 			return invalid()
 		}
+		if c.info.Types.HoldsBorrow(x.typ) {
+			c.viewBound(node, x.typ, node, use == useHeld)
+			return invalid()
+		}
 		y := x
 		y.node = n.A
 		if !c.consume(&y, "captured by the method value `"+c.text(node)+"`") {
@@ -1023,10 +1099,44 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	return operand{mode: modeValue, typ: sig}
 }
 
+// viewBound reports the method value written at node, whose receiver is a view of the type t,
+// where it is stored, returned or given away, which happens at the node at. unnamed is set where
+// a new variable is to hold the method value and no variable holds the view.
+func (c *checker) viewBound(node int32, t types.Type, at int32, unnamed bool) {
+	text, held := "`"+c.text(node)+"`", "`"+c.text(c.tree.Node(node).A)+"`"
+	view := c.viewIn(t)
+	d := diag.Diagnostic{
+		Code:    diag.CaptureEscapes,
+		Message: "the method value " + text + " cannot be kept: it would hold " + held + ", which is " + c.a(t),
+		Primary: diag.Label{Span: c.span(node), Text: "a method value that is stored, returned or given away owns its receiver, and " + held + " refers to values that live elsewhere"},
+		Related: c.viewDeclared(view),
+		Notes:   []string{"a function value that is kept may be called after the function that made it has returned; a view would then outlive what it borrows from"},
+		Help:    []string{"call the method where it is needed, or pass " + text + " to a call that uses it and keeps nothing: there the view is used where it is"},
+	}
+	if unnamed {
+		// No variable holds the view.
+		d.Message = "the method value " + text + " cannot be held in a variable: " + held + ", its receiver, is " + c.a(t) + " that no variable holds"
+		d.Primary.Text = "the view has no name, and is gone when the statement ends"
+		d.Notes = []string{"a method value that a variable holds uses its receiver where that is, for as long as it is only called or lent"}
+		d.Help = []string{"give the view a name first, and take the method of that: `v := " + c.text(c.tree.Node(node).A) + "`, and then `v." + c.tree.Name(c.tree.Node(node).B) + "`"}
+	}
+	if c.strip(at) != c.strip(node) {
+		how := "it is stored, returned or given away here"
+		if c.escapeHow != "" {
+			how = c.escapeHow
+		}
+		d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: how})
+	}
+	if c.returning != 0 && c.returning == c.strip(at) {
+		d.Help = append(d.Help, "or return a function literal that calls the method, from a function whose `from` clause names what "+held+" borrows from: such a literal may hold a view")
+	}
+	c.report(d)
+}
+
 // unbind records that a local which holds a method value is used for more than calls:
 // it is stored, returned or given away, so the method value owns its receiver, a copy
 // of it or the value itself.
-func (c *checker) unbind(obj int32) {
+func (c *checker) unbind(obj int32, at int32) {
 	o := c.info.Objects[obj]
 	node := o.Bound - 1
 	if o.Bound == 0 || c.info.Aux[node] != ValueLent {
@@ -1034,6 +1144,10 @@ func (c *checker) unbind(obj int32) {
 	}
 	c.info.Aux[node] = 0
 	y := c.bound[node]
+	if y.typ != types.Invalid && c.info.Types.HoldsBorrow(y.typ) {
+		c.viewBound(node, y.typ, at, false)
+		return
+	}
 	fn := c.fn
 	c.fn = o.Func // the receiver is taken where the method value is written
 	c.consume(&y, "captured by the method value `"+c.text(node)+"`")

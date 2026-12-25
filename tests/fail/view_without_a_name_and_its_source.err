@@ -1,0 +1,30 @@
+error[E0810]: `b` is changed while `k` borrows from it
+  at fail/view_without_a_name_and_its_source.cb:22:2
+   |
+21 |     k := key(rowOf(b))
+   |                    ~ the result of `rowOf(b)` borrows `b` here
+22 |     b = []byte("x")
+   |     ^^^^^^^^^^^^^^^ `b` is changed here
+23 |     println(string(k))
+   |                    ~ `k` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `k` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: a value that no variable holds does not live as long as the borrow of it
+  at fail/view_without_a_name_and_its_source.cb:27:17
+   |
+27 |     k := key(rowOf([]byte("abc")))
+   |                    ^^^^^^^^^^^^^ the result of `rowOf([]byte("abc"))` borrows `[]byte("abc")` here
+   |                                  ~ the value is freed here, where its statement ends
+28 |     println(string(k))
+   |                    ~ and `k` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a value that no variable holds is freed when its statement ends
+note: the function that is called there returns a view of `[]byte("abc")`, and what the view refers to is not known here, so that all of `[]byte("abc")` stays lent from the call to the last use of the view
+help: give the value a name where `k` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

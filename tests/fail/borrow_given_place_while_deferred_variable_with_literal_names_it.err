@@ -1,19 +1,17 @@
-error[E0812]: `grid` is borrowed while `g` uses `row`, which borrows from it for writing
+error[E0810]: `row` is given another place while a deferred call uses it
   at fail/borrow_given_place_while_deferred_variable_with_literal_names_it.cb:17:8
    |
-14 |     row := &grid[0]
-   |            ~~~~~~~~ `row` borrows `grid` here, to write through it
 15 |     g := func() { fill(&row, 4) }
-   |                         ~~~ `row` is written through here, while it borrows `grid`
+   |                         ~~~ a deferred call uses `row` here, and it runs when the function returns
 16 |     defer g()
 17 |     row = &grid[1]
-   |           ^^^^^^^^ `grid` is borrowed here
+   |           ^^^^^^^^ `row` is given another place here
 18 |     println(len(row))
 19 | }
-   | ~ a deferred call uses `g` here, when the function returns
+   | ~ the deferred call runs here
    |
-note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
-note: `g` uses `row`: a function value that uses a borrow keeps in use what the borrow borrowed, for as long as the function value is used
-help: declare a second variable for the other place, and defer a function literal written in the `defer` statement, which names the variable that owns the value in place of `row`: a deferred function literal reaches such a variable as it is when the function returns
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: the literal is deferred through the variable that holds it, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `row` as it is
 
-cb: found 1 error; run `cb explain E0812` to read more about it
+cb: found 1 error; run `cb explain E0810` to read more about it

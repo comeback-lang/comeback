@@ -1,0 +1,89 @@
+error[E1507]: a function literal stores a borrow of `c` in `x`, and nothing tells the caller of it
+  at fail/view_kept_by_a_literal_or_a_loop.cb:42:33
+   |
+42 |     change(&r, func(x inout Row) { x.Key = c[1:] })
+   |                                    ^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: the caller holds the view that `x` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `x` borrows already, which is a part of `x.Key`
+
+error[E1507]: a function literal keeps what it is given, `r`, in `last`, which belongs to the function around it
+  at fail/view_kept_by_a_literal_or_a_loop.cb:50:31
+   |
+50 |     with(b, func(r Row) { last = r })
+   |                                  ^ this may refer to what `r` borrows
+   |
+note: what a function literal is given is lent for the length of one call: whoever calls it may free that as soon as it returns
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+help: or build it from what `last` borrows already, which is a part of `last.Key`
+
+error[E1507]: a function literal keeps what it is given, `r`, in `last`, which belongs to the function around it
+  at fail/view_kept_by_a_literal_or_a_loop.cb:58:24
+   |
+58 |     with(b, func(r Row) { last.Key = r.Key })
+   |                           ^^^^^^^^^^^^^^^^ this may refer to what `r` borrows
+   |
+note: what a function literal is given is lent for the length of one call: whoever calls it may free that as soon as it returns
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+help: or build it from what `last` borrows already, which is a part of `last.Key`
+
+error[E1507]: a function literal keeps what it is given, `r`, in `rows`, which belongs to the function around it
+  at fail/view_kept_by_a_literal_or_a_loop.cb:66:24
+   |
+66 |     with(b, func(r Row) { rows = append(rows, r) })
+   |                           ^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `r` borrows
+   |
+note: what a function literal is given is lent for the length of one call: whoever calls it may free that as soon as it returns
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+
+error[E1507]: an item of a loop over a function is kept in `last` after its turn
+  at fail/view_kept_by_a_literal_or_a_loop.cb:75:33
+   |
+75 |     for r := range l.Rows { last = r }
+   |                                    ^ this may refer to what `r` borrows
+   |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+
+error[E1507]: an item of a loop over a function is kept in `rows` after its turn
+  at fail/view_kept_by_a_literal_or_a_loop.cb:83:26
+   |
+83 |     for r := range l.Rows { rows = append(rows, r) }
+   |                             ^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `r` borrows
+   |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+
+error[E1507]: an item of a loop over a function is kept in `last` after its turn
+  at fail/view_kept_by_a_literal_or_a_loop.cb:92:6
+   |
+92 |     for last = range l.Rows { }
+   |         ^^^^ this may refer to what the item borrows
+   |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for x := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+
+error[E1507]: an item of a loop over a function is kept in `last` after its turn
+  at fail/view_kept_by_a_literal_or_a_loop.cb:102:30
+    |
+102 |     for r := range own { last = r }
+    |                                 ^ this may refer to what `r` borrows
+    |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+
+error[E1507]: a function literal keeps what it is given, `rows`, in `all`, which belongs to the function around it
+  at fail/view_kept_by_a_literal_or_a_loop.cb:109:115
+    |
+109 | ...ows sink []Row) { all = rows }); println(len(all)) }
+    |                            ^^^^ this may refer to what `rows` borrows
+    |
+note: what a function literal is given is lent for the length of one call: whoever calls it may free that as soon as it returns
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+
+cb: found 9 errors; run `cb explain E1507` to read more about the first

@@ -1,11 +1,90 @@
-error[E0199]: `from` clauses on the methods of an interface are not supported yet
-  at fail/from_on_interface_method.cb:6:22
-  |
-6 |     All() iter.Seq[int] from l
-  |                         ^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: an interface may list a method that is given what to do with a place, as in `With(i int, use func(Row))`
-help: or one that a loop ranges over by its name, as in `All(yield func(E) bool)`: `for v := range x.All` then calls the method with the body of the loop
+error[E0822]: `from` names `l`, which is no parameter of `All`
+  at fail/from_on_interface_method.cb:12:27
+   |
+12 |     All() iter.Seq[int] from l
+   |                              ^ no parameter of `All` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+note: a method of an interface has no name for the value that it is called on, and the clause calls that value `receiver`
+help: name `receiver`
+   |
+12 |     All() iter.Seq[int] from receiver
+   |                              ~~~~~~~~
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+error[E0204]: `receiver` names two things in the signature of `Count`
+  at fail/from_on_interface_method.cb:17:8
+   |
+17 |     Count(receiver int) Entry from receiver
+   |           ^^^^^^^^ a parameter is named `receiver` here
+   |                                    ~~~~~~~~ in the clause it is the value that the method is called on
+   |
+note: a method of an interface has no name for the value that it is called on, and a `from` clause calls that value `receiver`
+help: give the parameter another name
+
+error[E0801]: `&` in a `from` clause names a variable that holds a view, and `receiver` is none
+  at fail/from_on_interface_method.cb:22:25
+   |
+22 |     Kept(i int) Entry from &receiver
+   |                            ^ `from receiver` lends all of it already
+   |
+note: `from &p` is written for a view `p`: the result may then refer to what the view holds itself, beside what it borrows. An interface value never holds a view, and `from receiver` lends all that the value holds
+help: remove the `&`
+   |
+22 |     Kept(i int) Entry from &receiver
+   |                            -
+
+error[E0825]: the result of `Give` cannot borrow from the value that it is called on, which it takes over
+  at fail/from_on_interface_method.cb:27:25
+   |
+27 |     sink Give() Entry from receiver
+   |     ~~~~ `Give` is listed as `sink` here
+   |                            ^^^^^^^^ this value is gone when the method returns
+   |
+note: a result borrows from what the caller still owns; a method that is listed as `sink` is given the value, and nothing keeps it when the method is over
+help: to lend the caller a part of the value, list the method without `sink`, or as `inout` where the caller is to write through the result
+help: to give the caller a value of its own, remove the clause
+
+error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
+  at fail/from_on_interface_method.cb:32:23
+   |
+32 |     Two() (Entry, Entry) from receiver
+   |                          ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: this version of cb accepts the clause on a function with one result
+help: to lend several places at once, take a function that is given them, as in `use func(Entry, Entry)`, and call that
+
+error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
+  at fail/from_on_interface_method.cb:33:20
+   |
+33 |     Named() (e Entry) from receiver
+   |                       ^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: this version of cb accepts the clause on a result without a name: `Entry from receiver`
+
+error[E0824]: `None` returns nothing that could borrow from `receiver`
+  at fail/from_on_interface_method.cb:34:9
+   |
+34 |     None() from receiver
+   |            ^^^^^^^^^^^^^ `from` speaks of the result, and `None` has none
+   |
+note: `from` says that what a function returns borrows from one of its parameters; a parameter that the function only reads or changes needs no clause
+help: remove the clause
+   |
+34 |     None() from receiver
+   |            -------------
+
+error[E0822]: `from` names `receiver`, which is no parameter of `At`
+  at fail/from_on_interface_method.cb:42:37
+   |
+42 | func (t Table) At(i int) Entry from receiver { return t.es[i] }
+   |                                     ^^^^^^^^ no parameter and no receiver of `At` has this name
+   |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: name `t`
+   |
+42 | func (t Table) At(i int) Entry from t { return t.es[i] }
+   |                                     ~
+
+cb: found 8 errors; run `cb explain E0822` to read more about the first

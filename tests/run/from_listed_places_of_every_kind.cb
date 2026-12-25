@@ -1,0 +1,66 @@
+package main
+
+// A method that an interface lists may lend a place of any parameter: of an array, a struct, a
+// map or an optional, which is then passed where it is.
+
+type Entry struct {
+	hits int
+	name []byte
+}
+
+type Places interface {
+	Array(b [2]int) int from b
+	Struct(e Entry) []byte from e
+	Map(m map[string]Entry) Entry? from m
+	Optional(o Entry?) Entry? from o
+	Whole(e Entry) Entry from e
+}
+
+type First struct {
+	i int
+}
+
+func (f First) Array(b [2]int) int from b {
+	return b[f.i]
+}
+
+func (f First) Struct(e Entry) []byte from e {
+	return e.name[f.i:]
+}
+
+func (f First) Map(m map[string]Entry) Entry? from m {
+	return m["a"]
+}
+
+func (f First) Optional(o Entry?) Entry? from o {
+	return o
+}
+
+func (f First) Whole(e Entry) Entry from e {
+	return e
+}
+
+func show(p Places, e Entry) {
+	println(len(p.Struct(e)), p.Whole(e).hits)
+}
+
+func main() {
+	var p Places = First{i: 1}
+	numbers := [2]int{1, 2}
+	n := &p.Array(numbers)
+	println(n, p.Array([2]int{3, 4}))
+	e := Entry{hits: 5, name: []byte("name")}
+	show(p, e)
+	of := p.Whole
+	println(of(e).hits)
+	m := map[string]Entry{"a": Entry{hits: 6}}
+	if at := p.Map(m) {
+		println(at.hits)
+	}
+	var o Entry? = Entry{hits: 7}
+	if at := p.Optional(o) {
+		println(at.hits)
+	}
+	println(p.Optional(none) == none)
+	defer show(p, e)
+}

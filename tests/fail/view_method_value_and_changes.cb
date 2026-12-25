@@ -1,0 +1,98 @@
+package main
+
+// The view and what it borrows stay as they are while a method value of the view is used.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func (r Row) size() int { return len(r.Key) + r.n }
+
+func (r inout Row) cut() { r.Key = r.Key[1:]; r.n++ }
+
+// Held in a variable, and the source written.
+func heldInAVariableAndTheSourceWritten() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	b[0] = 'x'
+	println(f())
+}
+
+// Held in a variable, and the view changed.
+func heldInAVariableAndTheViewChanged() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	r.n = 4
+	println(f())
+}
+
+// Held in a variable, and the view given another value.
+func heldInAVariableAndTheViewGivenAnotherValue() {
+	b := []byte("abc")
+	c := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	r = Row{Key: c, n: 1}
+	println(f())
+}
+
+// A method that changes the view, and the view read.
+func aMethodThatChangesTheViewAndTheViewRead() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 0}
+	f := r.cut
+	println(r.n)
+	f()
+}
+
+func show(f func() int) { println(f()) }
+
+// Deferred, and the source written.
+func deferredAndTheSourceWritten() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	defer show(f)
+	b[0] = 'x'
+}
+
+func (r Row) each(yield func(Row) bool) { for i := range len(r.Key) - 1 { if !yield(Row{Key: r.Key[i+1:i+2], n: i}) { return } } }
+
+// A loop over a method of a view, and the source written.
+func aLoopOverAMethodOfAViewAndTheSourceWritten() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	for x := range r.each { println(string(x.Key)); b[0] = 'x' }
+}
+
+func both(f mutating func(), g mutating func()) { f(); g() }
+
+// Two that write in one call.
+func twoThatWriteInOneCall() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	both(r.cut, r.cut)
+}
+
+func both2(f mutating func(), g func() int) { f(); println(g()) }
+
+// One that writes and one that reads in one call.
+func oneThatWritesAndOneThatReadsInOneCall() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	both2(r.cut, r.size)
+}
+
+func main() {
+	heldInAVariableAndTheSourceWritten()
+	heldInAVariableAndTheViewChanged()
+	heldInAVariableAndTheViewGivenAnotherValue()
+	aMethodThatChangesTheViewAndTheViewRead()
+	deferredAndTheSourceWritten()
+	aLoopOverAMethodOfAViewAndTheSourceWritten()
+	twoThatWriteInOneCall()
+	oneThatWritesAndOneThatReadsInOneCall()
+}

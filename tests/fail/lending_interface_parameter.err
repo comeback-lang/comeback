@@ -24,11 +24,11 @@ note: to see a value as an interface type, as `&x.(I)` does, is to make a value 
 help: to lend what `x` holds, ask `x` itself for a type that is no interface, as `&x.(T)` does, and return what that finds
 
 error[E0823]: the result of `two` borrows from more than one parameter
-  at fail/lending_interface_parameter.cb:21:42
+  at fail/lending_interface_parameter.cb:21:43
    |
-21 | func two(a []int, b []int) []int from a, b { return a }
-   |                                       ~ the result borrows from `a`
-   |                                          ^ a second source
+21 | func two(a []int, b []int) []int from (a, b) { return a }
+   |                                        ~ the result borrows from `a`
+   |                                           ^ a second source
    |
 note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
 help: to choose between places of two parameters, return what tells them apart, as a `bool`, and let the caller choose

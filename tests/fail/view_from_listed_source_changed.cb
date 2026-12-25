@@ -1,0 +1,103 @@
+package main
+
+// A view that a method of an interface returned refers to what the interface value holds.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Rows interface {
+	Row(i int) Row from receiver
+}
+
+// Without a clause there is one source: the value that the method is called on.
+type Heads interface {
+	Head() Row
+	Next(n int) Row?
+}
+
+type Buf struct {
+	data []byte
+}
+
+func (b Buf) Row(i int) Row from b { return Row{Key: b.data[i:], n: i} }
+
+func (b Buf) Head() Row { return Row{Key: b.data[:1], n: 0} }
+
+func (b Buf) Next(n int) Row? {
+	if n >= len(b.data) {
+		return none
+	}
+	return Row{Key: b.data[n:], n: n}
+}
+
+type Raw []byte
+
+func (r Raw) Row(i int) Row from r { return Row{Key: r[i:], n: i} }
+
+func replaced() {
+	var r Rows = Buf{data: []byte("abc")}
+	x := r.Row(1)
+	r = Raw([]byte("de"))
+	println(string(x.Key))
+}
+
+func inferred() {
+	var h Heads = Buf{data: []byte("abc")}
+	x := h.Head()
+	h = Buf{data: []byte("de")}
+	println(string(x.Key))
+}
+
+func maybe() {
+	var h Heads = Buf{data: []byte("abc")}
+	for x := h.Next(1) {
+		h = Buf{data: []byte("de")}
+		println(string(x.Key))
+	}
+}
+
+func outlives() {
+	b := []byte("z")
+	x := Row{Key: b, n: 0}
+	if len(b) > 0 {
+		var r Rows = Buf{data: []byte("abc")}
+		x = r.Row(1)
+	}
+	println(string(x.Key))
+}
+
+type Either interface {
+	Buf | Raw
+	Row(i int) Row from receiver
+}
+
+func union() {
+	var u Either = Buf{data: []byte("abc")}
+	x := u.Row(1)
+	u = Raw([]byte("de"))
+	println(string(x.Key))
+}
+
+func nextTurn() {
+	as := []any{Buf{data: []byte("ab")}, Raw([]byte("cd"))}
+	b := []byte("z")
+	x := Row{Key: b, n: 0}
+	for i := range 2 {
+		if r := &as[i].(Rows) {
+			println(string(x.Key))
+			x = r.Row(0)
+		}
+	}
+	println(string(x.Key))
+}
+
+func main() {
+	replaced()
+	inferred()
+	maybe()
+	outlives()
+	union()
+	nextTurn()
+}

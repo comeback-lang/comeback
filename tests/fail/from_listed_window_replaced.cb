@@ -1,0 +1,20 @@
+package main
+
+type Rows interface {
+	inout List(i int) []int from receiver
+}
+
+type Table struct {
+	rows [][]int
+}
+
+func (t inout Table) List(i int) []int from t { return t.rows[i] }
+
+func main() {
+	var r Rows = Table{rows: [][]int{[]int{1}}}
+	r.List(0)[0] = 2
+	r.List(0) = append(r.List(0), 3)
+	w := &r.List(0)
+	w = append(w, 4)
+	r.List(0) = []int{5}
+}

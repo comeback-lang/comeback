@@ -1,15 +1,15 @@
 error[E0823]: the result of `Zip` borrows from more than one parameter
-  at fail/from_several_parameters.cb:5:50
+  at fail/from_several_parameters.cb:5:51
   |
-5 | func Zip(a []int, b []int) iter.Seq[int] from a, b {
-  |                                               ~ the result borrows from `a`
-  |                                                  ^ a second source
+5 | func Zip(a []int, b []int) iter.Seq[int] from (a, b) {
+  |                                                ~ the result borrows from `a`
+  |                                                   ^ a second source
   |
 note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
 help: what the returned function needs of another parameter, it must own: take that parameter with `sink`, or make a value of its own with `clone` before the function literal
 help: keep `a` alone
   |
-5 | func Zip(a []int, b []int) iter.Seq[int] from a, b {
-  |                                                ---
+5 | func Zip(a []int, b []int) iter.Seq[int] from a {
+  |                                               ~
 
 cb: found 1 error; run `cb explain E0823` to read more about it

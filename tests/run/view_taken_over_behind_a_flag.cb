@@ -1,0 +1,67 @@
+package main
+
+// A view that owns something, and a slice of views, may be given to a function that takes it
+// over and returns a function value, also where the program has to note that it was moved: on one
+// way of several, and behind a call that may panic.
+
+type Part view struct {
+	key []byte
+	own sink []int
+}
+
+type Row view struct {
+	key []byte
+}
+
+func fresh(n int) []int {
+	out := []int{}
+	for i := range n {
+		out = append(out, i)
+	}
+	return out
+}
+
+func size(p sink Part) (func() int) from p {
+	return func() int { return len(p.key) * 10 + len(p.own) }
+}
+
+func with(p sink Part, more sink []int) (func() int) from p {
+	n := len(more)
+	return func() int { return len(p.key) * 100 + len(p.own) * 10 + n }
+}
+
+func count(rows sink []Row) (func() int) from rows {
+	return func() int {
+		n := 0
+		for _, r := range &rows {
+			n += len(r.key)
+		}
+		return n
+	}
+}
+
+func tails(b []byte) (func() int) from b {
+	rows := []Row{}
+	for i := range len(b) {
+		rows = append(rows, Row{key: b[i:]})
+	}
+	return count(rows)
+}
+
+func row(b []byte) Row {
+	return Row{key: b}
+}
+
+func main() {
+	b := []byte("abc")
+	p := Part{key: b, own: fresh(1)}
+	if len(b) > 1 {
+		println(size(p)())
+	}
+	println(size(Part{key: b, own: fresh(2)})())
+	q := Part{key: b, own: fresh(3)}
+	f := with(q, fresh(4))
+	println(f(), f())
+	println(count([]Row{row(b), row(b[1:])})())
+	println(tails(b)())
+}

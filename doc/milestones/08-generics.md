@@ -888,17 +888,16 @@ Each of the following is reported as not supported yet, with a message of its ow
 * `iter.Pull`, which runs a sequence on a stack of its own. Until then a sequence is used
   by a loop, or handed on to another function.
 * A `defer` statement in the body of a loop over a function.
-* A `from` clause on a function type, on a function literal, on a method of an interface,
-  on several results or on one with a name, on a function value or an optional that is
-  returned by a function which can fail, and on an optional of a function value; a clause
-  that names a part of a parameter, as `from t.rows`; an adapter that is written as a
-  method whose receiver is given with `sink`; and a value that borrows which is returned
-  from inside the body of a loop over a function.
+* A `from` clause on several results or on one with a name, on a function value or an
+  optional that is returned by a function which can fail, and on an optional of a function
+  value; a clause that names a part of a parameter, as `from t.rows`; an adapter that is
+  written as a method whose receiver is given with `sink`; and a value that borrows which
+  is returned from inside the body of a loop over a function.
 * The packages of the standard library that are written with generics, such as `slices`
   and `maps`: the standard library is not there yet.
 
-A function with a `from` clause is called and is not used as a value, and its method is
-none that an interface or a constraint lists: the clause is part of the type of the
-function, and no program writes such a type yet.
+A method whose result borrows from its receiver is called, and is not used as a value: the
+clause is part of the type of a function, and it names a parameter, never what the function
+value holds itself.
 
 Previous: [Milestone 7, Panics and recover](07-panics-and-recover.md).

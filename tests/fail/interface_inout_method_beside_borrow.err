@@ -5,7 +5,7 @@ error[E0810]: `a` is lent for writing while `v` borrows from it
    |     ~~~~~~~~~~~~~~~~~~~~~~~ `v` borrows `a` here
 24 |     case Counter:
 25 |         a.Step()
-   |         ^^^^^^^^ `a` is lent for writing here: the call may change it
+   |         ^ `a` is lent for writing here: the call may change it
 26 |         println(v.n)
    |                 ~~~ `v` is used here, after that
    |

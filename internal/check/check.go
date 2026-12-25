@@ -220,6 +220,9 @@ type Object struct {
 	// field is set for what a field of a view borrows: the selector that reads the field. No
 	// name declares such an object either (see fieldRead).
 	field int32
+	// behind is set for the place that a call lends where that is a part of what a view
+	// borrows, and none of the view: the view may end before the place does.
+	behind bool
 	// Cut is set for a slice parameter in the default mode that the function gives another
 	// window, as `p = p[1:]` does.
 	Cut bool
@@ -298,6 +301,9 @@ type Func struct {
 	// value of a package variable.
 	Lit   bool
 	Outer int32
+	// Wanted is, for a literal, the type that is asked for where it stands, or types.Invalid
+	// where nothing asks for one.
+	Wanted types.Type
 	// Captures holds the places of the functions around a literal that it uses.
 	// Escapes is set for a literal that is stored, returned or given away, which owns
 	// what it captured, and EscapesAt is where that happens.
@@ -308,7 +314,8 @@ type Func struct {
 	// Waits is the parameter that a `from` clause names where this version of cb does
 	// not compile the clause yet: what the body does with it is not held against it. It
 	// is -1 for a clause that was refused because it names no parameter or several, which
-	// holds for all of them.
+	// holds for all of them. In a literal without a clause it is the parameter that the type
+	// which is asked for names in its own: the message on the literal says so.
 	Waits int32
 	// MutatesAt and MutatesWhat are, for such a literal, the first write: its node,
 	// and the variable it writes through. MutatesHow says what the write is.

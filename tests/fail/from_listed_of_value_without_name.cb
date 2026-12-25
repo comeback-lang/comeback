@@ -1,0 +1,59 @@
+package main
+
+import "iter"
+
+type Entry struct {
+	name string
+	list []int
+}
+
+type Table struct {
+	es []Entry
+}
+
+func (t Table) At(i int) Entry from t { return t.es[i] }
+
+func (t Table) Names() iter.Seq[string] from t {
+	return func(yield func(string) bool) {
+		for _, e := range &t.es {
+			if !yield(e.name) {
+				return
+			}
+		}
+	}
+}
+
+type Source interface {
+	At(i int) Entry from receiver
+	Names() iter.Seq[string] from receiver
+}
+
+func table() Table { return Table{es: []Entry{Entry{name: "a", list: []int{}}}} }
+
+func source() Source { return table() }
+
+func first(s Source) Entry from s { return s.At(0) }
+
+func named[T Source](t sink T) {
+	e := &given(t).At(0)
+	println(e.name)
+}
+
+func given[T any](t sink T) T { return t }
+
+func main() {
+	println(source().At(0).name)
+	e := &source().At(0)
+	println(e.name)
+	for n := range source().Names() {
+		println(n)
+	}
+	names := source().Names()
+	for n := range names {
+		println(n)
+	}
+	t := table()
+	f := &first(t)
+	println(f.name)
+	named(t)
+}

@@ -1,0 +1,173 @@
+package main
+
+// Function values that lend a place of what they are passed, for reading and for writing.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Entry struct {
+	name string
+	hits int
+	list []int
+}
+
+func rowOf(b []byte) Row { return Row{Key: b, n: len(b)} }
+
+func at(es []Entry, i int) Entry from es { return es[i] }
+
+func atw(es inout []Entry, i int) Entry from es { return es[i] }
+
+func find(es []Entry, name string) Entry? from es {
+	for i := range es {
+		if es[i].name == name {
+			return es[i]
+		}
+	}
+	return none
+}
+
+func window(e Entry) []int from e { return e.list[1:] }
+
+func each(b []byte, f func(b []byte) Row) int { return len(f(b).Key) }
+
+// A function that lends a place, as a value.
+func aFunctionThatLendsAPlaceAsAValue() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}, Entry{name: "b", hits: 7, list: []int{1, 2}}}
+	f := at
+	println(f(es, 1).name, f(es, 1).hits, f(es, 0).hits + f(es, 1).hits)
+	e := &f(es, 1)
+	if e.hits == 1 { println("no") }
+}
+
+// A function that lends for writing, as a value.
+func aFunctionThatLendsForWritingAsAValue() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}}
+	f := atw
+	f(&es, 0).hits += 4
+	println(es[0].hits, es[0].name)
+}
+
+// A lent place in a variable, without the mark.
+func aLentPlaceInAVariableWithoutTheMark() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}}
+	f := at
+	e := f(es, 0)
+	println(e.name)
+}
+
+// An optional place through a value.
+func anOptionalPlaceThroughAValue() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}}
+	f := find
+	if e := &f(es, "a") { println(e.hits) }
+	if e := &f(es, "b") { println(e.hits) } else { println("none") }
+}
+
+// A window through a value.
+func aWindowThroughAValue() {
+	e := Entry{name: "a", hits: 1, list: []int{3, 2, 3}}
+	f := window
+	println(len(f(e)), f(e)[0] + f(e)[1])
+}
+
+func pick(es []Entry, f func(es []Entry, i int) Entry from es) string { return f(es, 1).name }
+
+// A written function type with a clause.
+func aWrittenFunctionTypeWithAClause() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}, Entry{name: "b", hits: 7, list: []int{1, 2}}}
+	println(pick(es, at))
+}
+
+func pick2(es []Entry, f func(es []Entry, i int) Entry from es) string { return f(es, 1).name }
+
+// A literal with a written clause.
+func aLiteralWithAWrittenClause() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}, Entry{name: "b", hits: 7, list: []int{1, 2}}}
+	println(pick2(es, func(es []Entry, i int) Entry from es { return es[i-1] }))
+}
+
+func pick3(es []int, f func(es []int, i int) int from es) int { return f(es, 1) }
+
+func nth[E any](es []E, i int) E from es { return es[i] }
+
+// An instance for a type written with its type.
+func anInstanceForATypeWrittenWithItsType() {
+	xs := []int{4, 7}
+	println(pick3(xs, nth[int]))
+}
+
+func pick4[E any](es []E, f func(es []E, i int) E from es, use func(e E)) { use(f(es, 1)) }
+
+func nth2[E any](es []E, i int) E from es { return es[i] }
+
+// A function type that is written with a type parameter.
+func aFunctionTypeWrittenWithATypeParameter() {
+	es := []Entry{Entry{name: "a", hits: 1, list: []int{}}, Entry{name: "b", hits: 7, list: []int{1, 2}}}
+	pick4(es, nth2[Entry], func(e Entry) { println(e.name) })
+}
+
+type Codec struct { read func(b []byte) Row }
+
+// In a field of a struct.
+func inAFieldOfAStruct() {
+	c := Codec{read: rowOf}
+	b := []byte("abc")
+	r := c.read(b)
+	println(len(r.Key))
+}
+
+// A literal called where it is written.
+func aLiteralCalledWhereItIsWritten() {
+	b := []byte("abc")
+	r := func(b []byte) Row { return Row{Key: b, n: 1} }(b)
+	println(len(r.Key))
+}
+
+type Bad struct{}
+
+func parse(b []byte) Row ! Bad {
+	if len(b) == 0 { return Bad{} }
+	return Row{Key: b, n: 2}
+}
+
+func run(b []byte, f func(b []byte) Row ! Bad) {
+	r := f(b) or { println("bad"); return }
+	println(r.n)
+}
+
+// Can fail.
+func canFail() {
+	b := []byte("ab")
+	run(b, parse)
+	run([]byte(""), parse)
+}
+
+type Cut struct { at int }
+
+func (c Cut) of(b []byte) Row { return Row{Key: b[c.at:], n: c.at} }
+
+// A method value whose clause names a parameter.
+func aMethodValueWhoseClauseNamesAParameter() {
+	c := Cut{at: 1}
+	b := []byte("abc")
+	f := c.of
+	println(len(f(b).Key), each(b, Cut{at: 0}.of))
+}
+
+func main() {
+	aFunctionThatLendsAPlaceAsAValue()
+	aFunctionThatLendsForWritingAsAValue()
+	aLentPlaceInAVariableWithoutTheMark()
+	anOptionalPlaceThroughAValue()
+	aWindowThroughAValue()
+	aWrittenFunctionTypeWithAClause()
+	aLiteralWithAWrittenClause()
+	anInstanceForATypeWrittenWithItsType()
+	aFunctionTypeWrittenWithATypeParameter()
+	inAFieldOfAStruct()
+	aLiteralCalledWhereItIsWritten()
+	canFail()
+	aMethodValueWhoseClauseNamesAParameter()
+}

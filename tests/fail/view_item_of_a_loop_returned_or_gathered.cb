@@ -1,0 +1,50 @@
+package main
+
+// An item of a loop over a function is lent for its turn. The messages say what to keep in its
+// place: what finds the item again, or a value that owns its data.
+
+import "iter"
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) row(i int) Row from l {
+	return Row{Key: l.data[i:], n: i}
+}
+
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.row(i)) {
+				return
+			}
+		}
+	}
+}
+
+func find(l Leaf, key string) Row? from l {
+	for r := range l.All() {
+		if string(r.Key) == key {
+			return r
+		}
+	}
+	return none
+}
+
+func main() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	if r := find(l, "bc") {
+		println(r.n)
+	}
+	fs := []iter.Seq[Row]{}
+	fs = append(fs, l.All())
+	println(len(fs))
+}

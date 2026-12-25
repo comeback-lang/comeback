@@ -1,11 +1,11 @@
 error[E0815]: `g` is lent for writing to a call through a function value, and a function that the call may run uses it by name
-  at fail/deferred_function_value_lends_package_variable.cb:18:2
+  at fail/deferred_function_value_lends_package_variable.cb:18:8
    |
 11 |     first := &g.xs
    |              ~~~~~ a function that the call may run uses `g` by name here
   ...
 18 |     defer later()
-   |     ^^^^^^^^^^^^^ `g` is lent for writing here
+   |           ^^^^^ `g` is lent for writing here
    |
 note: a package variable can be written while the program is initialized; a function that is lent one for writing must not reach it by its name as well: it could change the value through its parameter while it reads it through the name
 help: in every function the call may run, reach the value through what the function is lent alone

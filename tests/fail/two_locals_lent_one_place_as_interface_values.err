@@ -6,7 +6,7 @@ error[E0812]: `sts` is lent for writing while `a` borrows from it for writing
 29 |     var b Setter = &sts[0]
    |                    ^^^^^^^ `sts` is lent for writing here
 30 |     a.Set(1)
-   |     ~~~~~~~~ `a` is used here, after that
+   |     ~ `a` is used here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `a` for the last time before this, or reach the value through `a` until then

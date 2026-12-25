@@ -1,0 +1,50 @@
+package main
+
+type Entry struct {
+	name []byte
+}
+
+type Source interface {
+	At(i int) Entry from receiver
+	inout Ref(i int) Entry from receiver
+	Turns() (func(yield func(int) bool)) from receiver
+	Of(es []Entry, i int) Entry from es
+}
+
+func read(s Source) int { return len(s.At(0).name) }
+
+func write(s inout Source) {
+	e := &s.Ref(0)
+	e.name = []byte("b")
+}
+
+func total(s Source) int {
+	n := 0
+	for i := range s.Turns() {
+		n += i
+	}
+	return n
+}
+
+func other(s Source, es []Entry) Entry from es { return s.Of(es, 1) }
+
+type A struct {
+	e Entry
+}
+
+type B struct {
+	es []Entry
+}
+
+func (a A) At(i int) Entry from a { return a.e }
+
+func (b B) At(i int) Entry from b { return b.es[i] }
+
+type Either interface {
+	A | B
+	At(i int) Entry from receiver
+}
+
+func first(u Either) Entry from u { return u.At(0) }
+
+func main() {}

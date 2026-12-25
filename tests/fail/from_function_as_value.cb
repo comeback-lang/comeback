@@ -5,14 +5,20 @@ import "iter"
 type Set struct{ items []int }
 
 func (s Set) All() iter.Seq[int] from s {
-	return func(yield func(int) bool) {}
+	return func(yield func(int) bool) {
+		for _, x := range s.items {
+			if !yield(x) {
+				return
+			}
+		}
+	}
 }
 
-func Values(xs []int) iter.Seq[int] from xs {
-	return func(yield func(int) bool) {}
-}
+func (s Set) At(i int) int from s { return s.items[i] }
 
 func main() {
-	mk := Values
-	_ = mk
+	s := Set{items: []int{1, 2}}
+	all := s.All
+	at := s.At
+	_, _ = all, at
 }

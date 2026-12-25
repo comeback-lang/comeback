@@ -1,0 +1,61 @@
+package main
+
+// Function values that return views: what the view borrows is what their type names.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func rowOf(b []byte) Row { return Row{Key: b, n: len(b)} }
+
+func each(b []byte, f func(b []byte) Row) int { return len(f(b).Key) }
+
+// A declared function that returns a view as a value.
+func aDeclaredFunctionThatReturnsAViewAsAValue() {
+	f := rowOf
+	b := []byte("abc")
+	r := f(b)
+	println(string(r.Key), r.n)
+}
+
+// Passed for a parameter of a function type.
+func passedForAParameterOfAFunctionType() {
+	b := []byte("abc")
+	println(each(b, rowOf))
+}
+
+// A literal with an inferred clause.
+func aLiteralWithAnInferredClause() {
+	b := []byte("abc")
+	println(each(b, func(b []byte) Row { return Row{Key: b[1:], n: 0} }))
+}
+
+// A slice of functions, the view outlives the function.
+func aSliceOfFunctionsTheViewOutlivesTheFunction() {
+	fs := []func(b []byte) Row{rowOf}
+	b := []byte("abc")
+	r := fs[0](b)
+	fs = []func(b []byte) Row{}
+	println(len(r.Key), len(fs))
+}
+
+func pick(whole bool) func(b []byte) Row {
+	if whole { return rowOf }
+	return func(b []byte) Row { return Row{Key: b[1:], n: 0} }
+}
+
+// A function that returns a function which returns a view.
+func aFunctionThatReturnsAFunctionWhichReturnsAView() {
+	b := []byte("abc")
+	f := pick(false)
+	println(len(f(b).Key))
+}
+
+func main() {
+	aDeclaredFunctionThatReturnsAViewAsAValue()
+	passedForAParameterOfAFunctionType()
+	aLiteralWithAnInferredClause()
+	aSliceOfFunctionsTheViewOutlivesTheFunction()
+	aFunctionThatReturnsAFunctionWhichReturnsAView()
+}

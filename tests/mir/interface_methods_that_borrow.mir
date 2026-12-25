@@ -1,0 +1,192 @@
+func main.read(_0 s lent Source) (_1 int) {
+    _2 &Entry
+    _3 ref Entry
+    _4 int
+b0:
+    _2 = call (Source).At(lend _0, 0) -> b1
+b1:
+    _2 held by _0
+    _3 = &_2.^
+    _4 = len(_3.name)
+    _1 = _4
+    return
+b2:
+    unreachable
+}
+
+func main.write(_0 s ref Source) {
+    _1 &inout Entry
+    _2 ref Entry
+    _3 e ref Entry
+    _4 []uint8
+b0:
+    _1 = call (Source).Ref(&_0, 0) -> b1
+b1:
+    _1 held by mut _0
+    _2 = &mut _1.^
+    _3 = &mut _2
+    _4 = []uint8("b")
+    _3.name = move _4, old dropped
+    end _4
+    return
+}
+
+func main.total(_0 s lent Source) (_1 int) {
+    _2 n int
+    _3 int
+    _4 ref Source
+    _5 carried func(mutating func(int) bool)
+    _6 lent func(mutating func(int) bool)
+    _7 lent mutating func(int) bool
+    _8 bool
+b0:
+    _2 = 0
+    _3 = 0
+    _4 = &_0
+    _5 = call (Source).Turns(lend _4) -> b1
+b1:
+    _6 = closure main.func(mutating func(int) bool).carrier[ref _5, ref _4]
+    _7 = closure main.total.func1[&_2, &_3]
+    call value _6(lend _7) -> b2 unwind b8
+b2:
+    _8 = _3 == 1
+    branch _8, b3, b4
+b3:
+    call runtime.rangeFailed(2) -> b5 unwind b8
+b4:
+    drop _5
+    end _5
+    end _3
+    _1 = _2
+    end _2
+    return
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    drop _5
+    end _5
+    resume
+}
+
+from _1 func main.other(_0 s lent Source, _1 es lent []Entry) (_2 &Entry) {
+    _3 &Entry
+    _4 ref Entry
+b0:
+    _3 = call (Source).Of(lend _0, lend _1, 1) -> b1
+b1:
+    _3 held by _1
+    _4 = &_3.^
+    _2 = &_4
+    return
+b2:
+    unreachable
+}
+
+from _0 func main.A.At(_0 a ref read A, _1 i int) (_2 &Entry) {
+b0:
+    _2 = &_0.e
+    return
+b1:
+    unreachable
+}
+
+from _0 func main.B.At(_0 b ref read B, _1 i int) (_2 &Entry) {
+    _3 int
+    _4 int
+b0:
+    _3 = _1
+    _4 = len(_0.es)
+    check index _3 < _4 -> b1
+b1:
+    _2 = &_0.es[_3]
+    return
+b2:
+    unreachable
+}
+
+from _0 func main.first(_0 u ref read Either) (_1 &Entry) {
+    _2 &Entry
+    _3 ref Entry
+b0:
+    _2 = call main.Either.At.switch(ref _0, 0) -> b1
+b1:
+    _2 held by _0
+    _3 = &_2.^
+    _1 = &_3
+    return
+b2:
+    unreachable
+}
+
+func main.main() {
+b0:
+    return
+}
+
+func main.total.func1(_0 n ref int, _1 ref int, _2 i int) (_3 bool) {
+    _4 bool
+    _5 bool
+    _6 int
+    _7 int
+b0:
+    _4 = _1 == 0
+    branch _4, b1, b2
+b1:
+    _1 = 1
+    _6 = _2
+    _7 = _0 + _6
+    _0 = _7
+    _1 = 0
+    _3 = true
+    return
+b2:
+    _5 = _1 == 1
+    branch _5, b3, b4
+b3:
+    call runtime.rangeFailed(1) -> b5
+b4:
+    _1 = 1
+    call runtime.rangeFailed(0) -> b7
+b5:
+    unreachable
+b6:
+    unreachable
+b7:
+    unreachable
+b8:
+    unreachable
+b9:
+    unreachable
+}
+
+carrier func main.func(mutating func(int) bool).carrier(_0 ref read func(mutating func(int) bool), _1 ref read Source, _2 lent mutating func(int) bool) {
+b0:
+    call value _0(lend _2) -> b1
+b1:
+    return
+}
+
+from _0 func main.Either.At.switch(_0 ref read Either, _1 i int) (_2 &Entry) {
+    _3 ref A
+    _4 ref B
+b0:
+    switch _0 [A: b2, B: b3]
+b1:
+    return
+b2:
+    _3 = &_0.(A)
+    _2 = call main.A.At(ref _3, _1) -> b4
+b3:
+    _4 = &_0.(B)
+    _2 = call main.B.At(ref _4, _1) -> b5
+b4:
+    _2 held by _3
+    goto b1
+b5:
+    _2 held by _4
+    goto b1
+}

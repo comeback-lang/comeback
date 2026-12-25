@@ -2,21 +2,92 @@ package main
 
 import "iter"
 
-type Set struct{ items []int }
+type Entry struct {
+	name string
+	list []int
+}
+
+type Set struct {
+	items []int
+	es    []Entry
+}
 
 func (s Set) All() iter.Seq[int] from s {
-	return func(yield func(int) bool) {}
+	return func(yield func(int) bool) {
+		for _, x := range s.items {
+			if !yield(x) {
+				return
+			}
+		}
+	}
 }
 
-func Values(xs []int) iter.Seq[int] from xs {
-	return func(yield func(int) bool) {}
-}
+func (s Set) Own() Entry { return Entry{name: "", list: []int{}} }
 
+func (s Set) Each() iter.Seq[int] { return func(yield func(int) bool) {} }
+
+func (s Set) Pick(xs []int) int from xs { return xs[0] }
+
+func (s Set) Find(xs []int) int from s { return s.items[0] }
+
+func (s Set) At(i int) Entry from s { return s.es[i] }
+
+func (s inout Set) Ref(i int) Entry from s { return s.es[i] }
+
+// The callers of the interface would not know that the result borrows.
 type Lister interface {
 	All() iter.Seq[int]
 }
 
+// The callers would take the result for a place, and free nothing.
+type Lender interface {
+	Own() Entry from receiver
+}
+
+type Walker interface {
+	Each() iter.Seq[int] from receiver
+}
+
+// The callers would keep the wrong value lent.
+type Finder interface {
+	Pick(xs []int) int from receiver
+}
+
+type Picker interface {
+	Find(xs []int) int from xs
+}
+
+// The callers would write what is lent for reading.
+type Writer interface {
+	inout At(i int) Entry from receiver
+}
+
+// The callers would lend for reading what the method may change.
+type Reader interface {
+	Ref(i int) Entry from receiver
+}
+
+// One interface lists the clause, and the other does not.
+type Copier interface {
+	At(i int) Entry
+}
+
+type Placer interface {
+	At(i int) Entry from receiver
+}
+
+func copies(p Placer) {
+	var c Copier = p
+	println(c.At(0).name)
+}
+
 func main() {
-	var l Lister = Set{}
-	_ = l
+	var a Lister = Set{}
+	var b Lender = Set{}
+	var c Walker = Set{}
+	var d Finder = Set{}
+	var e Picker = Set{}
+	var f Writer = Set{}
+	var g Reader = Set{}
+	_, _, _, _, _, _, _ = a, b, c, d, e, f, g
 }

@@ -1,14 +1,30 @@
-error[E0828]: `Values` is declared with `from` and cannot be used as a value
-  at fail/from_function_as_value.cb:16:8
+error[E0828]: `s.All` returns what borrows from its receiver, and cannot be used as a value
+  at fail/from_function_as_value.cb:21:9
    |
-11 | func Values(xs []int) iter.Seq[int] from xs {
-   |                                     ~~~~~~~ what `Values` returns borrows from `xs`
+ 7 | func (s Set) All() iter.Seq[int] from s {
+   |                                  ~~~~~~ what `All` returns borrows from `s`
   ...
-16 |     mk := Values
-   |           ^^^^^^ `Values` is not called here
+21 |     all := s.All
+   |            ^^^^^ `s.All` is not called here
    |
-note: what such a function returns borrows from an argument, which stays lent for as long as the result is used. A function value is called wherever it ends up, by code that cannot know of the clause: no function type can say `from` yet
-help: call the function where its result is needed: `Values(...)`
-help: where a function value is what is wanted, write a function literal that makes the call and uses the result itself; it cannot return what borrows
+note: as a value the method would hold its receiver, and what it returns borrows from that. The type of a function value names a parameter after `from`, and never something that the value holds itself
+help: for a value that can be called again, pass what the result borrows from each time: `func(s Set) iter.Seq[int] from s { return s.All() }`
+help: call the method: its result is the function value
+   |
+21 |     all := s.All()
+   |                 ++
 
-cb: found 1 error; run `cb explain E0828` to read more about it
+error[E0828]: `s.At` returns what borrows from its receiver, and cannot be used as a value
+  at fail/from_function_as_value.cb:22:8
+   |
+17 | func (s Set) At(i int) int from s { return s.items[i] }
+   |                            ~~~~~~ what `At` returns borrows from `s`
+  ...
+22 |     at := s.At
+   |           ^^^^ `s.At` is not called here
+   |
+note: as a value the method would hold its receiver, and what it returns borrows from that. The type of a function value names a parameter after `from`, and never something that the value holds itself
+help: call the method where its result is needed: `s.At(...)`
+help: for a value that can be called again, write a function literal that takes what the method is called on as a parameter too, names it after `from`, and calls the method
+
+cb: found 2 errors; run `cb explain E0828` to read more about the first

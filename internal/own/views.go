@@ -253,6 +253,39 @@ func (ls *loans) withKept(st *held) held {
 	return out
 }
 
+// withoutViews returns the loans of a variable that holds a function literal, for a deferred
+// call of the value: all of them but for what the views borrow that stay where they are. The
+// call finds in such a view what it borrows by then (withKept). made has the loans that the
+// literal took. No view that it captured was given another value since: the variable is used
+// here.
+func (ls *loans) withoutViews(st *held, h int32, made []int32) []uint64 {
+	out := make([]uint64, ls.words)
+	for i := range out {
+		out[i] = st.word(h, i)
+	}
+	rest := make([]uint64, ls.words)
+	found := false
+	for _, id := range made {
+		p := ls.list[id].place
+		if n := len(p.Proj); n > 0 && p.Proj[n-1].Kind == mir.ProjLent && !p.Global && ls.stays(p.Holding()) {
+			view := ls.number[p.Root]
+			for i := range out {
+				out[i] &^= st.word(view, i)
+			}
+			out[id/64] &^= 1 << (uint(id) % 64)
+			found = true
+			continue
+		}
+		ls.reach(st, rest, id)
+	}
+	for i := range out {
+		if found {
+			out[i] |= rest[i]
+		}
+	}
+	return out
+}
+
 // keptBy returns the loan by which the local of a `defer` statement reaches a view where it
 // is that holds a loan, or -1 where no view it reaches so holds it.
 func (ls *loans) keptBy(st *held, waits int32, id int32) int32 {
@@ -363,6 +396,9 @@ func (ls *loans) foreign(found []clash, st *held, b int, j int) []clash {
 			from, other := ls.origins(set), int32(-1)
 			mixed := false
 			for _, id := range from {
+				if p := ls.list[id].place; !p.Global && ls.f.Locals[p.Root].Kind == mir.LocalResult && ls.f.Locals[p.Root].Carried {
+					continue // the function value itself, which its carrier calls
+				}
 				if ls.lentBy(id, source, ls.f.FromSelf) {
 					mixed = true
 				} else if other < 0 {
@@ -522,15 +558,14 @@ func (ls *loans) windowIn(p mir.Place) bool {
 func (ls *loans) lentAlone(b int, held mir.Stmt) bool {
 	for _, block := range ls.f.Blocks {
 		t := block.Term
-		if t.Kind != mir.TermCall || len(t.Dests) != 1 || int(t.Then) != b || relate(t.Dests[0], held.Dest) != same || int(t.Func) < 0 || int(t.Func) >= len(ls.p.Funcs) {
+		if len(t.Dests) != 1 || int(t.Then) != b || relate(t.Dests[0], held.Dest) != same {
 			continue
 		}
-		callee := ls.p.Funcs[t.Func]
-		if callee.From < 1 || int(callee.From) > len(callee.Params) {
+		callee, ok := ls.p.Yields(t)
+		if !ok {
 			continue
 		}
-		param := callee.Locals[callee.Params[callee.From-1]]
-		return param.Ref && !param.ReadOnly && !leads(held.Base) && ls.p.Types.ReachesCell(ls.typeOf(held.Base))
+		return t.Args[callee.Arg].Pass == mir.PassInout && !leads(held.Base) && ls.p.Types.ReachesCell(ls.typeOf(held.Base))
 	}
 	return false
 }

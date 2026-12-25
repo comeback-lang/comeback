@@ -66,20 +66,12 @@ func (c *checker) leavesNext() bool {
 // returnsThrough records a `return` that leaves the function around the body of a
 // loop over a function: every body on the way is left by it, and the function has
 // variables that hold the values on their way out. A `return` without values (bare)
-// returns the results as they stand, and hands nothing out. What is returned is found at a
-// span. The answer is false where such a function cannot be left so yet: it returns a view,
-// which borrows from what the caller lent, and which no variable carries out of the bodies.
-func (c *checker) returnsThrough(bare bool, at source.Span) bool {
+// returns the results as they stand, and hands nothing out.
+func (c *checker) returnsThrough(bare bool) {
 	T := &c.info.Types
 	home := c.returnsFrom()
 	if home < 0 || home == c.fn {
-		return true
-	}
-	for _, r := range c.info.Funcs[home].Results {
-		if !bare && T.HoldsBorrow(c.info.Objects[r].Type) {
-			c.notYet(at, "views, returned from inside a loop over a function,", []string{"leave the loop first, as with `break`, and return the view after the loop"})
-			return false
-		}
+		return
 	}
 	for fi := c.fn; fi != home; fi = c.info.Funcs[fi].Outer {
 		f := c.info.Funcs[fi]
@@ -92,7 +84,7 @@ func (c *checker) returnsThrough(bare bool, at source.Span) bool {
 	}
 	h := c.info.Funcs[home]
 	if bare || len(h.Rets) > 0 {
-		return true
+		return
 	}
 	held := []types.Type{}
 	if h.Fails {
@@ -115,7 +107,57 @@ func (c *checker) returnsThrough(bare bool, at source.Span) bool {
 	}
 	h.Rets = rets
 	c.info.Funcs[home] = h
+}
+
+// viewOut reports a `return` in the body of a loop over a function that gives a result of a
+// type t which borrows: a view borrows from what the caller lent, and no variable carries that
+// out of the bodies yet. `none` and an error borrow nothing, and are not asked for here. value
+// is what is returned.
+func (c *checker) viewOut(t types.Type, value int32) bool {
+	if !c.inLoopBody() || !c.info.Types.HoldsBorrow(t) {
+		return false
+	}
+	if results := c.info.Funcs[c.returnsFrom()].Results; len(results) == 1 && c.info.Objects[results[0]].Name == "" {
+		// Views among several results, and in one with a name, are refused where they are declared.
+		help := "leave the loop first, as with `break`, and return the view after the loop"
+		if item := c.itemIn(value); item != "" {
+			help = "`" + item + "` is an item of the loop, and what it borrows may be gone after its turn: keep what finds it again, such as its number, leave the loop with `break`, and make the view again after the loop"
+		}
+		c.notYet(c.span(value), "views, returned from inside a loop over a function,", []string{help})
+	}
 	return true
+}
+
+// itemIn returns the name of an item of a loop over a function that an expression uses, where
+// the item is a view or is lent to the loop, or "".
+func (c *checker) itemIn(node int32) string {
+	if obj := c.info.Ref[node]; c.tree.Node(node).Kind == syntax.NodeIdent && obj != 0 {
+		o := c.info.Objects[obj]
+		if o.Kind == ObjVar && o.Param && o.Func >= 0 && c.info.Funcs[o.Func].Loop && !c.plainValue(o.Type) {
+			return o.Name
+		}
+		return ""
+	}
+	for _, child := range c.tree.Children(node) {
+		if child == 0 {
+			continue
+		}
+		if name := c.itemIn(child); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// failing reports whether a value that was assigned to the result of a function which may
+// fail is its error.
+func (c *checker) failing(value int32) bool {
+	for at := c.info.Conv[value]; at != 0; at = c.info.Convs[at].Next {
+		if c.info.Convs[at].Kind == ConvError {
+			return true
+		}
+	}
+	return false
 }
 
 // leavesThrough records a `break` or a `continue` of the statement t that stands in
@@ -222,6 +264,9 @@ func (c *checker) yieldOf(node int32, x operand, sig types.Type) (types.Type, bo
 		}
 		return refuse("its `yield` "+returns+", and the body of a loop returns a `bool`: false says that the loop has ended, and the function must then return", []string{"declare the parameter as `yield func(...) bool`, and return when a call of it gives false"}, []diag.Fix{})
 	}
+	if _, lends := T.Borrows(y); lends {
+		return refuse("its `yield` returns a `bool` that borrows from what it is passed, and the body of a loop returns one of its own", []string{"declare the parameter without the clause: `yield func(...) bool`"}, []diag.Fix{})
+	}
 	return yield, true
 }
 
@@ -238,6 +283,9 @@ func (c *checker) rangeable(sig types.Type) bool {
 	}
 	y := T.Promising(T.Underlying(yield))
 	if T.Kind(y) != types.KindFunc || T.Variadic(y) || T.Count(y) > 2 {
+		return false
+	}
+	if _, lends := T.Borrows(y); lends {
 		return false
 	}
 	back := T.Results(y)

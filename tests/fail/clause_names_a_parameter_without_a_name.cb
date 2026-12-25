@@ -1,0 +1,16 @@
+package main
+
+// The parameter that a clause names needs its name, also in an interface, where `receiver`
+// would name something else.
+
+type Ent struct {
+	name []byte
+}
+
+type S interface {
+	Pick([]Ent) Ent from es
+}
+
+func main() {
+	println(1)
+}

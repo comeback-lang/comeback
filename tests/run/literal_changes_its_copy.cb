@@ -1,0 +1,63 @@
+package main
+
+// A variable that a function literal declares from what it captured is a copy where the value is
+// copied, and the literal may change it: it changes nothing of the function around it.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Button struct {
+	press func() int
+}
+
+var limit = 5
+
+func next(n int) func() int {
+	return func() int {
+		t := n
+		t++
+		return t
+	}
+}
+
+func sum(n int) func() int {
+	return func() int {
+		s := 0
+		for i := n; i > 0; i-- {
+			s += i
+		}
+		var t int = s
+		t *= 2
+		return t
+	}
+}
+
+func blanks(r Row) (func() int) from r {
+	return func() int {
+		rest := r
+		c := 0
+		for len(rest.Key) > 0 {
+			if rest.Key[0] == ' ' {
+				c++
+			}
+			rest.Key = rest.Key[1:]
+		}
+		return c
+	}
+}
+
+func main() {
+	f := next(7)
+	println(f(), f(), sum(3)())
+	b := Button{press: func() int {
+		t := limit
+		t++
+		return t
+	}}
+	println(b.press(), b.press(), limit)
+	text := []byte("a b c d")
+	count := blanks(Row{Key: text, n: 1})
+	println(count(), count())
+}

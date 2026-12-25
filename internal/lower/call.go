@@ -159,27 +159,30 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		l.stand(mir.LocalPlace(held), l.f.Locals[held].Type, false, span)
 	}
 	list = l.apart(list, span)
+	return l.yielding(node, callee, list, callee.Method, func(args []mir.Arg, dests []mir.Place) mir.Term {
+		return mir.Term{Kind: mir.TermCall, Func: l.funcAt[target.Func], Args: args, Dests: dests, Span: span}
+	}, span)
+}
+
+// yielding makes a call whose arguments are computed, and returns what it yields: the values,
+// the place that it lends, or the carrier of a function value that borrows. first is set where
+// the receiver is the first of the arguments, and term makes the call itself.
+func (l *lowerer) yielding(node int32, callee check.Func, list []pending, first bool, term func(args []mir.Arg, dests []mir.Place) mir.Term, span source.Span) []mir.Operand {
 	// A function with `from`: what its result borrows from.
 	from, sources, carries := -1, []mir.Arg{}, false
 	lends := l.info.Lends(callee)
 	viewed := l.yieldsView(callee)
 	if src := l.info.Source(callee); viewed && src != 0 {
-		l.sourced(list, callee, src, span)
+		l.sourced(list, callee, src, first, span)
 	}
+	behind := false
 	if src := l.info.Source(callee); src != 0 && !lends && !viewed && l.deferring != node {
-		if callee.Method && src == callee.Recv {
-			from = 0
-		}
-		for i, obj := range callee.Params {
-			if obj == src && (src != callee.Recv || !callee.Method) {
-				from = i
-				if callee.Method {
-					from = i + 1
-				}
-			}
+		from = l.sourceAt(callee, src, first)
+		if behind = l.info.Types.HoldsBorrow(l.obj(src).Type) && !l.fromSelf(callee); behind {
+			l.sourced(list, callee, src, first, span)
 		}
 	}
-	if from >= 0 && from < len(list) && list[from].pass == mir.PassMove {
+	if from >= 0 && from < len(list) && list[from].pass == mir.PassMove && !behind {
 		// An adapter takes the function value over: the result borrows from what
 		// that borrowed from.
 		if c, ok := l.carriedBy(list[from].value); ok {
@@ -192,7 +195,15 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	for _, p := range list {
 		args = append(args, l.settle(p))
 	}
-	if from >= 0 && from < len(args) && args[from].Value.Kind == mir.OperandCopy && (args[from].Pass == mir.PassLend || args[from].Pass == mir.PassInout) {
+	if behind && from >= 0 && from < len(args) && args[from].Value.Reads() {
+		// The argument is a view, and the result borrows what the view does.
+		at := args[from].Value
+		where := at.Span
+		if where.End <= where.Start {
+			where = span
+		}
+		sources, carries = []mir.Arg{l.behind(at.Place, at.Type, where)}, true
+	} else if from >= 0 && from < len(args) && args[from].Value.Kind == mir.OperandCopy && (looks(args[from].Pass) || args[from].Pass == mir.PassInout) {
 		// A constructor: the argument stays lent for as long as the result is used.
 		// A temporary stands for it, for the call and for the carrier of the result.
 		at := args[from].Value
@@ -211,7 +222,7 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	}
 	dests, results := l.yields(callee, span)
 	holds := l.deferring != node
-	l.made(mir.Term{Kind: mir.TermCall, Func: l.funcAt[target.Func], Args: args, Dests: dests, Span: span}, node)
+	l.made(term(args, dests), node)
 	if lends && holds {
 		return []mir.Operand{l.lentResult(node, callee, dests[0].Root, span)}
 	}
@@ -223,19 +234,26 @@ func (l *lowerer) call(node int32) []mir.Operand {
 
 // sourced gives the argument that a view borrows from a place of its own, where it is a value
 // that no place holds, as `none` is: the statement after the call says what is borrowed.
-func (l *lowerer) sourced(list []pending, callee check.Func, src int32, span source.Span) {
-	at := 0
-	if callee.Method && src != callee.Recv {
-		at = 1
-	}
-	for i, obj := range callee.Params {
-		if obj == src && (!callee.Method || src != callee.Recv) {
-			at += i
-		}
-	}
-	if at < len(list) && !list[at].late && !list[at].value.Reads() {
+func (l *lowerer) sourced(list []pending, callee check.Func, src int32, first bool, span source.Span) {
+	at := l.sourceAt(callee, src, first)
+	if at >= 0 && at < len(list) && !list[at].late && !list[at].value.Reads() {
 		list[at].value = mir.Copy(l.hold(list[at].value, span), list[at].value.Type)
 	}
+}
+
+// sourceAt returns the place among the arguments of a call of what the result borrows from:
+// the receiver, which is the first of them where first is set, or a parameter.
+func (l *lowerer) sourceAt(callee check.Func, src int32, first bool) int {
+	lead := 0
+	if first {
+		lead = 1
+	}
+	for i, obj := range callee.Params {
+		if obj == src {
+			return i + lead
+		}
+	}
+	return lead - 1
 }
 
 // arguments lowers the arguments of a call of a function or a method: one for each
@@ -854,19 +872,36 @@ func (l *lowerer) callInterface(node int32) []mir.Operand {
 		if keeping {
 			l.stand(mir.LocalPlace(kept), l.f.Locals[kept].Type, false, span)
 		}
-		place, _ := l.commit(receiver)
-		args := []mir.Arg{{Value: mir.Copy(place, xt), Pass: mir.PassLend}}
 		if changes {
-			args[0].Pass = mir.PassInout
+			lends.pass = mir.PassInout
 		}
-		for _, p := range rest {
-			args = append(args, l.settle(p))
-		}
-		dests, results := l.yields(callee, span)
-		l.made(mir.Term{Kind: mir.TermCallMethod, Slot: sel.Index, Args: args, Dests: dests, Span: span}, node)
-		return results
+		list := []pending{lends}
+		list = append(list, rest...)
+		return l.yielding(node, callee, list, true, func(args []mir.Arg, dests []mir.Place) mir.Term {
+			return mir.Term{Kind: mir.TermCallMethod, Slot: sel.Index, Args: args, Dests: dests, Span: span}
+		}, span)
 	}
 	ut := xt
+	if l.info.Source(callee) != 0 {
+		// The result borrows: a function that the compiler writes makes the switch, with
+		// the clause that the union lists, and is called as any function is.
+		fn, pass := l.unionMethod(ut, sel.Asked, span)
+		list := []pending{{pass: pass, typ: ut, late: true, path: receiver, span: lends.span}}
+		kept, keeping := int32(0), false
+		if pass == mir.PassCopy {
+			place, _ := l.commit(receiver)
+			list[0] = pending{pass: pass, typ: ut, value: mir.Copy(l.hold(mir.Copy(place, ut), span), ut)}
+		} else if looks(pass) && l.rest(n.B) {
+			kept, keeping = l.heldReceiver(lends)
+		}
+		list = append(list, l.arguments(node, callee)...)
+		if keeping {
+			l.stand(mir.LocalPlace(kept), l.f.Locals[kept].Type, false, span)
+		}
+		return l.yielding(node, callee, list, true, func(args []mir.Arg, dests []mir.Place) mir.Term {
+			return mir.Term{Kind: mir.TermCall, Func: fn, Args: args, Dests: dests, Span: span}
+		}, span)
+	}
 	held := int32(0)
 	rest := []pending{}
 	first := mir.Arg{}

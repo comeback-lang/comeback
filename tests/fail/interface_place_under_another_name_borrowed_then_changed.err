@@ -6,7 +6,7 @@ error[E0812]: `shapes` is changed while `w` borrows from it for writing
 22 |     shapes = append(shapes, Sq{n: 4})
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `shapes` is changed here
 23 |     w.Grow()
-   |     ~~~~~~~~ `w` is written through here, after that
+   |     ~ `w` is written through here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 help: use `w` for the last time before this, or reach the value through `w` until then

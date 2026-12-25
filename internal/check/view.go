@@ -126,23 +126,6 @@ func (c *checker) madeOfViews(node int32) {
 				}
 			}
 		}
-	case syntax.NodeFuncType, syntax.NodeFuncLit, syntax.NodeMethodSpec:
-		what := "function types with views"
-		switch n.Kind {
-		case syntax.NodeFuncLit:
-			what = "function literals that take or return views"
-		case syntax.NodeMethodSpec:
-			what = "views in the methods of an interface"
-		}
-		sig := c.tree.Node(n.B)
-		for _, list := range []int32{sig.A, sig.B} {
-			for i := 0; i < c.tree.ListLen(list); i++ {
-				if at := c.tree.Node(c.tree.ListAt(list, i)).B; held(at) != types.Invalid {
-					c.notYet(c.span(at), what, []string{"declare a function or a method that takes the view, with a name at the top level of the file"})
-					return
-				}
-			}
-		}
 	}
 }
 
@@ -701,8 +684,7 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) (int, bool)
 	T := &c.info.Types
 	decl := c.tree.Node(f.Decl)
 	at := c.viewResult(results)
-	if at < 0 || f.Lit || f.generic == 0 && decl.Kind != syntax.NodeFuncDecl {
-		// The declaration of a function with type parameters is left out of the tree (declOf).
+	if at < 0 {
 		return 0, false
 	}
 	sig := c.tree.Node(decl.B)
@@ -742,8 +724,12 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) (int, bool)
 		c.info.Funcs[fi].Waits = 0
 		return index, true
 	}
+	if asked := c.clauseAsked(f); asked != 0 {
+		c.info.Funcs[fi].Waits = asked
+		return 0, false
+	}
 	view := c.viewIn(results[at])
-	name := "`" + f.Name + "`"
+	name := c.signed(f)
 	result := c.span(first.B)
 	d := diag.Diagnostic{
 		Code:    diag.ViewSource,
@@ -760,8 +746,12 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) (int, bool)
 			if o.Name == "" || o.Name == "_" || T.IsView(o.Type) && T.IsCopy(o.Type) && !c.refersTo(o.Type) {
 				continue // a view of numbers alone has nothing to refer to
 			}
-			names = append(names, "`"+o.Name+"`")
-			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + o.Name, Text: "when it refers to `" + o.Name + "`, say so"})
+			called := "`" + o.Name + "`"
+			if f.Abstract && p == f.Recv {
+				called = "the value that it is called on"
+			}
+			names = append(names, called)
+			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: end, End: end}, Replacement: " from " + o.Name, Text: "when it refers to " + called + ", say so"})
 		}
 		if len(names) == 0 {
 			d.Help = []string{"give the parameter that it refers to a name, and name it at the end of the signature: `from name`"}
@@ -796,7 +786,7 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) (int, bool)
 		}
 	case len(given) > 0 && (T.Under(c.info.Objects[given[0]].Type) != types.KindFunc):
 		o := c.info.Objects[given[0]]
-		d.Primary.Text = c.a(view) + " refers to values that live elsewhere, and nothing is lent to " + name
+		d.Primary.Text = c.a(view) + " refers to values that live elsewhere, and " + pick(decl.Kind == syntax.NodeFuncType, "a function of this type is lent nothing", "nothing is lent to "+name)
 		if o.Ident != 0 {
 			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is given to the function, and is gone when it returns"}}
 		}
@@ -812,7 +802,7 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) (int, bool)
 		}
 		d.Help = []string{"take the struct that holds the function as a parameter in the default mode, and let the view refer to its field"}
 	default:
-		d.Primary.Text = c.a(view) + " refers to values that live elsewhere, and nothing is lent to " + name
+		d.Primary.Text = c.a(view) + " refers to values that live elsewhere, and " + pick(decl.Kind == syntax.NodeFuncType, "a function of this type is lent nothing", "nothing is lent to "+name)
 		d.Help = []string{"take what the view refers to as a parameter"}
 	}
 	if owned, ok := c.ownedForm(view); ok && len(could) == 0 {
@@ -845,15 +835,72 @@ func (c *checker) refersTo(view types.Type) bool {
 	return false
 }
 
-// takesView reports whether a function has a parameter that is a view, or may hold one.
-func (c *checker) takesView(sig types.Type) bool {
+// The answers of viewFits.
+const (
+	viewKept      = iota // the type may hold a value of the type parameter
+	viewReturned         // a function of the type, or one that it is given, returns one
+	viewInMethods        // the type has methods, which are written for every type
+	viewFits             // the type parameter may stand for a view
+)
+
+// viewFits tells whether a type parameter of a declared type may stand for a view: the type is
+// one of functions, and the type parameter stands for what such a function is given, or for
+// what a function is given that it is given itself. `iter.Seq[Row]` hands out views, and
+// holds none.
+func (c *checker) viewFits(d genericDecl, at int, constraint types.Type) int {
 	T := &c.info.Types
-	for i := 0; i < T.Count(sig); i++ {
-		if T.HoldsBorrow(T.At(sig, i)) {
-			return true
+	if !d.isType || at >= len(d.params) || len(T.Terms(constraint)) > 0 || T.NumIMethods(constraint) > 0 || T.ConstraintFlags(constraint)&^types.ConsReturnable != 0 {
+		return viewKept
+	}
+	t := d.typ
+	if d.alias {
+		t = c.info.TypeOf[c.tree.Node(d.node).B]
+	}
+	if t == types.Invalid || T.Under(t) != types.KindFunc {
+		return viewKept
+	}
+	if !d.alias && len(T.Methods(t)) > 0 {
+		return viewInMethods
+	}
+	return c.viewFitsIn(t, d.params[at], []types.Type{})
+}
+
+// viewFitsIn does the work of viewFits for a function type that names a type parameter. seen
+// has the types that are looked at.
+func (c *checker) viewFitsIn(t types.Type, p types.Type, seen []types.Type) int {
+	T := &c.info.Types
+	names := func(t types.Type) bool {
+		return t != types.Invalid && T.Subst(t, []types.Type{p}, []types.Type{types.Int}) != t
+	}
+	for _, s := range seen {
+		if s == t {
+			return viewFits
 		}
 	}
-	return false
+	seen = append(seen, t)
+	if T.Kind(t) == types.KindNamed && len(seen) > 1 && len(T.Methods(t)) > 0 {
+		return viewInMethods
+	}
+	sig := T.Underlying(t)
+	if names(T.Results(sig)) {
+		return viewReturned
+	}
+	for i := 0; i < T.Count(sig); i++ {
+		part := T.At(sig, i)
+		for part != p && T.Kind(part) != types.KindNamed && (T.Kind(part) == types.KindSlice || T.Kind(part) == types.KindArray || T.Kind(part) == types.KindOptional) {
+			part = T.Elem(part)
+		}
+		switch {
+		case part == p, !names(part):
+		case T.Under(part) == types.KindFunc:
+			if fits := c.viewFitsIn(part, p, seen); fits != viewFits {
+				return fits
+			}
+		default:
+			return viewKept
+		}
+	}
+	return viewFits
 }
 
 // clauseOnView reports whether the clause of a signature names the variable that holds a

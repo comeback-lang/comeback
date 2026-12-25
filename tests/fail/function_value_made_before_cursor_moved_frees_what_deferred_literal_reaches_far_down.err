@@ -23,7 +23,7 @@ error[E0812]: `cur` is given another place while `f` captures it for writing
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `cur` is given another place here
   ...
 30 |     defer f()
-   |     ~~~~~~~~~ `f` is used here, after that
+   |           ~ `f` is used here, after that
    |
 note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
 note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
@@ -43,7 +43,7 @@ error[E0812]: `m` is borrowed while `f` borrows from it for writing
    |           ^^ `m` is borrowed here
 29 |     cur = &m
 30 |     defer f()
-   |     ~~~~~~~~~ `f` is used here, after that
+   |           ~ `f` is used here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: `f` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed
@@ -77,7 +77,7 @@ error[E0812]: `m` is borrowed while `f` borrows from it for writing
 29 |     cur = &m
    |           ^^ `m` is borrowed here
 30 |     defer f()
-   |     ~~~~~~~~~ `f` is used here, after that
+   |           ~ `f` is used here, after that
    |
 note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
 note: `f` was made from `cur`: a borrow that is made from another keeps in use what the first one borrowed

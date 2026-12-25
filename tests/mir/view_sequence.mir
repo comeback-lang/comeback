@@ -1,0 +1,171 @@
+from _0 func main.Leaf.size(_0 l Leaf) (_1 carried func() int) {
+    _2 ref Leaf
+    _3 carried func() int
+    _4 lent func() int
+    _5 lent func() int
+b0:
+    _2 = &_0.^
+    _3 = own closure main.Leaf.size.func1[_0]
+    _4 = closure main.func() int.carrier[ref _3, ref _2]
+    _1 = move _3
+    _5 = closure main.func() int.carrier[ref _1, ref _2]
+    end _3
+    return
+b1:
+    unreachable
+}
+
+from &_0 func main.Leaf.marks(_0 l ref Leaf) (_1 carried mutating func() int) {
+    _2 ref int
+    _3 carried mutating func() int
+    _4 lent mutating func() int
+    _5 lent mutating func() int
+b0:
+    _2 = &mut _0.n
+    _3 = own closure main.Leaf.marks.func1[&_2]
+    _4 = closure main.mutating func() int.carrier[&_3, &_2]
+    _1 = move _3
+    _5 = closure main.mutating func() int.carrier[&_1, &_2]
+    end _3
+    return
+b1:
+    unreachable
+}
+
+from _0 func main.again(_0 l Leaf) (_1 carried func() int) {
+    _2 ref Leaf
+    _3 carried func() int
+    _4 lent func() int
+    _5 lent func() int
+b0:
+    _2 = &_0.^
+    _3 = call main.Leaf.size(_0) -> b1 unwind b3
+b1:
+    _4 = closure main.func() int.carrier[ref _3, ref _2]
+    _1 = move _3
+    _5 = closure main.func() int.carrier[ref _1, ref _2]
+    end _3
+    return
+b2:
+    unreachable
+b3:
+    resume
+}
+
+func main.main() {
+    _0 []uint8
+    _1 b []uint8
+    _2 Leaf
+    _3 &[]uint8
+    _4 l Leaf
+    _5 ref Leaf
+    _6 carried func() int
+    _7 lent func() int
+    _8 carried func() int
+    _9 lent func() int
+    _10 f lent func() int
+    _11 int
+    _12 ref Leaf
+    _13 carried mutating func() int
+    _14 lent mutating func() int
+    _15 carried mutating func() int
+    _16 lent mutating func() int
+    _17 g lent mutating func() int
+    _18 int
+b0:
+    _0 = []uint8("abc")
+    _1 = move _0
+    end _0
+    _2 = zero Leaf
+    _3 = &_1
+    _2.data = _3, first value
+    _2.n = 1, first value
+    _4 = _2
+    end _2
+    _5 = &_4.^
+    _6 = call main.again(_4) -> b1 unwind b7
+b1:
+    _7 = closure main.func() int.carrier[ref _6, ref _5]
+    _8 = move _6
+    _9 = closure main.func() int.carrier[ref _8, ref _5]
+    _10 = _9
+    end _6
+    _11 = call value _10() -> b2 unwind b6
+b2:
+    println(_11)
+    _12 = &mut _4
+    _13 = call main.Leaf.marks(&_12) -> b3 unwind b6
+b3:
+    _14 = closure main.mutating func() int.carrier$2[&_13, &_12]
+    _15 = move _13
+    _16 = closure main.mutating func() int.carrier$2[&_15, &_12]
+    _17 = _16
+    end _13
+    _18 = call value _17() -> b4 unwind b5
+b4:
+    println(_18)
+    drop _15
+    drop _8
+    drop _1
+    end _15, _8, _4, _1
+    return
+b5:
+    drop _15
+    end _15
+    goto b6
+b6:
+    drop _8
+    end _8
+    goto b7
+b7:
+    end _4
+    goto b8
+b8:
+    drop _1
+    end _1
+    resume
+}
+
+func main.Leaf.size.func1(_0 l ref read Leaf) (_1 int) {
+    _2 lent []uint8
+    _3 int
+    _4 int
+b0:
+    _2 = &_0.data.^
+    _3 = len(_2)
+    _4 = _3 + _0.n
+    _1 = _4
+    return
+b1:
+    unreachable
+}
+
+func main.Leaf.marks.func1(_0 l.n ref borrowed write int) (_1 int) {
+b0:
+    _0 = _0 + 1
+    _1 = _0
+    return
+b1:
+    unreachable
+}
+
+carrier func main.func() int.carrier(_0 ref read func() int, _1 ref read Leaf) (_2 int) {
+b0:
+    _2 = call value _0() -> b1
+b1:
+    return
+}
+
+carrier func main.mutating func() int.carrier(_0 ref mutating func() int, _1 ref int) (_2 int) {
+b0:
+    _2 = call value _0() -> b1
+b1:
+    return
+}
+
+carrier func main.mutating func() int.carrier$2(_0 ref mutating func() int, _1 ref Leaf) (_2 int) {
+b0:
+    _2 = call value _0() -> b1
+b1:
+    return
+}

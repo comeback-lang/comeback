@@ -1,0 +1,65 @@
+package main
+
+// Two function types are the same only where their results borrow from the same parameter in the
+// same way.
+
+type Entry struct {
+	key  []byte
+	size int
+}
+
+type Row view struct {
+	Key []byte
+}
+
+func first(es []Entry) Entry from es { return es[0] }
+
+func second(es []Entry, fs []Entry) Entry from fs { return fs[0] }
+
+func copied(es []Entry) Entry { return clone(es[0]) }
+
+func same[T any](p T) T from p { return p }
+
+func window(p []int) []int from p { return p[1:] }
+
+func windows(es [][]int, i int) []int from es { return es[i] }
+
+func rowOf(b []byte, c []byte) Row from c { return Row{Key: c} }
+
+func use(f func(es []Entry) Entry) { println(1) }
+
+func lend(f func(es []Entry) Entry from es) { println(1) }
+
+func lendMut(f func(es inout []Entry) Entry from es) { println(1) }
+
+func atMut(es inout []Entry) Entry from es { return es[0] }
+
+func lend2(f func(es []Entry, fs []Entry) Entry from es) { println(1) }
+
+func ints(f func(p []int) []int from p) { println(1) }
+
+func whole(f func(p []int) []int) { println(1) }
+
+func views(f func(b []byte, c []byte) Row from b) { println(1) }
+
+func maybe(f func(es []Entry) Entry? from es) { println(1) }
+
+func picked[E any](es []E, f func(es []E, i int) E from es) { println(len(es)) }
+
+func main() {
+	use(first)
+	lend(copied)
+	lend2(second)
+	ints(same[[]int])
+	whole(window)
+	views(rowOf)
+	maybe(first)
+	lendMut(first)
+	lend(atMut)
+	use(func(es []Entry) Entry from es { return es[0] })
+	lend(func(es []Entry) Entry { return clone(es[0]) })
+	var f func(es []Entry) Entry = first
+	var g func(p []int) []int from p = same[[]int]
+	_, _ = f, g
+	picked([][]int{[]int{1}}, windows)
+}

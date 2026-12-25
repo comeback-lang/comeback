@@ -1,0 +1,62 @@
+// What a deferred call finds that is given a method value. A method that only reads its
+// receiver finds what the receiver was where the method value was made, as in Go; one that
+// changes it, and a function literal, find the variable as it is when the function returns.
+package main
+
+type Count struct {
+	n    int
+	last [3]int
+}
+
+func (c Count) show(name string) { println(name, c.n) }
+
+func (c inout Count) bump() {
+	c.n++
+	println("bump", c.n)
+}
+
+func run(f func(string), name string) { f(name) }
+
+func drive(f mutating func()) { f() }
+
+func reads() {
+	c := Count{n: 1}
+	c.n = 2
+	show := c.show
+	defer run(show, "held")
+	defer show("called")
+	println("reads", c.n)
+}
+
+func aCopyOfItsOwn() {
+	c := Count{n: 1}
+	then := c
+	show := then.show
+	defer run(show, "then")
+	c.n = 5
+	defer run(c.show, "now")
+	println("copy", c.n)
+}
+
+func changes() {
+	c := Count{n: 1}
+	bump := c.bump
+	defer drive(bump)
+	bump()
+	c.n = 10
+}
+
+func literal() {
+	c := Count{n: 1}
+	show := func(name string) { c.show(name) }
+	defer run(show, "literal")
+	defer show("literal called")
+	c.n = 7
+}
+
+func main() {
+	reads()
+	aCopyOfItsOwn()
+	changes()
+	literal()
+}

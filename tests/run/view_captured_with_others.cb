@@ -1,0 +1,102 @@
+package main
+
+// Slices and optionals of views, and views that own a part of what they show, in function literals.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Req view struct {
+	path []byte
+	rows sink []Row
+	n    int
+}
+
+func split(b []byte) []Row from b {
+	out := []Row{}
+	from := 0
+	for i, c := range b {
+		if c == ' ' {
+			out = append(out, Row{Key: b[from:i], n: len(out)})
+			from = i + 1
+		}
+	}
+	out = append(out, Row{Key: b[from:], n: len(out)})
+	return out
+}
+
+func run(f func()) { f() }
+
+func ask(f func() int) int { return f() }
+
+func change(f mutating func()) { f() }
+
+// A slice of views.
+func aSliceOfViews() {
+	b := []byte("a bb ccc")
+	rows := split(b)
+	println(ask(func() int { return len(rows[2].Key) }))
+}
+
+// A slice of views changed in a literal.
+func aSliceOfViewsChangedInALiteral() {
+	b := []byte("a bb ccc")
+	rows := split(b)
+	change(func() { rows[0].n = 9; rows[1] = rows[2] })
+	println(rows[0].n, string(rows[1].Key))
+}
+
+// A slice of views grown in a literal.
+func aSliceOfViewsGrownInALiteral() {
+	b := []byte("a bb ccc")
+	rows := split(b)
+	change(func() { rows = append(rows, rows[0]) })
+	println(len(rows), string(rows[3].Key))
+}
+
+// A slice of views taken from its variable.
+func aSliceOfViewsTakenFromItsVariable() {
+	b := []byte("a bb ccc")
+	rows := split(b)
+	k := 0
+	change(func() { old := replace(&rows, []Row{}); k = len(old) })
+	println(len(rows), k)
+}
+
+// A view with storage of its own.
+func aViewWithStorageOfItsOwn() {
+	b := []byte("a bb ccc")
+	r := Req{path: b, rows: split(b)}
+	change(func() { r.rows = append(r.rows, r.rows[0]) })
+	println(len(r.rows), ask(func() int { return len(r.path) }))
+}
+
+// An optional view.
+func anOptionalView() {
+	b := []byte("abc")
+	r := Row?(Row{Key: b, n: 1})
+	run(func() { if x := r { println(x.n, string(x.Key)) } })
+}
+
+func held(f sink func() int) func() int { return f }
+
+// A literal that is stored holds values of its own, taken from the view before.
+func aLiteralThatIsStoredHoldsValuesOfItsOwn() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 7}
+	n, key := r.n, clone(r.Key)
+	f := held(func() int { return n + len(key) })
+	b[0] = 'x'
+	println(f())
+}
+
+func main() {
+	aSliceOfViews()
+	aSliceOfViewsChangedInALiteral()
+	aSliceOfViewsGrownInALiteral()
+	aSliceOfViewsTakenFromItsVariable()
+	aViewWithStorageOfItsOwn()
+	anOptionalView()
+	aLiteralThatIsStoredHoldsValuesOfItsOwn()
+}

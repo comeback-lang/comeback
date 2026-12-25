@@ -1,0 +1,34 @@
+error[E0422]: `r.List(0)` is a window and cannot grow
+  at fail/from_listed_window_replaced.cb:16:21
+   |
+16 |     r.List(0) = append(r.List(0), 3)
+   |                        ^^^^^^^^^ `r.List(0)` holds a window
+   |
+note: a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
+help: to grow the slice itself, append to it in a method of the type that has it: what `List` returns is a window, which may be a part of a slice
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(r.List(0))`
+
+error[E0422]: `w` is a window and cannot grow
+  at fail/from_listed_window_replaced.cb:18:13
+   |
+18 |     w = append(w, 4)
+   |                ^ `w` holds a window
+   |
+note: a window refers to part of a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
+help: to grow the slice itself, append to it in a method of the type that has it: what `List` returns is a window, which may be a part of a slice
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(w)`
+
+error[E0806]: `r.List(0)` is a window, and cannot be given another slice
+  at fail/from_listed_window_replaced.cb:19:2
+   |
+ 4 |     inout List(i int) []int from receiver
+   |                             ~~~~~~~~~~~~~ what `List` returns borrows from the value that it is called on
+  ...
+19 |     r.List(0) = []int{5}
+   |     ^^^^^^^^^ this refers to elements that something else owns
+   |
+note: a function that returns a slice with a `from` clause lends a window, which may be a part of a slice, as `xs[1:3]` is: its elements can be written, its length cannot change
+help: to change elements, name them: `r.List(0)[i] = ...`
+help: to replace the slice, assign the place that owns it, in a method of the type that has it
+
+cb: found 3 errors; run `cb explain E0422` to read more about the first

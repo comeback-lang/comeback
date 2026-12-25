@@ -2,11 +2,27 @@ package main
 
 import "iter"
 
-func f() {
-	g := func(xs []int) iter.Seq[int] from xs {
+func main() {
+	f := func(xs []int) iter.Seq[int] from ys {
 		return func(yield func(int) bool) {}
 	}
-	_ = g
+	g := func(xs []int, ys []int) iter.Seq[int] from xs {
+		return func(yield func(int) bool) {
+			for _, y := range ys {
+				if !yield(y) {
+					return
+				}
+			}
+		}
+	}
+	k := func(xs []int) iter.Seq[int] {
+		return func(yield func(int) bool) {
+			for _, x := range xs {
+				if !yield(x) {
+					return
+				}
+			}
+		}
+	}
+	_, _, _ = f, g, k
 }
-
-func main() {}

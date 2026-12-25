@@ -1,0 +1,113 @@
+error[E0818]: `l` is lent by the caller, and a function literal that may run later holds a copy of it
+  at fail/view_sequence_with_a_copy_of_the_view.cb:69:9
+   |
+68 | func (l inout Lexer) bad() (mutating func(yield func([]byte) bool)) from l {
+   |       ~ `l` is declared `inout`: it stands for a variable of the caller
+69 |     return func(yield func([]byte) bool) {
+   |            ^^^^ this literal may run later, so it holds a copy of `l`, and not the variable of the caller
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses, and what is lent goes back to the caller when the function returns
+note: in Go the parameter is a pointer, and the literal shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: give the literal the variable when it is called: a parameter `l inout Lexer`, and the variable at the call, with `&`
+help: or, to give the literal a value of its own to change, copy it before the literal and use the copy inside: `mine := l`
+help: to let the literal use the caller's `l` where it is, name that in the clause: the caller then leaves it alone for as long as it uses the result
+   |
+68 | func (l inout Lexer) bad() (mutating func(yield func([]byte) bool)) from &l {
+   |                                                                          +
+
+error[E0813]: a value that no variable holds does not live until the function returns, where a deferred call uses it
+  at fail/view_sequence_with_a_copy_of_the_view.cb:82:13
+   |
+82 |     defer show(l.All())
+   |                ^^^^^^^ `l.All()` is lent to a deferred call here, and the call runs when the function returns
+   |                       ~ the value is freed here, where its statement ends
+83 |     println(0)
+84 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends
+help: defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns
+help: or give the value a name in the outermost block of the function, and defer the call with that variable
+
+error[E0813]: a value that no variable holds does not live until the function returns, where a deferred call uses it
+  at fail/view_sequence_with_a_copy_of_the_view.cb:92:14
+   |
+92 |     defer show2(l.All())
+   |                 ^^^^^^^ `l.All()` is lent to a deferred call here, and the call runs when the function returns
+   |                        ~ the value is freed here, where its statement ends
+93 |     b[0] = 'x'
+94 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends
+help: defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns
+help: or give the value a name in the outermost block of the function, and defer the call with that variable
+
+error[E0810]: `b` is changed while `l` borrows from it
+  at fail/view_sequence_with_a_copy_of_the_view.cb:93:2
+   |
+91 |     l := Leaf{data: b, n: 3}
+   |                     ~ `l` borrows `b` here
+92 |     defer show2(l.All())
+93 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+94 | }
+   | ~ a deferred call uses `l` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `l` is declared: the deferred call uses `l` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E1507]: an item of a loop over a function is kept in `last` after its turn
+  at fail/view_sequence_with_a_copy_of_the_view.cb:101:34
+    |
+101 |     for r := range l.All() { last = r }
+    |                                     ^ this may refer to what `r` borrows
+    |
+note: the function that is ranged over lends each item to the loop for one turn. What the item borrows may be gone in the next one: the type of the function does not say how long it is there
+help: loop over something that is no function: a slice, or a method that gives one item at a time, `for r := it.next() { ... }`, whose signature says what the item borrows from
+help: keep a value that owns its data: a struct that is no `view struct`, which a method of `Row` returns, `Own` by convention, with a `clone` of what the view borrows
+
+error[E0813]: a value that no variable holds does not live until the function returns, where a deferred call uses it
+  at fail/view_sequence_with_a_copy_of_the_view.cb:110:14
+    |
+110 |     defer show3(p.Rows())
+    |                 ^^^^^^^^ `p.Rows()` is lent to a deferred call here, and the call runs when the function returns
+    |                         ~ the value is freed here, where its statement ends
+111 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends
+help: defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns
+help: or give the value a name in the outermost block of the function, and defer the call with that variable
+
+error[E1507]: a function literal keeps what it is given, `b`, in `mine`, which belongs to the function around it
+  at fail/view_sequence_with_a_copy_of_the_view.cb:116:30
+    |
+116 |     return func(b []byte) int { mine.rest = b; return len(mine.rest) }
+    |                                 ^^^^^^^^^^^^^ this may refer to `b`
+    |
+note: what a function literal is given is lent for the length of one call: whoever calls it may free that as soon as it returns
+help: keep a value that owns its data, which `clone` makes of `b`
+help: or build it from what `mine` borrows already, which is a part of `mine.rest`
+
+error[E1507]: a function literal stores a borrow of `b` in `mine`, and it is gone when the literal returns
+  at fail/view_sequence_with_a_copy_of_the_view.cb:122:63
+    |
+122 |     return func() int { b := []byte("abc"); n := len(mine.rest); mine.rest = b[1:]; return n }
+    |                                                                  ^^^^^^^^^^^^^^^^^ this may refer to `b`
+    |
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+help: let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1507]: a function literal stores a borrow of what `l` borrows in `mine`, which belongs to the function around it
+  at fail/view_sequence_with_a_copy_of_the_view.cb:127:75
+    |
+127 |     return func() int { n := 0; for w := mine.next() { n += len(w) }; mine = l; return n }
+    |                                                                              ^ this may refer to what `l` borrows
+    |
+note: the function around a literal is told nothing of what the literal stores: in a view of that function it stores what refers to something that the view borrows already
+help: store it outside of the literal, where `mine` is declared; the literal may keep what tells the value, such as its number
+help: or build it from what `mine` borrows already, which is a part of `mine.rest`
+
+cb: found 9 errors; run `cb explain E0818` to read more about the first

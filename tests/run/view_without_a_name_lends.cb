@@ -1,0 +1,104 @@
+package main
+
+// What a function lends of a view is a part of what the view borrows, so it stays good where
+// the view itself has no name and is gone with its statement.
+
+type Entry struct {
+	hits int
+	name []byte
+}
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Seen view struct {
+	e Entry
+}
+
+type Kept view struct {
+	Key []byte
+	own sink []byte
+}
+
+type TooLong struct{}
+
+func (t TooLong) Error() string {
+	return "too long"
+}
+
+func rowOf(b []byte) Row {
+	return Row{Key: b, n: len(b)}
+}
+
+func keptOf(b []byte) Kept {
+	return Kept{Key: b, own: []byte("own")}
+}
+
+func (r Row) rest() []byte from r {
+	return r.Key[1:]
+}
+
+func key(r Row) []byte from r {
+	return r.Key
+}
+
+func some(r Row) []byte? from r {
+	if r.n == 0 {
+		return none
+	}
+	return r.Key
+}
+
+func tried(r Row) []byte ! error from r {
+	if r.n > 5 {
+		return TooLong{}
+	}
+	return r.Key
+}
+
+func (s Seen) hits() int from s {
+	return s.e.hits
+}
+
+func (s Seen) entry() Entry from s {
+	return s.e
+}
+
+func keyOfKept(k Kept) []byte from k {
+	return k.Key
+}
+
+func both(b []byte) []byte from b {
+	k := key(rowOf(b))
+	return k
+}
+
+func direct(b []byte) []byte from b {
+	return rowOf(b).rest()
+}
+
+func main() {
+	b := []byte("abc")
+	k := key(rowOf(b))
+	r := Row{Key: b, n: 3}.rest()
+	f := key
+	v := f(rowOf(b))
+	println(string(k), string(r), string(v))
+	if s := some(rowOf(b)) {
+		println(string(s))
+	}
+	t := &tried(rowOf(b)) or err {
+		println(err.Error())
+		return
+	}
+	println(string(t))
+	e := Entry{hits: 4, name: []byte("name")}
+	h := &Seen{e: e}.hits()
+	in := Seen{e: e}.entry()
+	println(h, string(in.name))
+	println(string(keyOfKept(keptOf(b))))
+	o := keyOfKept(keptOf(b))
+	println(string(o), string(both(b)), string(direct(b)))
+}

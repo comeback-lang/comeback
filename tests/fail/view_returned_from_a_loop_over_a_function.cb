@@ -1,0 +1,48 @@
+package main
+
+// The body of a loop over a function returns no view yet. `none` and an error are returned from there.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Bad struct{ n int }
+
+func (e Bad) Error() string { return "bad" }
+
+func count(yield func(int) bool) { for i := 0; i < 4; i++ { if !yield(i) { return } } }
+
+func made(b []byte) Row ! error { return Row{Key: b} }
+
+func perhaps(b []byte, n int) Row? {
+	for i := range count {
+		if i > n { return none }
+		if i == n { return Row{Key: b, n: i} }
+	}
+	return none
+}
+
+func plain(b []byte) Row {
+	for i := range count {
+		r := Row{Key: b, n: i}
+		if i == 2 { return r }
+	}
+	return Row{Key: b}
+}
+
+func orFails(b []byte, n int) Row ! error {
+	for i := range count {
+		if i > n { return Bad{n: i} }
+		return made(b)
+	}
+	return Bad{n: 0}
+}
+
+func main() {
+	b := []byte("abc")
+	if r := perhaps(b, 1) { println(r.n) }
+	println(plain(b).n)
+	r := orFails(b, 1) or { return }
+	println(r.n)
+}

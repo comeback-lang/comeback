@@ -407,7 +407,9 @@ func (c *checker) target(node int32) (operand, bool) {
 				c.escape(o.Lit-1, node)
 				c.escapeHow = ""
 			}
-			c.unbind(obj)
+			c.escapeHow = "`" + c.info.Objects[obj].Name + "` is given another function here, so it owns its function value"
+			c.unbind(obj, node)
+			c.escapeHow = ""
 			if o := c.info.Objects[obj]; len(o.Lenders) > 0 {
 				c.carriedAssigned(node, obj)
 				return invalid(), false
@@ -2585,15 +2587,7 @@ func (c *checker) returnStmt(node int32) {
 	}
 	// In the body of a loop over a function, the function around the loop returns.
 	fn := c.returnsFrom()
-	if !c.returnsThrough(c.tree.ListLen(n.A) == 0, n.Span) {
-		for i := 0; i < c.tree.ListLen(n.A); i++ {
-			// What the values are made of is used, whatever becomes of them.
-			if x := c.expr(c.tree.ListAt(n.A, i)); x.mode != modeNone {
-				c.discard(&x)
-			}
-		}
-		return
-	}
+	c.returnsThrough(c.tree.ListLen(n.A) == 0)
 	f := c.info.Funcs[fn]
 	decl := c.tree.Node(f.Decl)
 	count, results := c.tree.ListLen(n.A), len(f.Results)
@@ -2677,8 +2671,10 @@ func (c *checker) returnStmt(node int32) {
 			c.useNode = 0
 			before := x
 			c.assign(&x, c.info.Objects[f.Results[i]].Type, context, c.resultNode(fn, i))
-			c.noWindow(x, "returned")
-			c.given(before, &x, "returned")
+			if x.mode == modeInvalid || before.mode == modeNone || !c.viewOut(c.info.Objects[f.Results[i]].Type, c.tree.ListAt(n.A, i)) {
+				c.noWindow(x, "returned")
+				c.given(before, &x, "returned")
+			}
 			c.returning, c.returningTo = outer, outerTo
 		}
 	case count == 1:
@@ -2686,6 +2682,9 @@ func (c *checker) returnStmt(node int32) {
 		x := c.expr(value)
 		if x.mode == modeValue && T.Kind(x.typ) == types.KindTuple && T.Count(x.typ) == results {
 			for i := 0; i < results; i++ {
+				if c.viewOut(c.info.Objects[f.Results[i]].Type, value) {
+					return
+				}
 				c.assignable(T.At(x.typ, i), c.info.Objects[f.Results[i]].Type, value, i, "result "+strconv.Itoa(i+1)+" of `"+c.text(value)+"`", "result "+strconv.Itoa(i+1)+" of "+f.shown(), c.resultNode(fn, i))
 			}
 			return

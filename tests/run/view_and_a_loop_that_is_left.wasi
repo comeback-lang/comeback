@@ -1,0 +1,2 @@
+panic: late
+  at view_and_a_loop_that_is_left.cb:92:49, in main.odd

@@ -1,0 +1,171 @@
+error[E0402]: `first` is of type `func(p []Entry) Entry from p`, but parameter `f` of `use` is `func([]Entry) Entry`
+  at fail/function_types_that_borrow_otherwise.cb:50:6
+   |
+29 | func use(f func(es []Entry) Entry) { println(1) }
+   |          ~ parameter `f` of `use` is declared here
+  ...
+50 |     use(first)
+   |         ^^^^^ expected `func([]Entry) Entry`, found `func(p []Entry) Entry from p`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: to give the caller a copy of what is lent, pass a function that makes one: `func(p []Entry) Entry { return clone(first(p)) }`
+help: or end the function type that is expected with a `from` clause that names its first parameter: what a call returns is then lent there too
+
+error[E0402]: `copied` is of type `func([]Entry) Entry`, but parameter `f` of `lend` is `func(p []Entry) Entry from p`
+  at fail/function_types_that_borrow_otherwise.cb:51:7
+   |
+31 | func lend(f func(es []Entry) Entry from es) { println(1) }
+   |           ~ parameter `f` of `lend` is declared here
+  ...
+51 |     lend(copied)
+   |          ^^^^^^ expected `func(p []Entry) Entry from p`, found `func([]Entry) Entry`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: write a function whose signature ends with a `from` clause that names its first parameter, and that returns what borrows from there
+
+error[E0402]: `second` is of type `func(_ []Entry, p []Entry) Entry from p`, but parameter `f` of `lend2` is `func(p []Entry, _ []Entry) Entry from p`
+  at fail/function_types_that_borrow_otherwise.cb:52:8
+   |
+37 | func lend2(f func(es []Entry, fs []Entry) Entry from es) { println(1) }
+   |            ~ parameter `f` of `lend2` is declared here
+  ...
+52 |     lend2(second)
+   |           ^^^^^^ expected `func(p []Entry, _ []Entry) Entry from p`, found `func(_ []Entry, p []Entry) Entry from p`
+   |
+note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps the argument lent that the clause names, and leaves the others free, so neither function stands for the other
+help: to use this function here, let the type that is expected name its second parameter after `from`
+
+error[E0402]: `same[[]int]` is of type `func(p []int) []int from p`, but parameter `f` of `ints` is `func(p []int) []int from p`
+  at fail/function_types_that_borrow_otherwise.cb:53:7
+   |
+39 | func ints(f func(p []int) []int from p) { println(1) }
+   |           ~ parameter `f` of `ints` is declared here
+  ...
+53 |     ints(same[[]int])
+   |          ^^^^^^^^^^^ expected `func(p []int) []int from p`, found `func(p []int) []int from p`
+   |
+note: the two types are written alike, and they are two types: where the result is declared with a type parameter, the function lends the place that holds the whole `[]int`, which can be given another value there
+note: a function whose result is declared as `[]int` lends no such place: of a slice it lends a window, which may be a part of the slice
+help: a function that is declared for `[]int` itself, without a type parameter, is of the type that is written
+
+error[E0402]: `window` is of type `func(p []int) []int from p`, but parameter `f` of `whole` is `func([]int) []int`
+  at fail/function_types_that_borrow_otherwise.cb:54:8
+   |
+41 | func whole(f func(p []int) []int) { println(1) }
+   |            ~ parameter `f` of `whole` is declared here
+  ...
+54 |     whole(window)
+   |           ^^^^^^ expected `func([]int) []int`, found `func(p []int) []int from p`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: to give the caller a copy of what is lent, pass a function that makes one: `func(p []int) []int { return clone(window(p)) }`
+help: or end the function type that is expected with a `from` clause that names its first parameter: what a call returns is then lent there too
+
+error[E0402]: `rowOf` is of type `func(_ []uint8, p []uint8) Row from p`, but parameter `f` of `views` is `func(p []uint8, _ []uint8) Row from p`
+  at fail/function_types_that_borrow_otherwise.cb:55:8
+   |
+43 | func views(f func(b []byte, c []byte) Row from b) { println(1) }
+   |            ~ parameter `f` of `views` is declared here
+  ...
+55 |     views(rowOf)
+   |           ^^^^^ expected `func(p []uint8, _ []uint8) Row from p`, found `func(_ []uint8, p []uint8) Row from p`
+   |
+note: what this function returns borrows from its second parameter, and what is returned by a function of the type that is expected borrows from its first parameter. A call keeps the argument lent that the clause names, and leaves the others free, so neither function stands for the other
+help: to use this function here, let the type that is expected name its second parameter after `from`
+
+error[E0402]: `first` is of type `func(p []Entry) Entry from p`, but parameter `f` of `maybe` is `func(p []Entry) Entry? from p`
+  at fail/function_types_that_borrow_otherwise.cb:56:8
+   |
+45 | func maybe(f func(es []Entry) Entry? from es) { println(1) }
+   |            ~ parameter `f` of `maybe` is declared here
+  ...
+56 |     maybe(first)
+   |           ^^^^^ expected `func(p []Entry) Entry? from p`, found `func(p []Entry) Entry from p`
+
+error[E0402]: `first` is of type `func(p []Entry) Entry from p`, but parameter `f` of `lendMut` is `func(p inout []Entry) Entry from p`
+  at fail/function_types_that_borrow_otherwise.cb:57:10
+   |
+33 | func lendMut(f func(es inout []Entry) Entry from es) { println(1) }
+   |              ~ parameter `f` of `lendMut` is declared here
+  ...
+57 |     lendMut(first)
+   |             ^^^^^ this takes parameter 1 in the default mode, and `func(p inout []Entry) Entry from p` takes it by `inout`
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+
+error[E0402]: `atMut` is of type `func(p inout []Entry) Entry from p`, but parameter `f` of `lend` is `func(p []Entry) Entry from p`
+  at fail/function_types_that_borrow_otherwise.cb:58:7
+   |
+31 | func lend(f func(es []Entry) Entry from es) { println(1) }
+   |           ~ parameter `f` of `lend` is declared here
+  ...
+58 |     lend(atMut)
+   |          ^^^^^ this takes parameter 1 by `inout`, and `func(p []Entry) Entry from p` takes it in the default mode
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+
+error[E0402]: `func(es []Entry) Entry from es { retu...` is of type `func(p []Entry) Entry from p`, but parameter `f` of `use` is `func([]Entry) Entry`
+  at fail/function_types_that_borrow_otherwise.cb:59:6
+   |
+29 | func use(f func(es []Entry) Entry) { println(1) }
+   |          ~ parameter `f` of `use` is declared here
+  ...
+59 |     use(func(es []Entry) Entry from es { return es[0] })
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func([]Entry) Entry`, found `func(p []Entry) Entry from p`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: for a function that returns a value of its own, remove the `from` clause of the literal, and return a value that the caller owns
+help: or end the function type that is expected with a `from` clause that names its first parameter: what a call returns is then lent there too
+
+error[E0402]: `func(es []Entry) Entry { return clone...` is of type `func([]Entry) Entry`, but parameter `f` of `lend` is `func(p []Entry) Entry from p`
+  at fail/function_types_that_borrow_otherwise.cb:60:7
+   |
+31 | func lend(f func(es []Entry) Entry from es) { println(1) }
+   |           ~ parameter `f` of `lend` is declared here
+  ...
+60 |     lend(func(es []Entry) Entry { return clone(es[0]) })
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `func(p []Entry) Entry from p`, found `func([]Entry) Entry`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: end the signature of the literal with the clause, and return what borrows from `es`
+   |
+60 |     lend(func(es []Entry) Entry from es { return clone(es[0]) })
+   |                                 +++++++
+
+error[E0402]: `first` is of type `func(p []Entry) Entry from p`, but variable `f` is `func([]Entry) Entry`
+  at fail/function_types_that_borrow_otherwise.cb:61:33
+   |
+61 |     var f func(es []Entry) Entry = first
+   |           ~~~~~~~~~~~~~~~~~~~~~~ variable `f` is declared here
+   |                                    ^^^^^ expected `func([]Entry) Entry`, found `func(p []Entry) Entry from p`
+   |
+note: a function with a `from` clause lends its caller a place of what it was passed, and the caller frees nothing. Without the clause a call gives a value that the caller owns. The two are called in different ways, so neither stands for the other
+help: to give the caller a copy of what is lent, pass a function that makes one: `func(p []Entry) Entry { return clone(first(p)) }`
+help: or end the function type that is expected with a `from` clause that names its first parameter: what a call returns is then lent there too
+
+error[E0402]: `same[[]int]` is of type `func(p []int) []int from p`, but variable `g` is `func(p []int) []int from p`
+  at fail/function_types_that_borrow_otherwise.cb:62:37
+   |
+62 |     var g func(p []int) []int from p = same[[]int]
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~~ variable `g` is declared here
+   |                                        ^^^^^^^^^^^ expected `func(p []int) []int from p`, found `func(p []int) []int from p`
+   |
+note: the two types are written alike, and they are two types: where the result is declared with a type parameter, the function lends the place that holds the whole `[]int`, which can be given another value there
+note: a function whose result is declared as `[]int` lends no such place: of a slice it lends a window, which may be a part of the slice
+help: a function that is declared for `[]int` itself, without a type parameter, is of the type that is written
+
+error[E0402]: `windows` is of type `func(p [][]int, _ int) []int from p`, but parameter `f` of `picked` is `func(p [][]int, _ int) []int from p`
+  at fail/function_types_that_borrow_otherwise.cb:64:28
+   |
+47 | func picked[E any](es []E, f func(es []E, i int) E from es) { println(len(es)) }
+   |                            ~ parameter `f` of `picked` is declared here
+  ...
+64 |     picked([][]int{[]int{1}}, windows)
+   |                               ^^^^^^^ expected `func(p [][]int, _ int) []int from p`, found `func(p [][]int, _ int) []int from p`
+   |
+note: the two types are written alike, and they are two types: where the result is declared with a type parameter, the function lends the place that holds the whole `[]int`, which can be given another value there
+note: a function whose result is declared as `[]int` lends no such place: of a slice it lends a window, which may be a part of the slice
+note: `E` is `[]int` in this call: cb worked it out from `[][]int{[]int{1}}`, the first argument that says what `E` is
+help: a function that declares its result with a type parameter lends such a place for every type: `func pick[E any](xs []E, i int) E from xs { return xs[i] }`, passed as `pick[[]int]`
+
+cb: found 14 errors; run `cb explain E0402` to read more about the first

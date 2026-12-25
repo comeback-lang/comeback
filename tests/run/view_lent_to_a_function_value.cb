@@ -1,0 +1,159 @@
+package main
+
+// Function values that take views: declared functions, literals and methods, stored and handed on.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Req view struct {
+	rows sink []Row
+	n    int
+}
+
+func split(b []byte) []Row from b {
+	out := []Row{}
+	from := 0
+	for i, c := range b {
+		if c == ' ' {
+			out = append(out, Row{Key: b[from:i], n: len(out)})
+			from = i + 1
+		}
+	}
+	out = append(out, Row{Key: b[from:], n: len(out)})
+	return out
+}
+
+func size(r Row) int { return len(r.Key) }
+
+func bump(r inout Row) { r.n++ }
+
+func with(b []byte, f func(Row)) { f(Row{Key: b}) }
+
+func apply(r Row, f func(Row) int) int { return f(r) }
+
+// A declared function as a value.
+func aDeclaredFunctionAsAValue() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	f := size
+	println(f(r))
+}
+
+// A declared function given to another.
+func aDeclaredFunctionGivenToAnother() {
+	b := []byte("abc")
+	println(apply(Row{Key: b}, size))
+}
+
+// A literal that takes a view.
+func aLiteralThatTakesAView() {
+	b := []byte("abc")
+	println(apply(Row{Key: b, n: 1}, func(r Row) int { return len(r.Key) + r.n }))
+}
+
+// Lent for the length of a call.
+func lentForTheLengthOfACall() {
+	b := []byte("abc")
+	with(b, func(r Row) { println(string(r.Key)) })
+}
+
+type Ops struct { f func(Row) int }
+
+// Stored in a struct.
+func storedInAStruct() {
+	b := []byte("abc")
+	o := Ops{f: size}
+	println(o.f(Row{Key: b}))
+}
+
+// In a map.
+func inAMap() {
+	b := []byte("abc")
+	m := map[string]func(Row) int{"size": size}
+	if f := &m["size"] { println(f(Row{Key: b})) }
+}
+
+// Inout view through a value.
+func inoutViewThroughAValue() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := bump
+	f(&r)
+	println(r.n)
+}
+
+func change(r inout Row, f func(x inout Row)) { f(&r) }
+
+// Inout view to a literal.
+func inoutViewToALiteral() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	change(&r, func(x inout Row) { x.Key = x.Key[1:] })
+	println(string(r.Key))
+}
+
+func take(b []byte, f func(x sink Req)) { f(Req{rows: split(b)}) }
+
+// A sink view to a literal.
+func aSinkViewToALiteral() {
+	b := []byte("a b c")
+	take(b, func(r sink Req) { println(len(r.rows), r.n) })
+}
+
+// A literal keeps a number of the view it is given.
+func aLiteralKeepsANumberOfTheViewItIsGiven() {
+	b := []byte("abc")
+	n := 0
+	with(b, func(r Row) { n = len(r.Key) })
+	println(n)
+}
+
+func ask(f func(Row?) int) { println(f(none)) ; b := []byte("a"); println(f(Row{Key: b})) }
+
+// An optional view as an argument.
+func anOptionalViewAsAnArgument() { ask(func(r Row?) int { if x := r { return len(x.Key) }; return 0 }) }
+
+func ask2(b []byte, f func([]Row) int) int { rows := split(b); return f(rows) }
+
+// A slice of views as an argument.
+func aSliceOfViewsAsAnArgument() { b := []byte("a b c"); println(ask2(b, func(rows []Row) int { return len(rows) })) }
+
+func ask3(b []byte, f func(x sink []Row) int) int { return f(split(b)) }
+
+// A slice of views given away.
+func aSliceOfViewsGivenAway() { b := []byte("a b c"); println(ask3(b, func(rows sink []Row) int { return len(rows) })) }
+
+type Step func(Row, Step) int
+
+// A recursive function type.
+func aRecursiveFunctionType() {
+	b := []byte("a")
+	r := Row{Key: b}
+	f := func(x Row, g Step) int { return len(x.Key) }
+	println(f(r, func(x Row, g Step) int { return 0 }), 1)
+}
+
+func outer(r Row, f func(Row) int) int { return apply(r, f) }
+
+// A view of the caller handed on.
+func aViewOfTheCallerHandedOn() { b := []byte("abc"); println(outer(Row{Key: b}, size)) }
+
+func main() {
+	aDeclaredFunctionAsAValue()
+	aDeclaredFunctionGivenToAnother()
+	aLiteralThatTakesAView()
+	lentForTheLengthOfACall()
+	storedInAStruct()
+	inAMap()
+	inoutViewThroughAValue()
+	inoutViewToALiteral()
+	aSinkViewToALiteral()
+	aLiteralKeepsANumberOfTheViewItIsGiven()
+	anOptionalViewAsAnArgument()
+	aSliceOfViewsAsAnArgument()
+	aSliceOfViewsGivenAway()
+	aRecursiveFunctionType()
+	aViewOfTheCallerHandedOn()
+}

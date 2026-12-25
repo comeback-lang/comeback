@@ -1,0 +1,97 @@
+package main
+
+// A function literal that outlives the call, or that is stored, cannot capture a view.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Box struct { f func() int }
+
+// Stored in a struct.
+func storedInAStruct() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	x := Box{f: func() int { return len(r.Key) }}
+	println(x.f())
+}
+
+// Returned without a clause.
+func returnedWithoutAClause() {}
+
+func keep(f sink func() int) { println(f()) }
+
+// Given to a sink parameter.
+func givenToASinkParameter() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	keep(func() int { return len(r.Key) })
+}
+
+// Stored in a struct.
+func storedInAStructToo() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	x := Box{f: func() int { return len(r.Key) }}
+	println(x.f())
+}
+
+// Returned without a clause.
+func returnedWithoutAClauseToo() {}
+
+// A parameter returned without a clause.
+func aParameterReturnedWithoutAClause() {}
+
+// Given to a sink parameter.
+func givenToASinkParameterToo() {
+	b := []byte("abc")
+	r := Row{Key: b}
+	keep(func() int { return len(r.Key) })
+}
+
+// A slice of views.
+func aSliceOfViews() {
+	b := []byte("abc")
+	r := []Row{{Key: b}}
+	keep(func() int { return len(r[0].Key) })
+}
+
+// An optional view.
+func anOptionalView() {
+	b := []byte("abc")
+	r := Row?(Row{Key: b})
+	keep(func() int { if x := r { return x.n }; return 0 })
+}
+
+// In a literal in a literal.
+func inALiteralInALiteral() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 7}
+	f := func() { keep(func() int { return len(r.Key) }) }
+	f()
+}
+
+// Held first and stored later.
+func heldFirstAndStoredLater() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 7}
+	f := func() int { return len(r.Key) }
+	println(f())
+	x := Box{f: f}
+	println(x.f())
+}
+
+func main() {
+	storedInAStruct()
+	returnedWithoutAClause()
+	givenToASinkParameter()
+	storedInAStructToo()
+	returnedWithoutAClauseToo()
+	aParameterReturnedWithoutAClause()
+	givenToASinkParameterToo()
+	aSliceOfViews()
+	anOptionalView()
+	inALiteralInALiteral()
+	heldFirstAndStoredLater()
+}

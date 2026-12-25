@@ -1,0 +1,130 @@
+package main
+
+// Views that the methods of an interface return: they borrow from the value that the
+// interface value holds.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Cell interface { Get() int from receiver }
+
+type Small struct { v int }
+
+func small(v int) Small { return Small{v: v} }
+
+func (s Small) Get() int from s { return s.v }
+
+type Num struct { n int }
+
+func (s Num) Get() int from s { return s.n }
+
+func (s inout Num) Ref() int from s { return s.n }
+
+type Rows interface { Row(i int) Row from receiver }
+
+type Buf struct { data []byte }
+
+func (b Buf) Row(i int) Row from b { return Row{Key: b.data[i:], n: i} }
+
+type Raw []byte
+
+func (b Raw) Row(i int) Row from b { return Row{Key: b[i:], n: i} }
+
+// A view through an interface value.
+func aViewThroughAnInterfaceValue() {
+	var r Rows = Buf{data: []byte("abcd")}
+	x := r.Row(1)
+	var q Rows = Raw([]byte("abcd"))
+	y := q.Row(2)
+	println(string(x.Key), x.n, string(y.Key), y.n)
+}
+
+// A view through an assertion outlives its block.
+func aViewThroughAnAssertionOutlivesItsBlock() {
+	var a any = small(7)
+	b := 1
+	p := &b
+	if c := &a.(Cell) { p = &c.Get() }
+	println(p)
+}
+
+type R2 interface { Next(n int) Row ! error from receiver }
+
+type bad struct{}
+
+func (b bad) Error() string { return "bad" }
+
+func (b Buf) Next(n int) Row ! error from b {
+	if n > len(b.data) { return bad{} }
+	return Row{Key: b.data[n:], n: n}
+}
+
+// A view with an error.
+func aViewWithAnError() {
+	var r R2 = Buf{data: []byte("abc")}
+	x := r.Next(1) or { return }
+	println(string(x.Key), x.n)
+}
+
+type R3 interface { Row(i int) Row }
+
+// A view inferred for the only source.
+func aViewInferredForTheOnlySource() {
+	var r R3 = Buf{data: []byte("abc")}
+	x := r.Row(1)
+	println(string(x.Key), x.n)
+}
+
+// Seen through an assertion in a loop, a view.
+func seenThroughAnAssertionInALoopAView() {
+	as := []any{Raw([]byte("a")), Raw([]byte("b")), Raw([]byte("c"))}
+	none := []byte("")
+	p := Row{Key: none, n: 0}
+	for i := range 3 {
+		println(string(p.Key))
+		if c := &as[i].(Rows) { p = c.Row(0) }
+	}
+	println(string(p.Key))
+}
+
+// A variable given another view of a value.
+func aVariableGivenAnotherViewOfAValue() {
+	var a any = small(1)
+	var b any = small(2)
+	c := &a.(Cell) or { return }
+	p := &c.Get()
+	c = &b.(Cell) or { return }
+	println(p)
+}
+
+type Two view struct { of Num }
+
+type Twos interface { Two() Two from receiver }
+
+func (s Num) Two() Two from s { return Two{of: s} }
+
+// A view of a value alone seen through an assertion.
+func aViewOfAValueAloneSeenThroughAnAssertion() {
+	as := []any{Num{n: 1}, Num{n: 2}, Num{n: 3}}
+	z := Num{n: 0}
+	p := Two{of: z}
+	for i := range 3 {
+		if c := &as[i].(Twos) {
+			println(p.of.n)
+			p = c.Two()
+		}
+	}
+	println(p.of.n)
+}
+
+func main() {
+	aViewThroughAnInterfaceValue()
+	aViewThroughAnAssertionOutlivesItsBlock()
+	aViewWithAnError()
+	aViewInferredForTheOnlySource()
+	seenThroughAnAssertionInALoopAView()
+	aVariableGivenAnotherViewOfAValue()
+	aViewOfAValueAloneSeenThroughAnAssertion()
+}

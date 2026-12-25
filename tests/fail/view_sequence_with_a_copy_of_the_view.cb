@@ -1,0 +1,144 @@
+package main
+
+import "iter"
+
+// What a function literal does with the copy of a view that it holds.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) Row(i int) Row { return Row{Key: l.data[i:i+1], n: i} }
+
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.Row(i)) { return }
+		}
+	}
+}
+
+type Page struct { data []byte }
+
+func (p Page) leaf() Leaf { return Leaf{data: p.data, n: len(p.data)} }
+
+func (p Page) Rows() iter.Seq[Row] from p {
+	leaf := p.leaf()
+	return func(yield func(Row) bool) {
+		for i := range leaf.n {
+			if !yield(leaf.Row(i)) { return }
+		}
+	}
+}
+
+type Lexer view struct {
+	rest []byte
+	seen int
+}
+
+func (l inout Lexer) next() []byte? from l {
+	if len(l.rest) == 0 { return none }
+	w := l.rest[:1]
+	l.rest = l.rest[1:]
+	l.seen++
+	return w
+}
+
+func (l inout Lexer) Words() (mutating func(yield func([]byte) bool)) from &l {
+	return func(yield func([]byte) bool) {
+		for w := l.next() {
+			if !yield(w) { return }
+		}
+	}
+}
+
+func count(it iter.Seq[Row]) int {
+	n := 0
+	for r := range it { n += len(r.Key) }
+	return n
+}
+
+// The cursor captured without the mark.
+func (l inout Lexer) bad() (mutating func(yield func([]byte) bool)) from l {
+	return func(yield func([]byte) bool) {
+		for w := l.next() {
+			if !yield(w) { return }
+		}
+	}
+}
+
+func show(it iter.Seq[Row]) { println(count(it)) }
+
+// A deferred call of what a view lent.
+func aDeferredCallOfWhatAViewLent() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	defer show(l.All())
+	println(0)
+}
+
+func show2(it iter.Seq[Row]) { println(count(it)) }
+
+// A deferred call of what a view lent, and the source written.
+func aDeferredCallOfWhatAViewLentAndTheSourceWritten() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	defer show2(l.All())
+	b[0] = 'x'
+}
+
+// An item of what a view lends kept past its turn.
+func anItemOfWhatAViewLendsKeptPastItsTurn() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	last := l.Row(0)
+	for r := range l.All() { last = r }
+	println(string(last.Key))
+}
+
+func show3(it iter.Seq[Row]) { println(count(it)) }
+
+// A deferred call of what a value lent.
+func deferredAsOfAPlainValueItIsRefused() {
+	p := Page{data: []byte("ab")}
+	defer show3(p.Rows())
+}
+
+// A captured cursor given what the parameter of the literal lends.
+func (l Lexer) Own() (mutating func(b []byte) int) from l {
+	mine := l
+	return func(b []byte) int { mine.rest = b; return len(mine.rest) }
+}
+
+// A captured cursor given a local of the literal.
+func (l Lexer) Own2() (mutating func() int) from l {
+	mine := l
+	return func() int { b := []byte("abc"); n := len(mine.rest); mine.rest = b[1:]; return n }
+}
+
+func (l Lexer) Own3() (mutating func() int) from l {
+	mine := l
+	return func() int { n := 0; for w := mine.next() { n += len(w) }; mine = l; return n }
+}
+
+// A captured cursor reset to what it borrowed.
+func aCapturedCursorResetToWhatItBorrowed() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	f := l.Own3()
+	println(f(), f())
+}
+
+func main() {
+	aDeferredCallOfWhatAViewLent()
+	aDeferredCallOfWhatAViewLentAndTheSourceWritten()
+	anItemOfWhatAViewLendsKeptPastItsTurn()
+	deferredAsOfAPlainValueItIsRefused()
+	aCapturedCursorResetToWhatItBorrowed()
+}

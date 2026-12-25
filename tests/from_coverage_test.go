@@ -6,12 +6,13 @@ const (
 	fromClause = "Iteration: the `from` clause"
 	fromInside = "Iteration: inside a function with `from`"
 	fromCalls  = "Iteration: a value that borrows, where the function is called"
+	fromListed = "Interfaces: methods whose result borrows"
 )
 
 // fromRules has a row for each thing that a function with a `from` clause, and the
 // function value it returns, are held to: what the clause may say, what the function
-// may return, what the caller may do with the value, and how long the source stays
-// lent.
+// may return, what the caller may do with the value, how long the source stays lent, and
+// what an interface that lists such a method lends.
 var fromRules = []bodyRule{
 	{
 		section: fromClause, rule: "A declared function or method whose one result is a function value may end its signature with `from p`, where `p` is its receiver or one of its parameters: one name, after the result, and after the parentheses of a result that is a function type written out",
@@ -27,10 +28,10 @@ var fromRules = []bodyRule{
 		},
 	},
 	{
-		section: fromClause, rule: "The clause stands on a declaration with one result of a function type and without a name: on a function type, a function literal, a method of an interface, and on a function value of a function that can fail or a result that has a name, it waits for a later version, and the message says what is accepted today. A result that is no function value is a place, by the rules on results that borrow",
+		section: fromClause, rule: "The clause stands on a declaration with one result of a function type and without a name, or on a function type or a function literal of that form. On a function value of a function that can fail, and on a result that has a name, it waits for a later version, and the message says what is accepted today. A result that is no function value is a place, by the rules on results that borrow",
 		accepts: []use{{"from_constructors_and_adapters", "func Backward[E any](xs []E) iter.Seq2[int, E] from xs {"}},
 		fails: []string{
-			"from_on_function_type", "from_on_function_literal", "from_on_interface_method", "from_on_function_that_fails",
+			"from_on_function_type", "from_on_function_literal", "from_on_function_that_fails",
 			"from_on_named_result", "from_on_several_results", "from_clause_in_the_wrong_place",
 		},
 	},
@@ -60,12 +61,44 @@ var fromRules = []bodyRule{
 	{
 		section: fromClause, rule: "The clause is never inferred: a function without it returns a value that owns all it holds, and where it returns what borrows one lent parameter, the message offers to write the clause",
 		accepts: []use{{"from_adapter_over_owner_stays_owner", "func UpTo(n int) iter.Seq[int] {"}, {"from_adapter_over_owner_stays_owner", "func Odds(n int) iter.Seq[int] {"}},
-		fails:   []string{"from_literal_returned_without_clause", "from_result_returned_without_clause", "from_local_returned_without_clause", "from_result_through_raw_pointer_without_clause"},
+		fails:   []string{"from_literal_returned_without_clause", "from_result_returned_without_clause", "from_local_returned_without_clause", "from_result_through_raw_pointer_without_clause", "clause_offered_to_a_literal", "clause_refused_is_told_once"},
 	},
 	{
-		section: fromClause, rule: "The clause is part of the type of the function, and no program writes such a type: a function with the clause is called, and is no value; its method is none that an interface or a constraint lists, also for a type assertion while the program runs",
-		accepts: []use{{"from_method_found_by_no_assertion", "if l := a.(Lister) {"}},
-		fails:   []string{"from_function_as_value", "from_method_as_value_in_range", "from_method_does_not_implement", "from_method_does_not_satisfy"},
+		section: fromClause, rule: "The clause is part of the type of the function. A function with the clause is a value of that type; a method whose clause names the receiver is called, and is no value, since the value would hold the receiver",
+		accepts: []use{{"from_function_values", "f := values"}},
+		fails:   []string{"from_function_as_value", "from_method_as_value_in_range", "clause_offered_to_a_type"},
+	},
+	{
+		section: fromListed, rule: "An interface and a constraint list a method whose result borrows with the clause at its end: `from receiver` for the value that the method is called on, which has no other name there, or `from p` for a parameter. The clause takes no `&`, since no interface value holds a view, and a method that is listed as `sink` leaves nothing to borrow from",
+		accepts: []use{
+			{"from_listed_places", "At(i int) Entry from receiver"}, {"from_listed_places", "type Slot interface { inout Ref() int from receiver }"},
+			{"from_listed_places", "type Picker interface { Pick(xs []int) int from xs }"}, {"from_listed_function_values", "All() iter.Seq[int] from receiver"},
+			{"from_listed_places", "Find(name string) Entry? from receiver"}, {"from_listed_places", "Seek(name string) Entry ! error from receiver"},
+			{"from_listed_places_of_every_kind", "Map(m map[string]Entry) Entry? from m"}, {"from_listed_places_of_every_kind", "of := p.Whole"},
+		},
+		fails: []string{"from_on_interface_method", "clause_names_a_parameter_without_a_name"},
+	},
+	{
+		section: fromListed, rule: "The clause is part of what is listed: a type has the method where its own names the receiver for `receiver`, and the same parameter for a parameter. What a method lends that is listed as `inout` can be written through, so the method that implements it has an `inout` receiver. A constraint asks a type argument for the same, a union each member, and an assertion the value that it finds",
+		accepts: []use{
+			{"from_listed_places", "var s Source = table()"}, {"from_listed_places", "func (l At2) Pick(ys []int) int from ys { return ys[l.i] }"},
+			{"from_listed_in_unions", "At(i int) Entry from receiver"}, {"from_listed_in_unions", "func pick[S Source](s S, i int) Entry from s { return s.At(i) }"},
+			{"from_listed_assertions", "a.(Cell)"}, {"from_method_found_by_no_assertion", "if l := &a.(Lister) {"},
+		},
+		fails: []string{"from_method_does_not_implement", "from_method_does_not_satisfy", "clause_of_a_listed_function_type"},
+	},
+	{
+		section: fromListed, rule: "What the method lends is a place of what the interface value holds, or a function value that borrows from it, and the interface value stays lent for as long as that is used. A small value stands in the interface value itself, and is lent there. What an assertion shows is a value of its own, which the next one in the same place replaces",
+		accepts: []use{
+			{"from_listed_places", "e := &s.At(1)"}, {"from_listed_places", "p := &c.Get()"}, {"from_listed_function_values", "for x := range"},
+			{"from_listed_in_unions", "e := &u.At(1)"}, {"from_listed_assertions", "p = &c.Get()"},
+		},
+		fails: []string{"from_listed_source_changed", "from_listed_small_value_changed", "from_listed_function_value_outlived"},
+	},
+	{
+		section: fromListed, rule: "The place is written where the method is listed as `inout`, and only read otherwise. A slice is lent as a window, whose elements are written and which cannot grow. Nothing is moved out of the place or returned beyond the function that has the interface value, and an interface value without a name lends for one statement",
+		accepts: []use{{"from_listed_places", "s.Ref() ="}, {"from_listed_places", "println(first(t).name, first(t).list[0])"}},
+		fails:   []string{"from_listed_place_only_read", "from_listed_window_replaced", "from_listed_place_given_away", "from_listed_of_value_without_name"},
 	},
 	{
 		section: fromInside, rule: "A function literal that is returned borrows `p` and owns the rest: what it uses of `p` stays the caller's, a copy type is copied, a local is moved, and another lent parameter is refused. A literal that changes `p` has a `mutating func` type, as every literal that changes what it captured",

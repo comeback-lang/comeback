@@ -1,0 +1,33 @@
+package main
+
+// A parameter that is a slice moves its own ends, also in a function that lends a place of an
+// element: the elements stay where the caller has them.
+
+type Of[T any] view struct {
+	x T
+}
+
+type Tree []Tree
+
+func second(rows [][]int) Of[[]int] from rows {
+	rows = rows[1:]
+	return Of[[]int]{x: rows[0]}
+}
+
+func pick[S ~[]T, T any](s S) T from s {
+	s = s[1:]
+	return s[0]
+}
+
+func main() {
+	rows := [][]int{[]int{1}, []int{2, 3}}
+	println(len(second(rows).x), len(rows))
+	f := func(rows [][]int) Of[[]int] from rows {
+		rows = rows[1:]
+		return Of[[]int]{x: rows[0]}
+	}
+	println(f(rows).x[1])
+	g := pick[Tree, Tree]
+	t := Tree{Tree{}, Tree{Tree{}, Tree{}}}
+	println(len(g(t)), len(t))
+}

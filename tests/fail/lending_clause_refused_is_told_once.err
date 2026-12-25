@@ -33,11 +33,11 @@ note: this is part of the comeback language, but this version of cb does not com
 help: let an error stand for the value that is missing, and declare the result without the `?`
 
 error[E0823]: the result of `first` borrows from more than one parameter
-  at fail/lending_clause_refused_is_told_once.cb:23:42
+  at fail/lending_clause_refused_is_told_once.cb:23:43
    |
-23 | func first(a []row, b []row) row from a, b { return a[0] }
-   |                                       ~ the result borrows from `a`
-   |                                          ^ a second source
+23 | func first(a []row, b []row) row from (a, b) { return a[0] }
+   |                                        ~ the result borrows from `a`
+   |                                           ^ a second source
    |
 note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
 help: to choose between places of two parameters, return what tells them apart, as a `bool`, and let the caller choose

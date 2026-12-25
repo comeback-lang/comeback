@@ -978,16 +978,18 @@ module.exports = grammar({
 });
 
 // signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ]
-// [ "from" Source { "," Source } ], with Result = Parameters | PlainType and
-// Source = [ "&" ] identifier { "." identifier }, to be spread into the rule that has it.
+// [ "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) ], with
+// Result = Parameters | PlainType and Source = [ "&" ] identifier { "." identifier }, to be
+// spread into the rule that has it.
 // The from clause names the parameter that the result borrows from; a list of sources and
 // a part of a parameter are read, and reported by the compiler as not compiled yet.
 function signature($) {
+  const from = field('from', seq(optional('&'), name($), repeat(seq('.', name($)))));
   return [
     field('parameters', $.parameter_list),
     optional(field('result', choice($.parameter_list, $._plain_type))),
     optional(seq('!', field('error', $._plain_type))),
-    optional(seq('from', commaSep1(field('from', seq(optional('&'), name($), repeat(seq('.', name($)))))))),
+    optional(seq('from', choice(from, seq('(', commaSep1(from), optional(','), ')')))),
   ];
 }
 

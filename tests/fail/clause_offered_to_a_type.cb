@@ -1,0 +1,27 @@
+package main
+
+// Where a function with a clause is given for a declared type without one, the type may be what
+// is to be changed, so the message shows where it is declared.
+
+type Conv func(b []byte) []byte
+
+func trim(b []byte) []byte from b {
+	return b[1:]
+}
+
+func other(a []byte, b []byte) []byte from b {
+	return b
+}
+
+type Two func(a []byte, b []byte) []byte from a
+
+func use(c Conv, b []byte) []byte {
+	return c(b)
+}
+
+func main() {
+	b := []byte("abc")
+	println(len(use(trim, b)))
+	var t Two = other
+	println(len(t(b, b)))
+}

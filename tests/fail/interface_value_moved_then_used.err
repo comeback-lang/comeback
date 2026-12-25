@@ -4,7 +4,7 @@ error[E0703]: `s` is used after it was moved
 15 |     var a any = s
    |                 ~ `s` is moved here
 16 |     println(s.Area())
-   |             ^^^^^^^^ `s` holds no value here
+   |             ^ `s` holds no value here
    |
 note: an interface value owns what it holds, so `Shape` is a move type: each value has one owner, and a value that is moved is no longer where it was
 help: use `s` before it is moved, or read the value afterwards from where it went

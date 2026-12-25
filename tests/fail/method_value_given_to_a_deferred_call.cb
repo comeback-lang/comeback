@@ -1,0 +1,76 @@
+// A method value holds its receiver as Go's does, which has a copy of it: a deferred call
+// that is given a method value which only reads the receiver finds what the receiver was.
+// So nothing changes, moves or ends the receiver before the function returns. A function
+// literal goes on to see the variable as it is.
+package main
+
+type Count struct {
+	n    int
+	last [3]int
+}
+
+func (c Count) show() { println(c.n) }
+
+func (c inout Count) bump() { c.n++ }
+
+type List struct{ items []int }
+
+func (l List) show() { println(len(l.items)) }
+
+func run(f func()) { f() }
+
+func keep(l sink List) int { return len(l.items) }
+
+func assigned() {
+	c := Count{n: 1}
+	show := c.show
+	defer run(show)
+	c.n = 2
+}
+
+func calledThere() {
+	c := Count{n: 1}
+	show := c.show
+	defer show()
+	c.bump()
+}
+
+func throughABorrow(c inout Count) {
+	d := &c
+	show := d.show
+	defer run(show)
+	d.last[1] = 2
+}
+
+func byALiteral() {
+	l := List{items: []int{1, 2}}
+	show := l.show
+	defer func() { show() }()
+	l.items = append(l.items, 3)
+}
+
+func moved() {
+	l := List{items: []int{1, 2}}
+	show := l.show
+	defer run(show)
+	println(keep(l))
+}
+
+func ended(on bool) {
+	if on {
+		l := List{items: []int{1, 2}}
+		show := l.show
+		defer run(show)
+	}
+	println("over")
+}
+
+func main() {
+	assigned()
+	calledThere()
+	c := Count{n: 1}
+	throughABorrow(&c)
+	byALiteral()
+	moved()
+	ended(true)
+}

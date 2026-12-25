@@ -1,0 +1,22 @@
+package main
+
+// `from &r` names the view, so what is lent is gone with a view that has no name.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func rowOf(b []byte) Row {
+	return Row{Key: b, n: len(b)}
+}
+
+func num(r Row) int from &r {
+	return r.n
+}
+
+func main() {
+	b := []byte("abc")
+	n := &num(rowOf(b))
+	println(n)
+}

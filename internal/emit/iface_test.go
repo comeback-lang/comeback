@@ -1,6 +1,7 @@
 package emit_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -259,6 +260,65 @@ func TestWrongSlotIsCaught(t *testing.T) {
 			defer func() {
 				if r := recover(); r == nil {
 					t.Errorf("shift %d: the emitter wrote calls through the wrong slots", shift)
+				}
+			}()
+			emit.Emit(program, emit.Options{})
+		}()
+	}
+}
+
+// TestTableHoldsMethodsToWhatTheyLend gives a method that stands in a method table a result that
+// borrows from something else than its signature says, which nobody who calls it through the
+// table would know. The emitter must refuse to write such a table.
+func TestTableHoldsMethodsToWhatTheyLend(t *testing.T) {
+	text := `package main
+
+type Item struct {
+	name []byte
+}
+
+type Source interface {
+	At(i int) Item from receiver
+	Of(all []Item, i int) Item from all
+	Own() int
+}
+
+type List struct {
+	items []Item
+}
+
+func (l List) At(i int) Item from l { return l.items[i] }
+
+func (l List) Of(all []Item, i int) Item from all { return all[i] }
+
+func (l List) Own() int { return len(l.items) }
+
+func main() {
+	var s Source = List{items: []Item{Item{name: []byte("a")}}}
+	println(len(s.At(0).name), s.Own())
+}
+`
+	emit.Emit(middle(t, text), emit.Options{})
+	for _, c := range []struct {
+		method string
+		from   int32
+	}{
+		{"At", 0}, {"At", 2}, {"Of", 0}, {"Of", 1}, {"Own", 1},
+	} {
+		program := middle(t, text)
+		turned := false
+		for fi := range program.Funcs {
+			if f := &program.Funcs[fi]; strings.HasSuffix(f.Name, "."+c.method) {
+				f.From, turned = c.from, true
+			}
+		}
+		if !turned {
+			t.Fatalf("no method %s", c.method)
+		}
+		func() {
+			defer func() {
+				if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "borrows from something else than its signature says") {
+					t.Errorf("%s with From %d: the emitter says %v", c.method, c.from, r)
 				}
 			}()
 			emit.Emit(program, emit.Options{})

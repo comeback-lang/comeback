@@ -1,0 +1,44 @@
+package main
+
+// The name in the clause of a function type is a parameter of that type, also where the type is
+// written in a function literal or in the body of a loop over a function.
+
+type Entry struct {
+	name []byte
+	hits int
+}
+
+func two(yield func(i int) bool) {
+	if !yield(0) {
+		return
+	}
+	yield(1)
+}
+
+func counter() func() int {
+	return func() int {
+		var f func(b []Entry) Entry from b = func(b []Entry) Entry from b { return b[0] }
+		return f([]Entry{Entry{hits: 3}}).hits
+	}
+}
+
+func main() {
+	list := []Entry{Entry{hits: 1}, Entry{hits: 2}}
+	func() {
+		var f func(b []Entry) Entry from b = func(b []Entry) Entry from b { return b[1] }
+		println(f(list).hits)
+	}()
+	for i := range two {
+		var f func(b []Entry, i int) Entry from b = func(b []Entry, i int) Entry from b { return b[i] }
+		println(f(list, i).hits)
+	}
+	use := func(pick func(b []Entry) Entry from b) int { return pick(list).hits }
+	println(use(func(b []Entry) Entry from b { return b[1] }))
+	println(counter()())
+	defer func() {
+		var a any = func(b []Entry) Entry from b { return b[0] }
+		if f := &a.(func(b []Entry) Entry from b) {
+			println("found", f(list).hits)
+		}
+	}()
+}

@@ -1,0 +1,8 @@
+File package=main
+
+error[E0101]: expected `)`, found `{`
+  at Signature/from_clause_with_an_open_list.cb:3:48
+  |
+3 | func common(a []int, b []int) []int from (a, b {
+  |                                          ~ the list starts here
+  |                                                ^ the names after `from` end here

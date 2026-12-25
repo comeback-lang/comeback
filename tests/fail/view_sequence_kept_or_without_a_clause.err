@@ -1,0 +1,169 @@
+error[E0701]: `rows` cannot be captured by a function literal that escapes: that would move it out of the parameter `rows`, which the caller lent
+  at fail/view_sequence_kept_or_without_a_clause.cb:70:53
+   |
+69 | func each(rows []Row) iter.Seq[Row] from rows {
+   |           ~~~~ `rows` is declared in the default mode, which borrows it from the caller
+70 |     return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+   |                                                        ^^^^ a `[]Row` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(rows)`
+help: to take the caller's value over, declare the parameter `sink`
+help: lend `rows` itself as well: the caller then keeps it where it is for as long as it uses the result
+   |
+69 | func each(rows []Row) iter.Seq[Row] from &rows {
+   |                                          +
+
+error[E0701]: `r.own` cannot be captured by a function literal that escapes: that would move it out of the receiver `r`, which the caller lent
+  at fail/view_sequence_kept_or_without_a_clause.cb:79:56
+   |
+78 | func (r Req) Nums() iter.Seq[int] from r {
+   |       ~ `r` is declared in the default mode, which borrows it from the caller
+79 |     return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+   |                                                           ^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(r.own)`
+help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func nums(r sink Req) ...`
+help: lend `r` itself as well: the caller then keeps it where it is for as long as it uses the result
+   |
+78 | func (r Req) Nums() iter.Seq[int] from &r {
+   |                                        +
+
+error[E0804]: `l.All()` borrows from what `l` refers to, and cannot be returned
+  at fail/view_sequence_kept_or_without_a_clause.cb:83:42
+   |
+20 | func (l Leaf) All() iter.Seq[Row] from l {
+   |                                   ~~~~~~ what `All` returns borrows from `l`
+  ...
+83 | func rows(l Leaf) iter.Seq[Row] { return l.All() }
+   |                                          ^^^^^^^ this function value borrows from what `l` refers to
+   |
+note: a function value that borrows must not outlive what it borrows from, so a function returns one only where its signature says so, with a `from` clause that names the parameter: its callers then keep the argument lent for as long as they use the result
+help: say in the signature that what `rows` returns borrows from `l`
+   |
+83 | func rows(l Leaf) iter.Seq[Row] from l { return l.All() }
+   |                                 ++++++
+
+error[E0807]: a function literal that escapes cannot capture `l`, which is a `Leaf`
+  at fail/view_sequence_kept_or_without_a_clause.cb:86:78
+   |
+13 | type Leaf view struct {
+   |      ~~~~ `Leaf` is declared here, as a `view struct`
+  ...
+86 | func rows2(l Leaf) iter.Seq[Row] { return func(yield func(Row) bool) { yield(l.Row(0)) } }
+   |                                           ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                                                                              ^ `l` refers to values that live elsewhere
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+note: a function with a `from` clause may return a literal that holds a view: the clause names the parameter that the view borrows from, and the caller keeps that in use for as long as it uses the function value
+help: say in the signature that what `rows2` returns borrows from `l`
+   |
+86 | func rows2(l Leaf) iter.Seq[Row] from l { return func(yield func(Row) bool) { yield(l.Row(0)) } }
+   |                                  ++++++
+
+error[E0701]: `k` cannot be captured by a function literal that escapes: that would move it out of the parameter `k`, which the caller lent
+  at fail/view_sequence_kept_or_without_a_clause.cb:90:64
+   |
+89 | func (l Leaf) With(k []int) iter.Seq[Row] from l {
+   |                    ~ `k` is declared in the default mode, which borrows it from the caller
+90 |     return func(yield func(Row) bool) { yield(Row{Key: l.data, n: k[0]}) }
+   |                                                                   ^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the `from` clause lets what is returned borrow what `l` refers to, and nothing else: every other parameter is lent only while the function runs. Make a value of the function's own before the literal, with `clone`, or take the parameter with `sink`
+help: to give the function a copy of its own, make it before the literal and use that inside: `mine := clone(k)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0807]: a function literal that escapes cannot capture `m`, which is a `Leaf`
+  at fail/view_sequence_kept_or_without_a_clause.cb:96:31
+   |
+13 | type Leaf view struct {
+   |      ~~~~ `Leaf` is declared here, as a `view struct`
+  ...
+96 |     g := func() int { return len(m.data) }
+   |                                  ^ `m` refers to values that live elsewhere
+97 |     fs := []func() int{f, g}
+   |                           ~ the function literal is not only called here: it is stored, returned or given away, so it owns what it captures
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0807]: a function literal that escapes cannot capture `q`, which is a `Leaf`
+  at fail/view_sequence_kept_or_without_a_clause.cb:104:60
+    |
+ 13 | type Leaf view struct {
+    |      ~~~~ `Leaf` is declared here, as a `view struct`
+   ...
+104 |     return func() func() int { return func() int { return len(q.data) } }
+    |                                       ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+    |                                                               ^ `q` refers to values that live elsewhere
+    |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from
+help: read what the literal needs before it, into variables that hold values of their own: a number as it is, and what is lent as a `clone`
+
+error[E0804]: `Leaf{data: b, n: 3}.Len()` borrows from what `Leaf{data: b, n: 3}` refers to, and cannot be stored or given away
+  at fail/view_sequence_kept_or_without_a_clause.cb:113:12
+    |
+108 | func (l Leaf) Len() (func() int) from l { return func() int { return len(l.data) } }
+    |                                  ~~~~~~ what `Len` returns borrows from `l`
+   ...
+113 |     h := H{f: Leaf{data: b, n: 3}.Len()}
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^ this function value borrows from what `Leaf{data: b, n: 3}` refers to
+    |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+help: to keep what it computes, call it while what it borrows from is there, and keep the values that the calls return
+
+error[E0804]: `Leaf{data: b, n: 3}.Len()` borrows from what `Leaf{data: b, n: 3}` refers to, and cannot be assigned to a variable that exists
+  at fail/view_sequence_kept_or_without_a_clause.cb:121:6
+    |
+108 | func (l Leaf) Len() (func() int) from l { return func() int { return len(l.data) } }
+    |                                  ~~~~~~ what `Len` returns borrows from `l`
+   ...
+121 |     g = Leaf{data: b, n: 3}.Len()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ this function value borrows from what `Leaf{data: b, n: 3}` refers to
+    |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+note: a variable holds such a value from its declaration on, as in `seq := Leaf{data: b, n: 3}.Len()`, and is not assigned again: this version of cb follows one source for each variable
+help: where the source differs from one way to another, write the loop in a function of its own and call that on each way, with the function value as its argument
+
+error[E0807]: a function literal that escapes cannot capture `data`, which is a window
+  at fail/view_sequence_kept_or_without_a_clause.cb:127:35
+    |
+127 |     return func(i int) byte { return data[i] }
+    |            ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+    |                                      ^^^^ `data` refers to a value that something else owns
+    |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to
+help: use `l.data` in the literal, in place of `data`: what this function returns borrows from `l`, so the literal may refer to that
+help: make a value of its own before the literal, and capture that: `mine := clone(data)`
+
+error[E0701]: `p.data` cannot be stored in the new variable `data`: that would move it out of the receiver `p`, which the caller lent
+  at fail/view_sequence_kept_or_without_a_clause.cb:132:10
+    |
+131 | func (p Page) Bytes() (func(i int) byte) from p {
+    |       ~ `p` is declared in the default mode, which borrows it from the caller
+132 |     data := p.data
+    |             ^^^^^^ a `[]uint8` is moved, not copied
+    |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.data)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to look at the value where it is, borrow it
+    |
+132 |     data := &p.data
+    |             +
+
+error[E0813]: `req(b).Nums()` borrows from a value that no variable holds, and cannot be held in a variable
+  at fail/view_sequence_kept_or_without_a_clause.cb:145:8
+    |
+137 | func (r Held) Nums() iter.Seq[int] from &r {
+    |                                    ~~~~~~~ what `Nums` returns borrows from `r`
+   ...
+145 |     it := req(b).Nums()
+    |           ^^^^^^ this value has no name: it is dropped when the statement ends
+    |
+note: a function value that borrows is used only while what it borrows from is there. A value that no variable holds lives to the end of the statement that makes it; where the result is ranged over, to the end of the loop
+help: give the value a name first, and call the method on that: `items := req(b)`
+
+cb: found 12 errors; run `cb explain E0701` to read more about the first

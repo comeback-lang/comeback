@@ -1,0 +1,31 @@
+error[E0810]: `at` is given another place while a deferred call uses it
+  at fail/borrow_given_place_while_deferred_call_goes_through_held_literal.cb:13:7
+   |
+11 |     show := func() { println(at) }
+   |                              ~~ a deferred call uses `at` here, and it runs when the function returns
+12 |     defer show()
+13 |     at = &b
+   |          ^^ `at` is given another place here
+14 | }
+   | ~ the deferred call runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: the literal is deferred through the variable that holds it, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `at` as it is
+
+error[E0810]: `at` is given another place while a deferred call uses it
+  at fail/borrow_given_place_while_deferred_call_goes_through_held_literal.cb:21:7
+   |
+19 |     show := func() { println(at) }
+   |                              ~~ a deferred call uses `at` here, and it runs when the function returns
+20 |     defer run(show)
+21 |     at = &b
+   |          ^^ `at` is given another place here
+22 | }
+   | ~ the deferred call runs here
+   |
+note: a function literal borrows what a borrow refers to where the literal is written, and goes on with that place whatever the borrow is given later. In Go the literal shares the variable itself and follows it, so cb refuses the program in place of giving it another meaning
+note: the literal is deferred through the variable that holds it, so it uses the borrow from the `defer` statement to the return of the function
+help: declare a second variable for the other place, and leave `at` as it is
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

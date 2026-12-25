@@ -1,0 +1,80 @@
+error[E0410]: `s.At(0).name` is assigned, but what `s.At(0)` returns is lent for reading
+  at fail/from_listed_place_only_read.cb:23:2
+   |
+17 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+23 |     s.At(0).name = "a"
+   |     ^^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `At` is listed without a mode, so the value that it is called on is lent to it for reading
+help: to write through what the call returns, list the method as `inout At(int) Entry from receiver` in the interface
+
+error[E0410]: `e.name` is assigned, but `e` is a borrow that cannot be written through
+  at fail/from_listed_place_only_read.cb:25:2
+   |
+17 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+24 |     e := s.At(0)
+   |     ~ `e` is bound to what the call lends without `&`, which is to read it
+25 |     e.name = "b"
+   |     ^^^^^^ this would change what `e` only reads
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `At` is listed without a mode, so the value that it is called on is lent to it for reading
+help: to write through `e`, list the method as `inout At(int) Entry from receiver` in the interface, and bind `e` with `&` in front of the call
+
+error[E0410]: `f.name` is assigned, but `f` is a borrow that cannot be written through
+  at fail/from_listed_place_only_read.cb:27:2
+   |
+17 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+26 |     f := &s.At(0)
+   |     ~ `f` borrows from what `s.At(0)` lends for reading
+27 |     f.name = "c"
+   |     ^^^^^^ this would change what `f` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `At` is listed without a mode, so the value that it is called on is lent to it for reading
+help: to write through what the call returns, list the method as `inout At(int) Entry from receiver` in the interface
+
+error[E0410]: `Ref` changes its receiver, but the parameter `s` is read only
+  at fail/from_listed_place_only_read.cb:32:2
+   |
+18 |     inout Ref(i int) Entry from receiver
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the interface lists `Ref` as `inout`: it may change the value
+  ...
+31 | func set(s Source) {
+   |          ~ `s` is declared in the default mode, which borrows it for reading
+32 |     s.Ref(0).name = "d"
+   |     ^ this would change what the caller lent
+   |
+note: an interface value owns what it holds, so `Source` is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `s inout Source`; the caller then passes it with `&`
+
+error[E0410]: `t.At(0).name` is assigned, but what `t.At(0)` returns is lent for reading
+  at fail/from_listed_place_only_read.cb:37:2
+   |
+17 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+37 |     t.At(0).name = "e"
+   |     ^^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `At` is listed without a mode, so the value that it is called on is lent to it for reading
+help: to write through what the call returns, list the method as `inout At(int) Entry from receiver` in the interface
+
+error[E0410]: `u.At(0).name` is assigned, but what `u.At(0)` returns is lent for reading
+  at fail/from_listed_place_only_read.cb:54:2
+   |
+49 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+54 |     u.At(0).name = "g"
+   |     ^^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `At` is listed without a mode, so the value that it is called on is lent to it for reading
+help: to write through what the call returns, list the method as `inout At(int) Entry from receiver` in the interface
+
+cb: found 6 errors; run `cb explain E0410` to read more about the first

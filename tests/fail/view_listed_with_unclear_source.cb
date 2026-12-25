@@ -1,0 +1,35 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+// The result could borrow from the value it is called on, and from `b`.
+type Source interface {
+	Row(b []byte) Row
+}
+
+// One source is left, and it is the value.
+type Table interface {
+	At(i int) Row
+}
+
+// The caller would keep `b` lent, and the row refers to the buffer.
+type Cutter interface {
+	Cut(b []byte) Row from b
+}
+
+type Buffer struct {
+	data []byte
+}
+
+func (b Buffer) At(i int) Row { return Row{Key: b.data[i:]} }
+
+func (x Buffer) Cut(other []byte) Row from x { return Row{Key: x.data} }
+
+func main() {
+	var t Table = Buffer{data: []byte("abc")}
+	println(string(t.At(1).Key))
+	var c Cutter = Buffer{data: []byte("abc")}
+	println(string(c.Cut([]byte("x")).Key))
+}

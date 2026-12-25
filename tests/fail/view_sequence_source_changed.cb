@@ -1,0 +1,337 @@
+package main
+
+import "iter"
+
+// Function values that borrow what a view refers to: that is not changed while they are used.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	n    int
+}
+
+func (l Leaf) Row(i int) Row { return Row{Key: l.data[i:i+1], n: i} }
+
+func (l Leaf) All() iter.Seq[Row] from l {
+	return func(yield func(Row) bool) {
+		for i := range l.n {
+			if !yield(l.Row(i)) { return }
+		}
+	}
+}
+
+type Page struct { data []byte }
+
+func (p Page) leaf() Leaf { return Leaf{data: p.data, n: len(p.data)} }
+
+func (p Page) Rows() iter.Seq[Row] from p {
+	leaf := p.leaf()
+	return func(yield func(Row) bool) {
+		for i := range leaf.n {
+			if !yield(leaf.Row(i)) { return }
+		}
+	}
+}
+
+type Lexer view struct {
+	rest []byte
+	seen int
+}
+
+func (l inout Lexer) next() []byte? from l {
+	if len(l.rest) == 0 { return none }
+	w := l.rest[:1]
+	l.rest = l.rest[1:]
+	l.seen++
+	return w
+}
+
+func (l inout Lexer) Words() (mutating func(yield func([]byte) bool)) from &l {
+	return func(yield func([]byte) bool) {
+		for w := l.next() {
+			if !yield(w) { return }
+		}
+	}
+}
+
+func count(it iter.Seq[Row]) int {
+	n := 0
+	for r := range it { n += len(r.Key) }
+	return n
+}
+
+// The source written while the function value is used.
+func theSourceWrittenWhileTheFunctionValueIsUsed() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	it := l.All()
+	b[0] = 'x'
+	for r := range it { println(string(r.Key)) }
+}
+
+// The source written in the loop.
+func theSourceWrittenInTheLoop() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	for r := range l.All() {
+		println(string(r.Key))
+		b[0] = 'x'
+	}
+}
+
+// The page changed while the rows are walked.
+func thePageChangedWhileTheRowsAreWalked() {
+	p := Page{data: []byte("ab")}
+	it := p.Rows()
+	p.data = []byte("cd")
+	println(count(it))
+}
+
+// The page replaced in the loop.
+func thePageReplacedInTheLoop() {
+	p := Page{data: []byte("ab")}
+	for r := range p.Rows() {
+		println(string(r.Key))
+		p = Page{data: []byte("cd")}
+	}
+}
+
+// Of a view that no variable holds, and its source changed.
+func ofAViewThatNoVariableHoldsAndItsSourceChanged() {
+	p := Page{data: []byte("ab")}
+	it := p.leaf().All()
+	p.data = []byte{}
+	println(count(it))
+}
+
+// A cursor used while it is walked.
+func aCursorUsedWhileItIsWalked() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	for w := range l.Words() {
+		println(string(w), l.seen)
+	}
+}
+
+// A cursor used while a variable walks it.
+func aCursorUsedWhileAVariableWalksIt() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	ws := l.Words()
+	l.seen = 0
+	for w := range ws { println(string(w)) }
+}
+
+// The source of a cursor written while it is walked.
+func theSourceOfACursorWrittenWhileItIsWalked() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	ws := l.Words()
+	b[0] = 'x'
+	for w := range ws { println(string(w)) }
+}
+
+func each(rows []Row) iter.Seq[Row] from &rows {
+	return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+}
+
+// A slice of views changed while it is walked.
+func aSliceOfViewsChangedWhileItIsWalked() {
+	b := []byte("ab")
+	rs := []Row{{Key: b[:1]}, {Key: b[1:]}}
+	it := each(rs)
+	rs[0] = rs[1]
+	println(count(it))
+}
+
+func each2(rows []Row) iter.Seq[Row] from &rows {
+	return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+}
+
+// A slice of views, and what they borrow written.
+func aSliceOfViewsAndWhatTheyBorrowWritten() {
+	b := []byte("ab")
+	rs := []Row{{Key: b[:1]}, {Key: b[1:]}}
+	it := each2(rs)
+	b[0] = 'x'
+	println(count(it))
+}
+
+func each3(r sink Row) iter.Seq[Row] from r {
+	return func(yield func(Row) bool) { yield(r) }
+}
+
+// A view taken over and its source written.
+func aViewTakenOverAndItsSourceWritten() {
+	b := []byte("a")
+	it := each3(Row{Key: b})
+	b[0] = 'x'
+	println(count(it))
+}
+
+func first(it sink iter.Seq[Row]) iter.Seq[Row] from it {
+	return func(yield func(Row) bool) { for r := range it { yield(r); return } }
+}
+
+// Through an adapter and the source written.
+func throughAnAdapterAndTheSourceWritten() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	it := first(l.All())
+	b[0] = 'x'
+	println(count(it))
+}
+
+// Moved to another variable and the source written.
+func movedToAnotherVariableAndTheSourceWritten() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	it := l.All()
+	other := it
+	b[0] = 'x'
+	println(count(other))
+}
+
+// Through a function value and the source written.
+func throughAFunctionValueAndTheSourceWritten() {
+	b := []byte("abc")
+	f := func(l Leaf) iter.Seq[Row] from l { return l.All() }
+	it := f(Leaf{data: b, n: 3})
+	b[0] = 'x'
+	println(count(it))
+}
+
+type Req view struct {
+	Path []byte
+	own  sink []int
+}
+func (r Req) Nums() iter.Seq[int] from &r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+
+// A view that owns storage changed while it is walked.
+func aViewThatOwnsStorageChangedWhileItIsWalked() {
+	b := []byte("abc")
+	r := Req{Path: b, own: []int{1, 2}}
+	for n := range r.Nums() { r.own = append(r.own, n) }
+}
+
+func (l Lexer) Own() (mutating func(yield func([]byte) bool)) from l {
+	mine := l
+	return func(yield func([]byte) bool) { for w := mine.next() { if !yield(w) { return } } }
+}
+
+// A cursor of its own, and the source written.
+func aCursorOfItsOwnAndTheSourceWritten() {
+	b := []byte("abc")
+	l := Lexer{rest: b}
+	for w := range l.Own() { println(string(w)); b[2] = 'x' }
+}
+
+func (l Leaf) A2() iter.Seq[Row] from &l { return l.All() }
+
+// The caller's variable is in use under a clause with the mark.
+func theCallerSVariableIsInUseUnderAClauseWithTheMark() {
+	b := []byte("abc")
+	c := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	it := l.A2()
+	l = Leaf{data: c, n: 1}
+	println(count(it))
+}
+
+func (l Leaf) Split() iter.Seq[Row] from l {
+	rows := []Row{l.Row(0), l.Row(1)}
+	return func(yield func(Row) bool) { for i := range rows { if !yield(rows[i]) { return } } }
+}
+
+// A slice of views moved into the literal, and the source written.
+func aSliceOfViewsMovedIntoTheLiteralAndTheSourceWritten() {
+	b := []byte("abc")
+	l := Leaf{data: b, n: 3}
+	it := l.Split()
+	b[0] = 'x'
+	println(count(it))
+}
+
+type Req2 view struct { Path []byte; own sink []int }
+func nums(r sink Req2) iter.Seq[int] from r {
+	return func(yield func(int) bool) { for _, n := range r.own { if !yield(n) { return } } }
+}
+
+// An owning view given over, and what it borrows written.
+func anOwningViewGivenOverAndWhatItBorrowsWritten() {
+	b := []byte("a")
+	it := nums(Req2{Path: b, own: []int{1, 2}})
+	b[0] = 'x'
+	for range it { }
+}
+
+// A deferred call writes what the result borrows.
+func rows(l Leaf) iter.Seq[Row] from l {
+	b := []byte("abc")
+	m := Leaf{data: b, n: 2}
+	defer func() { b[0] = 'x' }()
+	return m.All()
+}
+
+// A deferred call changes the view that is lent itself.
+func (l inout Lexer) W() (mutating func(yield func([]byte) bool)) from &l {
+	defer func() { l.seen = 0 }()
+	return l.Words()
+}
+
+func (p Page) Two() iter.Seq[Row] from p {
+	a := Leaf{data: p.data[:1], n: 1}
+	return func(yield func(Row) bool) { yield(a.Row(0)) }
+}
+
+// A view of an element in a function that borrows from a value, and the page changed.
+func aViewOfAnElementInAFunctionThatBorrowsFromAValueAndThePageChanged() {
+	p := Page{data: []byte("abc")}
+	it := p.Two()
+	p.data[0] = 'x'
+	println(count(it))
+}
+
+type Tree struct { root *Page }
+func (t Tree) Rows() iter.Seq[Row] from t {
+	leaf := t.root.leaf()
+	return func(yield func(Row) bool) { for i := range leaf.n { if !yield(leaf.Row(i)) { return } } }
+}
+
+// A pointer to a page replaced.
+func aPointerToAPageReplaced() {
+	t := Tree{root: new(Page{data: []byte("ab")})}
+	it := t.Rows()
+	t.root = new(Page{data: []byte("cd")})
+	println(count(it))
+}
+
+func main() {
+	theSourceWrittenWhileTheFunctionValueIsUsed()
+	theSourceWrittenInTheLoop()
+	thePageChangedWhileTheRowsAreWalked()
+	thePageReplacedInTheLoop()
+	ofAViewThatNoVariableHoldsAndItsSourceChanged()
+	aCursorUsedWhileItIsWalked()
+	aCursorUsedWhileAVariableWalksIt()
+	theSourceOfACursorWrittenWhileItIsWalked()
+	aSliceOfViewsChangedWhileItIsWalked()
+	aSliceOfViewsAndWhatTheyBorrowWritten()
+	aViewTakenOverAndItsSourceWritten()
+	throughAnAdapterAndTheSourceWritten()
+	movedToAnotherVariableAndTheSourceWritten()
+	throughAFunctionValueAndTheSourceWritten()
+	aViewThatOwnsStorageChangedWhileItIsWalked()
+	aCursorOfItsOwnAndTheSourceWritten()
+	theCallerSVariableIsInUseUnderAClauseWithTheMark()
+	aSliceOfViewsMovedIntoTheLiteralAndTheSourceWritten()
+	anOwningViewGivenOverAndWhatItBorrowsWritten()
+	aViewOfAnElementInAFunctionThatBorrowsFromAValueAndThePageChanged()
+	aPointerToAPageReplaced()
+}

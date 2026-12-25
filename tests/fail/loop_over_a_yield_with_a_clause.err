@@ -1,0 +1,19 @@
+error[E0421]: a loop cannot range over `seq`, a function of the type `func(mutating func(p []bool) bool from p)`
+  at fail/loop_over_a_yield_with_a_clause.cb:19:17
+   |
+19 |     for b := range seq {
+   |                    ^^^ its `yield` returns a `bool` that borrows from what it is passed, and the body of a loop returns one of its own
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: declare the parameter without the clause: `yield func(...) bool`
+
+error[E0421]: a loop cannot range over `pairs`, a function of the type `func(mutating func(_ int, p []bool) bool from p)`
+  at fail/loop_over_a_yield_with_a_clause.cb:22:20
+   |
+22 |     for i, b := range pairs {
+   |                       ^^^^^ its `yield` returns a `bool` that borrows from what it is passed, and the body of a loop returns one of its own
+   |
+note: a loop ranges over a function that takes one parameter and returns nothing, as `func(yield func(V) bool)` is: the function calls `yield` with the value of each turn, and `yield` returns false when the loop has ended
+help: declare the parameter without the clause: `yield func(...) bool`
+
+cb: found 2 errors; run `cb explain E0421` to read more about the first

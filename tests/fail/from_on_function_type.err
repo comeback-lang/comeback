@@ -1,10 +1,76 @@
-error[E0199]: `from` clauses on function types are not supported yet
-  at fail/from_on_function_type.cb:5:40
+error[E0822]: `from` names `b`, which is no parameter of the function type
+  at fail/from_on_function_type.cb:5:43
+  |
+5 | type Cut func([]byte) iter.Seq[byte] from b
+  |                                           ^ the parameter of the function type is written without a name
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: give the parameter this name
   |
 5 | type Cut func(b []byte) iter.Seq[byte] from b
-  |                                        ^^^^^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: a declared function or method may say what its result borrows from, as in `func (s Set) All() iter.Seq[int] from s`; a value of a function type cannot say it yet
+  |               +
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+error[E0822]: `from` names `data`, which is no parameter of the function type
+  at fail/from_on_function_type.cb:7:48
+  |
+7 | type Two func([]byte, int) iter.Seq[byte] from data
+  |                                                ^^^^ no parameter of the function type has this name
+  |
+note: `from` names the parameter, or the receiver, that the result of the function borrows from
+help: the function type has no parameter with a name: write each with one, and name after `from` the one that the result borrows from
+help: remove the clause
+  |
+7 | type Two func([]byte, int) iter.Seq[byte] from data
+  |                                           ---------
+
+error[E0826]: the result of the function type has nothing to borrow from `n`, which is copied
+  at fail/from_on_function_type.cb:9:42
+  |
+9 | type Pick func(xs []int, n int) int from n
+  |                          ~~~~~ the function gets a copy of its own here
+  |                                          ^ `n` has the type `int`, which has no parts
+  |
+note: a number, a boolean, a string, a value of an enum and a raw pointer have no part that could be lent: the function returns a copy, and the caller's variable stays free
+help: to lend the caller a place of `xs`, name that
+  |
+9 | type Pick func(xs []int, n int) int from xs
+  |                                          ~~
+help: remove the clause
+  |
+9 | type Pick func(xs []int, n int) int from n
+  |                                     ------
+
+error[E0823]: the result of the function type borrows from more than one parameter
+  at fail/from_on_function_type.cb:11:50
+   |
+11 | type Copy func(xs []int, ys []int) int from (xs, ys)
+   |                                              ~~ the result borrows from `xs`
+   |                                                  ^^ a second source
+   |
+note: `from` names the one parameter that the result borrows from: that argument stays lent for as long as the result is used, and every other parameter is the function's own to read while it runs
+help: to choose between places of two parameters, return what tells them apart, as a `bool`, and let the caller choose
+help: where every `return` gives a place of the same one, name that one alone
+
+error[E0199]: `from` clauses on several results, or on a result with a name, are not supported yet
+  at fail/from_on_function_type.cb:13:37
+   |
+13 | type Walk func(xs []int) (int, int) from xs
+   |                                     ^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: this version of cb accepts the clause on a function with one result
+help: to lend several places at once, take a function that is given them, as in `use func(int, int)`, and call that
+
+error[E0824]: the function type returns nothing that could borrow from `xs`
+  at fail/from_on_function_type.cb:15:26
+   |
+15 | type None func(xs []int) from xs
+   |                          ^^^^^^^ `from` speaks of the result, and the function type has none
+   |
+note: `from` says that what a function returns borrows from one of its parameters; a parameter that the function only reads or changes needs no clause
+help: remove the clause
+   |
+15 | type None func(xs []int) from xs
+   |                          -------
+
+cb: found 6 errors; run `cb explain E0822` to read more about the first

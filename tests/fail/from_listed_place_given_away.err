@@ -1,0 +1,71 @@
+error[E0701]: `s.At(0)` cannot be passed to parameter `e` of `keep`, which is `sink`: that would move it out of `s`, which `s.At(0)` only lends
+  at fail/from_listed_place_given_away.cb:22:7
+   |
+22 |     keep(s.At(0))
+   |          ^^^^^^^ an `Entry` is moved, not copied
+   |
+note: an `Entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(s.At(0))`
+
+error[E0701]: `s.At(0)` cannot be stored in a literal: that would move it out of `s`, which `s.At(0)` only lends
+  at fail/from_listed_place_given_away.cb:23:22
+   |
+23 |     println(len([]Entry{s.At(0)}))
+   |                         ^^^^^^^ an `Entry` is moved, not copied
+   |
+note: an `Entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(s.At(0))`
+
+error[E0701]: `s.At(0)` cannot be returned: that would move it out of `s`, which `s.At(0)` only lends
+  at fail/from_listed_place_given_away.cb:24:9
+   |
+24 |     return s.At(0)
+   |            ^^^^^^^ an `Entry` is moved, not copied
+   |
+note: an `Entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(s.At(0))`
+help: to lend the caller an `Entry` that stays in `s`, say so in the signature
+   |
+21 | func given(s Source) Entry from s {
+   |                            ++++++
+
+error[E1501]: `own.At(0)` is no place of `s`, and `local` returns only what it lends from there
+  at fail/from_listed_place_given_away.cb:30:9
+   |
+28 | func local(s Source) Entry from s {
+   |                            ~~~~~~ what `local` returns borrows from `s`
+29 |     var own Source = Table{es: []Entry{}}
+   |         ~~~ `own` is declared here
+30 |     return own.At(0)
+   |            ^^^^^^^^^ `own` belongs to `local`, and is gone when the function returns
+   |
+note: a result `from s` is lent and not given: the caller uses it where it is, in `s`, and frees nothing. So what is returned is a place of `s`: the parameter itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause
+
+error[E1501]: `s.At(0)` is no place of `a`, and `shown` returns only what it lends from there
+  at fail/from_listed_place_given_away.cb:36:9
+   |
+34 | func shown(a any) Entry from a {
+   |                         ~~~~~~ what `shown` returns borrows from `a`
+35 |     s := &a.(Source) or { panic("no source") }
+   |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `s` is given a value here that shows what another one holds as a `Source`
+36 |     return s.At(0)
+   |            ^^^^^^^ this is reached through `s`, which belongs to `shown` and is gone when the function returns
+   |
+note: a result `from a` is lent and not given: the caller uses it where it is, in `a`, and frees nothing. So what is returned is a place of `a`: the parameter itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `a`, and neither is what is reached through it
+help: to lend what `a` holds, ask `a` itself for a type that is no interface, as `&a.(T)` does, and return what that finds
+
+error[E0828]: `s.At` returns what borrows from its receiver, and cannot be used as a value
+  at fail/from_listed_place_given_away.cb:41:8
+   |
+15 |     At(i int) Entry from receiver
+   |                     ~~~~~~~~~~~~~ what `At` returns borrows from the value that it is called on
+  ...
+41 |     at := s.At
+   |           ^^^^ `s.At` is not called here
+   |
+note: as a value the method would hold its receiver, and what it returns borrows from that. The type of a function value names a parameter after `from`, and never something that the value holds itself
+help: call the method where its result is needed: `s.At(...)`
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

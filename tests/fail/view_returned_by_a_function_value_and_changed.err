@@ -1,0 +1,90 @@
+error[E0810]: `b` is changed while `r` borrows from it
+  at fail/view_returned_by_a_function_value_and_changed.cb:19:2
+   |
+18 |     r := f(b)
+   |            ~ the result of `f(b)` borrows `b` here
+19 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+20 |     println(string(r.Key))
+   |                    ~~~~~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `r` borrows from it
+  at fail/view_returned_by_a_function_value_and_changed.cb:28:2
+   |
+27 |     r := f(b)
+   |            ~ the result of `f(b)` borrows `b` here
+28 |     b = append(b, 'x')
+   |     ^^^^^^^^^^^^^^^^^^ `b` is changed here
+29 |     println(string(r.Key))
+   |                    ~~~~~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `b` is moved while `r` borrows from it
+  at fail/view_returned_by_a_function_value_and_changed.cb:39:6
+   |
+38 |     r := f(b)
+   |            ~ the result of `f(b)` borrows `b` here
+39 |     eat(b)
+   |         ^ `b` is moved here
+40 |     println(string(r.Key))
+   |                    ~~~~~ `r` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `r` for the last time before `b` is moved: a borrow ends where it is last used
+
+error[E0810]: `b` is changed while `r` borrows from it
+  at fail/view_returned_by_a_function_value_and_changed.cb:50:2
+   |
+49 |     r := c.read(b)
+   |                 ~ the result of `c.read(b)` borrows `b` here
+50 |     b = []byte("xy")
+   |     ^^^^^^^^^^^^^^^^ `b` is changed here
+51 |     println(len(r.Key))
+   |                 ~~~~~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `r` borrows from it
+  at fail/view_returned_by_a_function_value_and_changed.cb:58:2
+   |
+57 |     r := func(b []byte) Row { return Row{Key: b, n: 1} }(b)
+   |                                                          ~ the result of the call borrows `b` here
+58 |     b = []byte("x")
+   |     ^^^^^^^^^^^^^^^ `b` is changed here
+59 |     println(len(r.Key))
+   |                 ~~~~~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `s.xs` is changed while `q` borrows from it
+  at fail/view_returned_by_a_function_value_and_changed.cb:71:2
+   |
+70 |     q := f(s)
+   |            ~ the result of `f(s)` borrows `s` here
+71 |     s.xs = []int{}
+   |     ^^^^^^^^^^^^^^ `s.xs` is changed here
+72 |     for x := range q { println(x) }
+   |                    ~ `q` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `q` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first

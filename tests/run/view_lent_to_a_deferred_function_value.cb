@@ -1,0 +1,39 @@
+package main
+
+// A deferred call through a function value holds what the view borrows until the function returns.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+// A deferred call through a value.
+func aDeferredCallThroughAValue() {
+	b := []byte("abc")
+	f := func(x Row) { println(string(x.Key)) }
+	defer f(Row{Key: b})
+}
+
+// A deferred call through a value with an inout view.
+func aDeferredCallThroughAValueWithAnInoutView() {
+	b := []byte("abc")
+	c := []byte("def")
+	r := Row{Key: b}
+	f := func(x inout Row) { x.n++; println(string(x.Key), x.n) }
+	defer f(&r)
+	r = Row{Key: c}
+	b[0] = 'x'
+}
+
+// Deferred call through a value.
+func deferredCallThroughAValue() {
+	f := func(b []byte) Row { println("end", len(b)); return Row{Key: b, n: 0} }
+	b := []byte("ab")
+	defer f(b)
+}
+
+func main() {
+	aDeferredCallThroughAValue()
+	aDeferredCallThroughAValueWithAnInoutView()
+	deferredCallThroughAValue()
+}

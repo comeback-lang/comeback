@@ -1,0 +1,65 @@
+package main
+
+type Entry struct {
+	name string
+	list []int
+}
+
+type Table struct {
+	es []Entry
+}
+
+func (t Table) At(i int) Entry from t { return t.es[i] }
+
+func (t inout Table) Ref(i int) Entry from t { return t.es[i] }
+
+type Source interface {
+	At(i int) Entry from receiver
+	inout Ref(i int) Entry from receiver
+}
+
+// What a method lends that is listed without a mode is read, and not written.
+func written(s inout Source) {
+	s.At(0).name = "a"
+	e := s.At(0)
+	e.name = "b"
+	f := &s.At(0)
+	f.name = "c"
+}
+
+// The method that lends a place for writing is given the value for writing.
+func set(s Source) {
+	s.Ref(0).name = "d"
+}
+
+// The same through the constraint of a type parameter.
+func rename[T Source](t inout T) {
+	t.At(0).name = "e"
+	t.Ref(0).name = "f"
+}
+
+type Other struct {
+	e Entry
+}
+
+func (o Other) At(i int) Entry from o { return o.e }
+
+type Either interface {
+	Table | Other
+	At(i int) Entry from receiver
+}
+
+// And through a union.
+func change(u inout Either) {
+	u.At(0).name = "g"
+}
+
+func main() {
+	var s Source = Table{es: []Entry{Entry{name: "", list: []int{}}}}
+	written(&s)
+	set(s)
+	t := Table{es: []Entry{Entry{name: "", list: []int{}}}}
+	rename(&t)
+	var u Either = t
+	change(&u)
+}

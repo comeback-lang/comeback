@@ -1,0 +1,43 @@
+error[E1501]: `length` returns a function value that borrows the window `xs`, which is gone when the function returns
+  at fail/view_window_captured_by_a_returned_literal.cb:16:2
+   |
+14 | func length(xs []int) (func() int) from xs {
+   |                                    ~~~~~~~ the result borrows from `xs`
+15 |     p := Of[[]int]{x: xs}
+   |                       ~~ `xs` is borrowed here
+16 |     return func() int { return len(p.x) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `xs`
+   |
+note: `xs` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `xs` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+note: a slice is passed as a window too: the caller keeps the elements, and the start and the length that `xs` has are the function's own
+help: make the view in the function literal that is returned: the literal has `xs` for itself
+
+error[E1501]: `byCall` returns a function value that borrows the window `xs`, which is gone when the function returns
+  at fail/view_window_captured_by_a_returned_literal.cb:21:2
+   |
+19 | func byCall(xs []int) (func() int) from xs {
+   |                                    ~~~~~~~ the result borrows from `xs`
+20 |     p := of(xs)
+   |             ~~ `xs` is borrowed here
+21 |     return func() int { return len(p.x) }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `xs`
+   |
+note: `xs` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `xs` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+note: a slice is passed as a window too: the caller keeps the elements, and the start and the length that `xs` has are the function's own
+help: make the view in the function literal that is returned: the literal has `xs` for itself
+
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/view_window_captured_by_a_returned_literal.cb:26:20
+   |
+26 |     p := Of[[]int]{x: ys}
+   |                       ^^ `p` borrows `ys` here
+27 |     return func() int { return len(p.x) }
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `ys` is freed here, where its scope ends
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ and `p` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `ys` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `ys` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `ys` has
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

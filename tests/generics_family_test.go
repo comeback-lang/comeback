@@ -146,8 +146,9 @@ var (
 
 // onlyRefused reports whether an instance that cb reports these codes for is refused where
 // it is written: the constraints do not admit the list, or the type it would make is none
-// the language has. A function with a `from` clause is called, and is no value (E0828):
-// its instances are those that the run cases call, with copy types and with move types.
+// the language has. A method whose result borrows from its receiver is called, and is no
+// value (E0828): its instances are those that the run cases call, with copy types and with
+// move types.
 func onlyRefused(codes []string) bool {
 	for _, code := range codes {
 		if code != "E0828" && familyFinding.MatchString(code) {

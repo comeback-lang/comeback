@@ -1,0 +1,161 @@
+package main
+
+// Methods of views used as values: they use the view where it is, for as long as the function value
+// is used.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func (r Row) size() int { return len(r.Key) + r.n }
+
+func (r Row) at(i int) byte { return r.Key[i] }
+
+func (r inout Row) cut() { r.Key = r.Key[1:]; r.n++ }
+
+func (r Row) tail() Row { return Row{Key: r.Key[1:], n: r.n} }
+
+type Req view struct {
+	Path []byte
+	own  sink []int
+}
+
+func (r Req) sum() int { n := len(r.Path); for _, v := range r.own { n += v }; return n }
+
+func (r inout Req) add(v int) { r.own = append(r.own, v) }
+
+type Rows []Row
+
+func (r Rows) total() int { n := 0; for i := range r { n += len(r[i].Key) }; return n }
+
+func run(f func() int) int { return f() }
+
+func twice(f mutating func()) { f(); f() }
+
+// Passed to a call.
+func passedToACall() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	println(run(r.size))
+	println(run(r.tail().size)-1)
+}
+
+// Held in a variable.
+func heldInAVariable() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f, g := r.size, r.at
+	println(f(), g(1))
+}
+
+// A method that changes the view.
+func aMethodThatChangesTheView() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 0}
+	twice(r.cut)
+	println(string(r.Key), r.n)
+}
+
+// A view that owns storage.
+func aViewThatOwnsStorage() {
+	b := []byte("abc")
+	r := Req{Path: b, own: []int{1, 2}}
+	println(run(r.sum))
+	f := r.add
+	f(5)
+	println(r.sum())
+}
+
+// A slice of views.
+func aSliceOfViews() {
+	b := []byte("abc")
+	rs := Rows{Row{Key: b, n: 1}, Row{Key: b[:1], n: 1}}
+	println(run(rs.total))
+}
+
+func size2(r Row) (func() int) from r { return func() int { return r.size() } }
+
+// A literal in its place.
+func aLiteralInItsPlace() {
+	b := []byte("abc")
+	f := size2(Row{Key: b, n: 1})
+	println(f())
+}
+
+// Captured by a literal that is called.
+func capturedByALiteralThatIsCalled() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	println(run(func() int { return f() }))
+}
+
+func show(f func() int) { println(f()) }
+
+// Deferred.
+func deferred() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	f := r.size
+	defer show(f)
+	println(0)
+}
+
+func (r Row) each(yield func(Row) bool) { for i := range len(r.Key) - 1 { if !yield(Row{Key: r.Key[i+1:i+2], n: i}) { return } } }
+
+// A loop over a method of a view.
+func aLoopOverAMethodOfAView() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	for x := range r.each { println(string(x.Key)) }
+}
+
+// Of an element.
+func ofAnElement() {
+	b := []byte("abc")
+	rs := []Row{{Key: b, n: 1}, {Key: b[:1], n: 1}}
+	println(run(rs[1].size))
+}
+
+func f(r Row) int { return run(r.size) }
+func g(r inout Row) int { h := r.size; return h() }
+
+// A parameter.
+func aParameter() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	println(f(r), g(&r))
+}
+
+// Of a view that is optional.
+func ofAViewThatIsOptional() {
+	b := []byte("abc")
+	var o Row? = Row{Key: b, n: 1}
+	if r := o { println(run(r.size)) }
+}
+
+func both(f func() int, g func() int) int { return f() + g() }
+
+// Two of them in one call.
+func twoOfThemInOneCall() {
+	b := []byte("abc")
+	r := Row{Key: b, n: 1}
+	println(both(r.size, r.tail().tail().size)+1)
+}
+
+func main() {
+	passedToACall()
+	heldInAVariable()
+	aMethodThatChangesTheView()
+	aViewThatOwnsStorage()
+	aSliceOfViews()
+	aLiteralInItsPlace()
+	capturedByALiteralThatIsCalled()
+	deferred()
+	aLoopOverAMethodOfAView()
+	ofAnElement()
+	aParameter()
+	ofAViewThatIsOptional()
+	twoOfThemInOneCall()
+}

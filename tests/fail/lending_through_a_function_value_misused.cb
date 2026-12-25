@@ -1,0 +1,58 @@
+package main
+
+// What a call through a function value lends is read or written as the type of the value says, and
+// is neither moved nor given another size.
+
+type Entry struct {
+	key  []byte
+	size int
+}
+
+type Table struct {
+	es  []Entry
+	get func(es []Entry, i int) Entry from es
+}
+
+func at(es []Entry, i int) Entry from es { return es[i] }
+
+func atMut(es inout []Entry, i int) Entry from es { return es[i] }
+
+func find(m map[string]Entry, k string) Entry? from m { return m[k] }
+
+func part(p []int) []int from p { return p[1:] }
+
+func main() {
+	es := []Entry{Entry{key: []byte("b"), size: 2}}
+	f := at
+	e := f(es, 0)
+	e.size = 3
+	println(e.size)
+	e2 := &f(es, 0)
+	println(e2.size)
+	f(es, 0).size = 4
+	f(es, 0) = Entry{key: []byte("b"), size: 2}
+	k := f(es, 0).key
+	println(len(k))
+	var g func(es inout []Entry, i int) Entry from es = atMut
+	g(&es, 0).size = 4
+	x := g(&es, 0)
+	x.size = 5
+	println(x.size)
+	look := find
+	m := map[string]Entry{}
+	look(m, "a") = Entry{key: []byte("b"), size: 2}
+	if q := look(m, "a") {
+		q.size = 3
+	}
+	w := part
+	ns := []int{1, 2, 3}
+	s := w(ns)
+	s[0] = 3
+	s = append(s, 4)
+	swap(&f(es, 0), &es[0])
+	consume(f(es, 0))
+	t := Table{es: []Entry{}, get: at}
+	t.get(t.es, 0).size = 3
+}
+
+func consume(e sink Entry) { println(e.size) }
