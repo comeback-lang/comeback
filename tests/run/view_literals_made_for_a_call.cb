@@ -1,0 +1,107 @@
+package main
+
+// A slice or an array of views that is written as an argument is made for one call, as a view
+// is: its views may refer to values that no variable holds, which are freed after the call.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Req view struct {
+	lent []Row
+	own  sink []Row
+}
+
+type Loud struct {
+	name string
+	data []byte
+}
+
+func (l inout Loud) cleanup() { println("freed", l.name) }
+
+type Heard view struct {
+	l Loud
+}
+
+func bytes(n int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = 1
+	}
+	return b
+}
+
+func loud(s string, n int) Loud { return Loud{name: s, data: bytes(n)} }
+
+func sum(rows []Row) int {
+	n := 0
+	for _, r := range rows {
+		n += len(r.Key)
+	}
+	return n
+}
+
+func eat(rows sink []Row) int { return sum(rows) }
+
+func two(rows [2]Row) int { return len(rows[0].Key)*10 + len(rows[1].Key) }
+
+func longest(rows []Row) Row from rows {
+	at := 0
+	for i, r := range rows {
+		if len(r.Key) > len(rows[at].Key) {
+			at = i
+		}
+	}
+	return rows[at]
+}
+
+func given(rows sink []Row) []Row { return rows }
+
+func (r Req) size() int { return sum(r.lent)*10 + sum(r.own) }
+
+func hear(hs []Heard) int { return len(hs[0].l.data) + len(hs[1].l.data) }
+
+func some(rows []Row) int? {
+	if n := sum(rows); n > 2 {
+		return n
+	}
+	return none
+}
+
+func all(rows [][]Row) int { return sum(rows[0])*10 + sum(rows[1]) }
+
+func boom(hs []Heard) int {
+	if hear(hs) > 0 {
+		panic("heard")
+	}
+	return 0
+}
+
+func caught() (n int) {
+	defer func() {
+		if recover() != none {
+			n = 5
+		}
+	}()
+	return boom([]Heard{{l: loud("c", 1)}, {l: loud("d", 1)}})
+}
+
+func main() {
+	println(sum([]Row{{Key: bytes(3)}, {Key: bytes(4)}}), eat([]Row{{Key: bytes(5)}}))
+	println(two([2]Row{{Key: bytes(1)}, {Key: bytes(2)}}))
+	println(len(longest([]Row{{Key: bytes(3)}, {Key: bytes(6)}}).Key))
+	println(sum(given([]Row{{Key: bytes(2)}})))
+	println(Req{lent: []Row{{Key: bytes(1)}, {Key: bytes(2)}}, own: []Row{{Key: bytes(4)}}}.size())
+	println(all([][]Row{{{Key: bytes(1)}}, []Row{{Key: bytes(2)}, Row{Key: bytes(3)}}}))
+	println(hear([]Heard{{l: loud("a", 1)}, {l: loud("b", 2)}}))
+	println(some([]Row{{Key: bytes(1)}}) or { some([]Row{{Key: bytes(3)}}) or { 9 } })
+	n := 0
+	for i := range 3 {
+		n += sum([]Row{{Key: bytes(i)}, {Key: bytes(1)}})
+	}
+	if sum([]Row{{Key: bytes(1)}}) == 1 && n > 5 {
+		println("turns", n)
+	}
+	println(caught())
+}

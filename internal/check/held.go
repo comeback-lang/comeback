@@ -131,7 +131,7 @@ func (c *checker) instance(node int32, obj int32, args []int32) types.Type {
 	if o.Builtin == BuiltinCell {
 		// A cell holds its value in its own bytes, as a field does.
 		elem := c.typeExpr(args[0])
-		if elem == types.Invalid {
+		if elem == types.Invalid || c.typesDone && c.noCellOfView(c.span(node), elem) {
 			return types.Invalid
 		}
 		return c.info.Types.Cell(elem)
@@ -141,7 +141,7 @@ func (c *checker) instance(node int32, obj int32, args []int32) types.Type {
 	c.indirect++
 	elem := c.typeExpr(args[0])
 	c.indirect--
-	if elem == types.Invalid {
+	if elem == types.Invalid || c.typesDone && c.noRawView(c.span(node), elem) {
 		return types.Invalid
 	}
 	return c.info.Types.Raw(elem)
@@ -280,6 +280,9 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 			})
 			return invalid()
 		}
+		if c.noRawView(c.span(node), x.typ) {
+			return invalid()
+		}
 		return operand{mode: modeValue, typ: T.Raw(x.typ)}
 	case BuiltinCellData:
 		if !c.builtinCount(node, 1, 1) {
@@ -312,6 +315,9 @@ func (c *checker) unsafeCall(node int32, b Builtin) operand {
 			}
 			return c.badArgument(arg(0), "`"+name+"` yields the pointer to the first element of a slice, and `"+inner+"` is "+c.a(x.typ), "this is no slice",
 				[]string{"`unsafe.SliceData(&s)` is the address of `s[0]`, also where `s` is empty and `s[0]` would panic"}, help)
+		}
+		if c.noRawView(c.span(node), T.Elem(T.Underlying(x.typ))) {
+			return invalid()
 		}
 		return operand{mode: modeValue, typ: T.Raw(T.Elem(T.Underlying(x.typ)))}
 	case BuiltinStringData:

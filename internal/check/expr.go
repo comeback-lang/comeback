@@ -2206,6 +2206,12 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 			[]string{"give " + name + " the constraint `comparable`" + c.inPlace(p)}
 	}
 	switch {
+	case T.Under(typ) == types.KindArray && T.IsView(T.Elem(T.Underlying(typ))) && c.refersTo(T.Elem(T.Underlying(typ))):
+		notes, _ := c.noEquality(T.Elem(T.Underlying(typ)))
+		return notes, []string{"compare the fields that matter of each element, one by one"}
+	case T.Under(typ) == types.KindStruct && T.IsView(typ) && c.refersTo(typ):
+		return []string{c.a(typ) + " is a view, and a field of it borrows: two views may refer to the same values or to equal ones, and `==` would not say which is meant"},
+			[]string{"compare the fields that matter, one by one"}
 	case T.HoldsCell(typ):
 		what := "a cell"
 		if !T.IsCell(typ) {
@@ -2871,10 +2877,25 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			c.report(d)
 			return invalid()
 		}
+		if from, to := T.IsView(x.typ), T.IsView(target); from != to && T.Under(x.typ) == types.KindStruct && T.Under(target) == types.KindStruct {
+			view, other := x.typ, target
+			if to {
+				view, other = target, x.typ
+			}
+			d.Notes = append(d.Notes, "`"+c.typeName(view)+"` is a view, whose fields refer to values that live elsewhere, and "+c.a(other)+" owns what its fields hold")
+			if owned, ok := c.ownedForm(view); ok && owned == target {
+				d.Help = []string{"call the method `Own` of the view, which returns " + c.a(owned)}
+			}
+			c.report(d)
+			return invalid()
+		}
 		if name, a, b := c.toldApart(T.Underlying(x.typ), T.Underlying(target)); name != "" {
 			// Built the same way to the eye: a name that is not exported is one
 			// name in each package.
 			d.Notes = append(d.Notes, "the two types look as if they were built the same way, and are not: `"+name+"` is not exported, so it is one name in package `"+c.info.Packages[a].Path+"` and another in package `"+c.info.Packages[b].Path+"`")
+		}
+		if name, a, b := c.ownedApart(x.typ, target); name != "" {
+			d.Notes = append(d.Notes, "a field that is marked `sink` belongs to the view, and any other is lent what it is given: the field `"+name+"` is "+a+" in `"+c.typeName(x.typ)+"`, and "+b+" in `"+c.typeName(target)+"`")
 		}
 		// A string and a slice of a type of package `c` that is no character type: the
 		// number under such a type differs by target, so no target converts it.

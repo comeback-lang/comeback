@@ -1,0 +1,166 @@
+error[E0810]: `b` is changed while `rows` borrows from it
+  at fail/view_rows_and_their_source.cb:28:2
+   |
+27 |     rows := split(b)
+   |                   ~ the result of `split(b)` borrows `b` here
+28 |     b = append(b, '!')
+   |     ^^^^^^^^^^^^^^^^^^ `b` is changed here
+29 |     show(rows)
+   |          ~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: use `rows` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `c` is changed while `rows` borrows from it
+  at fail/view_rows_and_their_source.cb:35:2
+   |
+34 |     rows := split(c)
+   |                   ~ the result of `split(c)` borrows `c` here
+35 |     c[0] = 'x'
+   |     ^^^^^^^^^^ `c` is changed here
+36 |     println(len(rows))
+   |                 ~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `c`, and what the view refers to is not known here, so that all of `c` stays lent from the call to the last use of the view
+help: use `rows` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `d` is changed while `rows` borrows from it
+  at fail/view_rows_and_their_source.cb:42:2
+   |
+41 |     rows := []Row{Row{Key: d}}
+   |                            ~ `rows` borrows `d` here
+42 |     d[0] = 'x'
+   |     ^^^^^^^^^^ `d` is changed here
+43 |     clear(rows)
+   |     ~~~~~~~~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `rows` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `e` is changed while `rows` borrows from it
+  at fail/view_rows_and_their_source.cb:49:2
+   |
+48 |     rows := split(e)
+   |                   ~ the result of `split(e)` borrows `e` here
+49 |     e[0] = 'x'
+   |     ^^^^^^^^^^ `e` is changed here
+50 |     rows = append(rows, Row{})
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `e`, and what the view refers to is not known here, so that all of `e` stays lent from the call to the last use of the view
+help: use `rows` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `f` is changed while `one` borrows from it
+  at fail/view_rows_and_their_source.cb:58:2
+   |
+55 |     three := [3]Row{Row{Key: f}}
+   |                              ~ `three` borrows `f` here
+  ...
+58 |     f[0] = 'x'
+   |     ^^^^^^^^^^ `f` is changed here
+59 |     println(string(one.Key))
+   |                    ~~~~~~~ `one` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `one` was made from `three`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `one` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `g` is changed while `all` borrows from it
+  at fail/view_rows_and_their_source.cb:65:2
+   |
+64 |     all := [][]Row{split(g)}
+   |                          ~ the result of `split(g)` borrows `g` here
+65 |     g[0] = 'x'
+   |     ^^^^^^^^^^ `g` is changed here
+66 |     show(all[0])
+   |          ~~~~~~ `all` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `g`, and what the view refers to is not known here, so that all of `g` stays lent from the call to the last use of the view
+help: use `all` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `rows` is changed while `w` borrows from it
+  at fail/view_rows_and_their_source.cb:73:2
+   |
+72 |     w := most(rows)
+   |               ~~~~ the result of `most(rows)` borrows `rows` here
+73 |     rows = append(rows, Row{})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ `rows` is changed here
+74 |     show(w)
+   |          ~ `w` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `rows`, and which place is not known here, so that all of `rows` stays lent from the call to the last use of what is returned
+help: use `w` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `i` is changed while `r` borrows from it
+  at fail/view_rows_and_their_source.cb:82:2
+   |
+79 |     rows := split(i)
+   |                   ~ the result of `split(i)` borrows `i` here
+  ...
+82 |     i[0] = 'x'
+   |     ^^^^^^^^^^ `i` is changed here
+83 |     show(r)
+   |          ~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `r` was made from `rows`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there returns a view of `i`, and what the view refers to is not known here, so that all of `i` stays lent from the call to the last use of the view
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: `j` does not live as long as the borrow of it
+  at fail/view_rows_and_their_source.cb:90:32
+   |
+90 |         rows = append(rows, Row{Key: j})
+   |                                      ^ `rows` borrows `j` here
+91 |     }
+   |     ~ `j` is freed here, where its scope ends
+92 |     show(rows)
+   |          ~~~~ and `rows` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+help: declare `j` where `rows` is declared, so that it lives as long
+help: or keep what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `k` is changed while `three` borrows from it
+  at fail/view_rows_and_their_source.cb:99:2
+    |
+ 98 |     three[1].Key = k
+    |                    ~ `three` borrows `k` here
+ 99 |     k = []byte("new")
+    |     ^^^^^^^^^^^^^^^^^ `k` is changed here
+100 |     println(len(three[0].Key))
+    |                 ~~~~~~~~~~~~ `three` is used here, after that
+    |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `three` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E1501]: `handedBack` returns a borrow of `l`, which is gone when the function returns
+  at fail/view_rows_and_their_source.cb:107:2
+    |
+103 | func handedBack(b []byte) []Row from b {
+    |                                 ~~~~~~ the result borrows from `b`
+   ...
+106 |     rows[0] = Row{Key: l}
+    |                        ~ `l` is borrowed here
+107 |     return rows
+    |     ^^^^^^^^^^^ this may refer to `l`
+    |
+note: what is returned is lent by `b` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+cb: found 11 errors; run `cb explain E0810` to read more about the first

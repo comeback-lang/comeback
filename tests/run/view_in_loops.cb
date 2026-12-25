@@ -1,0 +1,56 @@
+package main
+
+// Arrays, slices and windows of views that a loop makes anew in every turn, and loops over
+// the elements themselves.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func pick(rows []Row, i int) Row { return rows[i] }
+
+func main() {
+	b := []byte("abcdef")
+	v := Row{Key: b, n: 2}
+	for i := range 2 {
+		a := [2]Row{v, Row{Key: b[i:], n: i}}
+		e := &a[1]
+		e.n += 5
+		w := a[:]
+		println(len(w), string(w[1].Key), w[1].n)
+	}
+	for i := range 2 {
+		s := []Row{v, v}
+		w := &s[i:]
+		w[0].n = i
+		println(len(w), s[0].n, s[1].n)
+	}
+	rows := []Row{}
+	for i := range 3 {
+		rows = append(rows, Row{Key: b[i : i+2], n: i})
+	}
+	for i, r := range &rows {
+		r.Key = r.Key[1:]
+		r.n = r.n*10 + i
+		if i == 1 {
+			// What is found stays, whatever becomes of the row.
+			key := r.Key
+			r.Key = r.Key[1:]
+			println(string(key), len(r.Key))
+		}
+	}
+	for _, r := range rows {
+		print(string(r.Key), r.n, ",")
+	}
+	println()
+	last := Row{}
+	for len(rows) > 0 {
+		last = pop(&rows) or { break }
+	}
+	println(string(last.Key), last.n, len(rows))
+	next := pick([]Row{v, last}, 1)
+	println(string(next.Key))
+	b[1] = 'B'
+	println(string(b))
+}

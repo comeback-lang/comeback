@@ -1,0 +1,36 @@
+error[E1507]: `e` gives `l` a borrow of `y`, which `l` did not borrow before
+  at fail/view_given_a_borrow_through_a_borrow.cb:17:2
+   |
+16 |     e := &l
+   |          ~~ `e` refers to `l`
+17 |     e.rest = y
+   |     ^^^^^^^^^^ this may refer to `y`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view: `l.rest`
+
+error[E1507]: `g` gives `t` a borrow of `y`, which `t` did not borrow before
+  at fail/view_given_a_borrow_through_a_borrow.cb:23:2
+   |
+21 |     f := &t
+   |          ~~ `f` refers to `t`
+22 |     g := &f.b
+23 |     g.rest = y
+   |     ^^^^^^^^^^ this may refer to `y`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view
+
+error[E1507]: `h` gives `m` a borrow of `x`, which `m` did not borrow before
+  at fail/view_given_a_borrow_through_a_borrow.cb:31:2
+   |
+29 |         h = &m
+   |             ~~ `h` refers to `m`
+30 |     }
+31 |     h.rest = x[:0]
+   |     ^^^^^^^^^^^^^^ this may refer to `x`
+   |
+note: what a view borrows is known by the variable that holds it: through a borrow of the view it can be given only what it borrows already
+help: give it by the name of the variable that holds the view: `m.rest`
+
+cb: found 3 errors; run `cb explain E1507` to read more about the first

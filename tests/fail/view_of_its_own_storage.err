@@ -1,0 +1,41 @@
+error[E1508]: a view cannot borrow `s.saved`, which is a part of the view itself
+  at fail/view_of_its_own_storage.cb:10:2
+   |
+10 |     s.token = s.saved[:n]
+   |     ^^^^^^^^^^^^^^^^^^^^^ this may refer to storage of the view
+   |
+note: a view is copied and moved as any other value is, and its storage goes with it: the borrow would go on to refer to where the view was
+help: keep the positions of the part in the view, as numbers, and slice `s.saved` where the part is used
+
+error[E1508]: a view cannot borrow `s`, which is the view itself
+  at fail/view_of_its_own_storage.cb:19:2
+   |
+19 |     s = s.marked()
+   |     ^^^^^^^^^^^^^^ this may refer to storage of the view
+   |
+note: a view is copied and moved as any other value is, and its storage goes with it: the borrow would go on to refer to where the view was
+help: hold the new value in a variable of its own, and leave `s` as it is while that one is used
+
+error[E1508]: a view cannot borrow `t`, which is the view itself
+  at fail/view_of_its_own_storage.cb:23:7
+   |
+22 |         next := t.marked()
+   |                 ~ `t` is borrowed here
+23 |         t = next
+   |             ^^^^ this may refer to storage of the view
+   |
+note: a view is copied and moved as any other value is, and its storage goes with it: the borrow would go on to refer to where the view was
+help: hold the new value in a variable of its own, and leave `t` as it is while that one is used
+
+error[E1508]: a view cannot borrow `s.saved`, which is a part of the view itself
+  at fail/view_of_its_own_storage.cb:31:2
+   |
+30 |     part := s.saved[1:3]
+   |             ~~~~~~~~~~~~ `s.saved` is borrowed here
+31 |     s.token = part
+   |     ^^^^^^^^^^^^^^ this may refer to storage of the view
+   |
+note: a view is copied and moved as any other value is, and its storage goes with it: the borrow would go on to refer to where the view was
+help: keep the positions of the part in the view, as numbers, and slice `s.saved` where the part is used
+
+cb: found 4 errors; run `cb explain E1508` to read more about the first

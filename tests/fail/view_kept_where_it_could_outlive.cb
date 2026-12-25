@@ -1,0 +1,43 @@
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Index struct {
+	last Row
+}
+
+type Lists struct {
+	byName map[string]Row
+	keyed  map[Row]int
+	owned  *Row?
+}
+
+var current Row
+
+type Failure = int ! Row
+
+type Any interface {
+	Row | int
+}
+
+func show(x any) {}
+
+func id[T any](x sink T) T { return x }
+
+type Box[T any] struct {
+	x T
+}
+
+func main() {
+	b := []byte("x")
+	r := Row{Key: b}
+	show(r)
+	p := new(r)
+	q := new(Row)
+	println(p.n, q.n, id(r).n)
+	var c Box[Row]
+	println(c.x.n)
+}

@@ -1,0 +1,28 @@
+package main
+
+type Entry struct {
+	key []byte
+}
+
+type Look view struct {
+	at   Entry
+	text []byte
+}
+
+type Mark view struct {
+	n    int
+	text []byte
+}
+
+func main() {
+	var a Look
+	println(len(a.text))
+	var b Look
+	b.text = []byte{}
+	println(len(b.at.key))
+	var c Mark
+	println(c.n, len(c.text))
+	e := Entry{}
+	c.text = e.key
+	println(len(c.text))
+}

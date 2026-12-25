@@ -1,0 +1,25 @@
+// A loop that walks a slice of slices gives an element out of it to no field that borrows: the
+// element is a part of the slice, and is borrowed by a variable of the loop.
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func last(xs [][]byte) int {
+	r := Row{}
+	for r.n, r.Key = range xs {
+	}
+	return r.n
+}
+
+func fine(xs [][]byte) int {
+	r := Row{}
+	for i, x := range &xs {
+		r.n, r.Key = i, x
+	}
+	return r.n
+}
+
+func main() {}

@@ -219,7 +219,7 @@ func (c *checker) forget(last int32) {
 	in := func(node int32) bool {
 		return first <= node && node <= last
 	}
-	args, uses, keys, results, unions, pairs := []argCheck{}, []valueUse{}, []keyLater{}, []resultLater{}, []int32{}, []resultPair{}
+	args, uses, keys, results, unions, pairs, views := []argCheck{}, []valueUse{}, []keyLater{}, []resultLater{}, []int32{}, []resultPair{}, []viewLater{}
 	for _, a := range c.argsLater {
 		if !in(a.node) {
 			args = append(args, a)
@@ -250,7 +250,12 @@ func (c *checker) forget(last int32) {
 			pairs = append(pairs, r)
 		}
 	}
-	c.argsLater, c.valueUses, c.keysWait, c.resultsWait, c.unions, c.pairs = args, uses, keys, results, unions, pairs
+	for _, v := range c.viewsWait {
+		if !in(v.node) {
+			views = append(views, v)
+		}
+	}
+	c.argsLater, c.valueUses, c.keysWait, c.resultsWait, c.unions, c.pairs, c.viewsWait = args, uses, keys, results, unions, pairs, views
 }
 
 // tellWithheld gives the messages that were withheld where a type is none and no message

@@ -1,0 +1,37 @@
+package main
+
+// What a view is lent stays where it is, so the statement that makes the view does not give the
+// same value away.
+
+type Pair view struct {
+	a []byte
+	b sink []byte
+}
+
+func use(p Pair, b sink []byte) {}
+
+func first() {
+	x := []byte("x")
+	p := Pair{a: x, b: x}
+	println(len(p.a))
+}
+
+func second() {
+	y := []byte("y")
+	q := Pair{b: y, a: y}
+	println(len(q.a))
+}
+
+func inOneCall() {
+	z := []byte("z")
+	use(Pair{a: z}, z)
+}
+
+func assigned() {
+	w := []byte("w")
+	r := Pair{}
+	r.a, r.b = w, w
+	println(len(r.a))
+}
+
+func main() {}

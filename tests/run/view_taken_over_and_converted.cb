@@ -1,0 +1,68 @@
+package main
+
+// A parameter that is marked `sink` takes a view over, and the function may change it and give
+// it back. Views that are built the same way are converted to each other.
+
+type V view struct {
+	q []byte
+	n int
+}
+
+type W view struct {
+	q    []byte
+	list sink []V
+}
+
+type P view struct {
+	q []byte
+	n int
+}
+
+type X view struct {
+	q    []byte
+	list sink []V
+}
+
+func one(v sink V) V {
+	v.n = 9
+	return v
+}
+
+func two(v sink V) V from v {
+	v.q = v.q[1:]
+	return v
+}
+
+func three(b []byte, w sink W) W from w {
+	w.list = append(w.list, V{q: w.q[1:], n: len(b)})
+	return w
+}
+
+func four(w sink W) []V { return replace(&w.list, []V{}) }
+
+func five(w sink W, i int) V? {
+	for j, v := range w.list {
+		if j == i {
+			return v
+		}
+	}
+	return none
+}
+
+func main() {
+	b := []byte("abcdef")
+	v := V{q: b}
+	println(one(v).n, len(two(v).q), v.n, len(v.q))
+	w := three([]byte("zz"), W{q: b, list: []V{v}})
+	println(len(w.list), w.list[1].n, string(w.list[1].q))
+	l := four(w)
+	println(len(l), string(l[0].q))
+	x := five(W{q: b, list: l}, 1) or { V{} }
+	println(string(x.q))
+	p := P(v)
+	p.q, p.n = p.q[3:], 3
+	println(string(p.q), string(V(p).q), len(V(p).q)+V(p).n)
+	y := X(W{q: b, list: []V{v, V(p)}})
+	y.list[0].n = 7
+	println(len(y.list), string(y.list[1].q), y.list[0].n, len(X(W{q: b}).q))
+}

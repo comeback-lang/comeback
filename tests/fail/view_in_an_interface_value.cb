@@ -1,0 +1,31 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func (r Row) Len() int { return len(r.Key) }
+
+type Sized interface {
+	Len() int
+}
+
+func ask(x any, s Sized) int {
+	if r := x.(Row) {
+		return r.Len()
+	}
+	switch v := &s.(type) {
+	case Row?:
+		return 1
+	default:
+		return v.Len()
+	}
+}
+
+func main() {
+	b := []byte("x")
+	r := Row{Key: b}
+	var s Sized = r
+	println(ask(1, s))
+	println(ask(1, r))
+}

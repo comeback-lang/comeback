@@ -1,0 +1,33 @@
+package main
+
+type Lexer view struct {
+	rest []byte
+}
+
+type Two view struct {
+	a Lexer
+	b Lexer
+}
+
+func main() {
+	x := []byte("x")
+	y := []byte("y")
+	l := Lexer{rest: x}
+	e := &l
+	e.rest = y
+	println(len(l.rest))
+
+	t := Two{a: l, b: l}
+	f := &t
+	g := &f.b
+	g.rest = y
+	println(len(t.b.rest))
+
+	m := Lexer{rest: y}
+	h := &l
+	if len(x) > 0 {
+		h = &m
+	}
+	h.rest = x[:0]
+	println(len(m.rest), len(l.rest))
+}

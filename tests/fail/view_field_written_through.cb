@@ -1,0 +1,41 @@
+package main
+
+type Entry struct {
+	tags []string
+	n    int
+}
+
+type Look view struct {
+	at    Entry
+	names []string
+	count map[string]int
+	n     int
+}
+
+func (l inout Look) rename() {
+	l.names[0] = "x"
+	l.n = 5
+}
+
+func add(xs inout var []string) { xs = append(xs, "z") }
+
+func grow(e inout Entry) { e.n++ }
+
+func main() {
+	e := Entry{tags: []string{"a"}, n: 1}
+	names := []string{"b"}
+	count := map[string]int{"c": 3}
+	l := Look{at: e, names: names, count: count}
+	l.at.n = 2
+	l.at.tags[0] = "y"
+	l.count["c"]++
+	delete(l.count, "d")
+	l.names = append(l.names, "w")
+	add(&l.names)
+	grow(&l.at)
+	t := &l.at.tags
+	t[0] = "s"
+	clear(l.names)
+	taken := l.at
+	println(taken.n)
+}

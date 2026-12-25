@@ -1,0 +1,43 @@
+package main
+
+// A view that owns a part is gone where it was moved to, with all that it borrows.
+
+type Request view struct {
+	Path    []byte
+	Headers sink [][]byte
+}
+
+func parse(buf []byte) Request { return Request{Path: buf, Headers: [][]byte{clone(buf)}} }
+
+func done(r sink Request) {}
+
+func used() {
+	b := []byte("used")
+	r := parse(b)
+	done(r)
+	println(len(r.Path))
+}
+
+func twice() {
+	b := []byte("twice")
+	s := parse(b)
+	for range 2 {
+		done(s)
+	}
+}
+
+func deferred() {
+	b := []byte("deferred")
+	w := parse(b)
+	defer done(w)
+	println(len(w.Path))
+}
+
+func rest(b []byte) int {
+	x := parse(b)
+	hs := x.Headers
+	done(x)
+	return len(hs)
+}
+
+func main() {}

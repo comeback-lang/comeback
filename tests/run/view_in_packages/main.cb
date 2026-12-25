@@ -1,0 +1,50 @@
+// A view that another package declares is held, copied and made here, by the fields that the
+// package exports, and it borrows from the variables of this one.
+package main
+
+import "example.com/app/wire"
+
+type Request view struct {
+	Verb   []byte
+	Length wire.Header
+	Lines  int
+}
+
+func read(buf []byte) Request? {
+	r := wire.NewReader(buf)
+	first := r.Next() or { return none }
+	req := Request{Verb: first.Name}
+	for h := r.Next() {
+		if string(h.Name) == "Length" {
+			req.Length = h
+		}
+	}
+	req.Lines = r.Line
+	return req
+}
+
+func main() {
+	buf := []byte("GET\nHost: here\nLength: 12\n")
+	req := read(buf) or { return }
+	println(string(req.Verb), string(req.Length.Name), string(req.Length.Value), req.Lines)
+	kept := req.Length.Own()
+
+	r := wire.NewReader(buf[4:])
+	h := r.Next() or { return }
+	left := r.Left()
+	next := r.Next() or { return }
+	println(string(h.Name), left, string(next.Value), r.Left(), r.Next() == none)
+	made := wire.Header{Name: next.Value, Value: h.Name}
+	println(string(made.Value), made.Own().Name)
+
+	buf[0] = 'P'
+	buf = append(buf, '!')
+	println(len(buf), kept.Name + "=" + kept.Value)
+
+	words := []string{"a", "b", "c", "d", "e"}
+	i := 0
+	for p := wire.PartAt(words, 2, i) {
+		i += 2
+		println(p.At, p.Of[0], p.Last())
+	}
+}

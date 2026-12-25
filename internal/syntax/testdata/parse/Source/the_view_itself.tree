@@ -1,0 +1,57 @@
+File package=main
+  FuncDecl
+    name: Ident rest
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident toks
+          type: SliceType
+            element: Ident Token
+      results:
+        Param
+          type: SliceType
+            element: Ident Token
+      from: From
+        names:
+          Ident toks view
+    body: Block
+      Return
+        Slice
+          operand: Ident toks
+          low: Int 1
+  FuncDecl
+    name: Ident all
+    signature: Signature
+      results:
+        Param
+          type: Instance
+            type: Selector
+              operand: Ident iter
+              name: Ident Seq
+            arguments:
+              Ident Token
+      from: From
+        names:
+          Ident l view
+    body: Block
+    receiver: Receiver inout
+      name: Ident l
+      type: Ident Lexer
+  TypeDecl
+    TypeSpec
+      name: Ident F
+      type: FuncType
+        signature: Signature
+          parameters:
+            Param
+              names:
+                Ident l
+              type: Ident Lexer
+          results:
+            Param
+              type: SliceType
+                element: Ident byte
+          from: From
+            names:
+              Ident l view

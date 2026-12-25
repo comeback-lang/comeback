@@ -1,0 +1,55 @@
+// A view that is made for one call may refer to values that no variable holds: they are
+// freed where the statement ends, in the reverse order in which they were made.
+package main
+
+type Loud struct {
+	name string
+	data []int
+}
+
+func (l inout Loud) cleanup() { println("free", l.name) }
+
+func loud(name string) Loud { return Loud{name: name, data: []int{1, 2}} }
+
+type Named interface{ Name() string }
+
+func (l Loud) Name() string { return l.name }
+
+type Call view struct {
+	to   Loud
+	opt  Loud?
+	who  Named
+	body []byte
+	run  func(int) int
+}
+
+type Two view struct {
+	a Call
+	b []int
+}
+
+func size(c Call) int {
+	n := c.run(len(c.body)) + len(c.who.Name()) + len(c.to.data)
+	if o := &c.opt {
+		n += 1000 * len(o.name)
+	}
+	return n
+}
+
+func (c Call) length() int { return len(c.body) }
+
+func name(c Call) string from c { return c.to.name }
+
+func deep(t Two) int { return size(t.a) + 10000 * t.b[0] }
+
+func main() {
+	println(size(Call{to: loud("a"), opt: loud("bb"), who: loud("ccc"), body: []byte("body"), run: func(n int) int { return n * 100 }}))
+	println(Call{to: loud("d"), opt: none, who: loud("e"), body: []byte("12"), run: size2}.length())
+	if name(Call{to: loud("f"), opt: none, who: loud("g"), body: []byte{}, run: size2}) == "f" {
+		println("in the block")
+	}
+	println(deep(Two{a: Call{to: loud("h"), opt: none, who: loud("i"), body: []byte{}, run: size2}, b: []int{3}}))
+	println("end")
+}
+
+func size2(n int) int { return n + 1 }

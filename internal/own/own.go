@@ -605,6 +605,10 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 				continue
 			}
 			why := T.A(field.Type) + ", which has no zero value"
+			if T.IsBorrow(field.Type) {
+				d.Notes = []string{typeName + " has no zero value: its field `" + field.Name + "` borrows " + T.A(T.Elem(field.Type)) + ", and there is none that it could refer to. So " + root + " holds nothing until it is assigned"}
+				break
+			}
 			if T.HasCleanup(field.Type) {
 				why = T.A(field.Type) + ", which has a cleanup method: such a method only ever sees a value that the program made"
 			} else if T.IsEnum(field.Type) {

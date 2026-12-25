@@ -1,0 +1,8 @@
+package main
+
+func f(x view struct{ text []byte }) {
+}
+
+var y view struct{ n int }
+
+type Pages []view struct{ n int }

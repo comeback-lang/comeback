@@ -1,0 +1,26 @@
+// `from &p` lends the variable `p` itself, which stays with the caller only where it is lent: a
+// parameter that is declared `sink` is the function's own, and a function is lent to be called.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+type Step mutating func() int
+
+func ofAView(p sink Page) Row from &p { return Row{Key: p.src} }
+
+func ofBytes(b sink []byte) Row from &b { return Row{Key: b} }
+
+func ofAFunction(f Step) Row from &f { return Row{} }
+
+func ofACopy(rows []Row, b []byte) []Row from &rows { return clone(rows) }
+
+func fine(p sink Page) Row from p { return Row{Key: p.src} }
+
+func main() {}

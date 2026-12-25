@@ -1,0 +1,44 @@
+error[E0608]: `x` never holds a `Row`, which is a view
+  at fail/view_in_an_interface_value.cb:14:13
+   |
+14 |     if r := x.(Row) {
+   |             ~ this is an `any`
+   |                ^^^ this type assertion can never succeed
+   |
+note: an interface value can be kept anywhere, and for any time, and a view must not outlive what it borrows from: so none is ever stored in one
+
+error[E0608]: `s` never holds a `Row?`, which may hold a view
+  at fail/view_in_an_interface_value.cb:18:7
+   |
+17 |     switch v := &s.(type) {
+   |                  ~ this is a `Sized`
+18 |     case Row?:
+   |          ^^^^ this case can never be chosen
+   |
+note: an interface value can be kept anywhere, and for any time, and a view must not outlive what it borrows from: so none is ever stored in one
+
+error[E1503]: an interface value cannot hold a view, and a `Sized` is asked for here
+  at fail/view_in_an_interface_value.cb:28:16
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+28 |     var s Sized = r
+   |                   ^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an interface value can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: an interface value cannot hold a view, and a `Sized` is asked for here
+  at fail/view_in_an_interface_value.cb:30:17
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+30 |     println(ask(1, r))
+   |                    ^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an interface value can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+cb: found 4 errors; run `cb explain E0608` to read more about the first

@@ -1,0 +1,12 @@
+package main
+
+type view struct {
+	view []byte
+}
+
+type B view
+
+type (
+	C view struct{}
+	D struct{ v view }
+)

@@ -1,0 +1,25 @@
+// An error cannot be a view, in the signature of a function, of a function type and of a method
+// that an interface lists: an error is passed on, from function to function.
+package main
+
+type Bad view struct {
+	line []byte
+}
+
+func (b Bad) Error() string { return string(b.line) }
+
+type Row view struct {
+	Key []byte
+}
+
+func number(b []byte) int ! Bad { return len(b) }
+
+func row(b []byte) Row ! Bad { return Row{Key: b} }
+
+type Reader interface {
+	read(b []byte) int ! Bad
+}
+
+func each(f func(b []byte) int ! Bad) {}
+
+func main() {}

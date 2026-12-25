@@ -1,0 +1,79 @@
+package main
+
+// A view may refer to the variable of a window for as long as that variable stays, and a
+// field that is declared as a slice has a window of its own.
+
+type P[T any] view struct {
+	x T
+}
+
+type R view struct {
+	x []int
+}
+
+type E struct {
+	list []int
+}
+
+func of[T any](x T) P[T] from x {
+	return P[T]{x: x}
+}
+
+func bits(x []int) R from x {
+	return R{x: x}
+}
+
+func rest(xs []int) R from xs {
+	ys := xs[1:]
+	return R{x: ys}
+}
+
+func listOf(e E) P[[]int] from e {
+	return P[[]int]{x: e.list}
+}
+
+func show(p P[[]int]) {
+	println("shown", len(p.x), p.x[0])
+}
+
+func parameter(xs []int) {
+	p := P[[]int]{x: xs}
+	println("parameter", len(p.x))
+	r := R{x: xs}
+	first := &xs[0]
+	xs = xs[1:]
+	println("moved", len(r.x), len(xs), first)
+}
+
+func deferred(xs []int) {
+	ys := xs[1:]
+	p := P[[]int]{x: ys}
+	defer show(p)
+	println("deferred", len(ys))
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	ys := xs[1:]
+	p := of(ys)
+	println("named", len(p.x), p.x[1])
+	ys = xs[2:] // p is used no more
+	q := P[[]int]{x: xs[1:]}
+	println("without a name", len(q.x), q.x[0], len(ys))
+	show(P[[]int]{x: xs[2:]})
+	r := bits(ys)
+	ys = ys[1:]
+	println("its own window", len(r.x), len(ys))
+	println("returned", len(rest(xs).x))
+	println("a part", len(listOf(E{list: []int{7}}).x))
+	parameter(xs)
+	deferred(xs)
+	out := []R{}
+	for i := range 3 {
+		zs := xs[i:]
+		out = append(out, R{x: zs})
+	}
+	for _, o := range &out {
+		println("in a loop", len(o.x), o.x[0])
+	}
+}

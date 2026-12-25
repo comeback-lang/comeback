@@ -1,0 +1,34 @@
+package main
+
+type Scanner view struct {
+	input []byte
+	saved [8]byte
+	token []byte
+}
+
+func (s inout Scanner) keep(n int) {
+	s.token = s.saved[:n]
+}
+
+func (s Scanner) marked() Scanner from &s {
+	return Scanner{input: s.input, token: s.saved[:1]}
+}
+
+func again(b []byte) {
+	s := Scanner{input: b}
+	s = s.marked()
+	t := Scanner{input: b}
+	for range 2 {
+		next := t.marked()
+		t = next
+	}
+}
+
+func main() {
+	b := []byte("x")
+	s := Scanner{input: b}
+	part := s.saved[1:3]
+	s.token = part
+	println(len(s.token))
+	again(b)
+}

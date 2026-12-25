@@ -1,0 +1,18 @@
+// Neither a view nor an array of views is compared: whether two views are equal depends on what
+// is asked, the same place or equal contents.
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func views(a Row, b Row) bool { return a == b }
+
+func arrays(c [2]Row, d [2]Row) bool { return c == d }
+
+func ofSlices(e [2][]Row, f [2][]Row) bool { return e == f }
+
+func fine(a [2]Row, b [2]Row) bool { return a[0].n == b[0].n && string(a[1].Key) == string(b[1].Key) }
+
+func main() {}

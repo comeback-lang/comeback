@@ -50,6 +50,16 @@ extern blocking func read(fd c.int) c.ssize_t
 type Line view struct {
 //        ^ keyword.modifier.ownership
 	text []byte
+	errs sink []string
+	//   ^ keyword.modifier.ownership
+	last sink
+	//   ^ type
+}
+
+func (l Line) rest() []byte from &l {
+//                          ^ keyword.modifier.ownership
+//                               ^ operator.borrow
+	return l.text[1:]
 }
 
 func first(s []int, c shared Config) []int from s {

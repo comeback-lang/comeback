@@ -66,12 +66,20 @@ func (c *checker) leavesNext() bool {
 // returnsThrough records a `return` that leaves the function around the body of a
 // loop over a function: every body on the way is left by it, and the function has
 // variables that hold the values on their way out. A `return` without values (bare)
-// returns the results as they stand, and hands nothing out.
-func (c *checker) returnsThrough(bare bool) {
+// returns the results as they stand, and hands nothing out. What is returned is found at a
+// span. The answer is false where such a function cannot be left so yet: it returns a view,
+// which borrows from what the caller lent, and which no variable carries out of the bodies.
+func (c *checker) returnsThrough(bare bool, at source.Span) bool {
 	T := &c.info.Types
 	home := c.returnsFrom()
 	if home < 0 || home == c.fn {
-		return
+		return true
+	}
+	for _, r := range c.info.Funcs[home].Results {
+		if !bare && T.HoldsBorrow(c.info.Objects[r].Type) {
+			c.notYet(at, "views, returned from inside a loop over a function,", []string{"leave the loop first, as with `break`, and return the view after the loop"})
+			return false
+		}
 	}
 	for fi := c.fn; fi != home; fi = c.info.Funcs[fi].Outer {
 		f := c.info.Funcs[fi]
@@ -84,7 +92,7 @@ func (c *checker) returnsThrough(bare bool) {
 	}
 	h := c.info.Funcs[home]
 	if bare || len(h.Rets) > 0 {
-		return
+		return true
 	}
 	held := []types.Type{}
 	if h.Fails {
@@ -107,6 +115,7 @@ func (c *checker) returnsThrough(bare bool) {
 	}
 	h.Rets = rets
 	c.info.Funcs[home] = h
+	return true
 }
 
 // leavesThrough records a `break` or a `continue` of the statement t that stands in

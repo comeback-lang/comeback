@@ -60,6 +60,11 @@ func VerifyEach(p Program) Findings {
 		if v.f.Unsafe || v.f.Extern != "" {
 			v.calledByItself(int32(i))
 		}
+		if t := v.cleanupOf(int32(i)); t != types.Invalid && p.Types.HoldsBorrow(t) {
+			// It runs where the value ends, and nothing says that what the views of the
+			// value borrow is still there: their end counts as no use of it.
+			v.fail("a cleanup method of the type " + v.name(t) + ", which holds a borrow")
+		}
 		v.extern()
 		v.recovery()
 		v.holders()
@@ -128,6 +133,9 @@ type verifier struct {
 	// which holds a borrow: see borrows.go.
 	leads bool
 	holds bool
+	// behind is set while the base of a StmtHeld is checked, which may be what the fields of
+	// a view borrow.
+	behind bool
 }
 
 func (v *verifier) fail(text string) {
@@ -290,7 +298,7 @@ func (v *verifier) place(place Place) types.Type {
 			v.fail("what a cell holds is named by something other than the taking of its address")
 			return types.Invalid
 		}
-		if step.Kind == ProjLent && !(v.leads && k == len(place.Proj)-1) {
+		if step.Kind == ProjLent && !((v.leads && v.p.Types.IsBorrow(t) || v.behind) && k == len(place.Proj)-1) {
 			v.fail("what a borrow leads to is named by something other than the statement that borrows it again")
 			return types.Invalid
 		}
@@ -301,7 +309,7 @@ func (v *verifier) place(place Place) types.Type {
 		}
 		t = next
 	}
-	if v.p.Types.HoldsBorrow(t) && !v.holds {
+	if v.p.Types.IsBorrow(t) && !v.holds {
 		v.fail("a value of type " + v.name(t) + ", which holds a borrow, is used as a value that owns what it holds")
 		return types.Invalid
 	}
@@ -371,7 +379,7 @@ func (v *verifier) operand(o Operand) types.Type {
 		v.fail("an operand has the type " + v.name(o.Type))
 		return types.Invalid
 	}
-	if T.HoldsBorrow(o.Type) && !o.Reads() {
+	if T.IsBorrow(o.Type) && !o.Reads() && !(o.Kind == OperandZero && T.HasZero(o.Type)) {
 		v.fail("a value of type " + v.name(o.Type) + ", which holds a borrow, that no place holds")
 		return types.Invalid
 	}
@@ -644,7 +652,6 @@ func (v *verifier) extern() {
 // it is not the cleanup method of its receiver. fn is the index of the function, which
 // is v.f.
 func (v *verifier) calledByItself(fn int32) {
-	T := v.p.Types
 	if !v.p.Library && v.p.Main == fn {
 		v.fail("the program starts in an `unsafe func`, which no `unsafe` block calls")
 	}
@@ -653,16 +660,26 @@ func (v *verifier) calledByItself(fn int32) {
 			v.fail("an `unsafe func` runs before main, where no `unsafe` block calls it")
 		}
 	}
+	if v.cleanupOf(fn) != types.Invalid {
+		v.fail("a cleanup method is an `unsafe func`, and the compiler calls it with no `unsafe` block")
+	}
+}
+
+// cleanupOf returns the type that a function is the cleanup method of, or types.Invalid. fn is
+// the index of the function, which is v.f.
+func (v *verifier) cleanupOf(fn int32) types.Type {
+	T := v.p.Types
 	if len(v.f.Params) == 0 || int(v.f.Params[0]) < 0 || int(v.f.Params[0]) >= len(v.f.Locals) {
-		return
+		return types.Invalid
 	}
 	recv := v.f.Locals[v.f.Params[0]].Type
 	if recv == types.Invalid || !T.HasCleanup(recv) {
-		return
+		return types.Invalid
 	}
 	if sel := T.Lookup(recv, types.Cleanup); sel.Kind == types.MethodSel && len(sel.Path) == 0 && sel.Method.Func == fn {
-		v.fail("a cleanup method is an `unsafe func`, and the compiler calls it with no `unsafe` block")
+		return recv
 	}
+	return types.Invalid
 }
 
 // inBlock reports whether a span lies inside an `unsafe` block of the declaration the
@@ -726,7 +743,10 @@ func (v *verifier) stmt(s Stmt) {
 		v.holds = true
 		dest := v.place(s.Dest)
 		v.holds = false
-		if v.place(s.Base); dest != types.Invalid && (s.Dest.Global || len(s.Dest.Proj) > 0 || !T.HoldsBorrow(dest)) {
+		v.behind = true
+		v.place(s.Base)
+		v.behind = false
+		if dest != types.Invalid && (s.Dest.Global || len(s.Dest.Proj) > 0 || !T.HoldsBorrow(dest)) {
 			v.fail("a borrow is said to be held by something that holds none")
 		}
 		return
@@ -742,7 +762,7 @@ func (v *verifier) stmt(s Stmt) {
 		if s.Base.Leads() {
 			v.through(s)
 		}
-		if T.HoldsBorrow(dest) {
+		if T.IsBorrow(dest) {
 			v.borrowed(s, base, dest)
 			return
 		}
@@ -801,7 +821,7 @@ func (v *verifier) stmt(s Stmt) {
 	if dest == types.Invalid {
 		return
 	}
-	if T.HoldsBorrow(dest) && (s.Dest.Global || len(s.Dest.Proj) > 0) {
+	if T.IsBorrow(dest) && (s.Dest.Global || len(s.Dest.Proj) > 0) && !(s.Rv == RvUse && v.fieldOfView(s.Dest)) {
 		v.fail("a borrow is given to a part of what holds one")
 	}
 	if s.Fresh && (s.Rv != RvUse || s.Drops) {

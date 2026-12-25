@@ -1,0 +1,49 @@
+error[E1503]: a raw pointer cannot point at a view
+  at fail/view_behind_a_raw_pointer.cb:13:5
+   |
+ 7 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+13 |     at unsafe.Ptr[Row]
+   |        ^^^^^^^^^^^^^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a raw pointer can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: a raw pointer cannot point at a view
+  at fail/view_behind_a_raw_pointer.cb:16:13
+   |
+ 7 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+16 | func held(p unsafe.Ptr[[]Row]) {}
+   |             ^^^^^^^^^^^^^^^^^ a `[]Row` may hold a `Row`, which refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a raw pointer can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: a raw pointer cannot point at a view
+  at fail/view_behind_a_raw_pointer.cb:20:7
+   |
+ 7 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+20 |     p := unsafe.Addr(&r)
+   |          ^^^^^^^^^^^^^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a raw pointer can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: a cell cannot hold a view
+  at fail/view_behind_a_raw_pointer.cb:22:7
+   |
+ 7 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+22 |     c := unsafe.Cell[Row?](Row{Key: b})
+   |          ^^^^^^^^^^^^^^^^^ a `Row?` may hold a `Row`, which refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a cell can be kept anywhere, and is written while it is lent, so that nothing tells what the view in it borrows
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+cb: found 4 errors; run `cb explain E1503` to read more about the first

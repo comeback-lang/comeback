@@ -1,0 +1,79 @@
+package main
+
+// A loop over a slice holds the slice, and its elements may be written meanwhile. What a call
+// lends of the slice is one of them, or a window, and may be written there too.
+
+type box struct {
+	xs []int
+	n  int
+}
+
+type own struct {
+	xs    []int
+	boxes []box
+}
+
+func at(xs inout []int, i int) int from xs { return xs[i] }
+
+func part(xs inout []int) []int from xs { return xs[:] }
+
+func find(xs inout []int, n int) int? from xs {
+	for i, x := range xs {
+		if x == n {
+			return xs[i]
+		}
+	}
+	return none
+}
+
+func child(xs inout []box, i int) box from xs { return xs[i] }
+
+func row(xs inout [][]int, i int) []int from xs { return xs[i] }
+
+func (o inout own) all() []int from o { return o.xs }
+
+func main() {
+	xs := []int{1, 2, 3}
+	for i := range xs {
+		at(&xs, i) += 10
+	}
+	for i, x := range xs {
+		at(&xs, i) = x * 2
+		part(&xs)[i]++
+		w := &part(&xs)
+		w[i]++
+	}
+	for _, x := range xs {
+		if e := &find(&xs, x) {
+			e -= 1
+		}
+	}
+	println(xs[0], xs[1], xs[2])
+
+	o := own{xs: []int{1, 2}, boxes: []box{box{}, box{}}}
+	p := &o
+	for i, x := range p.xs {
+		at(&p.xs, i) += x
+	}
+	for i := range p.boxes {
+		b := &child(&p.boxes, i)
+		b.n = i + 4
+		b.xs = append(b.xs, i)
+		child(&p.boxes, i).xs[0]++
+	}
+	all := &p.all()
+	for i, x := range all {
+		at(&all, i) += x
+	}
+	println(o.xs[0], o.xs[1], o.boxes[0].xs[0], o.boxes[1].xs[0], o.boxes[1].n)
+
+	rows := [][]int{[]int{1}, []int{2, 3}}
+	for i := range rows {
+		row(&rows, i)[0] += 5
+		w := &row(&rows, i)
+		for j, y := range w {
+			w[j] = y + 1
+		}
+	}
+	println(rows[0][0], rows[1][0], rows[1][1])
+}

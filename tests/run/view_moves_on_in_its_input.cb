@@ -1,0 +1,59 @@
+// What a view borrows already may be stored in it, wherever the view is: through a parameter,
+// through a borrow, and in a view inside another one.
+package main
+
+type Cursor view struct {
+	rest []byte
+	seen []byte
+}
+
+type Both view struct {
+	a Cursor
+	b Cursor
+}
+
+func (c inout Cursor) step(n int) {
+	c.seen = c.rest[:n]
+	c.rest = c.rest[n:]
+}
+
+func (c inout Cursor) back(was Cursor) Cursor from c {
+	now := c
+	c.rest, c.seen = c.seen, c.rest
+	return now
+}
+
+func (b inout Both) step(n int) {
+	b.a.step(n)
+	e := &b.b
+	e.rest = e.rest[n:]
+	e.step(n)
+	b.a, b.b = b.b, b.a
+}
+
+func (b inout Both) level() {
+	swap(&b.a, &b.b)
+	b.a = b.b
+	b.b.seen = b.a.rest
+}
+
+func main() {
+	x := []byte("abcdefgh")
+	c := Cursor{rest: x}
+	c.step(2)
+	println(string(c.seen), string(c.rest))
+	e := &c
+	e.step(1)
+	e.rest = e.rest[1:]
+	println(string(c.seen), string(c.rest))
+	was := c.back(c)
+	println(string(c.rest), string(was.rest))
+	b := Both{a: Cursor{rest: x}, b: Cursor{rest: x}}
+	b.step(2)
+	println(string(b.a.seen), string(b.b.seen), string(b.a.rest), string(b.b.rest))
+	b.level()
+	println(string(b.a.rest), string(b.b.rest), string(b.b.seen))
+	f := &b.a
+	f.seen = b.b.rest
+	println(string(b.a.seen))
+}

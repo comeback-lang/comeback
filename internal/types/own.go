@@ -52,7 +52,7 @@ func (t Table) needsDrop(x Type) bool {
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.needsDrop(t.fields[int(n.first)+i].Type) {
+			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.needsDrop(f.Type) {
 				return true
 			}
 		}
@@ -95,7 +95,7 @@ func (t Table) zeroCleans(x Type) bool {
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.zeroCleans(t.fields[int(n.first)+i].Type) {
+			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.zeroCleans(f.Type) {
 				return true
 			}
 		}
@@ -140,7 +140,7 @@ func (t Table) holdsCleanup(x Type) bool {
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.holdsCleanup(t.fields[int(n.first)+i].Type) {
+			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.holdsCleanup(f.Type) {
 				return true
 			}
 		}
@@ -376,7 +376,11 @@ func (T Table) clones(t Type, seen map[Type]bool) bool {
 				return false
 			}
 		}
-	case KindArray, KindOptional, KindSlice, KindPointer:
+	case KindSlice:
+		// The new slice has storage of its own. The views in it are copied as in an
+		// assignment, and borrow what they borrowed.
+		return T.HoldsBorrow(T.Elem(t)) && T.IsCopy(T.Elem(t)) || T.clones(T.Elem(t), seen)
+	case KindArray, KindOptional, KindPointer:
 		return T.clones(T.Elem(t), seen)
 	case KindMap:
 		return T.clones(T.Key(t), seen) && T.clones(T.Elem(t), seen)
@@ -386,6 +390,9 @@ func (T Table) clones(t Type, seen map[Type]bool) bool {
 		if T.IsCell(t) {
 			// A clone would read what the cell holds while another may write it.
 			return false
+		}
+		if T.IsView(t) {
+			return false // its author says what an owner of the same data is
 		}
 		for i := 0; i < T.NumFields(t); i++ {
 			if !T.clones(T.Field(t, i).Type, seen) {

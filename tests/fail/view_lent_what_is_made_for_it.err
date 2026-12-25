@@ -1,0 +1,29 @@
+error[E1505]: `p.a` is given a value that no variable holds, and it only borrows one
+  at fail/view_lent_what_is_made_for_it.cb:24:2
+   |
+24 |     p.a, p.b = two()
+   |     ^^^ what is assigned here is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: declare a variable for the value, `a`, and then let the view borrow that: `p.a = a`
+
+error[E1505]: `x` is a `[]uint8`, and `o.maybe` borrows a place that holds a `[]uint8?`
+  at fail/view_lent_what_is_made_for_it.cb:27:12
+   |
+27 |     o.maybe = x
+   |               ^ to store this, a `[]uint8?` would be made of it here, which is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: declare a variable of the type before the statement, `var maybe []uint8? = x`, and give the view `maybe`
+
+error[E0701]: `m["k"]` cannot be read as a value: that would move the entry out of the map `m`
+  at fail/view_lent_what_is_made_for_it.cb:29:8
+   |
+29 |     p.a = m["k"] or { []byte{} }
+   |           ^^^^^^ a `[]uint8` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it in a variable of its own, `v := &m["k"] or { ... }`, and use `v`
+help: to take the entry out of the map, write `delete(m, "k")`, which yields it as an optional
+
+cb: found 3 errors; run `cb explain E1505` to read more about the first

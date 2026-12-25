@@ -134,6 +134,12 @@ type Field struct {
 	// package alone, so two struct types that are written alike in two packages are
 	// two types when they have such a field.
 	Pkg int32
+	// By is, in a `view struct`, the type that the field is declared with, which says
+	// whether the field holds a value or borrows one (see Lent), also in an instance,
+	// where Type has the type arguments in it. Invalid in every other struct. Sink is set
+	// for a field that is marked `sink`: the view owns it.
+	By   Type
+	Sink bool
 }
 
 // Exported reports whether a name can be used outside the package that declares it:
@@ -235,6 +241,7 @@ type info struct {
 	pkg      int32   // Named: the package that declares it, plus one; 0 for a predeclared type
 	methods  int32   // Named: the first method in Table.methods, or -1
 	cell     bool    // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
+	view     bool    // Struct: it is a `view struct`, which may hold borrows
 	ofC      uint8   // Named: a type of package `c`, or a type defined over one (see OfC)
 	tildes   int32   // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
 	cflags   uint8   // Interface: what it says as a constraint (ConsComparable and the others)
@@ -515,21 +522,46 @@ func (t *Table) Map(key Type, value Type) Type {
 
 // Struct returns the struct type with the given fields.
 func (t *Table) Struct(fields []Field) Type {
-	var key strings.Builder
-	key.WriteString("struct{")
-	for _, f := range fields {
-		if f.Embedded {
-			key.WriteString("!")
-		}
-		key.WriteString(f.Name + owner(f.Name, f.Pkg) + " " + id(f.Type) + ";")
-	}
-	key.WriteString("}")
-	if found, ok := t.interned[key.String()]; ok {
+	return t.fielded(fields, false)
+}
+
+// ViewStruct returns the type of a `view struct` with the given fields.
+func (t *Table) ViewStruct(fields []Field) Type {
+	return t.fielded(fields, true)
+}
+
+func (t *Table) fielded(fields []Field, view bool) Type {
+	key := fieldsKey(fields, view)
+	if found, ok := t.interned[key]; ok {
 		return found
 	}
 	first := int32(len(t.fields))
 	t.fields = append(t.fields, fields...)
-	return t.add(info{kind: KindStruct, first: first, count: int32(len(fields))}, key.String())
+	return t.add(info{kind: KindStruct, first: first, count: int32(len(fields)), view: view}, key)
+}
+
+// fieldsKey returns what tells a struct type from every other: its fields.
+func fieldsKey(fields []Field, view bool) string {
+	var key strings.Builder
+	key.WriteString("struct{")
+	if view {
+		key.WriteString("view;")
+	}
+	for _, f := range fields {
+		if f.Embedded {
+			key.WriteString("!")
+		}
+		key.WriteString(f.Name + owner(f.Name, f.Pkg) + " " + id(f.Type))
+		if view {
+			key.WriteString(" by " + id(f.By))
+		}
+		if f.Sink {
+			key.WriteString(" sink")
+		}
+		key.WriteString(";")
+	}
+	key.WriteString("}")
+	return key.String()
 }
 
 func (t *Table) list(prefix string, elems []Type, suffix string, n info) Type {
@@ -643,6 +675,9 @@ const (
 	// nothing. For a type parameter that stands for an optional, the place that holds the
 	// optional is lent.
 	LendsMaybe
+	// LendsSelf is set for a clause that names the variable which holds a view, `from &p`: the
+	// result may refer to what the view itself holds, and not only to what the view borrows.
+	LendsSelf
 )
 
 // LendingOf returns how a result of the type x borrows where a function is declared.
@@ -936,29 +971,86 @@ func (t *Table) Borrow(elem Type, writes bool, bits bool) Type {
 	return t.add(info{kind: KindBorrow, elem: elem, writes: writes, bits: bits}, key+id(elem))
 }
 
+// IsView reports whether x is a `view struct`.
+func (t Table) IsView(x Type) bool {
+	return x != Invalid && t.types[t.Underlying(x)].view
+}
+
+// Lent reports whether a field of a `view struct` borrows what it is given: the type that it
+// is declared with is no copy type, and the field is not marked `sink`. A type parameter is
+// asked for what it may stand for, so every instance of the view has the same answer.
+func (t Table) Lent(f Field) bool {
+	return f.By != Invalid && !f.Sink && !t.IsCopy(f.By)
+}
+
+// LentBits reports whether such a field holds the bits of what it borrows, and not its
+// address: it is declared as a slice, of which it holds a window, or as a map. A type
+// parameter stands for the place itself, whatever the type argument is.
+func (t Table) LentBits(f Field) bool {
+	return t.Lent(f) && (t.Under(f.By) == KindSlice || t.Under(f.By) == KindMap)
+}
+
+// apart reports whether what a field is given lies outside the struct: the field borrows it.
+func (t Table) apart(f Field) bool {
+	return f.By != Invalid && t.Lent(f)
+}
+
 // Writes reports whether x is a borrow that is written through.
 func (t Table) Writes(x Type) bool {
 	return t.types[x].kind == KindBorrow && t.types[x].writes
 }
 
-// HoldsBits reports whether x is a borrow that is a window: it holds the bits of a slice.
+// HoldsBits reports whether x is a borrow that is a window: it holds the bits of a slice, or
+// of a map.
 func (t Table) HoldsBits(x Type) bool {
 	return t.types[x].kind == KindBorrow && t.types[x].bits
 }
 
-// HoldsBorrow reports whether a value of x may hold a borrow: x is one, or an optional, a
-// result or a tuple that may hold one.
+// HoldsBorrow reports whether a value of x may hold a borrow: x is one, or a `view struct`,
+// or an optional, an array, a slice, a result or a tuple that may hold one. No other type is
+// made of one that does.
 func (t Table) HoldsBorrow(x Type) bool {
-	switch n := t.types[x]; n.kind {
+	for steps := 0; steps < 8; steps++ {
+		n := t.types[t.Underlying(x)]
+		switch n.kind {
+		case KindBorrow:
+			return true
+		case KindStruct:
+			return n.view
+		case KindOptional, KindArray, KindSlice:
+			x = n.elem
+		case KindResult, KindTuple:
+			return t.holdsBorrow(x, map[Type]bool{})
+		default:
+			return false
+		}
+	}
+	return t.holdsBorrow(x, map[Type]bool{})
+}
+
+// holdsBorrow is HoldsBorrow for a type that others hold: seen has the types that were looked
+// into, since a slice may be one of itself.
+func (t Table) holdsBorrow(x Type, seen map[Type]bool) bool {
+	u := t.Underlying(x)
+	if seen[u] {
+		return false
+	}
+	n := t.types[u]
+	switch n.kind {
 	case KindBorrow:
 		return true
-	case KindOptional:
-		return t.HoldsBorrow(n.elem)
+	case KindStruct:
+		return n.view
+	case KindOptional, KindArray, KindSlice:
+		seen[u] = true
+		return t.holdsBorrow(n.elem, seen)
 	case KindResult:
-		return t.HoldsBorrow(n.elem) || t.HoldsBorrow(n.key)
+		seen[u] = true
+		return t.holdsBorrow(n.elem, seen) || t.holdsBorrow(n.key, seen)
 	case KindTuple:
+		seen[u] = true
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsBorrow(t.elems[int(n.first)+i]) {
+			if t.holdsBorrow(t.elems[int(n.first)+i], seen) {
 				return true
 			}
 		}
@@ -966,13 +1058,19 @@ func (t Table) HoldsBorrow(x Type) bool {
 	return false
 }
 
+// IsBorrow reports whether x is a borrow, or an optional or a result of one: what a function
+// that lends its caller a place yields. A view, which holds borrows, is a value like another.
+func (t Table) IsBorrow(x Type) bool {
+	return t.Borrowed(x) != Invalid
+}
+
 // Borrowed returns the borrow that a value of x is or may hold, as an optional or a result
-// does, and Invalid for a value that holds none.
+// does, and Invalid for a value that holds none, or one in a view.
 func (t Table) Borrowed(x Type) Type {
-	for t.HoldsBorrow(x) && t.types[x].kind != KindBorrow {
+	for t.types[x].kind == KindOptional || t.types[x].kind == KindResult {
 		x = t.types[x].elem
 	}
-	if t.HoldsBorrow(x) {
+	if t.types[x].kind == KindBorrow {
 		return x
 	}
 	return Invalid
@@ -1071,7 +1169,7 @@ func (t Table) holdsCell(x Type) bool {
 			return true
 		}
 		for i := 0; i < int(n.count); i++ {
-			if t.holdsCell(t.fields[int(n.first)+i].Type) {
+			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.holdsCell(f.Type) {
 				return true
 			}
 		}
@@ -1626,19 +1724,25 @@ func (t Table) text(x Type, brief bool) string {
 		if n.cell {
 			return t.held() + ".Cell[" + t.part(t.fields[n.first].Type, brief) + "]"
 		}
+		word := "struct"
+		if n.view {
+			word = "view struct"
+		}
 		if n.count == 0 {
-			return "struct{}"
+			return word + "{}"
 		}
 		parts := []string{}
 		for i := 0; i < int(n.count); i++ {
 			f := t.fields[int(n.first)+i]
 			if f.Embedded {
 				parts = append(parts, t.part(f.Type, brief))
+			} else if f.Sink {
+				parts = append(parts, f.Name+" sink "+t.part(f.Type, brief))
 			} else {
 				parts = append(parts, f.Name+" "+t.part(f.Type, brief))
 			}
 		}
-		return "struct{ " + strings.Join(parts, "; ") + " }"
+		return word + "{ " + strings.Join(parts, "; ") + " }"
 	case KindNamed:
 		name := n.name
 		if n.origin != Invalid {
@@ -1761,6 +1865,38 @@ func (t Table) IsFloat(x Type) bool {
 	return k == KindFloat32 || k == KindFloat64 || k == KindUntypedFloat
 }
 
+// refersTo reports whether a view may refer to the place of a value of a kind of type, and
+// not only to what the value has elsewhere: a field that borrows holds the address of such a
+// place. The field of a slice holds a window, and refers to the elements.
+func (t Table) refersTo(x Type, kind Kind, depth int) bool {
+	if depth > 64 {
+		return true
+	}
+	u := t.Underlying(x)
+	switch t.Kind(u) {
+	case KindOptional, KindArray, KindSlice:
+		return t.refersTo(t.Elem(u), kind, depth+1)
+	case KindResult:
+		return t.refersTo(t.Value(u), kind, depth+1)
+	case KindBorrow:
+		return !t.types[u].bits && t.Under(t.Elem(u)) == kind
+	case KindStruct:
+		for i := 0; t.IsView(u) && i < t.NumFields(u); i++ {
+			f := t.Field(u, i)
+			if t.Lent(f) && !t.LentBits(f) && t.Under(f.Type) == kind || !t.Lent(f) && t.refersTo(f.Type, kind, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// RefersToSlice reports whether a value of a type may hold the address of the place that has a
+// slice, as the field `x T` of a view does where `T` is a slice, and not only windows.
+func (t Table) RefersToSlice(x Type) bool {
+	return t.refersTo(x, KindSlice, 0)
+}
+
 // IsNumeric reports whether x is an integer or floating point type.
 func (t Table) IsNumeric(x Type) bool {
 	if t.Under(x) == KindParam {
@@ -1873,7 +2009,7 @@ func (t Table) comparable(x Type, seen map[Type]bool) bool {
 		}
 		seen[u] = true
 		for i := 0; i < int(n.count); i++ {
-			if !t.comparable(t.fields[int(n.first)+i].Type, seen) {
+			if f := t.fields[int(n.first)+i]; t.apart(f) || !t.comparable(f.Type, seen) {
 				return false
 			}
 		}
@@ -1959,7 +2095,7 @@ func (t Table) holdsDynamic(x Type) bool {
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.holdsDynamic(t.fields[int(n.first)+i].Type) {
+			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.holdsDynamic(f.Type) {
 				return true
 			}
 		}
@@ -1983,7 +2119,8 @@ func (t Table) Ordered(x Type) bool {
 // is. An interface without members may hold anything, so it is a move type. A type with
 // a cleanup method is one too, and so is a struct that holds a `nocopy` field: a second
 // copy would be cleaned up, or released, twice. A cell is a move type, and so is
-// whatever holds one.
+// whatever holds one. A `view struct` is copied when it owns nothing that is moved: what a
+// field of it borrows stays where it is.
 func (t Table) IsCopy(x Type) bool {
 	if t.comesBack(x) {
 		return true
@@ -2031,7 +2168,9 @@ func (t Table) isCopy(x Type) bool {
 			return false
 		}
 		for i := 0; i < int(n.count); i++ {
-			if !t.isCopy(t.fields[int(n.first)+i].Type) {
+			if f := t.fields[int(n.first)+i]; f.By != Invalid && !f.Sink {
+				continue // a field of a view: a value of a copy type, or a borrow
+			} else if !t.isCopy(f.Type) {
 				return false
 			}
 		}
@@ -2057,7 +2196,9 @@ func (t Table) HasCleanup(x Type) bool {
 // owns a value, and a function has none, since there is nothing to call. A closed enum
 // has the member whose value is 0, and none when no member has it. A type with a
 // cleanup method has none: its method would run for a value that nothing made. An array
-// or a struct that holds such a type has none either.
+// or a struct that holds such a type has none either. Of the fields of a view that borrow,
+// those of a slice, a map or an optional type have one, an empty window, an empty map and
+// none: any other refers to a value, and there is none to refer to.
 func (t Table) HasZero(x Type) bool {
 	if t.comesBack(x) {
 		return false
@@ -2074,8 +2215,10 @@ func (t Table) hasZero(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc, KindBorrow:
+	case KindInvalid, KindResult, KindInterface, KindPointer, KindFunc:
 		return false
+	case KindBorrow:
+		return n.bits || t.Under(n.elem) == KindOptional
 	case KindParam:
 		// No constraint promises a zero value: an optional of the type says it better.
 		return t.every(u, propZero)
@@ -2087,7 +2230,12 @@ func (t Table) hasZero(x Type) bool {
 		return n.length == 0 || t.hasZero(n.elem)
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if !t.hasZero(t.fields[int(n.first)+i].Type) {
+			f := t.fields[int(n.first)+i]
+			if t.apart(f) {
+				if !t.LentBits(f) && t.Under(f.Type) != KindOptional {
+					return false
+				}
+			} else if !t.hasZero(f.Type) {
 				return false
 			}
 		}
@@ -2185,7 +2333,25 @@ func (t Table) relabels(v Type, target Type, step bool) bool {
 		return t.eachRelabels(v, target)
 	}
 	a, b := t.Underlying(v), t.Underlying(target)
-	return t.Kind(a) == KindOptional && t.Kind(b) == KindOptional && t.relabels(t.Elem(a), t.Elem(b), step)
+	return t.Kind(a) == KindOptional && t.Kind(b) == KindOptional && t.relabels(t.Elem(a), t.Elem(b), step) || t.sameViews(a, b)
+}
+
+// sameViews reports whether two views are built the same way though they are declared apart:
+// `C[int]` and `D[int]`, whose fields are written with a type parameter of each. A field that
+// is lent in the one is lent in the other, and in the same form.
+func (t Table) sameViews(a Type, b Type) bool {
+	if !t.IsView(a) || !t.IsView(b) || t.NumFields(a) != t.NumFields(b) {
+		return false
+	}
+	for i := 0; i < t.NumFields(a); i++ {
+		f, g := t.Field(a, i), t.Field(b, i)
+		alike := t.Lent(f) == t.Lent(g) && t.LentBits(f) == t.LentBits(g)
+		f.By, g.By = Invalid, Invalid
+		if f != g || !alike {
+			return false
+		}
+	}
+	return true
 }
 
 // CleanedHeld reports whether a value of type v, seen as one of target (see Relabels),
@@ -2397,7 +2563,7 @@ func (t Table) convertible(v Type, target Type, step bool) bool {
 	switch {
 	case t.AssignableTo(v, target):
 		return true
-	case t.Underlying(v) == t.Underlying(target):
+	case t.Underlying(v) == t.Underlying(target) || t.sameViews(t.Underlying(v), t.Underlying(target)):
 		return true
 	case step && t.Widens(v, target):
 		return true
@@ -2427,7 +2593,8 @@ func (t Table) convertible(v Type, target Type, step bool) bool {
 // Backend returns the table for the passes after the checker. In it an instance of a
 // type declared with type parameters has the methods that were written into it, and
 // no others (see BindMethod), and such a declaration has none itself: its methods are
-// templates, for which no code is made.
+// templates, for which no code is made. A field of a view that borrows has the type of the
+// borrow in it, so that a view is a struct like any other there.
 func (t Table) Backend() Table {
 	kept := t
 	kept.backend = true
@@ -2443,7 +2610,50 @@ func (t Table) Backend() Table {
 			kept.AddMethod(Type(i), nameOnly(t.methods[m]))
 		}
 	}
+	kept.fields = []Field{}
+	shared := true
+	for _, f := range t.fields {
+		if t.apart(f) {
+			if shared {
+				// The type of a borrow may be a new one, which t is not to find.
+				kept.interned, shared = map[string]Type{}, false
+				for key, x := range t.interned {
+					kept.interned[key] = x
+				}
+			}
+			f.Type = kept.Borrow(f.Type, false, t.LentBits(f))
+		}
+		f.By = Invalid
+		kept.fields = append(kept.fields, f)
+	}
+	kept.joinViews()
+	kept.changes++
 	return kept
+}
+
+// joinViews gives named views that are built the same way (see sameViews) one struct type,
+// now that nothing tells how each of their fields was declared.
+func (t *Table) joinViews() {
+	first, joined := map[string]Type{}, map[Type]Type{}
+	for i, n := range t.types {
+		if n.kind != KindStruct || !n.view {
+			continue
+		}
+		key := fieldsKey(t.fields[n.first:n.first+n.count], true)
+		if at, ok := first[key]; ok {
+			joined[Type(i)] = at
+		} else {
+			first[key] = Type(i)
+		}
+	}
+	if len(joined) == 0 {
+		return
+	}
+	for i, n := range t.types {
+		if at, ok := joined[n.elem]; ok && n.kind == KindNamed {
+			t.types[i].elem = at
+		}
+	}
 }
 
 // nameOnly returns a method as the passes after the checker are given it. A method with

@@ -1,0 +1,25 @@
+package main
+
+type Scanner view struct {
+	input []byte
+	saved [8]byte
+	size  int
+}
+
+type Token view struct {
+	text []byte
+}
+
+func (s Scanner) token() []byte from &s { return s.saved[:s.size] }
+
+func (s Scanner) wrapped() Token from &s { return Token{text: s.saved[:s.size]} }
+
+func last(b []byte) []byte from b {
+	s := Scanner{input: b}
+	return s.token()
+}
+
+func main() {
+	b := []byte("ab")
+	println(len(last(b)))
+}

@@ -1,0 +1,56 @@
+// With `from &p` a method lends what the view holds itself, and the view stays where it is
+// for as long as the result is used.
+package main
+
+type Scanner view struct {
+	input []byte
+	saved [8]byte
+	size  int
+	marks [2]int
+}
+
+func (s inout Scanner) scan() bool {
+	s.size = 0
+	for len(s.input) > 0 {
+		c := s.input[0]
+		s.input = s.input[1:]
+		if c == ' ' {
+			break
+		}
+		s.saved[s.size] = c - 32
+		s.size++
+	}
+	s.marks[0]++
+	return s.size > 0
+}
+
+func (s Scanner) token() []byte from &s { return s.saved[:s.size] }
+
+func (s Scanner) mark(i int) int from &s { return s.marks[i] }
+
+func (s Scanner) left() []byte from s { return s.input }
+
+type Piece view struct {
+	of   []byte
+	from int
+}
+
+func (s Scanner) piece(i int) Piece from &s { return Piece{of: s.saved[i:s.size], from: i} }
+
+func rest(xs []int) []int from xs { return xs[1:] }
+
+func main() {
+	b := []byte("one three ")
+	s := Scanner{input: b}
+	for s.scan() {
+		t := s.token()
+		println(string(t), s.size, len(s.left()))
+		p := s.piece(1)
+		println(string(p.of), p.from)
+	}
+	println(s.mark(0), s.mark(1))
+	l := s.left()
+	s.size = 3
+	println(len(l), s.size)
+	println(rest([]int{1, 2, 3})[0])
+}

@@ -1,0 +1,83 @@
+==============================
+ViewType: with type parameters
+==============================
+
+package main
+
+type Pair[K, V any] view struct {
+	key   K
+	value V
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_parameter_list
+        (type_parameter_declaration
+          (type_identifier)
+          (type_identifier)
+          (type_constraint
+            (type_identifier))))
+      (view_struct_type
+        (struct_type
+          (field_declaration_list
+            (field_declaration
+              (field_identifier)
+              (type_identifier))
+            (field_declaration
+              (field_identifier)
+              (type_identifier))))))))
+
+=========================================
+ViewType: the names that Go programs give
+=========================================
+
+package main
+
+type view struct {
+	view []byte
+}
+
+type B view
+
+type (
+	C view struct{}
+	D struct{ v view }
+)
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (slice_type
+              (type_identifier)))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (type_identifier)))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (view_struct_type
+        (struct_type
+          (field_declaration_list))))
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (type_identifier)))))))

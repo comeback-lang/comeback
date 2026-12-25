@@ -1,0 +1,32 @@
+// A deferred call has a copy of the view that it is given, as it was then, and what the view
+// refers to stays lent until the function returns.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func (r Row) show(what string) { println(what, string(r.Key)) }
+
+func (r inout Row) cut() { r.Key = r.Key[1:] }
+
+func show(r Row, n int) { println(n, len(r.Key)) }
+
+func run() {
+	b := []byte("abcd")
+	r := Row{Key: b}
+	defer r.show("last")
+	defer show(r, 1)
+	r.cut()
+	defer show(r, 2)
+	r.cut()
+	println(string(r.Key), len(b))
+	for i := range 2 {
+		defer show(Row{Key: b[i:]}, 10+i)
+	}
+}
+
+func main() {
+	run()
+	println("done")
+}

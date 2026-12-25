@@ -1,0 +1,28 @@
+error[E0425]: values of type `Row` cannot be compared with `==`
+  at fail/view_equality_of_arrays.cb:10:42
+   |
+10 | func views(a Row, b Row) bool { return a == b }
+   |                                          ^^ `==` is not defined on `Row`
+   |
+note: a `Row` is a view, and a field of it borrows: two views may refer to the same values or to equal ones, and `==` would not say which is meant
+help: compare the fields that matter, one by one
+
+error[E0425]: values of type `[2]Row` cannot be compared with `==`
+  at fail/view_equality_of_arrays.cb:12:49
+   |
+12 | func arrays(c [2]Row, d [2]Row) bool { return c == d }
+   |                                                 ^^ `==` is not defined on `[2]Row`
+   |
+note: a `Row` is a view, and a field of it borrows: two views may refer to the same values or to equal ones, and `==` would not say which is meant
+help: compare the fields that matter of each element, one by one
+
+error[E0425]: values of type `[2][]Row` cannot be compared with `==`
+  at fail/view_equality_of_arrays.cb:14:55
+   |
+14 | func ofSlices(e [2][]Row, f [2][]Row) bool { return e == f }
+   |                                                       ^^ `==` is not defined on `[2][]Row`
+   |
+note: a `[2][]Row` holds a slice, and slices and maps have no `==`
+help: compare the lengths and then the elements, one by one
+
+cb: found 3 errors; run `cb explain E0425` to read more about the first

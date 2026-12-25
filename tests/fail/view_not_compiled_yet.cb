@@ -1,0 +1,46 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func (r Row) Len() int { return len(r.Key) }
+
+func two(b []byte) (Row, int) { return Row{Key: b}, 1 }
+
+func named(b []byte) (r Row) { return Row{Key: b} }
+
+func each(b []byte, f func(Row)) { f(Row{Key: b}) }
+
+type Source interface {
+	Next() Row?
+}
+
+func size(r Row) int { return len(r.Key) }
+
+func count(yield func(int) bool) { yield(1) }
+
+func find(b []byte) Row? {
+	for i := range count {
+		if i > 0 {
+			return Row{Key: b[i:]}
+		}
+	}
+	return none
+}
+
+func main() {
+	b := []byte("x")
+	r := Row{Key: b}
+	f := size
+	println(f(r))
+	g := r.Len
+	println(g())
+	h := func() int { return len(r.Key) }
+	println(h())
+	k := func(x Row) int { return 1 }
+	println(k(r))
+	for i := range count {
+		println(i, r.Len())
+	}
+}

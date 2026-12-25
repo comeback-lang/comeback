@@ -1,0 +1,45 @@
+error[E0813]: `f` does not live until the function returns, where a deferred call uses it
+  at fail/from_window_gone_or_changed.cb:12:3
+   |
+12 |         f := Bump(&xs[1:])
+   |         ^ a deferred call uses `f` here, and it runs when the function returns
+13 |         defer f()
+14 |     }
+   |     ~ `f` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `f` in the outermost block of the function, so that it lives until the function returns
+
+error[E0812]: `ys` is given another value while `f` borrows from it for writing
+  at fail/from_window_gone_or_changed.cb:20:7
+   |
+19 |     f := Bump(&ys)
+   |               ~~~ the result of `Bump(&ys)` borrows `ys` here, to write through it
+20 |     ys = &xs[2:]
+   |          ^^^^^^^ `ys` is given another value here
+21 |     f()
+   |     ~~~ `f` is used here, after that
+   |
+note: `ys` is a window, with a start and a length of its own. A function value that borrows a slice for writing refers to the place that has the slice: here that is `ys` itself and not the elements alone
+note: the function that is called there is declared with a `from` clause: the function value that it returns borrows from that argument, which stays lent from the call to the last use of the function value
+help: use `f` for the last time before this
+help: or declare a second variable for the other value, and leave `ys` as it is
+
+error[E0812]: `xs` is borrowed while `f` borrows from it for writing
+  at fail/from_window_gone_or_changed.cb:20:8
+   |
+18 |     ys := &xs[1:]
+   |            ~~~~~~ `ys` borrows `xs` here, to write through it
+19 |     f := Bump(&ys)
+   |               ~~~ the borrow is written through here
+20 |     ys = &xs[2:]
+   |           ^^^^^^ `xs` is borrowed here
+21 |     f()
+   |     ~~~ `f` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `f` was made from `ys`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `f` for the last time before this, or reach the value through `f` until then
+
+cb: found 3 errors; run `cb explain E0813` to read more about the first

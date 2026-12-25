@@ -75,7 +75,9 @@ func (t Table) TooLarge(x Type, l Layout) (large bool, own bool) {
 		parts = append(parts, n.elem, n.key)
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			parts = append(parts, t.fields[int(n.first)+i].Type)
+			if f := t.fields[int(n.first)+i]; !t.apart(f) {
+				parts = append(parts, f.Type)
+			}
 		}
 	case KindTuple, KindInterface:
 		for i := 0; i < int(n.count); i++ {
@@ -218,7 +220,11 @@ func (t Table) lay(u Type, l Layout) extent {
 	case KindStruct:
 		parts := []extent{}
 		for i := 0; i < int(n.count); i++ {
-			parts = append(parts, t.extent(t.fields[int(n.first)+i].Type, l))
+			if f := t.fields[int(n.first)+i]; t.apart(f) && !t.LentBits(f) {
+				parts = append(parts, pointer)
+			} else {
+				parts = append(parts, t.extent(f.Type, l))
+			}
 		}
 		return row(parts)
 	case KindTuple:

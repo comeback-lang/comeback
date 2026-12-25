@@ -81,6 +81,7 @@ func TestClassifyMarkers(t *testing.T) {
 	text := "package c\n\ntype E struct{}\n\nfunc (e E) Error() string {\n\treturn \"\"\n}\n\n" +
 		"func parse(s string) int ! E {\n\treturn 0\n}\n\n" +
 		"func check(s string) ! E {\n\treturn\n}\n\n" +
+		"func rest(p []int) []int from &p {\n\treturn p\n}\n\n" +
 		"func use(p inout []int, f func() []int?) {\n" +
 		"\tq := &p\n\tk := 6 & 3\n\tok := !(k == 2)\n\tn := int?(k)\n\tfor _, v := range &p {\n\t\tv = 1\n\t}\n\t_, _, _ = q, ok, n\n}\n"
 	got := classified(t, text)
@@ -93,6 +94,7 @@ func TestClassifyMarkers(t *testing.T) {
 		"ok name\n:= operator\n! operator\n( punctuation",
 		"int name\n? operator.optional\n( punctuation\nk name",
 		"range keyword\n& operator.borrow\np name",
+		"from keyword.ownership\n& operator.borrow\np name",
 	} {
 		if !strings.Contains(got, line) {
 			t.Errorf("the classes do not hold\n%s\ngot:\n%s", line, got)

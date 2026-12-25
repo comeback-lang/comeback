@@ -1,0 +1,14 @@
+error[E1501]: `s.token()` is no place of `b`, and `last` returns only what it lends from there
+  at fail/view_lends_itself_from_a_local.cb:19:9
+   |
+17 | func last(b []byte) []byte from b {
+   |                            ~~~~~~ what `last` returns borrows from `b`
+18 |     s := Scanner{input: b}
+   |     ~ `s` is declared here
+19 |     return s.token()
+   |            ^^^^^^^^^ `s` belongs to `last`, and is gone when the function returns
+   |
+note: a result `from b` is lent and not given: the caller uses it where it is, in `b`, and frees nothing. So what is returned is a place of `b`: the parameter itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause
+
+cb: found 1 error; run `cb explain E1501` to read more about it

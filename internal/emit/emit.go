@@ -54,6 +54,7 @@ type emitter struct {
 	// keyDescs has the descriptors of the map types for an entry whose value left it.
 	keyDescs map[types.Type]string
 	made     []string              // helper functions generated on the way, in order
+	absent   map[types.Type]bool   // the optional types that the program has a constant `none` of
 	tys      map[types.Type]string // the LLVM type of each type asked for so far
 	drops    map[types.Type]string // the functions that free what a value of a type owns
 	keeps    map[types.Type]string // the functions that take a count for every string a value of a type holds
@@ -120,7 +121,7 @@ type emitter struct {
 
 // Emit returns the LLVM IR of a program.
 func Emit(p mir.Program, opts Options) string {
-	e := emitter{p: p, opts: opts, used: map[string]bool{}, eqs: map[types.Type]string{}, hashes: map[types.Type]string{}, descs: map[types.Type]string{}, made: []string{}}
+	e := emitter{p: p, opts: opts, used: map[string]bool{}, eqs: map[types.Type]string{}, hashes: map[types.Type]string{}, descs: map[types.Type]string{}, absent: map[types.Type]bool{}, made: []string{}}
 	e.tys, e.sized = map[types.Type]string{}, []types.Type{}
 	e.drops, e.keeps = map[types.Type]string{}, map[types.Type]string{}
 	e.keyDescs = map[types.Type]string{}
@@ -779,7 +780,7 @@ func (e *emitter) value(o mir.Operand) string {
 		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer || e.kind(o.Type) == types.KindRaw:
 			return "null"
 		case e.kind(o.Type) == types.KindBorrow && !e.p.Types.HoldsBits(o.Type):
-			return "null"
+			return e.none(e.p.Types.Elem(e.under(o.Type)))
 		}
 		return "zeroinitializer"
 	case mir.OperandCopy, mir.OperandMove:
@@ -809,6 +810,39 @@ func (e *emitter) pointer(o mir.Operand) string {
 func (e *emitter) zero(at string, t types.Type) {
 	e.m.Declare("void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
 	e.line("call void @llvm.memset.p0.i64(ptr " + at + ", i8 0, i64 " + e.size(t) + ", i1 false)")
+	e.nones(at, t)
+}
+
+// nones gives the fields of a view that borrow an optional, at the address of the view, their
+// zero value, which is no null address.
+func (e *emitter) nones(at string, t types.Type) {
+	T := e.p.Types
+	if !T.IsView(t) {
+		return
+	}
+	for i := 0; i < T.NumFields(e.under(t)); i++ {
+		ft := T.Field(e.under(t), i).Type
+		if !T.IsView(ft) && !(e.kind(ft) == types.KindBorrow && T.HasZero(ft) && !T.HoldsBits(ft)) {
+			continue
+		}
+		field := e.def("getelementptr inbounds " + e.ty(t) + ", ptr " + at + ", i32 0, i32 " + strconv.Itoa(i))
+		if T.IsView(ft) {
+			e.nones(field, ft)
+			continue
+		}
+		e.line("store ptr " + e.none(T.Elem(e.under(ft))) + ", ptr " + field)
+	}
+}
+
+// none returns the address of the zero value of an optional type, a constant of the program:
+// what a borrow of one refers to where it was given nothing. A borrow is never null.
+func (e *emitter) none(t types.Type) string {
+	name := "@.none." + strconv.Itoa(int(t))
+	if !e.absent[t] {
+		e.absent[t] = true
+		e.m.Variable(name + " = private unnamed_addr constant " + e.ty(t) + " zeroinitializer")
+	}
+	return name
 }
 
 // copy copies the value of a type kept in memory from one address to another.

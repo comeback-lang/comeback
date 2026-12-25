@@ -1,0 +1,90 @@
+// A field of a copy type is a value, and any other field is what it was given, where it is.
+package main
+
+type Named interface {
+	Name() string
+}
+
+type Cat struct {
+	lives []int
+	name  string
+}
+
+func (c Cat) Name() string { return c.name }
+
+type State enum {
+	Idle
+	Busy
+}
+
+type Scale [2]int
+
+type All view struct {
+	n     int
+	s     string
+	b     bool
+	st    State
+	size  Scale
+	xs    []int
+	names []string
+	m     map[string]int
+	cat   Cat
+	owned *Cat
+	who   Named
+	maybe Cat?
+	count int?
+	grid  [2][]int
+	run   func(int) int
+}
+
+type Plain view struct {
+	n     int
+	s     string
+	xs    []int
+	m     map[string]int
+	maybe Cat?
+	count int?
+}
+
+func show(a All) {
+	println(a.n, a.s, a.b, a.st == Idle, a.size[1])
+	println(len(a.xs), a.xs[2], a.names[1], a.m["two"] or { 0 }, len(a.m))
+	println(a.cat.name, a.cat.lives[0], a.owned.name, a.who.Name())
+	if c := &a.maybe {
+		println("maybe", c.name)
+	} else {
+		println("no cat")
+	}
+	println(a.count or { 0 - 1 }, a.grid[1][0], a.run(20))
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	names := []string{"a", "b"}
+	m := map[string]int{"two": 2}
+	cat := Cat{lives: []int{9}, name: "tom"}
+	owned := new(Cat{lives: []int{8}, name: "tib"})
+	var who Named = Cat{lives: []int{}, name: "who"}
+	var maybe Cat? = Cat{lives: []int{}, name: "may"}
+	grid := [2][]int{[]int{1}, []int{2}}
+	add := 1
+	run := func(n int) int { return n + add }
+	a := All{n: 7, s: "text", b: true, st: Busy, size: Scale{3, 4}, xs: xs, names: names, m: m, cat: cat, owned: owned, who: who, maybe: maybe, count: 5, grid: grid, run: run}
+	show(a)
+	a.n, a.s, a.b, a.st, a.size[1], a.count = 8, "new", false, Idle, 40, none
+	a.maybe = none
+	a.xs = xs[:0]
+	a.xs = []int{}
+	other := Cat{lives: []int{3, 2}, name: "other"}
+	a.cat = other
+	a.xs = other.lives
+	println(a.n, a.s, a.b, a.st == Idle, a.size[1], a.count == none, a.maybe == none)
+	println(len(a.xs), a.cat.name, cat.name)
+
+	// What a view starts as.
+	var p Plain
+	println(p.n, len(p.s), len(p.xs), len(p.m), p.maybe == none, p.count == none)
+	p.m = m
+	println(p.m["two"] or { 0 })
+	println(len(Plain{s: "x"}.s))
+}

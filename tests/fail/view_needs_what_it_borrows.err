@@ -1,0 +1,10 @@
+error[E0511]: field `at` of `Look` needs a value: it borrows an `Entry`, and there is none that it could refer to
+  at fail/view_needs_what_it_borrows.cb:13:7
+   |
+13 |     a := Look{}
+   |          ^^^^^^ this literal leaves `at` out
+   |
+note: a field of a view that borrows a slice, a map or an optional can be left out, and is empty then; one that borrows anything else always refers to a value
+help: give it a value in the literal: `at: ...`
+
+cb: found 1 error; run `cb explain E0511` to read more about it

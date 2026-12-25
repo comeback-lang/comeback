@@ -1,0 +1,57 @@
+// A view is passed as any other value: read, copied, changed where it is, or given.
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func size(r Row) int { return len(r.Key) + r.n }
+
+// A parameter that is given another value is a variable of the function.
+func moved(r Row, by int) int {
+	r.Key = r.Key[by:]
+	r.n = 0
+	return size(r)
+}
+
+func (r inout Row) skip(by int) {
+	r.Key = r.Key[by:]
+	r.n += by
+}
+
+func (r inout Row) reset(to Row) int {
+	was := r.n
+	r.n = to.n
+	return was
+}
+
+func given(r sink Row) int {
+	r.n = 100
+	return size(r)
+}
+
+func both(a inout Row, b Row) int {
+	a.skip(1)
+	return size(a) - size(b)
+}
+
+func whole(r inout Row) {
+	r = Row{Key: r.Key[:1], n: r.n}
+}
+
+func main() {
+	b := []byte("abcdef")
+	r := Row{Key: b, n: 1}
+	println(size(r), moved(r, 4), size(r))
+	r.skip(2)
+	println(len(r.Key), r.n, string(r.Key))
+	println(given(r), r.n)
+	println(both(&r, r), size(r))
+	println(r.reset(Row{n: 50}), r.n)
+	whole(&r)
+	println(string(r.Key), r.n)
+	b[3] = 'X'
+	s := Row{Key: b[3:4]}
+	println(string(s.Key))
+}

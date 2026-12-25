@@ -1,0 +1,86 @@
+package main
+
+// A slice of views that a variable or a view owns is cut where it is, as any other slice: the
+// views that stay go on to borrow what they did.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+func split(b []byte) []Row {
+	out := []Row{}
+	for i := 0; i < len(b); i += 2 {
+		out = append(out, Row{Key: b[i:min(i+2, len(b))], n: i})
+	}
+	return out
+}
+
+func show(what string, rows []Row) {
+	print(what)
+	for _, r := range rows {
+		print(" ", string(r.Key), " ", r.n)
+	}
+	println()
+}
+
+func head(rows sink []Row, n int) []Row {
+	rows = rows[:n]
+	return rows
+}
+
+func (p inout Page) keep(n int) { p.rows = p.rows[:n] }
+
+// nested pairs the brackets of a text: the rows are a stack that grows and is cut.
+func nested(b []byte) int {
+	open := []Row{}
+	pairs := 0
+	for i, c := range b {
+		if c == '(' {
+			open = append(open, Row{Key: b[i:], n: i})
+			continue
+		}
+		if c != ')' {
+			continue
+		}
+		if len(open) == 0 {
+			return -1
+		}
+		last := open[len(open)-1]
+		open = open[:len(open)-1]
+		println("pair", last.n, i, string(last.Key[:i-last.n+1]))
+		pairs++
+	}
+	show("left", open)
+	return pairs
+}
+
+func main() {
+	b := []byte("abcdefgh")
+	rows := split(b)
+	first := rows[0]
+	rows = rows[:3]
+	show("three", rows)
+	rows = rows[:len(rows)-1]
+	show("two", rows)
+	rows = append(rows, first)
+	show("again", rows)
+	rows = rows[:0]
+	show("none", rows)
+	rows = []Row{}
+	b[0] = 'x'
+	rows = append(rows, Row{Key: b[:1], n: 9})
+	show("new", rows)
+	show("head", head(split(b), 2))
+	p := Page{src: b, rows: split(b)}
+	p.keep(1)
+	p.rows = append(p.rows, Row{Key: p.src[6:], n: 7})
+	show("page", p.rows)
+	println(nested([]byte("a(b(c)d)(")))
+	println(nested([]byte("())")))
+}

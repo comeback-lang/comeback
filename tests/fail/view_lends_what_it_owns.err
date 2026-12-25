@@ -1,0 +1,84 @@
+error[E1501]: `Request.words` returns a borrow of `r.text`, which the view `r` holds itself, and its result borrows what `r` borrows
+  at fail/view_lends_what_it_owns.cb:20:42
+   |
+20 | func (r Request) words() []byte from r { return r.text }
+   |                                 ~~~~~~ the result borrows from `r`
+   |                                          ^^^^^^^^^^^^^ this may refer to `r.text`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from r` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `r` where it is for as long as it uses the result
+   |
+20 | func (r Request) words() []byte from &r { return r.text }
+   |                                      +
+
+error[E1501]: `Request.shown` returns a borrow of `r.text`, which the view `r` holds itself, and its result borrows what `r` borrows
+  at fail/view_lends_what_it_owns.cb:24:42
+   |
+24 | func (r Request) shown() Header from r { return Header{Name: r.text} }
+   |                                 ~~~~~~ the result borrows from `r`
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `r.text`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from r` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `r` where it is for as long as it uses the result
+   |
+24 | func (r Request) shown() Header from &r { return Header{Name: r.text} }
+   |                                      +
+
+error[E1501]: `list` returns a borrow of `r.text`, which the view `r` holds itself, and its result borrows what `r` borrows
+  at fail/view_lends_what_it_owns.cb:32:2
+   |
+26 | func list(r Request) []Header from r {
+   |                               ~~~~~~ the result borrows from `r`
+  ...
+31 |     out = append(out, Header{Name: r.text})
+   |                                    ~~~~~~ `r.text` is borrowed here
+32 |     return out
+   |     ^^^^^^^^^^ this may refer to `r.text`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from r` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `r` where it is for as long as it uses the result
+   |
+26 | func list(r Request) []Header from &r {
+   |                                    +
+
+error[E1501]: `parse` returns a borrow of `c`, which is gone when the function returns
+  at fail/view_lends_what_it_owns.cb:37:2
+   |
+35 | func parse(b []byte) Request {
+   |            ~ with no `from` clause, the result borrows from `b`, the one parameter that it can borrow from
+36 |     c := clone(b)
+37 |     return Request{Path: b, Headers: []Header{Header{Name: c}}}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: what is returned is lent by `b` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E0811]: `r` is moved while `h` borrows from it
+  at fail/view_lends_what_it_owns.cb:44:7
+   |
+43 |     h := Header{Name: r.text}
+   |                       ~~~~~~ `h` borrows from `r` here
+44 |     s := r
+   |          ^ `r` is moved here
+45 |     println(len(h.Name), len(s.Path))
+   |                 ~~~~~~ `h` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `h` for the last time before `r` is moved: a borrow ends where it is last used
+
+error[E0810]: `q.text` is changed while `h` borrows from it
+  at fail/view_lends_what_it_owns.cb:52:2
+   |
+51 |     h := Header{Name: q.text}
+   |                       ~~~~~~ `h` borrows `q.text` here
+52 |     q.text = append(q.text, '!')
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `q.text` is changed here
+53 |     println(len(h.Name))
+   |                 ~~~~~~ `h` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `h` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 6 errors; run `cb explain E1501` to read more about the first

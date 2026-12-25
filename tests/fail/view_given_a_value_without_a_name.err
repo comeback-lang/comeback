@@ -1,0 +1,78 @@
+error[E1505]: `text()` is a value that no variable holds, and `r.text` only borrows one
+  at fail/view_given_a_value_without_a_name.cb:32:11
+   |
+32 |     r.text = text()
+   |              ^^^^^^ this is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: give the value a name before the statement, `held := text()`, and give the view `held`
+
+error[E1505]: `clone(r.text)` is a value that no variable holds, and `r.text` only borrows one
+  at fail/view_given_a_value_without_a_name.cb:33:11
+   |
+33 |     r.text = clone(r.text)
+   |              ^^^^^^^^^^^^^ this is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: give the value a name before the statement, `held := clone(r.text)`, and give the view `held`
+
+error[E1505]: `f` is a `File`, and `r.to` borrows a place that holds a `Writer`
+  at fail/view_given_a_value_without_a_name.cb:34:9
+   |
+34 |     r.to = f
+   |            ^ to store this, a `Writer` would be made of it here, which is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: declare a variable of the type before the statement, `var to Writer = f`, and give the view `to`
+
+error[E1505]: `[]string{"a"}` is a `[]string`, and `r.cause` borrows a place that holds a `[]string?`
+  at fail/view_given_a_value_without_a_name.cb:35:12
+   |
+35 |     r.cause = []string{"a"}
+   |               ^^^^^^^^^^^^^ to store this, a `[]string?` would be made of it here, which is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: declare a variable of the type before the statement, `var cause []string? = []string{"a"}`, and give the view `cause`
+
+error[E1505]: `File{}` is a value that no variable holds, and `r.last` only borrows one
+  at fail/view_given_a_value_without_a_name.cb:36:11
+   |
+36 |     r.last = File{}
+   |              ^^^^^^ this is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: give the value a name before the statement, `last := File{}`, and give the view `last`
+
+error[E1505]: `3` is a value that no variable holds, and the field `of` of `Cell[int]` only borrows one
+  at fail/view_given_a_value_without_a_name.cb:38:21
+   |
+38 |     c := Cell[int]{of: 3}
+   |                        ^ this is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+note: the field is declared with a type parameter, so it borrows for every type argument, also for one whose values are copied
+help: give the value a name before the statement, `of := 3`, and give the view `of`
+
+error[E0801]: `&` marks what may be changed, and the field `to` of `Report` only reads what it is given
+  at fail/view_given_a_value_without_a_name.cb:40:18
+   |
+40 |     s := Report{to: &w, last: &f}
+   |                     ^ the value is lent for reading
+   |
+help: remove the `&`
+   |
+40 |     s := Report{to: &w, last: &f}
+   |                     -
+
+error[E0801]: `&` marks what may be changed, and the field `last` of `Report` only reads what it is given
+  at fail/view_given_a_value_without_a_name.cb:40:28
+   |
+40 |     s := Report{to: &w, last: &f}
+   |                               ^ the value is lent for reading
+   |
+help: remove the `&`
+   |
+40 |     s := Report{to: &w, last: &f}
+   |                               -
+
+cb: found 8 errors; run `cb explain E1505` to read more about the first

@@ -1,0 +1,31 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func row(b []byte) Row { return Row{Key: b} }
+
+func show(r Row) { println(len(r.Key)) }
+
+func main() {
+	keep := []byte("keep")
+	r := row(keep)
+	for i := range 2 {
+		b := make([]byte, i+1)
+		r = row(b)
+	}
+	println(len(r.Key))
+
+	s := row([]byte("temporary"))
+	println(len(s.Key))
+
+	defer show(Row{Key: []byte("deferred")})
+
+	t := Row{Key: keep}
+	if len(keep) > 2 {
+		c := clone(keep)
+		t.Key = c
+	}
+	show(t)
+}

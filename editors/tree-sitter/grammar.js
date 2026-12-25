@@ -101,6 +101,9 @@ module.exports = grammar({
     // In a struct, List[int] embeds a type with its type arguments, and list [4]int is a
     // field of an array type: what follows the brackets shows which.
     [$._field_identifier, $._type_identifier],
+    // In a view struct, sink[int] is a type with its type arguments, and sink [4]int is a
+    // mode before an array type.
+    [$._sink, $._sink_type],
   ],
 
   rules: {
@@ -157,13 +160,12 @@ module.exports = grammar({
     // TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
     type_declaration: $ => seq('type', choice($.type_spec, $.type_alias, group($, choice($.type_spec, $.type_alias)))),
 
-    // TypeSpec = identifier ( [ TypeParameters ] [ "=" ] Type | EnumType ) .
-    // comeback's view struct is read too. A type named enum, as in Go code, is still a
-    // name: type T enum.
+    // TypeSpec = identifier ( [ TypeParameters ] ( [ "=" ] Type | ViewType ) | EnumType ) .
+    // A type named view or enum, as in Go code, is still a name: type T enum.
     type_spec: $ => seq(
       field('name', $._type_identifier),
       optional(field('type_parameters', $.type_parameter_list)),
-      field('type', choice($._type, $.view_struct_type, $.enum_type, alias('enum', $.type_identifier))),
+      field('type', choice($._type, $.view_struct_type, $.enum_type, alias(choice('view', 'enum'), $.type_identifier))),
     ),
     type_alias: $ => seq(
       field('name', $._type_identifier),
@@ -172,8 +174,29 @@ module.exports = grammar({
       field('type', $._type),
     ),
 
-    // comeback's view struct: "view" StructType, a struct that may hold borrows.
-    view_struct_type: $ => seq('view', field('struct', $.struct_type)),
+    // comeback's view struct, a struct that holds borrows:
+    // ViewType  = "view" "struct" "{" { ViewField ";" } "}" .
+    // ViewField = IdentifierList [ "sink" ] Type .
+    view_struct_type: $ => seq('view', field('struct', alias($._view_struct, $.struct_type))),
+    _view_struct: $ => seq('struct', alias($._view_fields, $.field_declaration_list)),
+    _view_fields: $ => block($, alias($._view_field, $.field_declaration)),
+    // An embedded field, which a view cannot have, is read too.
+    _view_field: $ => choice(
+      seq(
+        commaSep1(field('name', $._field_identifier)),
+        choice(
+          seq(optional(field('mode', alias($._sink, $.mode))), field('type', $._type)),
+          field('type', choice(alias('sink', $.type_identifier), alias($._sink_type, $.generic_type))),
+        ),
+      ),
+      field('type', choice($._type_name, $.generic_type)),
+    ),
+    // A type named sink, as in Go code, is still a name: x sink, x sink[int].
+    _sink: _ => 'sink',
+    _sink_type: $ => prec.dynamic(1, seq(
+      field('type', alias('sink', $.type_identifier)),
+      field('type_arguments', $.type_arguments),
+    )),
 
     // comeback's closed enum (specification, Enums), a type whose only values are the
     // members of its block:
@@ -955,16 +978,16 @@ module.exports = grammar({
 });
 
 // signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ]
-// [ "from" identifier { "." identifier } { "," identifier { "." identifier } } ], with
-// Result = Parameters | PlainType, to be spread into the rule that has it. The from
-// clause names the parameter that the result borrows from; a list of sources and a
-// part of a parameter are read, and reported by the compiler as not compiled yet.
+// [ "from" Source { "," Source } ], with Result = Parameters | PlainType and
+// Source = [ "&" ] identifier { "." identifier }, to be spread into the rule that has it.
+// The from clause names the parameter that the result borrows from; a list of sources and
+// a part of a parameter are read, and reported by the compiler as not compiled yet.
 function signature($) {
   return [
     field('parameters', $.parameter_list),
     optional(field('result', choice($.parameter_list, $._plain_type))),
     optional(seq('!', field('error', $._plain_type))),
-    optional(seq('from', commaSep1(field('from', seq(name($), repeat(seq('.', name($)))))))),
+    optional(seq('from', commaSep1(field('from', seq(optional('&'), name($), repeat(seq('.', name($)))))))),
   ];
 }
 

@@ -1,0 +1,21 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Parser
+      type: StructType view
+        Field
+          names:
+            Ident toks
+          type: SliceType
+            element: Ident Token
+        Field
+          names:
+            Ident pos
+            Ident limit
+          type: Ident int
+        Field sink
+          names:
+            Ident errs
+            Ident seen
+          type: SliceType
+            element: Ident string

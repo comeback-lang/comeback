@@ -637,6 +637,13 @@ func (c *checker) captures(fi int32) {
 
 func (c *checker) capturesIn(node int32, fi int32, list *[]Capture, seen map[string]bool) {
 	if obj := c.capturePath(node, fi); obj != 0 {
+		if c.anyView && c.info.Objects[obj].Type != types.Invalid && c.info.Types.HoldsBorrow(c.info.Objects[obj].Type) {
+			if !seen[c.info.Objects[obj].Name] {
+				seen[c.info.Objects[obj].Name] = true
+				c.notYet(c.span(node), "views that a function literal takes from the function around it", []string{"read what the literal needs before it, into variables that hold values of their own"})
+			}
+			return
+		}
 		key := c.text(node)
 		if !seen[key] {
 			seen[key] = true
@@ -911,6 +918,10 @@ func (c *checker) funcValue(x *operand) {
 		c.fromValue(x.node, fi, false)
 		sig = types.Invalid
 	}
+	if sig != types.Invalid && c.takesView(sig) {
+		c.notYet(c.span(x.node), "functions that take a view and are used as values", []string{"call the function where it is needed: `" + c.text(x.node) + "(...)`"})
+		sig = types.Invalid
+	}
 	if sig == types.Invalid || !c.sound(fi) {
 		x.mode = modeInvalid
 		c.info.TypeOf[x.node] = types.Invalid
@@ -933,6 +944,10 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	name := c.tree.Name(n.B)
 	use := c.usedAs(node)
 	c.useNode = 0
+	if x.typ != types.Invalid && c.info.Types.HoldsBorrow(x.typ) {
+		c.notYet(c.span(node), "methods of a view that are used as values", []string{"call the method where it is needed: `" + c.text(node) + "(...)`"})
+		return invalid()
+	}
 	if mode == types.ModeSink {
 		d := diag.Diagnostic{
 			Code:    diag.MovedOutOfPlace,
@@ -1196,6 +1211,18 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		c.info.Objects[f.root].calledLent = node
 		c.changes(f.root, node, how)
 		c.wrote(f.root, node)
+	case o.field != 0:
+		// What a field of a view borrows, which others may be reading.
+		at := c.tree.Node(o.field)
+		name, view := c.tree.Name(at.B), c.info.TypeOf[c.strip(at.A)]
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": a field of a view only reads what it borrows"
+		d.Related = []diag.Label{}
+		if decl := c.fieldDecl(view, types.Selection{}, name); decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(decl), Text: "`" + name + "` is declared here, and is lent for reading"}}
+		}
+		d.Help = []string{"where the function that is kept there changes nothing it captured, its type is written without `mutating`", "or mark the field `sink`: the view then owns the function that it is given"}
+		c.report(d)
+		return false
 	case c.locked(f.root) && c.readCall(f.root) != 0:
 		// What a call lends for reading, or a variable that is bound to it.
 		call := c.readCall(f.root)

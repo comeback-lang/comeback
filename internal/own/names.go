@@ -267,7 +267,7 @@ func (ls *loans) lentAndNamed(n naming, b int, st *held) []lentNamed {
 		globals := []int32{}
 		if a.place.Global {
 			globals = append(globals, a.place.Root)
-		} else if h := ls.holder(a.place); h >= 0 && st.words > 0 {
+		} else if h := ls.row(a.place); h >= 0 && st.words > 0 {
 			// What is lent is reached through a borrow: of a package variable, when
 			// one of the loans it carries is.
 			for id, l := range ls.list {
@@ -319,7 +319,7 @@ func (ls *loans) globalsOf(place mir.Place, st *held, written bool) []int32 {
 		out = append(out, place.Root)
 		return out
 	}
-	h := ls.holder(place)
+	h := ls.row(place)
 	if h < 0 || st.words == 0 {
 		return out
 	}

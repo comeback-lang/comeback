@@ -1,0 +1,20 @@
+package main
+
+// A view that owns a part is still a view: it has no cleanup method, embeds nothing, and its
+// methods do not take it over.
+
+type Request view struct {
+	Path    []byte
+	Headers sink [][]byte
+}
+
+func (r inout Request) cleanup() {}
+
+func (r sink Request) Done() {}
+
+type Embeds view struct {
+	Request
+	more sink []int
+}
+
+func main() {}

@@ -123,7 +123,11 @@ func FuncText(p Program, f Func) string {
 		b.WriteString("carrier ")
 	}
 	if f.From != 0 {
-		b.WriteString("from _" + strconv.Itoa(int(f.Params[f.From-1])) + " ")
+		if f.FromSelf {
+			b.WriteString("from &_" + strconv.Itoa(int(f.Params[f.From-1])) + " ")
+		} else {
+			b.WriteString("from _" + strconv.Itoa(int(f.Params[f.From-1])) + " ")
+		}
 	}
 	b.WriteString("func " + f.Name + "(" + list(f.Params) + ")")
 	if len(f.Results) > 0 {

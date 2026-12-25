@@ -1280,7 +1280,16 @@ func (c *checker) assignValue(l int32, r int32) {
 		return
 	}
 	c.assignedHeld = false
+	outer := c.fieldAssigned
+	c.fieldAssigned = c.strip(l)
 	lhs, blank := c.target(l)
+	c.fieldAssigned = outer
+	if f, lent := c.borrowingField(l); lent && !blank && lhs.mode != modeInvalid {
+		context, _ := c.contextOf(l)
+		root := c.info.Objects[lhs.root]
+		c.fieldGiven(r, f, context, lhs.root != 0 && (root.Param && root.Mode == types.ModeInout || root.Borrow))
+		return
+	}
 	if blank {
 		c.expect(r, useDropped)
 		x := c.expr(r)
@@ -1859,6 +1868,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 		v := c.tree.ListAt(n.A, i)
 		return c.tree.Node(v).Kind != syntax.NodeIdent || c.tree.Name(v) != "_"
 	}
+	refused := -1 // the variable of the loop that was reported
 	if !borrowing && lends {
 		// A loop that copies cannot make its variables from values of a move type.
 		at, t, part := 1, value, "element"
@@ -1907,6 +1917,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 			c.report(d)
 		}
 		if named(at) && t != types.Invalid && !T.IsCopy(t) {
+			refused = at
 			if at == 0 {
 				key = types.Invalid
 			} else {
@@ -1916,6 +1927,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 	}
 	if borrowing && lends {
 		if n.Op != syntax.Define && named(1) {
+			refused = 1
 			v := c.tree.ListAt(n.A, 1)
 			c.report(diag.Diagnostic{
 				Code:    diag.BorrowMisplaced,
@@ -1963,6 +1975,13 @@ func (c *checker) rangeStmt(node int32, label string) {
 				kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true}
 			}
 			c.variable(v, t, kind, 0, x.root)
+			continue
+		}
+		if refused == i && c.tree.Node(c.strip(v)).Kind == syntax.NodeSelector {
+			outer := c.fieldAssigned
+			c.fieldAssigned = c.strip(v)
+			c.expr(v)
+			c.fieldAssigned = outer
 			continue
 		}
 		lhs, blank := c.target(v)
@@ -2566,7 +2585,15 @@ func (c *checker) returnStmt(node int32) {
 	}
 	// In the body of a loop over a function, the function around the loop returns.
 	fn := c.returnsFrom()
-	c.returnsThrough(c.tree.ListLen(n.A) == 0)
+	if !c.returnsThrough(c.tree.ListLen(n.A) == 0, n.Span) {
+		for i := 0; i < c.tree.ListLen(n.A); i++ {
+			// What the values are made of is used, whatever becomes of them.
+			if x := c.expr(c.tree.ListAt(n.A, i)); x.mode != modeNone {
+				c.discard(&x)
+			}
+		}
+		return
+	}
 	f := c.info.Funcs[fn]
 	decl := c.tree.Node(f.Decl)
 	count, results := c.tree.ListLen(n.A), len(f.Results)

@@ -248,3 +248,40 @@ func TestVerifyHoldsTheMarkOfNoPreemption(t *testing.T) {
 		}
 	}
 }
+
+// TestVerifyHoldsACleanupMethodToValues is the second net of the rule that no type with views has
+// a cleanup method: the method runs where the value ends, which counts as no use of what the
+// views borrow. The checker refuses the declaration, and the verifier the function.
+func TestVerifyHoldsACleanupMethodToValues(t *testing.T) {
+	cleans := func(under func(T *types.Table) types.Type) string {
+		p := calling()
+		T := &p.Types
+		value := T.NewNamed("Rows", 0)
+		T.SetUnderlying(value, under(T))
+		T.AddMethod(value, types.Method{Name: types.Cleanup, Mode: types.ModeInout, Func: 0})
+		p.Funcs[0].Unsafe = false
+		p.Funcs[0].Params = []int32{0}
+		p.Funcs[0].Locals = []Local{{Kind: LocalParam, Name: "r", Type: value, Ref: true}}
+		p.Funcs[1].Blocks[0].Term = Term{Kind: TermReturn}
+		return strings.Join(Verify(p), "\n")
+	}
+	const finding = "a cleanup method of the type Rows, which holds a borrow"
+	view := func(T *types.Table) types.Type {
+		bytes := T.Slice(types.Uint8)
+		return T.ViewStruct([]types.Field{{Name: "key", Type: bytes, By: bytes}})
+	}
+	for name, under := range map[string]func(T *types.Table) types.Type{
+		"a view":              view,
+		"a slice of views":    func(T *types.Table) types.Type { return T.Slice(view(T)) },
+		"an array of views":   func(T *types.Table) types.Type { return T.Array(view(T), 2) },
+		"an optional view":    func(T *types.Table) types.Type { return T.Optional(view(T)) },
+		"a slice of the last": func(T *types.Table) types.Type { return T.Slice(T.Optional(view(T))) },
+	} {
+		if problems := cleans(under); !strings.Contains(problems, finding) {
+			t.Errorf("a cleanup method of %s is accepted:\n%s", name, problems)
+		}
+	}
+	if problems := cleans(func(T *types.Table) types.Type { return T.Slice(types.Int) }); strings.Contains(problems, "holds a borrow") {
+		t.Errorf("a cleanup method of a slice of numbers is refused:\n%s", problems)
+	}
+}

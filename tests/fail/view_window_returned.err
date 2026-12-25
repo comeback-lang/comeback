@@ -1,0 +1,109 @@
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/view_window_returned.cb:21:21
+   |
+21 |     return P[[]int]{x: ys}
+   |     ~~~~~~~~~~~~~~~~~~~~~~ `ys` is freed here, where its scope ends
+   |     ~~~~~~~~~~~~~~~~~~~~~~ and the borrow is used here, after that
+   |                        ^^ `ys` is borrowed here
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `ys` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `ys` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `ys` has
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/view_window_returned.cb:26:19
+   |
+26 |     p := P[[]int]{x: ys}
+   |                      ^^ `p` borrows `ys` here
+27 |     return p
+   |     ~~~~~~~~ `ys` is freed here, where its scope ends
+   |     ~~~~~~~~ and `p` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `ys` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `ys` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `ys` has
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E1501]: `moved` returns a borrow of `xs`, which is gone when the function returns
+  at fail/view_window_returned.cb:32:2
+   |
+30 | func moved(xs []int) P[[]int] from xs {
+   |                               ~~~~~~~ the result borrows from `xs`
+31 |     xs = xs[1:]
+32 |     return P[[]int]{x: xs}
+   |     ^^^^^^^^^^^^^^^^^^^^^^ this may refer to `xs`
+   |
+note: what is returned is lent by `xs` and not given: it refers to what the caller has already
+note: `xs` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `xs` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E0813]: `r` does not live as long as the borrow of it
+  at fail/view_window_returned.cb:37:21
+   |
+37 |     return P[[]int]{x: r}
+   |     ~~~~~~~~~~~~~~~~~~~~~ `r` is freed here, where its scope ends
+   |     ~~~~~~~~~~~~~~~~~~~~~ and the borrow is used here, after that
+   |                        ^ `r` is borrowed here
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `r` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `r` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `r` has
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `row` does not live as long as the borrow of it
+  at fail/view_window_returned.cb:42:21
+   |
+42 |     return P[[]int]{x: row}
+   |     ~~~~~~~~~~~~~~~~~~~~~~~ `row` is freed here, where its scope ends
+   |     ~~~~~~~~~~~~~~~~~~~~~~~ and the borrow is used here, after that
+   |                        ^^^ `row` is borrowed here
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `row` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `row` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `row` has
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/view_window_returned.cb:47:12
+   |
+47 |     return of(ys)
+   |     ~~~~~~~~~~~~~ `ys` is freed here, where its scope ends
+   |     ~~~~~~~~~~~~~ and the result of `of(ys)` is used here, after that
+   |               ^^ the result of `of(ys)` borrows `ys` here
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `ys` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `ys` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+note: the function that is called there returns a view of `ys`, and what the view refers to is not known here, so that all of `ys` stays lent from the call to the last use of the view
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `ys` has
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/view_window_returned.cb:52:21
+   |
+52 |     return P[[]int]{x: ys}
+   |     ~~~~~~~~~~~~~~~~~~~~~~ `ys` is freed here, where its scope ends
+   |     ~~~~~~~~~~~~~~~~~~~~~~ and the borrow is used here, after that
+   |                        ^^ `ys` is borrowed here
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `ys` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `ys` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `ys` has
+help: or keep what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/view_window_returned.cb:58:32
+   |
+58 |     out = append(out, P[[]int]{x: ys})
+   |                                   ^^ `out` borrows `ys` here
+59 |     return out
+   |     ~~~~~~~~~~ `ys` is freed here, where its scope ends
+   |     ~~~~~~~~~~ and `out` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `ys` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `ys` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `ys` has
+help: or keep what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+cb: found 8 errors; run `cb explain E0813` to read more about the first

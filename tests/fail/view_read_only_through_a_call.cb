@@ -1,0 +1,21 @@
+package main
+
+type Scanner view struct {
+	input []byte
+	marks [2]int
+}
+
+func (s inout Scanner) mark(i int) int from &s { return s.marks[i] }
+
+func (s inout Scanner) left() []byte from s { return s.input }
+
+func main() {
+	b := []byte("ab")
+	s := Scanner{input: b}
+	m := &s.mark(1)
+	m = 7
+	s.mark(0) = 1
+	c := s.left()
+	c[0] = 'c'
+	s.left()[1] = 'd'
+}

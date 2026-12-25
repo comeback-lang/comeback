@@ -1,0 +1,120 @@
+=============================================
+ViewField: lent, a value, and owned with sink
+=============================================
+
+package main
+
+type Parser view struct {
+	toks       []Token
+	pos, limit int
+	errs, seen sink []string
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (view_struct_type
+        (struct_type
+          (field_declaration_list
+            (field_declaration
+              (field_identifier)
+              (slice_type
+                (type_identifier)))
+            (field_declaration
+              (field_identifier)
+              (field_identifier)
+              (type_identifier))
+            (field_declaration
+              (field_identifier)
+              (field_identifier)
+              (mode)
+              (slice_type
+                (type_identifier)))))))))
+
+=======================================
+ViewField: a field or a type named sink
+=======================================
+
+package main
+
+type A view struct {
+	x sink
+	y sink[int]
+	sink []byte
+	inout int
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (view_struct_type
+        (struct_type
+          (field_declaration_list
+            (field_declaration
+              (field_identifier)
+              (type_identifier))
+            (field_declaration
+              (field_identifier)
+              (generic_type
+                (type_identifier)
+                (type_arguments
+                  (type_identifier))))
+            (field_declaration
+              (field_identifier)
+              (slice_type
+                (type_identifier)))
+            (field_declaration
+              (field_identifier)
+              (type_identifier))))))))
+
+=============================================================
+ViewField: an embedded field, which a view cannot have, reads
+=============================================================
+
+package main
+
+type Request view struct {
+	File
+	list.Node[int]
+	Buf[byte]
+	of File
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (view_struct_type
+        (struct_type
+          (field_declaration_list
+            (field_declaration
+              (type_identifier))
+            (field_declaration
+              (generic_type
+                (qualified_type
+                  (package_identifier)
+                  (type_identifier))
+                (type_arguments
+                  (type_identifier))))
+            (field_declaration
+              (generic_type
+                (type_identifier)
+                (type_arguments
+                  (type_identifier))))
+            (field_declaration
+              (field_identifier)
+              (type_identifier))))))))

@@ -1,0 +1,61 @@
+error[E1504]: the view `Closing` cannot have a cleanup method
+  at fail/view_declared_with_what_it_cannot_have.cb:11:18
+   |
+ 7 | type Closing view struct {
+   |      ~~~~~~~ `Closing` is declared here, as a `view struct`
+  ...
+11 | func (c Closing) cleanup() {}
+   |                  ^^^^^^^ nothing of a view is released when the view ends
+   |
+note: a view refers to what other values own, and may be copied: a cleanup method would run once for every copy, on what is still in use elsewhere
+help: declare the cleanup method on the struct that owns the resource, and let the view borrow that
+
+error[E1504]: the view `ClosingToo` cannot have a cleanup method
+  at fail/view_declared_with_what_it_cannot_have.cb:17:27
+   |
+13 | type ClosingToo view struct {
+   |      ~~~~~~~~~~ `ClosingToo` is declared here, as a `view struct`
+  ...
+17 | func (c inout ClosingToo) cleanup() {}
+   |                           ^^^^^^^ nothing of a view is released when the view ends
+   |
+note: a view refers to what other values own, and may be copied: a cleanup method would run once for every copy, on what is still in use elsewhere
+help: declare the cleanup method on the struct that owns the resource, and let the view borrow that
+
+error[E1504]: a method of the view `Given` cannot take its receiver over
+  at fail/view_declared_with_what_it_cannot_have.cb:23:6
+   |
+19 | type Given view struct {
+   |      ~~~~~ `Given` is declared here, as a `view struct`
+  ...
+23 | func (g sink Given) Close() {}
+   |      ^^^^^^^^^^^^^^ `sink` would give the method a value to keep
+   |
+note: a view keeps nothing that a method could be given: it refers to what other values own
+help: take the receiver in the default mode
+   |
+23 | func (g sink Given) Close() {}
+   |         ----
+
+error[E1504]: a view cannot embed a type
+  at fail/view_declared_with_what_it_cannot_have.cb:26:2
+   |
+26 |     File
+   |     ^^^^ this field has no name
+   |
+note: an embedded field gives a struct the methods of the type, also those that change the value; a field of a view only refers to a value, and lends it for reading
+help: give the field a name, and reach what it holds through that
+   |
+26 |     file File
+   |     ++++
+
+error[E1504]: a view has no use for a `nocopy` field
+  at fail/view_declared_with_what_it_cannot_have.cb:32:2
+   |
+32 |     _  nocopy
+   |     ^^^^^^^^^ a view that owns nothing is copied, and each copy borrows the same values
+   |
+note: `nocopy` marks a struct whose values stand for something that exists once; a view only refers to such a value
+help: put the marker in the struct that owns the value, and let the view borrow that
+
+cb: found 5 errors; run `cb explain E1504` to read more about the first

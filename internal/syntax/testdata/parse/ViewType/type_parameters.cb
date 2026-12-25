@@ -1,0 +1,6 @@
+package main
+
+type Pair[K, V any] view struct {
+	key   K
+	value V
+}

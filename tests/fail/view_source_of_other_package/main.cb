@@ -1,0 +1,33 @@
+package main
+
+import "example.com/app/wire"
+
+func other(buf []byte, by []byte) wire.Header from buf {
+	return wire.Header{Name: buf, Value: by}
+}
+
+func (l inout Log) keep(r inout wire.Reader) { r.Body = l.buf }
+
+type Log struct {
+	buf []byte
+}
+
+func first(buf []byte) wire.Header? {
+	mine := clone(buf)
+	r := wire.NewReader(mine)
+	return r.Next()
+}
+
+func main() {
+	buf := []byte("a")
+	r := wire.NewReader(buf)
+	h := r.Next() or { return }
+	buf[0] = 'b'
+	println(len(h.Name))
+	k := r.Next() or { return }
+	{
+		short := []byte("s")
+		k.Value = short
+	}
+	println(len(k.Name))
+}

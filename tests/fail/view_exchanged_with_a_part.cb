@@ -1,0 +1,28 @@
+// What a lent field refers to is no value of the view, so there is nothing that `swap` could
+// exchange. Two lent fields are assigned, and the message says so only where both are lent.
+package main
+
+type Point struct {
+	name string
+	xs   []int
+}
+
+type Req view struct {
+	Path []byte
+	Alt  []byte
+	own  sink []byte
+	at   Point
+	to   Point
+}
+
+func both(r inout Req) { swap(&r.Path, &r.Alt) }
+
+func one(r inout Req) { swap(&r.Path, &r.own) }
+
+func local(r inout Req, b inout var []byte) { swap(&r.Alt, &b) }
+
+func structs(r inout Req) { swap(&r.at, &r.to) }
+
+func fine(r inout Req) { r.Path, r.Alt = r.Alt, r.Path }
+
+func main() {}

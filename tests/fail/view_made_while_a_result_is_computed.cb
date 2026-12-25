@@ -1,0 +1,30 @@
+// A view that is made while the operand of a `return` is computed does not leave the function
+// unless it is returned: the message speaks of the function after its end only where it does.
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func size(r Row) int { return len(r.Key) }
+
+func used(b []byte) int {
+	return len(Row{Key: clone(b)}.Key)
+}
+
+func rows(b []byte) int {
+	return len([]Row{Row{Key: clone(b), n: 1}})
+}
+
+func kept(b []byte) Row {
+	return Row{Key: clone(b), n: 2}
+}
+
+// Here the view is made for one call, inside the `return` as anywhere.
+func fine(b []byte) int { return size(Row{Key: clone(b)}) }
+
+func main() {
+	b := []byte("abc")
+	println(used(b), rows(b), kept(b).n, fine(b))
+}

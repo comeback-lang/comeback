@@ -1,0 +1,40 @@
+package main
+
+type Lexer view struct {
+	rest []byte
+	n    int
+}
+
+type Two view struct {
+	a Lexer
+	b Lexer
+}
+
+var global = []byte("global")
+
+func (l inout Lexer) restart(buf []byte) {
+	l.rest = buf
+}
+
+func (l inout Lexer) own() {
+	mine := []byte("mine")
+	l.rest = mine[1:]
+	l.rest = []byte{}
+}
+
+func (l inout Lexer) global() { l.rest = global }
+
+func (t inout Two) take(from Lexer) {
+	e := &t.a
+	e.rest = from.rest
+}
+
+func (t inout Two) all(from Lexer) { t.b = from }
+
+func exchange(x inout Two, y inout Two) { swap(&x.a, &y.a) }
+
+func (t inout Two) put(from inout Lexer) Lexer from t {
+	return replace(&t.a, from)
+}
+
+func main() {}

@@ -1,0 +1,40 @@
+error[E1504]: the view `Request` cannot have a cleanup method
+  at fail/view_that_owns_cannot_have.cb:11:24
+   |
+ 6 | type Request view struct {
+   |      ~~~~~~~ `Request` is declared here, as a `view struct`
+  ...
+11 | func (r inout Request) cleanup() {}
+   |                        ^^^^^^^ a view has no cleanup of its own
+   |
+note: what a view borrows is in use elsewhere, and what it owns is released with it, each field as its own type has it: there is nothing left for a cleanup method of the view
+help: declare the cleanup method on a struct that owns the resource: a field of the view may hold such a struct, marked `sink`, and it is released when the view ends
+
+error[E1504]: a method of the view `Request` cannot take its receiver over
+  at fail/view_that_owns_cannot_have.cb:13:6
+   |
+ 6 | type Request view struct {
+   |      ~~~~~~~ `Request` is declared here, as a `view struct`
+  ...
+13 | func (r sink Request) Done() {}
+   |      ^^^^^^^^^^^^^^^^ `sink` would take the view from the variable that holds it
+   |
+note: a method reads a view, or changes it, where it is: what takes a view over is a function with a parameter that is marked `sink`
+help: take the receiver in the default mode
+   |
+13 | func (r sink Request) Done() {}
+   |         ----
+
+error[E1504]: a view cannot embed a type
+  at fail/view_that_owns_cannot_have.cb:16:2
+   |
+16 |     Request
+   |     ^^^^^^^ this field has no name
+   |
+note: an embedded field gives a struct the methods of the type, also those that change the value; a field of a view only refers to a value, and lends it for reading
+help: give the field a name, and reach what it holds through that
+   |
+16 |     request Request
+   |     +++++++
+
+cb: found 3 errors; run `cb explain E1504` to read more about the first

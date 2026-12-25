@@ -1,0 +1,2 @@
+panic: runtime error: slice bounds out of range [4:3]
+  at view_and_panics_with_storage.cb:16:20, in main.made

@@ -62,11 +62,11 @@ error[E0811]: `xs` is moved while it is borrowed
   at fail/copy_destination_changed_by_source.cb:37:29
    |
 37 |     println(copy(xs[1:], eaten(xs)))
-   |             ~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |             ~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, by the same statement
    |                  ~~~~~~ `xs` is borrowed here
    |                                ^^ `xs` is moved here
    |
 note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
-help: use the borrow for the last time before `xs` is moved: a borrow ends where it is last used
+help: give one of the two a value of its own: a copy of `xs`, as a `clone`
 
 cb: found 6 errors; run `cb explain E0810` to read more about the first

@@ -71,6 +71,9 @@ type loan struct {
 	// given another value while the loan is in use. It is set too for a borrow of a
 	// local that holds a view (mir.ViewIn).
 	where bool
+	// slot is set, with where, for the local that has a window, where what is borrowed is
+	// the slice that is there and not its elements (see mir.WindowIn).
+	slot bool
 	// bits is set for a value that a function value or a deferred call is lent for reading:
 	// it has the bytes for itself. Only a value with a cell is kept where it is.
 	bits bool
@@ -82,6 +85,16 @@ type loan struct {
 	// or an `if` binds of a map. It is for writing when the function writes through a
 	// holder while that holder holds the loan, and for reading otherwise (decide).
 	byUse bool
+	// adds is set for the loan of what a view is given while it goes on to hold what it
+	// held: a field of it gets a new value. into is the place that gets it.
+	adds bool
+	into mir.Place
+	// second is set for what the views at a place borrow, where the holder is a borrow of
+	// the place.
+	second bool
+	// entry is set for the loan that a view parameter holds where the function starts: what
+	// the caller gave the view to borrow.
+	entry bool
 }
 
 // written is the write that makes a loan one for writing: where the function writes
@@ -163,6 +176,9 @@ type access struct {
 	// the call needs it alone, as what it is lent for writing, and the words for it
 	// say what it is lent for.
 	called bool
+	// window is set for the end of a variable that has a window: the elements are another
+	// value's, and stay.
+	window bool
 }
 
 // loans is what the analysis of borrows knows of one function.
@@ -174,14 +190,19 @@ type loans struct {
 	list    []loan      // every loan of the function
 	made    [][][]int32 // by block and statement, the terminator last: the loans made there
 	words   int         // how many words a set of loans takes
-	seats   []uint64    // the loans of the locals that hold views (mir.ViewIn)
-	rooted  [][]uint64  // by holder: the loans of places that start at it
-	in      []heldAt    // by block: what every holder may hold where the block starts
-	reached []bool      // by block
-	asked   [][]bool    // by block and holder: what it holds is asked for later, where the block starts
-	live    [][]bool    // by block and holder: used later, where the block starts
-	written []bool      // by local: the function writes through it
-	wrote   []written   // by loan: the write that makes it a loan for writing
+	// beside is, by holder, the row of a second set for a holder that refers to views: what
+	// the views borrow, where its own set has what it reaches them through; or -1.
+	beside  []int32
+	owner   []int32    // by row: the holder whose set it is
+	entry   heldAt     // what the view parameters hold where the function starts
+	seats   []uint64   // the loans of the locals that hold views (mir.ViewIn)
+	rooted  [][]uint64 // by holder: the loans of places that start at it
+	in      []heldAt   // by block: what every holder may hold where the block starts
+	reached []bool     // by block
+	asked   [][]bool   // by block and holder: what it holds is asked for later, where the block starts
+	live    [][]bool   // by block and holder: used later, where the block starts
+	written []bool     // by local: the function writes through it
+	wrote   []written  // by loan: the write that makes it a loan for writing
 }
 
 // resultOf returns the call whose result borrows what a temporary stands for: a call
@@ -279,7 +300,7 @@ func leads(p mir.Place) bool {
 // conflicts reports whether an access breaks a loan.
 func conflicts(a access, l loan) bool {
 	rel := relate(a.place, l.place)
-	if rel == apart {
+	if rel == apart || a.window && len(l.place.Proj) != 0 {
 		return false
 	}
 	switch l.kind {
@@ -313,8 +334,11 @@ func lendsToWrite(s mir.Stmt) bool {
 // a deferred literal is handed through a holder: the holder is the place of the result
 // there, and once it has a value it never loses it, since nothing is moved out of it and
 // an assignment puts another one in the same place (ruling of 2026-12-16).
+//
+// A local that holds a view stays too: what it borrows then is guarded because the view is in
+// use where the deferred calls run.
 func (ls *loans) stays(p mir.Place) bool {
-	if !p.Global && ls.number[p.Root] >= 0 {
+	if !p.Global && ls.number[p.Root] >= 0 && (!ls.view(p.Root) || ls.beside[ls.number[p.Root]] >= 0) {
 		return false
 	}
 	for i, step := range p.Proj {
@@ -386,8 +410,8 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 	captures := ls.deferredCaptures(s)
 	for i, arg := range s.Passed() {
 		o := arg.Value
-		if o.Kind != mir.OperandCopy {
-			continue
+		if o.Kind != mir.OperandCopy && !(o.Kind == mir.OperandMove && ls.viewed(o.Place)) {
+			continue // what is moved, and is no view, borrows nothing
 		}
 		l := loan{kind: loanShared, place: o.Place, holder: s.Dest.Root, span: pick(o, s.Span), via: viaClosure, literal: i < captures}
 		if s.Rv == mir.RvDefer {
@@ -402,6 +426,7 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 		l.where = (arg.Pass == mir.PassRef || arg.Pass == mir.PassInout) && !o.Place.Global && len(o.Place.Proj) == 0 && ls.f.Locals[o.Place.Root].Dependent && !ls.f.Locals[o.Place.Root].Ref
 		switch arg.Pass {
 		case mir.PassRef:
+			l.bits = s.Rv == mir.RvClosure && mir.KeepsBits(ls.p, s.Func, arg)
 		case mir.PassInout:
 			l.kind = loanExcl
 		case mir.PassLend:
@@ -413,7 +438,13 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 				l.kind = loanExcl
 			}
 		default:
-			continue // a copy, which is the function's own
+			// A copy, or a value that is moved, which is the function's own; a view borrows
+			// what it did where it was.
+			if ls.viewed(o.Place) {
+				l.place = mir.Lent(o.Place)
+				out = append(out, l)
+			}
+			continue
 		}
 		// A borrow of the function is reached where it is by a deferred function
 		// literal that names it, and by a deferred call that is given it with `&`
@@ -423,6 +454,12 @@ func (ls *loans) lent(s mir.Stmt) []loan {
 			l.mut = l.kind == loanExcl
 			l.kind = loanKeep
 			l.reach = reached
+		}
+		if ls.viewed(o.Place) && (l.kind != loanKeep || reached) {
+			// The place of a view: the function reaches what the view borrows as well.
+			more := l
+			more.kind, more.place, more.mut, more.reach, more.where = loanShared, mir.Lent(o.Place), false, false, false
+			out = append(out, more)
 		}
 		lit, _, _, held := mir.Stmt{}, 0, 0, false
 		if s.Rv == mir.RvDefer && len(o.Place.Proj) == 0 && !o.Place.Global {
@@ -604,6 +641,12 @@ func kindOf(mut bool) loanKind {
 	return loanShared
 }
 
+// cuts reports whether a statement shortens a slice of views where it is: the variable goes
+// on to hold the views that it has, and what they borrow.
+func (ls *loans) cuts(s mir.Stmt) bool {
+	return s.Kind == mir.StmtAssign && s.Rv == mir.RvWindow && s.Flag && !s.Dest.Global && ls.view(s.Dest.Root) && !ls.refers(s.Dest.Root)
+}
+
 // definesHolder reports whether a statement gives its destination, a whole holder,
 // something to hold. Every other statement that names a holder as its destination
 // writes through it.
@@ -611,7 +654,7 @@ func (ls *loans) definesHolder(s mir.Stmt) bool {
 	if s.Kind != mir.StmtBorrow && s.Kind != mir.StmtHeld && s.Kind != mir.StmtAssign {
 		return false
 	}
-	if ls.whole(s.Dest) < 0 {
+	if ls.whole(s.Dest) < 0 || ls.cuts(s) {
 		return false
 	}
 	switch {
@@ -627,6 +670,11 @@ func (ls *loans) definesHolder(s mir.Stmt) bool {
 
 // makes returns the loans a position of a block makes.
 func (ls *loans) makes(b int, j int) []loan {
+	return ls.alongside(ls.begins(b, j))
+}
+
+// begins is makes for the loans that the statement says itself.
+func (ls *loans) begins(b int, j int) []loan {
 	out := []loan{}
 	T := ls.p.Types
 	s, ok := ls.stmtAt(b, j)
@@ -638,7 +686,7 @@ func (ls *loans) makes(b int, j int) []loan {
 		return out
 	}
 	if !ls.definesHolder(s) {
-		return out
+		return ls.added(s)
 	}
 	dest := s.Dest.Root
 	ref := ls.f.Locals[dest].Ref
@@ -652,11 +700,31 @@ func (ls *loans) makes(b int, j int) []loan {
 			// it did not go through, and whoever reads the place could go through the cell.
 			l.byUse = false
 		}
+		if ls.view(dest) && ls.lentAlone(b, s) {
+			// The same for a view, which is never written through.
+			l.kind, l.byUse = loanExcl, false
+		}
+		if ls.viewed(s.Base) {
+			// The call was lent the variable that holds a view: the result may refer to
+			// what the view borrows as well as to the view.
+			out = append(out, loan{kind: loanShared, place: mir.Lent(s.Base), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier})
+		}
 		if view := mir.ViewIn(ls.p, ls.f, s.Base); view >= 0 && (mir.LeadsInto(ls.p, ls.f, dest) || !ls.isSlice(s.Base)) {
 			// What the call lends may lie in the local that holds the view it was lent.
 			out = append(out, loan{kind: loanShared, place: mir.LocalPlace(view), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true})
 		}
+		if window := mir.WindowIn(ls.p, ls.f, s.Base, dest); window >= 0 {
+			// The same for the local that has the window it was lent.
+			// Who has the bits of the slice alone goes on when that local ends.
+			out = append(out, loan{kind: loanShared, place: mir.LocalPlace(window), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, where: true, slot: true})
+			l.place = elems(s.Base)
+		}
 		out = append(out, l)
+		if at := ls.typeOf(s.Base); ls.lendsViews(dest) && T.HoldsBorrow(at) && !T.IsBorrow(at) {
+			// The views in what the call lends are some of those in what it was lent, and
+			// a copy of one borrows what it does, and not the place where it was found.
+			out = append(out, loan{kind: loanShared, place: mir.Lent(s.Base), holder: dest, span: s.Span, via: viaResult, lends: true, carrier: l.carrier, second: true})
+		}
 		return out
 	}
 	if s.Kind == mir.StmtBorrow {
@@ -667,7 +735,7 @@ func (ls *loans) makes(b int, j int) []loan {
 		switch {
 		case s.Flag:
 			l.kind = loanHold
-		case !ref && ls.isSlice(s.Base):
+		case !mir.LeadsInto(ls.p, ls.f, dest) && ls.isSlice(s.Base):
 			// A window of a whole slice reaches its elements, and never its length.
 			l.place = elems(s.Base)
 		}
@@ -679,7 +747,12 @@ func (ls *loans) makes(b int, j int) []loan {
 				out = append(out, loan{kind: loanShared, place: mir.LocalPlace(view), holder: dest, span: s.Span, where: true})
 			}
 		}
+		if mir.WindowIn(ls.p, ls.f, s.Base, dest) >= 0 {
+			// The same for the local that has the window.
+			l.where, l.slot = true, true
+		}
 		out = append(out, l)
+		out = append(out, ls.alsoLent(dest, s.Base, s.Span)...)
 		return out
 	}
 	if s.Rv == mir.RvPointee || s.Rv == mir.RvRawSlice {
@@ -700,12 +773,27 @@ func (ls *loans) makes(b int, j int) []loan {
 	switch s.Rv {
 	case mir.RvClosure, mir.RvDefer:
 		return ls.lent(s)
+	case mir.RvReplace, mir.RvPop:
+		if T.HoldsBorrow(ls.typeOf(s.Dest)) {
+			// The value that was in the place borrows what it borrowed there, and the
+			// place is given another one.
+			out = append(out, loan{kind: loanShared, place: mir.Lent(s.Base), holder: dest, span: s.Span})
+			out = append(out, ls.added(s)...)
+			return out
+		}
 	case mir.RvUse:
-		if s.A.Kind == mir.OperandCopy {
+		if s.A.Kind == mir.OperandCopy || s.A.Kind == mir.OperandMove && T.HoldsBorrow(s.A.Type) {
 			l := loan{kind: kindOf(ls.written[dest]), place: s.A.Place, holder: dest, span: pick(s.A, s.Span), byUse: true}
-			if T.HoldsBorrow(s.A.Type) {
+			if ls.refers(dest) {
+				// A window of views refers to the elements, and holds what they borrow.
+				l.place = elems(s.A.Place)
+				out = append(out, ls.alsoLent(dest, s.A.Place, l.span)...)
+			} else if T.HoldsBorrow(s.A.Type) {
 				// A copy of a borrow leads where the borrow does.
 				l.kind, l.place = loanExcl, mir.Lent(s.A.Place)
+				if ls.lendsViews(dest) {
+					out = append(out, loan{kind: loanShared, place: mir.Lent(l.place), holder: dest, span: l.span, second: true})
+				}
 			}
 			if s.Flag {
 				l.kind = loanHold
@@ -715,6 +803,7 @@ func (ls *loans) makes(b int, j int) []loan {
 		return out
 	case mir.RvWindow:
 		out = append(out, loan{kind: kindOf(s.Mut), place: elems(s.Base), holder: dest, span: s.Span, byUse: true})
+		out = append(out, ls.alsoLent(dest, s.Base, s.Span)...)
 		return out
 	case mir.RvMapLookup, mir.RvMapKey, mir.RvMapValue:
 		which := int32(partValue)
@@ -741,7 +830,7 @@ func (ls *loans) makes(b int, j int) []loan {
 	operands := []mir.Operand{s.A, s.B}
 	operands = append(operands, s.Args...)
 	for i, o := range operands {
-		if o.Kind == mir.OperandCopy && T.HoldsBorrow(o.Type) {
+		if o.Reads() && T.HoldsBorrow(o.Type) {
 			// The optional or the result that holds a borrow leads where that does.
 			out = append(out, loan{kind: loanExcl, place: mir.Lent(o.Place), holder: dest, span: pick(o, s.Span), byUse: true})
 			continue
@@ -909,6 +998,7 @@ func (ls *loans) decide() {
 	for range ls.f.Blocks {
 		from = append(from, heldAt{holders: []int32{}, sets: []uint64{}})
 	}
+	from[0] = ls.entry.clone()
 	st := ls.nothing()
 	place := ls.noPlace()
 	for changed := true; changed; {
@@ -935,7 +1025,7 @@ func (ls *loans) decide() {
 		st.load(from[b])
 		for j := 0; j <= len(block.Stmts); j++ {
 			for _, wr := range ls.writes(b, j) {
-				h := ls.holder(wr.place)
+				h := ls.row(wr.place)
 				if h < 0 {
 					continue
 				}
@@ -1020,9 +1110,18 @@ func (ls *loans) accesses(b int, j int) []access {
 		out = append(out, access{place: elems(s.Base), how: accWrite, span: s.Span})
 		return out
 	case mir.StmtClear:
+		if ls.viewed(s.Base) {
+			// The slice goes on to hold what its views borrowed: this uses it.
+			out = append(out, access{place: mir.Lent(s.Base), how: accRead, span: s.Span})
+		}
 		out = append(out, access{place: elems(mir.Filled(ls.f, s.Base)), how: accWrite, span: s.Span})
 		return out
 	case mir.StmtSwap:
+		if ls.viewed(s.Dest) || ls.viewed(s.Base) {
+			// Each view goes on to borrow what the other did, which is a use of it.
+			out = append(out, access{place: mir.Lent(s.Dest), how: accRead, span: s.Span})
+			out = append(out, access{place: mir.Lent(s.Base), how: accRead, span: s.Span})
+		}
 		out = append(out, access{place: s.Dest, how: accWrite, span: s.Span})
 		out = append(out, access{place: s.Base, how: accWrite, span: s.Span})
 		return out
@@ -1032,7 +1131,8 @@ func (ls *loans) accesses(b int, j int) []access {
 	case mir.StmtEnd:
 		for _, local := range s.Locals {
 			if at := ls.f.Locals[local]; (!at.Dependent || at.Pinned) && !at.Ref {
-				out = append(out, access{place: mir.LocalPlace(local), how: accFree, span: s.Span})
+				window := at.Dependent && ls.p.Types.Under(at.Type) == types.KindSlice
+				out = append(out, access{place: mir.LocalPlace(local), how: accFree, span: s.Span, window: window})
 			}
 		}
 		return out
@@ -1077,6 +1177,17 @@ func (ls *loans) accesses(b int, j int) []access {
 		return out
 	}
 	if ls.definesHolder(s) {
+		if ls.view(s.Dest.Root) && !ls.f.Locals[s.Dest.Root].Ref && !ls.refers(s.Dest.Root) {
+			// The storage of a view: its fields are read and written as those of any other
+			// value, whatever they borrow.
+			if s.Rv == mir.RvUse {
+				read(s.A)
+			}
+			if s.Rv == mir.RvReplace || s.Rv == mir.RvPop {
+				out = append(out, access{place: s.Base, how: accWrite, span: s.Span})
+			}
+			out = append(out, access{place: s.Dest, how: accWrite, span: s.Span})
+		}
 		// What the holder is given is borrowed: every loan is an access of its place.
 		for _, l := range ls.at(b, j) {
 			how := accBorrow
@@ -1115,6 +1226,9 @@ func (ls *loans) accesses(b int, j int) []access {
 		// where it is a window that was made for the call.
 		if s.A.Reads() {
 			into, span := mir.Filled(ls.f, s.A.Place), pick(s.A, s.Span)
+			if ls.viewed(s.A.Place) {
+				out = append(out, access{place: mir.Lent(s.A.Place), how: accRead, span: span})
+			}
 			out = append(out, access{place: elems(into), how: accWrite, span: span})
 			if relate(into, s.A.Place) != same {
 				// The window itself is used here too: what it borrows stays lent
@@ -1123,7 +1237,11 @@ func (ls *loans) accesses(b int, j int) []access {
 			}
 		}
 	case inPlace && s.A.Reads() && relate(s.A.Place, s.Dest) == same:
-		// The slice grows where it is: the write below is the use of it.
+		// The slice grows where it is: the write below is the use of it. One in a field of
+		// a view goes on to hold what its views borrowed, which is a use of that.
+		if ls.viewed(s.Dest) {
+			out = append(out, access{place: mir.Lent(s.Dest), how: accRead, span: s.Span})
+		}
 	default:
 		read(s.A)
 	}
@@ -1235,7 +1353,7 @@ func (ls *loans) termAccesses(b int) []access {
 			out = append(out, a)
 		}
 		for _, d := range t.Dests {
-			if ls.p.Types.HoldsBorrow(ls.typeOf(d)) {
+			if ls.p.Types.IsBorrow(ls.typeOf(d)) {
 				continue // it is given a borrow to hold, as by a statement that defines it
 			}
 			out = append(out, access{place: d, how: accWrite, span: t.Span, late: true})
@@ -1381,7 +1499,7 @@ func (ls *loans) deferredPairs(found []clash, st *held, calls []mir.Operand, end
 			if waits < 0 {
 				continue
 			}
-			found = append(found, clash{kind: clashDeferred, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: true, user: l.holder, runs: ls.holders[k.holder], waits: waits})
+			found = append(found, clash{kind: clashDeferred, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: true, user: l.holder, runs: ls.holders[k.holder], waits: waits, kept: ls.keptBy(st, waits, int32(id))})
 			break
 		}
 	}
@@ -1545,26 +1663,22 @@ func (ls *loans) step(st *held, b int, j int) {
 func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 	w := ls.words
 	defs := ls.defines(b, j)
+	gifts := ls.gifts(st, b, j)
 	if len(defs) > 0 {
 		// What every holder that is given something holds afterwards: the loans
 		// made for it, and those of the holder each place was reached through.
 		fresh := make([]uint64, len(defs)*w)
+		second := make([]uint64, len(defs)*w)
 		for k, local := range defs {
 			for _, id := range ls.made[b][j] {
 				l := ls.list[id]
-				if l.holder != local {
+				if l.holder != local || l.adds {
 					continue
 				}
-				fresh[k*w+int(id)/64] |= 1 << (uint(id) % 64)
-				if through := ls.holder(l.place); through >= 0 {
-					copied := ls.copiesOut(l)
-					for i := 0; i < w; i++ {
-						held := st.word(through, i)
-						if copied {
-							held &^= ls.seats[i]
-						}
-						fresh[k*w+i] |= held
-					}
+				if l.second {
+					ls.reach(st, second[k*w:(k+1)*w], id)
+				} else {
+					ls.reach(st, fresh[k*w:(k+1)*w], id)
 				}
 			}
 		}
@@ -1578,12 +1692,21 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 			h := ls.number[local]
 			dead := ls.rooted[h]
 			for i := 0; i < w; i++ {
-				word := fresh[k*w+i]
+				word, beside := fresh[k*w+i], second[k*w+i]
 				if !lasting {
 					word &^= dead[i]
+					beside &^= dead[i]
 				}
 				st.put(h, i, word)
+				if ls.beside[h] >= 0 {
+					st.put(ls.beside[h], i, beside)
+				}
 			}
+		}
+	}
+	for _, g := range gifts {
+		for i, word := range g.set {
+			st.put(g.row, i, st.word(g.row, i)|word)
 		}
 	}
 	if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && ls.whole(s.Dest) >= 0 {
@@ -1591,16 +1714,11 @@ func (ls *loans) advance(st *held, b int, j int, lasting bool) {
 		// borrows, with the loans of the holders it was reached through.
 		h := ls.number[s.Dest.Root]
 		for _, id := range ls.made[b][j] {
-			through := ls.holder(ls.list[id].place)
-			copied := through >= 0 && ls.copiesOut(ls.list[id])
-			for i := 0; i < w && through >= 0; i++ {
-				held := st.word(through, i)
-				if copied {
-					held &^= ls.seats[i]
-				}
-				st.put(h, i, st.word(h, i)|held)
+			more := make([]uint64, w)
+			ls.reach(st, more, id)
+			for i, word := range more {
+				st.put(h, i, st.word(h, i)|word)
 			}
-			st.put(h, int(id)/64, st.word(h, int(id)/64)|1<<(uint(id)%64))
 		}
 		for _, arg := range s.Passed() {
 			o := arg.Value
@@ -1638,7 +1756,7 @@ func (ls *loans) copiesOut(l loan) bool {
 	if mir.LeavesView(ls.p, ls.f, l.place) {
 		return true
 	}
-	if mir.LeadsInto(ls.p, ls.f, l.holder) || !mir.LeadsInto(ls.p, ls.f, l.place.Root) {
+	if mir.LeadsInto(ls.p, ls.f, l.holder) || !mir.LeadsInto(ls.p, ls.f, l.place.Root) || ls.windowIn(l.place) {
 		return false // a copy of a window leads where the window does
 	}
 	from, to := ls.typeOf(l.place), ls.f.Locals[l.holder].Type
@@ -1652,8 +1770,7 @@ func (ls *loans) back(live []bool, b int, j int) {
 		live[ls.number[local]] = false
 	}
 	for _, a := range ls.accesses(b, j) {
-		// The end of the storage of a holder is not a use of what it holds.
-		if h := ls.holder(a.place); h >= 0 && a.how != accFree {
+		if h := ls.used(a); h >= 0 {
 			live[h] = true
 		}
 	}
@@ -1661,7 +1778,7 @@ func (ls *loans) back(live []bool, b int, j int) {
 
 // borrows follows the borrows of one function.
 func borrows(p mir.Program, f mir.Func) loans {
-	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}}
+	ls := loans{p: p, f: f, number: []int32{}, holders: []int32{}, list: []loan{}, made: [][][]int32{}, beside: []int32{}, owner: []int32{}, entry: heldAt{holders: []int32{}, sets: []uint64{}}, seats: []uint64{}, rooted: [][]uint64{}, in: []heldAt{}, reached: []bool{}, asked: [][]bool{}, live: [][]bool{}, wrote: []written{}}
 	ls.written = mir.Written(p, f)
 	for i, local := range f.Locals {
 		if (local.Dependent || local.Ref) && local.Kind != mir.LocalParam || p.Types.HoldsBorrow(local.Type) {
@@ -1671,6 +1788,8 @@ func borrows(p mir.Program, f mir.Func) loans {
 			ls.number = append(ls.number, -1)
 		}
 	}
+	ls.rows()
+	ls.entries()
 	for b, block := range f.Blocks {
 		made := [][]int32{}
 		for j := 0; j <= len(block.Stmts); j++ {
@@ -1691,17 +1810,25 @@ func borrows(p mir.Program, f mir.Func) loans {
 		ls.rooted = append(ls.rooted, make([]uint64, w))
 	}
 	for id, l := range ls.list {
-		if l.where && mir.ViewIn(p, f, l.place) >= 0 {
+		if l.entry {
+			ls.entry.holders = append(ls.entry.holders, ls.number[l.holder])
+			set := make([]uint64, w)
+			set[id/64] |= 1 << (uint(id) % 64)
+			ls.entry.sets = append(ls.entry.sets, set...)
+		}
+	}
+	for id, l := range ls.list {
+		if l.where && (l.slot || mir.ViewIn(p, f, l.place) >= 0) {
 			ls.seats[id/64] |= 1 << (uint(id) % 64)
 		}
-		if h := ls.holder(l.place); h >= 0 {
+		if h := ls.holder(l.place); h >= 0 && !l.entry && !ls.inside(l) {
 			ls.rooted[h][id/64] |= 1 << (uint(id) % 64)
 		}
 	}
 	for range f.Blocks {
 		ls.in = append(ls.in, heldAt{holders: []int32{}, sets: []uint64{}})
 		ls.reached = append(ls.reached, false)
-		ls.asked = append(ls.asked, make([]bool, len(ls.holders)))
+		ls.asked = append(ls.asked, make([]bool, len(ls.owner)))
 		ls.live = append(ls.live, make([]bool, len(ls.holders)))
 	}
 	for range ls.list {
@@ -1713,6 +1840,7 @@ func borrows(p mir.Program, f mir.Func) loans {
 	ls.asks()
 	// Forward: what every holder may hold.
 	ls.reached[0] = true
+	ls.in[0] = ls.entry.clone()
 	st := ls.nothing()
 	place := ls.noPlace()
 	for changed := true; changed; {
@@ -1773,6 +1901,7 @@ const (
 	clashPair            // two operands of one statement that reach the same value
 	clashNamed           // a package variable lent for writing to a function that names it
 	clashDeferred        // what a deferred call does when it runs breaks a loan of another deferred call
+	clashForeign         // a borrow that leaves the function, and that its signature does not name
 )
 
 // clash is one thing the analysis of borrows found wrong.
@@ -1800,9 +1929,23 @@ type clash struct {
 	// loan and may still be waiting to run.
 	runs  int32
 	waits int32
+	// kept is set for a clashDeferred: where the loan is one of a view that the call which
+	// waits reaches where it is, what that call has of the view, and -1 otherwise.
+	kept int32
 	// atReturn is set for a clashLoan whose access is what a deferred call does when
 	// the function returns, while a borrow is still in use after that.
 	atReturn bool
+	// For a clashForeign user is the parameter that the clause names, or the local through
+	// which a view is given what it does not borrow. returned is set for what the function
+	// returns, given is the place that is given a value otherwise, and self is set where a
+	// view would borrow storage of its own. mixed is set with returned where the result may
+	// also borrow what the clause names, and held is the loan of the view that is given the
+	// value through a borrow of it, or -1.
+	returned bool
+	self     bool
+	mixed    bool
+	given    mir.Place
+	held     int32
 }
 
 // pairs reports whether a position of a block names two places that must not overlap,
@@ -1884,27 +2027,27 @@ func (ls *loans) check(names naming) []clash {
 		}
 		st.load(ls.in[b])
 		for j := 0; j <= n; j++ {
+			full := ls.withKept(&st)
 			accs := ls.accesses(b, j)
 			defs := ls.defines(b, j)
 			across := make([]uint64, w)
-			for _, h := range st.some {
+			for _, row := range full.some {
+				h := ls.owner[row]
 				given := false
 				for _, d := range defs {
 					given = given || d == ls.holders[h]
 				}
 				if later[j][h] && !given {
 					for i := 0; i < w; i++ {
-						across[i] |= st.word(h, i)
+						across[i] |= full.word(row, i)
 					}
 				}
 			}
 			during := make([]uint64, w)
 			if ls.together(b, j) {
 				for _, a := range accs {
-					if h := ls.holder(a.place); h >= 0 && !a.late {
-						for i := 0; i < w; i++ {
-							during[i] |= st.word(h, i)
-						}
+					if h := ls.used(a); h >= 0 && !a.late {
+						ls.both(&full, during, h)
 					}
 				}
 			}
@@ -1914,26 +2057,26 @@ func (ls *loans) check(names naming) []clash {
 			// holds itself, which nothing ever frees.
 			into := make([]uint64, w)
 			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && !borrowsFor(s) && !ls.definesHolder(s) {
-				if h := ls.holder(s.Dest); h >= 0 {
+				if h := ls.row(s.Dest); h >= 0 {
 					for i := 0; i < w; i++ {
-						into[i] = st.word(h, i)
+						into[i] = full.word(h, i)
 					}
 				}
 			}
 			if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
 				// What each deferred call does with a variable it reaches where it
 				// is, against what the other deferred calls were lent.
-				found = ls.deferredPairs(found, &st, s.Args, []int32{}, b, j)
+				found = ls.deferredPairs(found, &full, s.Args, []int32{}, b, j)
 				// And against the borrows that are still in use once the calls have
 				// run: what a function with a `from` clause returns stays lent with
 				// what it borrows from up to the return.
-				for _, k := range ls.kept(&st, s.Args) {
+				for _, k := range ls.kept(&full, s.Args) {
 					for id, l := range ls.list {
 						if across[id/64]&(uint64(1)<<(uint(id)%64)) == 0 || l.kind == loanKeep || l.via == viaDefer || !conflicts(k.acc, l) {
 							continue
 						}
 						c := clash{kind: clashLoan, acc: k.acc, loan: int32(id), block: int32(b), stmt: int32(j), user: -1, atReturn: true}
-						c.use, c.user, c.unwinds = ls.next(&st, later[j], defs, int32(id), b, j)
+						c.use, c.user, c.unwinds = ls.next(&full, later[j], defs, int32(id), b, j)
 						found = append(found, c)
 						break
 					}
@@ -1943,7 +2086,7 @@ func (ls *loans) check(names naming) []clash {
 				// given another place. The deferred calls that wait go on with the old
 				// one, so what they do to each other there is compared now: when they
 				// run, nothing says any more that they share it.
-				found = ls.deferredPairs(found, &st, calls, defs, b, j)
+				found = ls.deferredPairs(found, &full, calls, defs, b, j)
 			}
 			for _, a := range accs {
 				if a.quiet {
@@ -1970,24 +2113,33 @@ func (ls *loans) check(names naming) []clash {
 					}
 					c := clash{kind: clashLoan, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), now: !held, user: -1}
 					if held {
-						c.use, c.user, c.unwinds = ls.next(&st, later[j], defs, int32(id), b, j)
+						c.use, c.user, c.unwinds = ls.next(&full, later[j], defs, int32(id), b, j)
 					} else {
-						c.use, c.user = ls.here(&st, accs, int32(id))
+						c.use, c.user = ls.here(&full, accs, int32(id))
 					}
 					found = append(found, c)
 					break
 				}
 			}
 			found = ls.pairwise(found, b, j, accs)
+			found = ls.foreign(found, &full, b, j)
 			if s, ok := ls.stmtAt(b, j); ok {
 				// A variable that holds a window or a function value, and that a
 				// function value or a deferred call reaches where it is: a new value
 				// for it, or the end of its storage, changes what that one reaches,
 				// and no loan of the new value was ever given to it.
-				for _, d := range defs {
+				given, slots := defs, false
+				if s.Kind == mir.StmtAssign && !s.Dest.Global && len(s.Dest.Proj) == 0 && ls.f.Locals[s.Dest.Root].Kind == mir.LocalParam && ls.f.Locals[s.Dest.Root].Dependent {
+					// A slice parameter that is given another window. The caller has every
+					// slice that it may be given until the function has returned, and a
+					// function literal sees the parameter as it is when it runs. What
+					// refers to the slice that was there would see another one.
+					given, slots = []int32{s.Dest.Root}, true
+				}
+				for _, d := range given {
 					for id, l := range ls.list {
 						bit := uint64(1) << (uint(id) % 64)
-						if !l.where || l.place.Global || l.place.Root != d || len(l.place.Proj) != 0 || across[id/64]&bit == 0 {
+						if !l.where || slots && !l.slot || l.place.Global || l.place.Root != d || len(l.place.Proj) != 0 || across[id/64]&bit == 0 {
 							continue
 						}
 						a := access{place: mir.LocalPlace(d), how: accWrite, span: s.Span}
@@ -1995,7 +2147,7 @@ func (ls *loans) check(names naming) []clash {
 							a.how = accFree
 						}
 						c := clash{kind: clashLoan, acc: a, loan: int32(id), block: int32(b), stmt: int32(j), user: -1}
-						c.use, c.user, c.unwinds = ls.next(&st, later[j], defs, int32(id), b, j)
+						c.use, c.user, c.unwinds = ls.next(&full, later[j], defs, int32(id), b, j)
 						found = append(found, c)
 						break
 					}
@@ -2037,7 +2189,7 @@ func (ls *loans) check(names naming) []clash {
 							continue
 						}
 						c := clash{kind: clashLoan, acc: access{place: mir.LocalPlace(d), how: accWrite, span: s.Span}, loan: int32(id), block: int32(b), stmt: int32(j), user: -1, again: true}
-						c.use, c.user, c.unwinds = ls.next(&st, later[j], defs, int32(id), b, j)
+						c.use, c.user, c.unwinds = ls.next(&full, later[j], defs, int32(id), b, j)
 						// One mistake, one message: the new place may also be one that
 						// the literal holds, which is the same borrow against the same
 						// literal.
@@ -2054,11 +2206,11 @@ func (ls *loans) check(names naming) []clash {
 				}
 			}
 			if j == n {
-				for _, x := range ls.lentAndNamed(names, b, &st) {
+				for _, x := range ls.lentAndNamed(names, b, &full) {
 					found = append(found, clash{kind: clashNamed, acc: x.acc, named: x, loan: -1, block: int32(b), stmt: int32(j), user: -1})
 				}
 			}
-			for _, x := range ls.deferredAndNamed(names, b, j, &st) {
+			for _, x := range ls.deferredAndNamed(names, b, j, &full) {
 				found = append(found, clash{kind: clashNamed, acc: x.acc, named: x, loan: -1, block: int32(b), stmt: int32(j), user: -1})
 			}
 			ls.step(&st, b, j)
@@ -2162,7 +2314,7 @@ func (ls *loans) pairwise(found []clash, b int, j int, accs []access) []clash {
 // here returns the operand of the statement itself that carries a loan.
 func (ls *loans) here(st *held, accs []access, id int32) (source.Span, int32) {
 	for _, a := range accs {
-		if h := ls.holder(a.place); h >= 0 && !a.late && st.has(h, id) {
+		if h := ls.used(a); h >= 0 && !a.late && ls.holds(st, h, id) {
 			return a.span, a.place.Root
 		}
 	}
@@ -2173,12 +2325,13 @@ func (ls *loans) here(st *held, accs []access, id int32) (source.Span, int32) {
 // there that uses a holder which holds the loan.
 func (ls *loans) next(st *held, later []bool, defs []int32, id int32, b int, j int) (source.Span, int32, bool) {
 	holds := make([]bool, len(ls.holders))
-	for _, h := range st.some {
+	for _, row := range st.some {
+		h := ls.owner[row]
 		given := false
 		for _, d := range defs {
 			given = given || d == ls.holders[h]
 		}
-		holds[h] = later[h] && !given && st.has(h, id)
+		holds[h] = holds[h] || later[h] && !given && st.has(row, id)
 	}
 	// The use a reader looks for is on a way the program wrote: the way out of a call
 	// that panics is followed only when no other way leads to a use.
@@ -2213,7 +2366,7 @@ func (ls *loans) follow(held []bool, b int, j int, unwinding bool) (source.Span,
 				}
 			}
 			for _, a := range ls.accesses(block, k) {
-				if h := ls.holder(a.place); h >= 0 && holds[h] {
+				if h := ls.used(a); h >= 0 && holds[h] {
 					if s, ok := ls.stmtAt(block, k); ok && out[block] && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
 						return via[block], a.place.Root, true
 					}

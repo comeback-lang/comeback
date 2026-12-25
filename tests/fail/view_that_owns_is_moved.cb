@@ -1,0 +1,29 @@
+package main
+
+// A view with a field marked `sink` owns what the field holds: it is moved, never copied.
+
+type Request view struct {
+	Path    []byte
+	Headers sink [][]byte
+}
+
+func parse(buf []byte) Request { return Request{Path: buf, Headers: [][]byte{clone(buf)}} }
+
+func lent(t Request) Request { return t }
+
+func element() {
+	b := []byte("element")
+	all := []Request{parse(b)}
+	u := all[0]
+	println(len(u.Path))
+}
+
+func part(v Request) [][]byte { return v.Headers }
+
+func cloned(b []byte) int {
+	y := parse(b)
+	z := clone(y)
+	return len(z.Path)
+}
+
+func main() {}

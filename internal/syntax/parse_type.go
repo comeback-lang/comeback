@@ -113,6 +113,17 @@ func (p *parser) coreType() (int32, bool) {
 	}
 	switch tok.Kind {
 	case Ident:
+		if p.isWord(tok, "view") && p.peek().Kind == Struct {
+			p.mark(ClassOwnership)
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a `view struct` is declared with a name",
+				Primary: diag.Label{Span: source.Span{Start: tok.Span.Start, End: p.peek().Span.End}, Text: "expected the name of a type here"},
+				Notes:   []string{"a value of a `view struct` borrows, and a message about it names its type"},
+				Help:    []string{"declare the type first, as in `type Row view struct { ... }`, and write its name here"},
+			})
+			return 0, false
+		}
 		if p.isWord(tok, "shared") && p.startsType(p.peek()) && p.peek().Kind != LeftParen {
 			p.mark(ClassOwnership)
 			p.unsupported(tok.Span, "`shared` types")
@@ -219,7 +230,7 @@ func (p *parser) coreType() (int32, bool) {
 		}
 		node = p.add(Node{Kind: NodeMapType, Span: p.span(start), A: key, B: value})
 	case Struct:
-		s, ok := p.structType()
+		s, ok := p.structType(0)
 		if !ok {
 			return 0, false
 		}
@@ -457,7 +468,9 @@ func (p *parser) interfaceElement() (int32, bool) {
 // EmbeddedField = TypeName [ TypeArgs ] .
 //
 // The semicolon before the closing brace may be left out.
-func (p *parser) structType() (int32, bool) {
+//
+// flag is FlagView for a `view struct`. The parser stands at `struct`.
+func (p *parser) structType(flag uint16) (int32, bool) {
 	keyword := p.tok()
 	start := keyword.Span.Start
 	p.advance()
@@ -492,7 +505,7 @@ func (p *parser) structType() (int32, bool) {
 			})
 			return 0, false
 		}
-		field, ok := p.field()
+		field, ok := p.field(flag == FlagView)
 		if !ok {
 			return 0, false
 		}
@@ -514,7 +527,7 @@ func (p *parser) structType() (int32, bool) {
 	}
 	p.advance()
 	p.braces--
-	return p.add(Node{Kind: NodeStructType, Span: p.span(start), A: p.addList(fields)}), true
+	return p.add(Node{Kind: NodeStructType, Flag: flag, Span: p.span(start), A: p.addList(fields)}), true
 }
 
 // embedsInstance reports whether a field that starts at the current name is an embedded
@@ -529,7 +542,9 @@ func (p *parser) embedsInstance() bool {
 	return k == Semicolon || k == RightBrace || k == String
 }
 
-func (p *parser) field() (int32, bool) {
+// field parses one line of a struct type. In a `view struct` a field may be marked `sink`:
+// the view owns it.
+func (p *parser) field(view bool) (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
 	switch {
@@ -576,6 +591,15 @@ func (p *parser) field() (int32, bool) {
 		if !ok {
 			return 0, false
 		}
+		flag := uint16(0)
+		if p.modeOfField() {
+			word := p.tok()
+			flag = p.mode()
+			if flag != FlagSink || !view {
+				p.fieldMode(names, word, flag, view)
+				return 0, false
+			}
+		}
 		if !p.startsType(p.tok()) {
 			p.fail(p.expected("a type", "the type of the field goes here"))
 			return 0, false
@@ -584,13 +608,50 @@ func (p *parser) field() (int32, bool) {
 		if !ok {
 			return 0, false
 		}
-		node = p.add(Node{Kind: NodeField, Span: p.span(start), A: p.addList(names), B: typ})
+		node = p.add(Node{Kind: NodeField, Flag: flag, Span: p.span(start), A: p.addList(names), B: typ})
 	}
 	if p.tok().Kind == String {
 		p.unsupportedWithHelp(p.tok().Span, "struct tags", []string{"remove the tag: nothing can read it yet"})
 		return 0, false
 	}
 	return node, true
+}
+
+// modeOfField reports whether the current token is a mode that stands between the name of a
+// field and its type. Alone, `sink` and `inout` are the names of types, as in Go code.
+func (p *parser) modeOfField() bool {
+	if !p.isMode(p.tok()) {
+		return false
+	}
+	next := p.peek()
+	if next.Kind == LeftBracket && next.Span.Start == p.tok().Span.End {
+		return false // `sink[int]`: a type with its type arguments
+	}
+	return next.Kind == Var || p.startsType(next)
+}
+
+// fieldMode reports a mode on a field that takes none: every mode in an ordinary struct,
+// and `inout` in a `view struct`. word is the mode, and the parser stands behind it.
+func (p *parser) fieldMode(names []int32, word Token, flag uint16, view bool) {
+	field := "`" + p.tree.Name(names[0]) + "`"
+	mode := source.Span{Start: word.Span.Start, End: p.previousEnd(word.Span.Start)}
+	fix := diag.Fix{Span: source.Span{Start: word.Span.Start, End: p.tok().Span.Start}, Replacement: ""}
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "the field " + field + " is marked `" + p.file.Slice(mode) + "`, and a field of a struct has no mode",
+		Primary: diag.Label{Span: mode, Text: "a mode says what a function may do with a parameter"},
+		Notes:   []string{"a struct owns what its fields hold, so a field is written with its name and its type alone; only a `view struct`, whose fields borrow, marks one with `sink`"},
+	}
+	if view {
+		d.Message = "the field " + field + " of a `view struct` is marked `" + p.file.Slice(mode) + "`, and a view only reads what it borrows"
+		d.Primary.Text = "a field of a view takes no mode but `sink`"
+		d.Notes = []string{"a field of a `view struct` reads as a parameter does: a value of a copy type is copied, anything else is borrowed for reading, and a field that is marked `sink` belongs to the view", "to write to a value that something else owns, take it as an `inout` parameter of the function that writes"}
+		fix.Text = "to borrow the value for reading, write no mode"
+	} else {
+		fix.Text = "write the field without a mode"
+	}
+	d.Fixes = []diag.Fix{fix}
+	p.fail(d)
 }
 
 // constraintInReceiver reports a receiver that repeats the constraints of its type, as

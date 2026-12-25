@@ -1,0 +1,56 @@
+package main
+
+// What a view borrows can outlive the view, and what it owns cannot: `from r` lends the first,
+// `from &r` both.
+
+type Header view struct {
+	Name []byte
+}
+
+type Request view struct {
+	Path    []byte
+	Headers sink []Header
+	text    sink []byte
+}
+
+func (r Request) path() []byte from r { return r.Path }
+
+func (r Request) name(i int) []byte from r { return r.Headers[i].Name }
+
+func (r Request) words() []byte from r { return r.text }
+
+func (r Request) first() Header from r { return r.Headers[0] }
+
+func (r Request) shown() Header from r { return Header{Name: r.text} }
+
+func list(r Request) []Header from r {
+	out := []Header{}
+	for _, h := range r.Headers {
+		out = append(out, h)
+	}
+	out = append(out, Header{Name: r.text})
+	return out
+}
+
+func parse(b []byte) Request {
+	c := clone(b)
+	return Request{Path: b, Headers: []Header{Header{Name: c}}}
+}
+
+func moved() {
+	b := []byte("moved")
+	r := Request{Path: b, text: clone(b)}
+	h := Header{Name: r.text}
+	s := r
+	println(len(h.Name), len(s.Path))
+}
+
+func grown() {
+	b := []byte("grown")
+	q := Request{Path: b, text: clone(b)}
+	h := Header{Name: q.text}
+	q.text = append(q.text, '!')
+	println(len(h.Name))
+}
+
+func main() {}

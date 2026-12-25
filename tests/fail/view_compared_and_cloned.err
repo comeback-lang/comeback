@@ -1,0 +1,31 @@
+error[E0425]: values of type `Row` cannot be compared with `==`
+  at fail/view_compared_and_cloned.cb:11:12
+   |
+11 |     println(r == s)
+   |               ^^ `==` is not defined on `Row`
+   |
+note: a `Row` is a view, and a field of it borrows: two views may refer to the same values or to equal ones, and `==` would not say which is meant
+help: compare the fields that matter, one by one
+
+error[E0702]: `clone` cannot copy a `Row`
+  at fail/view_compared_and_cloned.cb:12:13
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+12 |     c := clone(r)
+   |                ^ this cannot be copied
+   |
+note: `Row` is a view, which refers to what other values own: a second one would refer to the same values, as an assignment makes it, and would keep nothing
+help: to keep the data, give `Row` a method that returns a struct which owns it: `Own`, by convention
+
+error[E0422]: `println` cannot write `r`, which is of type `Row`
+  at fail/view_compared_and_cloned.cb:14:10
+   |
+14 |     println(r)
+   |             ^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: write its parts one by one
+
+cb: found 3 errors; run `cb explain E0425` to read more about the first

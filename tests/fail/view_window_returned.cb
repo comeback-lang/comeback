@@ -1,0 +1,71 @@
+package main
+
+// A field that a view declares with a type parameter refers to the place of its value. For a
+// slice that is the variable that has it: a window that the function made is gone when the
+// function returns, though the elements are the caller's.
+
+type P[T any] view struct {
+	x T
+}
+
+func of[T any](x T) P[T] from x {
+	return P[T]{x: x}
+}
+
+type Table struct {
+	rows [][]int
+}
+
+func rest(xs []int) P[[]int] from xs {
+	ys := xs[1:]
+	return P[[]int]{x: ys}
+}
+
+func held(xs []int) P[[]int] from xs {
+	ys := xs[1:]
+	p := P[[]int]{x: ys}
+	return p
+}
+
+func moved(xs []int) P[[]int] from xs {
+	xs = xs[1:]
+	return P[[]int]{x: xs}
+}
+
+func borrowed(xs []int) P[[]int] from xs {
+	r := &xs
+	return P[[]int]{x: r}
+}
+
+func firstRow(t Table) P[[]int] from t {
+	row := t.rows[0][1:]
+	return P[[]int]{x: row}
+}
+
+func byCall(xs []int) P[[]int] from xs {
+	ys := xs[1:]
+	return of(ys)
+}
+
+func maybe(xs []int) P[[]int]? from xs {
+	ys := xs[1:]
+	return P[[]int]{x: ys}
+}
+
+func list(xs []int) []P[[]int] from xs {
+	ys := xs[1:]
+	out := []P[[]int]{}
+	out = append(out, P[[]int]{x: ys})
+	return out
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	println(len(rest(xs).x), len(held(xs).x), len(moved(xs).x), len(borrowed(xs).x), len(byCall(xs).x))
+	if p := maybe(xs) {
+		println(len(p.x))
+	}
+	println(len(list(xs)))
+	t := Table{rows: [][]int{[]int{1, 2}}}
+	println(len(firstRow(t).x))
+}

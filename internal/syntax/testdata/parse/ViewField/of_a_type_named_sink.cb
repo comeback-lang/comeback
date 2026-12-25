@@ -1,0 +1,8 @@
+package main
+
+type A view struct {
+	x sink
+	y sink[int]
+	sink []byte
+	inout int
+}

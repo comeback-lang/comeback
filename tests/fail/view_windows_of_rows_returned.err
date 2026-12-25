@@ -1,0 +1,110 @@
+error[E0804]: `rows[:1]` is a window and cannot be returned
+  at fail/view_windows_of_rows_returned.cb:17:48
+   |
+17 | func half(rows []Row) []Row from rows { return rows[:1] }
+   |                                                ^^^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller the elements where they are, say so in the signature with `&`
+   |
+17 | func half(rows []Row) []Row from &rows { return rows[:1] }
+   |                                  +
+help: to keep the elements, copy them into a slice of their own
+   |
+17 | func half(rows []Row) []Row from rows { return clone(rows[:1]) }
+   |                                                ++++++        +
+
+error[E0701]: `rows` cannot be returned: that would move it out of the parameter `rows`, which the caller lent
+  at fail/view_windows_of_rows_returned.cb:19:38
+   |
+19 | func same(rows []Row) []Row { return rows }
+   |           ~~~~ `rows` is declared in the default mode, which borrows it from the caller
+   |                                      ^^^^ a `[]Row` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller the elements where they are, say so in the signature with `&`
+   |
+19 | func same(rows []Row) []Row from &rows { return rows }
+   |                             ++++++++++
+
+error[E0701]: `p.rows` cannot be returned: that would move it out of the receiver `p`, which the caller lent
+  at fail/view_windows_of_rows_returned.cb:21:43
+   |
+21 | func (p Page) all() []Row from p { return p.rows }
+   |       ~ `p` is declared in the default mode, which borrows it from the caller
+   |                                           ^^^^^^ a `[]Row` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.rows)`
+help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func all(p sink Page) ...`
+help: to lend the caller the elements where they are, say so in the signature with `&`
+   |
+21 | func (p Page) all() []Row from &p { return p.rows }
+   |                                +
+
+error[E0804]: `p.some` is a window and cannot be returned
+  at fail/view_windows_of_rows_returned.cb:23:44
+   |
+23 | func (p Page) lent() []Row from p { return p.some }
+   |                                            ^^^^^^ this refers to elements that `p.some` borrows, which another value owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller the elements where they are, say so in the signature with `&`
+   |
+23 | func (p Page) lent() []Row from &p { return p.some }
+   |                                 +
+help: to keep the elements, copy them into a slice of their own
+   |
+23 | func (p Page) lent() []Row from p { return clone(p.some) }
+   |                                            ++++++      +
+
+error[E0804]: `rows[n:]` is a window and cannot be stored in a `[]Row?`
+  at fail/view_windows_of_rows_returned.cb:29:9
+   |
+29 |     return rows[n:]
+   |            ^^^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller the elements where they are, say so in the signature with `&`
+   |
+25 | func maybe(rows []Row, n int) []Row? from &rows {
+   |                                           +
+help: to keep the elements, copy them into a slice of their own
+   |
+29 |     return clone(rows[n:])
+   |            ++++++        +
+
+error[E0701]: `p.text` cannot be returned: that would move it out of the parameter `p`, which the caller lent
+  at fail/view_windows_of_rows_returned.cb:32:35
+   |
+32 | func text(p Page) []byte { return p.text }
+   |           ~ `p` is declared in the default mode, which borrows it from the caller
+   |                                   ^^^^^^ a `[]uint8` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.text)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `p`, say so in the signature
+   |
+32 | func text(p Page) []byte from &p { return p.text }
+   |                          +++++++
+
+error[E0804]: `p.path` is a window and cannot be returned
+  at fail/view_windows_of_rows_returned.cb:34:35
+   |
+34 | func path(p Page) []byte { return p.path }
+   |                                   ^^^^^^ this refers to elements that `p.path` borrows, which another value owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `p`, say so in the signature
+   |
+34 | func path(p Page) []byte from p { return p.path }
+   |                          ++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+34 | func path(p Page) []byte { return clone(p.path) }
+   |                                   ++++++      +
+
+cb: found 7 errors; run `cb explain E0804` to read more about the first

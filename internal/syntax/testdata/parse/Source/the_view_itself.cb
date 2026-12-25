@@ -1,0 +1,10 @@
+package main
+
+func rest(toks []Token) []Token from &toks {
+	return toks[1:]
+}
+
+func (l inout Lexer) all() iter.Seq[Token] from &l {
+}
+
+type F func(l Lexer) []byte from &l

@@ -1,0 +1,108 @@
+error[E0810]: a deferred call changes `a` while `r1`, which another deferred call uses, borrows from it
+  at fail/view_deferred_beside_its_source.cb:27:14
+   |
+25 |     r1 := Row{Key: a}
+   |                    ~ `r1` borrows `a` here
+26 |     defer show(&r1)
+   |                ~~~ this deferred call uses `r1` when it runs, which is after that
+27 |     defer fresh(&a)
+   |                 ^^ this deferred call changes `a` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: if the call that uses `r1` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `b` while `r2`, which another deferred call uses, borrows from it
+  at fail/view_deferred_beside_its_source.cb:34:14
+   |
+33 |     defer show(&r2)
+   |                ~~~ this deferred call uses `r2` when it runs, which is after that
+34 |     defer fresh(&b)
+   |                 ^^ this deferred call changes `b` when it runs
+35 |     r2.Key = b
+   |              ~ `r2` borrows `b` here
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: if the call that uses `r2` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: a deferred call changes `c` while it uses `r3`, which borrows from it
+  at fail/view_deferred_beside_its_source.cb:41:18
+   |
+40 |     r3 := Row{Key: c}
+   |                    ~ `r3` borrows `c` here, and the deferred call uses that borrow when it runs
+41 |     defer both(&r3, &c)
+   |                     ^^ the deferred call changes `c` here, when it runs
+   |
+note: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: defer a call of its own that uses `r3`, after this one: the deferred calls run in the reverse order of their `defer` statements
+help: or leave `r3` out of the deferred call
+
+error[E0810]: a deferred call changes `d` while it uses `r4`, which borrows from it
+  at fail/view_deferred_beside_its_source.cb:47:18
+   |
+47 |     defer both(&r4, &d)
+   |                     ^^ the deferred call changes `d` here, when it runs
+48 |     r4.Key = d
+   |              ~ `r4` borrows `d` here, and the deferred call uses that borrow when it runs
+   |
+note: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: defer a call of its own that uses `r4`, after this one: the deferred calls run in the reverse order of their `defer` statements
+help: or leave `r4` out of the deferred call
+
+error[E0810]: a deferred call changes `e` while `r5`, which another deferred call uses, borrows from it
+  at fail/view_deferred_beside_its_source.cb:55:14
+   |
+53 |     r5 := Row{Key: e}
+   |                    ~ `r5` borrows `e` here
+54 |     defer r5.peek()
+   |           ~~ this deferred call uses `r5` when it runs, which is after that
+55 |     defer fresh(&e)
+   |                 ^^ this deferred call changes `e` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a view borrows has to stay as it is until the deferred calls that use the view have run
+help: if the call that uses `r5` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+error[E0810]: `f` is changed while `r6` borrows from it
+  at fail/view_deferred_beside_its_source.cb:64:2
+   |
+60 |     r6 := Row{Key: f}
+   |                    ~ `r6` borrows `f` here
+  ...
+64 |     f = append(f, '!')
+   |     ^^^^^^^^^^^^^^^^^^ `f` is changed here
+65 | }
+   | ~ a deferred call uses `r6` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `r6` is declared: the deferred call uses `r6` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0810]: `g` is changed while `r7` borrows from it
+  at fail/view_deferred_beside_its_source.cb:71:3
+   |
+71 |         g[0]++
+   |         ^^^^^^ `g` is changed here
+72 |         r7.Key = g
+   |                  ~ `r7` borrows `g` here
+73 |         defer show(&r7)
+   |                    ~~~ `r7` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `r7` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `h` is changed while `rows` borrows from it
+  at fail/view_deferred_beside_its_source.cb:81:2
+   |
+79 |     rows := []Row{Row{Key: h}}
+   |                            ~ `rows` borrows `h` here
+80 |     defer show(&rows[0])
+81 |     h[0] = 'x'
+   |     ^^^^^^^^^^ `h` is changed here
+82 | }
+   | ~ a deferred call uses `rows` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: make the change before `rows` is declared: the deferred call uses `rows` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

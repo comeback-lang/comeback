@@ -1,0 +1,49 @@
+error[E1503]: an error cannot be a view
+  at fail/view_as_an_error.cb:15:29
+   |
+ 5 | type Bad view struct {
+   |      ~~~ `Bad` is declared here, as a `view struct`
+  ...
+15 | func number(b []byte) int ! Bad { return len(b) }
+   |                             ^^^ a `Bad` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an error is passed on, from function to function
+help: to keep the data, declare a struct that owns it, and give `Bad` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: an error cannot be a view
+  at fail/view_as_an_error.cb:17:26
+   |
+ 5 | type Bad view struct {
+   |      ~~~ `Bad` is declared here, as a `view struct`
+  ...
+17 | func row(b []byte) Row ! Bad { return Row{Key: b} }
+   |                          ^^^ a `Bad` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an error is passed on, from function to function
+help: to keep the data, declare a struct that owns it, and give `Bad` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: an error cannot be a view
+  at fail/view_as_an_error.cb:20:23
+   |
+ 5 | type Bad view struct {
+   |      ~~~ `Bad` is declared here, as a `view struct`
+  ...
+20 |     read(b []byte) int ! Bad
+   |                          ^^^ a `Bad` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an error is passed on, from function to function
+help: to keep the data, declare a struct that owns it, and give `Bad` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: an error cannot be a view
+  at fail/view_as_an_error.cb:23:34
+   |
+ 5 | type Bad view struct {
+   |      ~~~ `Bad` is declared here, as a `view struct`
+  ...
+23 | func each(f func(b []byte) int ! Bad) {}
+   |                                  ^^^ a `Bad` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an error is passed on, from function to function
+help: to keep the data, declare a struct that owns it, and give `Bad` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+cb: found 4 errors; run `cb explain E1503` to read more about the first

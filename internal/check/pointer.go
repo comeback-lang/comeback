@@ -111,6 +111,10 @@ func (c *checker) newCall(node int32) operand {
 	if x.mode == modeInvalid {
 		return invalid()
 	}
+	if x.typ != types.Invalid && T.HoldsBorrow(x.typ) {
+		c.viewRefused(c.span(arg), x.typ, "a pointer cannot own a view", "a pointer can be kept anywhere, and for any time", "hold the view in a variable, and pass that to the functions that use it")
+		return invalid()
+	}
 	if x.mode == modeType {
 		c.info.Aux[node] = NewOfType
 		c.complete(x.typ)
@@ -156,6 +160,12 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 	if T.HasCleanup(t) {
 		return name + " has a cleanup method: a copy would release twice what the value holds"
 	}
+	if T.IsView(t) && !T.IsCopy(t) {
+		return name + " is a view that owns a part of what it holds, and refers to what other values own for the rest: a second one would keep nothing of that"
+	}
+	if T.IsView(t) {
+		return name + " is a view, which refers to what other values own: a second one would refer to the same values, as an assignment makes it, and would keep nothing"
+	}
 	inside := func(u types.Type) string {
 		return c.uncloneable(u, seen)
 	}
@@ -178,7 +188,12 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 				return why
 			}
 		}
-	case types.KindArray, types.KindOptional, types.KindSlice, types.KindPointer:
+	case types.KindSlice:
+		if T.HoldsBorrow(T.Elem(t)) && T.IsCopy(T.Elem(t)) {
+			return "" // the new slice has the same views, copied
+		}
+		return inside(T.Elem(t))
+	case types.KindArray, types.KindOptional, types.KindPointer:
 		return inside(T.Elem(t))
 	case types.KindMap:
 		if why := inside(T.Key(t)); why != "" {
@@ -399,6 +414,22 @@ func (c *checker) cloneCall(node int32) operand {
 			Primary: diag.Label{Span: c.span(arg), Text: "this cannot be copied"},
 			Notes:   []string{why},
 		}
+		if view := c.viewIn(x.typ); c.anyView && T.IsView(view) {
+			d.Related = c.viewDeclared(view)
+			d.Help = []string{"to keep the data, give `" + c.typeName(view) + "` a method that returns a struct which owns it: `Own`, by convention"}
+			if owned, ok := c.ownedForm(view); ok && view != x.typ {
+				d.Help = []string{"to keep the data, call the method `Own` of each `" + c.typeName(view) + "` that it holds, which returns " + c.a(owned)}
+			} else if ok {
+				text := c.tree.Text(arg)
+				if c.tree.Node(c.bare(arg)).Kind == syntax.NodeOr {
+					text = "(" + text + ")"
+				}
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: text + ".Own()", Text: "to keep the data, call the method that returns " + c.a(owned)}}
+			}
+			c.report(d)
+			return invalid()
+		}
 		switch {
 		case T.Mentions(x.typ) && c.cloneParam(&d, x.typ):
 			// A type parameter that its constraint does not make cloneable.
@@ -590,7 +621,7 @@ func (c *checker) exchanged(arg int32, name string) operand {
 			Message: "`" + c.text(inner) + "` is a window, and `" + name + "` cannot change a window as a whole",
 			Primary: diag.Label{Span: c.span(arg), Text: "this refers to elements that something else owns"},
 			Notes:   []string{"`swap`, `replace` and `take` change values that their places own; a window is a part of a slice, and what it refers to is not its own to give"},
-			Help:    []string{"to change elements, name them: `" + name + "(&" + c.text(inner) + "[i], ...)`"},
+			Help:    c.insteadOfWindow(name, inner, x),
 		})
 		return invalid()
 	case c.sealed(x.root, arg):
@@ -599,6 +630,79 @@ func (c *checker) exchanged(arg int32, name string) operand {
 	}
 	c.wrote(x.root, arg)
 	return x
+}
+
+// insteadOfWindow returns what can be done where a builtin function that exchanges values is
+// given a window.
+func (c *checker) insteadOfWindow(name string, inner int32, x operand) []string {
+	text := c.text(inner)
+	switch {
+	case c.info.Objects[x.root].field != 0 && c.info.Objects[x.root].field == c.strip(inner):
+		return []string{c.fieldAssignedHelp(text)}
+	case x.ro && c.info.Objects[x.root].Param && c.info.Objects[x.root].Mode == types.ModeDefault:
+		return []string{c.modeHelp(x.root, types.ModeInout) + "; its elements can then be changed, as in `" + name + "(&" + text + "[i], ...)`"}
+	case x.ro:
+		return []string{}
+	}
+	return []string{"to change elements, name them: `" + name + "(&" + text + "[i], ...)`"}
+}
+
+// fieldAssignedHelp returns the advice to assign a field of a view, written as text, in place
+// of a builtin function that exchanges values: what the field refers to is not the view's.
+func (c *checker) fieldAssignedHelp(text string) string {
+	if c.swapWith != 0 {
+		if inner := c.operandOf(c.swapWith); c.lentPath(inner) {
+			other := c.text(inner)
+			return "to exchange what two fields refer to, assign them: `" + text + ", " + other + " = " + other + ", " + text + "`"
+		}
+	}
+	return "to let the view refer to another value, assign the field: `" + text + " = ...`"
+}
+
+// lentPath reports whether a place that may not be checked yet is a field of a view which
+// borrows. It answers for the names of a variable and of fields, `r.head.Key`, and says no
+// where it cannot tell.
+func (c *checker) lentPath(node int32) bool {
+	T := &c.info.Types
+	node = c.strip(node)
+	n := c.tree.Node(node)
+	if n.Kind != syntax.NodeSelector {
+		return false
+	}
+	f, ok := c.fieldNamed(c.pathType(n.A), c.tree.Name(n.B))
+	return ok && T.IsView(c.pathType(n.A)) && T.Lent(f)
+}
+
+// pathType returns the type of a place that is written with the names of a variable and of
+// fields, and may not be checked yet, or types.Invalid.
+func (c *checker) pathType(node int32) types.Type {
+	node = c.strip(node)
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeIdent:
+		if obj := c.lookup(c.tree.Name(node)); obj != 0 && c.info.Objects[obj].Kind == ObjVar {
+			return c.info.Objects[obj].Type
+		}
+	case syntax.NodeSelector:
+		if f, ok := c.fieldNamed(c.pathType(n.A), c.tree.Name(n.B)); ok {
+			return f.Type
+		}
+	}
+	return types.Invalid
+}
+
+// fieldNamed returns the field of a struct type that has a name.
+func (c *checker) fieldNamed(t types.Type, name string) (types.Field, bool) {
+	T := &c.info.Types
+	if t == types.Invalid || T.Under(t) != types.KindStruct {
+		return types.Field{}, false
+	}
+	for i := range T.NumFields(t) {
+		if f := T.Field(t, i); f.Name == name {
+			return f, true
+		}
+	}
+	return types.Field{}, false
 }
 
 // lentToRead reports whether a variable is what a loop over `&s` lends on each turn, a
@@ -1052,8 +1156,17 @@ func (c *checker) swapCall(node int32) operand {
 		return invalid()
 	}
 	first, second := c.tree.ListAt(n.B, 0), c.tree.ListAt(n.B, 1)
+	c.swapWith = second
 	x := c.exchanged(first, "swap")
+	if _, lent := c.borrowingField(c.operandOf(first)); lent && x.mode == modeInvalid {
+		// The message about a field of a view speaks of both.
+		c.swapWith = 0
+		c.rest(n.B, 1)
+		return invalid()
+	}
+	c.swapWith = first
 	y := c.exchanged(second, "swap")
+	c.swapWith = 0
 	if x.mode == modeInvalid || y.mode == modeInvalid {
 		return invalid()
 	}

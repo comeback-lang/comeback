@@ -350,7 +350,7 @@ func TestLentWindows(t *testing.T) {
 	p, _ = windows()
 	p.Types.Borrow(types.Int, true, true)
 	p.Funcs[ldAt].Locals[1].Type = p.Types.Borrow(types.Int, true, true)
-	if text := strings.Join(Verify(p), "\n"); !strings.Contains(text, "_1 holds the bits of a value that is no slice") {
+	if text := strings.Join(Verify(p), "\n"); !strings.Contains(text, "_1 holds the bits of a value that is neither a slice nor a map") {
 		t.Errorf("the bits of an int: the verifier says %q", text)
 	}
 }

@@ -1082,6 +1082,15 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		Primary: diag.Label{Span: c.span(at), Text: where},
 		Related: []diag.Label{{Span: c.span(value), Text: "this is " + c.a(xt)}},
 	}
+	if T.HoldsBorrow(t) {
+		d.Message = "`" + c.text(value) + "` never holds " + c.a(t) + ", which is a view"
+		if view := c.viewIn(t); view != t {
+			d.Message = "`" + c.text(value) + "` never holds " + c.a(t) + ", which may hold a view"
+		}
+		d.Notes = []string{"an interface value can be kept anywhere, and for any time, and a view must not outlive what it borrows from: so none is ever stored in one"}
+		c.report(d)
+		return false
+	}
 	if T.IsUnion(xt) {
 		for i := 0; i < T.NumMembers(xt); i++ {
 			if c.isA(T.Member(xt, i), t) {

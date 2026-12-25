@@ -1,0 +1,10 @@
+File package=main
+
+error[E0101]: `from` is not followed by the name of a parameter
+  at Source/ampersand_alone.cb:3:38
+  |
+3 | func rest(toks []Token) []Token from & {
+  |                                 ~~~~ `from` says which parameter the result borrows from
+  |                                      ^ the name of a parameter or of the receiver is expected here
+  |
+note: a function whose result borrows from one of its parameters names that parameter after its result, as in `func (s Set) All() iter.Seq[int] from s`

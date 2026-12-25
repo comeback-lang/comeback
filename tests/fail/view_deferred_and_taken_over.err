@@ -1,0 +1,123 @@
+error[E0810]: `a` is changed while it is borrowed
+  at fail/view_deferred_and_taken_over.cb:30:2
+   |
+29 |     defer look([]Row{Row{Key: a}})
+   |                               ~ `a` is borrowed here
+30 |     a = []byte("other")
+   |     ^^^^^^^^^^^^^^^^^^^ `a` is changed here
+31 |     println(len(a))
+32 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or give the deferred call what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `b` is changed while the result of `split(b)` borrows from it
+  at fail/view_deferred_and_taken_over.cb:37:2
+   |
+36 |     defer look(split(b))
+   |                      ~ the result of `split(b)` borrows `b` here
+37 |     b[1] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+38 | }
+   | ~ a deferred call uses the result of `split(b)` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `b`, and what the view refers to is not known here, so that all of `b` stays lent from the call to the last use of the view
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or defer a function literal, `defer func() { ... }()`, which calls `split(b)` itself when the function returns
+
+error[E0810]: `c` is changed while `rows` borrows from it
+  at fail/view_deferred_and_taken_over.cb:44:2
+   |
+42 |     rows := split(c)
+   |                   ~ the result of `split(c)` borrows `c` here
+43 |     defer done(rows)
+44 |     c = append(c, '!')
+   |     ^^^^^^^^^^^^^^^^^^ `c` is changed here
+45 | }
+   | ~ a deferred call uses `rows` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `c`, and what the view refers to is not known here, so that all of `c` stays lent from the call to the last use of the view
+help: make the change before `rows` is declared: the deferred call uses `rows` when the function returns, so the borrow does not end before that
+help: or let the deferred call name the variable that owns the value, in place of the borrow: a deferred function literal uses such a variable as it is when the function returns
+
+error[E0811]: `d` is moved while it is borrowed
+  at fail/view_deferred_and_taken_over.cb:50:6
+   |
+49 |     defer last(Page{src: d, rows: split(d)})
+   |                          ~ `d` is borrowed here
+50 |     eat(d)
+   |         ^ `d` is moved here
+51 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use the borrow for the last time before `d` is moved: a borrow ends where it is last used
+
+error[E0813]: `e` does not live as long as the borrow of it
+  at fail/view_deferred_and_taken_over.cb:56:20
+   |
+56 |         defer done(split(e))
+   |                          ^ the result of `split(e)` borrows `e` here
+57 |     }
+   |     ~ `e` is freed here, where its scope ends
+58 |     println("after")
+59 | }
+   | ~ and a deferred call uses the result of `split(e)` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: the function that is called there returns a view of `e`, and what the view refers to is not known here, so that all of `e` stays lent from the call to the last use of the view
+help: declare `e` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: `f` does not live as long as the borrow of it
+  at fail/view_deferred_and_taken_over.cb:64:21
+   |
+64 |         defer maybe(split(f))
+   |                           ^ the result of `split(f)` borrows `f` here
+65 |     }
+   |     ~ `f` is freed here, where its scope ends
+66 | }
+   | ~ and a deferred call uses the result of `split(f)` here, when the function returns
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: a deferred call runs when the function returns, and what it uses has to be there until then
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: declare `f` in the outermost block of the function, so that it lives until the deferred call has run
+help: or give the deferred call what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `g` is changed while the result of `split(g)` borrows from it
+  at fail/view_deferred_and_taken_over.cb:73:2
+   |
+71 |         defer look(split(g))
+   |                          ~ the result of `split(g)` borrows `g` here
+72 |     }
+73 |     g = nil0()
+   |     ^^^^^^^^^^ `g` is changed here
+74 |     println(len(g))
+75 | }
+   | ~ a deferred call uses the result of `split(g)` here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `g`, and what the view refers to is not known here, so that all of `g` stays lent from the call to the last use of the view
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or defer a function literal, `defer func() { ... }()`, which calls `split(g)` itself when the function returns
+
+error[E0810]: a deferred call changes `h` while another deferred call has it lent
+  at fail/view_deferred_and_taken_over.cb:82:17
+   |
+81 |     defer done(split(h))
+   |                      ~ `h` is lent to this deferred call until the function returns
+82 |     defer func() { h = append(h, 'x') }()
+   |                    ^ this deferred call changes `h` when it runs
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone
+help: give the call that was lent `h` a value of its own: a copy or a `clone`
+help: or defer one function literal that does both, in the order that is meant
+help: or, if the call that was lent `h` is meant to run first, write its `defer` statement after this one: the deferred calls run in the reverse order of their `defer` statements
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

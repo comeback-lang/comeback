@@ -1,0 +1,45 @@
+error[E0811]: `x` is moved while `p` borrows from it
+  at fail/view_lent_what_is_given_away.cb:15:21
+   |
+15 |     p := Pair{a: x, b: x}
+   |     ~ `p` is used here, by the same statement
+   |                  ~ `p` borrows `x` here
+   |                        ^ `x` is moved here
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: give one of the two a value of its own: a copy of `x`, as a `clone`
+
+error[E0703]: `y` is used after it was moved
+  at fail/view_lent_what_is_given_away.cb:21:21
+   |
+21 |     q := Pair{b: y, a: y}
+   |                  ~ `y` is moved here
+   |                        ^ `y` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `y`, move a copy of it: `clone(y)`
+help: use `y` before it is moved, or read the value afterwards from where it went
+
+error[E0811]: `z` is moved while it is borrowed
+  at fail/view_lent_what_is_given_away.cb:27:18
+   |
+27 |     use(Pair{a: z}, z)
+   |         ~~~~~~~~~~ the borrow is used here, by the same statement
+   |                 ~ `z` is borrowed here
+   |                     ^ `z` is moved here
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: give one of the two a value of its own: a copy of `z`, as a `clone`
+
+error[E0811]: `w` is moved while `r` borrows from it
+  at fail/view_lent_what_is_given_away.cb:33:16
+   |
+33 |     r.a, r.b = w, w
+   |     ~~~~~~~~~~~~~~~ `r` is used here, by the same statement
+   |                ~ `r` borrows `w` here
+   |                   ^ `w` is moved here
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: give one of the two a value of its own: a copy of `w`, as a `clone`
+
+cb: found 4 errors; run `cb explain E0811` to read more about the first

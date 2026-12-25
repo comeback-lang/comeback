@@ -1,0 +1,61 @@
+error[E1501]: `taken` returns a borrow of `x`, which is gone when the function returns
+  at fail/view_taken_over_and_given_back.cb:14:2
+   |
+11 | func taken(v sink Row) Row {
+   |            ~ with no `from` clause, the result borrows from `v`, the one parameter that it can borrow from
+12 |     x := []byte("x")
+13 |     v.q = x
+   |           ~ `x` is borrowed here
+14 |     return v
+   |     ^^^^^^^^ this may refer to `x`
+   |
+note: what is returned is lent by `v` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1501]: `copied` returns a borrow of `y`, which is gone when the function returns
+  at fail/view_taken_over_and_given_back.cb:20:2
+   |
+17 | func copied(v Row) Row {
+   |             ~ with no `from` clause, the result borrows from `v`, the one parameter that it can borrow from
+18 |     y := []byte("y")
+19 |     v.q = y
+   |           ~ `y` is borrowed here
+20 |     return v
+   |     ^^^^^^^^ this may refer to `y`
+   |
+note: what is returned is lent by `v` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1501]: `named` returns a borrow of `z`, which is gone when the function returns
+  at fail/view_taken_over_and_given_back.cb:28:2
+   |
+23 | func named(v Row) Row from v {
+   |                       ~~~~~~ the result borrows from `v`
+  ...
+27 |     w.q = z
+   |           ~ `z` is borrowed here
+28 |     return w
+   |     ^^^^^^^^ this may refer to `z`
+   |
+note: what is returned is lent by `v` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1501]: `rows` returns a borrow of `u`, which is gone when the function returns
+  at fail/view_taken_over_and_given_back.cb:34:2
+   |
+31 | func rows(v sink []Row) []Row {
+   |           ~ with no `from` clause, the result borrows from `v`, the one parameter that it can borrow from
+32 |     u := []byte("u")
+33 |     v = append(v, Row{q: u})
+   |                          ~ `u` is borrowed here
+34 |     return v
+   |     ^^^^^^^^ this may refer to `u`
+   |
+note: what is returned is lent by `v` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+cb: found 4 errors; run `cb explain E1501` to read more about the first

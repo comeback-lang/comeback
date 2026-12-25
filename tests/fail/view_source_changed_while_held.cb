@@ -1,0 +1,46 @@
+package main
+
+type Page struct {
+	data []byte
+	ends []int
+}
+
+type Row view struct {
+	Key []byte
+}
+
+func (p Page) row(i int) Row { return Row{Key: p.data[p.ends[i]:]} }
+
+func (p inout Page) add(b byte) { p.data = append(p.data, b) }
+
+func consume(p sink Page) int { return len(p.ends) }
+
+func main() {
+	p := Page{data: []byte("abc"), ends: []int{0, 1}}
+	r := p.row(0)
+	p.add('d')
+	println(len(r.Key))
+
+	s := p.row(1)
+	copied := s
+	p.data[1] = 'x'
+	println(string(copied.Key))
+
+	b := []byte("bytes")
+	t := Row{Key: b}
+	if len(b) > 1 {
+		t.Key = p.data
+	}
+	b = append(b, '!')
+	println(len(t.Key))
+
+	v := Row{Key: b}
+	w := Row{}
+	b[0] = 'B'
+	swap(&v, &w)
+	println(len(w.Key))
+
+	u := p.row(0)
+	println(consume(p))
+	println(len(u.Key))
+}

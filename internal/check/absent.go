@@ -279,6 +279,11 @@ func (c *checker) follow(x *operand, w way, target types.Type) {
 	if len(w.steps) == 0 {
 		return
 	}
+	if x.mode != modeNone && c.anyView && T.HoldsBorrow(x.typ) && showsAny(w.steps) {
+		c.viewRefused(c.span(x.node), x.typ, "an interface value cannot hold a view, and "+c.a(target)+" is asked for here", "an interface value can be kept anywhere, and for any time")
+		x.mode = modeInvalid
+		return
+	}
 	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice && !(c.lendsWindow && shown(w.steps)) {
 		c.noWindow(*x, "stored in "+c.a(target))
 		x.mode = modeInvalid
@@ -304,6 +309,17 @@ func shown(steps []Conv) bool {
 		}
 	}
 	return len(steps) > 0
+}
+
+// showsAny reports whether one of the steps makes an interface value, which may be put in an
+// optional or a result by the next.
+func showsAny(steps []Conv) bool {
+	for _, s := range steps {
+		if s.Kind == ConvInterface {
+			return true
+		}
+	}
+	return false
 }
 
 // steps stores a chain of conversions and returns the index of its first step. from is
@@ -1362,8 +1378,8 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 		return false
 	}
 	fn := c.returnsFrom()
-	if !quiet {
-		c.returnsThrough(false)
+	if !quiet && !c.returnsThrough(false, c.handlerSpan(node)) {
+		return true
 	}
 	f := c.info.Funcs[fn]
 	if T.Under(x.typ) == types.KindResult {
@@ -2216,9 +2232,11 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		why = "a cell starts as the zero value of what it holds, and " + c.a(T.CellElem(t)) + " has none"
 	case k == types.KindStruct:
 		for i := 0; i < T.NumFields(t); i++ {
-			if f := T.Field(t, i); !T.HasZero(f.Type) {
+			if f := T.Field(t, i); c.fieldNeedsValue(f) {
 				why = "its field `" + f.Name + "` is " + c.a(f.Type) + ", which has no zero value"
-				if c.isEnum(f.Type) {
+				if T.Lent(f) {
+					why = "its field `" + f.Name + "` borrows " + c.a(f.Type) + ", and there is none that it could refer to"
+				} else if c.isEnum(f.Type) {
 					enum = f.Type
 				}
 				break
@@ -2289,6 +2307,17 @@ func (c *checker) appendFromZero(first int32, x operand) bool {
 	e := c.spare("e", "entry")
 	c.noZero(first, x.typ, "the entry `"+entry+"`", "`append` starts from the zero value when the key is missing", "grow the entry where there is one, and say what happens where there is none: `if "+e+" := &"+entry+" { "+e+" = append("+e+", ...) } else { "+entry+" = ... }`", false)
 	return true
+}
+
+// fieldNeedsValue is needsValue for a field of a struct. A field that borrows starts as a
+// window of nothing, an empty map or an absent value, and has no other zero value: there is
+// nothing that it could refer to.
+func (c *checker) fieldNeedsValue(f types.Field) bool {
+	T := &c.info.Types
+	if f.Type != types.Invalid && T.Lent(f) {
+		return !T.LentBits(f) && T.Under(f.Type) != types.KindOptional
+	}
+	return c.needsValue(f.Type)
 }
 
 // needsValue reports whether a type is known and has no zero value.
@@ -2455,7 +2484,6 @@ func (c *checker) returnResult(node int32) {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	fn := c.returnsFrom()
-	c.returnsThrough(c.tree.ListLen(n.A) == 0)
 	f := c.info.Funcs[fn]
 	count, results := c.tree.ListLen(n.A), len(f.Results)
 	whole := c.results(fn)

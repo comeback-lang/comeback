@@ -375,7 +375,7 @@ func (c *checker) collectMethod(fi int32) {
 		})
 		return
 	}
-	if name == types.Cleanup && !c.cleanupDecl(c.info.Funcs[fi].Decl, typeName) {
+	if name == types.Cleanup && !c.info.Types.IsView(named) && !c.cleanupDecl(c.info.Funcs[fi].Decl, typeName) {
 		return
 	}
 	c.info.Funcs[fi].dropped = false
@@ -561,6 +561,7 @@ func (c *checker) resolveAll() {
 			c.indistinct[T.Result(whole, r.err)] = true
 		}
 	}
+	c.composedLater()
 	for obj := int32(1); obj < last; obj++ {
 		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func == -1) {
 			c.resolve(obj)
@@ -594,6 +595,7 @@ func (c *checker) resolveAll() {
 			}
 		}
 	}
+	c.viewsAtTop(last)
 	c.entryPoints()
 }
 
@@ -1593,6 +1595,7 @@ func (c *checker) signature(fi int32) {
 		// `T ! E`: the call yields one value, a result that holds the values or the error.
 		f.Fails = true
 		f.Err = c.sigType(sig.C, f.Abstract)
+		c.composed(decl.B)
 		if f.Err != types.Invalid && len(resultTypes) != 1 && !c.errorHandled(f.Err, sig.C) {
 			// With one value the check of the two types says so.
 			f.Err = types.Invalid
@@ -1618,15 +1621,18 @@ func (c *checker) signature(fi int32) {
 		}
 	}
 	f.Sig = c.info.Types.Func(paramTypes, paramModes, paramWholes, variadic, results)
-	if index, ok := c.fromClause(fi, f, resultTypes); ok {
+	if decl.Kind == syntax.NodeFuncLit || decl.Kind == syntax.NodeMethodSpec {
+		c.composed(f.Decl)
+	}
+	index, ok := c.fromClause(fi, f, resultTypes)
+	if sig.E == 0 && !f.Extern {
+		index, ok = c.viewSource(fi, f, resultTypes)
+	}
+	if ok {
 		// The mark is part of the type, and is kept nowhere else: see types.Borrowing
 		// and Info.Source.
-		how := types.Lending(0)
-		if len(resultTypes) == 1 && resultTypes[0] != types.Invalid {
-			how = c.info.Types.LendingOf(resultTypes[0])
-		}
-		f.Sig = c.info.Types.Borrowing(f.Sig, index, how)
-		if src := c.info.Source(f); src != 0 && c.info.Objects[src].Mode == types.ModeSink {
+		f.Sig = c.info.Types.Borrowing(f.Sig, index, c.lending(sig, resultTypes))
+		if src := c.info.Source(f); src != 0 && c.info.Objects[src].Mode == types.ModeSink && !c.info.Types.HoldsBorrow(c.info.Objects[src].Type) {
 			// The function value that an adapter takes over may borrow, and the
 			// adapter cannot know: inside, it is a value that does.
 			c.info.Objects[src].Lenders = []lender{{root: src}}
@@ -1803,6 +1809,9 @@ func (c *checker) typeExpr(node int32) types.Type {
 		t = types.Invalid
 	}
 	c.info.TypeOf[node] = t
+	if t != types.Invalid && c.inPlaceOf == 0 {
+		c.composed(node)
+	}
 	return t
 }
 
@@ -2090,6 +2099,8 @@ func (c *checker) structType(node int32) types.Type {
 	fields := []types.Field{}
 	first := map[string]int32{}
 	valid := true
+	view := n.Flag&syntax.FlagView != 0
+	c.anyView = c.anyView || view
 	for i := 0; i < c.tree.ListLen(n.A); i++ {
 		f := c.tree.Node(c.tree.ListAt(n.A, i))
 		embedded := f.Flag&syntax.FlagEmbedded != 0
@@ -2100,6 +2111,10 @@ func (c *checker) structType(node int32) types.Type {
 		c.fieldType = 0
 		if t == types.Invalid {
 			valid = false
+		}
+		if view && !c.viewField(c.tree.ListAt(n.A, i), t) {
+			valid = false
+			continue
 		}
 		idents := []int32{}
 		if embedded {
@@ -2159,11 +2174,18 @@ func (c *checker) structType(node int32) types.Type {
 				continue
 			}
 			first[name] = ident
-			fields = append(fields, types.Field{Name: name, Type: t, Embedded: embedded, Pkg: c.at})
+			field := types.Field{Name: name, Type: t, Embedded: embedded, Pkg: c.at}
+			if view {
+				field.By, field.Sink = t, f.Flag&syntax.FlagSink != 0
+			}
+			fields = append(fields, field)
 		}
 	}
 	if !valid {
 		return types.Invalid
+	}
+	if view {
+		return c.info.Types.ViewStruct(fields)
 	}
 	return c.info.Types.Struct(fields)
 }

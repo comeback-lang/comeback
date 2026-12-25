@@ -27,7 +27,13 @@ func (info *Info) Lends(f Func) bool {
 	if src == 0 || info.Objects[src].Mode == types.ModeSink || len(f.Results) != 1 {
 		return false
 	}
-	return info.Types.Lends(f.Sig) != 0 || info.Types.Under(info.Objects[f.Results[0]].Type) != types.KindFunc
+	result := info.Objects[f.Results[0]].Type
+	if result != types.Invalid && info.Types.HoldsBorrow(result) {
+		// A view is a value, which holds what it borrows, and a slice of views may be a
+		// window of others.
+		return info.Types.Lends(f.Sig)&types.LendsSelf != 0 && info.WindowOfViews(result)
+	}
+	return info.Types.Lends(f.Sig)&^types.LendsSelf != 0 || info.Types.Under(result) != types.KindFunc
 }
 
 // Lent returns the type of the place that a function which lends hands out, where result is
@@ -85,7 +91,8 @@ func (c *checker) placeOfCall(node int32, x operand, opened bool) operand {
 }
 
 // lentAt returns the place that a call lends its caller, for a call and for the `or` that
-// takes it out of an optional or a result, or 0 for every other expression. Where the block
+// takes it out of an optional or a result, and the place that a field of a view borrows, for
+// the selector that reads it, or 0 for every other expression. Where the block
 // of the `or` gives a value to use instead, the expression is a value too, of a copy type.
 // That is asked of the block and never of the type: a type parameter may stand for a copy
 // type, and what is written through the place is written there for every type argument.
@@ -94,6 +101,10 @@ func (c *checker) lentAt(node int32) int32 {
 	switch n.Kind {
 	case syntax.NodeCall:
 		if obj := c.info.Implicit[node]; obj != 0 && c.info.Objects[obj].call == node {
+			return obj
+		}
+	case syntax.NodeSelector:
+		if obj := c.info.Implicit[node]; obj != 0 && c.info.Objects[obj].field == node {
 			return obj
 		}
 	case syntax.NodeOr:
@@ -133,6 +144,8 @@ func (c *checker) lentIn(node int32) int32 {
 		node = c.bare(node)
 		n := c.tree.Node(node)
 		switch {
+		case n.Kind == syntax.NodeSelector && c.lentAt(node) != 0:
+			return node
 		case n.Kind == syntax.NodeSelector && c.info.Sel[node] != 0, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
 			node = n.A
 		default:
@@ -419,7 +432,7 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		return
 	}
 	c.places = append(c.places, placeReturned{value: value, fn: fn, root: x.root})
-	if c.info.Objects[src].Mode == types.ModeInout {
+	if c.info.LendsToWrite(f) {
 		// The caller may write through what it is lent.
 		if c.sealed(x.root, value) {
 			c.frozen(value, x.root, "the caller of "+f.shown()+" may write to what is returned")
@@ -487,11 +500,13 @@ func (c *checker) placeClause(node int32, x operand) []diag.Fix {
 	if p == 0 {
 		return none
 	}
+	// What a view owns goes with the view, and what it borrows does not.
+	view := T.HoldsBorrow(c.info.Objects[p].Type) && c.info.Objects[x.root].field == 0
 	what := c.a(held) + " that stays"
 	if window {
 		what = "elements that stay"
 	}
-	return c.clauseEdit(c.fn, p, "to lend the caller "+what+" in `"+c.info.Objects[p].Name+"`, say so in the signature")
+	return c.clauseEdit(c.fn, p, view, "to lend the caller "+what+" in `"+c.info.Objects[p].Name+"`, say so in the signature")
 }
 
 // lentParam returns the parameter, or the receiver, of the function being checked that the
@@ -507,6 +522,15 @@ func (c *checker) lentParam(x operand, node int32) int32 {
 		params = append(params, f.Recv)
 	}
 	params = append(params, f.Params...)
+	root := x.root
+	for c.info.Objects[root].field != 0 {
+		// The view that is read may itself be what the caller lent.
+		root = c.info.Objects[root].Source
+	}
+	if root == 0 {
+		return 0
+	}
+	x.root = root
 	for _, p := range params {
 		o := c.info.Objects[p]
 		if o.Name == "" || o.Name == "_" || o.Mode == types.ModeSink || o.Type == types.Invalid || o.Mode == types.ModeDefault && c.plainValue(o.Type) {
@@ -561,7 +585,8 @@ func (c *checker) startsAt(root int32, src int32) (int32, bool) {
 	}
 	for _, at := range c.reached(root) {
 		o := c.info.Objects[at]
-		if at == src {
+		if at == src || o.field != 0 {
+			// What a view borrows is known to the ownership checker, which follows it.
 			continue
 		}
 		if c.viewAt(at) != 0 {
@@ -608,7 +633,8 @@ func (c *checker) viewAt(obj int32) int32 {
 func (c *checker) lentNote(fn int32) string {
 	obj := c.info.Source(c.info.Funcs[fn])
 	name := "`" + c.info.Objects[obj].Name + "`"
-	return "a result `from " + c.info.Objects[obj].Name + "` is lent and not given: the caller uses it where it is, in " + name + ", and frees nothing. So what is returned is a place of " + name + ": the " + c.what(obj) + " itself, or a field, an element or a window of it"
+	self := pick(c.info.Types.Lends(c.info.Funcs[fn].Sig)&types.LendsSelf != 0, "&", "")
+	return "a result `from " + self + c.info.Objects[obj].Name + "` is lent and not given: the caller uses it where it is, in " + name + ", and frees nothing. So what is returned is a place of " + name + ": the " + c.what(obj) + " itself, or a field, an element or a window of it"
 }
 
 // pointerLent reports a place that is returned where the result is declared as a pointer to
@@ -712,6 +738,9 @@ func (c *checker) ownReturned(x operand, value int32, fn int32) {
 	if !T.IsCopy(held) && c.cloneable(held) {
 		help += ", and return `clone(...)` where a part of `" + src.Name + "` is returned"
 	}
+	if c.info.WindowOfViews(c.info.Objects[f.Results[0]].Type) {
+		help = c.ownRows(src)
+	}
 	d.Help = []string{help}
 	inner := c.strip(value)
 	n := c.tree.Node(inner)
@@ -747,6 +776,17 @@ func (c *checker) ownReturned(x operand, value int32, fn int32) {
 	c.report(d)
 }
 
+// ownRows returns the help that says how a function returns a slice of views of its own, and no
+// window of what src holds.
+func (c *checker) ownRows(src Object) string {
+	T := &c.info.Types
+	do := "`" + src.Name + "` does"
+	if !T.IsView(src.Type) {
+		do = "those of `" + src.Name + "` do"
+	}
+	return "for a slice that the caller comes to own, whose views borrow what " + do + ", write the clause without the `&`: `from " + src.Name + "`"
+}
+
 // nothingToLend returns the help that says what a function which lends returns where there is
 // nothing that it could lend.
 func (c *checker) nothingToLend(fn int32) string {
@@ -765,7 +805,8 @@ func (c *checker) nothingToLend(fn int32) string {
 	case f.Fails:
 		return "where there is nothing to lend, return an error"
 	}
-	return "where there is nothing to lend, return `none`, and declare the result as an optional: `" + name + "? from " + c.info.Objects[c.info.Source(f)].Name + "`"
+	mark := pick(c.info.Types.Lends(f.Sig)&types.LendsSelf != 0, "&", "")
+	return "where there is nothing to lend, return `none`, and declare the result as an optional: `" + name + "? from " + mark + c.info.Objects[c.info.Source(f)].Name + "`"
 }
 
 // windowAsPlace reports a window that is returned where the result is a type parameter: it
@@ -844,6 +885,9 @@ func (c *checker) otherReturned(value int32, fn int32, other int32) {
 		case at == 0 && o.Ident != 0:
 			d.Related = append(d.Related, diag.Label{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"})
 			d.Help = []string{"to return values that the caller owns, remove the `from` clause"}
+			if c.info.WindowOfViews(c.info.Objects[f.Results[0]].Type) {
+				d.Help = []string{c.ownRows(src)}
+			}
 			if n := c.tree.Node(c.bare(value)); n.Kind == syntax.NodeIdent && !c.keyOfMap(other) {
 				d.Help = []string{c.nothingToLend(fn), d.Help[0]}
 			}
@@ -1144,12 +1188,21 @@ func (c *checker) callReads(d *diag.Diagnostic, call int32) {
 	f := c.info.Funcs[fi]
 	src := c.info.Objects[c.info.Source(f)]
 	d.Related = append(d.Related, c.declaredWithFrom(fi)...)
+	if c.info.Types.HoldsBorrow(src.Type) {
+		d.Notes = append(d.Notes, viewReads(src))
+		return
+	}
 	d.Notes = append(d.Notes, "the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `"+f.Name+"` takes `"+src.Name+"` in the default mode, which lends it for reading")
 	if other, does := c.twin(call, true); other != "" {
 		d.Help = append(d.Help, "to write through what the call returns, call `"+other+"` in place of `"+f.Name+"`: it "+does+", and takes the receiver with `inout`")
 	} else if !c.foreign(f.Object) {
 		d.Help = append(d.Help, "to write through what the call returns, declare the "+c.what(c.info.Source(f))+" `"+src.Name+"` of `"+f.Name+"` in the mode `inout`")
 	}
+}
+
+// viewReads is the note for a write through what a call lends of a view.
+func viewReads(src Object) string {
+	return "`" + src.Name + "` is a view, and what a function lends of a view is lent for reading, whatever the mode of `" + src.Name + "` is: a view reads what it refers to"
 }
 
 // readCall returns the call that lends for reading what a variable stands for, or 0. The
@@ -1181,6 +1234,10 @@ func (c *checker) boundToRead(d *diag.Diagnostic, o Object) {
 		f := c.info.Funcs[fi]
 		src := c.info.Objects[c.info.Source(f)]
 		d.Related = append(d.Related, c.declaredWithFrom(fi)...)
+		if c.info.Types.HoldsBorrow(src.Type) {
+			d.Notes = []string{viewReads(src)}
+			return
+		}
 		d.Notes = []string{"the result of a function with a `from` clause can be written through where the function takes the parameter that the clause names with `inout`: `" + f.Name + "` takes `" + src.Name + "` in the default mode, which lends it for reading"}
 		if other, does := c.twin(c.info.Objects[o.Source].call, true); other != "" {
 			d.Help = []string{"to write through `" + o.Name + "`, call `" + other + "` in place of `" + f.Name + "`, and bind `" + o.Name + "` with `&` in front of the call: `" + other + "` " + does + ", and takes the receiver with `inout`"}

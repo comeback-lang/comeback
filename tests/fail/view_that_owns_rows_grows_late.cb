@@ -1,0 +1,37 @@
+// The rows of a view that are cut, grown or emptied go on to borrow what they did: each of these
+// uses it, for a variable and for a field alike.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+func cut() {
+	a := []byte("cut")
+	rows1 := []Row{Row{Key: a}, Row{Key: a[1:]}}
+	a[0] = 'x'
+	rows1 = rows1[:1]
+	println(len(rows1))
+}
+
+func cutInAField() {
+	b := []byte("cut in a field")
+	p2 := Page{src: b, rows: []Row{Row{Key: b}}}
+	b[0] = 'x'
+	p2.rows = p2.rows[:0]
+}
+
+func grownInAField() {
+	c, more := []byte("grown in a field"), []byte("more")
+	extra := []Row{Row{Key: more}}
+	p3 := Page{src: c}
+	c[0] = 'x'
+	p3.rows = append(p3.rows, extra...)
+}
+
+func main() {}

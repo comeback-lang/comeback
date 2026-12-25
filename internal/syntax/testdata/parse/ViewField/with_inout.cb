@@ -1,0 +1,9 @@
+package main
+
+type Log view struct {
+	to inout Writer
+}
+
+type Out view struct {
+	to inout var []byte
+}

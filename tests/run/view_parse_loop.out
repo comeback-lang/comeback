@@ -1,0 +1,15 @@
+GET /a at one.example:  2 49
+POST /b at two: hello 2 54
+GET /c:  1 38
+closed after 3
+answered 3
+GET /a at one.example:  2 49
+POST /b at two: hello 2 54
+closed after 2
+answered 2
+closed after 0
+error: malformed request: larger than the buffer
+closed after 0
+error: malformed request: the first line
+closed after 0
+error: malformed request: the length

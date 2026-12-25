@@ -1,0 +1,22 @@
+// A function of C takes no view, by itself or in a slice or an array, and returns none. No raw
+// pointer to one is offered, since a raw pointer cannot point at a view.
+package main
+
+import "c"
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+extern func one(r Row) c.int
+
+extern func many(r []Row) c.int
+
+extern func four(r [4]Row) c.int
+
+extern func next() Row
+
+extern func all() []Row
+
+func main() {}

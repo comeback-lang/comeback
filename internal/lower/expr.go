@@ -181,6 +181,14 @@ func (l *lowerer) path(node int32) path {
 		for _, field := range sel.Path {
 			p.steps = append(p.steps, step{field: int(field)})
 		}
+		if f, ok := l.borrowing(node); ok {
+			// What a field of a view borrows is a place of its own, which stays where it
+			// is when the view is given another one: it is found here, and not when the
+			// path is used.
+			at, _ := l.commit(p)
+			o := l.led(at, l.borrowIn(f), false, n.Span)
+			return path{root: o.Place, typ: o.Type, steps: []step{}}
+		}
 		return p
 	case syntax.NodeIndex:
 		if l.info.ValueOf[node].Kind != constant.Unknown || l.under(l.typeOf(n.A)) == types.KindMap {
@@ -228,7 +236,7 @@ func (l *lowerer) path(node int32) path {
 	// A path is read, written or lent, and never used up: a value of a move type that
 	// the expression read from a place stays there.
 	o := l.value(node, types.Invalid)
-	if o.Kind == mir.OperandCopy && l.info.Types.HoldsBorrow(o.Type) {
+	if o.Kind == mir.OperandCopy && l.info.Types.IsBorrow(o.Type) {
 		return path{root: o.Place, typ: o.Type, steps: []step{}} // an optional of a place
 	}
 	root := l.view(o, n.Span)
@@ -865,7 +873,11 @@ func (l *lowerer) composite(node int32) mir.Operand {
 			if e != v {
 				field = int(l.info.Aux[e])
 			}
-			staged = append(staged, l.fix(l.value(v, T.Field(u, field).Type), l.span(v)))
+			if f := T.Field(u, field); T.Lent(f) {
+				staged = append(staged, l.lentTo(f, v))
+			} else {
+				staged = append(staged, l.fix(l.value(v, f.Type), l.span(v)))
+			}
 		}
 		l.use(result, mir.Zero(t), span)
 		for i := 0; i < count; i++ {
@@ -874,12 +886,15 @@ func (l *lowerer) composite(node int32) mir.Operand {
 			if e != v {
 				field = int(l.info.Aux[e])
 			}
-			ft := T.Field(u, field).Type
-			if first {
+			f := T.Field(u, field)
+			switch {
+			case first:
 				l.fill(mir.Field(result, field), staged[i], l.span(v))
-				continue
+			case T.Lent(f):
+				l.fill(mir.Field(result, field), l.lentTo(f, v), l.span(v))
+			default:
+				l.fill(mir.Field(result, field), l.value(v, f.Type), l.span(v))
 			}
-			l.fill(mir.Field(result, field), l.value(v, ft), l.span(v))
 		}
 	case types.KindArray, types.KindSlice:
 		elem := T.Elem(u)

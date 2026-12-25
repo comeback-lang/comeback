@@ -1,0 +1,52 @@
+package main
+
+// A view that the caller holds is given nothing that it does not borrow already, neither in a
+// field that it owns, nor in one of its elements, nor in a slice of views.
+
+type Row view struct {
+	Key []byte
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+	last sink Row?
+	two  [2]Row
+}
+
+func (p inout Page) ok(i int) { p.rows = append(p.rows, Row{Key: p.src[i:]}) }
+
+func (p inout Page) add(t Row) { p.rows = append(p.rows, t) }
+
+func (p inout Page) spread(ts []Row) { p.rows = append(p.rows, ts...) }
+
+func (p inout Page) over(ts []Row) { copy(p.rows, ts) }
+
+func (p inout Page) whole(ts sink []Row) { p.rows = ts }
+
+func (p inout Page) exchange(ts inout []Row) { swap(&p.rows[0], &ts[0]) }
+
+func (p inout Page) element(t Row) { p.rows[0] = t }
+
+func (p inout Page) array(t Row) { p.two[1] = t }
+
+func (p inout Page) put(t Row) Row from p { return replace(&p.rows[0], t) }
+
+func (p inout Page) given(t Row) { p.last = t }
+
+func (p inout Page) made() {
+	b := []byte("x")
+	rows := []Row{Row{Key: b}}
+	p.rows = rows
+}
+
+func grow(rows inout var []Row, r Row) { rows = append(rows, r) }
+
+func order(rows inout []Row) { swap(&rows[0], &rows[1]) }
+
+func main() {
+	b := []byte("abc")
+	p := Page{src: b}
+	p.ok(1)
+	println(len(p.rows))
+}

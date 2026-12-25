@@ -107,6 +107,7 @@ var lendingRules = []bodyRule{
 	{
 		section: lendCalls, rule: "The call stands for the place: it is read, lent, assigned, ranged over, and never moved from",
 		accepts: []use{
+			{"lending_elements_in_a_loop_over_them", "at(&xs, i) = x * 2"},
 			{"lending_places", "move(&d.PartRef(1), 1000)"}, {"lending_beside_other_uses", "for _, c := range &g.RowRef(0) {"},
 			{"lending_beside_other_uses", "switch g.At(1, 0).name {"},
 			{"lending_to_interface_parameters", "show(d.At(0))"}, {"lending_to_interface_parameters", "grow(&d.Ref(1), 2)"},

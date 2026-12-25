@@ -1,0 +1,104 @@
+error[E0813]: `ys` does not live as long as the borrow of it
+  at fail/view_window_changed_or_gone.cb:18:19
+   |
+18 |         p = P[[]int]{x: ys}
+   |                         ^^ `p` borrows `ys` here
+19 |     }
+   |     ~ `ys` is freed here, where its scope ends
+20 |     println(len(p.x))
+   |                 ~~~ and `p` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: `ys` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `ys` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: lend the place that has the slice, as `rows[0]` is one, and not the window that `ys` has
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0813]: the window `xs[i:]` does not live as long as the borrow of it
+  at fail/view_window_changed_or_gone.cb:26:33
+   |
+26 |         out = append(out, P[[]int]{x: xs[i:]})
+   |                                       ^^^^^^ `out` borrows `xs[i:]` here
+27 |     }
+   |     ~ the window is gone here, with the block that makes it
+28 |     for _, p := range &out {
+   |                       ~~~~ and `out` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a window that no variable holds is there until the block that makes it ends
+note: this is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is the window, which has no name, and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: make the window in the block that declares `out`, so that it lives as long
+help: or keep what the views refer to in values that own it: structs with a `clone` of each part, as the method `Own` returns by convention
+
+error[E0810]: `zs` is given another value while `p` borrows from it
+  at fail/view_window_changed_or_gone.cb:36:2
+   |
+35 |     p := P[[]int]{x: zs}
+   |                      ~~ `p` borrows `zs` here
+36 |     zs = zs[1:]
+   |     ^^^^^^^^^^^ `zs` is given another value here
+37 |     println(len(p.x))
+   |                 ~~~ `p` is used here, after that
+   |
+note: `zs` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `zs` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: use `p` for the last time before this
+help: or declare a second variable for the other value, and leave `zs` as it is
+
+error[E0810]: `xs` is given another value while `p` borrows from it
+  at fail/view_window_changed_or_gone.cb:42:2
+   |
+41 |     p := P[[]int]{x: xs}
+   |                      ~~ `p` borrows `xs` here
+42 |     xs = xs[1:]
+   |     ^^^^^^^^^^^ `xs` is given another value here
+43 |     println(len(p.x))
+   |                 ~~~ `p` is used here, after that
+   |
+note: `xs` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `xs` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: use `p` for the last time before this
+help: or declare a second variable for the other value, and leave `xs` as it is
+
+error[E0810]: `xs` is given another value while `p` borrows from it
+  at fail/view_window_changed_or_gone.cb:49:2
+   |
+47 |     p := P[[]int]{x: xs}
+   |                      ~~ `p` borrows `xs` here
+48 |     defer show(p)
+49 |     xs = xs[1:]
+   |     ^^^^^^^^^^^ `xs` is given another value here
+50 | }
+   | ~ a deferred call uses `p` here, when the function returns
+   |
+note: `xs` is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is `xs` itself and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: use `p` for the last time before this
+help: or declare a second variable for the other value, and leave `xs` as it is
+
+error[E0813]: the window `xs[1:]` does not live until the function returns, where a deferred call uses it
+  at fail/view_window_changed_or_gone.cb:54:20
+   |
+54 |         p := P[[]int]{x: xs[1:]}
+   |                          ^^^^^^ `xs[1:]` is lent to a deferred call here, and the call runs when the function returns
+55 |         defer show(p)
+56 |     }
+   |     ~ the window is gone here, with the block that makes it
+57 | }
+   | ~ the deferred call runs here
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a window that no variable holds is there until the block that makes it ends
+note: this is a window, with a start and a length of its own. A field that a view declares with a type parameter refers to the place of its value: here that is the window, which has no name, and not the elements alone. A field that is declared as a slice, `[]T`, refers to the elements
+help: make the window in the outermost block of the function, so that it lives as long
+help: or give the value a name in the outermost block of the function, and defer the call with that variable
+
+error[E0810]: `xs` is changed while `p` borrows from it
+  at fail/view_window_changed_or_gone.cb:62:2
+   |
+61 |     p := P[[]int]{x: xs}
+   |                      ~~ `p` borrows `xs` here
+62 |     xs = xs[:1]
+   |     ^^^^^^^^^^^ `xs` is changed here
+63 |     println(len(p.x))
+   |                 ~~~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 7 errors; run `cb explain E0813` to read more about the first

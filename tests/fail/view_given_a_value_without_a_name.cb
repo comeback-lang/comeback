@@ -1,0 +1,42 @@
+package main
+
+type Writer interface {
+	inout Write(p []byte) int
+}
+
+type File struct {
+	data []byte
+}
+
+func (f inout File) Write(p []byte) int { return len(p) }
+
+type Report view struct {
+	to    Writer
+	text  []byte
+	cause []string?
+	last  File
+}
+
+type Cell[T any] view struct {
+	of T
+}
+
+func text() []byte { return []byte("made") }
+
+func size(r Report) int { return len(r.text) }
+
+func main() {
+	f := File{}
+	var w Writer = File{}
+	r := Report{to: w, text: f.data, last: f}
+	r.text = text()
+	r.text = clone(r.text)
+	r.to = f
+	r.cause = []string{"a"}
+	r.last = File{}
+	println(size(r))
+	c := Cell[int]{of: 3}
+	println(c.of)
+	s := Report{to: &w, last: &f}
+	println(size(s))
+}

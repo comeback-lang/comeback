@@ -415,6 +415,14 @@ func TestWriteAndReachThroughSharedBorrows(t *testing.T) {
 			reach{place: fieldsOf(0, 1, 4, 7), made: through}, reach{place: fieldsOf(0, 1, 4), made: through}, true},
 		{"a part of the field that the hold of a loop refers to",
 			reach{place: fieldsOf(0, 1, 4, 7), made: through}, reach{place: fieldsOf(0, 1, 4), made: through, hold: true}, false},
+		{"a part of what the hold of a loop refers to, which a call lent",
+			reach{place: fieldsOf(0, 1, 4), made: through}, reach{place: fieldsOf(0, 1), deep: true, any: true, hold: true}, true},
+		{"the same, where both were reached through one borrow",
+			reach{place: fieldsOf(0, 1, 4), made: through}, reach{place: fieldsOf(0, 1), deep: true, any: true, hold: true, made: through, tail: []Proj{{Kind: ProjLent}}}, true},
+		{"what a call lent of the place that the hold of a loop is a field of",
+			reach{place: fieldsOf(0, 1), deep: true, any: true, made: through, tail: append([]Proj{{Kind: ProjLent}}, steps(4)...)}, reach{place: fieldsOf(0, 1, 4), made: through, hold: true}, true},
+		{"a part of an element that a call lent of the slice which the hold of a loop refers to",
+			reach{place: Place{Root: 0, Proj: append(fieldsOf(0, 1).Proj, anyIndex())}, deep: true, any: true, made: through, tail: []Proj{{Kind: ProjLent}}}, reach{place: fieldsOf(0, 1), made: through, hold: true}, false},
 		{"the field, written whole, that the hold of a loop refers to",
 			reach{place: fieldsOf(0, 1, 4), made: through}, reach{place: fieldsOf(0, 1, 4), made: through, hold: true}, true},
 		{"two places for what the borrow referred to, one inside the other",
@@ -1519,7 +1527,7 @@ func TestValueLentWhatALocalRefersTo(t *testing.T) {
 		{place: fieldsOf(ruleS, 1), made: []stand{}},
 	}
 	window := c.f.Locals[ruleW].Type
-	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), window), Pass: PassLend}, false, false)
+	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), window), Pass: PassLend}, false, false, false)
 	got := c.st[1]
 	if len(got.reach) != 2 || !got.many || !sameNumbers(got.from, []int32{0}) {
 		t.Fatalf("the value has %d reaches, many %v, made through %v", len(got.reach), got.many, got.from)
@@ -1534,7 +1542,7 @@ func TestValueLentWhatALocalRefersTo(t *testing.T) {
 	c = ruleCheck()
 	c.st[0].reach = []reach{{place: fieldsOf(ruleS, 0), made: []stand{}, led: 1, back: 1}}
 	value := c.p.Types.Func([]types.Type{}, []types.Mode{}, []bool{}, false, c.p.Types.Tuple([]types.Type{}))
-	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), value), Pass: PassLend}, true, false)
+	c.lend(ruleV, Arg{Value: Copy(LocalPlace(ruleW), value), Pass: PassLend}, true, false, false)
 	if got := c.st[1].reach; len(got) != 1 || got[0].by != 1 || got[0].led != 1 || got[0].back != 1 {
 		t.Errorf("what a deferred function value reaches by a borrow that moved on since: %d reaches, first %+v", len(got), got)
 	}

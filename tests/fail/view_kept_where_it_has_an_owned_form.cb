@@ -1,0 +1,26 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type OwnedRow struct {
+	Key []byte
+}
+
+func (r Row) Own() OwnedRow { return OwnedRow{Key: clone(r.Key)} }
+
+type Index struct {
+	last Row?
+}
+
+var first Row
+
+func main() {
+	b := []byte("x")
+	r := Row{Key: b}
+	s := clone(r)
+	println(len(s.Key))
+}
+
+func own(b sink []byte) Row { return Row{Key: b} }

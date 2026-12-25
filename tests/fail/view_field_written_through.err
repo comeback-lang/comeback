@@ -1,0 +1,130 @@
+error[E0410]: `l.names[0]` is assigned, but `l.names` only borrows what it was given
+  at fail/view_field_written_through.cb:16:2
+   |
+10 |     names []string
+   |     ~~~~~ `names` is declared here, and is lent for reading
+  ...
+16 |     l.names[0] = "x"
+   |     ^^^^^^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0410]: `l.at.n` is assigned, but `l.at` only borrows what it was given
+  at fail/view_field_written_through.cb:29:2
+   |
+ 9 |     at    Entry
+   |     ~~ `at` is declared here, and is lent for reading
+  ...
+29 |     l.at.n = 2
+   |     ^^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0410]: `l.at.tags[0]` is assigned, but `l.at` only borrows what it was given
+  at fail/view_field_written_through.cb:30:2
+   |
+ 9 |     at    Entry
+   |     ~~ `at` is declared here, and is lent for reading
+  ...
+30 |     l.at.tags[0] = "y"
+   |     ^^^^^^^^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0410]: `l.count["c"]` is changed, but `l.count` only borrows what it was given
+  at fail/view_field_written_through.cb:31:2
+   |
+11 |     count map[string]int
+   |     ~~~~~ `count` is declared here, and is lent for reading
+  ...
+31 |     l.count["c"]++
+   |     ^^^^^^^^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0410]: `delete` removes an entry from `l.count`, but `l.count` only borrows what it was given
+  at fail/view_field_written_through.cb:32:9
+   |
+11 |     count map[string]int
+   |     ~~~~~ `count` is declared here, and is lent for reading
+  ...
+32 |     delete(l.count, "d")
+   |            ^^^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0422]: `l.names` is a window and cannot grow
+  at fail/view_field_written_through.cb:33:19
+   |
+33 |     l.names = append(l.names, "w")
+   |                      ^^^^^^^ `names` borrows what it is given, and owns no elements
+   |
+note: a field of a view refers to a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer
+help: to grow a slice of its own that starts with these elements, copy them first: `clone(l.names)`
+help: or mark the field `sink`, `names sink []string`: the view then owns what the field is given, and is moved and not copied
+
+error[E0410]: `&l.names` lends `l.names` for writing, but `l.names` only borrows what it was given
+  at fail/view_field_written_through.cb:34:6
+   |
+10 |     names []string
+   |     ~~~~~ `names` is declared here, and is lent for reading
+  ...
+34 |     add(&l.names)
+   |         ^^^^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0410]: `&l.at` lends `l.at` for writing, but `l.at` only borrows what it was given
+  at fail/view_field_written_through.cb:35:7
+   |
+ 9 |     at    Entry
+   |     ~~ `at` is declared here, and is lent for reading
+  ...
+35 |     grow(&l.at)
+   |          ^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0410]: `t[0]` is assigned, but `t` is a read only window
+  at fail/view_field_written_through.cb:37:2
+   |
+36 |     t := &l.at.tags
+   |     ~ `t` is a window of `l.at`, which is read only
+37 |     t[0] = "s"
+   |     ^^^^ this would change what `t` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+
+error[E0410]: `clear` writes to `l.names`, but `l.names` only borrows what it was given
+  at fail/view_field_written_through.cb:38:8
+   |
+10 |     names []string
+   |     ~~~~~ `names` is declared here, and is lent for reading
+  ...
+38 |     clear(l.names)
+   |           ^^^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to change the value, name the variable that owns it, where no view of it is in use
+
+error[E0701]: `l.at` cannot be stored in the new variable `taken`: that would move it out of what `l.at` borrows
+  at fail/view_field_written_through.cb:39:11
+   |
+39 |     taken := l.at
+   |              ^^^^ an `Entry` is moved, not copied
+   |
+note: an `Entry` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(l.at)`
+help: to look at the value where it is, borrow it
+   |
+39 |     taken := &l.at
+   |              +
+
+cb: found 11 errors; run `cb explain E0410` to read more about the first

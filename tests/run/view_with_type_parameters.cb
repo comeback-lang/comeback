@@ -1,0 +1,77 @@
+// A field that is declared with a type parameter borrows for every type argument.
+package main
+
+type Entry[K, V any] view struct {
+	Key K
+	Val V
+	At  int
+}
+
+type Table[K comparable, V any] struct {
+	keys []K
+	vals []V
+}
+
+func (t inout Table[K, V]) Put(k sink K, v sink V) {
+	t.keys = append(t.keys, k)
+	t.vals = append(t.vals, v)
+}
+
+func (t Table[K, V]) At(i int) Entry[K, V] {
+	return Entry[K, V]{Key: t.keys[i], Val: t.vals[i], At: i}
+}
+
+func (t Table[K, V]) Find(k K) Entry[K, V]? from t {
+	for i, key := range &t.keys {
+		if key == k {
+			return t.At(i)
+		}
+	}
+	return none
+}
+
+func (e Entry[K, V]) Value() V from e { return e.Val }
+
+func (e inout Entry[K, V]) Same(o Entry[K, V]) bool { return e.At == o.At }
+
+type Window[T any] view struct {
+	items []T
+}
+
+func window[T any](xs []T, from int) Window[T] { return Window[T]{items: xs[from:]} }
+
+func (w Window[T]) First() T? from w {
+	if len(w.items) == 0 {
+		return none
+	}
+	return w.items[0]
+}
+
+func only[T any](x T) Entry[T, T] { return Entry[T, T]{Key: x, Val: x} }
+
+func main() {
+	a := Table[string, []int]{}
+	a.Put("one", []int{1})
+	a.Put("two", []int{1, 2})
+	e := a.Find("two") or { return }
+	println(e.Key, len(e.Val), e.At, e.Value()[1])
+	println(e.Same(a.At(1)), a.Find("six") == none)
+
+	b := Table[int, bool]{}
+	b.Put(5, true)
+	b.Put(6, false)
+	f := b.At(0)
+	println(f.Key, f.Val, b.At(1).Val, f.Value())
+
+	words := []string{"x", "y"}
+	w := window(words, 1)
+	println(len(w.items), w.First() or { "none" })
+	println(window(words, 2).First() == none)
+
+	n := 8
+	o := only(n)
+	println(o.Key + o.Val)
+	xs := []int{4, 5}
+	p := only(xs)
+	println(p.Key[0] + p.Val[1])
+}

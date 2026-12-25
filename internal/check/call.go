@@ -242,6 +242,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	// type arguments: what their parameter is depends on them.
 	later := []int{}
 	for i := 0; i < nargs; i++ {
+		c.oneCall = c.strip(c.tree.ListAt(n.B, i))
 		if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) {
 			if nparams > 0 {
 				at := f.Params[min(i, nparams-1)]
@@ -643,7 +644,14 @@ func (c *checker) badArgument(node int32, message string, label string, notes []
 // `from` clause of the function names, which is the caller's place and no copy of it.
 func (c *checker) readOnly(obj int32) bool {
 	o := c.info.Objects[obj]
-	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && o.Type != types.Invalid && (!c.info.Types.IsCopy(o.Type) || c.isSource(obj))
+	return o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && o.Type != types.Invalid && (!c.info.Types.IsCopy(o.Type) || c.isSource(obj) && !c.copied(obj))
+}
+
+// copied reports whether a parameter of a view type holds a copy although the clause of the
+// function names it: `from p` lends the caller what the view borrows, and not the view.
+func (c *checker) copied(obj int32) bool {
+	o, T := c.info.Objects[obj], &c.info.Types
+	return T.HoldsBorrow(o.Type) && T.IsCopy(o.Type) && T.Lends(c.info.Funcs[o.Func].Sig)&types.LendsSelf == 0
 }
 
 // moves says why a type is a move type, as a clause: "a slice is a move type", "a
@@ -1413,6 +1421,12 @@ func (c *checker) appendCall(node int32) operand {
 				c.rest(n.B, 1)
 				c.frozenLocal(first, s.root, "`append` grows `"+c.text(first)+"`")
 				return invalid()
+			}
+			if f, ok := c.borrowingField(first); ok {
+				c.rest(n.B, 1)
+				return c.badArgument(first, "`"+c.text(first)+"` is a window and cannot grow", "`"+f.Name+"` borrows what it is given, and owns no elements",
+					[]string{"a field of a view refers to a slice that something else owns, and has no room of its own; `append` needs the slice that owns the buffer"},
+					[]string{"to grow a slice of its own that starts with these elements, copy them first: `clone(" + c.text(first) + ")`", "or " + c.sinkField(f)})
 			}
 			return grows("`"+o.Name+"` holds a window", 0)
 		}

@@ -1,0 +1,48 @@
+error[E0402]: `"x"` is a string, but field `Key` of `Row` is `[]uint8`
+  at fail/view_field_holds_a_value.cb:11:16
+   |
+11 |     r := Row{Key: "x", n: "y"}
+   |                   ^^^ expected `[]uint8`, found a string
+
+error[E0402]: `"y"` is a string, but field `n` of `Row` is `int`
+  at fail/view_field_holds_a_value.cb:11:24
+   |
+11 |     r := Row{Key: "x", n: "y"}
+   |                           ^^^ expected `int`, found a string
+
+error[E0402]: `"z"` is a string, but `t.Key` is `[]uint8`
+  at fail/view_field_holds_a_value.cb:14:10
+   |
+14 |     t.Key = "z"
+   |             ^^^ expected `[]uint8`, found a string
+
+error[E0402]: `b` is of type `[]uint8`, but `t.n` is `int`
+  at fail/view_field_holds_a_value.cb:15:8
+   |
+15 |     t.n = b
+   |           ^ expected `int`, found `[]uint8`
+
+error[E0219]: `Row` has no field or method `Kay`
+  at fail/view_field_holds_a_value.cb:16:4
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here
+  ...
+16 |     t.Kay = b
+   |       ^^^ nothing in `Row` has this name
+   |
+help: a field or method with a similar name exists
+   |
+16 |     t.Key = b
+   |        ~
+
+error[E0420]: this literal gives 2 values, but `Row` has 3 fields
+  at fail/view_field_holds_a_value.cb:17:7
+   |
+17 |     u := Row{b, 1}
+   |          ^^^^^^^^^ without field names, every field needs a value
+   |
+note: the fields are, in order: `Key`, `n` and `s`
+help: name the fields that are set, as in `Row{Key: ...}`; the others start at their zero value
+
+cb: found 6 errors; run `cb explain E0402` to read more about the first

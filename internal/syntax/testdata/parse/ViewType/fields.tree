@@ -1,0 +1,10 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Line
+      type: StructType view
+        Field
+          names:
+            Ident text
+          type: SliceType
+            element: Ident byte

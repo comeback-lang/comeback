@@ -1,0 +1,74 @@
+package main
+
+// A result from the view itself may be missing, or be an error: an optional place.
+
+type Lexer view struct {
+	rest []byte
+	tmp  [4]byte
+}
+
+func (l inout Lexer) taken(n int) []byte? from &l {
+	if n > len(l.rest) || n > len(l.tmp) {
+		return none
+	}
+	copy(l.tmp[:], l.rest[:n])
+	l.rest = l.rest[n:]
+	return l.tmp[:n]
+}
+
+type Cell[T any] view struct {
+	of  T
+	own [3]int
+}
+
+func (c Cell[T]) get() T from &c { return c.of }
+
+func (c Cell[T]) maybe(n int) T? from &c {
+	if n > 2 {
+		return none
+	}
+	return c.of
+}
+
+func (c Cell[T]) at(i int) int? from &c {
+	if i > 2 {
+		return none
+	}
+	return c.own[i]
+}
+
+type TooFar struct{ at int }
+
+func (t TooFar) Error() string { return "too far" }
+
+func (c Cell[T]) must(i int) int ! TooFar from &c {
+	if i > 2 {
+		return TooFar{at: i}
+	}
+	return c.own[i]
+}
+
+func main() {
+	b := []byte("abcdefg")
+	l := Lexer{rest: b}
+	w := l.taken(3) or { return }
+	println(string(w))
+	println(string(l.taken(2) or { return }), string(l.rest))
+	if l.taken(3) == none {
+		println("none")
+	}
+	xs := []int{1, 2, 3}
+	c := Cell[[]int]{of: xs, own: [3]int{4, 5, 6}}
+	println(len(c.get()), c.at(1) or { 0 }, c.at(7) or { 0 })
+	println(len(c.maybe(1) or { return }), c.maybe(3) == none)
+	if m := c.must(2) {
+		println(m)
+	} else {
+		println(err.Error())
+	}
+	if m := c.must(9) {
+		println(m)
+	} else {
+		println(err.Error(), err.at)
+	}
+}

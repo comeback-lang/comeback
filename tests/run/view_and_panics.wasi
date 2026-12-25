@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [0] with length 0
+  at view_and_panics.cb:17:14, in main.Look.next

@@ -22,7 +22,7 @@ import (
 func (l *lowerer) lentType(cf check.Func) types.Type {
 	T := &l.info.Types
 	held := l.lentOf(cf)
-	t := T.Borrow(held, l.obj(l.info.Source(cf)).Mode == types.ModeInout, l.info.LendsWindow(cf, held))
+	t := T.Borrow(held, l.info.LendsToWrite(cf), l.info.LendsWindow(cf, held))
 	if T.Lends(cf.Sig)&types.LendsMaybe != 0 {
 		t = T.Optional(t)
 	}
@@ -41,17 +41,104 @@ func (l *lowerer) lentOf(cf check.Func) types.Type {
 // that a function lends a place of is lent where it is, a value of a copy type too: what the
 // function returns is a part of it. A slice is lent as one is everywhere else, by its bits,
 // since its elements are where they are: but for a function that may return the place of the
-// slice itself.
+// slice itself. A view is copied: what is returned is a part of what it borrows, and only
+// `from &p` says that it may be a part of the view.
 func (l *lowerer) passTo(cf check.Func, obj int32) mir.PassKind {
 	pass := l.passOf(obj)
-	if pass == mir.PassInout || l.info.Source(cf) != obj || !l.info.Lends(cf) {
+	viewed := l.yieldsView(cf)
+	if pass == mir.PassInout || l.info.Source(cf) != obj || !viewed && !l.info.Lends(cf) {
 		return pass
 	}
-	t, held := l.obj(obj).Type, l.lentOf(cf)
-	if l.under(t) == types.KindSlice && (held != t || l.info.LendsWindow(cf, held)) {
+	t := l.obj(obj).Type
+	if l.info.Types.HoldsBorrow(t) && !l.fromSelf(cf) {
 		return pass
+	}
+	if l.under(t) == types.KindSlice {
+		if viewed && !l.info.Types.RefersToSlice(l.obj(cf.Results[0]).Type) {
+			return pass
+		}
+		if held := t; !viewed && (l.lentOf(cf) != held || l.info.LendsWindow(cf, held)) {
+			return pass
+		}
 	}
 	return mir.PassRef
+}
+
+// yieldsView reports whether a function returns a view, or a value that may hold one.
+func (l *lowerer) yieldsView(cf check.Func) bool {
+	if len(cf.Results) != 1 || l.info.Source(cf) == 0 {
+		return false
+	}
+	t := l.obj(cf.Results[0]).Type
+	return t != types.Invalid && l.info.Types.HoldsBorrow(t)
+}
+
+// fromSelf reports whether the `from` clause of a function names the variable that holds a
+// view, as `from &p` does.
+func (l *lowerer) fromSelf(cf check.Func) bool {
+	return l.info.Types.Lends(cf.Sig)&types.LendsSelf != 0
+}
+
+// clause returns where the `from` clause of a function stands, or where one would.
+func (l *lowerer) clause(cf check.Func) source.Span {
+	if cf.Decl == 0 || cf.Lit {
+		return source.Span{}
+	}
+	sig := l.tree.Node(l.tree.Node(cf.Decl).B)
+	if sig.Kind != syntax.NodeSignature {
+		return source.Span{}
+	}
+	if sig.E != 0 {
+		return l.tree.Node(sig.E).Span
+	}
+	return source.Span{Start: sig.Span.End, End: sig.Span.End}
+}
+
+// borrowing returns the field of a view that an expression reads, when the field borrows
+// what it was given, and whether that is so.
+func (l *lowerer) borrowing(node int32) (types.Field, bool) {
+	T := &l.info.Types
+	node = l.strip(node)
+	n := l.tree.Node(node)
+	if n.Kind != syntax.NodeSelector || l.info.Sel[node] == 0 {
+		return types.Field{}, false
+	}
+	of := l.typeOf(n.A)
+	if of == types.Invalid || !T.IsView(of) {
+		return types.Field{}, false
+	}
+	sel := l.selection(l.info.Sel[node])
+	if sel.Kind != types.FieldSel || len(sel.Path) != 1 {
+		return types.Field{}, false
+	}
+	f := T.Field(T.Underlying(of), int(sel.Path[0]))
+	return f, T.Lent(f)
+}
+
+// borrowIn returns the type of the borrow that such a field holds.
+func (l *lowerer) borrowIn(f types.Field) types.Type {
+	T := &l.info.Types
+	return T.Borrow(f.Type, false, T.LentBits(f))
+}
+
+// lentTo lowers what a field of a view that borrows is given: the borrow of the place that
+// an expression names, or the zero value of the borrow for `none`, `[]T{}` and `map[K]V{}`.
+func (l *lowerer) lentTo(f types.Field, value int32) mir.Operand {
+	b := l.borrowIn(f)
+	inner := l.strip(value)
+	if n := l.tree.Node(inner); l.isNone(value) || n.Kind == syntax.NodeCompositeLit && l.tree.ListLen(n.B) == 0 {
+		return mir.Zero(b)
+	}
+	span := l.span(value)
+	place := mir.Place{}
+	if window, cuts := l.windowUnder(inner); cuts {
+		place = l.slice(l.cut(window)).Place
+	} else {
+		place, _ = l.commit(l.pathFor(value, false))
+	}
+	into := mir.LocalPlace(l.temp(b, span))
+	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: into, Base: place, Span: span})
+	return mir.Copy(into, b)
 }
 
 // looks reports whether a value is passed to be read where it is.
@@ -134,12 +221,18 @@ func (l *lowerer) says(t mir.Term) {
 	if t.Kind != mir.TermCall || !l.prog.Funcs[t.Func].LendsPlace(l.info.Types) {
 		return
 	}
-	arg := t.Args[l.prog.Funcs[t.Func].From-1]
+	T := l.info.Types
+	callee := l.prog.Funcs[t.Func]
+	arg := t.Args[callee.From-1]
 	span := t.Span
 	if arg.Value.Span.End > arg.Value.Span.Start {
 		span = arg.Value.Span
 	}
-	l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: t.Dests[0], Base: arg.Value.Place, Mut: arg.Pass == mir.PassInout, Span: span})
+	base := arg.Value.Place
+	if T.HoldsBorrow(callee.Locals[callee.Params[callee.From-1]].Type) && !callee.FromSelf {
+		base = mir.Lent(base) // what the view borrows, and nothing of the view
+	}
+	l.emit(mir.Stmt{Kind: mir.StmtHeld, Dest: t.Dests[0], Base: base, Mut: T.Writes(T.Borrowed(callee.Locals[callee.Results[0]].Type)), Span: span})
 }
 
 // lentResult returns the value of a call that lends a place, which the call put in the local

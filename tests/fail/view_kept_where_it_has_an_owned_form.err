@@ -1,0 +1,52 @@
+error[E1503]: the field `last` of `Index`, which is no view, cannot hold a view
+  at fail/view_kept_where_it_has_an_owned_form.cb:14:7
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+14 |     last Row?
+   |          ^^^^ a `Row?` may hold a `Row`, which refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a struct that is no view can be kept anywhere, and for any time
+help: to keep the data, store an `OwnedRow`, which the method `Own` of `Row` returns
+help: or declare `Index` as a view as well, `type Index view struct { ... }`: it is then held to the same rules as `Row`
+
+error[E1503]: the package variable `first` cannot hold a view
+  at fail/view_kept_where_it_has_an_owned_form.cb:17:5
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+17 | var first Row
+   |     ^^^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a package variable lives as long as the program
+help: to keep the data, store an `OwnedRow`, which the method `Own` of `Row` returns
+
+error[E0702]: `clone` cannot copy a `Row`
+  at fail/view_kept_where_it_has_an_owned_form.cb:22:13
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+22 |     s := clone(r)
+   |                ^ this cannot be copied
+   |
+note: `Row` is a view, which refers to what other values own: a second one would refer to the same values, as an assignment makes it, and would keep nothing
+help: to keep the data, call the method that returns an `OwnedRow`
+   |
+22 |     s := r.Own()
+   |          ~~~~~~
+
+error[E1506]: the signature of `own` does not say what its result borrows from
+  at fail/view_kept_where_it_has_an_owned_form.cb:26:25
+   |
+26 | func own(b sink []byte) Row { return Row{Key: b} }
+   |          ~ `b` is given to the function, and is gone when it returns
+   |                         ^^^ a `Row` refers to values that live elsewhere, and nothing is lent to `own`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+help: take `b` in the default mode, without `sink`: the caller keeps it, and the view refers to it
+help: or return an `OwnedRow`, which owns its data
+
+cb: found 4 errors; run `cb explain E1503` to read more about the first

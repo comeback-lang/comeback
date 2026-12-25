@@ -1,0 +1,44 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident C
+      type: StructType
+        Field
+          names:
+            Ident x
+          type: Ident sink
+        Field
+          names:
+            Ident y
+          type: Instance
+            type: Ident sink
+            arguments:
+              Ident int
+        Field
+          names:
+            Ident z
+          type: Ident inout
+
+error[E0101]: the field `errs` is marked `sink`, and a field of a struct has no mode
+  at StructType/field_with_mode.cb:4:7
+  |
+4 |     errs sink []string
+  |          ^^^^ a mode says what a function may do with a parameter
+  |
+note: a struct owns what its fields hold, so a field is written with its name and its type alone; only a `view struct`, whose fields borrow, marks one with `sink`
+help: write the field without a mode
+  |
+4 |     errs sink []string
+  |          ----
+
+error[E0101]: the field `out` is marked `inout var`, and a field of a struct has no mode
+  at StructType/field_with_mode.cb:8:6
+  |
+8 |     out inout var []byte
+  |         ^^^^^^^^^ a mode says what a function may do with a parameter
+  |
+note: a struct owns what its fields hold, so a field is written with its name and its type alone; only a `view struct`, whose fields borrow, marks one with `sink`
+help: write the field without a mode
+  |
+8 |     out inout var []byte
+  |         ---------

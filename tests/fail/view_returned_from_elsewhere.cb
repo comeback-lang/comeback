@@ -1,0 +1,43 @@
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Pair[K any] view struct {
+	key K
+	n   int
+}
+
+var global = []byte("global")
+
+func own(b []byte) Row {
+	c := clone(b)
+	return Row{Key: c}
+}
+
+func other(b []byte, c []byte) Row from b { return Row{Key: c} }
+
+func otherView(a Row, b Row) Row from a { return b }
+
+func either(b []byte, c []byte) Row from b {
+	r := Row{Key: b}
+	if len(c) > 2 {
+		r.Key = c
+	}
+	return r
+}
+
+func ofGlobal(b []byte) Row from b { return Row{Key: global, n: len(b)} }
+
+func pair[K any](k K, n int) Pair[int] from k { return Pair[int]{key: n} }
+
+func given(b []byte, c sink []byte) Row? from b {
+	if len(b) == 0 {
+		return none
+	}
+	return Row{Key: c[1:]}
+}
+
+func main() {}

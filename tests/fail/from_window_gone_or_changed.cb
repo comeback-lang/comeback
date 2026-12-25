@@ -1,0 +1,28 @@
+package main
+
+// A function value that borrows a window for writing refers to the variable of the window, so
+// that variable stays, and is given no other window, for as long as the value is used.
+
+func Bump(xs inout []int) (mutating func()) from xs {
+	return func() { xs[0] += 10 }
+}
+
+func deferredInABlock(xs inout []int) {
+	if len(xs) > 1 {
+		f := Bump(&xs[1:])
+		defer f()
+	}
+}
+
+func anotherWindow(xs inout []int) {
+	ys := &xs[1:]
+	f := Bump(&ys)
+	ys = &xs[2:]
+	f()
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	deferredInABlock(&xs)
+	anotherWindow(&xs)
+}

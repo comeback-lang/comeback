@@ -1,0 +1,35 @@
+package main
+
+type Node struct {
+	v    int
+	kids []Node
+}
+
+// A function literal, deferred or held, sees a slice parameter as it is when it runs.
+func rest(xs []int, more []int) {
+	defer func() { println("left", len(xs)) }()
+	left := func() int { return len(xs) }
+	for len(xs) > 0 {
+		println(xs[0], left())
+		xs = xs[1:]
+	}
+	xs = more
+	println(left(), left() + xs[0])
+}
+
+func leaves(nodes []Node, other []Node) int {
+	defer func() { println(len(nodes), nodes[0].v) }()
+	first := func() int { return nodes[0].v }
+	n := first()
+	nodes = nodes[0].kids[:]
+	n = n*10 + first()
+	nodes, other = other, nodes
+	n = n*10 + first()
+	return n*10 + len(other)
+}
+
+func main() {
+	rest([]int{4, 5}, []int{6, 7, 8})
+	tree := []Node{Node{v: 1, kids: []Node{Node{v: 2, kids: []Node{}}, Node{v: 3, kids: []Node{}}}}}
+	println(leaves(tree, []Node{Node{v: 9, kids: []Node{}}}))
+}

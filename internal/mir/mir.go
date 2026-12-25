@@ -254,8 +254,16 @@ type Func struct {
 	// returns borrows from the argument of that parameter where it is lent, and from
 	// what the argument borrowed from where it is taken over. The type of the result says
 	// which kind of value it is: one that holds a borrow (types.HoldsBorrow) is a place
-	// that is lent to the caller, and any other is a function value (Local.Carried).
+	// that is lent to the caller, or a view, and any other is a function value
+	// (Local.Carried).
 	From int32
+	// FromSelf is set with From where the parameter is a view and the clause names the view
+	// itself, as `from &p` does: what is returned may be a part of what the view holds.
+	// Without it that is a part of what the view borrows, and stays when the view ends.
+	FromSelf bool
+	// Clause is set with From: the clause as it is written, or, for one that is not, the end
+	// of the signature, where it would be. A message shows it, and nothing else reads it.
+	Clause source.Span
 	// Carrier is set for the function behind a carrier: a function value that borrows
 	// an owner with Carried set, its first capture, and what that owner borrows from,
 	// its other captures. It calls the owner with what it is given. Every call and
@@ -370,6 +378,8 @@ const (
 // borrowed. That place stays where it is when the borrow gets another value, and when what
 // holds the borrow ends. The step is the last one of the base of a StmtBorrow and stands
 // nowhere else: whatever uses the place uses the local that the statement binds to it.
+// The base of a StmtHeld may end in one as well: from a view it goes to everything that the
+// fields of the view borrow, which is no one place, and has the type of the view.
 type Proj struct {
 	Kind  ProjKind
 	Field int32
@@ -981,6 +991,36 @@ func ViewIn(p Program, f Func, place Place) int32 {
 	return place.Root
 }
 
+// WindowIn returns the local that has a window when a place is the whole of it and the local
+// into, which borrows the place, gets the address of the slice that is there, or minus one.
+// The length and the start of a window are the local's own, so such a borrow leads into the
+// local, and is good while the local is there and has that window.
+func WindowIn(p Program, f Func, place Place, into int32) int32 {
+	if place.Global || len(place.Proj) != 0 {
+		return -1
+	}
+	at, to := f.Locals[place.Root], f.Locals[into]
+	if !at.Dependent || at.Ref || p.Types.HoldsBorrow(at.Type) || p.Types.Under(at.Type) != types.KindSlice {
+		return -1
+	}
+	if to.Ref || p.Types.HoldsBorrow(to.Type) && p.Types.RefersToSlice(to.Type) {
+		return place.Root
+	}
+	return -1
+}
+
+// KeepsBits reports whether the function value that a carrier calls has the bits of the slice
+// that an argument of the carrier names: the elements have to stay for it, and the local that
+// has the slice does not. A slice that was lent for writing, and one with a cell in it, is
+// held by the address of the place that has it.
+func KeepsBits(p Program, carrier int32, arg Arg) bool {
+	if int(carrier) < 0 || int(carrier) >= len(p.Funcs) || !p.Funcs[carrier].Carrier || arg.Pass != PassRef || !arg.Value.Reads() {
+		return false
+	}
+	t := arg.Value.Type
+	return p.Types.Under(t) == types.KindSlice && !p.Types.HoldsCell(t)
+}
+
 // LeadsInto reports whether a local holds the address of what it borrows, and not the bits
 // of a slice, whose elements are elsewhere.
 func LeadsInto(p Program, f Func, local int32) bool {
@@ -1000,7 +1040,11 @@ func LeavesView(p Program, f Func, place Place) bool {
 	first := true // no step was taken yet from what the local refers to
 	for _, step := range place.Proj {
 		if step.Kind == ProjLent {
-			t, first = p.Types.Elem(p.Types.Borrowed(t)), true
+			b := p.Types.Borrowed(t)
+			if b == types.Invalid {
+				return false // everything that a view borrows, which leads where it does
+			}
+			t, window, first = p.Types.Elem(b), p.Types.HoldsBits(b), true
 			continue
 		}
 		element := step.Kind == ProjIndex && p.Types.Under(t) != types.KindArray
@@ -1151,6 +1195,9 @@ func Step(table types.Table, t types.Type, step Proj) types.Type {
 	case ProjLent:
 		if table.Kind(u) == types.KindBorrow {
 			return table.Elem(u)
+		}
+		if table.HoldsBorrow(t) && !table.IsBorrow(t) {
+			return t
 		}
 	}
 	return types.Invalid

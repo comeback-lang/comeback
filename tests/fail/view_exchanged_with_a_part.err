@@ -1,0 +1,40 @@
+error[E0806]: `r.Path` is a window, and `swap` cannot change a window as a whole
+  at fail/view_exchanged_with_a_part.cb:18:31
+   |
+18 | func both(r inout Req) { swap(&r.Path, &r.Alt) }
+   |                               ^^^^^^^ this refers to elements that something else owns
+   |
+note: `swap`, `replace` and `take` change values that their places own; a window is a part of a slice, and what it refers to is not its own to give
+help: to exchange what two fields refer to, assign them: `r.Path, r.Alt = r.Alt, r.Path`
+
+error[E0806]: `r.Path` is a window, and `swap` cannot change a window as a whole
+  at fail/view_exchanged_with_a_part.cb:20:30
+   |
+20 | func one(r inout Req) { swap(&r.Path, &r.own) }
+   |                              ^^^^^^^ this refers to elements that something else owns
+   |
+note: `swap`, `replace` and `take` change values that their places own; a window is a part of a slice, and what it refers to is not its own to give
+help: to let the view refer to another value, assign the field: `r.Path = ...`
+
+error[E0806]: `r.Alt` is a window, and `swap` cannot change a window as a whole
+  at fail/view_exchanged_with_a_part.cb:22:52
+   |
+22 | func local(r inout Req, b inout var []byte) { swap(&r.Alt, &b) }
+   |                                                    ^^^^^^ this refers to elements that something else owns
+   |
+note: `swap`, `replace` and `take` change values that their places own; a window is a part of a slice, and what it refers to is not its own to give
+help: to let the view refer to another value, assign the field: `r.Alt = ...`
+
+error[E0410]: `swap` changes `r.at`, but `r.at` only borrows what it was given
+  at fail/view_exchanged_with_a_part.cb:24:34
+   |
+14 |     at   Point
+   |     ~~ `at` is declared here, and is lent for reading
+  ...
+24 | func structs(r inout Req) { swap(&r.at, &r.to) }
+   |                                  ^^^^^ this would change what the view only reads
+   |
+note: a field of a view that is not marked `sink` refers to a value that something else owns, and others may be reading it at the same time
+help: to exchange what two fields refer to, assign them: `r.at, r.to = r.to, r.at`
+
+cb: found 4 errors; run `cb explain E0806` to read more about the first

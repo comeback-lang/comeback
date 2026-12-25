@@ -1,0 +1,28 @@
+File package=main
+
+error[E0101]: a `view struct` is declared with a name
+  at ViewType/without_a_name.cb:3:10
+  |
+3 | func f(x view struct{ text []byte }) {
+  |          ^^^^^^^^^^^ expected the name of a type here
+  |
+note: a value of a `view struct` borrows, and a message about it names its type
+help: declare the type first, as in `type Row view struct { ... }`, and write its name here
+
+error[E0101]: a `view struct` is declared with a name
+  at ViewType/without_a_name.cb:6:7
+  |
+6 | var y view struct{ n int }
+  |       ^^^^^^^^^^^ expected the name of a type here
+  |
+note: a value of a `view struct` borrows, and a message about it names its type
+help: declare the type first, as in `type Row view struct { ... }`, and write its name here
+
+error[E0101]: a `view struct` is declared with a name
+  at ViewType/without_a_name.cb:8:14
+  |
+8 | type Pages []view struct{ n int }
+  |              ^^^^^^^^^^^ expected the name of a type here
+  |
+note: a value of a `view struct` borrows, and a message about it names its type
+help: declare the type first, as in `type Row view struct { ... }`, and write its name here

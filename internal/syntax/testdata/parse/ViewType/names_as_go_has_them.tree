@@ -1,0 +1,25 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident view
+      type: StructType
+        Field
+          names:
+            Ident view
+          type: SliceType
+            element: Ident byte
+  TypeDecl
+    TypeSpec
+      name: Ident B
+      type: Ident view
+  TypeDecl grouped
+    TypeSpec
+      name: Ident C
+      type: StructType view
+    TypeSpec
+      name: Ident D
+      type: StructType
+        Field
+          names:
+            Ident v
+          type: Ident view

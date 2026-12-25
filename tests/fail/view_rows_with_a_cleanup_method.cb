@@ -1,0 +1,43 @@
+// A type that holds views has no cleanup method, whichever way it holds them. The method would
+// run where the value ends, and nothing says that what its views borrow is still there: the end
+// of a view is no use of what it borrows.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Rows []Row
+
+func (r inout Rows) cleanup() { println(string(r[0].Key)) }
+
+type Two [2]Row
+
+func (t inout Two) cleanup() { println(string(t[0].Key)) }
+
+type Maybe Row?
+
+func (m inout Maybe) cleanup() { println("gone") }
+
+type Table[T any] [][]Of[T]
+
+type Of[T any] view struct {
+	of T
+}
+
+func (t inout Table[T]) cleanup() { println(len(t)) }
+
+// Such a type has every other method, and one that takes the value over.
+func (r Rows) first() []byte from r { return r[0].Key }
+
+func (r inout var Rows) add(b []byte) { println(len(r), len(b)) }
+
+func (r sink Rows) done() { println(len(r)) }
+
+func main() {
+	b := []byte("abc")
+	r := Rows([]Row{Row{Key: b}})
+	r.add(b)
+	println(string(r.first()))
+	r.done()
+}

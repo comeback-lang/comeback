@@ -1,0 +1,27 @@
+package main
+
+type Scanner view struct {
+	input []byte
+	saved [8]byte
+	size  int
+}
+
+func (s inout Scanner) token() []byte from s {
+	return s.saved[:s.size]
+}
+
+type Token view struct {
+	text []byte
+}
+
+func (s Scanner) next() Token {
+	return Token{text: s.saved[1:]}
+}
+
+func (s Scanner) through() Token from s {
+	k := s
+	part := k.saved[:2]
+	return Token{text: part}
+}
+
+func main() {}

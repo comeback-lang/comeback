@@ -1,0 +1,27 @@
+File package=main
+
+error[E0101]: the field `to` of a `view struct` is marked `inout`, and a view only reads what it borrows
+  at ViewField/with_inout.cb:4:5
+  |
+4 |     to inout Writer
+  |        ^^^^^ a field of a view takes no mode but `sink`
+  |
+note: a field of a `view struct` reads as a parameter does: a value of a copy type is copied, anything else is borrowed for reading, and a field that is marked `sink` belongs to the view
+note: to write to a value that something else owns, take it as an `inout` parameter of the function that writes
+help: to borrow the value for reading, write no mode
+  |
+4 |     to inout Writer
+  |        -----
+
+error[E0101]: the field `to` of a `view struct` is marked `inout var`, and a view only reads what it borrows
+  at ViewField/with_inout.cb:8:5
+  |
+8 |     to inout var []byte
+  |        ^^^^^^^^^ a field of a view takes no mode but `sink`
+  |
+note: a field of a `view struct` reads as a parameter does: a value of a copy type is copied, anything else is borrowed for reading, and a field that is marked `sink` belongs to the view
+note: to write to a value that something else owns, take it as an `inout` parameter of the function that writes
+help: to borrow the value for reading, write no mode
+  |
+8 |     to inout var []byte
+  |        ---------

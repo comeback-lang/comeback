@@ -1,0 +1,21 @@
+package wire
+
+type Header view struct {
+	Name  []byte
+	Value []byte
+}
+
+type Text struct {
+	Name string
+}
+
+func (h Header) Own() Text { return Text{Name: string(h.Name)} }
+
+type Reader view struct {
+	Body []byte
+	rest []byte
+}
+
+func NewReader(buf []byte) Reader { return Reader{Body: buf, rest: buf} }
+
+func (r inout Reader) Next() Header? { return Header{Name: r.rest[:1]} }

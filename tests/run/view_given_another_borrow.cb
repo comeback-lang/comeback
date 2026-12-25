@@ -1,0 +1,54 @@
+// In a variable a view may be given other values to refer to. It then borrows from each of
+// them, and each may be changed again when the view is not used any more.
+package main
+
+type Pair view struct {
+	left  []int
+	right []int
+	n     int
+}
+
+func sum(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+func (p Pair) total() int { return sum(p.left) + sum(p.right) + p.n }
+
+func main() {
+	a := []int{1, 2, 3}
+	b := []int{10, 20}
+	c := []int{100}
+	p := Pair{left: a, right: b}
+	println(p.total())
+	p.right = c
+	p.n = 1000
+	println(p.total())
+	q := p
+	p.left, p.right = p.right, p.left
+	println(p.left[0], p.right[0], q.left[0], q.right[0])
+	p, q = q, p
+	println(p.left[0], q.left[0])
+	swap(&p, &q)
+	println(p.left[0], q.left[0])
+	old := replace(&p, Pair{left: b[1:], right: b[:1]})
+	println(p.left[0], p.right[0], old.left[0], old.n)
+	p = Pair{left: a, right: a[1:]}
+	println(p.total())
+	a[0] = 5
+	b[0] = 50
+	c = append(c, 200)
+	p = Pair{left: a, right: c}
+	println(p.total(), sum(b))
+	for i := range 3 {
+		r := Pair{left: a[i:], right: c[:0]}
+		if i == 1 {
+			r.right = b
+		}
+		println(r.total())
+		a = append(a, i)
+	}
+}

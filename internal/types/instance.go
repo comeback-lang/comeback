@@ -470,7 +470,12 @@ func (t Table) returns(x Type, way map[Type]bool) bool {
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count) && !found; i++ {
-			found = t.returns(t.fields[int(n.first)+i].Type, way)
+			// A field of a view holds in place what is a view itself, or is made of views.
+			// What it borrows lies elsewhere, and no copy type leads back to a view. Lent
+			// would ask this question again.
+			if f := t.fields[int(n.first)+i]; !n.view || t.HoldsBorrow(f.Type) {
+				found = t.returns(f.Type, way)
+			}
 		}
 	}
 	if named && !found {

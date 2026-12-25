@@ -1,0 +1,30 @@
+error[E1505]: `clone(b)` is a value that no variable holds, and the field `Key` of `Row` only borrows one
+  at fail/view_made_while_a_result_is_computed.cb:13:22
+   |
+13 |     return len(Row{Key: clone(b)}.Key)
+   |                         ^^^^^^^^ this is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: give the value a name before the statement, `key := clone(b)`, and give the view `key`
+
+error[E1505]: `clone(b)` is a value that no variable holds, and the field `Key` of `Row` only borrows one
+  at fail/view_made_while_a_result_is_computed.cb:17:28
+   |
+17 |     return len([]Row{Row{Key: clone(b), n: 1}})
+   |                               ^^^^^^^^ this is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+help: give the value a name before the statement, `key := clone(b)`, and give the view `key`
+
+error[E1505]: `clone(b)` is a value that no variable holds, and the field `Key` of `Row` only borrows one
+  at fail/view_made_while_a_result_is_computed.cb:21:18
+   |
+21 |     return Row{Key: clone(b), n: 2}
+   |                     ^^^^^^^^ this is gone when the statement ends
+   |
+note: a field of a view refers to a value where it is, and owns nothing: what it is given has to be held by a variable, or be a part of what one holds
+note: a variable of this function would not hold it for long enough: the view is used after the function has returned
+help: mark the field `sink`, `Key sink []uint8`: the view then owns what the field is given, and is moved and not copied
+help: or refer to a value that the caller holds, which the function is lent
+
+cb: found 3 errors; run `cb explain E1505` to read more about the first

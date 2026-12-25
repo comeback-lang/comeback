@@ -1,0 +1,27 @@
+package main
+
+import "iter"
+
+// A field that lends a function only reads it, so it cannot call one that may change what it
+// captured.
+
+type Work view struct {
+	run  mutating func() int
+	each iter.Seq[int]
+}
+
+func twice(f mutating func() int) int { return f() + f() }
+
+func main() {
+	n := 0
+	count := func() int { n++; return n }
+	each := func(yield func(int) bool) { _ = yield(n) }
+	var turns iter.Seq[int] = each
+	w := Work{run: count, each: turns}
+	println(w.run())
+	println(twice(w.run))
+	println(twice(&w.run))
+	for x := range w.each {
+		println(x)
+	}
+}

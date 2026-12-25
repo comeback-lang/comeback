@@ -1,0 +1,26 @@
+package main
+
+import "unsafe"
+
+// A raw pointer and a cell say nothing of what a view in them borrows.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Node struct {
+	at unsafe.Ptr[Row]
+}
+
+func held(p unsafe.Ptr[[]Row]) {}
+
+func shown(b []byte) {
+	r := Row{Key: b}
+	p := unsafe.Addr(&r)
+	q := unsafe.Addr(&r.n)
+	c := unsafe.Cell[Row?](Row{Key: b})
+	unsafe { *q = 3 }
+}
+
+func main() {}

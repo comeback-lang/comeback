@@ -1,0 +1,15 @@
+package main
+
+type A struct {
+	errs sink []string
+}
+
+type B struct {
+	out inout var []byte
+}
+
+type C struct {
+	x sink
+	y sink[int]
+	z inout
+}

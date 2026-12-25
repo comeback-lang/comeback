@@ -1,0 +1,111 @@
+error[E1507]: `Page.add` stores a borrow of what `t` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:19:34
+   |
+19 | func (p inout Page) add(t Row) { p.rows = append(p.rows, t) }
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `t` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.spread` stores a borrow of what `ts` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:21:40
+   |
+21 | func (p inout Page) spread(ts []Row) { p.rows = append(p.rows, ts...) }
+   |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `ts` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.over` stores a borrow of what `ts` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:23:51
+   |
+23 | func (p inout Page) over(ts []Row) { copy(p.rows, ts) }
+   |                                                   ^^ this may refer to what `ts` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.whole` stores a borrow of what `ts` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:25:53
+   |
+25 | func (p inout Page) whole(ts sink []Row) { p.rows = ts }
+   |                                                     ^^ this may refer to what `ts` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.exchange` stores a borrow of what `ts` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:27:48
+   |
+27 | func (p inout Page) exchange(ts inout []Row) { swap(&p.rows[0], &ts[0]) }
+   |                                                ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `ts` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.element` stores a borrow of what `t` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:29:50
+   |
+29 | func (p inout Page) element(t Row) { p.rows[0] = t }
+   |                                                  ^ this may refer to what `t` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.array` stores a borrow of what `t` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:31:47
+   |
+31 | func (p inout Page) array(t Row) { p.two[1] = t }
+   |                                               ^ this may refer to what `t` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.put` stores a borrow of what `t` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:33:52
+   |
+33 | func (p inout Page) put(t Row) Row from p { return replace(&p.rows[0], t) }
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `t` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.given` stores a borrow of what `t` borrows in `p`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:35:36
+   |
+35 | func (p inout Page) given(t Row) { p.last = t }
+   |                                    ^^^^^^^^^^ this may refer to what `t` borrows
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `p` borrows already, which is a part of `p.src`
+
+error[E1507]: `Page.made` stores a borrow of `b` in `p`, and it is gone when the function returns
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:40:11
+   |
+39 |     rows := []Row{Row{Key: b}}
+   |                            ~ `b` is borrowed here
+40 |     p.rows = rows
+   |              ^^^^ this may refer to `b`
+   |
+note: the caller holds the view that `p` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1507]: `grow` stores a borrow of what `r` borrows in `rows`, and nothing tells the caller of it
+  at fail/view_rows_of_the_caller_given_a_borrow.cb:43:42
+   |
+43 | func grow(rows inout var []Row, r Row) { rows = append(rows, r) }
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^ this may refer to what `r` borrows
+   |
+note: the caller holds the views that `rows` stands for, and it goes by the signature, where no word says that they borrow more after the call: what is stored beside them refers to what they borrow already
+help: return what is to be stored, and let the caller store it: views may be given any borrow where a variable holds them
+
+cb: found 11 errors; run `cb explain E1507` to read more about the first

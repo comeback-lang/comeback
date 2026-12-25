@@ -1,0 +1,247 @@
+from _0 func main.split(_0 b lent []int) (_1 []row) {
+    _2 []row
+    _3 row
+    _4 int
+    _5 lent []int
+    _6 &[]int
+    _7 row
+    _8 int
+    _9 lent []int
+    _10 &[]int
+b0:
+    _2 = make([]row, 2, 2)
+    _3 = zero row
+    _4 = len(_0)
+    check high bound 1 <= _4 -> b1 unwind b5
+b1:
+    _5 = _0[0:1]
+    _6 = &_5
+    _3.key = _6, first value
+    _2[0] = _3, first value
+    _7 = zero row
+    _8 = len(_0)
+    check low bound 1 <= _8 -> b2 unwind b4
+b2:
+    _9 = _0[1:_8]
+    _10 = &_9
+    _7.key = _10, first value
+    _7.n = 1, first value
+    _2[1] = _7, first value
+    _1 = move _2
+    end _7, _3, _2
+    return
+b3:
+    unreachable
+b4:
+    end _7
+    goto b5
+b5:
+    end _3
+    goto b6
+b6:
+    drop _2
+    end _2
+    resume
+}
+
+from &_0 func main.half(_0 rows lent []row) (_1 &[]row) {
+    _2 int
+    _3 lent []row
+b0:
+    _2 = len(_0)
+    check low bound 1 <= _2 -> b1
+b1:
+    _3 = _0[1:_2]
+    _1 = &_3
+    return
+b2:
+    unreachable
+}
+
+from _0 func main.page.at(_0 p lent page, _1 i int) (_2 &[]int) {
+    _3 int
+    _4 int
+    _5 lent []int
+b0:
+    _3 = _1
+    _4 = len(_0.rows)
+    check index _3 < _4 -> b1
+b1:
+    _5 = &_0.rows[_3].key.^
+    _2 = &_5
+    return
+b2:
+    unreachable
+}
+
+func main.page.add(_0 p ref page, _1 n int) {
+    _2 row
+    _3 lent []int
+    _4 int
+    _5 int
+    _6 lent []int
+    _7 &[]int
+    _8 int
+b0:
+    _2 = zero row
+    _3 = &_0.first.^
+    _4 = _1
+    _5 = len(_3)
+    check low bound _4 <= _5 -> b1 unwind b2
+b1:
+    _6 = _3[_4:_5]
+    _7 = &_6
+    _2.key = _7, first value
+    _8 = len(_0.rows)
+    _0.rows = grow(_0.rows, 1)
+    _0.rows[_8] = _2, first value
+    end _2
+    return
+b2:
+    end _2
+    resume
+}
+
+from _0 func main.done(_0 p page) (_1 []row) {
+    _2 []row
+    _3 []row
+b0:
+    _2 = make([]row, 0, 0)
+    _3 = replace(_0.rows, move _2)
+    _1 = move _3
+    end _3, _2
+    drop _0
+    return
+b1:
+    unreachable
+}
+
+func main.last(_0 r ref row) {
+    _1 lent []int
+    _2 int
+b0:
+    _1 = &_0.key.^
+    _2 = len(_1)
+    _0.n = _2
+    return
+}
+
+func main.main() {
+    _0 lent int
+    _1 []int
+    _2 b []int
+    _3 page
+    _4 &[]int
+    _5 []row
+    _6 box
+    _7 []int
+    _8 p page
+    _9 &[]int
+    _10 lent []int
+    _11 k lent []int
+    _12 []row
+    _13 rows []row
+    _14 int
+    _15 r row
+    _16 &[]int
+    _17 &[]row
+    _18 lent []row
+    _19 int
+    _20 int
+    _21 int
+    _22 int
+    _23 flag of _8 bool
+b0:
+    _23 = false
+    _0 = 0
+    _1 = make([]int, 3, 3)
+    _1[0] = 1, first value
+    _1[1] = 2, first value
+    _1[2] = 3, first value
+    _2 = move _1
+    end _1
+    _3 = zero page
+    _4 = &_2
+    _3.first = _4, first value
+    _5 = call main.split(lend _2) -> b1 unwind b12
+b1:
+    _5 held by _2
+    _3.rows = move _5, first value
+    _6 = zero box
+    _7 = make([]int, 1, 1)
+    _7[0] = 4, first value
+    _6.items = move _7, first value
+    _3.saved = move _6, first value
+    _8 = move _3
+    _23 = true
+    end _7, _6, _5, _3
+    call main.page.add(&_8, 1) -> b2 unwind b11
+b2:
+    _9 = call main.page.at(lend _8, 0) -> b3 unwind b11
+b3:
+    _9 held by _8.^
+    _10 = &_9.^
+    _11 = _10
+    _23 = false
+    _12 = call main.done(move _8) -> b4 unwind b11
+b4:
+    _12 held by _8.^
+    _13 = move _12
+    end _12
+    _14 = len(_13)
+    check index 0 < _14 -> b5 unwind b10
+b5:
+    _15 = _13[0]
+    _0 = defer main.main.defer1(&_15)
+    _16 = &_11
+    _15.key = _16
+    _17 = call main.half(lend _13) -> b6 unwind b8
+b6:
+    _17 held by _13
+    _18 = &_17.^
+    _19 = len(_18)
+    _20 = len(_11)
+    println(_19, _20)
+    _21 = run deferred _0
+    check deferred calls returned -> b7 unwind b9
+b7:
+    drop _13
+    drop _2
+    end _15, _13, _8, _2
+    _23 = false
+    return
+b8:
+    _22 = run deferred _0
+    goto b9
+b9:
+    end _15
+    goto b10
+b10:
+    drop _13
+    end _13
+    goto b11
+b11:
+    branch _23, b14, b15
+b12:
+    drop _3
+    end _3
+    goto b13
+b13:
+    drop _2
+    end _2
+    resume
+b14:
+    drop _8
+    goto b15
+b15:
+    end _8
+    _23 = false
+    goto b13
+}
+
+func main.main.defer1(_0 ref row) {
+b0:
+    call main.last(&_0) -> b1
+b1:
+    return
+}

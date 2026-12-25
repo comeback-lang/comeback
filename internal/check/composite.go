@@ -36,6 +36,7 @@ func (c *checker) selector(node int32) operand {
 		// value that borrows may stand there. Whether the method is such a one is
 		// known once it is found, and lentToMethod takes the word back where not.
 		c.expect(n.A, useLent)
+		c.oneCall = c.strip(n.A)
 	} else {
 		c.selecting, c.selectedAt = c.strip(n.A), node
 	}
@@ -133,6 +134,9 @@ func (c *checker) selector(node int32) operand {
 		c.info.TypeOf[n.B] = sel.Type
 		if sel.Type == types.Invalid {
 			return invalid()
+		}
+		if y, ok := c.fieldRead(node, x, sel); ok {
+			return y
 		}
 		if x.mode == modeVar {
 			y := operand{mode: modeVar, typ: sel.Type, root: x.root}
@@ -1097,6 +1101,9 @@ func (c *checker) sliceExpr(node int32) operand {
 func (c *checker) composite(node int32, hint types.Type) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
+	inCall := c.inCall
+	c.inCall = c.oneCall == node
+	defer func() { c.inCall = inCall }()
 	t := hint
 	counted := false
 	switch {
@@ -1267,6 +1274,18 @@ func (c *checker) element(node int32, t types.Type, context string) bool {
 	return x.mode != modeInvalid
 }
 
+// fieldElement checks the value that a literal of the struct type t gives a field.
+func (c *checker) fieldElement(value int32, f types.Field, t types.Type) bool {
+	context := "field `" + f.Name + "` of `" + c.typeName(t) + "`"
+	if c.info.Types.Lent(f) {
+		return c.fieldGiven(value, f, context, c.returning != 0 && c.returnsView())
+	}
+	if c.inCall {
+		c.oneCall = c.strip(value)
+	}
+	return c.element(value, f.Type, context)
+}
+
 // structLit checks the elements of a struct literal.
 func (c *checker) structLit(node int32, t types.Type) bool {
 	T := &c.info.Types
@@ -1333,7 +1352,7 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 			}
 			first[at] = en.A
 			c.info.Aux[e] = int32(at)
-			if !c.element(en.B, T.Field(t, at).Type, "field `"+name+"` of `"+c.typeName(t)+"`") {
+			if !c.fieldElement(en.B, T.Field(t, at), t) {
 				ok = false
 			}
 		}
@@ -1404,8 +1423,7 @@ func (c *checker) structLit(node int32, t types.Type) bool {
 		}
 		for i := 0; i < count; i++ {
 			e := c.tree.ListAt(n.B, i)
-			f := T.Field(t, i)
-			if !c.element(e, f.Type, "field `"+f.Name+"` of `"+c.typeName(t)+"`") {
+			if !c.fieldElement(e, T.Field(t, i), t) {
 				ok = false
 			}
 		}
@@ -1482,6 +1500,9 @@ func (c *checker) listLit(node int32, elem types.Type, length int64, t types.Typ
 			ok = false
 		}
 		first[next] = e
+		if c.inCall {
+			c.oneCall = c.strip(value)
+		}
 		if !c.element(value, elem, context) {
 			ok = false
 		}
@@ -1503,7 +1524,7 @@ func (c *checker) unset(node int32, t types.Type, set map[int]int32) bool {
 	ok := true
 	for k := 0; k < T.NumFields(t); k++ {
 		f := T.Field(t, k)
-		if _, given := set[k]; given || !c.needsValue(f.Type) {
+		if _, given := set[k]; given || !c.fieldNeedsValue(f) {
 			continue
 		}
 		help := "give it a value in the literal: `" + f.Name + ": ...`"
@@ -1511,8 +1532,18 @@ func (c *checker) unset(node int32, t types.Type, set map[int]int32) bool {
 			// The field cannot be named here: only its package makes such a value.
 			help = "`" + f.Name + "` is not exported, so a literal of `" + c.typeName(t) + "` cannot be written outside package `" + c.info.Packages[f.Pkg].Name + "`: use what that package offers to make the value"
 		}
-		c.noZero(node, f.Type, "field `"+f.Name+"` of `"+c.typeName(t)+"`", "this literal leaves `"+f.Name+"` out", help, false)
 		ok = false
+		if T.Lent(f) {
+			c.report(diag.Diagnostic{
+				Code:    diag.NoZeroValue,
+				Message: "field `" + f.Name + "` of `" + c.typeName(t) + "` needs a value: it borrows " + c.a(f.Type) + ", and there is none that it could refer to",
+				Primary: diag.Label{Span: c.span(node), Text: "this literal leaves `" + f.Name + "` out"},
+				Notes:   []string{"a field of a view that borrows a slice, a map or an optional can be left out, and is empty then; one that borrows anything else always refers to a value"},
+				Help:    []string{help},
+			})
+			continue
+		}
+		c.noZero(node, f.Type, "field `"+f.Name+"` of `"+c.typeName(t)+"`", "this literal leaves `"+f.Name+"` out", help, false)
 	}
 	return ok
 }

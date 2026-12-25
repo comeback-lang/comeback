@@ -1,0 +1,23 @@
+// A parameter of a type that is copied is no source that a view is taken to borrow from: the
+// clause says that it is lent.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Buf struct {
+	data [64]byte
+	n    int
+}
+
+func (b Buf) line() Row { return Row{Key: b.data[:b.n]} }
+
+func four(b [4]byte) Row { return Row{Key: b[:]} }
+
+func none(n int) Row { return Row{} }
+
+// With the clause each of them is accepted.
+func (b Buf) fine() Row from b { return Row{Key: b.data[:b.n]} }
+
+func main() {}

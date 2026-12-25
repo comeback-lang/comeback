@@ -1,0 +1,151 @@
+error[E1503]: the field `last` of `Index`, which is no view, cannot hold a view
+  at fail/view_kept_where_it_could_outlive.cb:9:7
+  |
+3 | type Row view struct {
+  |      ~~~ `Row` is declared here, as a `view struct`
+ ...
+9 |     last Row
+  |          ^^^ a `Row` refers to values that live elsewhere
+  |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a struct that is no view can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: or declare `Index` as a view as well, `type Index view struct { ... }`: it is then held to the same rules as `Row`
+
+error[E1503]: a map cannot hold views
+  at fail/view_kept_where_it_could_outlive.cb:13:20
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+13 |     byName map[string]Row
+   |                       ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a map can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: a map cannot have views for keys
+  at fail/view_kept_where_it_could_outlive.cb:14:13
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+14 |     keyed  map[Row]int
+   |                ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a map can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: use as the key a value that is copied, such as a number or a string
+
+error[E1503]: a pointer cannot own a view
+  at fail/view_kept_where_it_could_outlive.cb:15:10
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+15 |     owned  *Row?
+   |             ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a pointer can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: hold the view in a variable, and pass that to the functions that use it
+
+error[E1503]: the package variable `current` cannot hold a view
+  at fail/view_kept_where_it_could_outlive.cb:18:5
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+18 | var current Row
+   |     ^^^^^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a package variable lives as long as the program
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: an error cannot be a view
+  at fail/view_kept_where_it_could_outlive.cb:20:22
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+20 | type Failure = int ! Row
+   |                      ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an error is passed on, from function to function
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: an interface cannot list a view among its types
+  at fail/view_kept_where_it_could_outlive.cb:23:2
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+23 |     Row | int
+   |     ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an interface value can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: an interface value cannot hold a view, and an `any` is asked for here
+  at fail/view_kept_where_it_could_outlive.cb:37:7
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+37 |     show(r)
+   |          ^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an interface value can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: a pointer cannot own a view
+  at fail/view_kept_where_it_could_outlive.cb:38:11
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+38 |     p := new(r)
+   |              ^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a pointer can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: hold the view in a variable, and pass that to the functions that use it
+
+error[E1503]: a pointer cannot own a view
+  at fail/view_kept_where_it_could_outlive.cb:39:11
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+39 |     q := new(Row)
+   |              ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a pointer can be kept anywhere, and for any time
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: hold the view in a variable, and pass that to the functions that use it
+
+error[E1503]: `Row` cannot be given for the type parameter `T` of `id`
+  at fail/view_kept_where_it_could_outlive.cb:40:23
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+40 |     println(p.n, q.n, id(r).n)
+   |                          ^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; code that is written for every type may store the value in a struct, in a map or behind a pointer
+note: `T` is `Row` in this call: cb worked it out from this argument
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1503]: `Row` cannot be given for the type parameter `T` of `Box`
+  at fail/view_kept_where_it_could_outlive.cb:41:12
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+41 |     var c Box[Row]
+   |               ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; code that is written for every type may store the value in a struct, in a map or behind a pointer
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+cb: found 12 errors; run `cb explain E1503` to read more about the first

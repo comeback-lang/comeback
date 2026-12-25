@@ -1,0 +1,51 @@
+error[E0410]: `m` is assigned, but `m` is a borrow that cannot be written through
+  at fail/view_read_only_through_a_call.cb:16:2
+   |
+ 8 | func (s inout Scanner) mark(i int) int from &s { return s.marks[i] }
+   |                                        ~~~~~~~ what `mark` returns borrows from `s`
+  ...
+15 |     m := &s.mark(1)
+   |     ~ `m` borrows from what `s.mark(1)` lends for reading
+16 |     m = 7
+   |     ^ this would change what `m` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+note: `s` is a view, and what a function lends of a view is lent for reading, whatever the mode of `s` is: a view reads what it refers to
+help: to make `m` borrow another place from here on, lend it that place: `m = &...`. Without `&` an assignment writes to the place that `m` borrows
+
+error[E0410]: `s.mark(0)` is assigned, but what `s.mark(0)` returns is lent for reading
+  at fail/view_read_only_through_a_call.cb:17:2
+   |
+ 8 | func (s inout Scanner) mark(i int) int from &s { return s.marks[i] }
+   |                                        ~~~~~~~ what `mark` returns borrows from `s`
+  ...
+17 |     s.mark(0) = 1
+   |     ^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: `s` is a view, and what a function lends of a view is lent for reading, whatever the mode of `s` is: a view reads what it refers to
+
+error[E0410]: `c[0]` is assigned, but `c` is a read only window
+  at fail/view_read_only_through_a_call.cb:19:2
+   |
+10 | func (s inout Scanner) left() []byte from s { return s.input }
+   |                                      ~~~~~~ what `left` returns borrows from `s`
+  ...
+18 |     c := s.left()
+   |     ~ `c` is bound to what the call lends without `&`, which is to read it
+19 |     c[0] = 'c'
+   |     ^^^^ this would change what `c` only reads
+   |
+note: `s` is a view, and what a function lends of a view is lent for reading, whatever the mode of `s` is: a view reads what it refers to
+
+error[E0410]: `s.left()[1]` is assigned, but what `s.left()` returns is lent for reading
+  at fail/view_read_only_through_a_call.cb:20:2
+   |
+10 | func (s inout Scanner) left() []byte from s { return s.input }
+   |                                      ~~~~~~ what `left` returns borrows from `s`
+  ...
+20 |     s.left()[1] = 'd'
+   |     ^^^^^^^^^^^ this would change what the call only lets the caller read
+   |
+note: `s` is a view, and what a function lends of a view is lent for reading, whatever the mode of `s` is: a view reads what it refers to
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

@@ -1,0 +1,33 @@
+package main
+
+type box struct {
+	items []int
+	n     int
+}
+
+type row view struct {
+	key []int
+	at  int
+	two [2]int
+}
+
+func of(b box) row { return row{key: b.items, at: 1} }
+
+func (r row) self() []int from &r { return r.two[:] }
+
+func (r inout row) next() row {
+	t := r
+	r.key = r.key[1:]
+	r.at++
+	return t
+}
+
+func main() {
+	b, other := box{}, box{}
+	r := of(b)
+	q := r
+	q.key = other.items
+	n := len(q.key)
+	t := r.next()
+	println(n, len(t.key))
+}

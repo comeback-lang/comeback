@@ -1,0 +1,21 @@
+error[E0701]: `p` cannot be returned: that would move it out of the receiver `p`, which the caller lent
+  at fail/view_given_away_by_its_method.cb:12:36
+   |
+12 | func (p Page) same() Page { return p }
+   |       ~ `p` is declared in the default mode, which borrows it from the caller
+   |                                    ^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func same(p sink Page) ...`
+
+error[E0701]: `q` cannot be passed to parameter `p` of `eat`, which is `sink`: that would move it out of the receiver `q`, which the caller lent
+  at fail/view_given_away_by_its_method.cb:14:28
+   |
+14 | func (q Page) gone() { eat(q) }
+   |       ~ `q` is declared in the default mode, which borrows it from the caller
+   |                            ^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func gone(q sink Page) ...`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

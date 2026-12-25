@@ -1,0 +1,15 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func main() {
+	b := []byte("x")
+	r := Row{Key: b}
+	s := r
+	println(r == s)
+	c := clone(r)
+	println(len(c.Key))
+	println(r)
+}

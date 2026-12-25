@@ -1,0 +1,110 @@
+package main
+
+// What the views of a slice or an array borrow stays as it is while the slice is used, and
+// what they borrow is not the slice.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+func split(buf []byte) []Row {
+	return []Row{Row{Key: buf[:1]}, Row{Key: buf[1:]}}
+}
+
+func most(rows []Row) []Row from &rows { return rows[1:] }
+
+func rest(rows []Row) []Row from rows {
+	out := []Row{}
+	out = append(out, rows[1])
+	return out
+}
+
+func show(rows []Row) { println(len(rows)) }
+
+func grown() {
+	b := []byte("grown")
+	rows := split(b)
+	b = append(b, '!')
+	show(rows)
+}
+
+func counted() {
+	c := []byte("counted")
+	rows := split(c)
+	c[0] = 'x'
+	println(len(rows))
+}
+
+func cleared() {
+	d := []byte("cleared")
+	rows := []Row{Row{Key: d}}
+	d[0] = 'x'
+	clear(rows)
+}
+
+func appended() {
+	e := []byte("appended")
+	rows := split(e)
+	e[0] = 'x'
+	rows = append(rows, Row{})
+}
+
+func element() {
+	f := []byte("element")
+	three := [3]Row{Row{Key: f}}
+	one := three[0]
+	three[0] = Row{}
+	f[0] = 'x'
+	println(string(one.Key))
+}
+
+func inTwo() {
+	g := []byte("in two")
+	all := [][]Row{split(g)}
+	g[0] = 'x'
+	show(all[0])
+}
+
+func window() {
+	h := []byte("window")
+	rows := split(h)
+	w := most(rows)
+	rows = append(rows, Row{})
+	show(w)
+}
+
+func ofTheRows() {
+	i := []byte("of the rows")
+	rows := split(i)
+	r := rest(rows)
+	rows = append(rows, Row{})
+	i[0] = 'x'
+	show(r)
+}
+
+func gone() {
+	rows := []Row{}
+	{
+		j := []byte("gone")
+		rows = append(rows, Row{Key: j})
+	}
+	show(rows)
+}
+
+func givenToThree() {
+	k := []byte("given")
+	var three [3]Row
+	three[1].Key = k
+	k = []byte("new")
+	println(len(three[0].Key))
+}
+
+func handedBack(b []byte) []Row from b {
+	l := clone(b)
+	rows := split(b)
+	rows[0] = Row{Key: l}
+	return rows
+}
+
+func main() {}

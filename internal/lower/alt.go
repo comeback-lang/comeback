@@ -238,7 +238,7 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 	// The value to go on with, when the block gives one: it outlives the block.
 	fallback := l.info.Aux[node] == check.OrFallback
 	vt := mir.Holds(*T, wt, mir.AltPresent)
-	if T.HoldsBorrow(wt) {
+	if T.IsBorrow(wt) {
 		vt = T.Elem(vt) // a copy of what a call lends
 	}
 	result := mir.Place{}
@@ -269,7 +269,7 @@ func (l *lowerer) orExpr(node int32) []mir.Operand {
 		join := l.block()
 		l.jump(join, span)
 		l.cur = present
-		if T.HoldsBorrow(wt) {
+		if T.IsBorrow(wt) {
 			l.use(result, l.takenOut(n.A, held, wt, mir.AltPresent, span)[0], span)
 		} else {
 			l.use(result, mir.Copy(mir.Payload(held, mir.AltPresent), vt), span)
@@ -389,7 +389,7 @@ func (l *lowerer) probe(node int32, write bool, span source.Span) spot {
 		l.cur = s.absent
 	default:
 		place, t := l.commit(l.found(node))
-		if T.HoldsBorrow(t) {
+		if T.IsBorrow(t) {
 			// What a call lends, or nothing: the value itself is the caller's own.
 			held := place.Root
 			s.absent, s.present = l.block(), l.block()
@@ -626,7 +626,7 @@ func (l *lowerer) ifPresent(node int32) {
 		// finds it whole.
 		values := l.takenOut(l.tree.ListAt(decl.B, 0), held, wt, mir.AltPresent, span)
 		for i, v := range values {
-			if name := l.tree.ListAt(decl.A, i); T.HoldsBorrow(wt) && !l.blank(name) && borrows(l.obj(l.info.Ref[name])) {
+			if name := l.tree.ListAt(decl.A, i); T.IsBorrow(wt) && !l.blank(name) && borrows(l.obj(l.info.Ref[name])) {
 				l.refer(l.info.Ref[name], v.Place, span) // what the call lends stays where it is
 				continue
 			}

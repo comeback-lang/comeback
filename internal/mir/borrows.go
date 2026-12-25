@@ -7,7 +7,8 @@ import (
 )
 
 // This file holds the verifier's rules on borrows that are values: what a function with a
-// `from` clause returns when it lends its caller a place, and what the caller makes of it.
+// `from` clause returns when it lends its caller a place, what the caller makes of it, and what
+// the fields of a view hold.
 //
 // Everywhere else in MIR a borrow is a mark on a local (Local.Ref, Local.Dependent), and a
 // statement binds the local to a place that it names. The result of a call is bound to a
@@ -15,9 +16,9 @@ import (
 // a statement after the call says what the place is part of. The rules here hold lowering
 // to that, so that the other passes take nothing on trust:
 //
-//   - a borrow is no part of a value: nothing holds one but an optional and a result that
-//     a function returns, and no variable is of such a type, no parameter, and nothing
-//     that a function value captures;
+//   - a borrow is no part of a value but of a view: nothing else holds one than an optional
+//     and a result that a function returns, and no variable is of such a type, no parameter,
+//     and nothing that a function value captures;
 //   - a value that holds a borrow is given to a whole local and to nothing else: by a
 //     call, by a copy or a move of another, by the statement that builds an optional or a
 //     result, and by a StmtBorrow. It is never passed on, stored or borrowed;
@@ -30,6 +31,13 @@ import (
 //     borrow is a part of: the place that the argument for the parameter of From lends. No
 //     StmtHeld stands anywhere else;
 //   - a borrow is not made of the storage of a local of the function itself.
+//
+// A view is a value whose fields may be borrows, made for reading. It is held by locals of
+// every kind, by optionals, results, arrays, slices and other views, and by nothing that
+// could outlive a function: no pointer, no map and no package variable. A field that borrows
+// is given a borrow, or the zero value of one, and is read through a StmtBorrow like any other.
+// Where a view is what From names, the result leads to what the fields of the view lead to,
+// which Lent writes; with FromSelf it may lead to the view as well.
 //
 // That what is returned is a place of the parameter that From names is held by the
 // ownership checker and by VerifyBorrows, which know what each local refers to.
@@ -45,37 +53,56 @@ func (v *verifier) borrowTypes() {
 			v.fail("the type " + v.name(x) + " holds a borrow")
 		}
 	}
+	// A view is a value: a type that says what a function takes and returns may name it, and
+	// so may an optional, a result, an array, a slice, a borrow and another view.
+	bare := func(x types.Type, part types.Type) {
+		if part != types.Invalid && T.IsBorrow(part) {
+			v.fail("the type " + v.name(x) + " holds a borrow")
+		}
+	}
 	for i := 0; i < T.NumTypes(); i++ {
 		x := types.Type(i)
 		switch T.Kind(x) {
-		case types.KindArray, types.KindSlice, types.KindPointer, types.KindRaw, types.KindBorrow:
+		case types.KindPointer, types.KindRaw:
 			refuse(x, T.Elem(x))
+		case types.KindArray, types.KindSlice, types.KindBorrow:
+			bare(x, T.Elem(x))
 		case types.KindMap:
 			refuse(x, T.Key(x))
 			refuse(x, T.Elem(x))
 		case types.KindNamed:
-			refuse(x, T.Underlying(x))
+			bare(x, T.Underlying(x))
 		case types.KindOptional:
 			if T.Kind(T.Elem(x)) != types.KindBorrow {
-				refuse(x, T.Elem(x))
+				bare(x, T.Elem(x))
 			}
 		case types.KindResult:
 			refuse(x, T.Err(x))
 			if T.Kind(T.Value(x)) != types.KindBorrow {
-				refuse(x, T.Value(x))
+				bare(x, T.Value(x))
 			}
 		case types.KindTuple:
 			for k := 0; k < T.Count(x); k++ {
-				refuse(x, T.At(x, k))
+				bare(x, T.At(x, k))
 			}
 		case types.KindFunc:
-			refuse(x, T.Results(x))
+			bare(x, T.Results(x))
 			for k := 0; k < T.Count(x); k++ {
-				refuse(x, T.At(x, k))
+				bare(x, T.At(x, k))
+			}
+		case types.KindInterface:
+			for k := 0; k < T.NumMembers(x); k++ {
+				refuse(x, T.Member(x, k))
 			}
 		case types.KindStruct:
 			for k := 0; k < T.NumFields(x); k++ {
-				refuse(x, T.Field(x, k).Type)
+				part := T.Field(x, k).Type
+				switch {
+				case !T.IsView(x):
+					refuse(x, part)
+				case T.Kind(part) != types.KindBorrow:
+					bare(x, part)
+				}
 			}
 		}
 	}
@@ -86,18 +113,33 @@ func (v *verifier) borrowTypes() {
 	}
 }
 
+// fieldOfView reports whether a place is a field of a view.
+func (v *verifier) fieldOfView(p Place) bool {
+	return len(p.Proj) > 0 && p.Proj[len(p.Proj)-1].Kind == ProjField && v.p.Types.IsView(PlaceType(v.p, v.f, p.Holding()))
+}
+
 // holder checks a local whose type holds a borrow: it is a temporary or a result, and it
-// has the value itself.
+// has the value itself. One that holds a view is a local of any kind, and may stand for the
+// place of another, but it is nothing that a function literal captures.
 func (v *verifier) holder(local int32) {
 	l := v.f.Locals[local]
+	if !v.p.Types.IsBorrow(l.Type) {
+		if l.Dependent && !l.Ref && v.p.Types.IsCopy(l.Type) || l.Carried || l.Holder != NotHolder {
+			v.fail("_" + strconv.Itoa(int(local)) + " holds a view, and is marked as a local that does not have its value")
+		}
+		if v.f.Captured(local) {
+			v.fail("_" + strconv.Itoa(int(local)) + " holds a view, and is captured")
+		}
+		return
+	}
 	if l.Kind != LocalTemp && l.Kind != LocalResult {
 		v.fail("_" + strconv.Itoa(int(local)) + " holds a borrow, and is neither a temporary nor a result")
 	}
 	if l.Ref || l.Dependent || l.Carried || l.Holder != NotHolder {
 		v.fail("_" + strconv.Itoa(int(local)) + " holds a borrow, and is marked as a local that does not have its value")
 	}
-	if b := v.p.Types.Borrowed(l.Type); v.p.Types.HoldsBits(b) && v.kind(v.p.Types.Elem(b)) != types.KindSlice {
-		v.fail("_" + strconv.Itoa(int(local)) + " holds the bits of a value that is no slice")
+	if b := v.p.Types.Borrowed(l.Type); v.p.Types.HoldsBits(b) && v.kind(v.p.Types.Elem(b)) != types.KindSlice && v.kind(v.p.Types.Elem(b)) != types.KindMap {
+		v.fail("_" + strconv.Itoa(int(local)) + " holds the bits of a value that is neither a slice nor a map")
 	}
 }
 
@@ -130,7 +172,8 @@ func (v *verifier) borrowed(s Stmt, base types.Type, dest types.Type) {
 	if s.Mut && v.owned(s.Base) {
 		v.fail("what an interface value holds is lent for writing, and not through a borrow of the interface value")
 	}
-	if !T.HoldsBits(dest) && v.own(s.Base) {
+	if !T.HoldsBits(dest) && v.f.Locals[s.Dest.Root].Kind == LocalResult && v.own(s.Base) && !(v.f.Locals[s.Base.Root].Kind == LocalParam && T.HoldsBorrow(v.f.Locals[s.Base.Root].Type)) {
+		// The pass on borrows tells what a view parameter has itself from what it borrows.
 		v.fail("a borrow is made of the storage of _" + strconv.Itoa(int(s.Base.Root)) + ", which ends with the function")
 	}
 }
@@ -174,12 +217,17 @@ func (v *verifier) borrows() {
 			return
 		}
 		param := f.Locals[f.Params[f.From-1]]
+		view := T.HoldsBorrow(param.Type)
+		// What a view borrows is read, and so is what a view that is returned borrows.
+		writes := param.Ref && !param.ReadOnly && !view && T.IsBorrow(f.Locals[r].Type)
 		switch {
 		case f.Captured(f.Params[f.From-1]):
 			v.fail("a function returns a borrow from what it captured")
-		case !param.Ref && !param.Dependent:
+		case f.FromSelf && !(view && (param.Ref || param.Dependent && v.kind(param.Type) == types.KindSlice)):
+			v.fail("a function returns a part of the view that it is lent, and has a copy of the view, or no view")
+		case !param.Ref && !param.Dependent && !view:
 			v.fail("a function returns a borrow from a parameter that it takes over")
-		case T.Writes(T.Borrowed(f.Locals[r].Type)) != (param.Ref && !param.ReadOnly):
+		case (T.Borrowed(f.Locals[r].Type) != types.Invalid && T.Writes(T.Borrowed(f.Locals[r].Type))) != writes:
 			v.fail("a function lends its caller a place for writing, and is itself lent it for reading, or the other way round")
 		}
 	}
@@ -207,7 +255,16 @@ func (v *verifier) borrows() {
 		}
 		s := f.Blocks[at].Stmts[stmt]
 		said[position{block: at, stmt: stmt}] = true
-		if !samePlace(s.Dest, t.Dests[0]) || arg.Value.Kind != OperandCopy || !samePlace(s.Base, arg.Value.Place) || s.Mut != (arg.Pass == PassInout) {
+		// The place that the argument is, or what the view in it borrows, which stays when
+		// the view ends or is given another value.
+		result, base := PlaceType(v.p, f, t.Dests[0]), arg.Value.Place
+		view := T.HoldsBorrow(callee.Locals[callee.Params[callee.From-1]].Type)
+		if view && !callee.FromSelf {
+			base = Lent(base)
+		}
+		// A function that takes a view over hands on what the view borrowed.
+		over := view && arg.Pass == PassMove && arg.Value.Kind == OperandMove
+		if !samePlace(s.Dest, t.Dests[0]) || arg.Value.Kind != OperandCopy && !over || !samePlace(s.Base, base) || s.Mut != (arg.Pass == PassInout && !view && T.IsBorrow(result)) {
 			v.fail("the result of " + callee.Name + " is said to borrow from another place than the one that the call lends")
 		}
 	}

@@ -1,0 +1,25 @@
+// A function that a parameter in the default mode is lent may be called here, and is not stored
+// where it is used later. A view that stays here can refer to it once the function has it with
+// `sink`. One that the caller has is used after that, so there the field owns the function too.
+package main
+
+type Lent view struct {
+	g    func() int
+	name []byte
+}
+
+func here(g func() int) int {
+	l := Lent{g: g}
+	return l.g()
+}
+
+func stored(l inout Lent, h func() int) { l.g = h }
+
+func back(k func() int, b []byte) Lent from b { return Lent{g: k, name: b} }
+
+func fine(f sink func() int) int {
+	l := Lent{g: f}
+	return l.g()
+}
+
+func main() {}

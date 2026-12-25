@@ -1,0 +1,16 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+func row(b []byte) Row { return Row{Key: b} }
+
+func first(b []byte, n int) Row from b { return Row{Key: b[:n]} }
+
+func main() {
+	b := []byte("x")
+	f := row
+	g := first
+	println(len(f(b).Key), len(g(b, 1).Key))
+}

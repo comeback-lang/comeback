@@ -282,6 +282,16 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 	case k == types.KindString:
 		d.Primary.Text = "a string of comeback is bytes with a length, and C reads up to a byte that is 0"
 		d.Help = []string{"declare `" + u + ".Ptr[c.char]`, and pass the address of bytes that end in a 0: `" + u + ".Ptr[c.char](" + u + ".SliceData(&buf))`, where `buf` is a `[]byte` whose last byte is 0", "a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `" + u + ".StringData(s)` and `len(s)`"}
+	case T.HoldsBorrow(t):
+		d.Primary.Text = "a view refers to values of comeback, and is not passed to C"
+		if !T.IsView(t) {
+			d.Primary.Text = "the views in " + c.a(t) + " refer to values of comeback, and are not passed to C"
+		}
+		d.Help = []string{"declare the parameters that the C function takes, and pass what the fields of a view hold, one at a time"}
+		if what == "the result" {
+			d.Primary.Text = "a view refers to values of comeback, and C makes none"
+			d.Help = []string{"declare the type that the C function returns, and make the view in the function around the call, from what that function is lent"}
+		}
 	case k == types.KindSlice:
 		elem := c.typeName(T.Elem(t))
 		d.Primary.Text = "a slice is a pointer, a length and a capacity, and C has no such value"

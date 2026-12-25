@@ -331,7 +331,7 @@ func (c *checker) borrowedPlace(from int32) string {
 // spare returns the first of some names that nothing in scope has, to offer for a
 // variable that a fix declares before the statement being checked.
 func (c *checker) spare(first string, more ...string) string {
-	if !c.taken(first) {
+	if !c.taken(first) && !syntax.IsKeyword(first) {
 		return first
 	}
 	for _, name := range more {
@@ -2612,6 +2612,8 @@ func (c *checker) movable(x operand) (bool, string) {
 	switch {
 	case o.Func == -1:
 		return false, "the package variable " + name
+	case o.field != 0:
+		return false, "what " + name + " borrows"
 	case o.call != 0 && o.Source != 0:
 		return false, "`" + c.asWritten(o.Source) + "`, which " + name + " only lends"
 	case o.call != 0:
@@ -2880,7 +2882,7 @@ func (c *checker) stepsTo(node int32) []int32 {
 	out := []int32{}
 	switch n := c.tree.Node(node); n.Kind {
 	case syntax.NodeSelector:
-		if c.info.Sel[node] != 0 {
+		if c.info.Sel[node] != 0 && c.lentAt(node) == 0 {
 			out = c.stepsTo(n.A)
 			out = append(out, c.info.Selections[c.info.Sel[node]].Path...)
 		}
@@ -3010,6 +3012,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	inLiteral := c.captured(x.root)
 	if how == "returned" && !inLiteral {
 		d.Fixes = append(d.Fixes, c.placeClause(x.node, x)...)
+		if fix, ok := c.lendsRows(x.node, x.root); ok {
+			d.Fixes = append(d.Fixes, fix)
+		}
 		help = append(help, c.calledInPlace(x)...)
 	}
 	switch {
@@ -3070,6 +3075,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	case lent && c.info.Funcs[o.Func].Lit:
 		// The type of a function literal is mostly given by what it is passed or
 		// assigned to: a `sink` parameter would make it another type.
+	case lent && T.IsView(o.Type) && c.info.Funcs[o.Func].Recv == x.root:
+		// The methods of a view do not take it over: a function does.
+		help = append(help, "to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func "+lowered(c.info.Funcs[o.Func].Name)+"("+o.Name+" sink "+c.typeName(o.Type)+") ...`")
 	case lent && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:
 		help = append(help, "to take the caller's value over, declare the "+c.what(x.root)+" `sink`")
 	case lent && o.Mode == types.ModeDefault && (x.reach == reachField || x.reach == reachPointee):
@@ -3231,6 +3239,15 @@ func (c *checker) cloneable(t types.Type) bool {
 	return c.info.Types.Cloneable(t)
 }
 
+// clonesElems reports whether `clone` copies the elements of a slice into one of its own:
+// elements that can be cloned, and views that are copied, which refer to the same values
+// afterwards.
+func (c *checker) clonesElems(t types.Type) bool {
+	T := &c.info.Types
+	elem := T.Elem(T.Underlying(t))
+	return c.cloneable(elem) || T.HoldsBorrow(elem) && T.IsCopy(elem) && !T.HoldsRaw(elem)
+}
+
 // ---- Variables that hold dependent values
 
 // local says what a new local variable is, by the value it is declared from: an owner,
@@ -3272,6 +3289,8 @@ func (c *checker) cut(node int32) int32 {
 		switch {
 		case n.Kind == syntax.NodeSlice && !top:
 			return node
+		case n.Kind == syntax.NodeSelector && c.lentAt(node) != 0:
+			return 0 // what a field of a view borrows, which is read only in itself
 		case n.Kind == syntax.NodeSlice || n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeSelector:
 			node = c.bare(n.A)
 		case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
@@ -3353,6 +3372,9 @@ func (c *checker) rootOf(node int32) int32 {
 		case syntax.NodeSelector:
 			if c.info.Sel[node] == 0 {
 				return c.info.Ref[node] // a package variable of another package
+			}
+			if obj := c.lentAt(node); obj != 0 {
+				return obj
 			}
 			node = n.A
 		case syntax.NodeIndex, syntax.NodeSlice:
@@ -3441,6 +3463,9 @@ func (c *checker) reached(obj int32) []int32 {
 		}
 		seen[root] = true
 		out = append(out, root)
+		if c.info.Objects[root].field != 0 {
+			continue // what a view borrows is no part of the variable that holds the view
+		}
 		todo = append(todo, c.info.Objects[root].Source)
 		for _, b := range c.binds {
 			if b.borrow == root {
@@ -3732,6 +3757,10 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		c.frozenCall(node, root, action)
 		return
 	}
+	if o.field != 0 {
+		c.frozenField(node, root, action)
+		return
+	}
 	c.sealedTold(root)
 	// The write is what the variable was for: it is not reported as unused as well.
 	c.info.Objects[root].Used = true
@@ -3838,6 +3867,9 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 // says, needs no message: the signature says that the result borrows, and its clause was
 // reported.
 func (c *checker) clauseTold(root int32, how string) bool {
+	for c.info.Objects[root].field != 0 && c.info.Objects[root].Source != 0 {
+		root = c.info.Objects[root].Source // what a field of the view borrows
+	}
 	for fi := c.fn; fi >= 0; fi = c.info.Funcs[fi].Outer {
 		if waits := c.info.Funcs[fi].Waits; waits != 0 && (waits == root || waits < 0 && how == "returned" && c.info.Objects[root].Param) {
 			return true
@@ -3856,7 +3888,7 @@ func (c *checker) escapes(x operand, how string) {
 	text := c.text(x.node)
 	owner := "another value"
 	root := x.root
-	for root != 0 && c.info.Objects[root].Window && c.info.Objects[root].Source != 0 {
+	for root != 0 && c.info.Objects[root].Window && c.info.Objects[root].Source != 0 && c.info.Objects[root].field == 0 {
 		root = c.info.Objects[root].Source
 	}
 	if root != 0 && c.clauseTold(root, how) {
@@ -3870,6 +3902,8 @@ func (c *checker) escapes(x operand, how string) {
 		owner = "`" + c.info.Objects[root].Name + "`"
 		if o := c.info.Objects[root]; o.Param && o.Mode != types.ModeSink && T.Under(o.Type) == types.KindSlice {
 			owner = "the caller of this function"
+		} else if o.field != 0 {
+			owner = "`" + o.Name + "` borrows, which another value"
 		}
 	}
 	// A variable that stands for the place it was declared from is a borrow of the
@@ -3893,11 +3927,14 @@ func (c *checker) escapes(x operand, how string) {
 		d.Notes = []string{"a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from"}
 	}
 	d.Fixes = append(d.Fixes, c.placeClause(x.node, x)...)
+	if fix, ok := c.lendsRows(x.node, root); ok {
+		d.Fixes = append(d.Fixes, fix)
+	}
 	switch {
 	case stands:
 		// A copy is not what a borrow of the whole slice is for.
 		d.Help = []string{"use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it"}
-	case c.cloneable(T.Elem(x.typ)):
+	case c.clonesElems(x.typ):
 		// `clone` reads its argument: an `&` before the window goes.
 		text := c.tree.Text(x.node)
 		if c.isBorrow(x.node) {
@@ -3920,7 +3957,7 @@ func (c *checker) escapes(x operand, how string) {
 // such text.
 func (c *checker) cloneText(node int32, t types.Type, text string) (string, bool) {
 	T := &c.info.Types
-	if T.Mentions(t) && !T.Cloneable(t) {
+	if T.Mentions(t) && !T.Cloneable(t) && !c.clonesElems(t) {
 		// A type parameter that its constraint does not make cloneable.
 		return "", false
 	}
@@ -3936,7 +3973,7 @@ func (c *checker) cloneText(node int32, t types.Type, text string) (string, bool
 		return "", false
 	}
 	arg := c.tree.ListAt(n.B, 0)
-	if from := c.info.TypeOf[arg]; from == types.Invalid || T.HasCleanup(from) || !c.cloneable(T.Elem(from)) {
+	if from := c.info.TypeOf[arg]; from == types.Invalid || T.HasCleanup(from) || !c.clonesElems(from) {
 		return "", false
 	}
 	return c.tree.Text(n.A) + "(clone(" + c.tree.Text(arg) + "))", true
@@ -3963,7 +4000,7 @@ func (c *checker) kindMismatch(l int32, obj int32, x operand, value int32) {
 		d.Primary = diag.Label{Span: c.span(value), Text: "this refers to elements that something else owns"}
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared as an owner"}}
 		d.Notes = []string{"a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does"}
-		if copied, ok := c.cloneText(value, x.typ, c.tree.Text(value)); ok && c.cloneable(c.info.Types.Elem(x.typ)) {
+		if copied, ok := c.cloneText(value, x.typ, c.tree.Text(value)); ok && c.clonesElems(x.typ) {
 			d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"}}
 		}
 		d.Help = []string{"to look at the elements without a copy, declare a new variable for the window"}
@@ -4345,6 +4382,7 @@ func (c *checker) lentForCall(other int32, param int32) bool {
 func (c *checker) rebindParameter(l int32, r int32, obj int32) bool {
 	T := &c.info.Types
 	o := c.info.Objects[obj]
+	c.info.Objects[obj].Cut = true
 	c.lhs(l)
 	x := c.expr(r)
 	if x.mode == modeInvalid {

@@ -1,0 +1,26 @@
+free a
+free r
+2 abc
+deferred abc s
+rows end
+free s
+free c
+free b
+2
+free c
+deferred bc r
+rows end
+stopped
+free r
+free a
+free b
+-1
+free a
+free s
+deferred bc r
+rows end
+stopped
+free r
+free c
+free b
+-1

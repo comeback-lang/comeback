@@ -1,0 +1,67 @@
+error[E1501]: `other` returns a borrow of `by`, and its result borrows from `buf` alone
+  at fail/view_source_of_other_package/main.cb:6:2
+  |
+5 | func other(buf []byte, by []byte) wire.Header from buf {
+  |                                               ~~~~~~~~ the result borrows from `buf`
+6 |     return wire.Header{Name: buf, Value: by}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `by`
+  |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `buf` and nothing else
+help: a result borrows from one parameter: where it may refer to one of two, return a value that owns what it holds, made with `clone`
+
+error[E1507]: `Log.keep` stores a borrow of `l.buf` in `r`, and nothing tells the caller of it
+  at fail/view_source_of_other_package/main.cb:9:48
+  |
+9 | func (l inout Log) keep(r inout wire.Reader) { r.Body = l.buf }
+  |                                                ^^^^^^^^^^^^^^ this may refer to `l.buf`
+  |
+note: the caller holds the view that `r` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+
+error[E1501]: `first` returns a borrow of `mine`, which is gone when the function returns
+  at fail/view_source_of_other_package/main.cb:18:2
+   |
+15 | func first(buf []byte) wire.Header? {
+   |            ~~~ with no `from` clause, the result borrows from `buf`, the one parameter that it can borrow from
+16 |     mine := clone(buf)
+17 |     r := wire.NewReader(mine)
+   |                         ~~~~ `mine` is borrowed here
+18 |     return r.Next()
+   |     ^^^^^^^^^^^^^^^ this may refer to `mine`
+   |
+note: what is returned is lent by `buf` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E0810]: `buf` is changed while `h` borrows from it
+  at fail/view_source_of_other_package/main.cb:25:2
+   |
+23 |     r := wire.NewReader(buf)
+   |                         ~~~ the result of `wire.NewReader(buf)` borrows `buf` here
+24 |     h := r.Next() or { return }
+25 |     buf[0] = 'b'
+   |     ^^^^^^^^^^^^ `buf` is changed here
+26 |     println(len(h.Name))
+   |                 ~~~~~~ `h` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `h` was made from `r`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there returns a view of `buf`, and what the view refers to is not known here, so that all of `buf` stays lent from the call to the last use of the view
+help: use `h` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: `short` does not live as long as the borrow of it
+  at fail/view_source_of_other_package/main.cb:30:13
+   |
+30 |         k.Value = short
+   |                   ^^^^^ `k` borrows `short` here
+31 |     }
+   |     ~ `short` is freed here, where its scope ends
+32 |     println(len(k.Name))
+   |                 ~~~~~~ and `k` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+help: declare `short` where `k` is declared, so that it lives as long
+help: or keep what the view refers to in a value that owns it: a struct with a `clone` of each part, as the method `Own` returns by convention
+
+cb: found 5 errors; run `cb explain E1501` to read more about the first

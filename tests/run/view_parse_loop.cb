@@ -1,0 +1,192 @@
+package main
+
+// The loop of a server that parses each request in the buffer it was read into. A request
+// borrows from the buffer, so the buffer is moved and filled only while there is none.
+
+type Header view struct {
+	Name  []byte
+	Value []byte
+}
+
+type Request view struct {
+	Method    []byte
+	Target    []byte
+	Headers   sink []Header // the list belongs to the request, what it names to the buffer
+	Body      []byte
+	Size      int
+	KeepAlive bool
+}
+
+func (r Request) Header(name string) []byte? from r {
+	for _, h := range r.Headers {
+		if same(h.Name, name) {
+			return h.Value
+		}
+	}
+	return none
+}
+
+type BadRequest struct {
+	What string
+}
+
+func (b BadRequest) Error() string { return "malformed request: " + b.What }
+
+func same(b []byte, s string) bool {
+	if len(b) != len(s) {
+		return false
+	}
+	for i := range len(b) {
+		if b[i]|0x20 != s[i]|0x20 {
+			return false
+		}
+	}
+	return true
+}
+
+func index(b []byte, what string) int {
+	for i := 0; i+len(what) <= len(b); i++ {
+		if string(b[i:i+len(what)]) == what {
+			return i
+		}
+	}
+	return -1
+}
+
+func trim(b []byte) []byte from b {
+	for len(b) > 0 && b[0] == ' ' {
+		b = b[1:]
+	}
+	return b
+}
+
+func number(b []byte) int ! error {
+	n := 0
+	for _, c := range b {
+		if c < '0' || c > '9' {
+			return BadRequest{What: "the length"}
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+// parse reads one whole request from the front of buf. It yields none when buf does not hold
+// all of it yet.
+func parse(buf []byte) Request? ! error from buf {
+	end := index(buf, "\r\n\r\n")
+	if end < 0 {
+		return none
+	}
+	head := buf[:end+2]
+	eol := index(head, "\r\n")
+	sp1 := index(head[:eol], " ")
+	if sp1 < 0 {
+		return BadRequest{What: "the first line"}
+	}
+	sp2 := index(head[sp1+1:eol], " ")
+	if sp2 < 0 {
+		return BadRequest{What: "the first line"}
+	}
+	req := Request{Method: head[:sp1], Target: head[sp1+1 : sp1+1+sp2], KeepAlive: true}
+	length := 0
+	for pos := eol + 2; pos < len(head); pos = eol + 2 {
+		eol = pos + index(head[pos:], "\r\n")
+		colon := index(head[pos:eol], ":")
+		if colon < 0 {
+			return BadRequest{What: "a header"}
+		}
+		h := Header{Name: head[pos : pos+colon], Value: trim(head[pos+colon+1 : eol])}
+		if same(h.Name, "content-length") {
+			length = number(h.Value) or return
+		}
+		if same(h.Name, "connection") && same(h.Value, "close") {
+			req.KeepAlive = false
+		}
+		req.Headers = append(req.Headers, h)
+	}
+	req.Size = end + 4 + length
+	if len(buf) < req.Size {
+		return none
+	}
+	req.Body = buf[end+4 : req.Size]
+	return req
+}
+
+// Conn hands out what the peer sent, a few bytes at a time.
+type Conn struct {
+	text []byte
+	at   int
+	step int
+	sent []string
+}
+
+func (c inout Conn) Read(into inout []byte) int {
+	n := min(c.step, len(into), len(c.text)-c.at)
+	copy(into[:n], c.text[c.at:c.at+n])
+	c.at += n
+	return n
+}
+
+func (c inout Conn) Write(s string) { c.sent = append(c.sent, s) }
+
+func (c inout Conn) cleanup() { println("closed after", len(c.sent)) }
+
+func handle(req Request) string {
+	line := string(req.Method) + " " + string(req.Target)
+	if host := req.Header("Host") {
+		line += " at " + string(host)
+	}
+	return line + ": " + string(req.Body)
+}
+
+func serve(conn sink Conn, size int) int ! error {
+	buf := make([]byte, size)
+	start, end := 0, 0
+	for {
+		got := parse(buf[start:end]) or return
+		req := got or {
+			// No request, and nothing borrows from the buffer.
+			if start > 0 {
+				copy(buf, buf[start:end])
+				start, end = 0, end-start
+			}
+			if end == len(buf) {
+				return BadRequest{What: "larger than the buffer"}
+			}
+			n := conn.Read(&buf[end:])
+			if n == 0 {
+				return len(conn.sent)
+			}
+			end += n
+			continue
+		}
+		answer := handle(req)
+		println(answer, len(req.Headers), req.Size)
+		keep := req.KeepAlive
+		start += req.Size
+		conn.Write(answer)
+		if !keep {
+			return len(conn.sent)
+		}
+	}
+}
+
+func try(text string, step int, size int) {
+	n := serve(Conn{text: []byte(text), step: step}, size) or {
+		println("error:", err.Error())
+		return
+	}
+	println("answered", n)
+}
+
+func main() {
+	first := "GET /a HTTP/1.1\r\nHost: one.example\r\nAccept: x\r\n\r\n"
+	second := "POST /b HTTP/1.1\r\nhost:two\r\nContent-Length: 5\r\n\r\nhello"
+	last := "GET /c HTTP/1.1\r\nConnection: close\r\n\r\n"
+	try(first+second+last+first, 7, 80)
+	try(first+second, 1000, 200)
+	try(second, 3, 40)
+	try("GET\r\n\r\n", 3, 40)
+	try("POST / HTTP/1.1\r\nContent-Length: x5\r\n\r\n", 9, 64)
+}

@@ -42,8 +42,8 @@ const (
 	NodeArrayType // Flag: FlagEllipsis for `[...]T`, which has no length node
 	NodeSliceType
 	NodeMapType
-	NodeStructType
-	NodeField         // Flag: FlagEmbedded for a field that is only a type name
+	NodeStructType    // Flag: FlagView for `view struct`, which only a type declaration may hold
+	NodeField         // Flag: FlagEmbedded for a field that is only a type name, FlagSink for a field of a `view struct` that is marked `sink`
 	NodeOptionalType  // `T?`
 	NodeResultType    // `T ! E`; the value is absent for `! E`
 	NodeInterfaceType // its elements are NodeMethodSpec and NodeUnion
@@ -128,6 +128,9 @@ const (
 	FlagExtern
 	FlagMutating // a function type written `mutating func`
 	FlagLoop     // a node that the parser made of a loop: see NodeFor and NodeRange
+	// FlagView is set for a `view struct`, and for a name in a `from` clause that is written
+	// with `&`: the result then borrows the parameter itself, also where that is a view.
+	FlagView
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
@@ -418,6 +421,7 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
 		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
 		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"}, {FlagMutating, "mutating"}, {FlagLoop, "loop"},
+		{FlagView, "view"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

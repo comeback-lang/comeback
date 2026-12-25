@@ -1,0 +1,105 @@
+// A page of a tree is a block of bytes. Its rows are views of the page: nothing is copied
+// until a row is kept.
+package main
+
+type Page struct {
+	data []byte
+	ends []int
+}
+
+type Row view struct {
+	Key   []byte
+	Value []byte
+	Index int
+}
+
+type OwnedRow struct {
+	Key   []byte
+	Value []byte
+}
+
+func (r Row) Own() OwnedRow {
+	return OwnedRow{Key: clone(r.Key), Value: clone(r.Value)}
+}
+
+func (p inout Page) Add(key string, value string) {
+	p.data = append(p.data, byte(len(key)))
+	p.data = append(p.data, []byte(key)...)
+	p.data = append(p.data, []byte(value)...)
+	p.ends = append(p.ends, len(p.data))
+}
+
+func (p Page) Len() int { return len(p.ends) }
+
+func (p Page) Row(i int) Row {
+	start := 0
+	if i > 0 {
+		start = p.ends[i-1]
+	}
+	keyLen := int(p.data[start])
+	key := p.data[start+1 : start+1+keyLen]
+	return Row{Key: key, Value: p.data[start+1+keyLen : p.ends[i]], Index: i}
+}
+
+func less(a []byte, b []byte) bool {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return len(a) < len(b)
+}
+
+func (p Page) Find(key string) Row? {
+	want := []byte(key)
+	low, high := 0, p.Len()
+	for low < high {
+		mid := (low + high) / 2
+		if less(p.Row(mid).Key, want) {
+			low = mid + 1
+		} else {
+			high = mid
+		}
+	}
+	if low < p.Len() {
+		r := p.Row(low)
+		if string(r.Key) == key {
+			return r
+		}
+	}
+	return none
+}
+
+// longest holds one row while it looks at the others.
+func (p Page) longest() Row {
+	best := p.Row(0)
+	for i := 1; i < p.Len(); i++ {
+		r := p.Row(i)
+		if len(r.Value) > len(best.Value) {
+			best = r
+		}
+	}
+	return best
+}
+
+func main() {
+	p := Page{}
+	p.Add("ant", "small")
+	p.Add("bee", "stings a little")
+	p.Add("cow", "")
+	p.Add("dog", "barks")
+	kept := []OwnedRow{}
+	if r := p.Find("bee") {
+		println(r.Index, string(r.Key), string(r.Value))
+		kept = append(kept, r.Own())
+	}
+	if p.Find("cat") == none {
+		println("no cat")
+	}
+	c := p.Find("cow") or { return }
+	println(c.Index, len(c.Value))
+	l := p.longest()
+	println(string(l.Key))
+	p.Add("eel", "swims")
+	println(p.Len(), string(kept[0].Value))
+}

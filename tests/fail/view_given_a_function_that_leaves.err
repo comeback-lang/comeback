@@ -1,0 +1,35 @@
+error[E1505]: `g` is lent to be called, and the field `g` of `Lent` cannot refer to it
+  at fail/view_given_a_function_that_leaves.cb:12:15
+   |
+11 | func here(g func() int) int {
+   |           ~ `g` is declared in the default mode, which lends the function for the call
+12 |     l := Lent{g: g}
+   |                  ^ a view may be used to call it while something else does
+   |
+note: a function parameter in the default mode may be any function, also one that changes what it captured, so it is called by the one function that it is lent to
+help: take the function over, with `sink`: a view can then refer to it for as long as this function runs
+help: or take the struct that holds the function, and let the view refer to its field
+
+error[E1505]: `h` is lent to be called, and `l.g` cannot refer to it
+  at fail/view_given_a_function_that_leaves.cb:16:49
+   |
+16 | func stored(l inout Lent, h func() int) { l.g = h }
+   |                           ~ `h` is declared in the default mode, which lends the function for the call
+   |                                                 ^ a view may be used to call it while something else does
+   |
+note: a function parameter in the default mode may be any function, also one that changes what it captured, so it is called by the one function that it is lent to
+help: let the view own the function: take it over, with `sink`, and mark the field `sink` as well, `g sink func() int`. The view is then moved and not copied
+help: or take the struct that holds the function, and let the view refer to its field
+
+error[E1505]: `k` is lent to be called, and the field `g` of `Lent` cannot refer to it
+  at fail/view_given_a_function_that_leaves.cb:18:64
+   |
+18 | func back(k func() int, b []byte) Lent from b { return Lent{g: k, name: b} }
+   |           ~ `k` is declared in the default mode, which lends the function for the call
+   |                                                                ^ a view may be used to call it while something else does
+   |
+note: a function parameter in the default mode may be any function, also one that changes what it captured, so it is called by the one function that it is lent to
+help: let the view own the function: take it over, with `sink`, and mark the field `sink` as well, `g sink func() int`. The view is then moved and not copied
+help: or take the struct that holds the function, and let the view refer to its field
+
+cb: found 3 errors; run `cb explain E1505` to read more about the first

@@ -1,0 +1,138 @@
+package main
+
+// Views in slices and arrays: each element borrows what it borrows, and the slice owns only
+// the views.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Page view struct {
+	buf  []byte
+	rows [3]Row
+}
+
+// split makes a slice that the caller comes to own, of views that borrow what buf lends.
+func split(buf []byte, sep byte) []Row {
+	out := []Row{}
+	from := 0
+	for i := range len(buf) {
+		if buf[i] == sep {
+			out = append(out, Row{Key: buf[from:i], n: len(out)})
+			from = i + 1
+		}
+	}
+	out = append(out, Row{Key: buf[from:], n: len(out)})
+	return out
+}
+
+func longest(rows []Row) Row {
+	best := Row{}
+	for _, r := range rows {
+		if len(r.Key) > len(best.Key) {
+			best = r
+		}
+	}
+	return best
+}
+
+// most lends a window of the rows themselves.
+func most(rows []Row, n int) []Row from &rows { return rows[:n] }
+
+// odd makes a slice of its own, whose views borrow what those of rows do.
+func odd(rows []Row) []Row from rows {
+	out := []Row{}
+	for i := 1; i < len(rows); i += 2 {
+		out = append(out, rows[i])
+	}
+	return out
+}
+
+func number(rows inout []Row) {
+	for i, r := range &rows {
+		r.n = 10 * i
+	}
+}
+
+func show(rows []Row) {
+	for i, r := range rows {
+		if i > 0 {
+			print(" ")
+		}
+		print(string(r.Key), ":", r.n)
+	}
+	println()
+}
+
+func order(rows inout []Row) {
+	for i := range len(rows) {
+		for j := i; j > 0 && rows[j].n > rows[j-1].n; j-- {
+			swap(&rows[j], &rows[j-1])
+		}
+	}
+}
+
+func fits(rows []Row) []Row? {
+	if len(rows) > 3 {
+		return none
+	}
+	return clone(rows)
+}
+
+func total(rows ...Row) int {
+	n := 0
+	for _, r := range rows {
+		n += len(r.Key)
+	}
+	return n
+}
+
+func main() {
+	line := []byte("one,two,three,four")
+	rows := split(line, ',')
+	show(rows)
+	println(string(longest(rows).Key))
+	number(&rows)
+	order(&rows)
+	show(rows)
+	show(most(rows, 2))
+	some := odd(rows)
+	show(some)
+	last := pop(&rows) or { return }
+	println(string(last.Key), len(rows))
+	kept := clone(rows)
+	clear(rows[1:])
+	show(rows)
+	copy(rows[1:], kept[:1])
+	show(rows)
+	rows[0].Key = rows[1].Key[2:]
+	rows = append(rows, kept...)
+	show(rows)
+	old := replace(&rows, []Row{kept[2]})
+	show(rows)
+	println(len(old), total(kept...), total())
+	if f := fits(kept) {
+		show(f)
+	}
+	old = append(old, last)
+	println(fits(old) == none)
+
+	three := [3]Row{kept[0], kept[1]}
+	page := Page{buf: line, rows: three}
+	page.rows[2] = Row{Key: page.buf[4:7], n: 7}
+	show(page.rows[:])
+	grid := [2][2]Row{[2]Row{kept[0], kept[1]}, [2]Row{kept[2]}}
+	grid[1][1], grid[0][0] = grid[0][0], grid[1][0]
+	for _, half := range grid {
+		show(half[:])
+	}
+	nested := [][]Row{odd(kept), split(line[8:], 'r')}
+	nested[1] = append(nested[1], nested[0]...)
+	show(nested[1])
+
+	// The numbers of a view are its own: they are read when the buffer is something else.
+	n := rows[0].n
+	line = []byte("gone")
+	println(n, string(line))
+}

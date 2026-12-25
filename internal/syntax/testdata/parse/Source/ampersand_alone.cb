@@ -1,0 +1,5 @@
+package main
+
+func rest(toks []Token) []Token from & {
+	return toks[1:]
+}

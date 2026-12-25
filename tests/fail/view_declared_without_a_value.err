@@ -1,0 +1,23 @@
+error[E0704]: `a` is used before it has a value
+  at fail/view_declared_without_a_value.cb:19:14
+   |
+18 |     var a Look
+   |         ~ `a` is declared here without a value
+19 |     println(len(a.text))
+   |                 ^^^^^^ `a` has no value here
+   |
+note: `Look` has no zero value: its field `at` borrows an `Entry`, and there is none that it could refer to. So `a` holds nothing until it is assigned
+help: assign `a` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: `b.text` is assigned before `b` has a value
+  at fail/view_declared_without_a_value.cb:21:2
+   |
+20 |     var b Look
+   |         ~ `b` is declared here without a value
+21 |     b.text = []byte{}
+   |     ^^^^^^^^^^^^^^^^^ `b` holds no value to store a part in
+   |
+note: `Look` has no zero value: its field `at` borrows an `Entry`, and there is none that it could refer to. So `b` holds nothing until it is assigned
+help: give `b` a whole value first, with every part in it: `b = Look{...}`
+
+cb: found 2 errors; run `cb explain E0704` to read more about the first

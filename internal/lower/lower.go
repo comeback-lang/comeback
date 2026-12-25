@@ -547,7 +547,9 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 			}
 		}
 		f.From = int32(at + 1)
-		if l.obj(src).Mode == types.ModeSink {
+		f.FromSelf = l.fromSelf(cf)
+		f.Clause = l.clause(cf)
+		if l.obj(src).Mode == types.ModeSink && !l.info.Types.HoldsBorrow(l.obj(src).Type) {
 			f.Locals[f.Params[at]].Carried = true
 		}
 	}
@@ -578,7 +580,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	for _, obj := range cf.Results {
 		f.Results = append(f.Results, add(obj, mir.LocalResult))
 	}
-	if f.From != 0 && len(f.Results) == 1 {
+	if f.From != 0 && len(f.Results) == 1 && !l.info.Types.HoldsBorrow(f.Locals[f.Results[0]].Type) {
 		f.Locals[f.Results[0]].Carried = true
 	}
 	return f
@@ -668,6 +670,15 @@ func (l *lowerer) body(fi int32) {
 	l.cur = l.block()
 	span := l.f.Span
 	l.open(true)
+	if src := l.info.Source(cf); src != 0 && l.obj(src).Cut && l.passTo(cf, src) == mir.PassRef && l.info.Types.Under(l.obj(src).Type) == types.KindSlice {
+		// The place of the slice is the caller's, and what the function gives another window
+		// is a variable of its own.
+		o, at := l.obj(src), l.span(l.obj(src).Ident)
+		window := l.windowOf(mir.Copy(mir.LocalPlace(l.locals[src]), o.Type), false, at)
+		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalVar, Name: o.Name, Type: o.Type, Dependent: true, Span: at})
+		l.locals[src] = int32(len(l.f.Locals) - 1)
+		l.use(mir.LocalPlace(l.locals[src]), window, at)
+	}
 	for _, node := range cf.Defers {
 		// What a `defer` statement holds back is known by a local of its own, which
 		// holds nothing until the statement runs.
@@ -951,7 +962,7 @@ func (l *lowerer) over(local int32, span source.Span) {
 // to a part of it.
 func (l *lowerer) marked(t types.Type) bool {
 	T := &l.info.Types
-	if T.HoldsBorrow(t) {
+	if T.IsBorrow(t) {
 		return T.NeedsDrop(t) // the error that may stand in the place of a borrow
 	}
 	u := T.Underlying(t)
@@ -968,6 +979,18 @@ func (l *lowerer) emit(s mir.Stmt) {
 	stmts := l.f.Blocks[l.cur].Stmts
 	stmts = append(stmts, s)
 	l.f.Blocks[l.cur].Stmts = stmts
+	if (s.Kind == mir.StmtBorrow || s.Kind == mir.StmtHeld) && !s.Base.Global && len(s.Base.Proj) == 0 && l.f.Locals[s.Base.Root].Dependent {
+		if at := mir.WindowIn(mir.Program{Types: l.info.Types}, l.f, s.Base, s.Dest.Root); at >= 0 && l.f.Locals[at].Kind != mir.LocalParam {
+			// What refers to the variable of a window, and not to the elements alone, is good
+			// until the variable ends with its block. A window without a name owns nothing
+			// that its statement would have to free, so it stays as long as one with a name.
+			if l.f.Locals[at].Kind == mir.LocalTemp && !l.f.Locals[at].Pinned {
+				l.release(at)
+				l.declared(at)
+			}
+			l.f.Locals[at].Pinned = true
+		}
+	}
 }
 
 // temp adds a temporary and returns its local. It lives until the statement that

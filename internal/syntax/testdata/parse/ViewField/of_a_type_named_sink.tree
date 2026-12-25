@@ -1,0 +1,25 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident A
+      type: StructType view
+        Field
+          names:
+            Ident x
+          type: Ident sink
+        Field
+          names:
+            Ident y
+          type: Instance
+            type: Ident sink
+            arguments:
+              Ident int
+        Field
+          names:
+            Ident sink
+          type: SliceType
+            element: Ident byte
+        Field
+          names:
+            Ident inout
+          type: Ident int

@@ -1,0 +1,85 @@
+// A deferred call that takes a view over, or a value with views, holds what they borrow until it
+// runs, as one that is given a copy does. It runs where the function returns, so what is
+// borrowed is declared outside of any block, and stays as it is up to there.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+func split(b []byte) []Row { return []Row{Row{Key: b[:1]}, Row{Key: b[1:]}} }
+
+func look(rows []Row) { println(len(rows), string(rows[0].Key)) }
+
+func done(rows sink []Row) { println(len(rows), string(rows[0].Key)) }
+
+func last(p sink Page) { println(string(p.src), len(p.rows)) }
+
+func maybe(r sink []Row?) { println(r == none) }
+
+func eat(b sink []byte) { println(len(b)) }
+
+func madeForIt() {
+	a := []byte("made for it")
+	defer look([]Row{Row{Key: a}})
+	a = []byte("other")
+	println(len(a))
+}
+
+func ofACall() {
+	b := []byte("of a call")
+	defer look(split(b))
+	b[1] = 'x'
+}
+
+func moved() {
+	c := []byte("moved")
+	rows := split(c)
+	defer done(rows)
+	c = append(c, '!')
+}
+
+func aViewThatOwns() {
+	d := []byte("a view that owns")
+	defer last(Page{src: d, rows: split(d)})
+	eat(d)
+}
+
+func ofABlock() {
+	{
+		e := []byte("of a block")
+		defer done(split(e))
+	}
+	println("after")
+}
+
+func ofATurn() {
+	for i := range 2 {
+		f := make([]byte, i+2)
+		defer maybe(split(f))
+	}
+}
+
+func onOneWay(n int) {
+	g := []byte("on one way")
+	if n > 1 {
+		defer look(split(g))
+	}
+	g = nil0()
+	println(len(g))
+}
+
+func nil0() []byte { return []byte{} }
+
+func theOtherCall() {
+	h := []byte("the other call")
+	defer done(split(h))
+	defer func() { h = append(h, 'x') }()
+}
+
+func main() {}

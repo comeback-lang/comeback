@@ -1,0 +1,68 @@
+package wire
+
+// Header is one line of a message, and refers to the buffer the message was read into.
+type Header view struct {
+	Name  []byte
+	Value []byte
+}
+
+// Text gives a header that owns what it holds.
+type Text struct {
+	Name  string
+	Value string
+}
+
+func (h Header) Own() Text { return Text{Name: string(h.Name), Value: string(h.Value)} }
+
+// Reader walks over a buffer that it only borrows.
+type Reader view struct {
+	Line int
+	rest []byte
+}
+
+func NewReader(buf []byte) Reader { return Reader{rest: buf} }
+
+func (r Reader) Left() int { return len(r.rest) }
+
+func (r inout Reader) Next() Header? {
+	line := r.line() or { return none }
+	for i, b := range line {
+		if b == ':' {
+			return Header{Name: line[:i], Value: line[i+1:]}
+		}
+	}
+	return Header{Name: line}
+}
+
+func (r inout Reader) line() []byte? from r {
+	if len(r.rest) == 0 {
+		return none
+	}
+	r.Line++
+	for i, b := range r.rest {
+		if b == '\n' {
+			line := r.rest[:i]
+			r.rest = r.rest[i+1:]
+			return line
+		}
+	}
+	line := r.rest
+	r.rest = r.rest[len(r.rest):]
+	return line
+}
+
+// Part is a view with a type parameter.
+type Part[T any] view struct {
+	Of []T
+	At int
+}
+
+// PartAt returns the part that starts at i, or none where no whole part is left.
+func PartAt[T any](xs []T, size int, i int) Part[T]? {
+	if i+size > len(xs) {
+		return none
+	}
+	return Part[T]{Of: xs[i:i+size], At: i}
+}
+
+func (p Part[T]) Last() T from p { return p.Of[len(p.Of)-1] }

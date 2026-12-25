@@ -1,0 +1,37 @@
+error[E1506]: `owned` returns an `Owned`, a view that refers to nothing
+  at fail/view_that_refers_to_nothing.cb:14:14
+   |
+ 5 | type Owned view struct {
+   |      ~~~~~ `Owned` is declared here, as a `view struct`
+  ...
+14 | func owned() Owned { return Owned{text: []byte("x"), n: 1} }
+   |              ^^^^^ every field of `Owned` is a value of its own
+   |
+note: a `view struct` is held to what its fields borrow; a struct whose fields all own what they hold is an ordinary one
+help: declare it as an ordinary struct, `type Owned struct { ... }`, with no field marked `sink`: it can then be returned, stored and given away as any other value
+
+error[E1506]: `count` returns a `Count`, a view that refers to nothing
+  at fail/view_that_refers_to_nothing.cb:16:14
+   |
+10 | type Count view struct {
+   |      ~~~~~ `Count` is declared here, as a `view struct`
+  ...
+16 | func count() Count { return Count{n: 1} }
+   |              ^^^^^ every field of `Count` is a value of its own
+   |
+note: a `view struct` is held to what its fields borrow; a struct whose fields all own what they hold is an ordinary one
+help: declare it as an ordinary struct, `type Count struct { ... }`: it can then be returned, stored and given away as any other value
+
+error[E1506]: the signature of `row` does not say what its result borrows from
+  at fail/view_that_refers_to_nothing.cb:23:30
+   |
+23 | func (c Count) row(b []byte) Row { return Row{Key: b} }
+   |                              ^^^ a `Row` refers to values that live elsewhere
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+help: when it refers to `b`, say so
+   |
+23 | func (c Count) row(b []byte) Row from b { return Row{Key: b} }
+   |                                  ++++++
+
+cb: found 3 errors; run `cb explain E1506` to read more about the first

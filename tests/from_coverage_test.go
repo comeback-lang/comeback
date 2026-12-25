@@ -110,6 +110,11 @@ var fromRules = []bodyRule{
 		fails:   []string{"from_window_for_writing_returned", "lent_window_held_for_writing_returned"},
 	},
 	{
+		section: fromInside, rule: "Within the function that makes a window, a value that borrows it for writing is used like any other. The window stays until its block ends, also one without a name, and is given no other start or length while the value is used",
+		accepts: []use{{"from_window_held_in_its_function", "f := Bump(&xs[1:])\n\tprintln(fill(1))"}, {"from_window_held_in_its_function", "defer f()"}, {"from_window_held_in_its_function", "g := Bump(&w)"}},
+		fails:   []string{"from_window_gone_or_changed"},
+	},
+	{
 		section: fromInside, rule: "What the function returns stays lent, with what it borrows from, up to the `return`. Before the value is made the function changes `p` as it likes; from there on `p` is read and not changed, moved or lent for writing, by the function and by its deferred calls, which run when the value is already made. Inside a loop over a function such a value is not returned yet",
 		accepts: []use{
 			{"from_result_stays_lent_up_to_the_return", "s.items = append(s.items, more)"}, {"from_result_stays_lent_up_to_the_return", "println(\"told of\", len(s.items))"},

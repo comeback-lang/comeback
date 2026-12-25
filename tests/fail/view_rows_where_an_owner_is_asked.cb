@@ -1,0 +1,42 @@
+// A window of views, and a call that lends one, own nothing: where a slice of its own is asked
+// for, the elements are cloned, since each view in them is copied and refers to what it did.
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+func most(rows []Row) []Row from &rows { return rows[1:] }
+
+func eat(rows sink []Row) int { return len(rows) }
+
+func ofASink(p sink []Row) []Row { return p[1:] }
+
+func ofAnArray(q sink [2]Row) []Row { return q[:] }
+
+func ofAView(v sink Page) []Row { return v.rows[1:] }
+
+func inASlice(a []Row) int {
+	all := [][]Row{a[1:]}
+	return len(all)
+}
+
+func inAField(b []Row, c []byte) int {
+	p := Page{src: c, rows: most(b)}
+	return len(p.rows)
+}
+
+func forASink(d []Row) int { return eat(most(d)) }
+
+func inAVariable(e []Row) int {
+	mine := []Row{}
+	mine = most(e)
+	return len(mine)
+}
+
+func main() {}

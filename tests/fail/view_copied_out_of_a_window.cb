@@ -1,0 +1,66 @@
+// A view that is copied out of a window which a call lends borrows what the view there does. The
+// window itself, a borrow of an element and what an element lends of itself hold the slice.
+package main
+
+type Row view struct {
+	Key []byte
+	own [4]byte
+}
+
+func all(rows []Row) []Row from &rows { return rows }
+
+func (r Row) mark() []byte from &r { return r.own[:] }
+
+func copied() {
+	a := []byte("copied")
+	rows1 := []Row{Row{Key: a}}
+	r1 := all(rows1)[0]
+	rows1 = append(rows1, Row{})
+	a = []byte("other")
+	println(string(r1.Key), len(rows1), len(a))
+}
+
+func aKey() {
+	b := []byte("a key")
+	rows2 := []Row{Row{Key: b}}
+	k2 := all(rows2)[0].Key
+	b = append(b, '!')
+	println(string(k2), len(b))
+}
+
+func theWindow() {
+	c := []byte("the window")
+	rows3 := []Row{Row{Key: c}}
+	w3 := all(rows3)
+	rows3 = append(rows3, Row{})
+	println(string(w3[0].Key), len(rows3))
+}
+
+func aBorrow() {
+	d := []byte("a borrow")
+	rows4 := []Row{Row{Key: d}}
+	w4 := all(rows4)
+	r4 := &w4[0]
+	rows4 = append(rows4, Row{})
+	println(string(r4.Key), len(rows4))
+}
+
+func ofItself() {
+	e := []byte("of itself")
+	rows5 := []Row{Row{Key: e}}
+	m5 := all(rows5)[0:1]
+	k5 := m5[0].mark()
+	rows5 = append(rows5, Row{})
+	println(len(k5), len(rows5))
+}
+
+func collected() {
+	f := []byte("collected")
+	rows6 := []Row{Row{Key: f}}
+	more6 := append([]Row{}, all(rows6)...)
+	rows6 = append(rows6, Row{})
+	f[0] = 'x'
+	println(string(more6[0].Key), len(rows6))
+}
+
+func main() {}

@@ -896,7 +896,8 @@ func (p *parser) enumMember() (int32, bool) {
 	return p.add(Node{Kind: NodeConstSpec, Span: p.span(start), A: p.addList(names), B: typ, C: p.addList(values)}), true
 }
 
-// TypeSpec       = identifier ( [ TypeParameters ] [ "=" ] Type | EnumType ) .
+// TypeSpec       = identifier ( [ TypeParameters ] ( [ "=" ] Type | ViewType ) | EnumType ) .
+// ViewType       = "view" StructType .
 // TypeParameters = "[" TypeParamDecl { "," TypeParamDecl } [ "," ] "]" .
 // TypeParamDecl  = IdentifierList TypeUnion .
 func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
@@ -931,10 +932,14 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 		flag = FlagAlias
 		p.advance()
 	}
-	if p.isWord(p.tok(), "view") && p.peek().Kind == Struct {
+	if flag == 0 && p.isWord(p.tok(), "view") && p.peek().Kind == Struct {
 		p.mark(ClassOwnership)
-		p.unsupported(source.Span{Start: p.tok().Span.Start, End: p.peek().Span.End}, "`view struct` types")
-		return 0, false
+		p.advance()
+		typ, ok := p.structType(FlagView)
+		if !ok {
+			return 0, false
+		}
+		return p.add(Node{Kind: NodeTypeSpec, Span: p.span(start), A: name, B: typ, C: tparams}), true
 	}
 	if flag == 0 && p.startsEnum() {
 		typ, ok := p.enumType()
@@ -1137,12 +1142,12 @@ func (p *parser) pointerReceiver(name int32, flag uint16) {
 	p.fail(d)
 }
 
-// Signature = Parameters [ Result ] [ "!" PlainType ] [ "from" identifier ] .
+// Signature = Parameters [ Result ] [ "!" PlainType ] [ "from" [ "&" ] identifier ] .
 // Result    = Parameters | PlainType .
 //
 // The type after `!` is the error the function may return in place of its results.
 // The name after `from` is the parameter, or the receiver, that the result borrows
-// from.
+// from. With `&` in front of the name of a view, the result borrows the view itself.
 // The second result says whether the signature has one result written without
 // parentheses.
 func (p *parser) signature() (int32, bool, bool) {
@@ -1216,6 +1221,12 @@ func (p *parser) fromClause() (int32, bool) {
 	p.advance()
 	names := []int32{}
 	for {
+		lent := uint16(0)
+		if p.tok().Kind == And && p.peek().Kind == Ident {
+			lent = FlagView
+			p.mark(ClassBorrow)
+			p.advance()
+		}
 		if p.tok().Kind != Ident {
 			p.fail(diag.Diagnostic{
 				Code:    diag.UnexpectedToken,
@@ -1227,12 +1238,13 @@ func (p *parser) fromClause() (int32, bool) {
 			return 0, false
 		}
 		names = append(names, p.ident())
+		p.tree.Nodes[names[len(names)-1]].Flag |= lent
 		if p.tok().Kind == Period {
 			// `from s.items`: a part of a parameter as the source.
 			p.unsupportedWithHelp(source.Span{Start: word.Span.Start, End: p.through().End}, "`from` clauses that name a part of a parameter", []string{"name the parameter itself: `from " + p.tree.Name(names[len(names)-1]) + "`; the result then borrows the whole of it"})
 			return 0, false
 		}
-		if p.tok().Kind != Comma || p.peek().Kind != Ident {
+		if p.tok().Kind != Comma || p.peek().Kind != Ident && p.peek().Kind != And {
 			break
 		}
 		p.advance()

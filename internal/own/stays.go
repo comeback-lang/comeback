@@ -81,7 +81,7 @@ func (ls *loans) heldToWrite(c *checker, local int32, at Point) bool {
 			continue
 		}
 		for id, l := range ls.list {
-			if l.kind == loanExcl && !l.place.Global && l.place.Root == local && st.has(int32(h), int32(id)) {
+			if l.kind == loanExcl && !l.place.Global && l.place.Root == local && ls.holds(&st, int32(h), int32(id)) {
 				return true
 			}
 		}

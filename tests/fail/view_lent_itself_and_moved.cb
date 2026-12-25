@@ -1,0 +1,33 @@
+package main
+
+type Scanner view struct {
+	input []byte
+	saved [8]byte
+	size  int
+}
+
+func (s Scanner) token() []byte from &s { return s.saved[:s.size] }
+
+func (s Scanner) left() []byte from s { return s.input }
+
+func (s inout Scanner) step() { s.size++ }
+
+func main() {
+	b := []byte("ab")
+	s := Scanner{input: b}
+	l := s.left()
+	t := s.token()
+	s.step()
+	println(len(t), len(l))
+	u := s.token()
+	s = Scanner{input: b}
+	println(len(u), len(l))
+	v := l
+	if len(b) > 1 {
+		inner := Scanner{input: b}
+		v = inner.left()
+		println(len(v))
+		v = inner.token()
+	}
+	println(len(v))
+}

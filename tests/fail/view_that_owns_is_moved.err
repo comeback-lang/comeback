@@ -1,0 +1,53 @@
+error[E0701]: `t` cannot be returned: that would move it out of the parameter `t`, which the caller lent
+  at fail/view_that_owns_is_moved.cb:12:39
+   |
+12 | func lent(t Request) Request { return t }
+   |           ~ `t` is declared in the default mode, which borrows it from the caller
+   |                                       ^ a `Request` is moved, not copied
+   |
+note: a `Request` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `all[0]` cannot be stored in the new variable `u`: that would move it out of the slice `all`
+  at fail/view_that_owns_is_moved.cb:17:7
+   |
+16 |     all := []Request{parse(b)}
+   |     ~~~ `all` is declared here
+17 |     u := all[0]
+   |          ^^^^^^ a `Request` is moved, not copied
+   |
+note: a `Request` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&all[0], ...)`
+help: to look at the value where it is, borrow it
+   |
+17 |     u := &all[0]
+   |          +
+
+error[E0701]: `v.Headers` cannot be returned: that would move it out of the parameter `v`, which the caller lent
+  at fail/view_that_owns_is_moved.cb:21:40
+   |
+21 | func part(v Request) [][]byte { return v.Headers }
+   |           ~ `v` is declared in the default mode, which borrows it from the caller
+   |                                        ^^^^^^^^^ a `[][]uint8` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(v.Headers)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `v`, say so in the signature
+   |
+21 | func part(v Request) [][]byte from &v { return v.Headers }
+   |                               +++++++
+
+error[E0702]: `clone` cannot copy a `Request`
+  at fail/view_that_owns_is_moved.cb:25:13
+   |
+ 5 | type Request view struct {
+   |      ~~~~~~~ `Request` is declared here, as a `view struct`
+  ...
+25 |     z := clone(y)
+   |                ^ this cannot be copied
+   |
+note: `Request` is a view that owns a part of what it holds, and refers to what other values own for the rest: a second one would keep nothing of that
+help: to keep the data, give `Request` a method that returns a struct which owns it: `Own`, by convention
+
+cb: found 4 errors; run `cb explain E0701` to read more about the first

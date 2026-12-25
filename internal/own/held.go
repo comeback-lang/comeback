@@ -1,16 +1,21 @@
 package own
 
+import "github.com/comeback-lang/comeback/internal/mir"
+
 // held is what the holders of a function hold at one point of it: a set of loans for each.
 //
 // Nearly every holder is a temporary that holds something in one statement and nothing
 // anywhere else, and a function has as many of them as it has statements that borrow. So
 // what is done to every set is done to those that hold something, and what is kept for
 // each block is kept for those alone (heldAt).
+//
+// A row is a set of one holder. Every holder has the row of its own number, and one that
+// refers to views has another behind those (loans.beside).
 type held struct {
 	words int      // how many words a set takes
-	sets  []uint64 // by holder: its set, one after another
-	some  []int32  // the holders that hold a loan, among them maybe some that hold none by now
-	named []bool   // by holder: it stands in some
+	sets  []uint64 // by row: the sets, one after another
+	some  []int32  // the rows that hold a loan, among them maybe some that hold none by now
+	named []bool   // by row: it stands in some
 }
 
 // heldAt is the same for a point that is come back to: the sets that are not empty.
@@ -21,24 +26,50 @@ type heldAt struct {
 
 // nothing returns the state in which no holder holds a loan.
 func (ls *loans) nothing() held {
-	return held{words: ls.words, sets: make([]uint64, len(ls.holders)*ls.words), some: []int32{}, named: make([]bool, len(ls.holders))}
+	return held{words: ls.words, sets: make([]uint64, len(ls.owner)*ls.words), some: []int32{}, named: make([]bool, len(ls.owner))}
+}
+
+// copied returns a state of its own that says the same.
+func (st *held) copied() held {
+	out := held{words: st.words, sets: []uint64{}, some: []int32{}, named: []bool{}}
+	out.sets = append(out.sets, st.sets...)
+	out.some = append(out.some, st.some...)
+	out.named = append(out.named, st.named...)
+	return out
+}
+
+// clone returns a copy that shares nothing.
+func (at heldAt) clone() heldAt {
+	out := heldAt{holders: []int32{}, sets: []uint64{}}
+	out.holders = append(out.holders, at.holders...)
+	out.sets = append(out.sets, at.sets...)
+	return out
 }
 
 // asks finds the holders whose loans are asked for later, where each block starts: those
 // that are used again, that a loan is made through, or that are written through. What any
 // other holder holds there is of no account.
 func (ls *loans) asks() {
+	views := ls.views()
 	for changed := true; changed; {
 		changed = false
 		for b := len(ls.f.Blocks) - 1; b >= 0; b-- {
 			later := make([]bool, len(ls.holders))
 			for _, to := range succs(ls.f.Blocks[b].Term) {
-				for h, is := range ls.asked[to] {
-					later[h] = later[h] || is
+				for h := range later {
+					later[h] = later[h] || ls.asked[to][h]
 				}
 			}
 			for j := len(ls.f.Blocks[b].Stmts); j >= 0; j-- {
 				ls.back(later, b, j)
+				if s, ok := ls.stmtAt(b, j); ok && s.Kind == mir.StmtAssign && s.Rv == mir.RvRunDefers {
+					// What the views borrow that the deferred calls reach where they are.
+					for _, l := range ls.list {
+						if ls.keepsView(l) {
+							later[ls.number[l.place.Root]] = true
+						}
+					}
+				}
 				for _, id := range ls.made[b][j] {
 					if h := ls.holder(ls.list[id].place); h >= 0 {
 						later[h] = true
@@ -50,10 +81,19 @@ func (ls *loans) asks() {
 					}
 				}
 			}
+			for h := range views {
+				for _, view := range views[h] {
+					// What a view borrows is asked for with a borrow of it.
+					later[view] = later[view] || later[h]
+				}
+			}
 			for h, is := range later {
 				if is && !ls.asked[b][h] {
 					ls.asked[b][h] = true
 					changed = true
+					if ls.beside[h] >= 0 {
+						ls.asked[b][ls.beside[h]] = true
+					}
 				}
 			}
 		}
@@ -62,7 +102,7 @@ func (ls *loans) asks() {
 
 // noPlace returns the storage that joined asks for.
 func (ls *loans) noPlace() []int32 {
-	place := make([]int32, len(ls.holders))
+	place := make([]int32, len(ls.owner))
 	for h := range place {
 		place[h] = -1
 	}

@@ -1,0 +1,97 @@
+error[E0810]: `a` is changed while `r1` borrows from it
+  at fail/view_copied_out_of_a_window.cb:19:2
+   |
+16 |     rows1 := []Row{Row{Key: a}}
+   |                             ~ `rows1` borrows `a` here
+  ...
+19 |     a = []byte("other")
+   |     ^^^^^^^^^^^^^^^^^^^ `a` is changed here
+20 |     println(string(r1.Key), len(rows1), len(a))
+   |                    ~~~~~~ `r1` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `r1` was made from `rows1`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `r1` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `k2` borrows from it
+  at fail/view_copied_out_of_a_window.cb:27:2
+   |
+25 |     rows2 := []Row{Row{Key: b}}
+   |                             ~ `rows2` borrows `b` here
+26 |     k2 := all(rows2)[0].Key
+27 |     b = append(b, '!')
+   |     ^^^^^^^^^^^^^^^^^^ `b` is changed here
+28 |     println(string(k2), len(b))
+   |                    ~~ `k2` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `k2` was made from `rows2`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `k2` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `rows3` is changed while `w3` borrows from it
+  at fail/view_copied_out_of_a_window.cb:35:2
+   |
+34 |     w3 := all(rows3)
+   |               ~~~~~ the result of `all(rows3)` borrows `rows3` here
+35 |     rows3 = append(rows3, Row{})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `rows3` is changed here
+36 |     println(string(w3[0].Key), len(rows3))
+   |                    ~~~~~ `w3` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `rows3`, and which place is not known here, so that all of `rows3` stays lent from the call to the last use of what is returned
+help: use `w3` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `rows4` is changed while `r4` borrows from it
+  at fail/view_copied_out_of_a_window.cb:44:2
+   |
+42 |     w4 := all(rows4)
+   |               ~~~~~ the result of `all(rows4)` borrows `rows4` here
+43 |     r4 := &w4[0]
+44 |     rows4 = append(rows4, Row{})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `rows4` is changed here
+45 |     println(string(r4.Key), len(rows4))
+   |                    ~~~~~~ `r4` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `r4` was made from `w4`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there is declared with a `from` clause: it returns a place of `rows4`, and which place is not known here, so that all of `rows4` stays lent from the call to the last use of what is returned
+help: use `r4` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `rows5` is changed while `k5` borrows from it
+  at fail/view_copied_out_of_a_window.cb:53:2
+   |
+51 |     m5 := all(rows5)[0:1]
+   |               ~~~~~ the result of `all(rows5)` borrows `rows5` here
+52 |     k5 := m5[0].mark()
+53 |     rows5 = append(rows5, Row{})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `rows5` is changed here
+54 |     println(len(k5), len(rows5))
+   |                 ~~ `k5` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `rows5`, and which place is not known here, so that all of `rows5` stays lent from the call to the last use of what is returned
+help: use `k5` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `f` is changed while `more6` borrows from it
+  at fail/view_copied_out_of_a_window.cb:62:2
+   |
+59 |     rows6 := []Row{Row{Key: f}}
+   |                             ~ `rows6` borrows `f` here
+  ...
+62 |     f[0] = 'x'
+   |     ^^^^^^^^^^ `f` is changed here
+63 |     println(string(more6[0].Key), len(rows6))
+   |                    ~~~~~~~~ `more6` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `more6` was made from `rows6`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `more6` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first

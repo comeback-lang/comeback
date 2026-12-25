@@ -1,0 +1,111 @@
+from _0 func main.of(_0 b ref read box) (_1 row) {
+    _2 row
+    _3 &[]int
+b0:
+    _2 = zero row
+    _3 = &_0.items
+    _2.key = _3, first value
+    _2.at = 1, first value
+    _1 = _2
+    end _2
+    return
+b1:
+    unreachable
+}
+
+from &_0 func main.row.self(_0 r ref read row) (_1 &[]int) {
+    _2 lent []int
+b0:
+    _2 = _0.two[0:2]
+    _1 = &_2
+    return
+b1:
+    unreachable
+}
+
+from _0 func main.row.next(_0 r ref row) (_1 row) {
+    _2 t row
+    _3 lent []int
+    _4 int
+    _5 lent []int
+    _6 &[]int
+b0:
+    _2 = _0
+    _3 = &_0.key.^
+    _4 = len(_3)
+    check low bound 1 <= _4 -> b1 unwind b3
+b1:
+    _5 = _3[1:_4]
+    _6 = &_5
+    _0.key = _6
+    _0.at = _0.at + 1
+    _1 = _2
+    end _2
+    return
+b2:
+    unreachable
+b3:
+    end _2
+    resume
+}
+
+func main.main() {
+    _0 b box
+    _1 other box
+    _2 box
+    _3 box
+    _4 row
+    _5 r row
+    _6 q row
+    _7 &[]int
+    _8 lent []int
+    _9 int
+    _10 n int
+    _11 row
+    _12 t row
+    _13 lent []int
+    _14 int
+b0:
+    _2 = zero box
+    _3 = zero box
+    _0 = move _2
+    _1 = move _3
+    end _3, _2
+    _4 = call main.of(ref _0) -> b1 unwind b5
+b1:
+    _4 held by _0
+    _5 = _4
+    end _4
+    _6 = _5
+    _7 = &_1.items
+    _6.key = _7
+    _8 = &_6.key.^
+    _9 = len(_8)
+    _10 = _9
+    _11 = call main.row.next(&_5) -> b2 unwind b3
+b2:
+    _11 held by _5.^
+    _12 = _11
+    end _11
+    _13 = &_12.key.^
+    _14 = len(_13)
+    println(_10, _14)
+    drop _1
+    drop _0
+    end _12, _10, _6, _5, _1, _0
+    return
+b3:
+    end _6
+    goto b4
+b4:
+    end _5
+    goto b5
+b5:
+    drop _1
+    end _1
+    goto b6
+b6:
+    drop _0
+    end _0
+    resume
+}

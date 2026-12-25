@@ -1,0 +1,104 @@
+package main
+
+// A deferred call may take over a view, a slice of views and what a call returns. What they
+// borrow is there until the call has run, and is written by nothing before that.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+func split(b []byte) []Row { return []Row{Row{Key: b[:1], n: 1}, Row{Key: b[1:], n: 2}} }
+
+func done(what string, rows sink []Row) {
+	print(what)
+	for _, r := range rows {
+		print(" ", string(r.Key))
+	}
+	println()
+}
+
+func look(rows []Row) { println("look", len(rows), string(rows[1].Key)) }
+
+func last(p sink Page) { println("last", string(p.src), len(p.rows)) }
+
+func maybe(rows sink []Row?) {
+	if r := rows {
+		println("maybe", len(r))
+	} else {
+		println("maybe not")
+	}
+}
+
+func poke(b inout []byte) { b[1] = 'X' }
+
+func plain() {
+	b := []byte("plain")
+	rows := split(b)
+	defer done("moved", rows)
+	defer done("made", split(b))
+	defer look([]Row{Row{Key: b}, Row{Key: b[2:]}})
+	defer last(Page{src: b, rows: split(b)})
+	defer maybe(split(b))
+	defer maybe(none)
+	println("end of plain")
+}
+
+// The call that writes was deferred first, so it runs last.
+func written() {
+	b := []byte("written")
+	defer func() { println(string(b)) }()
+	defer poke(&b)
+	defer done("before", split(b))
+}
+
+// What the view owns is moved into the call, and the view itself ends before that runs.
+func outOfAView() {
+	b := []byte("out of a view")
+	{
+		p := Page{src: b, rows: split(b)}
+		defer done("taken", replace(&p.rows, []Row{}))
+		println("page", len(p.rows), string(p.src))
+	}
+	println("end of the block")
+}
+
+// On the way that does not defer, the source is free.
+func oneWay(n int) {
+	b := []byte("one way")
+	if n > 1 {
+		defer look(split(b))
+		return
+	}
+	b = []byte("another")
+	println(string(b))
+}
+
+func tell(r inout Row) { println("tell", string(r.Key), r.n) }
+
+// Only the way that defers the call holds what the view borrows up to the end.
+func kept(n int) {
+	b := []byte("kept")
+	r := Row{Key: b, n: n}
+	if n > 1 {
+		defer tell(&r)
+	} else {
+		b[0] = 'x'
+	}
+	println(string(b))
+}
+
+func main() {
+	plain()
+	written()
+	outOfAView()
+	oneWay(1)
+	oneWay(2)
+	kept(1)
+	kept(2)
+}

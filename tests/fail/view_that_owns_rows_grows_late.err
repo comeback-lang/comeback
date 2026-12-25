@@ -1,0 +1,43 @@
+error[E0810]: `a` is changed while `rows1` borrows from it
+  at fail/view_that_owns_rows_grows_late.cb:17:2
+   |
+16 |     rows1 := []Row{Row{Key: a}, Row{Key: a[1:]}}
+   |                             ~ `rows1` borrows `a` here
+17 |     a[0] = 'x'
+   |     ^^^^^^^^^^ `a` is changed here
+18 |     rows1 = rows1[:1]
+   |             ~~~~~~~~~ `rows1` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `rows1` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `p2` borrows from it
+  at fail/view_that_owns_rows_grows_late.cb:25:2
+   |
+24 |     p2 := Page{src: b, rows: []Row{Row{Key: b}}}
+   |                     ~ `p2` borrows `b` here
+25 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+26 |     p2.rows = p2.rows[:0]
+   |               ~~~~~~~~~~~ `p2` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p2` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `c` is changed while `p3` borrows from it
+  at fail/view_that_owns_rows_grows_late.cb:33:2
+   |
+32 |     p3 := Page{src: c}
+   |                     ~ `p3` borrows `c` here
+33 |     c[0] = 'x'
+   |     ^^^^^^^^^^ `c` is changed here
+34 |     p3.rows = append(p3.rows, extra...)
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `p3` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p3` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first

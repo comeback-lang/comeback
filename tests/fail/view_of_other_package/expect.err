@@ -1,0 +1,44 @@
+error[E1503]: the field `last` of `Index`, which is no view, cannot hold a view
+  at fail/view_of_other_package/main.cb:6:7
+  |
+6 |     last wire.Header
+  |          ^^^^^^^^^^^ a `wire.Header` refers to values that live elsewhere
+  at fail/view_of_other_package/wire/wire.cb:3:6
+  |
+3 | type Header view struct {
+  |      ~~~~~~ `wire.Header` is declared here, as a `view struct`
+  |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a struct that is no view can be kept anywhere, and for any time
+help: to keep the data, store a `wire.Text`, which the method `Own` of `wire.Header` returns
+help: or declare `Index` as a view as well, `type Index view struct { ... }`: it is then held to the same rules as `wire.Header`
+
+error[E0910]: the field `rest` of `wire.Reader` is not exported
+  at fail/view_of_other_package/main.cb:12:4
+   |
+12 |     r.rest = buf
+   |       ^^^^ this field can be used inside `example.com/app/wire` only
+  at fail/view_of_other_package/wire/wire.cb:16:2
+   |
+16 |     rest []byte
+   |     ~~~~ `rest` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this field from other packages, name it `Rest` where it is declared
+
+error[E0702]: `clone` cannot copy a `wire.Header`
+  at fail/view_of_other_package/main.cb:15:13
+   |
+15 |     k := clone(h)
+   |                ^ this cannot be copied
+  at fail/view_of_other_package/wire/wire.cb:3:6
+   |
+ 3 | type Header view struct {
+   |      ~~~~~~ `wire.Header` is declared here, as a `view struct`
+   |
+note: `wire.Header` is a view, which refers to what other values own: a second one would refer to the same values, as an assignment makes it, and would keep nothing
+help: to keep the data, call the method that returns a `wire.Text`
+   |
+15 |     k := h.Own()
+   |          ~~~~~~
+
+cb: found 3 errors; run `cb explain E1503` to read more about the first

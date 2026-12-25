@@ -1,0 +1,62 @@
+package main
+
+import "iter"
+
+// Fields of a view that lend a function, an interface value or a pointer, used where the view
+// is no variable of its own.
+
+type Shape interface{ size() int }
+
+type Box struct{ side []int }
+
+func (b Box) size() int { return len(b.side) }
+
+type Held struct{ run func() int }
+
+type Work view struct {
+	f     func() int
+	box   Box
+	shape Shape
+	at    *Held
+}
+
+type Call view struct{ f func() int }
+
+type Turns view struct {
+	each sink iter.Seq[int]
+	by   *Held
+}
+
+func (c Call) id() Call { return c }
+
+func made(f sink func() int) int {
+	c := Call{f: f}
+	return c.f() + 1
+}
+
+func of(h Held) Call { return Call{f: h.run} }
+
+func measure(s Shape) int { return s.size() }
+
+func id(w Work) Work { return w }
+
+func counted(ws ...Call) int { return len(ws) }
+
+func main() {
+	f := func() int { return 4 }
+	each := func(yield func(int) bool) { _ = yield(1) && yield(2) }
+	box := Box{side: []int{1, 2, 3}}
+	var shape Shape = Box{side: []int{1}}
+	at := new(Held{run: func() int { return 5 }})
+	w := Work{f: f, box: box, shape: shape, at: at}
+	println(w.f(), id(w).at.run(), measure(id(w).box), id(w).shape.size())
+	turns := Turns{each: each, by: at}
+	by := turns.by.run()
+	for x := range turns.each {
+		println(x * by)
+	}
+	c := Call{f: f}
+	println(Call{f: f}.f(), c.id().f(), made(func() int { return 6 }))
+	h := Held{run: func() int { return 41 }}
+	println(of(h).f(), counted(), counted(c, c.id()))
+}

@@ -1,0 +1,41 @@
+error[E0408]: `r`, which is of type `Row`, cannot be converted to `Sunk`
+  at fail/view_converted_to_another_struct.cb:29:7
+   |
+29 |     s := Sunk(r)
+   |          ^^^^^^^ no conversion from `Row` to `Sunk`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: a field that is marked `sink` belongs to the view, and any other is lent what it is given: the field `Key` is lent in `Row`, and owned in `Sunk`
+
+error[E0408]: `r`, which is of type `Row`, cannot be converted to `Owned`
+  at fail/view_converted_to_another_struct.cb:30:7
+   |
+30 |     w := Owned(r)
+   |          ^^^^^^^^ no conversion from `Row` to `Owned`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `Owned` owns what its fields hold
+
+error[E0408]: `h`, which is of type `Owned`, cannot be converted to `Row`
+  at fail/view_converted_to_another_struct.cb:32:7
+   |
+32 |     v := Row(h)
+   |          ^^^^^^ no conversion from `Owned` to `Row`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `Owned` owns what its fields hold
+
+error[E0402]: `o` is of type `Other`, but variable `p` is `Row`
+  at fail/view_converted_to_another_struct.cb:33:14
+   |
+33 |     var p Row = o
+   |           ~~~ variable `p` is declared here
+   |                 ^ expected `Row`, found `Other`
+   |
+note: `Other` and `Row` are built the same way, and they are two types with names of their own: a value goes from one such type to the other only where a conversion says so
+help: convert it
+   |
+33 |     var p Row = Row(o)
+   |                 ++++ +
+
+cb: found 4 errors; run `cb explain E0408` to read more about the first

@@ -1,0 +1,66 @@
+error[E1507]: `Lexer.restart` stores a borrow of `buf` in `l`, and nothing tells the caller of it
+  at fail/view_of_the_caller_given_a_borrow.cb:16:2
+   |
+16 |     l.rest = buf
+   |     ^^^^^^^^^^^^ this may refer to `buf`
+   |
+note: the caller holds the view that `l` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `l` borrows already, which is a part of `l.rest`
+
+error[E1507]: `Lexer.own` stores a borrow of `mine` in `l`, and it is gone when the function returns
+  at fail/view_of_the_caller_given_a_borrow.cb:21:2
+   |
+21 |     l.rest = mine[1:]
+   |     ^^^^^^^^^^^^^^^^^ this may refer to `mine`
+   |
+note: the caller holds the view that `l` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: let the view own what it is given: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1507]: `Lexer.global` stores a borrow of the package variable `global` in `l`, and nothing tells the caller of it
+  at fail/view_of_the_caller_given_a_borrow.cb:25:33
+   |
+25 | func (l inout Lexer) global() { l.rest = global }
+   |                                 ^^^^^^^^^^^^^^^ this may refer to the package variable `global`
+   |
+note: the caller holds the view that `l` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+
+error[E1507]: `Two.take` stores a borrow of what `from` borrows in `e`, and nothing tells the caller of it
+  at fail/view_of_the_caller_given_a_borrow.cb:29:2
+   |
+29 |     e.rest = from.rest
+   |     ^^^^^^^^^^^^^^^^^^ this may refer to what `from` borrows
+   |
+note: the caller holds the view that `e` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+help: or build it from what `e` borrows already, which is a part of `e.rest`
+
+error[E1507]: `Two.all` stores a borrow of what `from` borrows in `t`, and nothing tells the caller of it
+  at fail/view_of_the_caller_given_a_borrow.cb:32:44
+   |
+32 | func (t inout Two) all(from Lexer) { t.b = from }
+   |                                            ^^^^ this may refer to what `from` borrows
+   |
+note: the caller holds the view that `t` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+
+error[E1507]: `exchange` stores a borrow of what `y` borrows in `x`, and nothing tells the caller of it
+  at fail/view_of_the_caller_given_a_borrow.cb:34:43
+   |
+34 | func exchange(x inout Two, y inout Two) { swap(&x.a, &y.a) }
+   |                                           ^^^^^^^^^^^^^^^^ this may refer to what `y` borrows
+   |
+note: the caller holds the view that `x` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+
+error[E1507]: `Two.put` stores a borrow of what `from` borrows in `t`, and nothing tells the caller of it
+  at fail/view_of_the_caller_given_a_borrow.cb:37:9
+   |
+37 |     return replace(&t.a, from)
+   |            ^^^^^^^^^^^^^^^^^^^ this may refer to what `from` borrows
+   |
+note: the caller holds the view that `t` stands for, and it goes by the signature, where no word says that the view borrows more after the call: what is stored in the view refers to what it borrows already
+help: return what is to be stored, and let the caller store it: a view may be given any borrow where a variable holds it
+
+cb: found 7 errors; run `cb explain E1507` to read more about the first

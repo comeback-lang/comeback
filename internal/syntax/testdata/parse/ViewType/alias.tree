@@ -1,0 +1,10 @@
+File package=main
+
+error[E0101]: a `view struct` is declared with a name
+  at ViewType/alias.cb:3:13
+  |
+3 | type Line = view struct {
+  |             ^^^^^^^^^^^ expected the name of a type here
+  |
+note: a value of a `view struct` borrows, and a message about it names its type
+help: declare the type first, as in `type Row view struct { ... }`, and write its name here

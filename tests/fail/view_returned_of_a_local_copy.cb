@@ -1,0 +1,36 @@
+package main
+
+type Scanner view struct {
+	input []byte
+	saved [8]byte
+	size  int
+}
+
+type Token view struct {
+	text []byte
+}
+
+func (s Scanner) wrapped() Token from &s { return Token{text: s.saved[:s.size]} }
+
+func (s Scanner) copied() Token from s {
+	k := s
+	part := k.saved[:2]
+	return Token{text: part}
+}
+
+func asked(b []byte) Token from b {
+	s := Scanner{input: b}
+	return s.wrapped()
+}
+
+func array(b []byte) Token from b {
+	k := [8]byte{}
+	t := Token{text: k[:2]}
+	return t
+}
+
+func main() {
+	b := []byte("ab")
+	s := Scanner{input: b}
+	println(len(s.copied().text), len(asked(b).text), len(array(b).text))
+}

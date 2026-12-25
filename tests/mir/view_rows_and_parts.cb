@@ -1,0 +1,38 @@
+package main
+
+type box struct{ items []int }
+
+type row view struct {
+	key []int
+	n   int
+}
+
+type page view struct {
+	first []int
+	rows  sink []row
+	saved sink box
+}
+
+func split(b []int) []row { return []row{row{key: b[:1]}, row{key: b[1:], n: 1}} }
+
+func half(rows []row) []row from &rows { return rows[1:] }
+
+func (p page) at(i int) []int from p { return p.rows[i].key }
+
+func (p inout page) add(n int) { p.rows = append(p.rows, row{key: p.first[n:]}) }
+
+func done(p sink page) []row { return replace(&p.rows, []row{}) }
+
+func last(r inout row) { r.n = len(r.key) }
+
+func main() {
+	b := []int{1, 2, 3}
+	p := page{first: b, rows: split(b), saved: box{items: []int{4}}}
+	p.add(1)
+	k := p.at(0)
+	rows := done(p)
+	r := rows[0]
+	defer last(&r)
+	r.key = k
+	println(len(half(rows)), len(k))
+}

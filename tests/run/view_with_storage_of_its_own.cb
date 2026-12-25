@@ -1,0 +1,105 @@
+package main
+
+// A field that is marked `sink` belongs to the view: it takes its value over, grows and is
+// freed with the view, which is moved then and not copied.
+
+type Loud struct{ name string }
+
+func (l inout Loud) cleanup() { println("free", l.name) }
+
+type Header view struct {
+	Name  []byte
+	Value []byte
+}
+
+type Request view struct {
+	Path    []byte
+	Headers sink []Header
+	notes   sink map[string]int
+	log     sink Loud
+	size    int
+}
+
+func parse(buf []byte, name string) Request {
+	r := Request{Path: buf[:3], log: Loud{name: name}}
+	for i := 3; i+3 < len(buf); i += 4 {
+		r.Headers = append(r.Headers, Header{Name: buf[i:i+1], Value: buf[i+2:i+4]})
+	}
+	r.size = len(r.Headers)
+	return r
+}
+
+// Header lends what the request borrows, so the request may go before it.
+func (r Request) Header(name byte) []byte? from r {
+	for _, h := range r.Headers {
+		if h.Name[0] == name {
+			return h.Value
+		}
+	}
+	return none
+}
+
+// All lends the list itself.
+func (r Request) All() []Header from &r { return r.Headers }
+
+func (r inout Request) note(what string) {
+	r.notes[what] = (r.notes[what] or { 0 }) + 1
+	r.Headers = append(r.Headers, Header{Name: r.Path[:1], Value: r.Path[1:]})
+}
+
+func done(r sink Request) int {
+	println("done", r.log.name, len(r.Headers))
+	return len(r.Headers)
+}
+
+func headers(r sink Request) []Header { return replace(&r.Headers, []Header{}) }
+
+type Pair view struct {
+	a Request
+	b sink Request
+}
+
+func main() {
+	buf := []byte("getA=11B=22")
+	r := parse(buf, "r")
+	println(string(r.Path), r.size, len(r.All()))
+	r.note("seen")
+	r.note("seen")
+	println(r.notes["seen"] or { 0 }, len(r.All()), string(r.All()[3].Value))
+	b := r.Header('B') or { return }
+	n := done(r)
+	println(n, string(b), string(buf))
+
+	s := parse(buf, "s")
+	s.log = Loud{name: "s2"}
+	was := replace(&s, parse(buf[4:], "t"))
+	println(was.log.name, s.log.name)
+	for i := range 2 {
+		inner := parse(buf, "inner")
+		if i == 0 {
+			continue
+		}
+		inner.note("x")
+		s = inner
+	}
+	println(s.log.name)
+
+	list := headers(parse(buf, "taken apart"))
+	println(len(list), string(list[1].Value))
+
+	outer := parse(buf, "lent")
+	p := Pair{a: outer, b: parse(buf, "owned")}
+	println(len(p.a.All()), p.b.log.name)
+	var maybe Request? = parse(buf, "maybe")
+	if m := &maybe {
+		m.note("m")
+		println(len(m.Headers))
+	}
+	maybe = none
+	all := []Request{parse(buf, "first"), parse(buf, "second")}
+	for _, x := range &all {
+		x.note("all")
+	}
+	x := pop(&all) or { return }
+	println(x.log.name, len(x.Headers), len(all))
+}

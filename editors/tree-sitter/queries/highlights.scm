@@ -198,6 +198,9 @@
 (type_switch_guard
   borrow: "&" @operator.borrow)
 
+(_
+  from: "&" @operator.borrow)
+
 (binary_expression
   operator: "&" @operator)
 

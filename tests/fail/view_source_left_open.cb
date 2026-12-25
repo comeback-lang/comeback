@@ -1,0 +1,27 @@
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Owned struct {
+	b []byte
+}
+
+func longer(a []byte, b []byte) Row {
+	if len(a) > len(b) {
+		return Row{Key: a}
+	}
+	return Row{Key: b}
+}
+
+func (o Owned) after(prefix []byte) Row? { return Row{Key: o.b[len(prefix):]} }
+
+func empty(n int) Row { return Row{n: n} }
+
+func kept(b sink []byte) Row { return Row{Key: b} }
+
+func named(_ []byte, _ Owned) Row { return Row{} }
+
+func main() {}

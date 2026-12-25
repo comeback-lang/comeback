@@ -1,0 +1,36 @@
+package main
+
+// A slice of views that is returned under `from rows` is one that the caller comes to own. A
+// window of the rows themselves is lent with `from &rows`.
+
+type Row view struct {
+	Key []byte
+}
+
+type Page view struct {
+	rows sink []Row
+	some []Row
+	text sink []byte
+	path []byte
+}
+
+func half(rows []Row) []Row from rows { return rows[:1] }
+
+func same(rows []Row) []Row { return rows }
+
+func (p Page) all() []Row from p { return p.rows }
+
+func (p Page) lent() []Row from p { return p.some }
+
+func maybe(rows []Row, n int) []Row? from rows {
+	if n == 0 {
+		return none
+	}
+	return rows[n:]
+}
+
+func text(p Page) []byte { return p.text }
+
+func path(p Page) []byte { return p.path }
+
+func main() {}

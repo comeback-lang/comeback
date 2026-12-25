@@ -1,0 +1,44 @@
+error[E1501]: `Scanner.token` returns a borrow of `s.saved`, which the view `s` holds itself, and its result borrows what `s` borrows
+  at fail/view_returned_of_its_own_storage.cb:10:2
+   |
+ 9 | func (s inout Scanner) token() []byte from s {
+   |                                       ~~~~~~ the result borrows from `s`
+10 |     return s.saved[:s.size]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `s.saved`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from s` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `s` where it is for as long as it uses the result
+   |
+ 9 | func (s inout Scanner) token() []byte from &s {
+   |                                            +
+
+error[E1501]: `Scanner.next` returns a borrow of `s.saved`, which the view `s` holds itself, and its result borrows what `s` borrows
+  at fail/view_returned_of_its_own_storage.cb:18:2
+   |
+17 | func (s Scanner) next() Token {
+   |       ~ with no `from` clause, the result borrows from `s`, the one parameter that it can borrow from
+18 |     return Token{text: s.saved[1:]}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `s.saved`
+   |
+note: a view may be copied, moved or gone while what it borrows is still there: a result `from s` may be used for as long as that is there, and so it cannot refer to the view
+help: lend the view itself as well: the caller then keeps `s` where it is for as long as it uses the result
+   |
+17 | func (s Scanner) next() Token from &s {
+   |                               +++++++
+
+error[E1501]: `Scanner.through` returns a borrow of `k.saved`, which is gone when the function returns
+  at fail/view_returned_of_its_own_storage.cb:24:2
+   |
+21 | func (s Scanner) through() Token from s {
+   |                                  ~~~~~~ the result borrows from `s`
+22 |     k := s
+23 |     part := k.saved[:2]
+   |             ~~~~~~~~~~~ `k.saved` is borrowed here
+24 |     return Token{text: part}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `k.saved`
+   |
+note: what is returned is lent by `s` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

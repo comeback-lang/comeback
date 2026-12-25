@@ -216,12 +216,12 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 		}
 		return true
 	case KindStruct:
-		if n.cell != m.cell || n.count != m.count {
+		if n.cell != m.cell || n.view != m.view || n.count != m.count {
 			return false
 		}
 		for i := 0; i < int(n.count); i++ {
 			f, g := t.fields[int(n.first)+i], t.fields[int(m.first)+i]
-			if f.Name != g.Name || f.Embedded != g.Embedded || f.Pkg != g.Pkg || !t.unify(f.Type, g.Type, params, bound, fixed, open, false) {
+			if f.Name != g.Name || f.Embedded != g.Embedded || f.Pkg != g.Pkg || f.Sink != g.Sink || !t.unify(f.Type, g.Type, params, bound, fixed, open, false) {
 				return false
 			}
 		}

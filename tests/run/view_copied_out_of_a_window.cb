@@ -1,0 +1,86 @@
+package main
+
+// A view that is copied out of a window which a call lends borrows what the view there does, and
+// not the place where it was found: the slice may grow, and the view that owns it may go.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+func parse(b []byte) Page from b {
+	p := Page{src: b}
+	for i := 0; i < len(b); i += 2 {
+		p.rows = append(p.rows, Row{Key: b[i:min(i+2, len(b))], n: i})
+	}
+	return p
+}
+
+func (p Page) All() []Row from &p { return p.rows }
+
+func (p Page) most(n int) []Row? from &p {
+	if n > len(p.rows) {
+		return none
+	}
+	return p.rows[n:]
+}
+
+// The accessor is used where the result borrows what the page does, and not the page.
+func (p Page) find(c byte) Row? {
+	for _, r := range p.All() {
+		if r.Key[0] == c {
+			return r
+		}
+	}
+	return none
+}
+
+func (p Page) key(i int) []byte from p { return p.All()[i].Key }
+
+func tail(rows []Row) []Row from &rows { return rows[1:] }
+
+func one(rows []Row, i int) Row from rows { return rows[i] }
+
+func show(r Row) { println(string(r.Key), r.n) }
+
+func main() {
+	b := []byte("aabbccdd")
+	var found Row
+	{
+		p := parse(b)
+		found = p.find('b') or { return }
+		k := p.key(3)
+		p.rows = append(p.rows, Row{Key: k, n: 9})
+		for _, r := range p.All() {
+			show(r)
+		}
+		if w := p.most(4) {
+			show(w[0])
+		}
+		println(p.most(6) == none)
+	}
+	show(found)
+	rows := parse(b).find('c') or { return }
+	show(rows)
+
+	xs := []Row{Row{Key: b[:1], n: 1}, Row{Key: b[2:3], n: 2}}
+	x, y := tail(xs)[0], one(tail(xs), 0)
+	xs = append(xs, x, y)
+	for i := range 3 {
+		z := tail(tail(xs))[i%2]
+		xs = append(xs, Row{Key: z.Key, n: z.n + 10})
+	}
+	defer show(tail(xs)[0])
+	more := append([]Row{}, tail(xs)...)
+	copy(more, tail(tail(xs)))
+	xs = xs[:1]
+	println(len(xs), len(more))
+	for _, r := range more {
+		show(r)
+	}
+}

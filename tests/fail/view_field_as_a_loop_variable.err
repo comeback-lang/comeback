@@ -1,0 +1,11 @@
+error[E0431]: this loop would copy each element of `xs`, and a `[]uint8` is never copied silently
+  at fail/view_field_as_a_loop_variable.cb:12:11
+   |
+12 |     for r.n, r.Key = range xs {
+   |              ^^^^^ `r.Key` would be a copy of an element
+   |
+note: a slice is a move type: each value has one owner, and a copy has to be asked for
+help: to use each element in place, declare the variables of the loop with `:=` and write `range &xs`
+help: or to use the indices alone, loop over them: `for i := range xs`
+
+cb: found 1 error; run `cb explain E0431` to read more about it

@@ -1,0 +1,46 @@
+error[E0810]: `s` is lent for writing while `t` borrows from it
+  at fail/view_lent_itself_and_moved.cb:20:2
+   |
+19 |     t := s.token()
+   |          ~ the result of `s.token()` borrows `s` here
+20 |     s.step()
+   |     ^ `s` is lent for writing here: the call may change it
+21 |     println(len(t), len(l))
+   |                 ~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `s` is changed while `u` borrows from it
+  at fail/view_lent_itself_and_moved.cb:23:2
+   |
+22 |     u := s.token()
+   |          ~ the result of `s.token()` borrows `s` here
+23 |     s = Scanner{input: b}
+   |     ^^^^^^^^^^^^^^^^^^^^^ `s` is changed here
+24 |     println(len(u), len(l))
+   |                 ~ `u` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `s`, and which place is not known here, so that all of `s` stays lent from the call to the last use of what is returned
+help: use `u` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0813]: `inner` does not live as long as the borrow of it
+  at fail/view_lent_itself_and_moved.cb:30:7
+   |
+30 |         v = inner.token()
+   |             ^^^^^ the result of `inner.token()` borrows `inner` here
+31 |     }
+   |     ~ `inner` is freed here, where its scope ends
+32 |     println(len(v))
+   |                 ~ and `v` is used here, after that
+   |
+note: a borrow refers to a value where it is, so the value has to be there for as long as the borrow is used; a variable is freed where the block that declares it ends
+note: the function that is called there is declared with a `from` clause: it returns a place of `inner`, and which place is not known here, so that all of `inner` stays lent from the call to the last use of what is returned
+help: declare `inner` where `v` is declared, so that it lives as long
+help: or keep a value of its own in place of the borrow: a copy, or a `clone`
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first

@@ -1,0 +1,77 @@
+error[E0810]: `p` is lent for writing while `r` borrows from it
+  at fail/view_source_changed_while_held.cb:21:2
+   |
+20 |     r := p.row(0)
+   |          ~ the result of `p.row(0)` borrows `p` here
+21 |     p.add('d')
+   |     ^ `p` is lent for writing here: the call may change it
+22 |     println(len(r.Key))
+   |                 ~~~~~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `p`, and what the view refers to is not known here, so that all of `p` stays lent from the call to the last use of the view
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `p.data` is changed while `copied` borrows from `p`
+  at fail/view_source_changed_while_held.cb:26:2
+   |
+24 |     s := p.row(1)
+   |          ~ the result of `p.row(1)` borrows `p` here
+25 |     copied := s
+26 |     p.data[1] = 'x'
+   |     ^^^^^^^^^^^^^^^ `p.data` is changed here
+27 |     println(string(copied.Key))
+   |                    ~~~~~~~~~~ `copied` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `copied` was made from `s`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there returns a view of `p`, and what the view refers to is not known here, so that all of `p` stays lent from the call to the last use of the view
+help: use `copied` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `t` borrows from it
+  at fail/view_source_changed_while_held.cb:34:2
+   |
+30 |     t := Row{Key: b}
+   |                   ~ `t` borrows `b` here
+  ...
+34 |     b = append(b, '!')
+   |     ^^^^^^^^^^^^^^^^^^ `b` is changed here
+35 |     println(len(t.Key))
+   |                 ~~~~~ `t` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `t` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `v` borrows from it
+  at fail/view_source_changed_while_held.cb:39:2
+   |
+37 |     v := Row{Key: b}
+   |                   ~ `v` borrows `b` here
+38 |     w := Row{}
+39 |     b[0] = 'B'
+   |     ^^^^^^^^^^ `b` is changed here
+40 |     swap(&v, &w)
+   |     ~~~~~~~~~~~~ `v` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `v` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `p` is moved while `u` borrows from it
+  at fail/view_source_changed_while_held.cb:44:18
+   |
+43 |     u := p.row(0)
+   |          ~ the result of `p.row(0)` borrows `p` here
+44 |     println(consume(p))
+   |                     ^ `p` is moved here
+45 |     println(len(u.Key))
+   |                 ~~~~~ `u` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+note: the function that is called there returns a view of `p`, and what the view refers to is not known here, so that all of `p` stays lent from the call to the last use of the view
+help: use `u` for the last time before `p` is moved: a borrow ends where it is last used
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

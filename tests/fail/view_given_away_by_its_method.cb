@@ -1,0 +1,18 @@
+// A method does not take its receiver over, so one that returns a view which owns a part, or
+// gives it away, has nothing to give: a function with a `sink` parameter does that.
+package main
+
+type Page view struct {
+	src  []byte
+	rows sink []int
+}
+
+func eat(p sink Page) { println(len(p.rows)) }
+
+func (p Page) same() Page { return p }
+
+func (q Page) gone() { eat(q) }
+
+func fine(p sink Page) Page { return p }
+
+func main() {}

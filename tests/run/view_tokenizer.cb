@@ -1,0 +1,77 @@
+// A lexer and its tokens refer to one buffer, and copy nothing of it.
+package main
+
+type Token view struct {
+	Text []byte
+	Pos  int
+}
+
+type OwnedToken struct {
+	Text string
+	Pos  int
+}
+
+func (t Token) Own() OwnedToken {
+	return OwnedToken{Text: string(t.Text), Pos: t.Pos}
+}
+
+func (t Token) is(word string) bool {
+	return string(t.Text) == word
+}
+
+type Lexer view struct {
+	src  []byte
+	rest []byte
+	pos  int
+}
+
+func lexer(src []byte) Lexer {
+	return Lexer{src: src, rest: src}
+}
+
+// next returns the next word, and moves the lexer past it. The word borrows what the lexer
+// borrows, so the lexer goes on while the word is held.
+func (l inout Lexer) next() Token? {
+	for len(l.rest) > 0 && l.rest[0] == ' ' {
+		l.rest = l.rest[1:]
+		l.pos++
+	}
+	if len(l.rest) == 0 {
+		return none
+	}
+	n := 0
+	for n < len(l.rest) && l.rest[n] != ' ' {
+		n++
+	}
+	t := Token{Text: l.rest[:n], Pos: l.pos}
+	l.rest = l.rest[n:]
+	l.pos += n
+	return t
+}
+
+func (l Lexer) peek() Token? {
+	ahead := l
+	return ahead.next()
+}
+
+func main() {
+	src := []byte("  let x be  x")
+	l := lexer(src)
+	first := l.next() or { return }
+	kept := []OwnedToken{}
+	for t := l.next() {
+		if t.is("x") {
+			println("x at", t.Pos)
+		}
+		kept = append(kept, t.Own())
+		if after := l.peek() {
+			println(t.Pos, "before", after.Pos)
+		}
+	}
+	println(string(first.Text), first.Pos, len(l.rest), len(l.src))
+	src[2] = 'L'
+	for _, t := range kept {
+		println(t.Text, t.Pos)
+	}
+	println(string(src))
+}

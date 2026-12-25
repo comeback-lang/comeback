@@ -1,0 +1,53 @@
+error[E1504]: `Rows` holds views, and cannot have a cleanup method
+  at fail/view_rows_with_a_cleanup_method.cb:12:21
+   |
+ 6 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+12 | func (r inout Rows) cleanup() { println(string(r[0].Key)) }
+   |                     ^^^^^^^ this would run where the value ends, and what its views refer to may be gone by then
+   |
+note: a value may end after what its views borrow, since nothing reads them there; a cleanup method would, and nothing else in the program shows that it runs
+help: declare the cleanup method on the struct that owns the resource, and let the view borrow that
+help: or write a function for what is to be done, and call it where the views are still in use
+
+error[E1504]: `Two` holds views, and cannot have a cleanup method
+  at fail/view_rows_with_a_cleanup_method.cb:16:20
+   |
+ 6 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+16 | func (t inout Two) cleanup() { println(string(t[0].Key)) }
+   |                    ^^^^^^^ this would run where the value ends, and what its views refer to may be gone by then
+   |
+note: a value may end after what its views borrow, since nothing reads them there; a cleanup method would, and nothing else in the program shows that it runs
+help: declare the cleanup method on the struct that owns the resource, and let the view borrow that
+help: or write a function for what is to be done, and call it where the views are still in use
+
+error[E1504]: `Maybe` holds views, and cannot have a cleanup method
+  at fail/view_rows_with_a_cleanup_method.cb:20:22
+   |
+ 6 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+20 | func (m inout Maybe) cleanup() { println("gone") }
+   |                      ^^^^^^^ this would run where the value ends, and what its views refer to may be gone by then
+   |
+note: a value may end after what its views borrow, since nothing reads them there; a cleanup method would, and nothing else in the program shows that it runs
+help: declare the cleanup method on the struct that owns the resource, and let the view borrow that
+help: or write a function for what is to be done, and call it where the views are still in use
+
+error[E1504]: `Table` holds views, and cannot have a cleanup method
+  at fail/view_rows_with_a_cleanup_method.cb:28:25
+   |
+24 | type Of[T any] view struct {
+   |      ~~ `Of[T]` is declared here, as a `view struct`
+  ...
+28 | func (t inout Table[T]) cleanup() { println(len(t)) }
+   |                         ^^^^^^^ this would run where the value ends, and what its views refer to may be gone by then
+   |
+note: a value may end after what its views borrow, since nothing reads them there; a cleanup method would, and nothing else in the program shows that it runs
+help: declare the cleanup method on the struct that owns the resource, and let the view borrow that
+help: or write a function for what is to be done, and call it where the views are still in use
+
+cb: found 4 errors; run `cb explain E1504` to read more about the first

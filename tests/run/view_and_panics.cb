@@ -1,0 +1,68 @@
+// A panic while views are held leaves what they borrow from whole, and frees it once.
+package main
+
+type Loud struct {
+	name string
+	data []int
+}
+
+func (l inout Loud) cleanup() { println("free", l.name) }
+
+type Look view struct {
+	at   Loud
+	rest []int
+}
+
+func (l inout Look) next() int {
+	x := l.rest[0]
+	l.rest = l.rest[1:]
+	return x
+}
+
+func look(l Loud) Look { return Look{at: l, rest: l.data} }
+
+func walk(l Loud, n int) int {
+	v := look(l)
+	t := 0
+	for range n {
+		t += v.next()
+	}
+	return t
+}
+
+func try(n int) (done int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	l := Loud{name: "own", data: []int{1, 2, 3}}
+	v := look(l)
+	println(v.next(), v.at.name)
+	println(walk(l, n))
+	println(v.next())
+	return n
+}
+
+func moveOn(v inout Look) {
+	v.next()
+	v.next()
+	v.next()
+}
+
+func kept() {
+	l := Loud{name: "kept", data: []int{4, 5}}
+	v := look(l)
+	func() {
+		defer func() { recover() }()
+		x := look(l)
+		moveOn(&x)
+	}()
+	println(v.next(), l.name)
+}
+
+func main() {
+	println(try(2))
+	println(try(4))
+	kept()
+}

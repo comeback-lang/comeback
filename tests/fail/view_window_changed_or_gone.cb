@@ -1,0 +1,75 @@
+package main
+
+// What refers to the variable of a window needs that variable: it stays, and is not given
+// another window, for as long as the view is used.
+
+type P[T any] view struct {
+	x T
+}
+
+func show(p P[[]int]) {
+	println(len(p.x))
+}
+
+func block(xs []int) {
+	p := P[[]int]{x: xs}
+	if len(xs) > 1 {
+		ys := xs[1:]
+		p = P[[]int]{x: ys}
+	}
+	println(len(p.x))
+}
+
+func loop(xs []int) {
+	out := []P[[]int]{}
+	for i := range len(xs) {
+		out = append(out, P[[]int]{x: xs[i:]})
+	}
+	for _, p := range &out {
+		println(len(p.x))
+	}
+}
+
+func anotherWindow(xs []int) {
+	zs := xs[1:]
+	p := P[[]int]{x: zs}
+	zs = zs[1:]
+	println(len(p.x))
+}
+
+func parameter(xs []int) {
+	p := P[[]int]{x: xs}
+	xs = xs[1:]
+	println(len(p.x))
+}
+
+func deferred(xs []int) {
+	p := P[[]int]{x: xs}
+	defer show(p)
+	xs = xs[1:]
+}
+
+func deferredInABlock(xs []int) {
+	if len(xs) > 1 {
+		p := P[[]int]{x: xs[1:]}
+		defer show(p)
+	}
+}
+
+func owner() {
+	xs := []int{1, 2, 3}
+	p := P[[]int]{x: xs}
+	xs = xs[:1]
+	println(len(p.x))
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	block(xs)
+	loop(xs)
+	anotherWindow(xs)
+	parameter(xs)
+	deferred(xs)
+	deferredInABlock(xs)
+	owner()
+}

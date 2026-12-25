@@ -305,6 +305,8 @@ type target struct {
 	typ   types.Type  // the type of the value assigned
 	owner types.Type  // entry: the type of the map
 	key   mir.Operand // entry: the key, fixed
+	lent  bool        // a field of a view that borrows: field is the field, and what it is given is a borrow
+	field types.Field
 	keyAt source.Span // entry: where the key is written
 }
 
@@ -326,7 +328,22 @@ func (l *lowerer) target(node int32) target {
 			return target{entry: true, path: m, typ: T.Elem(u), owner: mt, key: key, keyAt: l.span(n.B)}
 		}
 	}
+	if f, ok := l.borrowing(node); ok {
+		// The field is given another place to refer to, or another window. What it
+		// referred to stays as it is.
+		p := l.base(n.A)
+		p.steps = append(p.steps, step{field: int(l.selection(l.info.Sel[node]).Path[0])})
+		return target{path: p, typ: l.borrowIn(f), lent: true, field: f}
+	}
 	return target{path: l.path(node), typ: l.typeOf(node)}
+}
+
+// right lowers the value that a target is given.
+func (l *lowerer) right(t target, value int32) mir.Operand {
+	if t.lent {
+		return l.lentTo(t.field, value)
+	}
+	return l.value(value, t.typ)
 }
 
 // reach returns the place a target stands for, with its indices checked and the
@@ -515,7 +532,7 @@ func (l *lowerer) assignment(node int32) {
 			l.discard(l.value(rhs, types.Invalid), span)
 			return
 		}
-		l.put(t, l.value(rhs, t.typ), span)
+		l.put(t, l.right(t, rhs), span)
 	case right == 1:
 		// Several results of one call.
 		targets := []target{}
@@ -618,7 +635,7 @@ func (l *lowerer) assignment(node int32) {
 					continue
 				}
 			}
-			values = append(values, l.fix(l.value(rhs, targets[i].typ), span))
+			values = append(values, l.fix(l.right(targets[i], rhs), span))
 			grows = append(grows, false)
 			added = append(added, []mir.Operand{})
 			spreads = append(spreads, false)

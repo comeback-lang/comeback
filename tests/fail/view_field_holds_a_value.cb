@@ -1,0 +1,19 @@
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+	s   string
+}
+
+func main() {
+	b := []byte("x")
+	r := Row{Key: "x", n: "y"}
+	println(r.n)
+	t := Row{Key: b}
+	t.Key = "z"
+	t.n = b
+	t.Kay = b
+	u := Row{b, 1}
+	println(u.n, t.n)
+}

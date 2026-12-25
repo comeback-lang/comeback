@@ -176,7 +176,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "handed", "from", "carrier"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "handed", "from", "fromSelf", "clause", "carrier"}, nil},
 		{Local{}, localShape, []string{"borrow", "carried"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},

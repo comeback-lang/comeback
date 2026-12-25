@@ -1,0 +1,49 @@
+error[E0801]: `&p` in the `from` clause names a variable of `ofAView`, which is gone when the function returns
+  at fail/view_clause_with_the_wrong_mark.cb:16:36
+   |
+16 | func ofAView(p sink Page) Row from &p { return Row{Key: p.src} }
+   |              ~~~~~~~~~~~ the parameter is declared here
+   |                                    ^ `p` is declared `sink`: it belongs to `ofAView`
+   |
+note: a result borrows from what the caller still owns
+help: to lend the caller what `p` holds itself, take it in the default mode, or with `inout`
+help: for a result that refers to what `p` borrows, remove the `&`
+   |
+16 | func ofAView(p sink Page) Row from &p { return Row{Key: p.src} }
+   |                                    -
+
+error[E0801]: `&b` in the `from` clause names a variable of `ofBytes`, which is gone when the function returns
+  at fail/view_clause_with_the_wrong_mark.cb:18:38
+   |
+18 | func ofBytes(b sink []byte) Row from &b { return Row{Key: b} }
+   |              ~~~~~~~~~~~~~ the parameter is declared here
+   |                                      ^ `b` is declared `sink`: it belongs to `ofBytes`
+   |
+note: a result borrows from what the caller still owns
+help: take `b` in the default mode, or with `inout`, and name it without the `&`: `from b`
+
+error[E0827]: the result of `ofAFunction` cannot refer to `f`, a function
+  at fail/view_clause_with_the_wrong_mark.cb:20:36
+   |
+20 | func ofAFunction(f Step) Row from &f { return Row{} }
+   |                  ~~~~~~ the parameter is declared here
+   |                                    ^ `f` is lent to `ofAFunction` to be called, and to nothing else
+   |
+note: a view that is returned refers to what the caller keeps in a variable: a value, or a part of one
+help: take the struct that holds the function as a parameter in the default mode, and let the view refer to its field
+
+error[E1501]: `clone(rows)` is no place of `rows`, and `ofACopy` returns only what it lends from there
+  at fail/view_clause_with_the_wrong_mark.cb:22:62
+   |
+22 | func ofACopy(rows []Row, b []byte) []Row from &rows { return clone(rows) }
+   |                                          ~~~~~~~~~~ what `ofACopy` returns borrows from `rows`
+   |                                                              ^^^^^^^^^^^ this value is made here, and nobody would own it once `ofACopy` has returned
+   |
+note: a result `from &rows` is lent and not given: the caller uses it where it is, in `rows`, and frees nothing. So what is returned is a place of `rows`: the parameter itself, or a field, an element or a window of it
+help: for a slice that the caller comes to own, whose views borrow what those of `rows` do, write the clause without the `&`: `from rows`
+help: to lend the caller the place itself, leave out `clone`
+   |
+22 | func ofACopy(rows []Row, b []byte) []Row from &rows { return rows }
+   |                                                              ~~~~
+
+cb: found 4 errors; run `cb explain E0801` to read more about the first

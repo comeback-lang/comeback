@@ -1,0 +1,44 @@
+package main
+
+// A panic between two statements finds what a view owns in one place, and frees it once.
+
+type Loud struct{ name string }
+
+func (l inout Loud) cleanup() { println("free", l.name) }
+
+type Row view struct {
+	Key []byte
+	own sink Loud
+}
+
+func made(b []byte, name string, i int) Row {
+	own := Loud{name: name}
+	return Row{Key: b[i:], own: own}
+}
+
+func show(r inout Row) { println("deferred", string(r.Key), r.own.name) }
+
+func work(i int) (n int) {
+	defer func() {
+		if recover() != none {
+			println("stopped")
+			n = -1
+		}
+	}()
+	b := []byte("abc")
+	rows := []Row{made(b, "a", 0)}
+	defer println("rows end")
+	r := made(b, "r", 1)
+	defer show(&r)
+	rows = append(rows, made(b, "b", 2))
+	rows[0] = made(b, "c", i)
+	r = made(b, "s", i-1)
+	println(len(rows), string(r.Key))
+	return len(rows)
+}
+
+func main() {
+	println(work(1))
+	println(work(4))
+	println(work(0))
+}

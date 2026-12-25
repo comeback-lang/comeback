@@ -1,0 +1,92 @@
+=======================
+Source: the view itself
+=======================
+
+package main
+
+func rest(toks []Token) []Token from &toks {
+	return toks[1:]
+}
+
+type F func(l Lexer) []byte from &l
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (type_identifier))))
+    (slice_type
+      (type_identifier))
+    (identifier)
+    (block
+      (return_statement
+        (expression_list
+          (slice_expression
+            (identifier)
+            (int_literal))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (function_type
+        (parameter_list
+          (parameter_declaration
+            (identifier)
+            (type_identifier)))
+        (slice_type
+          (type_identifier))
+        (identifier)))))
+
+=========================================
+Source: a part of a parameter, and a list
+=========================================
+
+package main
+
+func (r reader) pending() []byte from r.buf {
+	return r.buf
+}
+
+type F func(a, b []byte) []byte from a, &b
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (method_declaration
+    (receiver
+      (identifier)
+      (type_identifier))
+    (field_identifier)
+    (parameter_list)
+    (slice_type
+      (type_identifier))
+    (identifier)
+    (identifier)
+    (block
+      (return_statement
+        (expression_list
+          (selector_expression
+            (identifier)
+            (field_identifier))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (function_type
+        (parameter_list
+          (parameter_declaration
+            (identifier)
+            (identifier)
+            (slice_type
+              (type_identifier))))
+        (slice_type
+          (type_identifier))
+        (identifier)
+        (identifier)))))

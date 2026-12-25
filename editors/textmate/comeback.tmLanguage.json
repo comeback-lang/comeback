@@ -613,11 +613,14 @@
           }
         },
         {
-          "comment": "The from clause after the results of a function: func first(s []int) []int from s { ... }.",
-          "match": "(?<=[\\p{L}\\p{Nd}_)\\]?}]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)(from)(?=\\s+[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*(?:\\{|$|//|/\\*|\\)|,|;|\\.))",
+          "comment": "The from clause after the results of a function: func first(s []int) []int from s { ... }, from &s for the storage of a view itself.",
+          "match": "(?<=[\\p{L}\\p{Nd}_)\\]?}]\\s)(?<!\\breturn\\s|\\brange\\s|\\bcase\\s|\\bswitch\\s|\\bdefer\\s|\\bgo\\s|\\bif\\s|\\bfor\\s|\\belse\\s|\\bvar\\s|\\bconst\\s|\\btype\\s|\\bfunc\\s|\\bpackage\\s|\\bimport\\s|\\bor\\s)(from)\\b(?:\\s+(&))?(?=\\s*[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*(?:\\{|$|//|/\\*|\\)|,|;|\\.))",
           "captures": {
             "1": {
               "name": "storage.modifier.ownership.comeback"
+            },
+            "2": {
+              "name": "keyword.operator.borrow.comeback"
             }
           }
         }

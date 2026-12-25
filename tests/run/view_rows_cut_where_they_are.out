@@ -1,0 +1,13 @@
+three ab 0 cd 2 ef 4
+two ab 0 cd 2
+again ab 0 cd 2 ab 0
+none
+new x 9
+head xb 0 cd 2
+page xb 0 gh 7
+pair 3 5 (c)
+pair 1 7 (b(c)d)
+left ( 8
+2
+pair 0 1 ()
+-1

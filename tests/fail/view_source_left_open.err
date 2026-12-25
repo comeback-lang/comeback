@@ -1,0 +1,61 @@
+error[E1506]: the result of `longer` could borrow from `a` or `b`
+  at fail/view_source_left_open.cb:12:33
+   |
+12 | func longer(a []byte, b []byte) Row {
+   |                                 ^^^ a `Row` refers to values that live elsewhere
+   |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names the one that stays lent for as long as the caller uses the result
+help: when it refers to `a`, say so
+   |
+12 | func longer(a []byte, b []byte) Row from a {
+   |                                     ++++++
+help: when it refers to `b`, say so
+   |
+12 | func longer(a []byte, b []byte) Row from b {
+   |                                     ++++++
+
+error[E1506]: the result of `after` could borrow from `o` or `prefix`
+  at fail/view_source_left_open.cb:19:37
+   |
+19 | func (o Owned) after(prefix []byte) Row? { return Row{Key: o.b[len(prefix):]} }
+   |                                     ^^^^ a `Row` refers to values that live elsewhere
+   |
+note: with one parameter that a view could refer to, the signature needs no more. With several it names the one that stays lent for as long as the caller uses the result
+help: when it refers to `o`, say so
+   |
+19 | func (o Owned) after(prefix []byte) Row? from o { return Row{Key: o.b[len(prefix):]} }
+   |                                          ++++++
+help: when it refers to `prefix`, say so
+   |
+19 | func (o Owned) after(prefix []byte) Row? from prefix { return Row{Key: o.b[len(prefix):]} }
+   |                                          +++++++++++
+
+error[E1506]: the signature of `empty` does not say what its result borrows from
+  at fail/view_source_left_open.cb:21:19
+   |
+21 | func empty(n int) Row { return Row{n: n} }
+   |                   ^^^ a `Row` refers to values that live elsewhere, and nothing is lent to `empty`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+help: take what the view refers to as a parameter
+
+error[E1506]: the signature of `kept` does not say what its result borrows from
+  at fail/view_source_left_open.cb:23:26
+   |
+23 | func kept(b sink []byte) Row { return Row{Key: b} }
+   |           ~ `b` is given to the function, and is gone when it returns
+   |                          ^^^ a `Row` refers to values that live elsewhere, and nothing is lent to `kept`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+help: take `b` in the default mode, without `sink`: the caller keeps it, and the view refers to it
+
+error[E1506]: the signature of `named` does not say what its result borrows from
+  at fail/view_source_left_open.cb:25:31
+   |
+25 | func named(_ []byte, _ Owned) Row { return Row{} }
+   |                               ^^^ a `Row` refers to values that live elsewhere
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+help: give the parameter that it refers to a name, and name it at the end of the signature: `from name`
+
+cb: found 5 errors; run `cb explain E1506` to read more about the first

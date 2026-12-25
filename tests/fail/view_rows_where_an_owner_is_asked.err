@@ -1,0 +1,88 @@
+error[E0804]: `p[1:]` is a window and cannot be returned
+  at fail/view_rows_where_an_owner_is_asked.cb:18:43
+   |
+18 | func ofASink(p sink []Row) []Row { return p[1:] }
+   |                                           ^^^^^ this refers to elements that `p` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+18 | func ofASink(p sink []Row) []Row { return clone(p[1:]) }
+   |                                           ++++++     +
+
+error[E0804]: `q[:]` is a window and cannot be returned
+  at fail/view_rows_where_an_owner_is_asked.cb:20:46
+   |
+20 | func ofAnArray(q sink [2]Row) []Row { return q[:] }
+   |                                              ^^^^ this refers to elements that `q` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+20 | func ofAnArray(q sink [2]Row) []Row { return clone(q[:]) }
+   |                                              ++++++    +
+
+error[E0804]: `v.rows[1:]` is a window and cannot be returned
+  at fail/view_rows_where_an_owner_is_asked.cb:22:42
+   |
+22 | func ofAView(v sink Page) []Row { return v.rows[1:] }
+   |                                          ^^^^^^^^^^ this refers to elements that `v` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+22 | func ofAView(v sink Page) []Row { return clone(v.rows[1:]) }
+   |                                          ++++++          +
+
+error[E0804]: `a[1:]` is a window and cannot be stored in a literal
+  at fail/view_rows_where_an_owner_is_asked.cb:25:17
+   |
+25 |     all := [][]Row{a[1:]}
+   |                    ^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+25 |     all := [][]Row{clone(a[1:])}
+   |                    ++++++     +
+
+error[E0804]: `most(b)` is a window and cannot be stored in a literal
+  at fail/view_rows_where_an_owner_is_asked.cb:30:26
+   |
+30 |     p := Page{src: c, rows: most(b)}
+   |                             ^^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+30 |     p := Page{src: c, rows: clone(most(b))}
+   |                             ++++++       +
+
+error[E0804]: `most(d)` is a window and cannot be passed to parameter `rows` of `eat`, which is `sink`
+  at fail/view_rows_where_an_owner_is_asked.cb:34:41
+   |
+34 | func forASink(d []Row) int { return eat(most(d)) }
+   |                                         ^^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument and held in a local variable, and a function that says so with `from` returns it. It is never given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+34 | func forASink(d []Row) int { return eat(clone(most(d))) }
+   |                                         ++++++       +
+
+error[E0805]: `mine` owns its elements, and `most(e)` is a window
+  at fail/view_rows_where_an_owner_is_asked.cb:38:9
+   |
+37 |     mine := []Row{}
+   |     ~~~~ `mine` is declared as an owner
+38 |     mine = most(e)
+   |            ^^^^^^^ this refers to elements that something else owns
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: to look at the elements without a copy, declare a new variable for the window
+help: to keep the elements, copy them into a slice of their own
+   |
+38 |     mine = clone(most(e))
+   |            ++++++       +
+
+cb: found 7 errors; run `cb explain E0804` to read more about the first

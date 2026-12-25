@@ -1,0 +1,31 @@
+package main
+
+// A view is given what stays where it is: not a value that a conversion, a call or an `or`
+// makes.
+
+type Pair view struct {
+	a []byte
+	b sink []byte
+}
+
+type Names []string
+
+type Of view struct {
+	names Names
+	list  []string
+	maybe []byte?
+}
+
+func two() ([]byte, []byte) { return []byte("a"), []byte("b") }
+
+func main() {
+	x := []byte("x")
+	p := Pair{a: x}
+	p.a, p.b = two()
+	names := []string{"n"}
+	o := Of{names: Names(names)}
+	o.maybe = x
+	m := map[string][]byte{"k": []byte("v")}
+	p.a = m["k"] or { []byte{} }
+	println(len(p.a), len(o.names))
+}

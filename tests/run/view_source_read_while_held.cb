@@ -1,0 +1,51 @@
+// What a view borrows from may be read while the view is held, also where the function that
+// made it was lent the source for writing. When the view is not used any more, the source is
+// changed again.
+package main
+
+type Reader struct {
+	data []byte
+	at   int
+	line int
+}
+
+type Word view struct {
+	text []byte
+}
+
+func (r inout Reader) scan() Word? {
+	if r.at >= len(r.data) {
+		return none
+	}
+	from := r.at
+	for r.at < len(r.data) && r.data[r.at] != '\n' {
+		r.at++
+	}
+	w := Word{text: r.data[from:r.at]}
+	r.at++
+	r.line++
+	return w
+}
+
+func (r Reader) Line() int { return r.line }
+
+func main() {
+	r := Reader{data: []byte("ab\ncde\nf")}
+	for w := r.scan() {
+		println(string(w.text), r.Line(), len(r.data))
+	}
+	w := Word{text: r.data}
+	other := w
+	println(len(w.text), r.line)
+	r.at = 0
+	r.data = append(r.data, '!')
+	w = r.scan() or { return }
+	println(string(w.text))
+	other = w
+	println(len(other.text))
+	r.line = 100
+	r = Reader{}
+	println(r.Line())
+	w = Word{}
+	println(len(w.text))
+}

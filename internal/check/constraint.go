@@ -1158,6 +1158,9 @@ func (c *checker) mapKey(node int32, key types.Type) bool {
 	if T.Comparable(key) {
 		return true
 	}
+	if key != types.Invalid && T.HoldsBorrow(key) {
+		return true // a view is no key, whatever it holds: see madeOfViews
+	}
 	if !c.typesDone {
 		c.keysWait = append(c.keysWait, keyLater{node: node, key: key, file: c.file})
 		return true
@@ -1375,6 +1378,10 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 		c.unmetSaid[key] = true
 	}
 	name, param := c.typeName(arg), c.typeName(d.params[at])
+	if u.Kind == types.UnmetView {
+		c.viewRefused(c.span(node), arg, "`"+name+"` cannot be given for the type parameter `"+param+"` of `"+d.name+"`", "code that is written for every type may store the value in a struct, in a map or behind a pointer")
+		return
+	}
 	declared := T.ParamConstraint(d.params[at])
 	r := diag.Diagnostic{
 		Code:    diag.UnsatisfiedConstraint,

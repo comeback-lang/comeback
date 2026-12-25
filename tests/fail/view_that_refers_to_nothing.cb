@@ -1,0 +1,25 @@
+// A view whose fields all belong to it, or are numbers, borrows nothing: as the result of a
+// function it is an ordinary struct, and the message says what has to be written for one.
+package main
+
+type Owned view struct {
+	text sink []byte
+	n    int
+}
+
+type Count view struct {
+	n int
+}
+
+func owned() Owned { return Owned{text: []byte("x"), n: 1} }
+
+func count() Count { return Count{n: 1} }
+
+// A view of numbers alone is no source that the clause could name.
+type Row view struct {
+	Key []byte
+}
+
+func (c Count) row(b []byte) Row { return Row{Key: b} }
+
+func main() {}

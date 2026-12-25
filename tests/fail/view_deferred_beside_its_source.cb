@@ -1,0 +1,84 @@
+package main
+
+// A deferred call that is given a view where it is uses what the view borrows when it runs. A
+// deferred call that changes that has to run after it, so it is deferred before it.
+
+type Row view struct {
+	Key []byte
+	own [4]byte
+	n   int
+}
+
+func show(r inout Row) { println(string(r.Key), r.n) }
+
+func fresh(b inout var []byte) { b = []byte("replaced") }
+
+func both(r inout Row, b inout var []byte) {
+	fresh(&b)
+	show(&r)
+}
+
+func (r Row) peek() []byte from &r { return r.own[:] }
+
+func order() {
+	a := []byte("order")
+	r1 := Row{Key: a}
+	defer show(&r1)
+	defer fresh(&a)
+}
+
+func givenLater() {
+	b := []byte("given later")
+	r2 := Row{}
+	defer show(&r2)
+	defer fresh(&b)
+	r2.Key = b
+}
+
+func inOneCall() {
+	c := []byte("in one call")
+	r3 := Row{Key: c}
+	defer both(&r3, &c)
+}
+
+func inOneCallLater() {
+	d := []byte("in one call, later")
+	r4 := Row{}
+	defer both(&r4, &d)
+	r4.Key = d
+}
+
+func lendsItself() {
+	e := []byte("lends itself")
+	r5 := Row{Key: e}
+	defer r5.peek()
+	defer fresh(&e)
+}
+
+func branch(n int) {
+	f := []byte("branch")
+	r6 := Row{Key: f}
+	if n > 1 {
+		defer show(&r6)
+	}
+	f = append(f, '!')
+}
+
+func turns() {
+	g := []byte("turns")
+	r7 := Row{}
+	for range 2 {
+		g[0]++
+		r7.Key = g
+		defer show(&r7)
+	}
+}
+
+func inRows() {
+	h := []byte("in rows")
+	rows := []Row{Row{Key: h}}
+	defer show(&rows[0])
+	h[0] = 'x'
+}
+
+func main() {}

@@ -204,6 +204,12 @@ const (
 	DeclaredAsParam       = "E1411"
 	ReturnNotLent         = "E1501"
 	LentNotOpened         = "E1502"
+	ViewKept              = "E1503"
+	ViewDeclared          = "E1504"
+	FieldBorrows          = "E1505"
+	ViewSource            = "E1506"
+	ViewGiven             = "E1507"
+	ViewOfItself          = "E1508"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -3755,6 +3761,10 @@ that their places own, and a window owns nothing. Name the elements to change, a
 swap(&w[0], &w[1]). Nor does pop take an element out of a window: it makes the slice
 shorter, so it is given the place that owns the slice.
 
+A field of a view struct that is not marked sink is a window as well: it refers to elements
+that something else owns. To let the view refer to others, assign the field, as in
+row.Key = other. Two such fields are exchanged with a.Key, b.Key = b.Key, a.Key.
+
 A variable that is declared with & from a place that owns its slice is no window: it is
 that place, and swap(&row, &xs) after row := &grid[0] exchanges grid[0] and xs. It
 becomes a window when the function gives it one somewhere; the message then shows that
@@ -3891,8 +3901,9 @@ A mutating func in a local variable or in an inout or sink parameter can be call
 and so can a parameter of a function type in the default mode, which is a mutating
 func with the word or without it: the function is lent for the call, with nothing
 else reaching it. A mutating func in a place that is only lent for reading cannot be
-called: a field of a parameter in the default mode, and a package variable once the
-program is initialized.
+called: a field of a parameter in the default mode, a field of a view struct, which only
+borrows the function, and a package variable once the program is initialized. A field of a
+view that is marked sink owns the function, which is called through it.
 
 Example of the mistake:
 
@@ -7454,6 +7465,10 @@ A result that is declared as a type parameter is the place that holds the whole 
 for every type that the parameter stands for. A window is a part of a slice, and no place
 holds it, so it cannot be returned there. Declare the result as a slice, as in
 []T from xs: such a result is a window.
+
+A field of a view that is declared with a type parameter is such a place too. For a
+window that a variable of the function has it refers to the variable, which is gone when
+the function returns; a field that is declared as []T refers to the elements.
 `},
 	{LentNotOpened, "a borrow that may be absent, used as a value", `
 A function with a from clause whose result is an optional lends a place, or nothing. One
@@ -7503,6 +7518,244 @@ To keep a value of your own, make one from what is lent:
     if e := c.Get("a") {
         kept = clone(e)
     }
+`},
+	{ViewKept, "a view where it could outlive what it borrows from", `
+A view is a value of a type that is declared as a view struct. It refers to values that
+live elsewhere, and copies nothing:
+
+    type Line view struct {
+        Number int
+        Text   []byte           lent: the line refers to bytes that something else owns
+        words  sink []int       owned: a field that is marked sink belongs to the line
+    }
+
+What it borrows from has to be there for as long as the view is used, and must not change
+in the meantime. The compiler follows both for a view that is held by a variable of a
+function, a parameter, a result or another view, and for a slice, an array and an optional
+of views that is held by one of these. It cannot follow a value that is kept anywhere else,
+so a view is refused in a package variable, a field of an ordinary struct, a map, a pointer,
+an interface value, an error, a raw pointer, a cell, a channel and a shared value.
+
+Example of the mistake:
+
+    type Log struct {
+        last Line
+    }
+
+    var current Line
+
+To keep the data beyond that, keep a value that owns it. By convention the method that
+makes one is named Own:
+
+    type OwnedLine struct {
+        Number int
+        Text   []byte
+    }
+
+    func (l Line) Own() OwnedLine {
+        return OwnedLine{Number: l.Number, Text: clone(l.Text)}
+    }
+
+    type Log struct {
+        last OwnedLine
+    }
+
+A struct that has a use for a view while a function runs, and is not kept, can be declared
+as a view struct itself. It is then held to the same rules.
+`},
+	{ViewDeclared, "a view that is declared with what a view cannot have", `
+A view struct refers to what other values own. It may be copied as often as the program
+likes, and nothing is released when a copy ends:
+
+    type Line view struct {
+        Number int
+        Text   []byte
+    }
+
+So its declaration cannot have what needs one owner:
+
+    func (l inout Line) cleanup() { ... }     it would run once for every copy
+    func (l sink Line) Close() { ... }        the methods of a view do not take it over
+    nocopy                                    a field that says that a value exists once
+
+Put these in the struct that owns the resource, and let the view borrow that struct.
+
+A view may own a part of what it holds, by a field that is marked sink. Such a view is moved
+and not copied, and the part is released when the view ends, as the type of the field has
+it. So the view itself needs no cleanup method, and has none. Neither has a declared slice,
+array or optional of views: the method would run where the value ends, and what its views
+refer to may be gone by then. A function takes such a view over with a parameter that is
+marked sink:
+
+    type Request view struct {
+        Path    []byte             lent
+        Headers sink []Header      owned
+    }
+
+    func answer(r sink Request) { ... }
+
+A field of a view has a name. An embedded field gives a struct the methods of its type,
+also those that change the value, and a view only reads what it borrows:
+
+    type Page view struct {
+        Buffer              refused
+        buf Buffer          the page refers to a buffer, and reads it as p.buf
+    }
+`},
+	{FieldBorrows, "a value that no variable holds, for a field that borrows", `
+A field of a view struct refers to a value where it is, unless the type of the field is
+copied, as that of a number or a string is, or the field is marked sink. What the field is
+given has to be there for as long as the view is used, so a variable holds it, or it is a
+part of what one holds:
+
+    type Line view struct {
+        Number int
+        Text   []byte
+    }
+
+    buf := []byte("one")
+    l := Line{Number: 1, Text: buf}          l refers to the bytes that buf owns
+    w := Line{Number: 1, Text: buf[1:]}      and w to some of them
+
+Example of the mistake:
+
+    l := Line{Number: 1, Text: []byte("one")}
+    println(string(l.Text))
+
+The slice has no owner that lasts: it is freed where the statement ends, and l would refer
+to storage that is gone. Give the value a name first, as above, or let the view own it:
+
+    type OwnLine view struct {
+        Number int
+        Text   sink []byte
+    }
+
+    l := OwnLine{Number: 1, Text: []byte("one")}    such a line is moved, not copied
+
+A view that is written as an argument is made for one call, by itself or in a slice or an
+array that is written there. It may refer to such a value, which is freed after the call:
+
+    show(Line{Number: 1, Text: []byte("one")})
+    n := width([]Line{{Number: 1, Text: []byte("one")}, l})
+
+The same holds for a value that has to be made of another one. A field that is declared as
+an interface borrows an interface value, and one that is declared as an optional borrows
+an optional, so a variable of that type holds it:
+
+    var out io.Writer = file
+    v := Report{to: out}
+
+An empty slice or map is accepted as it is written, []byte{}: there is nothing in it that
+could be gone.
+`},
+	{ViewSource, "a view that is returned from no one parameter", `
+A view that a function returns refers to something that the caller has, since what belongs
+to the function is gone when it returns. The caller must know what, to keep that in place
+for as long as it uses the view. Where one parameter alone could be meant, nothing has to be
+written:
+
+    func first(buf []byte) Line { ... }            the line refers to buf
+    func (r inout Reader) Next() Line? { ... }     and here to what r has
+
+A parameter counts when it is lent, in the default mode or as inout, and is a view or of a
+type that is not copied. A function does not count: it is lent to be called. A parameter
+that is a view, or a slice of views, counts with sink as well: the function is given the
+view, and what it refers to stays with the caller. The receiver counts as a parameter. One
+whose type is copied, as an array is, does not count, and the clause can name it:
+
+    func (b Buffer) Line() Line from b { ... }     Buffer holds a [64]byte
+
+Example of the mistake:
+
+    func longer(a []byte, b []byte) Line { ... }
+
+The line could refer to a or to b. The clause at the end of the signature names one, and
+the function returns a view of that one alone:
+
+    func after(buf []byte, prefix []byte) Line from buf { ... }
+
+A function whose result may refer to one of two parameters returns a value that owns its
+data instead.
+
+Where nothing is lent to the function there is nothing that a view could refer to: take the
+value as a parameter, in the default mode and not with sink, or return a value that owns
+its data.
+
+A result that is a slice of views is a slice of its own, which the caller comes to own, and
+the clause says what its views refer to. With & the clause lends the slice itself:
+
+    func odd(rows []Row) []Row from rows { ... }       new rows, over the same bytes
+    func half(rows []Row) []Row from &rows { ... }     a window of rows
+`},
+	{ViewGiven, "a view that is given a borrow that its owner does not know of", `
+A view may be given another value to refer to where a variable holds it:
+
+    type Lexer view struct {
+        rest []byte
+    }
+
+    l := Lexer{rest: buf}
+    l.rest = other               from here on l borrows from other too
+
+The compiler then knows that l refers to other as well, and keeps both in place while l is
+used. Through a parameter, or through another borrow of the view, it can know no such thing:
+
+    func (l inout Lexer) restart(buf []byte) {
+        l.rest = buf             refused
+    }
+
+The caller holds the view, and nothing in the signature of restart says that the view goes
+on to refer to buf. It could free buf after the call, and use the view.
+
+A field that is marked sink takes its value over and refers to nothing, so it may be given
+one wherever the view may be changed.
+
+What the view borrows already may be stored in it, and so a method can move on in its
+input:
+
+    func (l inout Lexer) skip(n int) {
+        l.rest = l.rest[n:]      a part of what l refers to
+    }
+
+To give the view something else, return that, and let the caller store it where a variable
+holds the view:
+
+    l = Lexer{rest: buf}
+
+The same holds for a borrow of a view that the function has itself: after e := &l, write
+l.rest = other and not e.rest = other.
+`},
+	{ViewOfItself, "a view that refers to its own storage", `
+A view may have storage of its own, as an array in a field is, or what a field that is
+marked sink holds. A field that borrows cannot refer to it:
+
+    type Scanner view struct {
+        input []byte
+        saved [16]byte
+        token []byte
+    }
+
+    func (s inout Scanner) keep(n int) {
+        s.token = s.saved[:n]    refused
+    }
+
+A view is a value like any other: it is assigned, passed and returned, and saved goes along.
+The token of the copy would refer to the storage of the first scanner, which may be gone.
+
+Keep the position instead, and take the part where it is used:
+
+    type Scanner view struct {
+        input []byte
+        saved [16]byte
+        size  int
+    }
+
+    func (s Scanner) token() []byte from &s {
+        return s.saved[:s.size]
+    }
+
+The clause from &s lends the scanner itself, and not only what it refers to: the caller
+keeps it where it is for as long as it uses the token.
 `},
 }
 

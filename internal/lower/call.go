@@ -162,7 +162,11 @@ func (l *lowerer) call(node int32) []mir.Operand {
 	// A function with `from`: what its result borrows from.
 	from, sources, carries := -1, []mir.Arg{}, false
 	lends := l.info.Lends(callee)
-	if src := l.info.Source(callee); src != 0 && !lends && l.deferring != node {
+	viewed := l.yieldsView(callee)
+	if src := l.info.Source(callee); viewed && src != 0 {
+		l.sourced(list, callee, src, span)
+	}
+	if src := l.info.Source(callee); src != 0 && !lends && !viewed && l.deferring != node {
 		if callee.Method && src == callee.Recv {
 			from = 0
 		}
@@ -192,6 +196,9 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		// A constructor: the argument stays lent for as long as the result is used.
 		// A temporary stands for it, for the call and for the carrier of the result.
 		at := args[from].Value
+		if at.Span.End <= at.Span.Start && !at.Place.Global {
+			at.Span = l.f.Locals[at.Place.Root].Span // a window that the argument makes
+		}
 		write := args[from].Pass == mir.PassInout
 		stood := mir.Copy(mir.LocalPlace(l.stand(at.Place, at.Type, write, at.Span)), at.Type)
 		stood.Span = at.Span
@@ -212,6 +219,23 @@ func (l *lowerer) call(node int32) []mir.Operand {
 		return []mir.Operand{l.carry(results[0].Place.Root, sources, span)}
 	}
 	return results
+}
+
+// sourced gives the argument that a view borrows from a place of its own, where it is a value
+// that no place holds, as `none` is: the statement after the call says what is borrowed.
+func (l *lowerer) sourced(list []pending, callee check.Func, src int32, span source.Span) {
+	at := 0
+	if callee.Method && src != callee.Recv {
+		at = 1
+	}
+	for i, obj := range callee.Params {
+		if obj == src && (!callee.Method || src != callee.Recv) {
+			at += i
+		}
+	}
+	if at < len(list) && !list[at].late && !list[at].value.Reads() {
+		list[at].value = mir.Copy(l.hold(list[at].value, span), list[at].value.Type)
+	}
 }
 
 // arguments lowers the arguments of a call of a function or a method: one for each
@@ -656,7 +680,7 @@ func (l *lowerer) staysUnder(node int32) bool {
 		case syntax.NodeCall:
 			node = l.tree.ListAt(n.B, 0)
 		case syntax.NodeSelector:
-			if l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) || l.madeWithCleanup(n.A) {
+			if _, lent := l.borrowing(node); lent || l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) || l.madeWithCleanup(n.A) {
 				return true
 			}
 			node = n.A

@@ -1,0 +1,7 @@
+package main
+
+type Parser view struct {
+	toks       []Token
+	pos, limit int
+	errs, seen sink []string
+}

@@ -1,0 +1,43 @@
+package main
+
+// A view that a function takes over, or holds a copy of, is a variable of the function. What
+// it hands back still refers only to what the caller lends.
+
+type Row view struct {
+	q []byte
+	n int
+}
+
+func taken(v sink Row) Row {
+	x := []byte("x")
+	v.q = x
+	return v
+}
+
+func copied(v Row) Row {
+	y := []byte("y")
+	v.q = y
+	return v
+}
+
+func named(v Row) Row from v {
+	z := []byte("z")
+	w := Row{q: z}
+	w = v
+	w.q = z
+	return w
+}
+
+func rows(v sink []Row) []Row {
+	u := []byte("u")
+	v = append(v, Row{q: u})
+	return v
+}
+
+func main() {
+	b := []byte("abcdef")
+	c := Row{q: b}
+	d := taken(c)
+	b[0] = 'x'
+	println(d.n)
+}

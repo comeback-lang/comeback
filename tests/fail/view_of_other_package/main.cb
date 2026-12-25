@@ -1,0 +1,17 @@
+package main
+
+import "example.com/app/wire"
+
+type Index struct {
+	last wire.Header
+}
+
+func main() {
+	buf := []byte("a")
+	r := wire.NewReader(buf)
+	r.rest = buf
+	h := r.Next() or { return }
+	buf[0] = 'b'
+	k := clone(h)
+	println(len(h.Name), len(k.Name))
+}

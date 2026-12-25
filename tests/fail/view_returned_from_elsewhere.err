@@ -1,0 +1,88 @@
+error[E1501]: `own` returns a borrow of `c`, which is gone when the function returns
+  at fail/view_returned_from_elsewhere.cb:17:2
+   |
+15 | func own(b []byte) Row {
+   |          ~ with no `from` clause, the result borrows from `b`, the one parameter that it can borrow from
+16 |     c := clone(b)
+17 |     return Row{Key: c}
+   |     ^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: what is returned is lent by `b` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E1501]: `other` returns a borrow of `c`, and its result borrows from `b` alone
+  at fail/view_returned_from_elsewhere.cb:20:45
+   |
+20 | func other(b []byte, c []byte) Row from b { return Row{Key: c} }
+   |                                    ~~~~~~ the result borrows from `b`
+   |                                             ^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `b` and nothing else
+help: say that the result borrows from `c`, if that is what is meant
+   |
+20 | func other(b []byte, c []byte) Row from c { return Row{Key: c} }
+   |                                         ~
+
+error[E1501]: `otherView` returns a borrow of what `b` borrows, and its result borrows from `a` alone
+  at fail/view_returned_from_elsewhere.cb:22:43
+   |
+22 | func otherView(a Row, b Row) Row from a { return b }
+   |                                  ~~~~~~ the result borrows from `a`
+   |                                           ^^^^^^^^ this may refer to what `b` borrows
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `a` and nothing else
+help: say that the result borrows from `b`, if that is what is meant
+   |
+22 | func otherView(a Row, b Row) Row from b { return b }
+   |                                       ~
+
+error[E1501]: `either` returns a borrow of `c`, and its result borrows from `b` alone
+  at fail/view_returned_from_elsewhere.cb:29:2
+   |
+24 | func either(b []byte, c []byte) Row from b {
+   |                                     ~~~~~~ the result borrows from `b`
+  ...
+27 |         r.Key = c
+   |                 ~ `c` is borrowed here
+28 |     }
+29 |     return r
+   |     ^^^^^^^^ this may refer to `c`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: here that is `b` and nothing else
+help: a result borrows from one parameter: where it may refer to one of two, return a value that owns what it holds, made with `clone`
+
+error[E1501]: `ofGlobal` returns a borrow of the package variable `global`, and its result borrows from `b` alone
+  at fail/view_returned_from_elsewhere.cb:32:38
+   |
+32 | func ofGlobal(b []byte) Row from b { return Row{Key: global, n: len(b)} }
+   |                             ~~~~~~ the result borrows from `b`
+   |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to the package variable `global`
+   |
+note: the caller keeps what the result borrows in use for as long as it uses the result, and it goes by the signature: nothing there would keep the program from changing the package variable in the meantime
+help: return what refers to `b` alone
+
+error[E1501]: `pair` returns a borrow of `n`, which is gone when the function returns
+  at fail/view_returned_from_elsewhere.cb:34:49
+   |
+34 | func pair[K any](k K, n int) Pair[int] from k { return Pair[int]{key: n} }
+   |                                        ~~~~~~ the result borrows from `k`
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `n`
+   |
+note: what is returned is lent by `k` and not given: it refers to what the caller has already
+note: `n` is of a type that is copied: the function has a copy of its own, which nothing outside refers to
+
+error[E1501]: `given` returns a borrow of `c`, which is gone when the function returns
+  at fail/view_returned_from_elsewhere.cb:40:2
+   |
+36 | func given(b []byte, c sink []byte) Row? from b {
+   |                                          ~~~~~~ the result borrows from `b`
+  ...
+40 |     return Row{Key: c[1:]}
+   |     ^^^^^^^^^^^^^^^^^^^^^^ this may refer to `c`
+   |
+note: what is returned is lent by `b` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+cb: found 7 errors; run `cb explain E1501` to read more about the first

@@ -455,7 +455,7 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			f.Type = t.remake(f.Type, params, args, plainly)
 			fields = append(fields, f)
 		}
-		return t.Struct(fields)
+		return t.fielded(fields, n.view)
 	case KindNamed:
 		if n.origin == Invalid {
 			return x
@@ -733,7 +733,9 @@ func (t Table) mayCopy(x Type) bool {
 		return n.count > 0
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if !t.mayCopy(t.fields[int(n.first)+i].Type) {
+			if f := t.fields[int(n.first)+i]; f.By != Invalid && !f.Sink {
+				continue
+			} else if !t.mayCopy(f.Type) {
 				return false
 			}
 		}
@@ -908,7 +910,7 @@ func (t Table) inlines(u Type, target Type, visited map[Type]bool) bool {
 		return t.inlines(n.elem, target, visited) || t.inlines(n.key, target, visited)
 	case KindStruct:
 		for i := 0; i < t.NumFields(u); i++ {
-			if t.inlines(t.Field(u, i).Type, target, visited) {
+			if f := t.Field(u, i); !t.apart(f) && t.inlines(f.Type, target, visited) {
 				return true
 			}
 		}
@@ -997,6 +999,9 @@ const (
 	// stand for one: no constraint but `returnable` admits a value that may hold an
 	// error nothing has handled.
 	UnmetResult
+	// UnmetView is a view, or a type that is made of one: no constraint admits it, since code
+	// written for every type may keep the value anywhere.
+	UnmetView
 	// UnmetTerm is a type that no term of the constraint admits.
 	UnmetTerm
 	// UnmetItself is a closed union given where the constraint means its members: the
@@ -1054,6 +1059,9 @@ func (t *Table) Satisfies(x Type, constraint Type) Unmet {
 	}
 	if t.MayCarryError(x) && t.ConstraintFlags(constraint)&ConsReturnable == 0 {
 		return Unmet{Kind: UnmetResult}
+	}
+	if t.HoldsBorrow(x) {
+		return Unmet{Kind: UnmetView}
 	}
 	terms := t.Terms(constraint)
 	param := t.types[x].kind == KindParam

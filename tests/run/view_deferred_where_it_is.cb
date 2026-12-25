@@ -1,0 +1,109 @@
+package main
+
+// A deferred call that is given a view with `&`, or that the view lends itself to, uses the
+// view as it is when the call runs. What the view borrows by then is left alone by the calls
+// that run before it.
+
+type Row view struct {
+	Key  []byte
+	rest []byte
+	n    int
+}
+
+type Two view struct {
+	a Row
+	b Row
+}
+
+func show(r inout Row) {
+	println("show", string(r.Key), string(r.rest), r.n)
+	r.n++
+}
+
+func (r Row) peek() int from &r {
+	println("peek", string(r.Key), r.n)
+	return r.n
+}
+
+func fresh(b inout var []byte, c byte) { b = []byte{c, c} }
+
+func poke(b inout []byte, c byte) { b[0] = c }
+
+func maybe(r inout Row?) {
+	if x := r {
+		println("maybe", string(x.Key))
+	} else {
+		println("maybe not")
+	}
+}
+
+func order() {
+	b := []byte("order")
+	defer fresh(&b, 'x')
+	defer poke(&b, 'y')
+	r := Row{Key: b}
+	defer show(&r)
+	defer r.peek()
+}
+
+func later(n int) {
+	b, c := []byte("later"), []byte("other")
+	r := Row{n: n}
+	defer show(&r)
+	defer fresh(&c, 'z')
+	r.Key = b[n:]
+	r.n += 10
+}
+
+func away() {
+	b := []byte("away")
+	r := Row{Key: b}
+	defer show(&r)
+	r = Row{n: 5}
+	b[0] = 'A'
+	b = append(b, '!')
+	println(string(b))
+}
+
+func branch(n int) {
+	b := []byte("branch")
+	r := Row{Key: b, n: n}
+	if n > 1 {
+		defer show(&r)
+		println("in")
+	} else {
+		b = append(b, 's')
+	}
+	println(len(b))
+}
+
+func turns(n int) {
+	b := []byte("turns")
+	r := Row{Key: b}
+	for i := range n {
+		defer show(&r)
+		r.rest = r.Key[i:]
+	}
+	r.n = 100
+}
+
+func parts() {
+	b, c := []byte("left"), []byte("right")
+	defer fresh(&b, 'b')
+	t := Two{a: Row{Key: b}, b: Row{Key: c}}
+	defer show(&t.a)
+	var o Row? = t.b
+	defer maybe(&o)
+	o = none
+	swap(&t.a, &t.b)
+}
+
+func main() {
+	order()
+	later(1)
+	away()
+	branch(1)
+	branch(2)
+	turns(2)
+	parts()
+}

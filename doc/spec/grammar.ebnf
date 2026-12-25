@@ -151,7 +151,7 @@ ConstDecl = "const" ( ConstSpec | "(" { ConstSpec ";" } ")" ) .
 ConstSpec = IdentifierList [ [ Type ] "=" ExpressionList ] .
 
 TypeDecl = "type" ( TypeSpec | "(" { TypeSpec ";" } ")" ) .
-TypeSpec = identifier ( [ TypeParameters ] [ "=" ] Type | EnumType ) .
+TypeSpec = identifier ( [ TypeParameters ] ( [ "=" ] Type | ViewType ) | EnumType ) .
 
 // Type parameters (specification, Generics) make a type, a function or a method one
 // for each list of type arguments. Each parameter has a constraint, the set of types
@@ -207,7 +207,8 @@ Mode         = "inout" [ "var" ] | "sink" .
 // The type after "!" is the error the function may return in place of its results.
 
 Signature     = Parameters [ Result ] [ "!" PlainType ]
-                [ "from" identifier { "." identifier } { "," identifier { "." identifier } } ] .
+                [ "from" Source { "," Source } ] .
+Source        = [ "&" ] identifier { "." identifier } .
 Result        = Parameters | PlainType .
 Parameters    = "(" [ ParameterList [ "," ] ] ")" .
 ParameterList = ParameterDecl { "," ParameterDecl } .
@@ -268,6 +269,12 @@ TypeTerm      = [ "~" ] PlainType .
 
 StructType    = "struct" "{" { FieldDecl ";" } "}" .
 FieldDecl     = IdentifierList Type | EmbeddedField .
+
+// A view struct holds borrows. Only a type declaration may hold one: "view" is a keyword
+// there, in front of "struct". A field that is marked "sink" is owned by the view.
+
+ViewType      = "view" "struct" "{" { ViewField ";" } "}" .
+ViewField     = IdentifierList [ "sink" ] Type .
 EmbeddedField = TypeName [ TypeArgs ] .
 
 // ---- Statements

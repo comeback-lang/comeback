@@ -1,0 +1,35 @@
+package main
+
+// A view and an ordinary struct are not built the same way, whatever their fields.
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Other view struct {
+	Key []byte
+	n   int
+}
+
+type Owned struct {
+	Key []byte
+	n   int
+}
+
+type Sunk view struct {
+	Key sink []byte
+	n   int
+}
+
+func main() {
+	b := []byte("x")
+	r := Row{Key: b}
+	o := Other(r)
+	s := Sunk(r)
+	w := Owned(r)
+	h := Owned{Key: clone(b)}
+	v := Row(h)
+	var p Row = o
+	println(o.n, s.n, w.n, v.n, p.n)
+}
