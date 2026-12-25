@@ -1,0 +1,100 @@
+package main
+
+// What a function returns with a clause makes a window of its source when it runs, and a
+// window that is lent for writing serves for as long as the function that makes it is there.
+
+type Block struct {
+	bytes []int
+	head  [4]int
+}
+
+func Bump(xs inout []int) (mutating func()) from xs {
+	return func() { xs[0]++ }
+}
+
+func Up(xs inout []int) (mutating func(yield func(int) bool)) from xs {
+	return func(yield func(int) bool) {
+		for i := range len(xs) {
+			xs[i]++
+			if !yield(xs[i]) {
+				return
+			}
+		}
+	}
+}
+
+func Count(xs []int) (func() int) from xs {
+	return func() int { return len(xs) }
+}
+
+func tail(xs inout []int) (mutating func()) from xs {
+	return func() {
+		f := Bump(&xs[1:])
+		f()
+	}
+}
+
+func rest(xs inout []int) (mutating func(yield func(int) bool)) from xs {
+	return func(yield func(int) bool) {
+		for v := range Up(&xs[1:]) {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// The place of the slice itself is the caller's.
+func body(b inout Block) (mutating func()) from b {
+	return Bump(&b.bytes)
+}
+
+// A window that is only read is held by its elements.
+func left(xs []int) (func() int) from xs {
+	return Count(xs[1:])
+}
+
+// What was on the stack is written over between the call and the use.
+func over(n int) int {
+	a := [64]int{}
+	for i := range a {
+		a[i] = n + i
+	}
+	return a[7]
+}
+
+func within(xs inout []int) {
+	{
+		f := Bump(&xs[1:])
+		println(over(3))
+		f()
+	}
+	for i := range len(xs) {
+		g := Bump(&xs[i:])
+		println(over(i))
+		g()
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	b := Block{bytes: []int{1, 2, 3, 4, 5}, head: [4]int{}}
+	{
+		f := tail(&xs)
+		println(over(1))
+		f()
+		f()
+	}
+	for v := range rest(&xs) {
+		println(over(2), v)
+	}
+	{
+		f := body(&b)
+		println(over(4))
+		f()
+	}
+	within(&xs)
+	n := left(xs)
+	println(over(5), n())
+	println(xs[0], xs[1], xs[2], b.bytes[0])
+}

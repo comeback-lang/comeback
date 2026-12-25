@@ -381,6 +381,35 @@ func (c *checker) placeRoot(node int32) (int32, bool) {
 	}
 }
 
+// theWindow returns the window that an argument written at node is, with `&` or without:
+// a part of a slice, or a variable that was declared from one. 0 for the place of a slice.
+func (c *checker) theWindow(node int32) int32 {
+	node = c.bare(node)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary {
+		node = c.bare(n.A)
+	}
+	switch c.tree.Node(node).Kind {
+	case syntax.NodeSlice:
+		return node
+	case syntax.NodeIdent:
+		if o := c.info.Objects[c.info.Ref[node]]; o.Window && !o.Stands {
+			return node
+		}
+	}
+	return 0
+}
+
+// windowHeld returns the window whose place a function value holds, for one of its lenders:
+// `s[1:]` in `set(&s[1:])`, where the parameter is lent for writing. A window has a start and
+// a length of its own, in the function that makes it. A slice that is lent for reading is held
+// by its elements alone. 0 where the value holds no window.
+func (c *checker) windowHeld(from lender) int32 {
+	if !from.write || from.temp || from.arg == 0 {
+		return 0
+	}
+	return c.theWindow(from.arg)
+}
+
 // lends says what the result of a call of function fi borrows from, where the function
 // is declared with `from`: the argument of the parameter that the clause names, or,
 // for an adapter, what that argument borrowed from. spread is set for a call that
@@ -495,7 +524,8 @@ func (c *checker) lentBy(node int32, lenders []lender) []diag.Label {
 
 // covered reports whether the function that is being checked may return a function
 // value that borrows from lenders: its own `from` clause names the parameter that
-// every one of them is a place of.
+// every one of them is a place of. A window of that parameter is none: it is gone when
+// the function returns.
 func (c *checker) covered(lenders []lender) bool {
 	if c.fn < 0 {
 		return false
@@ -505,7 +535,7 @@ func (c *checker) covered(lenders []lender) bool {
 		return false
 	}
 	for _, from := range lenders {
-		if from.temp || from.root != src {
+		if from.temp || from.root != src || c.windowHeld(from) != 0 {
 			return false
 		}
 	}
@@ -731,7 +761,7 @@ func (c *checker) carriedKept(node int32, x operand) {
 		if c.inLoopBody() && src != 0 {
 			within := true
 			for _, from := range x.lenders {
-				within = within && !from.temp && from.root == src
+				within = within && !from.temp && from.root == src && c.windowHeld(from) == 0
 			}
 			if within {
 				c.notYet(c.span(node), "function values that borrow, returned from inside a loop over a function,", []string{"leave the loop first, as with `break`, and return the function value after the loop: a `return` outside such a loop returns what borrows from `" + c.info.Objects[src].Name + "`"})
@@ -740,6 +770,7 @@ func (c *checker) carriedKept(node int32, x operand) {
 		}
 		d.Message = text + " " + what + ", and cannot be returned"
 		switch {
+		case c.windowReturned(&d, node, x, f):
 		case src != 0:
 			// The clause names another parameter, or a local stands between.
 			name := "`" + c.info.Objects[src].Name + "`"
@@ -782,6 +813,44 @@ func (c *checker) carriedKept(node int32, x operand) {
 		c.throughRaw(&d, x, src)
 	}
 	c.report(d)
+}
+
+// windowReturned gives the message d on a function value that function f returns its words
+// where the value holds the place of a window that f makes of what it was lent, and reports
+// whether it does.
+func (c *checker) windowReturned(d *diag.Diagnostic, node int32, x operand, f Func) bool {
+	if len(x.lenders) != 1 || x.lenders[0].call == 0 || c.windowHeld(x.lenders[0]) == 0 {
+		return false
+	}
+	from := x.lenders[0]
+	root := from.root
+	if o := c.info.Objects[root]; !o.Param && o.Source != 0 {
+		root = o.Source
+	}
+	if o := c.info.Objects[root]; !o.Param || o.Mode == types.ModeSink {
+		return false // a slice of the function itself, which is gone as a whole
+	}
+	at := c.windowHeld(from)
+	window := "`" + c.text(at) + "`"
+	callee := c.strip(c.tree.Node(from.call).A)
+	if n := c.tree.Node(callee); n.Kind == syntax.NodeSelector {
+		callee = n.B
+	}
+	d.Message = "`" + c.text(node) + "` borrows the window " + window + ", which is gone when `" + f.Name + "` returns"
+	d.Primary.Text = "this function value refers to the window " + window
+	d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: window + " is a window: `" + f.Name + "` holds its start and its length until it returns"})
+	d.Notes = []string{"a function value that borrows a slice for writing refers to the place that has the slice, and not to the elements alone. The elements are the caller's, and stay; the window is a value of `" + f.Name + "`, and does not"}
+	d.Help = []string{"return a function literal that makes the window each time it runs: it takes `" + strings.TrimPrefix(c.text(c.windowMade(at)), "&") + "` there, calls `" + c.text(callee) + "` with it, and uses the result"}
+	return true
+}
+
+// windowMade returns the expression that makes a window which is held at node: a cut, or a
+// call that lends one, or node itself where no single expression is known.
+func (c *checker) windowMade(node int32) int32 {
+	if o := c.info.Objects[c.info.Ref[node]]; c.tree.Node(node).Kind == syntax.NodeIdent && o.From != 0 {
+		return o.From
+	}
+	return node
 }
 
 // throughRaw gives the message d on a function value that is returned its words

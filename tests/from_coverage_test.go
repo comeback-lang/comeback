@@ -105,6 +105,11 @@ var fromRules = []bodyRule{
 		fails: []string{"from_result_of_other_parameter_returned", "from_result_of_window_local_returned", "from_result_through_raw_pointer_returned"},
 	},
 	{
+		section: fromInside, rule: "A window that is lent for writing is lent as the value it is, with its start and its length: what borrows it refers to the function that made it, and is not returned. A window that is lent for reading is held by its elements, which are the caller's",
+		accepts: []use{{"from_window_made_by_returned_literal", "f := Bump(&xs[1:])"}, {"from_window_made_by_returned_literal", "return Count(xs[1:])"}},
+		fails:   []string{"from_window_for_writing_returned"},
+	},
+	{
 		section: fromInside, rule: "What the function returns stays lent, with what it borrows from, up to the `return`. Before the value is made the function changes `p` as it likes; from there on `p` is read and not changed, moved or lent for writing, by the function and by its deferred calls, which run when the value is already made. Inside a loop over a function such a value is not returned yet",
 		accepts: []use{
 			{"from_result_stays_lent_up_to_the_return", "s.items = append(s.items, more)"}, {"from_result_stays_lent_up_to_the_return", "println(\"told of\", len(s.items))"},

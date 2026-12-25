@@ -437,3 +437,75 @@ func TestSecondNetHoldsTheParameterOfTheClauseToItself(t *testing.T) {
 		})
 	}
 }
+
+// windowText has a function that hands the slice it was lent for writing on, and one that
+// returns a literal which writes it. Both have a window of the slice in a variable besides.
+const windowText = `package main
+
+func Bump(xs inout []int) (mutating func()) from xs {
+	return func() {
+		xs[0]++
+	}
+}
+
+func Handed(xs inout []int) (mutating func()) from xs {
+	w := &xs[1:]
+	println(w[0])
+	return Bump(&xs)
+}
+
+func Written(xs inout []int) (mutating func()) from xs {
+	w := &xs[1:]
+	println(w[0])
+	return func() {
+		xs[0]++
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	{
+		f := Handed(&xs)
+		f()
+	}
+	{
+		f := Written(&xs)
+		f()
+	}
+	println(xs[0])
+}
+`
+
+// TestSecondNetRefusesAWindowThatGoesWithTheFunction has a returned function value refer to
+// the variable that has a window, in place of the slice of the caller, and checks that the
+// verifier says so: the elements of a window are the caller's, and the window is not.
+func TestSecondNetRefusesAWindowThatGoesWithTheFunction(t *testing.T) {
+	if problems := mir.Verify(loweredText(t, windowText)); len(problems) != 0 {
+		t.Fatalf("the program as it is: %q", problems)
+	}
+	for _, c := range []struct{ fn, wants string }{
+		{"main.Handed", "a window that is gone when the function returns"},
+		{"main.Written", "and is a window that this function made"},
+	} {
+		p := loweredText(t, windowText)
+		f := p.Funcs[funcNamed(t, p, c.fn)]
+		window := int32(-1)
+		for i, l := range f.Locals {
+			if l.Name == "w" {
+				window = int32(i)
+			}
+		}
+		b, i := stmtWhere(t, f, "a borrow of the whole parameter", func(s mir.Stmt) bool {
+			return s.Kind == mir.StmtBorrow && len(s.Base.Proj) == 0 && s.Base.Root == f.Params[0]
+		})
+		f.Blocks[b].Stmts[i].Base.Root = window
+		problems := mir.Verify(p)
+		found := false
+		for _, problem := range problems {
+			found = found || strings.Contains(problem, c.wants)
+		}
+		if !found {
+			t.Errorf("%s: the verifier does not say %q; it says %q", c.fn, c.wants, problems)
+		}
+	}
+}

@@ -1,0 +1,90 @@
+package main
+
+type Block struct {
+	bytes []int
+	head  [4]int
+}
+
+type List []int
+
+// Bump returns a function that adds one to the first element: it holds the place of xs.
+func Bump(xs inout []int) (mutating func()) from xs {
+	return func() { xs[0]++ }
+}
+
+// BumpAny is the same for every slice of numbers.
+func BumpAny[S ~[]int](xs inout S) (mutating func()) from xs {
+	return func() { xs[0]++ }
+}
+
+// Up walks the elements and adds one to each.
+func Up(xs inout []int) (mutating func(yield func(int) bool)) from xs {
+	return func(yield func(int) bool) {
+		for i := range len(xs) {
+			xs[i]++
+			if !yield(xs[i]) {
+				return
+			}
+		}
+	}
+}
+
+// The window is written in the call.
+func tail(xs inout []int) (mutating func()) from xs {
+	return Bump(&xs[1:])
+}
+
+// The value has a name first.
+func rest(xs inout []int) (mutating func(yield func(int) bool)) from xs {
+	seq := Up(&xs[1:])
+	return seq
+}
+
+// A window of a field, and of an array.
+func body(b inout Block) (mutating func()) from b {
+	return Bump(&b.bytes[4:])
+}
+
+func head(b inout Block) (mutating func()) from b {
+	return Bump(&b.head[:])
+}
+
+// A generic function, and a conversion around the window.
+func anyTail(xs inout []int) (mutating func()) from xs {
+	return BumpAny(&List(xs[1:]))
+}
+
+// The window has a name.
+func named(b inout Block) (mutating func()) from b {
+	w := &b.bytes[4:]
+	return Bump(&w)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	b := Block{bytes: []int{1, 2, 3, 4, 5}, head: [4]int{}}
+	{
+		f := tail(&xs)
+		f()
+	}
+	for v := range rest(&xs) {
+		println(v)
+	}
+	{
+		f := body(&b)
+		f()
+	}
+	{
+		f := head(&b)
+		f()
+	}
+	{
+		f := anyTail(&xs)
+		f()
+	}
+	{
+		f := named(&b)
+		f()
+	}
+	println(xs[1], b.bytes[4], b.head[0])
+}

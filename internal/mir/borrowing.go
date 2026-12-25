@@ -115,6 +115,8 @@ func (v *verifier) borrowing() {
 	}
 	origins := map[int32][]origin{}
 	carriers := []carrierAt{}
+	// written has the sources that a carrier holds to write through: by their address.
+	written := map[int32]bool{}
 	// lentParam reports whether a marked local is one that is used as it is: the
 	// parameter that an adapter takes over, here or in a function literal that
 	// captured it.
@@ -224,6 +226,9 @@ func (v *verifier) borrowing() {
 							continue
 						}
 						found.sources = append(found.sources, at)
+						if passed[k].Pass == PassInout {
+							written[at] = true
+						}
 					}
 					carriers = append(carriers, found)
 				case s.Flag:
@@ -250,6 +255,8 @@ func (v *verifier) borrowing() {
 								// The environment would hold the address of a slot in
 								// the frame of this function, which ends with it.
 								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed where it is by a function value that owns its environment, and the parameter that `from` names is a value of this function")
+							case param.Borrow == BorrowWrite && v.ownWindow(at, 0):
+								v.fail("value " + strconv.Itoa(k+1) + " of " + callee.Name + " is borrowed where it is by a function value that owns its environment, and is a window that this function made")
 							default:
 								sources = append(sources, at)
 							}
@@ -402,6 +409,9 @@ func (v *verifier) borrowing() {
 			for _, source := range needed[local] {
 				if named < 0 || f.Locals[named].Carried || !v.standsFor(source, named, 0) {
 					v.fail("the function returns a function value that borrows from _" + strconv.Itoa(int(source)) + ", which is no place of the parameter that `from` names")
+				}
+				if written[source] && v.ownWindow(source, 0) {
+					v.fail("the function returns a function value that refers to _" + strconv.Itoa(int(source)) + ", a window that is gone when the function returns")
 				}
 			}
 			// And the result stays lent with all of it up to the return: a carrier
@@ -605,6 +615,28 @@ func (v *verifier) setsFlag(s Stmt) bool {
 	for _, flag := range v.f.Flags {
 		if flag.Local == s.Dest.Root {
 			return true
+		}
+	}
+	return false
+}
+
+// ownWindow reports whether a local that stands for a place holds the address of a window
+// that the function has for itself, and not of a place that the caller has: the elements of
+// such a window are the caller's, and its start and its length are the function's.
+func (v *verifier) ownWindow(local int32, depth int) bool {
+	f := v.f
+	if depth > 16 || int(local) < 0 || int(local) >= len(f.Locals) || !f.Locals[local].Ref {
+		return false
+	}
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != StmtBorrow || s.Dest.Global || s.Dest.Root != local || s.Base.Global || len(s.Base.Proj) != 0 || int(s.Base.Root) >= len(f.Locals) {
+				continue
+			}
+			base := f.Locals[s.Base.Root]
+			if base.Ref && v.ownWindow(s.Base.Root, depth+1) || !base.Ref && base.Dependent && v.p.Types.Under(base.Type) == types.KindSlice {
+				return true
+			}
 		}
 	}
 	return false
