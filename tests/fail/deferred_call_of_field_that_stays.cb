@@ -1,0 +1,28 @@
+package main
+
+// The function in a field of a value with a cleanup method stays in the value, and so
+// does one in an element of an array. A deferred call uses it when the function returns,
+// and a value that no variable holds is gone by then.
+
+type Conn struct {
+	hang func() int
+}
+
+func (c inout Conn) cleanup() {
+	println("closed")
+}
+
+func dial() Conn {
+	return Conn{hang: func() int { return 1 }}
+}
+
+func hooks() [2]func() int {
+	return [2]func() int{func() int { return 1 }, func() int { return 2 }}
+}
+
+func main() {
+	defer dial().hang()
+	defer hooks()[1]()
+	conn := dial()
+	defer conn.hang()
+}

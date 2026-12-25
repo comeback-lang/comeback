@@ -4,34 +4,24 @@ package main
 // as the type it has. A conversion written under `&` lends that same place, seen as
 // the other type, also in what optionals hold, for a parameter that may grow the slice
 // and for a function that is lent to be called. A value of a copy type is copied by a
-// conversion, so there a variable of the other type is what to lend. For a window the
-// conversion goes around the slice that the window is taken of, also where an expression
-// made that slice. A part of a value that an expression made is put in a variable first,
-// and so is the value that the slice of a window is a part of. A field of a place that a
-// conversion already shows as another type is taken from the place itself, and so is
-// what a pointer in it owns; an element of a slice that is shown so is a place of its
-// own. Where `&` stands before an `or` that unwraps an optional, the conversion goes
-// around the optional, under the `or`: written around the `or`, it would unwrap the
+// conversion, so there a variable of the other type is what to lend. A window is lent
+// under a conversion as a place is, and so is a part of a value that an expression made
+// or that a conversion already shows as another type, also where that value is of a type
+// parameter. Where `&` stands before an `or` that unwraps an optional, the conversion
+// goes around the optional, under the `or`: written around the `or`, it would unwrap the
 // value and move it. An entry of a map is no optional that stands in a place: its
-// borrow is bound to a variable first. A parameter that is `inout var` is lent such an
-// entry only as what it is, or by a function of its own that takes it so and lends its
-// parameter on under the conversion. A variable that stands for the slice it borrows is
-// lent to such a parameter only without a conversion around it, so the conversion is
-// written where the variable is declared, around the place or around the optional that
-// the declaration unwraps; a part of a place that a conversion shows is taken from the
-// place itself. The variable can also stay what it is and be lent on by such a
-// function, which is the one way that is named where no conversion reaches what the
-// variable is declared from (an entry of a map, an optional that holds a result, a
-// field of a value of a type parameter), for the element of a loop, which has no
-// declaration, and for a variable that is given another place. A type parameter whose
-// types are structs gives a field only through a conversion, so what is reached through
-// such a field is lent on by such a function where it is lent directly, too, also under
-// an `or`, and of a window the slice itself where the parameter is `inout var`. A type
-// parameter whose types are arrays gives an element without the conversion, and it is
-// taken from the place itself. Where a type of the set has a cleanup method, the set is
-// not looked into: a value of such a parameter gives no place without the conversion,
-// an element no more than a field, and what is reached through the conversion is lent
-// on by such a function, where it is of a move type.
+// borrow is bound to a variable first. A parameter that is `inout var` takes no window,
+// and is lent such an entry only as what it is, or by a function of its own that takes
+// it so and lends its parameter on under the conversion. A variable that stands for the
+// slice it borrows is lent to such a parameter only without a conversion around it, so
+// the conversion is written where the variable is declared, around the place or around
+// the optional that the declaration unwraps. The variable can also stay what it is and
+// be lent on by such a function, which is the one way that is named where no conversion
+// reaches what the variable is declared from (an entry of a map, an optional that holds
+// a result), for the element of a loop, which has no declaration, and for a variable
+// that is given another place. Where a window is written for such a parameter, the message
+// offers the slice itself under the conversion, but for a variable that only borrows its
+// slice, as an `inout` parameter without `var` does: there the owner is what to lend.
 
 type Ints []int
 
@@ -168,6 +158,10 @@ func viaSetElement[A Pair | PairC](ac inout A) {
 	grow(&Pair(ac)[0])
 }
 
+func viaWindow(p inout Ints) {
+	more(&p[0:1])
+}
+
 func call(g inout Gate) int {
 	return g()
 }
@@ -216,6 +210,8 @@ func main() {
 	more(&m["a"] or { return })
 	w := &h.xs
 	more(&w)
+	more(&w[0:1])
+	more(&a[0:1])
 	wo := &o or { return }
 	more(&wo)
 	if v := &o {

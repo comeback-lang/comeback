@@ -1,0 +1,96 @@
+package main
+
+// A function in a part of a value that an expression made is lent, and called, where it
+// is: in a field, in an optional field, in an element of an array or of a slice, and
+// where it is seen under a type that asks its callers for more. The value dies with the
+// statement, after the call.
+
+type Fn func() int
+
+type Gen mutating func() int
+
+type Held struct {
+	name string
+	f    func() int
+	g    Fn
+	m    mutating func() int
+	o    (func() int)?
+	fs   [2]func() int
+}
+
+func (h inout Held) cleanup() {
+	println("cleanup", h.name)
+}
+
+type Parts struct {
+	f    func() int
+	g    Fn
+	m    mutating func() int
+	o    (func() int)?
+	fs   [2]func() int
+	rows [2][2]func() int
+}
+
+func from(n int) func() int {
+	xs := []int{n, n + 1}
+	return func() int { return xs[1] }
+}
+
+func parts() Parts {
+	n := 0
+	return Parts{
+		f:    from(1),
+		g:    Fn(from(2)),
+		m:    func() int { n++; return n },
+		o:    from(3),
+		fs:   [2]func() int{from(4), from(5)},
+		rows: [2][2]func() int{[2]func() int{from(6), from(7)}, [2]func() int{from(8), from(9)}},
+	}
+}
+
+func held(name string) Held {
+	n := 0
+	return Held{
+		name: name,
+		f:    from(1),
+		g:    Fn(from(2)),
+		m:    func() int { n++; return n },
+		o:    from(3),
+		fs:   [2]func() int{from(4), from(5)},
+	}
+}
+
+func call(f func() int) int {
+	return f()
+}
+
+func calls(f mutating func() int) int {
+	return f() + f()
+}
+
+func maybe(f (func() int)?) int {
+	if g := &f {
+		return g()
+	}
+	return -1
+}
+
+// later gives the function of a field to a deferred call: the call has a function of its
+// own, and the rest of the value dies with the statement.
+func later() {
+	defer parts().f()
+	defer println(parts().fs[1]())
+	println("later")
+}
+
+func main() {
+	println(call(parts().f), call(parts().g), call(Fn(parts().f)), maybe(parts().o))
+	println(calls(parts().m), calls(Gen(parts().m)), calls(parts().f))
+	i := 1
+	println(parts().fs[0](), parts().fs[i](), parts().rows[i][0]())
+	println(call(parts().fs[1]), call(parts().rows[1][i]), calls(parts().fs[i]))
+	println(parts().f(), parts().m())
+	println(call(held("a").f), maybe(held("b").o))
+	println(held("c").fs[i](), held("d").f(), held("e").m())
+	later()
+}

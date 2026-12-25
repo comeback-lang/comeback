@@ -315,11 +315,12 @@ func (l *lowerer) apart(list []pending, span source.Span) []pending {
 func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	p := pending{pass: pass, typ: want, late: true, span: l.span(node)}
 	for {
-		if pass == mir.PassLend && l.widerOnly(node) && l.placeUnder(node) {
+		if pass == mir.PassLend && l.widerOnly(node) && (l.placeUnder(node) || l.partUnder(node)) {
 			// A function in a place, seen under a type that asks its callers for more:
 			// it is lent where it is, as it would be under its own type. So is a place
 			// seen through conversions between names for one type on the way, as in
-			// `take((func() int)(p))`.
+			// `take((func() int)(p))`, and a part of what the expression made, as in
+			// `take(mk().f)`.
 			break
 		}
 		if l.info.Conv[node] != 0 || l.info.ValueOf[node].Kind != constant.Unknown {
@@ -398,12 +399,13 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 		node = n.A
 	}
 	write := pass == mir.PassInout
-	if inner, ok := l.borrowOf(node); ok && l.tree.Node(inner).Kind == syntax.NodeSlice {
-		node = inner
+	window, cuts := l.cutUnder(node)
+	if !cuts {
+		window, cuts = l.windowUnder(node)
 	}
-	if l.tree.Node(node).Kind == syntax.NodeSlice {
+	if cuts {
 		// A window is cut when the call is made, like the place it is cut from.
-		p.wide, p.cut = true, l.cut(node)
+		p.wide, p.cut = true, l.cut(window)
 		p.cut.write = write
 		return p
 	}
@@ -622,11 +624,52 @@ func (l *lowerer) renamed(node int32) (int32, types.Type, bool) {
 	return node, to, to != types.Invalid
 }
 
-// staysPut reports whether an argument is a place of a move type that the call sees as
-// an interface value and nothing more. Such a value is lent where it is: the rule of
-// the checker, which counts no move for it.
+// staysPut reports whether an argument is a place of a move type, or a part that stays
+// in what the expression made, that the call sees as an interface value and nothing
+// more. Such a value is lent where it is: the rule of the checker, which counts no move
+// for it.
 func (l *lowerer) staysPut(node int32) bool {
-	return l.asInterfaceOnly(node, node) && !l.info.Types.IsCopy(l.typeOf(node))
+	return (l.asInterfaceOnly(node, node) || l.asInterfaces(node) && l.staysUnder(node)) && !l.info.Types.IsCopy(l.typeOf(node))
+}
+
+// staysUnder reports whether an expression is a part that cannot be moved out of the
+// value it is a part of, also where no variable holds that value: an element of an
+// array, as `mk().list[i]`, a field of a value with a cleanup method, and any part of
+// these. Every other field can be moved out of what the expression made.
+func (l *lowerer) staysUnder(node int32) bool {
+	for l.partUnder(node) {
+		node = l.strip(node)
+		switch n := l.tree.Node(node); n.Kind {
+		case syntax.NodeIndex:
+			return true
+		case syntax.NodeCall:
+			node = l.tree.ListAt(n.B, 0)
+		case syntax.NodeSelector:
+			if l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) {
+				return true
+			}
+			node = n.A
+		default:
+			node = n.A
+		}
+	}
+	return false
+}
+
+// cleanedWhole reports whether a value of type t, or an embedded field on the way from
+// it to the field that a selector names, has a cleanup method.
+func (l *lowerer) cleanedWhole(t types.Type, sel types.Selection) bool {
+	T := &l.info.Types
+	for i, at := range sel.Path {
+		if T.HasCleanup(t) {
+			return true
+		}
+		if i+1 == len(sel.Path) || T.Under(t) != types.KindStruct {
+			return false
+		}
+		t = T.Field(t, int(at)).Type
+	}
+	return false
 }
 
 // asInterfaceOnly reports whether an argument is a place that the call sees as an

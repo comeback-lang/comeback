@@ -1,0 +1,90 @@
+package main
+
+// A window is seen under another name for its type as a place is: `&Nums(xs[1:3])` lends
+// the elements of xs themselves. It is cut when the call is made, a variable may hold it,
+// a loop may walk it, and a function literal may make it.
+
+type Ints []int
+
+type Nums []int
+
+type Holder struct {
+	xs Ints
+}
+
+type Shown Holder
+
+type Pair [2]Ints
+
+type Couple Pair
+
+func set(n inout Nums, v int) {
+	n[0] = v
+}
+
+func two(n inout Nums, v int) int {
+	n[0] = v
+	return len(n)
+}
+
+func size(n Nums) int {
+	return len(n)
+}
+
+func made() Holder {
+	return Holder{xs: Ints{1, 2, 3}}
+}
+
+func each[H Holder | Shown](h inout H) {
+	set(&Nums(Holder(h).xs), 70)
+	set(&Nums(Holder(h).xs[1:]), 71)
+}
+
+func show(xs Ints) {
+	for _, x := range xs {
+		print(x, " ")
+	}
+	println()
+}
+
+func main() {
+	xs := Ints{1, 2, 3, 4}
+	set(&Nums(xs[1:3]), 20)
+	set(&Nums([]int(xs[2:])), 30)
+	println(two(&Nums(xs[3:]), xs[0]), size(Nums(xs[1:3])))
+	show(xs)
+
+	v := &Nums(xs[0:2])
+	v[1] = 21
+	v = &Nums(xs[2:4])
+	v[1] = 41
+	w := &Nums(v[0:1])
+	w[0] = 31
+	show(xs)
+
+	for i, x := range &Nums(xs[1:3]) {
+		x = x * 10 + i
+	}
+	show(xs)
+	fill := func() { set(&Nums(xs[1:]), 5) }
+	fill()
+	show(xs)
+
+	h := Holder{xs: Ints{1, 2, 3}}
+	set(&Nums(h.xs[1:]), 22)
+	set(&Nums(Shown(h).xs[2:]), 33)
+	show(h.xs)
+	each(&h)
+	show(h.xs)
+
+	p := Pair{Ints{1, 2}, Ints{3, 4}}
+	i := 1
+	set(&Nums(Couple(p)[i][1:]), 44)
+	show(p[1])
+
+	cells := [4]int{1, 2, 3, 4}
+	set(&Nums(cells[2:]), 9)
+	println(cells[2])
+	set(&Nums(made().xs[1:]), 9)
+	set(&Nums(made().xs), 9)
+}

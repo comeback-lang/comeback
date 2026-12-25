@@ -1,412 +1,459 @@
 error[E0402]: `&Holder(h).xs` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:143:7
+  at fail/place_lent_under_other_name.cb:133:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-143 |     grow(&Holder(h).xs)
+133 |     grow(&Holder(h).xs)
     |          ^^^^^^^^^^^^^ `Holder(h).xs` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Holder(h).xs` is a part of a value of a type parameter, whose fields are reached only through the conversion that is written here, and no second conversion can be written around such a part: lend it as it is to a function of its own, or a function literal, with a parameter `n inout Ints`, and lend `&Nums(n)` there
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+133 |     grow(&Nums(Holder(h).xs))
+    |           +++++            +
 
 error[E0402]: `&Holder(h).xs` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:144:7
+  at fail/place_lent_under_other_name.cb:134:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-144 |     more(&Holder(h).xs)
+134 |     more(&Holder(h).xs)
     |          ^^^^^^^^^^^^^ `Holder(h).xs` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Holder(h).xs` is a part of a value of a type parameter, whose fields are reached only through the conversion that is written here, and no second conversion can be written around such a part: lend it as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+134 |     more(&Nums(Holder(h).xs))
+    |           +++++            +
 
 error[E0402]: `&ws` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:146:7
+  at fail/place_lent_under_other_name.cb:136:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-146 |     more(&ws)
+136 |     more(&ws)
     |          ^^^ `ws` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `ws` is declared from a part of a value of a type parameter, whose fields are reached only through the conversion that is written there, and no second conversion can be written around such a part; one written around `ws` is lent as a window, which a parameter that is `inout var` does not take: lend `ws` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
+help: write the conversion where `ws` is declared, around the place that it borrows there, `&Nums(...)`, and `Nums` as its type where the declaration names one, so that `ws` is a `Nums`: a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take
+help: where `ws` has to stay an `Ints`, because it is lent as one to another such parameter or is given a place that no conversion reaches, lend `ws` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&Holder(h).xs[0:1]` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:147:7
+  at fail/place_lent_under_other_name.cb:137:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-147 |     more(&Holder(h).xs[0:1])
+137 |     more(&Holder(h).xs[0:1])
     |          ^^^^^^^^^^^^^^^^^^ `Holder(h).xs[0:1]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Holder(h).xs` is a part of a value of a type parameter, whose fields are reached only through the conversion that is written here, and no second conversion can be written around such a part: lend the slice itself as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
-help: a parameter that is `inout var` takes the whole slice, and no window of it
+help: a parameter that is `inout var` takes a whole slice, and no window of one: `&Nums(Holder(h).xs)` lends the slice itself, seen as a `Nums`
 
 error[E0402]: `&Holder(h).xs[0:1]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:148:7
+  at fail/place_lent_under_other_name.cb:138:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-148 |     grow(&Holder(h).xs[0:1])
+138 |     grow(&Holder(h).xs[0:1])
     |          ^^^^^^^^^^^^^^^^^^ `Holder(h).xs[0:1]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Holder(h).xs` is a part of a value of a type parameter, whose fields are reached only through the conversion that is written here, and no second conversion can be written around such a part: lend the window as it is to a function of its own, or a function literal, with a parameter `n inout Ints`, and lend `&Nums(n)` there
+help: write the conversion under `&`: the window is lent, seen as a `Nums`
+    |
+138 |     grow(&Nums(Holder(h).xs[0:1]))
+    |           +++++                 +
 
 error[E0402]: `&Held(ho).o or { return }` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:154:7
+  at fail/place_lent_under_other_name.cb:144:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-154 |     grow(&Held(ho).o or { return })
+144 |     grow(&Held(ho).o or { return })
     |          ^^^^^^^^^^^^^^^^^^^^^^^^^ `Held(ho).o or { return }` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Held(ho).o` is a part of a value of a type parameter, whose fields are reached only through the conversion that is written here, and no second conversion can be written around such a part: lend what `&Held(ho).o or { ... }` borrows as it is to a function of its own, or a function literal, with a parameter `n inout Ints`, and lend `&Nums(n)` there
+help: write the conversion around the optional, under the `or`: the place itself is lent, seen as a `Nums?`, and the `or` unwraps the borrow
+    |
+144 |     grow(&Nums?(Held(ho).o) or { return })
+    |           ++++++          +
 
 error[E0402]: `&Pair(a)[0]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:158:7
+  at fail/place_lent_under_other_name.cb:148:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-158 |     grow(&Pair(a)[0])
+148 |     grow(&Pair(a)[0])
     |          ^^^^^^^^^^^ `Pair(a)[0]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Pair(a)[0]` is a part of a place that is already seen through a conversion: take the part from the place itself, without that conversion, and write the conversion `Nums(...)` around it under `&`
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+148 |     grow(&Nums(Pair(a)[0]))
+    |           +++++          +
 
 error[E0402]: `&we` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:160:7
+  at fail/place_lent_under_other_name.cb:150:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-160 |     more(&we)
+150 |     more(&we)
     |          ^^^ `we` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion where `we` is declared, around the place that it borrows there, `&Nums(...)`, and `Nums` as its type where the declaration names one, so that `we` is a `Nums`: a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take
-help: what `we` is declared from is a part of a place that is already seen through a conversion: take it from the place itself, without that conversion
 help: where `we` has to stay an `Ints`, because it is lent as one to another such parameter or is given a place that no conversion reaches, lend `we` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&Holder(hc).xs` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:164:7
+  at fail/place_lent_under_other_name.cb:154:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-164 |     grow(&Holder(hc).xs)
+154 |     grow(&Holder(hc).xs)
     |          ^^^^^^^^^^^^^^ `Holder(hc).xs` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Holder(hc).xs` is a part of a value of a type parameter, whose fields are reached only through the conversion that is written here, and no second conversion can be written around such a part: lend it as it is to a function of its own, or a function literal, with a parameter `n inout Ints`, and lend `&Nums(n)` there
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+154 |     grow(&Nums(Holder(hc).xs))
+    |           +++++             +
 
 error[E0402]: `&Pair(ac)[0]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:168:7
+  at fail/place_lent_under_other_name.cb:158:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-168 |     grow(&Pair(ac)[0])
+158 |     grow(&Pair(ac)[0])
     |          ^^^^^^^^^^^^ `Pair(ac)[0]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Pair(ac)[0]` is a part of a value of a type parameter, whose elements are reached only through the conversion that is written here, and no second conversion can be written around such a part: lend it as it is to a function of its own, or a function literal, with a parameter `n inout Ints`, and lend `&Nums(n)` there
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+158 |     grow(&Nums(Pair(ac)[0]))
+    |           +++++           +
+
+error[E0402]: `&p[0:1]` lends an `Ints`, but parameter `n` of `more` is `Nums`
+  at fail/place_lent_under_other_name.cb:162:7
+    |
+126 | func more(n inout var Nums) {
+    |           ~ parameter `n` of `more` is declared here
+   ...
+162 |     more(&p[0:1])
+    |          ^^^^^^^ `p[0:1]` is an `Ints`, and it is lent as the place it is
+    |
+note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: a parameter that is `inout var` takes a whole slice, and no window of one; `p` only borrows its slice, so what to lend is the variable that owns it, with the conversion `Nums(...)` around it under `&`
 
 error[E0402]: `&a` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:185:7
+  at fail/place_lent_under_other_name.cb:179:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-185 |     grow(&a)
+179 |     grow(&a)
     |          ^^ `a` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
     |
-185 |     grow(&Nums(a))
+179 |     grow(&Nums(a))
     |           +++++ +
 
 error[E0402]: `&b` lends an `Ints?`, but parameter `n` of `growHeld` is `Nums?`
-  at fail/place_lent_under_other_name.cb:187:11
+  at fail/place_lent_under_other_name.cb:181:11
     |
-102 | func growHeld(n inout Nums?) {
+ 92 | func growHeld(n inout Nums?) {
     |               ~ parameter `n` of `growHeld` is declared here
    ...
-187 |     growHeld(&b)
+181 |     growHeld(&b)
     |              ^^ `b` is an `Ints?`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so. The same holds for optionals of them
 help: write the conversion under `&`: the place itself is lent, seen as a `Nums?`
     |
-187 |     growHeld(&Nums?(b))
+181 |     growHeld(&Nums?(b))
     |               ++++++ +
 
 error[E0402]: `&c` lends an `Ints??`, but parameter `n` of `growDeep` is `Nums??`
-  at fail/place_lent_under_other_name.cb:189:11
+  at fail/place_lent_under_other_name.cb:183:11
     |
-108 | func growDeep(n inout Nums??) {
+ 98 | func growDeep(n inout Nums??) {
     |               ~ parameter `n` of `growDeep` is declared here
    ...
-189 |     growDeep(&c)
+183 |     growDeep(&c)
     |              ^^ `c` is an `Ints??`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so. The same holds for optionals of them
 help: write the conversion under `&`: the place itself is lent, seen as a `Nums??`
     |
-189 |     growDeep(&Nums??(c))
+183 |     growDeep(&Nums??(c))
     |               +++++++ +
 
 error[E0402]: `&h.xs` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:191:7
+  at fail/place_lent_under_other_name.cb:185:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-191 |     grow(&h.xs)
+185 |     grow(&h.xs)
     |          ^^^^^ `h.xs` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
     |
-191 |     grow(&Nums(h.xs))
+185 |     grow(&Nums(h.xs))
     |           +++++    +
 
 error[E0402]: `&a` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:192:7
+  at fail/place_lent_under_other_name.cb:186:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-192 |     more(&a)
+186 |     more(&a)
     |          ^^ `a` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
     |
-192 |     more(&Nums(a))
+186 |     more(&Nums(a))
     |           +++++ +
 
 error[E0402]: `&k` lends a `Hook`, but parameter `g` of `call` is `Gate`
-  at fail/place_lent_under_other_name.cb:194:15
+  at fail/place_lent_under_other_name.cb:188:15
     |
-171 | func call(g inout Gate) int {
+165 | func call(g inout Gate) int {
     |           ~ parameter `g` of `call` is declared here
    ...
-194 |     println(call(&k))
+188 |     println(call(&k))
     |                  ^^ `k` is a `Hook`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Hook` and `Gate` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion under `&`: the place itself is lent, seen as a `Gate`
     |
-194 |     println(call(&Gate(k)))
+188 |     println(call(&Gate(k)))
     |                   +++++ +
 
 error[E0402]: `&p` lends a `Point`, but parameter `s` of `move` is `Spot`
-  at fail/place_lent_under_other_name.cb:196:7
+  at fail/place_lent_under_other_name.cb:190:7
     |
-179 | func move(s inout Spot) {
+173 | func move(s inout Spot) {
     |           ~ parameter `s` of `move` is declared here
    ...
-196 |     move(&p)
+190 |     move(&p)
     |          ^^ `p` is a `Point`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Point` and `Spot` are built the same way, and they are two types with names of their own: a value goes from one to the other only where a conversion says so, and a conversion of a value of a copy type makes a value of its own, as an assignment does. So no conversion under `&` lends `p` itself
 help: declare a variable of type `Spot` that is given the value by a conversion, and lend that: `lent := Spot(p)`, then `&lent`; what is written through the borrow is then written to `lent`
 
 error[E0402]: `&a[0:1]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:197:7
+  at fail/place_lent_under_other_name.cb:191:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-197 |     grow(&a[0:1])
+191 |     grow(&a[0:1])
     |          ^^^^^^^ `a[0:1]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: write the conversion around the slice that the window is taken of: `a` itself is seen as a `Nums`, and its window is lent
+help: write the conversion under `&`: the window is lent, seen as a `Nums`
     |
-197 |     grow(&Nums(a)[0:1])
-    |           +++++ +
+191 |     grow(&Nums(a[0:1]))
+    |           +++++      +
 
 error[E0402]: `&h.xs[0:1]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:198:7
+  at fail/place_lent_under_other_name.cb:192:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-198 |     grow(&h.xs[0:1])
+192 |     grow(&h.xs[0:1])
     |          ^^^^^^^^^^ `h.xs[0:1]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: write the conversion around the slice that the window is taken of: `h.xs` itself is seen as a `Nums`, and its window is lent
+help: write the conversion under `&`: the window is lent, seen as a `Nums`
     |
-198 |     grow(&Nums(h.xs)[0:1])
-    |           +++++    +
+192 |     grow(&Nums(h.xs[0:1]))
+    |           +++++         +
 
 error[E0402]: `&mkHolder().xs` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:199:7
+  at fail/place_lent_under_other_name.cb:193:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-199 |     grow(&mkHolder().xs)
+193 |     grow(&mkHolder().xs)
     |          ^^^^^^^^^^^^^^ `mkHolder().xs` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: put the value that `mkHolder().xs` is a part of in a variable, and lend the part of that variable with the conversion under `&`, which lends the place itself, seen as a `Nums`
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+193 |     grow(&Nums(mkHolder().xs))
+    |           +++++             +
 
 error[E0402]: `&q` lends a `Pile[int]??`, but parameter `n` of `growPile` is `Heap[int]??`
-  at fail/place_lent_under_other_name.cb:201:11
+  at fail/place_lent_under_other_name.cb:195:11
     |
-116 | func growPile(n inout Heap[int]??) {
+106 | func growPile(n inout Heap[int]??) {
     |               ~ parameter `n` of `growPile` is declared here
    ...
-201 |     growPile(&q)
+195 |     growPile(&q)
     |              ^^ `q` is a `Pile[int]??`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Pile[int]` and `Heap[int]` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so. The same holds for optionals of them
 help: write the conversion under `&`: the place itself is lent, seen as a `Heap[int]??`
     |
-201 |     growPile(&((Heap[int])?)?(q))
+195 |     growPile(&((Heap[int])?)?(q))
     |               ++++++++++++++++ +
 
 error[E0402]: `&mkInts()[0:1]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:202:7
+  at fail/place_lent_under_other_name.cb:196:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-202 |     grow(&mkInts()[0:1])
+196 |     grow(&mkInts()[0:1])
     |          ^^^^^^^^^^^^^^ `mkInts()[0:1]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: write the conversion around the slice that the window is taken of: `mkInts()` itself is seen as a `Nums`, and its window is lent
+help: write the conversion under `&`: the window is lent, seen as a `Nums`
     |
-202 |     grow(&Nums(mkInts())[0:1])
-    |           +++++        +
+196 |     grow(&Nums(mkInts()[0:1]))
+    |           +++++             +
 
 error[E0402]: `&mkHolder().xs[0:1]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:203:7
+  at fail/place_lent_under_other_name.cb:197:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-203 |     grow(&mkHolder().xs[0:1])
+197 |     grow(&mkHolder().xs[0:1])
     |          ^^^^^^^^^^^^^^^^^^^ `mkHolder().xs[0:1]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: put the value that `mkHolder().xs` is a part of in a variable, write the conversion around the slice that the window is taken of, and lend the window of that: the slice itself is then seen as a `Nums`
+help: write the conversion under `&`: the window is lent, seen as a `Nums`
+    |
+197 |     grow(&Nums(mkHolder().xs[0:1]))
+    |           +++++                  +
 
 error[E0402]: `&Holder(h2).xs` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:205:7
+  at fail/place_lent_under_other_name.cb:199:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-205 |     grow(&Holder(h2).xs)
+199 |     grow(&Holder(h2).xs)
     |          ^^^^^^^^^^^^^^ `Holder(h2).xs` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Holder(h2).xs` is a part of a place that is already seen through a conversion: take the part from the place itself, without that conversion, and write the conversion `Nums(...)` around it under `&`
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+199 |     grow(&Nums(Holder(h2).xs))
+    |           +++++             +
 
 error[E0402]: `&Holder(h2).xs[0:1]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:206:7
+  at fail/place_lent_under_other_name.cb:200:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-206 |     grow(&Holder(h2).xs[0:1])
+200 |     grow(&Holder(h2).xs[0:1])
     |          ^^^^^^^^^^^^^^^^^^^ `Holder(h2).xs[0:1]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `Holder(h2).xs` is a part of a place that is already seen through a conversion: take the slice from the place itself, without that conversion, write the conversion `Nums(...)` around it, and lend the window of that
+help: write the conversion under `&`: the window is lent, seen as a `Nums`
+    |
+200 |     grow(&Nums(Holder(h2).xs[0:1]))
+    |           +++++                  +
 
 error[E0402]: `&Rows(l2)[0]` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:208:7
+  at fail/place_lent_under_other_name.cb:202:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-208 |     grow(&Rows(l2)[0])
+202 |     grow(&Rows(l2)[0])
     |          ^^^^^^^^^^^^ `Rows(l2)[0]` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
     |
-208 |     grow(&Nums(Rows(l2)[0]))
+202 |     grow(&Nums(Rows(l2)[0]))
     |           +++++           +
 
 error[E0402]: `&*Boxed(bx).p` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:210:7
+  at fail/place_lent_under_other_name.cb:204:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-210 |     grow(&*Boxed(bx).p)
+204 |     grow(&*Boxed(bx).p)
     |          ^^^^^^^^^^^^^ `*Boxed(bx).p` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
-help: `*Boxed(bx).p` is a part of a place that is already seen through a conversion: take the part from the place itself, without that conversion, and write the conversion `Nums(...)` around it under `&`
+help: write the conversion under `&`: the place itself is lent, seen as a `Nums`
+    |
+204 |     grow(&Nums(*Boxed(bx).p))
+    |           +++++            +
 
 error[E0402]: `&o or { return }` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:212:7
+  at fail/place_lent_under_other_name.cb:206:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-212 |     grow(&o or { return })
+206 |     grow(&o or { return })
     |          ^^^^^^^^^^^^^^^^ `o or { return }` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion around the optional, under the `or`: the place itself is lent, seen as a `Nums?`, and the `or` unwraps the borrow
     |
-212 |     grow(&Nums?(o) or { return })
+206 |     grow(&Nums?(o) or { return })
     |           ++++++ +
 
 error[E0402]: `&o or { return }` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:213:7
+  at fail/place_lent_under_other_name.cb:207:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-213 |     more(&o or { return })
+207 |     more(&o or { return })
     |          ^^^^^^^^^^^^^^^^ `o or { return }` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion around the optional, under the `or`: the place itself is lent, seen as a `Nums?`, and the `or` unwraps the borrow
     |
-213 |     more(&Nums?(o) or { return })
+207 |     more(&Nums?(o) or { return })
     |           ++++++ +
 
 error[E0402]: `&m["a"] or { return }` lends an `Ints`, but parameter `n` of `grow` is `Nums`
-  at fail/place_lent_under_other_name.cb:215:7
+  at fail/place_lent_under_other_name.cb:209:7
     |
- 98 | func grow(n inout Nums) {
+ 88 | func grow(n inout Nums) {
     |           ~ parameter `n` of `grow` is declared here
    ...
-215 |     grow(&m["a"] or { return })
+209 |     grow(&m["a"] or { return })
     |          ^^^^^^^^^^^^^^^^^^^^^ `m["a"] or { return }` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: bind the borrow to a variable first, `lent := &m["a"] or { ... }`, and lend that with the conversion under `&`, `&Nums(lent)`: a conversion written around the `or` would unwrap the value and move it out of its place
 
 error[E0402]: `&m["a"] or { return }` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:216:7
+  at fail/place_lent_under_other_name.cb:210:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-216 |     more(&m["a"] or { return })
+210 |     more(&m["a"] or { return })
     |          ^^^^^^^^^^^^^^^^^^^^^ `m["a"] or { return }` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
@@ -414,25 +461,49 @@ help: what `&m["a"] or { ... }` borrows is lent to a parameter that is `inout va
 help: to have it lent under the other name all the same, lend it as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&w` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:218:7
+  at fail/place_lent_under_other_name.cb:212:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-218 |     more(&w)
+212 |     more(&w)
     |          ^^ `w` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion where `w` is declared, around the place that it borrows there, `&Nums(...)`, and `Nums` as its type where the declaration names one, so that `w` is a `Nums`: a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take
 help: where `w` has to stay an `Ints`, because it is lent as one to another such parameter or is given a place that no conversion reaches, lend `w` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
-error[E0402]: `&wo` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:220:7
+error[E0402]: `&w[0:1]` lends an `Ints`, but parameter `n` of `more` is `Nums`
+  at fail/place_lent_under_other_name.cb:213:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-220 |     more(&wo)
+213 |     more(&w[0:1])
+    |          ^^^^^^^ `w[0:1]` is an `Ints`, and it is lent as the place it is
+    |
+note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: a parameter that is `inout var` takes a whole slice, and no window of one; `w` only borrows its slice, so what to lend is the variable that owns it, with the conversion `Nums(...)` around it under `&`
+
+error[E0402]: `&a[0:1]` lends an `Ints`, but parameter `n` of `more` is `Nums`
+  at fail/place_lent_under_other_name.cb:214:7
+    |
+126 | func more(n inout var Nums) {
+    |           ~ parameter `n` of `more` is declared here
+   ...
+214 |     more(&a[0:1])
+    |          ^^^^^^^ `a[0:1]` is an `Ints`, and it is lent as the place it is
+    |
+note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
+help: a parameter that is `inout var` takes a whole slice, and no window of one: `&Nums(a)` lends the slice itself, seen as a `Nums`
+
+error[E0402]: `&wo` lends an `Ints`, but parameter `n` of `more` is `Nums`
+  at fail/place_lent_under_other_name.cb:216:7
+    |
+126 | func more(n inout var Nums) {
+    |           ~ parameter `n` of `more` is declared here
+   ...
+216 |     more(&wo)
     |          ^^^ `wo` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
@@ -440,12 +511,12 @@ help: write the conversion where `wo` is declared, around the optional that it u
 help: where `wo` has to stay an `Ints`, because it is lent as one to another such parameter or is given a place that no conversion reaches, lend `wo` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&v` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:222:8
+  at fail/place_lent_under_other_name.cb:218:8
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-222 |         more(&v)
+218 |         more(&v)
     |              ^^ `v` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
@@ -453,77 +524,76 @@ help: write the conversion where `v` is declared, around the optional that it un
 help: where `v` has to stay an `Ints`, because it is lent as one to another such parameter or is given a place that no conversion reaches, lend `v` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&wm` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:225:7
+  at fail/place_lent_under_other_name.cb:221:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-225 |     more(&wm)
+221 |     more(&wm)
     |          ^^^ `wm` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: `wm` is declared from an entry of a map, around which no conversion can be written, and one written around `wm` is lent as a window, which a parameter that is `inout var` does not take: lend `wm` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&wc` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:227:7
+  at fail/place_lent_under_other_name.cb:223:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-227 |     more(&wc)
+223 |     more(&wc)
     |          ^^^ `wc` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: write the conversion where `wc` is declared, around the place that it borrows there, `&Nums(...)`, and `Nums` as its type where the declaration names one, so that `wc` is a `Nums`: a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take
-help: what `wc` is declared from is a part of a place that is already seen through a conversion: take it from the place itself, without that conversion
 help: where `wc` has to stay an `Ints`, because it is lent as one to another such parameter or is given a place that no conversion reaches, lend `wc` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&e` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:229:8
+  at fail/place_lent_under_other_name.cb:225:8
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-229 |         more(&e)
+225 |         more(&e)
     |              ^^ `e` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take: lend `e` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&em` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:232:8
+  at fail/place_lent_under_other_name.cb:228:8
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-232 |         more(&em)
+228 |         more(&em)
     |              ^^^ `em` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take: lend `em` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&wg` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:236:7
+  at fail/place_lent_under_other_name.cb:232:7
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-236 |     more(&wg)
+232 |     more(&wg)
     |          ^^^ `wg` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take: lend `wg` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
 error[E0402]: `&vr` lends an `Ints`, but parameter `n` of `more` is `Nums`
-  at fail/place_lent_under_other_name.cb:239:8
+  at fail/place_lent_under_other_name.cb:235:8
     |
-136 | func more(n inout var Nums) {
+126 | func more(n inout var Nums) {
     |           ~ parameter `n` of `more` is declared here
    ...
-239 |         more(&vr)
+235 |         more(&vr)
     |              ^^^ `vr` is an `Ints`, and it is lent as the place it is
     |
 note: `&` lends the place itself, and a place has one type. `Ints` and `Nums` are built the same way, and they are two types with names of their own: a place of the one is lent as the other only where a conversion says so
 help: `vr` is declared from what a result holds, around which no conversion can be written, and one written around `vr` is lent as a window, which a parameter that is `inout var` does not take: lend `vr` as it is to a function of its own, or a function literal, with a parameter `n inout var Ints`, and lend `&Nums(n)` there
 
-cb: found 40 errors; run `cb explain E0402` to read more about the first
+cb: found 43 errors; run `cb explain E0402` to read more about the first

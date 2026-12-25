@@ -1,0 +1,81 @@
+package main
+
+// An element of an array that a call returned is looked at where it is: read, lent to a
+// call, also as an interface value, unwrapped by a form that borrows, and changed in
+// place. The array dies with the statement.
+
+type Ints []int
+
+type Num interface {
+	int | Ints
+}
+
+type Pair struct {
+	a Ints
+	n int
+}
+
+func (p inout Pair) cleanup() {
+	println("cleanup", p.n)
+}
+
+func rows() [2]Ints {
+	return [2]Ints{Ints{1}, Ints{2, 3}}
+}
+
+func some() [2](Ints?) {
+	return [2](Ints?){Ints{4, 5}, none}
+}
+
+func either() [2]Num {
+	return [2]Num{6, Ints{7, 8}}
+}
+
+func pairs() [2]Pair {
+	return [2]Pair{Pair{a: Ints{1}, n: 1}, Pair{a: Ints{2, 3}, n: 2}}
+}
+
+func (n Ints) Len() int {
+	return len(n)
+}
+
+func (p Pair) Len() int {
+	return len(p.a)
+}
+
+type Sized interface {
+	Len() int
+}
+
+func size(s Sized) int {
+	return s.Len()
+}
+
+func grow(n inout var Ints) int {
+	n = append(n, 1)
+	return len(n)
+}
+
+func main() {
+	i := 1
+	println(len(rows()[1]), rows()[i][0], rows()[i].Len(), grow(&rows()[i]))
+	println(size(rows()[i]), size(pairs()[i]), size(pairs()[0].a))
+	copied := clone(rows()[1])
+	println(len(copied), pairs()[i].n)
+	for k := range 2 {
+		if v := &some()[k] {
+			println("some", len(v))
+		} else {
+			println("none")
+		}
+		switch v := &either()[k].(type) {
+		case int:
+			println("int", v)
+		case Ints:
+			println("ints", len(v))
+		}
+	}
+	whole := rows()
+	taken := replace(&whole[1], Ints{})
+	println(len(taken), len(whole[1]))
+}

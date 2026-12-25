@@ -1,0 +1,187 @@
+error[E0701]: `boxed(v).value` cannot be returned: that would move it out of `boxed(v)`, whose type `Box[T]` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:76:9
+   |
+76 |     return boxed(v).value
+   |            ^^^^^^^^^^^^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(boxed(v).value)`
+
+error[E0701]: `open().name` cannot be returned: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:84:9
+   |
+84 |     return open().name
+   |            ^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := open()`, and write `replace(&whole.name, ...)`
+
+error[E0701]: `open().name` cannot be stored in the package variable `kept`: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:87:12
+   |
+87 | var kept = open().name
+   |            ^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().name)`
+
+error[E0701]: `open().name` cannot be stored in the new variable `a`: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:90:7
+   |
+90 |     a := open().name
+   |          ^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := open()`, and write `replace(&whole.name, ...)`
+help: to look at the value where it is, keep the whole in a variable, `whole := open()`, and borrow from that: `&whole.name`
+
+error[E0701]: `*open().rest` cannot be stored in the new variable `b`: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:91:7
+   |
+91 |     b := *open().rest
+   |          ^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(*open().rest)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := open()`, and write `replace(&*whole.rest, ...)`
+help: to look at the value where it is, keep the whole in a variable, `whole := open()`, and borrow from that: `&*whole.rest`
+
+error[E0701]: `named().name` cannot be stored in the new variable `c`: that would move it out of `named().File`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:92:7
+   |
+92 |     c := named().name
+   |          ^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(named().name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := named()`, and write `replace(&whole.name, ...)`
+help: to look at the value where it is, keep the whole in a variable, `whole := named()`, and borrow from that: `&whole.name`
+
+error[E0701]: `boxed(Ints{1}).value` cannot be stored in the new variable `d`: that would move it out of `boxed(Ints{1})`, whose type `Box[Ints]` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:93:7
+   |
+93 |     d := boxed(Ints{1}).value
+   |          ^^^^^^^^^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(boxed(Ints{1}).value)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := boxed(Ints{1})`, and write `replace(&whole.value, ...)`
+help: to look at the value where it is, keep the whole in a variable, `whole := boxed(Ints{1})`, and borrow from that: `&whole.value`
+
+error[E0701]: `open().spare` cannot be unwrapped as a value: that would move what it holds out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:94:7
+   |
+94 |     e := open().spare or { return }
+   |          ^^^^^^^^^^^^ an `Ints?` is moved, not copied
+   |
+note: an `Ints?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().spare)`
+help: to look at the value where it is, keep the whole in a variable, `whole := open()`, and borrow from that: `&whole.spare`
+
+error[E0701]: `open().any` cannot be unwrapped as a value: that would move what it holds out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:95:14
+   |
+95 |     switch f := open().any.(type) {
+   |                 ^^^^^^^^^^ a `Num` is moved, not copied
+   |
+note: a `Num` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().any)`
+help: to look at the value where it is, keep the whole in a variable, `whole := open()`, and borrow from that: `&whole.any`
+
+error[E0701]: `open().read` cannot be stored in the new variable `g`: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:101:7
+    |
+101 |     g := open().read
+    |          ^^^^^^^^^^^ a `func() int` is moved, not copied
+    |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := open()`, and write `replace(&whole.read, ...)`
+help: to look at the value where it is, keep the whole in a variable, `whole := open()`, and borrow from that: `&whole.read`
+
+error[E0701]: `open().name` cannot be captured by the method value `open().name.Len`: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:102:7
+    |
+102 |     h := open().name.Len
+    |          ^^^^^^^^^^^ an `Ints` is moved, not copied
+    |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := open()`, and write `replace(&whole.name, ...)`
+
+error[E0701]: `open().name` cannot be stored in a literal: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:103:17
+    |
+103 |     list := []Ints{open().name}
+    |                    ^^^^^^^^^^^ an `Ints` is moved, not copied
+    |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := open()`, and write `replace(&whole.name, ...)`
+
+error[E0701]: `open().name` cannot be passed to parameter `n` of `eat`, which is `sink`: that would move it out of `open()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:104:75
+    |
+104 |     println(len(a), len(b), len(c), len(d), len(e), g(), h(), len(list), eat(open().name))
+    |                                                                              ^^^^^^^^^^^ an `Ints` is moved, not copied
+    |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(open().name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := open()`, and write `replace(&whole.name, ...)`
+
+error[E0701]: `*file.rest` cannot be stored in the new variable `k`: that would move it out of `file`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:106:7
+    |
+105 |     file := open()
+    |     ~~~~ `file` is declared here
+106 |     k := *file.rest
+    |          ^^^^^^^^^^ an `Ints` is moved, not copied
+    |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(*file.rest)`
+help: to take the value and leave another in its place, write `replace(&*file.rest, ...)`
+help: to look at the value where it is, borrow it
+    |
+106 |     k := &*file.rest
+    |          +
+
+error[E0701]: `pointer().name` cannot be stored in the new variable `l`: that would move it out of `*pointer()`, whose type `File` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:107:7
+    |
+107 |     l := pointer().name
+    |          ^^^^^^^^^^^^^^ an `Ints` is moved, not copied
+    |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(pointer().name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := pointer()`, and write `replace(&whole.name, ...)`
+help: to look at the value where it is, keep the whole in a variable, `whole := pointer()`, and borrow from that: `&whole.name`
+
+error[E0701]: `Closed(plain()).name` cannot be stored in the new variable `m`: that would move it out of `Closed(plain())`, whose type `Closed` has a cleanup method
+  at fail/field_of_made_value_with_cleanup_moved.cb:108:7
+    |
+108 |     m := Closed(plain()).name
+    |          ^^^^^^^^^^^^^^^^^^^^ an `Ints` is moved, not copied
+    |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(Closed(plain()).name)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := plain()`, and write `replace(&Closed(whole).name, ...)`
+help: to look at the value where it is, keep the whole in a variable, `whole := plain()`, and borrow from that: `&Closed(whole).name`
+
+cb: found 16 errors; run `cb explain E0701` to read more about the first

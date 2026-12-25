@@ -1,0 +1,14 @@
+2 2 2 3
+2 2 1
+cleanup 1
+cleanup 2
+cleanup 1
+cleanup 2
+2 2
+cleanup 1
+cleanup 2
+some 2
+int 6
+none
+ints 2
+2 0

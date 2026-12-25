@@ -606,8 +606,9 @@ type operand struct {
 	amp bool
 	// ro is set for a window that nothing can be written through.
 	ro bool
-	// place is set for the value of a place under another type, as `Bytes(p.data)`:
-	// to store it is to take it out of that place.
+	// place is set for the value of a place under another type, as `Bytes(p.data)`,
+	// and for an element of an array that the expression made, as `mk().pair[1]`: to
+	// store it is to take it out of that place.
 	place bool
 	// dropped is set for the value of a form whose `&` was reported and is ignored:
 	// what is left is a value like any other.

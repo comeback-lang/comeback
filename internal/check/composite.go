@@ -150,7 +150,9 @@ func (c *checker) selector(node int32) operand {
 			}
 			return y
 		}
-		return operand{mode: modeValue, typ: sel.Type}
+		// A field of a value that no variable holds can be taken out of it, unless the
+		// value is cleaned up as a whole: then the field stays in it, as in a variable.
+		return operand{mode: modeValue, typ: sel.Type, place: !T.IsCopy(sel.Type) && c.staysTogether(x.typ, sel)}
 	case types.MethodSel:
 		if name == types.Cleanup {
 			c.cleanupUsed(node, x, sel)
@@ -843,7 +845,11 @@ func (c *checker) index(node int32) operand {
 			// is still a part of the place the array lives in.
 			return operand{mode: modeValue, typ: elem, place: true, root: x.root}
 		}
-		return operand{mode: modeValue, typ: elem}
+		// An element of an array that the expression made. The array holds a value at
+		// every index until it dies, as one in a variable does, so an element of a
+		// move type is looked at where it is and cannot leave: only a field can be
+		// taken out of a value that a call returned.
+		return operand{mode: modeValue, typ: elem, place: !T.IsCopy(elem)}
 	case types.KindSlice:
 		if _, ok := c.indexValue(n.B, false, -1, ""); !ok {
 			return invalid()

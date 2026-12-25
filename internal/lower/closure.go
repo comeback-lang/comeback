@@ -708,9 +708,10 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 	at := mir.Place{}
 	t := l.typeOf(fn)
 	rest := []pending{}
-	if l.placeUnder(fn) {
+	if l.placeUnder(fn) || l.staysUnder(fn) {
 		// Also a place seen through a conversion between names for one type, as
 		// `Fn(h.f)(1)`: the function is called where it is, as the checker held it.
+		// So is one that stays in what the expression made, as `mk().list[0](1)`.
 		from := l.pathFor(fn, true)
 		rest = l.arguments(node, callee)
 		at, _ = l.commit(from)

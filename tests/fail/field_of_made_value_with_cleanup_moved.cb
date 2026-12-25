@@ -1,0 +1,110 @@
+package main
+
+// A value with a cleanup method keeps every field until it dies, also when no variable
+// holds it: a field of a move type is not moved out of what a call returned, and neither
+// is what a pointer in it points at, which would leave with the pointer. The message
+// names the value by its type with the method, also behind a pointer that was returned and
+// under a conversion. Outside a function no variable can hold the whole first, so there
+// only the copy is offered.
+
+type Ints []int
+
+func (n Ints) Len() int {
+	return len(n)
+}
+
+type Num interface {
+	int | Ints
+}
+
+type File struct {
+	name  Ints
+	spare Ints?
+	any   Num
+	rest  *Ints
+	read  func() int
+}
+
+func (f inout File) cleanup() {
+	println("closed", len(f.name))
+}
+
+type Plain struct {
+	name Ints
+}
+
+type Closed Plain
+
+func (c inout Closed) cleanup() {
+	println("closed", len(c.name))
+}
+
+type Named struct {
+	File
+	n int
+}
+
+type Box[T any] struct {
+	value T
+}
+
+func (b inout Box[T]) cleanup() {
+	println("empty")
+}
+
+func open() File {
+	return File{name: Ints{1}, spare: none, any: 1, rest: new(Ints{2}), read: func() int { return 1 }}
+}
+
+func named() Named {
+	return Named{File: open(), n: 1}
+}
+
+func pointer() *File {
+	return new(open())
+}
+
+func plain() Plain {
+	return Plain{name: Ints{1}}
+}
+
+func boxed[T any](v sink T) Box[T] {
+	return Box[T]{value: v}
+}
+
+func unboxed[T any](v sink T) T {
+	return boxed(v).value
+}
+
+func eat(n sink Ints) int {
+	return len(n)
+}
+
+func first() Ints {
+	return open().name
+}
+
+var kept = open().name
+
+func main() {
+	a := open().name
+	b := *open().rest
+	c := named().name
+	d := boxed(Ints{1}).value
+	e := open().spare or { return }
+	switch f := open().any.(type) {
+	case int:
+		println(f)
+	case Ints:
+		println(len(f))
+	}
+	g := open().read
+	h := open().name.Len
+	list := []Ints{open().name}
+	println(len(a), len(b), len(c), len(d), len(e), g(), h(), len(list), eat(open().name))
+	file := open()
+	k := *file.rest
+	l := pointer().name
+	m := Closed(plain()).name
+	println(len(k), len(file.name), len(l), len(m), len(kept))
+}

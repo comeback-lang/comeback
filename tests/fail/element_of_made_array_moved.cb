@@ -1,0 +1,97 @@
+package main
+
+// An array holds a value at every index until it dies, also one that a call returned or
+// that is written in the expression: an element of a move type is not moved out of it. A
+// field of a value that a call returned can be.
+
+type Ints []int
+
+type Pair struct {
+	a Ints
+	n int
+}
+
+type Num interface {
+	int | Ints
+}
+
+type Parts struct {
+	xs    Ints
+	pairs [2]Pair
+	rows  [2][2]Ints
+}
+
+func rows() [2]Ints {
+	return [2]Ints{Ints{1}, Ints{2, 3}}
+}
+
+func parts() Parts {
+	return Parts{
+		xs:    Ints{1},
+		pairs: [2]Pair{Pair{a: Ints{1}, n: 1}, Pair{a: Ints{2, 3}, n: 2}},
+		rows:  [2][2]Ints{rows(), rows()},
+	}
+}
+
+func some() [1](Ints?) {
+	return [1](Ints?){Ints{1}}
+}
+
+func either() [1]Num {
+	return [1]Num{Ints{1}}
+}
+
+func fails() [1](Ints ! error) {
+	return [1](Ints ! error){Ints{1}}
+}
+
+func functions() [1]func() int {
+	xs := Ints{1}
+	return [1]func() int{func() int { return len(xs) }}
+}
+
+func pointers() [1](*Ints) {
+	return [1](*Ints){new(Ints{1})}
+}
+
+func eat(xs sink Ints) int {
+	return len(xs)
+}
+
+func (n sink Ints) Eat() int {
+	return len(n)
+}
+
+func last() Ints {
+	return rows()[1]
+}
+
+func passed() (int ! error) {
+	xs := fails()[0] or return
+	return len(xs)
+}
+
+func main() {
+	i := 1
+	a := rows()[1]
+	b := parts().pairs[i].a
+	c := parts().rows[1][i]
+	d := parts().xs
+	println(len(a), len(b), len(c), len(d), eat(rows()[i]), rows()[0].Eat())
+	e := some()[0] or { return }
+	if f := some()[0] {
+		println(len(f))
+	}
+	switch g := either()[0].(type) {
+	case int:
+		println(g)
+	case Ints:
+		println(len(g))
+	}
+	h := functions()[0]
+	k := *pointers()[0]
+	list := []Ints{rows()[0]}
+	list[0] = rows()[1]
+	whole := [2]Ints{Ints{1}, Ints{2}}[0]
+	println(len(e), h(), len(k), len(list), len(whole))
+}

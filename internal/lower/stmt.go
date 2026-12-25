@@ -182,11 +182,28 @@ func (l *lowerer) refer(obj int32, place mir.Place, span source.Span) {
 	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: l.variable(obj), Base: place, Mut: l.obj(obj).Written, Span: span})
 }
 
-// cutUnder reports whether an expression is `&x[low:high]`, with bounds that are
-// computed when the program runs.
-func (l *lowerer) cutUnder(value int32) bool {
+// windowUnder returns the `x[low:high]` that an expression is, with bounds that are
+// computed when the program runs, also where conversions between names for one type show
+// it under another one, as in `Nums(xs[1:])`: the window is cut as what it is, and only
+// what uses it sees the name. ok is false for every other expression, and for the
+// `s[:n]` of `s = s[:n]`, which is no window.
+func (l *lowerer) windowUnder(node int32) (int32, bool) {
+	node = l.strip(node)
+	if inner, _, named := l.renamed(node); named {
+		node = inner
+	}
+	ok := l.tree.Node(node).Kind == syntax.NodeSlice && l.info.ValueOf[node].Kind == constant.Unknown && !l.shortens(node)
+	return node, ok
+}
+
+// cutUnder returns the window that is written under a `&`, as in `&x[low:high]`: see
+// windowUnder.
+func (l *lowerer) cutUnder(value int32) (int32, bool) {
 	inner, ok := l.borrowOf(value)
-	return ok && l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown
+	if !ok {
+		return 0, false
+	}
+	return l.windowUnder(inner)
 }
 
 // depend gives a variable that borrows the place of `&x` to stand for, or the window
@@ -199,10 +216,13 @@ func (l *lowerer) depend(obj int32, value int32) bool {
 	}
 	o := l.obj(obj)
 	span := l.span(value)
-	if l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown {
-		c := l.cut(inner)
+	if window, ok := l.cutUnder(value); ok {
+		c := l.cut(window)
 		c.write = o.Written
-		l.use(l.variable(obj), l.slice(c), span)
+		at := l.variable(obj)
+		v := l.slice(c)
+		v.Type = l.typeOf(inner)
+		l.use(at, v, span)
 		return true
 	}
 	if first := l.info.Conv[value]; first != 0 && o.Seen && l.asInterfaces(value) {
@@ -530,10 +550,12 @@ func (l *lowerer) assignment(node int32) {
 				if inner, amp := l.borrowOf(rhs); amp {
 					o := l.obj(obj)
 					bound[i] = obj
-					if l.tree.Node(inner).Kind == syntax.NodeSlice && l.info.ValueOf[inner].Kind == constant.Unknown {
-						c := l.cut(inner)
+					if window, ok := l.cutUnder(rhs); ok {
+						c := l.cut(window)
 						c.write = o.Written
-						values = append(values, l.slice(c))
+						v := l.slice(c)
+						v.Type = l.typeOf(inner)
+						values = append(values, v)
 					} else {
 						place, t := l.commit(l.pathFor(rhs, o.Written))
 						values = append(values, mir.Copy(mir.LocalPlace(l.stand(place, t, o.Written, span)), t))
@@ -835,21 +857,23 @@ func (l *lowerer) rangeStmt(node int32) {
 		base := mir.Place{}
 		limit := mir.Operand{}
 		measured := false
+		window, cuts := l.cutUnder(n.B)
 		switch {
 		case lends && T.Kind(u) == types.KindArray:
 			// The array stays where it is, and the loop stands for it.
 			place, _ := l.commit(l.pathFor(n.B, write))
 			base = mir.LocalPlace(l.stand(place, over, write, l.span(n.B)))
 			limit = mir.Int(T.Len(u))
-		case lends && T.Kind(u) == types.KindSlice && l.cutUnder(n.B):
+		case cuts && T.Kind(u) == types.KindSlice:
 			// The loop borrows a part of a slice: it holds the window, made for
 			// writing when the body writes through the variable of the loop.
-			inner, _ := l.borrowOf(n.B)
-			c := l.cut(inner)
+			c := l.cut(window)
 			c.write = write
+			v := l.slice(c)
+			v.Type = over
 			tmp := l.temp(over, span)
 			l.f.Locals[tmp].Dependent = true
-			l.use(mir.LocalPlace(tmp), l.slice(c), l.span(n.B))
+			l.use(mir.LocalPlace(tmp), v, l.span(n.B))
 			base = mir.LocalPlace(tmp)
 			measured = true
 		case lends:

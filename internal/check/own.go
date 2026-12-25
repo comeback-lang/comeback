@@ -1285,92 +1285,11 @@ func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, co
 	c.report(d)
 }
 
-// partOfConverted reports whether a place is reached by fields, array elements and
-// pointers alone in a place that a conversion is written around, as `Holder(h).xs` and
-// `*Holder(h).p`. One more conversion around such a part, lent with `&`, is accepted by
-// the checker and refused by the verifier of borrows with E0305: a defect of the
-// compiler, older than this function, which waits for a step of its own. Until it is
-// mended no message offers that conversion, and this function goes with the defect. An
-// element of a slice between the first conversion and the place makes the part a place
-// of its own, which is lent under a conversion. Conversions that the place itself is
-// written under are looked through.
-func (c *checker) partOfConverted(operand int32) bool {
-	part, _ := c.convertedPart(operand)
-	return part
-}
-
-// convertedPart is partOfConverted, and says besides whether the part is sealed: the
-// value that the conversion is written around is of a type parameter, and gives the
-// step right above the conversion only through the conversion. So it is for a field
-// where every type of the set is built as one struct (E0219); where they are built as
-// one array or one pointer, an element, what the pointer owns and a field behind it
-// are given without the conversion. And so it is for every step where the set has no
-// one underlying type that is looked into (see types.Core), as where a type of the set
-// has a cleanup method: such a value gives no place, since it has no field and nothing
-// that it points to, and an index reads at most a copy of an element of a copy type.
-// A sealed part cannot be taken from the place itself, and the help is the way of
-// lentOn. sealed is the word for what the value gives only so, as sealedWhy writes it,
-// and is empty for a part that is not sealed.
-func (c *checker) convertedPart(operand int32) (part bool, sealed string) {
-	T := &c.info.Types
-	node, steps, first := c.strip(operand), 0, ""
-	for {
-		n := c.tree.Node(node)
-		conv := n.Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallConversion && c.tree.ListLen(n.B) == 1
-		switch {
-		case conv && steps > 0:
-			// The value under the conversions that are written here.
-			under := c.strip(c.tree.ListAt(n.B, 0))
-			for {
-				u := c.tree.Node(under)
-				if u.Kind != syntax.NodeCall || c.info.Calls[under].Kind != CallConversion || c.tree.ListLen(u.B) != 1 {
-					break
-				}
-				under = c.strip(c.tree.ListAt(u.B, 0))
-			}
-			of := c.info.TypeOf[under]
-			switch {
-			case T.Kind(of) != types.KindParam:
-				return true, ""
-			case T.Under(of) == types.KindParam:
-				// No one underlying type: no place is given without the conversion.
-				return true, first
-			case T.Under(of) == types.KindStruct && first == "fields":
-				return true, first
-			}
-			return true, ""
-		case conv:
-			node = c.strip(c.tree.ListAt(n.B, 0))
-			continue
-		case n.Kind == syntax.NodeSelector && c.info.Sel[node] != 0 && c.info.Selections[c.info.Sel[node]].Kind == types.FieldSel:
-			first = "fields"
-		case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
-			first = "parts"
-		case n.Kind == syntax.NodeIndex && c.info.Inst[node] == 0 && T.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindArray:
-			first = "elements"
-		default:
-			return false, ""
-		}
-		node, steps = c.strip(n.A), steps+1
-	}
-}
-
-// sealedWhy words why no conversion is offered for a sealed part (see convertedPart).
-// what is the word that convertedPart gave for what the value gives only through the
-// conversion, and where says where that conversion is written, as the sentence sees it.
-func (c *checker) sealedWhy(what string, where string) string {
-	return "a part of a value of a type parameter, whose " + what + " are reached only through the conversion that is written " + where + ", and no second conversion can be written around such a part"
-}
-
 // lentUnwrapped writes the help of lentRenamed where `&` stands before an `or`, which
 // there gives a borrow of what it unwraps. A conversion written around the `or` would
 // unwrap the value itself and move it out of its place, so the conversion goes around
 // the optional, under the `or`: `&Nums?(o) or { ... }` lends the place of `o`, seen as
-// a `Nums?`, and the `or` unwraps the borrow. That is the fix, but for an optional that
-// is a part of a place which a conversion is already written around (see
-// partOfConverted): there the help has the optional taken from the place itself, and
-// for a sealed part (see convertedPart), which the place itself does not give, the
-// borrow lent on by a function of its own (see lentOn). An entry of a map, what an
+// a `Nums?`, and the `or` unwraps the borrow. That is the fix. An entry of a map, what an
 // assertion reaches and what a result `T ! E` holds are no optional that stands in a
 // place: there the borrow is bound to a variable first and that variable is lent under
 // the conversion, where the value they are reached in stands in a variable. For a
@@ -1378,9 +1297,8 @@ func (c *checker) sealedWhy(what string, where string) string {
 // lentRenamed), and the help says that the place is lent only as what it is, and how a
 // function of its own lends it on. amp is the `&` expression and from the operand of
 // the `or`, found is the type of what the `or` unwraps and asked the type that is
-// asked for; whole says that the parameter is `inout var`, and grows that it takes a
-// slice besides.
-func (c *checker) lentUnwrapped(d *diag.Diagnostic, amp int32, from int32, found types.Type, asked types.Type, whole bool, grows bool) {
+// asked for; grows says that the parameter is `inout var` and takes a slice.
+func (c *checker) lentUnwrapped(d *diag.Diagnostic, amp int32, from int32, found types.Type, asked types.Type, grows bool) {
 	T := &c.info.Types
 	place := c.strip(from)
 	n := c.tree.Node(place)
@@ -1394,12 +1312,7 @@ func (c *checker) lentUnwrapped(d *diag.Diagnostic, amp int32, from int32, found
 	moves := "a conversion written around the `or` would unwrap the value and move it out of its place"
 	to := T.Optional(asked)
 	_, rooted := c.placeRoot(in)
-	part, sealed := c.convertedPart(place)
 	switch {
-	case !entry && part && sealed != "":
-		d.Help = []string{"`" + c.text(place) + "` is " + c.sealedWhy(sealed, "here") + ": " + c.lentOn("what `"+c.unwrapped(amp)+"` borrows", found, asked, whole)}
-	case !entry && part:
-		d.Help = []string{"`" + c.text(place) + "` is a part of a place that is already seen through a conversion: take the optional from the place itself, without that conversion, and write the conversion `" + c.convName(to) + "(...)` around it, under the `or`"}
 	case !entry:
 		d.Fixes = []diag.Fix{{Span: c.span(from), Replacement: c.convName(to) + "(" + c.tree.Text(from) + ")", Text: "write the conversion around the optional, under the `or`: the place itself is lent, seen as " + c.a(to) + ", and the `or` unwraps the borrow"}}
 	case grows:
@@ -1416,20 +1329,13 @@ func (c *checker) lentUnwrapped(d *diag.Diagnostic, amp int32, from int32, found
 // asked for, when the two are types with names of their own and one form, or optionals
 // of such types (see renamedApart). A conversion written under `&` lends the place
 // itself, seen as the other type, where its value is of a move type: that is the fix.
-// For a window that is written there, the conversion goes around the slice that the
-// window is taken of, `&Nums(a)[0:2]`, where that slice is of the same type. For a part
-// of a value that an expression made and that is no place of its own, as the field in
-// `&mk().xs`, and for a window of such a part, no conversion is offered: the help has
-// the value put in a variable first. Nor is one offered for a part of a place that a
-// conversion is already written around (see partOfConverted): the help has the part
-// taken from the place itself, and a sealed part (see convertedPart), which the place
-// itself does not give, lent on by a function of its own (see lentOn); of a window of
-// a sealed part that function is lent the slice itself where the parameter is
-// `inout var`, which takes no window. Where `&` stands before an `or` that unwraps the
-// place, a conversion around the `or` would unwrap a value and move it: the conversion
-// goes around the optional, under the `or` (see lentUnwrapped). An `or` that does not
-// stand under the `&` itself gives a value that the expression made, and is looked at
-// as one. A conversion around a local variable that stands for the slice it borrows is
+// The same holds for a window, `&Nums(a[0:2])`, and for a part of a value that an
+// expression made or that a conversion shows already. A parameter that is `inout var`
+// takes no window, so there the help lends the slice itself. Where `&` stands before an
+// `or` that unwraps the place, a conversion around the `or` would unwrap a value and
+// move it: the conversion goes around the optional, under the `or` (see lentUnwrapped).
+// An `or` that does not stand under the `&` itself gives a value that the expression
+// made, and is looked at as one. A conversion around a local variable that stands for the slice it borrows is
 // lent to a parameter that is `inout var` as a window, which is refused (E0819),
 // though the variable itself is taken: there the help has the conversion written where
 // the variable is declared, and the variable lent on by a function of its own (see
@@ -1467,43 +1373,22 @@ func (c *checker) lentRenamed(node int32, x operand, asked types.Type, context s
 		}
 	} else {
 		w := c.tree.Node(c.strip(inner))
-		made := x.root == 0 && !x.place && x.mode != modeVar
 		grows := whole && T.Under(asked) == types.KindSlice
-		sealed := func(place int32) string {
-			_, what := c.convertedPart(place)
-			return what
-		}
 		switch {
 		case w.Kind == syntax.NodeOr:
-			c.lentUnwrapped(&d, node, w.A, found, asked, whole, grows)
-		case w.Kind == syntax.NodeSlice && c.info.TypeOf[c.strip(w.A)] != found:
-			d.Help = []string{"convert the slice that the window is taken of, and lend the window of that"}
-		case w.Kind == syntax.NodeSlice && made && !c.wholeMade(w.A):
-			// A window of a part of a value that an expression made.
-			d.Help = []string{"put the value that `" + c.text(w.A) + "` is a part of in a variable, write the conversion around the slice that the window is taken of, and lend the window of that: the slice itself is then seen as " + c.a(asked)}
-			if c.partOfConverted(w.A) {
-				d.Help[0] += "; the variable holds the value as the conversion that is written here shows it"
+			c.lentUnwrapped(&d, node, w.A, found, asked, grows)
+		case w.Kind == syntax.NodeSlice && grows:
+			d.Help = []string{"a parameter that is `inout var` takes a whole slice, and no window of one"}
+			of := c.info.TypeOf[c.strip(w.A)]
+			switch {
+			case of == types.Invalid || T.Under(of) != types.KindSlice:
+			case c.holdsWindow(w.A) || c.stands(w.A):
+				d.Help[0] += "; `" + c.text(c.strip(w.A)) + "` only borrows its slice, so what to lend is the variable that owns it, with the conversion `" + c.convName(asked) + "(...)` around it under `&`"
+			default:
+				d.Help[0] += ": `&" + c.convName(asked) + "(" + c.tree.Text(w.A) + ")` lends the slice itself, seen as " + c.a(asked)
 			}
-		case w.Kind == syntax.NodeSlice && sealed(w.A) != "" && whole:
-			d.Help = []string{"`" + c.text(w.A) + "` is " + c.sealedWhy(sealed(w.A), "here") + ": " + c.lentOn("the slice itself", found, asked, true), "a parameter that is `inout var` takes the whole slice, and no window of it"}
-		case w.Kind == syntax.NodeSlice && sealed(w.A) != "":
-			d.Help = []string{"`" + c.text(w.A) + "` is " + c.sealedWhy(sealed(w.A), "here") + ": " + c.lentOn("the window", found, asked, false)}
-		case w.Kind == syntax.NodeSlice && c.partOfConverted(w.A):
-			d.Help = []string{"`" + c.text(w.A) + "` is a part of a place that is already seen through a conversion: take the slice from the place itself, without that conversion, write the conversion `" + c.convName(asked) + "(...)` around it, and lend the window of that"}
 		case w.Kind == syntax.NodeSlice:
-			// The slice is rooted in a variable, or is a whole value that an
-			// expression made.
-			d.Fixes = []diag.Fix{{Span: c.span(w.A), Replacement: c.convName(asked) + "(" + c.tree.Text(w.A) + ")", Text: "write the conversion around the slice that the window is taken of: `" + c.text(w.A) + "` itself is seen as " + c.a(asked) + ", and its window is lent"}}
-		case made && !c.wholeMade(inner):
-			// A part of a value that an expression made.
-			d.Help = []string{"put the value that `" + c.text(inner) + "` is a part of in a variable, and lend the part of that variable with the conversion under `&`, which lends the place itself, seen as " + c.a(asked)}
-			if c.partOfConverted(inner) {
-				d.Help[0] += "; the variable holds the value as the conversion that is written here shows it"
-			}
-		case sealed(inner) != "":
-			d.Help = []string{"`" + c.text(inner) + "` is " + c.sealedWhy(sealed(inner), "here") + ": " + c.lentOn("it", found, asked, whole)}
-		case c.partOfConverted(inner):
-			d.Help = []string{"`" + c.text(inner) + "` is a part of a place that is already seen through a conversion: take the part from the place itself, without that conversion, and write the conversion `" + c.convName(asked) + "(...)` around it under `&`"}
+			d.Fixes = []diag.Fix{{Span: c.span(inner), Replacement: c.convName(asked) + "(" + c.tree.Text(inner) + ")", Text: "write the conversion under `&`: the window is lent, seen as " + c.a(asked)}}
 		case grows && c.stands(inner):
 			c.lentStanding(&d, inner, found, asked)
 		default:
@@ -1543,12 +1428,10 @@ func (c *checker) lentOn(what string, found types.Type, asked types.Type, whole 
 // lentOn): that holds wherever the call stands and whatever else the function does
 // with the variable, so every help names it. It is the only way that is named where
 // the first is closed or asks for more than one conversion: for an entry of a map and
-// what a result holds, also under an optional, which no conversion reaches; for a
-// sealed part (see convertedPart), which the place itself does not give; for the
+// what a result holds, also under an optional, which no conversion reaches; for the
 // element of a loop, which has no declaration to write a conversion in; and for a
 // variable that the function gives another place, which would need a conversion in
-// each of them. Any other part of a place that a conversion is already written around
-// is taken from the place itself (see partOfConverted). The scan for an assignment
+// each of them. The scan for an assignment
 // that gives the variable another place goes by the name, and finds nothing in a body
 // with type parameters; there an assignment that was checked before the call is known
 // all the same (placed), and one that follows the call is not, so there the first way
@@ -1575,20 +1458,13 @@ func (c *checker) lentStanding(d *diag.Diagnostic, inner int32, found types.Type
 		for deep := 0; t != found && T.Under(t) == types.KindOptional && deep < 8; t, deep = T.Elem(t), deep+1 {
 			to, around = T.Optional(to), "the optional that it unwraps there"
 		}
-		part, sealed := c.convertedPart(place)
 		switch {
 		case n.Kind == syntax.NodeIndex && c.info.Inst[place] == 0 && T.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindMap:
 			origin = "an entry of a map"
 		case t != found:
 			origin = "what a result holds"
-		case part && sealed != "":
-			d.Help = []string{name + " is declared from " + c.sealedWhy(sealed, "there") + "; one written around " + name + " is lent as a window, which a parameter that is `inout var` does not take: " + on}
-			return
 		default:
 			d.Help = []string{"write the conversion where " + name + " is declared, around " + around + ", `&" + c.convName(to) + "(...)`, and `" + c.typeName(asked) + "` as its type where the declaration names one, so that " + name + " is " + c.a(asked) + ": " + window}
-			if part {
-				d.Help = append(d.Help, "what "+name+" is declared from is a part of a place that is already seen through a conversion: take it from the place itself, without that conversion")
-			}
 			d.Help = append(d.Help, "where "+name+" has to stay "+c.a(found)+", because it is lent as one to another such parameter or is given a place that no conversion reaches, "+on)
 			return
 		}
@@ -2261,6 +2137,50 @@ func (c *checker) cleanedOnTheWay(node int32, sel types.Selection) (string, type
 	return found, foundType
 }
 
+// staysTogether reports whether a field stays in the value of type t that a selector
+// finds it in: the value, or an embedded field on the way to the one that is named, is
+// cleaned up as a whole.
+func (c *checker) staysTogether(t types.Type, sel types.Selection) bool {
+	T := &c.info.Types
+	for i, at := range sel.Path {
+		if c.mayBeCleaned(t) {
+			return true
+		}
+		if i+1 == len(sel.Path) || T.Under(t) != types.KindStruct || int(at) >= T.NumFields(t) {
+			return false
+		}
+		t = T.Field(t, int(at)).Type
+	}
+	return false
+}
+
+// cleanedAsMade looks at a value that no variable holds and that a field is read out of,
+// through the conversions written around it and behind a pointer, and returns the
+// outermost form of it whose type is cleaned up as a whole, as the program would write
+// it, with its type; an empty text when there is none.
+func (c *checker) cleanedAsMade(node int32) (string, types.Type) {
+	T := &c.info.Types
+	for {
+		node = c.strip(node)
+		t := c.info.TypeOf[node]
+		if t == types.Invalid {
+			return "", types.Invalid
+		}
+		written := c.text(node)
+		if T.Under(t) == types.KindPointer {
+			t, written = T.Elem(T.Underlying(t)), c.starred(node)
+		}
+		if c.mayBeCleaned(t) {
+			return written, t
+		}
+		n := c.tree.Node(node)
+		if n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallConversion || c.tree.ListLen(n.B) != 1 {
+			return "", types.Invalid
+		}
+		node = c.tree.ListAt(n.B, 0)
+	}
+}
+
 // movable reports whether a value of a move type can be taken out of a place: the
 // place is a whole local variable or `sink` parameter, or a field of one. When it
 // cannot, the second result says what the place is part of, to follow "out of".
@@ -2269,29 +2189,37 @@ func (c *checker) movable(x operand) (bool, string) {
 	// The innermost step that leaves the variable: an element of a slice, an entry of
 	// a map. A field of it is as much inside the collection as the element is.
 	inner := c.bare(x.node)
-	pointer, cleaned := int32(0), int32(0)
-	// A field that is reached through embedded fields belongs to each of them: one
-	// with a cleanup method is cleaned up as a whole, as the value written is.
-	through, throughType := "", types.Invalid
+	pointer := int32(0)
+	// cleaned is the value that is cleaned up as a whole and that the field belongs to,
+	// as it is written. A field that is reached through embedded fields belongs to each
+	// of them: one with a cleanup method is cleaned up as a whole, as the value is.
+	cleaned, cleanedType := "", types.Invalid
 	for {
 		n := c.tree.Node(inner)
 		if n.Kind == syntax.NodeSelector {
-			if at := c.info.Sel[inner]; at != 0 && cleaned == 0 && through == "" {
-				through, throughType = c.cleanedOnTheWay(n.A, c.info.Selections[at])
+			if at := c.info.Sel[inner]; at != 0 && cleaned == "" {
+				cleaned, cleanedType = c.cleanedOnTheWay(n.A, c.info.Selections[at])
+			}
+			if x.root == 0 && cleaned == "" {
+				cleaned, cleanedType = c.cleanedAsMade(n.A)
 			}
 			inner = c.bare(n.A)
 		} else if n.Kind == syntax.NodeCall && c.info.Calls[inner].Kind == CallConversion && c.tree.ListLen(n.B) == 1 {
 			// A conversion shows the same value under another type: the value is
 			// where its operand is.
 			inner = c.bare(c.tree.ListAt(n.B, 0))
+		} else if n.Kind == syntax.NodeUnary && n.Op == syntax.Mul && T.Under(c.info.TypeOf[c.bare(n.A)]) == types.KindPointer {
+			// What a pointer points at leaves the heap with the pointer, so the
+			// pointer has to leave its place as well.
+			inner = c.bare(n.A)
 		} else {
 			break
 		}
 		if t := c.info.TypeOf[inner]; pointer == 0 && t != types.Invalid && T.Under(t) == types.KindPointer {
 			pointer = inner // the field is read through this pointer
 		}
-		if t := c.info.TypeOf[inner]; cleaned == 0 && through == "" && t != types.Invalid && c.mayBeCleaned(t) {
-			cleaned = inner // the field belongs to a value that is cleaned up as a whole
+		if t := c.info.TypeOf[inner]; cleaned == "" && t != types.Invalid && c.mayBeCleaned(t) {
+			cleaned, cleanedType = c.text(inner), t
 		}
 	}
 	part := ""
@@ -2305,12 +2233,25 @@ func (c *checker) movable(x operand) (bool, string) {
 			part = "the slice `" + c.text(n.A) + "`"
 		}
 	}
+	// whole names the value that is cleaned up as a whole and that the field belongs to;
+	// an empty text when there is none.
+	whole := ""
+	if cleaned != "" {
+		whole = "`" + cleaned + "`, " + hasCleanup(c.typeName(cleanedType))
+		if T.Under(cleanedType) == types.KindParam {
+			// A type parameter: the type with the cleanup method is one it may stand for.
+			whole = "`" + cleaned + "`, " + mayHaveCleanup(c.typeName(cleanedType))
+		}
+	}
 	if x.root == 0 {
 		if part == "" && c.rawReceiver(x) {
 			part = rawStorage + "`" + c.text(x.node) + "` points at"
 		}
 		if pointer := c.behindRaw(x.node); part == "" && pointer != 0 {
 			part = rawStorage + "`" + c.text(pointer) + "` points at"
+		}
+		if part == "" {
+			part = whole
 		}
 		if part == "" {
 			part = "a value that no variable holds"
@@ -2345,16 +2286,8 @@ func (c *checker) movable(x operand) (bool, string) {
 		return false, "the " + c.what(x.root) + " " + name + ", which the caller lent for writing"
 	case part != "":
 		return false, part
-	case through != "" && T.Under(throughType) == types.KindParam:
-		return false, "`" + through + "`, " + mayHaveCleanup(c.typeName(throughType))
-	case through != "":
-		return false, "`" + through + "`, " + hasCleanup(c.typeName(throughType))
-	case cleaned != 0:
-		if t := c.info.TypeOf[cleaned]; T.Under(t) == types.KindParam {
-			// A type parameter: the type with the cleanup method is one it may stand for.
-			return false, "`" + c.text(cleaned) + "`, " + mayHaveCleanup(c.typeName(t))
-		}
-		return false, "`" + c.text(cleaned) + "`, " + hasCleanup(c.typeName(c.info.TypeOf[cleaned]))
+	case whole != "":
+		return false, whole
 	case x.reach == reachWhole || x.reach == reachField:
 		return true, ""
 	case x.reach == reachPointee:
@@ -2468,6 +2401,35 @@ func (c *checker) swapInstead(d *diag.Diagnostic, node int32) bool {
 	return true
 }
 
+// keptFirst returns, for a part of a value that no variable holds, the declaration of a
+// variable for that value, and the part written with the variable: `whole := mk()` and
+// `whole.pair[1]` for `mk().pair[1]`. Nothing can be written to the part itself, and no
+// borrow of it outlives its statement. ok is false for a part of a variable, for what a
+// raw pointer points at, and outside a function, where no variable can be declared before.
+func (c *checker) keptFirst(x operand) (declared string, part string, ok bool) {
+	if x.root != 0 || c.fn < 0 || c.rawReceiver(x) || c.behindRaw(x.node) != 0 {
+		return "", "", false
+	}
+	node := c.bare(x.node)
+	whole := node
+	for down := true; down; {
+		n := c.tree.Node(whole)
+		switch {
+		case n.Kind == syntax.NodeSelector && c.info.Sel[whole] != 0, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
+			whole = c.bare(n.A)
+		default:
+			down = false
+		}
+	}
+	if whole == node {
+		return "", "", false
+	}
+	name := c.spare("whole", "kept")
+	at, in := c.span(whole), c.span(node)
+	text := c.tree.File.Text
+	return name + " := " + c.text(whole), text[in.Start:at.Start] + name + text[at.End:in.End], true
+}
+
 // cannotMove reports a value of a move type taken out of a place that cannot be left
 // empty, with the three choices of the place table.
 func (c *checker) cannotMove(x operand, how string, from string) {
@@ -2529,6 +2491,12 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	if T.Kind(x.typ) == types.KindParam && !c.cloneable(x.typ) {
 		constraint := T.ParamConstraint(x.typ)
 		open = constraint == types.Invalid || T.NumTerms(constraint) == 0
+	}
+	// at is the place that the helps below write to, and first what makes it one.
+	at, first := place, ""
+	declared, part, made := c.keptFirst(x)
+	if made {
+		at, first = part, "keep the whole in a variable, `"+declared+"`, and "
 	}
 	help := []string{}
 	if c.cloneable(x.typ) && how == capturing {
@@ -2617,12 +2585,15 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			return
 		}
 		help = []string{}
+	case x.root == 0 && c.fn < 0 && !c.rawReceiver(x) && c.behindRaw(x.node) == 0:
+		// Outside a function no variable can be declared before, and nothing can be
+		// written to a part of a value that no variable holds.
 	case T.Under(x.typ) == types.KindOptional:
-		help = append(help, "to take the value and leave none behind, write `take(&"+place+")`")
+		help = append(help, "to take the value and leave none behind, "+first+"write `take(&"+at+")`")
 	case open:
 		// A function over every type has no other value of the type to leave behind.
 	default:
-		help = append(help, "to take the value and leave another in its place, write `replace(&"+place+", ...)`")
+		help = append(help, "to take the value and leave another in its place, "+first+"write `replace(&"+at+", ...)`")
 	}
 	if open && how != capturing {
 		// A type parameter whose constraint could say more.
@@ -2640,9 +2611,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	switch {
 	case passes && T.OnlyFails(x.typ):
-		help = append(help, "to look at the error where it is, give the `or` a block and borrow: `&"+place+" or { ... }`; inside the block, `err` borrows the error")
+		help = append(help, "to look at the error where it is, "+first+"give the `or` a block and borrow: `&"+at+" or { ... }`; inside the block, `err` borrows the error")
 	case passes && how == unwrapping:
-		help = append(help, "to handle the error where it is, borrow and give the `or` a block: `v := &"+place+" or { ... }`; inside the block, `err` borrows the error")
+		help = append(help, "to handle the error where it is, "+first+"borrow and give the `or` a block: `v := &"+at+" or { ... }`; inside the block, `err` borrows the error")
 	case passes:
 		help = append(help, "to handle the error where it is, give the `or` a block: inside it, `err` borrows the error")
 	}
@@ -2662,7 +2633,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		first = append(first, d.Help...)
 		d.Help = first
 	}
-	if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && x.node == c.bare(x.node) {
+	if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && made {
+		// A borrow of a part of a value that no variable holds is gone with it.
+		d.Help = append(d.Help, "to look at the value where it is, "+first+"borrow from that: `&"+at+"`")
+	} else if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && x.node == c.bare(x.node) {
 		// A new variable can borrow the value where it is, and so can a form that
 		// unwraps it.
 		at := c.span(x.node).Start
