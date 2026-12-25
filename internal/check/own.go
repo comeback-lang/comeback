@@ -3686,7 +3686,15 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 	}
 	named := c.tree.Node(value).Kind == syntax.NodeIdent
 	if other != 0 {
-		of := "a value that no variable holds"
+		unheld := "a value that no variable holds"
+		made := at
+		if at == 0 && via != 0 {
+			made = c.info.Objects[via].From
+		}
+		if made != 0 && (c.rawWindow(made) || c.behindRaw(made) != 0) {
+			unheld = "storage behind a raw pointer"
+		}
+		of := unheld
 		switch {
 		case !named:
 			of = "`" + c.text(c.strip(c.tree.Node(value).A)) + "`"
@@ -3696,7 +3704,7 @@ func (c *checker) notOfItself(l int32, r int32, obj int32, other int32, at int32
 		d.Primary.Text = "a window of " + of
 		// Where the value comes from, and what that is: a variable of the function's
 		// own is the one declared at that point, whatever else has its name.
-		source, own, local := "a value that no variable holds", "", false
+		source, own, local := unheld, "", false
 		if other != noVariable {
 			s := c.info.Objects[other]
 			source = "`" + s.Name + "`"
@@ -3850,7 +3858,8 @@ const noVariable = int32(-1)
 // reading: with the place where the window of it was given, when an assignment gave
 // it, and the local that was given it. The variable is noVariable for a local that was
 // declared from a value that no variable holds, as the variable of a loop over
-// `range &rows()`: that value is gone when the loop ends. It is 0 when every window
+// `range &rows()`, whose value is gone when the loop ends, or that an assignment gave a
+// window made from a raw pointer. It is 0 when every window
 // comes from what the caller lent.
 func (c *checker) strayed(local int32, param int32, seen map[int32]bool) (int32, int32, int32) {
 	if seen[local] {
@@ -3865,7 +3874,15 @@ func (c *checker) strayed(local int32, param int32, seen map[int32]bool) (int32,
 		return noVariable, 0, local
 	}
 	for _, b := range c.binds {
-		if b.borrow == local && b.source != 0 {
+		if b.borrow != local {
+			continue
+		}
+		if b.source == 0 && b.at != 0 {
+			// An assignment gave it what no variable holds, as a window made from a raw
+			// pointer.
+			return noVariable, b.at, local
+		}
+		if b.source != 0 {
 			sources = append(sources, b)
 		}
 	}

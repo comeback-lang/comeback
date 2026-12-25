@@ -1,0 +1,54 @@
+package main
+
+import "unsafe"
+
+type Buf struct {
+	xs []int
+}
+
+// The variable is declared as a window of the parameter, and an assignment gives it
+// storage behind a raw pointer, of which nothing says how long it lives.
+func assigned(a []int) int {
+	unsafe {
+		w := a[:]
+		w = unsafe.Slice(unsafe.SliceData(&a), 1)
+		a = w
+	}
+	return len(a)
+}
+
+func declared(a []int) int {
+	unsafe {
+		w := unsafe.Slice(unsafe.SliceData(&a), 1)
+		a = w
+	}
+	return len(a)
+}
+
+func onOneWay(a []int, b Buf) (func() int) from a {
+	unsafe {
+		p := unsafe.Addr(&b)
+		w := a[:]
+		if len(a) > 1 {
+			w = (*p).xs[:]
+		}
+		a = w
+	}
+	return func() int { return len(a) }
+}
+
+func inLoop(a []int) int {
+	w := a[:]
+	for i := 0; i < 2; i++ {
+		a = w
+		unsafe {
+			w = unsafe.Slice(unsafe.SliceData(&a), 1)
+		}
+	}
+	return len(a)
+}
+
+func main() {
+	b := Buf{xs: []int{1}}
+	println(assigned(b.xs), declared(b.xs), onOneWay(b.xs, b)(), inLoop(b.xs))
+}

@@ -199,6 +199,10 @@ type reaches struct {
 	// none is set where the state stands for a way on which the local refers to nothing
 	// too, as a call does that is held back on some ways only.
 	none bool
+	// blind is set where the local may refer to something that the pass does not follow:
+	// what a raw pointer points at, or the result of a call. Without it a local that
+	// refers to nothing holds no elements.
+	blind bool
 }
 
 // maxMade is how many borrows a place remembers that it was reached through, and
@@ -1473,7 +1477,7 @@ func (c *staleCheck) blank() []reaches {
 func (c *staleCheck) clone(st []reaches) []reaches {
 	out := []reaches{}
 	for _, b := range st {
-		n := reaches{reach: []reach{}, from: []int32{}, stale: b.stale, lost: b.lost, many: b.many, parts: b.parts, none: b.none}
+		n := reaches{reach: []reach{}, from: []int32{}, stale: b.stale, lost: b.lost, many: b.many, parts: b.parts, none: b.none, blind: b.blind}
 		c.work += len(b.reach)
 		n.reach = append(n.reach, b.reach...)
 		n.from = append(n.from, b.from...)
@@ -2072,7 +2076,7 @@ func (c *staleCheck) bind(local int32, made []reach, through int32, ok bool, hol
 	if through >= 0 {
 		next.from = withOne(c.st[through].from, through)
 		next.lost = next.lost || c.st[through].lost
-		next.parts, next.none = c.st[through].parts, c.st[through].none
+		next.parts, next.none, next.blind = c.st[through].parts, c.st[through].none, c.st[through].blind
 	}
 	c.st[d] = next
 	c.unmade(d, first)
@@ -2131,6 +2135,7 @@ func (c *staleCheck) also(local int32, made []reach, through int32, ok bool) {
 		c.st[d].from, _ = withAll(withOne(c.st[d].from, through), c.st[through].from)
 		c.st[d].lost = c.st[d].lost || c.st[through].lost
 		c.st[d].none = c.st[d].none || c.st[through].none
+		c.st[d].blind = c.st[d].blind || c.st[through].blind
 	}
 }
 
@@ -2399,6 +2404,7 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool) {
 		c.unmade(d, false)
 		c.st[d].lost = c.st[d].lost || c.st[src].lost
 		c.st[d].none = c.st[d].none || c.st[src].none
+		c.st[d].blind = c.st[d].blind || c.st[src].blind
 		c.st[d].from, _ = withAll(withOne(c.st[d].from, src), c.st[src].from)
 		if arg.Pass != PassLend {
 			// The variable itself too, which has to be there when it is called.
@@ -2550,6 +2556,23 @@ func (c *staleCheck) callersValue(place Place) bool {
 	return l.Kind == LocalParam && l.Dependent && !l.Ref && !c.p.Types.IsCopy(l.Type) && !c.p.Types.IsMutating(l.Type)
 }
 
+// lentParam reports whether a place is a whole parameter that holds the bits of a value
+// which the caller owns: what callersValue says, and a function value that is lent to be
+// called.
+func (c *staleCheck) lentParam(place Place) bool {
+	if place.Global || len(place.Proj) != 0 {
+		return false
+	}
+	l := c.f.Locals[place.Root]
+	return l.Kind == LocalParam && l.Dependent && !l.Ref && !c.p.Types.IsCopy(l.Type)
+}
+
+// lentBits reports whether a place is a whole local that holds the bits of what something
+// else owns: such a parameter, a window, or a function value that borrows.
+func (c *staleCheck) lentBits(place Place) bool {
+	return c.lentParam(place) || (c.wholeDep(place) >= 0 && !c.f.Locals[place.Root].Ref)
+}
+
 // ofCaller reports whether an assignment to a slice parameter that was lent for
 // reading gives it elements that the caller lent for reading: the bits of such a
 // parameter, or of a dependent local that refers to parameters that were lent for
@@ -2572,7 +2595,7 @@ func (c *staleCheck) ofCaller(s Stmt) bool {
 		return !named || s.A.Place.Root == s.Dest.Root
 	}
 	d := c.wholeDep(s.A.Place)
-	if d < 0 || c.st[d].lost || c.st[d].stale != 0 {
+	if d < 0 || c.st[d].lost || c.st[d].blind || c.st[d].stale != 0 {
 		return false
 	}
 	// A parameter refers to what the caller lent it, which the pass keeps no place
@@ -2750,15 +2773,21 @@ func (c *staleCheck) entries(base Place, skip int32) {
 func (c *staleCheck) result(place Place) {
 	if d := c.wholeDep(place); d >= 0 && !c.f.Locals[place.Root].Ref {
 		c.rebound(place.Root)
-		c.st[d] = reaches{reach: []reach{}, from: []int32{}}
+		c.st[d] = reaches{reach: []reach{}, from: []int32{}, blind: true}
 		c.unmade(d, true)
 		return
 	}
-	if c.callersWindow(place) {
-		c.say("parameter", "a slice parameter that was lent for reading is given the result of a call")
+	if c.lentParam(place) {
+		c.say("parameter", "a parameter that was lent is given the result of a call")
 	}
 	c.use(place)
 	c.change(place, []Proj{}, -1)
+}
+
+// unbound says that a statement makes something stand for a place that is no local which
+// this pass follows: a parameter, which stands for what the caller lent, or an owner.
+func (c *staleCheck) unbound() {
+	c.say("unbound", "a parameter or an owner is made to stand for another place")
 }
 
 // wholeDep returns the dependent local a place is the whole of, or -1.
@@ -2799,7 +2828,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// The bits that a window or a borrow holds are given to another by an
 			// assignment, which this pass follows. An exchange stores what two places
 			// own.
-			if d := c.wholeDep(place); c.callersWindow(place) || (d >= 0 && !c.f.Locals[place.Root].Ref) {
+			if c.lentBits(place) {
 				c.say("swap window", "what a local refers to is exchanged with what another place holds")
 			}
 		}
@@ -2841,6 +2870,10 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		return
 	case StmtBorrow:
 		c.use(s.Base)
+		if c.wholeDep(s.Dest) < 0 {
+			c.unbound()
+			return
+		}
 		made, through, ok := c.resolve(s.Base, []Proj{})
 		c.bind(s.Dest.Root, made, through, ok, s.Flag)
 		return
@@ -2875,6 +2908,11 @@ func (c *staleCheck) stmtStep(s Stmt) {
 	}
 	switch s.Rv {
 	case RvReplace:
+		if c.lentBits(s.Base) {
+			// The value that is taken out would have two owners, and the local a value
+			// that nothing frees.
+			c.say("replace window", "what a local refers to is taken out of it, as if the local owned it")
+		}
 		c.change(s.Base, []Proj{}, -1)
 	case RvMapTake:
 		c.entries(s.Base, -1)
@@ -2941,6 +2979,10 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 	}
 	if !defines {
+		if s.Binds() {
+			c.unbound()
+			return
+		}
 		if c.callersWindow(s.Dest) {
 			// A slice parameter that the caller lent for reading is given another
 			// window. What refers to its elements refers to storage of the caller,
@@ -2954,6 +2996,12 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			}
 			return
 		}
+		if c.lentParam(s.Dest) {
+			// Of the parameters that hold the bits of what the caller owns, a slice alone
+			// is given another value.
+			c.say("parameter", "a parameter that was lent is given another value")
+			return
+		}
 		c.change(s.Dest, []Proj{}, -1)
 		return
 	}
@@ -2963,6 +3011,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		// What a raw pointer points at has no owner that this pass knows: the local
 		// refers to nothing that can go stale here.
 		c.bind(local, []reach{}, -1, true, false)
+		c.st[d].blind = true
 	case s.Binds():
 		which := int32(entryValue)
 		if s.Rv == RvMapKey {
@@ -2981,7 +3030,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 			// holds included.
 			made = []reach{}
 			made = append(made, c.st[through].reach...)
-			next := reaches{reach: made, from: withOne(c.st[through].from, through), lost: c.st[through].lost, many: c.st[through].many, parts: c.st[through].parts, none: c.st[through].none}
+			next := reaches{reach: made, from: withOne(c.st[through].from, through), lost: c.st[through].lost, many: c.st[through].many, parts: c.st[through].parts, none: c.st[through].none, blind: c.st[through].blind}
 			c.rebound(local)
 			c.st[d] = next
 			c.unmade(d, false)
@@ -3099,9 +3148,13 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 		edge(t.Then)
 	case TermFind:
 		edge(t.Else)
-		if len(t.Dests) == 1 && c.wholeDep(t.Dests[0]) >= 0 && t.A.Reads() {
-			made, through, ok := c.resolve(t.A.Place, []Proj{anyIndex(), {Kind: ProjField, Field: entryValue}})
-			c.bind(t.Dests[0].Root, made, through, ok, false)
+		if len(t.Dests) == 1 && t.A.Reads() {
+			if c.wholeDep(t.Dests[0]) < 0 {
+				c.unbound()
+			} else {
+				made, through, ok := c.resolve(t.A.Place, []Proj{anyIndex(), {Kind: ProjField, Field: entryValue}})
+				c.bind(t.Dests[0].Root, made, through, ok, false)
+			}
 		}
 		edge(t.Then)
 	}
@@ -3445,6 +3498,10 @@ func (c *staleCheck) join(state []reaches) bool {
 			have.parts = true
 			changed = true
 		}
+		if from.blind && !have.blind {
+			have.blind = true
+			changed = true
+		}
 		if !have.none && (from.none || (len(from.reach) == 0) != (len(have.reach) == 0)) {
 			have.none = true
 			changed = true
@@ -3494,7 +3551,7 @@ func (c *staleCheck) alike(state []reaches) bool {
 func (c *staleCheck) alikeBut(state []reaches, facts bool) bool {
 	for d := range c.deps {
 		a, b := state[d], c.st[d]
-		if a.lost != b.lost || a.many != b.many || a.parts != b.parts || a.none != b.none || (a.stale != 0) != (b.stale != 0) || len(a.reach) != len(b.reach) {
+		if a.lost != b.lost || a.many != b.many || a.parts != b.parts || a.none != b.none || a.blind != b.blind || (a.stale != 0) != (b.stale != 0) || len(a.reach) != len(b.reach) {
 			return false
 		}
 		c.work += len(a.reach) * len(b.reach)

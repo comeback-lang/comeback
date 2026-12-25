@@ -1,0 +1,60 @@
+error[E0410]: the parameter `a` can be given a window of a slice that the caller lent for reading, and `w` is not one
+  at fail/slice_parameter_given_variable_that_held_raw_window.cb:15:7
+   |
+11 | func assigned(a []int) int {
+   |               ~ `a` is declared in the default mode: a read only window of what the caller lent
+  ...
+14 |         w = unsafe.Slice(unsafe.SliceData(&a), 1)
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `w` is given a window of storage behind a raw pointer here
+15 |         a = w
+   |             ^ a window of storage behind a raw pointer
+   |
+note: `a` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `a = a[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `a` still refers to it
+help: use `w` itself where its elements are needed, and leave `a` as it is
+
+error[E0410]: the parameter `a` can be given a window of a slice that the caller lent for reading, and `w` is not one
+  at fail/slice_parameter_given_variable_that_held_raw_window.cb:23:7
+   |
+20 | func declared(a []int) int {
+   |               ~ `a` is declared in the default mode: a read only window of what the caller lent
+21 |     unsafe {
+22 |         w := unsafe.Slice(unsafe.SliceData(&a), 1)
+   |         ~ `w` is declared as a window of storage behind a raw pointer
+23 |         a = w
+   |             ^ a window of storage behind a raw pointer
+   |
+note: `a` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `a = a[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `a` still refers to it
+help: use `w` itself where its elements are needed, and leave `a` as it is
+
+error[E0410]: the parameter `a` can be given a window of itself and of nothing else, and `w` is not one
+  at fail/slice_parameter_given_variable_that_held_raw_window.cb:35:7
+   |
+28 | func onOneWay(a []int, b Buf) (func() int) from a {
+   |               ~ `a` is declared in the default mode: a read only window of what the caller lent
+   |                                            ~~~~~~ what `onOneWay` returns borrows from `a`
+  ...
+33 |             w = (*p).xs[:]
+   |                 ~~~~~~~~~~ `w` is given a window of storage behind a raw pointer here
+34 |         }
+35 |         a = w
+   |             ^ a window of storage behind a raw pointer
+   |
+note: `a` is a read only view of a slice the caller lent, and the callers keep that one lent for as long as they use the result, since the `from` clause names it. So `a` may move its ends, as in `a = a[1:]`. Anything else could change or go away while the result still refers to it
+help: use `w` itself where its elements are needed, and leave `a` as it is
+
+error[E0410]: the parameter `a` can be given a window of a slice that the caller lent for reading, and `w` is not one
+  at fail/slice_parameter_given_variable_that_held_raw_window.cb:43:7
+   |
+40 | func inLoop(a []int) int {
+   |             ~ `a` is declared in the default mode: a read only window of what the caller lent
+  ...
+43 |         a = w
+   |             ^ a window of storage behind a raw pointer
+44 |         unsafe {
+45 |             w = unsafe.Slice(unsafe.SliceData(&a), 1)
+   |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `w` is given a window of storage behind a raw pointer here
+   |
+note: `a` is the function's own view of a slice the caller lent for reading. It may move its ends, as in `a = a[1:]`, and it may stand for a window of any slice that is reached through a parameter in the default mode, as another slice parameter, an element of one or a field of a struct: the caller keeps all of those unchanged until the function returns. Anything else could change or go away while `a` still refers to it
+help: use `w` itself where its elements are needed, and leave `a` as it is
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

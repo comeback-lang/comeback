@@ -319,8 +319,13 @@ func TestSecondNetHoldsLoweringToTheRulesOfFrom(t *testing.T) {
 
 // namedText has the ways in which the parameter that a `from` clause names is given a
 // window of itself: through a local, through an entry of a map, and through a borrow
-// that a loop gives a place and an assignment another.
+// that a loop gives a place and an assignment another. The functions after those hold
+// what a mistake could be made of: a parameter that is a struct, functions that are lent to
+// be called, what a raw pointer points at, the result of a call, and a parameter that is
+// lent to be written.
 const namedText = `package main
+
+import "unsafe"
 
 type Node struct {
 	kids []Node
@@ -351,6 +356,41 @@ func Last(a []Node, b []Node) (func() int) from a {
 			q = &a[0]
 		}
 		a = q.kids[:]
+	}
+	return func() int {
+		return len(a)
+	}
+}
+
+func Whole(a Node, b Node, f mutating func(), g mutating func()) (func() int) from a {
+	mine := []Node{}
+	f()
+	println(len(b.kids), len(mine))
+	return func() int {
+		return len(a.kids)
+	}
+}
+
+func made() []Node {
+	return []Node{}
+}
+
+func Raw(a []Node, b []Node) (func() int) from a {
+	unsafe {
+		w := unsafe.Slice(unsafe.SliceData(&b), 1)
+		println(len(w))
+	}
+	x := made()
+	println(len(x))
+	a = a[1:]
+	return func() int {
+		return len(a)
+	}
+}
+
+func Lent(a inout []Node, b map[int]Node) (func() int) from a {
+	if q := &b[1] {
+		println(len(q.kids))
 	}
 	return func() int {
 		return len(a)
@@ -389,7 +429,25 @@ func TestSecondNetHoldsTheParameterOfTheClauseToItself(t *testing.T) {
 	window := func(s mir.Stmt) bool {
 		return s.Kind == mir.StmtAssign && s.Rv == mir.RvWindow
 	}
+	// first puts a statement at the head of a function, made from its parameters.
+	first := func(fn string, make func(f mir.Func) mir.Stmt) func(t *testing.T, p *mir.Program) {
+		return func(t *testing.T, p *mir.Program) {
+			f := &p.Funcs[funcNamed(t, *p, fn)]
+			s := make(*f)
+			s.Span = f.Span
+			f.Blocks[0].Stmts = append([]mir.Stmt{s}, f.Blocks[0].Stmts...)
+		}
+	}
+	// given is an assignment of one parameter to another.
+	given := func(to int, from int) func(f mir.Func) mir.Stmt {
+		return func(f mir.Func) mir.Stmt {
+			o := mir.Copy(mir.LocalPlace(f.Params[from]), f.Locals[f.Params[from]].Type)
+			return mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: mir.LocalPlace(f.Params[to]), A: o}
+		}
+	}
 	const wants = "a slice parameter that was lent for reading is given"
+	const value = "a parameter that was lent is given another value"
+	const stands = "a parameter or an owner is made to stand for another place"
 	cases := []struct {
 		name  string
 		harm  func(t *testing.T, p *mir.Program)
@@ -422,6 +480,54 @@ func TestSecondNetHoldsTheParameterOfTheClauseToItself(t *testing.T) {
 			})
 			f.Blocks[b].Stmts[i] = mir.Stmt{Kind: mir.StmtSwap, Dest: mir.LocalPlace(f.Params[0]), Base: mir.LocalPlace(f.Params[1]), Span: f.Blocks[b].Stmts[i].Span}
 		}, "what a local refers to is exchanged with what another place holds"},
+		{"its own slice taken out, and another put in", func(t *testing.T, p *mir.Program) {
+			f := &p.Funcs[funcNamed(t, *p, "main.Rest")]
+			b, i := stmtWhere(t, *f, "an assignment to the parameter", func(s mir.Stmt) bool {
+				return s.Kind == mir.StmtAssign && s.Rv == mir.RvUse && s.Dest.Root == f.Params[0]
+			})
+			o := mir.Copy(mir.LocalPlace(f.Params[1]), f.Locals[f.Params[1]].Type)
+			f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalTemp, Type: o.Type})
+			f.Blocks[b].Stmts[i] = mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvReplace, Dest: mir.LocalPlace(int32(len(f.Locals) - 1)), Base: mir.LocalPlace(f.Params[0]), A: o, Span: f.Blocks[b].Stmts[i].Span}
+		}, "what a local refers to is taken out of it, as if the local owned it"},
+		{"what a raw pointer points at", func(t *testing.T, p *mir.Program) {
+			f := &p.Funcs[funcNamed(t, *p, "main.Raw")]
+			b, i := stmtWhere(t, *f, "a slice of what a raw pointer points at", func(s mir.Stmt) bool {
+				return s.Kind == mir.StmtAssign && s.Rv == mir.RvRawSlice
+			})
+			raw := f.Blocks[b].Stmts[i]
+			o := mir.Copy(raw.Dest, f.Locals[raw.Dest.Root].Type)
+			after := append([]mir.Stmt{}, f.Blocks[b].Stmts[i+1:]...)
+			f.Blocks[b].Stmts = append(f.Blocks[b].Stmts[:i+1], mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: mir.LocalPlace(f.Params[0]), A: o, Span: raw.Span})
+			f.Blocks[b].Stmts = append(f.Blocks[b].Stmts, after...)
+		}, wants},
+		{"the result of a call", func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.Raw")]
+			for b := range f.Blocks {
+				if f.Blocks[b].Term.Kind == mir.TermCall {
+					f.Blocks[b].Term.Dests = []mir.Place{mir.LocalPlace(f.Params[0])}
+					return
+				}
+			}
+			t.Fatalf("main.Raw calls nothing")
+		}, "a parameter that was lent is given the result of a call"},
+		{"another struct", first("main.Whole", given(0, 1)), value},
+		{"another function, of a parameter that is lent to be called", first("main.Whole", given(2, 3)), value},
+		{"another struct in exchange", first("main.Whole", func(f mir.Func) mir.Stmt {
+			return mir.Stmt{Kind: mir.StmtSwap, Dest: mir.LocalPlace(f.Params[0]), Base: mir.LocalPlace(f.Params[1])}
+		}), "what a local refers to is exchanged with what another place holds"},
+		{"a borrow of another", first("main.Rest", func(f mir.Func) mir.Stmt {
+			return mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(f.Params[0]), Base: mir.LocalPlace(f.Params[1])}
+		}), stands},
+		{"an entry of a map, by the search for it", func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.Lent")]
+			for b := range f.Blocks {
+				if f.Blocks[b].Term.Kind == mir.TermFind {
+					f.Blocks[b].Term.Dests = []mir.Place{mir.LocalPlace(f.Params[0])}
+					return
+				}
+			}
+			t.Fatalf("main.Lent looks for no entry of a map")
+		}, stands},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
