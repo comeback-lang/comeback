@@ -1194,6 +1194,11 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 				if typed {
 					c.expects(value, declared, "variable `_`")
 				}
+				if !typed || c.info.Types.Under(declared) == types.KindFunc {
+					// A value of another declared type may be wrapped into it, and is
+					// then held for as long as that takes.
+					c.expect(value, useDropped)
+				}
 				x := c.expr(value)
 				if typed {
 					c.assign(&x, declared, "variable `_`", typeNode)
@@ -1218,7 +1223,7 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 				case typed && c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeSlice && c.otherForm(x.typ, declared):
 					// A place that is borrowed is of one type, and the variable asks
 					// for another of the same form.
-					c.lentAsOther(value, x.typ, declared, "variable `"+name+"`", typeNode, []string{}, false)
+					c.lentAsOther(value, x.typ, declared, "variable `"+name+"`", typeNode, []string{}, false, false)
 					x.mode = modeInvalid
 				case typed && (kind.borrow || (kind.window && kind.stands) || (kind.window && kind.ro && c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeSlice)) && c.lentAs(x, declared):
 					// An interface value that is lent the place, as a parameter

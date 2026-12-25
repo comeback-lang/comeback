@@ -39,9 +39,75 @@ func (p *parser) mode() uint16 {
 	return flag | FlagVar
 }
 
+// modeFirst reports a mode that is written before the name of its parameter, as in
+// `inout var p []byte`. The mode begins at a token and has a number of words. The answer
+// is false where what follows them is no name with a type behind it.
+func (p *parser) modeFirst(at int, words int) bool {
+	if at+words+1 >= len(p.toks) {
+		return false
+	}
+	first, last, name, end := p.toks[at], p.toks[at+words-1], p.toks[at+words], at+words
+	if words > 1 {
+		// No parameter begins with `inout var`, so what follows is read as names also
+		// where there are several: `inout var a, b []int`.
+		for end+2 < len(p.toks) && p.toks[end].Kind == Ident && p.toks[end+1].Kind == Comma && p.toks[end+2].Kind == Ident {
+			end += 2
+		}
+	}
+	after := p.toks[end+1]
+	if !p.isMode(first) || name.Kind != Ident || p.isMode(name) || !p.startsType(after) && after.Kind != Ellipsis {
+		return false
+	}
+	if after.Kind == Func && p.isWord(name, "mutating") {
+		return false // the type `mutating func(...)`
+	}
+	if after.Kind == LeftBracket {
+		// `Box[int]` alone is a type with its type arguments, as in parameters.
+		if to := p.closing(end + 1); to >= 0 && to+1 < len(p.toks) && !p.startsType(p.toks[to+1]) {
+			return false
+		}
+	}
+	names := source.Span{Start: name.Span.Start, End: p.toks[end].Span.End}
+	mode, noun, each := p.file.Text[first.Span.Start:last.Span.End], "name", []string{}
+	for i := at + words; i <= end; i += 2 {
+		each = append(each, p.file.Slice(p.toks[i].Span))
+	}
+	if len(each) > 1 {
+		noun = "names"
+	}
+	meant, does := mode, "write the mode after the "+noun
+	if words > 1 && p.isWord(first, "sink") {
+		meant, does = "sink", does+", and leave `var` out: what is given by `sink` is owned already"
+	}
+	p.fail(diag.Diagnostic{
+		Code:    diag.ModeAsName,
+		Message: "`" + mode + "` stands before the " + noun + " `" + strings.Join(each, ", ") + "`, and a mode stands after the " + noun + " it applies to",
+		Primary: diag.Label{Span: source.Span{Start: first.Span.Start, End: last.Span.End}, Text: "read as the name of a parameter here"},
+		Notes:   []string{"a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning"},
+		Fixes:   []diag.Fix{{Span: source.Span{Start: first.Span.Start, End: names.End}, Replacement: p.file.Slice(names) + " " + meant, Text: does}},
+	})
+	return true
+}
+
 // varAlone reports `var` where a mode would stand, with no `inout` before it.
 func (p *parser) varAlone() {
 	word := p.tok()
+	if p.modeFirst(p.pos-1, 2) {
+		return
+	}
+	if before := p.toks[p.pos-1]; p.isWord(before, "inout") {
+		// `func(inout var []int)`: a mode follows a name, so `inout` is the name here.
+		p.fail(diag.Diagnostic{
+			Code:    diag.ModeAsName,
+			Message: "`inout` is the name of this parameter, not its mode",
+			Primary: diag.Label{Span: before.Span, Text: "read as a name: a mode follows the name it applies to"},
+			Related: []diag.Label{{Span: word.Span, Text: "`var` stands after the mode `inout`, and there is none before it"}},
+			Notes:   []string{"a mode stands after the name of its parameter, as in `dst inout var []byte`, so that a parameter that Go code names `inout` keeps its meaning"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: before.Span.Start, End: before.Span.Start}, Replacement: "_ ", Text: "name the parameter `_`, and `inout var` is its mode"}},
+			Help:    []string{"where the function uses the parameter, give it a name of its own in place of `_`"},
+		})
+		return
+	}
 	p.fail(diag.Diagnostic{
 		Code:    diag.UnexpectedToken,
 		Message: "`var` stands after the mode `inout`, as in `dst inout var []byte`",
@@ -1001,6 +1067,9 @@ func (p *parser) receiver() (int32, bool) {
 			}
 			return 0, false
 		}
+		if flag == 0 && p.modeFirst(p.pos-1, 1) {
+			return 0, false
+		}
 	}
 	if p.tok().Kind == Mul {
 		p.pointerReceiver(name, flag)
@@ -1273,6 +1342,9 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		if p.tok().Kind == Ident && p.peek().Kind == Var && what == "parameter" {
 			p.advance()
 			p.varAlone()
+			return []int32{}, false
+		}
+		if what == "parameter" && p.modeFirst(p.pos, 1) {
 			return []int32{}, false
 		}
 		// `mutating func(...)` is a type: the word in front of `func` is no name.

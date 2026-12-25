@@ -1,0 +1,41 @@
+error[E0502]: `maybe()` may be absent, but the result of `plain` is `int`
+  at fail/optional_returned_where_value_is_promised.cb:9:9
+  |
+4 | func maybe() int? {
+  |      ~~~~~ `maybe` is declared to return `int?`
+ ...
+9 |     return maybe()
+  |            ^^^^^^^ this is an `int?`: an `int`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `maybe() or { ... }` gives a value to use in its place, and `if v := maybe() { ... }` runs only when the value is there
+help: to let the caller see that there may be no value, declare the result as `int?`
+help: where the value is there unless the program is wrong, say so: `maybe() or { panic("...") }`
+
+error[E0502]: `maybe()` may be absent, but the result of `failing` is `int ! error`
+  at fail/optional_returned_where_value_is_promised.cb:13:9
+   |
+ 4 | func maybe() int? {
+   |      ~~~~~ `maybe` is declared to return `int?`
+  ...
+13 |     return maybe()
+   |            ^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `maybe() or { ... }` gives a value to use in its place, and `if v := maybe() { ... }` runs only when the value is there
+help: to let the caller see that there may be no value, declare the result as `(int?) ! error`
+help: where the value is there unless the program is wrong, say so: `maybe() or { panic("...") }`
+
+error[E0502]: `f` may be absent, but the result of `called` is `func() int`
+  at fail/optional_returned_where_value_is_promised.cb:17:9
+   |
+16 | func called(f sink (func() int)?) func() int {
+   |             ~ `f` is declared here, as a `(func() int)?`
+17 |     return f
+   |            ^ this is a `(func() int)?`: a `func() int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `f or { ... }` gives a value to use in its place, and `if v := f { ... }` runs only when the value is there
+help: to let the caller see that there may be no value, declare the result as `((func() int)?)`
+
+cb: found 3 errors; run `cb explain E0502` to read more about the first

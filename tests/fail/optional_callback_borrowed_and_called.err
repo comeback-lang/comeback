@@ -1,0 +1,69 @@
+error[E0502]: `g` cannot be called: it may be absent
+  at fail/optional_callback_borrowed_and_called.cb:12:2
+   |
+11 |     g := &visit
+   |     ~ `g` is declared here, as a `(mutating func(int))?`
+12 |     g(1)
+   |     ^ this is a `(mutating func(int))?`: a `mutating func(int)`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to test for the value instead, write `if g := &visit { ... }` where `g` is declared: it runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `g` is declared
+   |
+11 |     g := &visit or return
+   |                 +++++++++
+
+error[E0502]: `known` cannot be called: it may be absent
+  at fail/optional_callback_borrowed_and_called.cb:20:2
+   |
+16 |     known := &visit
+   |     ~~~~~ `known` is declared here, as a `(mutating func(int))?`
+  ...
+20 |     known(1)
+   |     ^^^^^ this is a `(mutating func(int))?`: a `mutating func(int)`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &visit or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &visit { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `h.seen` cannot be called: it may be absent
+  at fail/optional_callback_borrowed_and_called.cb:24:10
+   |
+24 |     println(h.seen(1))
+   |             ^^^^^^ this is a `(func(int) int)?`: a `func(int) int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &h.seen or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h.seen { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `h.count` cannot be called: it may be absent
+  at fail/optional_callback_borrowed_and_called.cb:25:10
+   |
+25 |     println(h.count(1))
+   |             ^^^^^^^ this is a `(mutating func(int) int)?`: a `mutating func(int) int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: a call of the `mutating func(int) int` may change what the function captured, and `h` is only read here: to change the caller's value, declare the parameter `inout`: `h inout Hooks`; the caller then passes it with `&`
+
+error[E0502]: `count` cannot be called: it may be absent
+  at fail/optional_callback_borrowed_and_called.cb:30:10
+   |
+29 |     count := &h.count
+   |     ~~~~~ `count` is declared here, as a `(mutating func(int) int)?`
+30 |     println(count(1))
+   |             ^^^^^ this is a `(mutating func(int) int)?`: a `mutating func(int) int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: a call of the `mutating func(int) int` may change what the function captured, and `h` is only read here: to change the caller's value, declare the parameter `inout`: `h inout Hooks`; the caller then passes it with `&`
+
+error[E0502]: `h.count` cannot be called: it may be absent
+  at fail/optional_callback_borrowed_and_called.cb:34:10
+   |
+34 |     println(h.count(1))
+   |             ^^^^^^^ this is a `(mutating func(int) int)?`: a `mutating func(int) int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &h.count or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h.count { ... }`, which runs only when the value is there, and borrows it
+
+cb: found 6 errors; run `cb explain E0502` to read more about the first

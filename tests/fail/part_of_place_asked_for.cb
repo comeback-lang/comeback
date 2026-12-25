@@ -1,0 +1,47 @@
+package main
+
+// What a pointer owns and what an optional holds is lent for itself: no `&` alone makes
+// one place of the other.
+type Node struct {
+	v    int
+	next *Node?
+}
+
+func change(n inout Node) {
+	n.v = 1
+}
+
+func grow(xs inout var []int) {
+	xs = append(xs, 1)
+}
+
+func add(n inout int) {
+	n++
+}
+
+func f(n inout Node, p inout *Node, q inout []int?, s inout int?, t inout *string) {
+	change(n.next)
+	change(p)
+	change(&p)
+	grow(q)
+	add(s)
+	add(t)
+}
+
+// An entry may be missing, so it is borrowed before what it holds is lent.
+func entries(m inout map[string]*Node, o inout map[string](int?), b inout map[string](*Node?)) {
+	change(m["a"])
+	add(o["a"])
+	change(b["a"])
+}
+
+func wrapped(n inout int) {
+	fill(n)
+}
+
+func fill(n inout int?) {
+	n = 1
+}
+
+func main() {
+}

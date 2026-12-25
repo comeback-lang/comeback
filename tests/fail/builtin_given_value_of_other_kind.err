@@ -1,0 +1,131 @@
+error[E0214]: `int` is a type, not a value
+  at fail/builtin_given_value_of_other_kind.cb:14:4
+   |
+14 |     f(int)
+   |       ^^^ a value is needed here
+   |
+help: to make a value of this type, convert one, as in `int(x)`, or write a literal
+
+error[E0214]: `int` is a type, not a value
+  at fail/builtin_given_value_of_other_kind.cb:15:10
+   |
+15 |     _ = pop(int)
+   |             ^^^ a value is needed here
+   |
+help: to make a value of this type, convert one, as in `int(x)`, or write a literal
+
+error[E0214]: `string` is a type, not a value
+  at fail/builtin_given_value_of_other_kind.cb:16:11
+   |
+16 |     _ = take(string)
+   |              ^^^^^^ a value is needed here
+   |
+help: to make a value of this type, convert one, as in `string(x)`, or write a literal
+
+error[E0422]: `pop` takes the last element out of a slice, and `arr` is a `[3]int`
+  at fail/builtin_given_value_of_other_kind.cb:21:14
+   |
+21 |     println(pop(arr) or { 0 })
+   |                 ^^^ not a slice
+   |
+help: an array holds a value at every index for as long as it lives; keep the values in a slice to take them out one by one
+
+error[E0422]: `pop` takes the last element out of a slice, and `m` is a `map[string]int`
+  at fail/builtin_given_value_of_other_kind.cb:23:14
+   |
+23 |     println(pop(m) or { 0 })
+   |                 ^ not a slice
+   |
+help: `delete(m, key)` removes an entry of a map and yields what it held
+
+error[E0422]: `take` empties an optional, and `a` is a `[3]int`
+  at fail/builtin_given_value_of_other_kind.cb:25:12
+   |
+25 |     b := take(a)
+   |               ^ there is no `none` to leave behind here
+   |
+note: `take(&place)` yields what an optional place holds and leaves `none` in it
+help: to take the value and leave another in its place, write `replace(&a, ...)`
+
+error[E0402]: `arr` is of type `[3]int`, but parameter `s` of `f` is `[]int`
+  at fail/builtin_given_value_of_other_kind.cb:26:4
+   |
+ 4 | func f(s inout []int) {
+   |        ~ parameter `s` of `f` is declared here
+  ...
+26 |     f(arr)
+   |       ^^^ expected `[]int`, found `[3]int`
+   |
+help: to lend all elements of the array as a slice, write `&arr[:]`
+
+error[E0802]: parameter `n` of `g` is `inout`, so the argument is written with `&`
+  at fail/builtin_given_value_of_other_kind.cb:27:4
+   |
+ 8 | func g(n inout int) {
+   |        ~ declared `inout` here
+  ...
+27 |     g("a")
+   |       ^^^ the function may change this
+   |
+note: an `inout` parameter borrows the caller's value for writing; the `&` shows, where the call is made, that the value may come back changed
+help: store the value in a variable, and pass the variable with `&`
+
+error[E0402]: `str` is of type `string`, but parameter `n` of `g` is `int`
+  at fail/builtin_given_value_of_other_kind.cb:29:4
+   |
+ 8 | func g(n inout int) {
+   |        ~ parameter `n` of `g` is declared here
+  ...
+29 |     g(str)
+   |       ^^^ expected `int`, found `string`
+
+error[E0402]: `arr` is of type `[3]int`, but parameter `s` of `f` is `[]int`
+  at fail/builtin_given_value_of_other_kind.cb:31:5
+   |
+ 4 | func f(s inout []int) {
+   |        ~ parameter `s` of `f` is declared here
+  ...
+31 |     f(&arr)
+   |        ^^^ expected `[]int`, found `[3]int`
+   |
+help: to lend all elements of the array as a slice, write `&arr[:]`
+
+error[E0422]: `take` empties an optional, and `named["a"]` is an entry of a map, which holds a `[]int`
+  at fail/builtin_given_value_of_other_kind.cb:33:11
+   |
+33 |     _ = take(named["a"])
+   |              ^^^^^^^^^^ there is no `none` to leave behind here
+   |
+note: `take(&place)` yields what an optional place holds and leaves `none` in it
+help: to take the entry out of the map, write `delete(named, "a")`, which yields it as an optional
+
+error[E0802]: `take` changes the place it is given, so the argument is written with `&`
+  at fail/builtin_given_value_of_other_kind.cb:34:11
+   |
+34 |     _ = take(none)
+   |              ^^^^ `take` writes to this
+   |
+note: the `&` shows, where the call is made, that the value may come back changed
+help: store the value in a variable, and pass the variable with `&`
+
+error[E0402]: `arr` is of type `[3]int`, but parameter `s` of `grow` is `[]int`
+  at fail/builtin_given_value_of_other_kind.cb:35:7
+   |
+35 |     grow(arr)
+   |          ^^^ expected `[]int`, found `[3]int`
+  ...
+40 | func grow(s inout var []int) {
+   |           ~ parameter `s` of `grow` is declared here
+
+error[E0402]: `*held` is of type `[3]int`, but parameter `s` of `reads` is `[]int`
+  at fail/builtin_given_value_of_other_kind.cb:37:8
+   |
+37 |     reads(*held)
+   |           ^^^^^ expected `[]int`, found `[3]int`
+  ...
+44 | func reads(s []int) {
+   |            ~ parameter `s` of `reads` is declared here
+   |
+help: to lend all elements of the array as a slice, write `(*held)[:]`
+
+cb: found 14 errors; run `cb explain E0214` to read more about the first

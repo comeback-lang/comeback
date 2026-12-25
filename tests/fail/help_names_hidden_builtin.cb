@@ -1,0 +1,55 @@
+package main
+
+// A help that names a predeclared function says so where the program hides it.
+type Row struct {
+	xs []int
+}
+
+func clone(r Row) int {
+	return len(r.xs)
+}
+
+func replace(a int, b int) int {
+	return a + b
+}
+
+func f(rows []Row) Row {
+	return rows[0]
+}
+
+func g(h inout []Row) {
+	x := h[0]
+	println(len(x.xs))
+}
+
+// The call of the function of this program is what the message speaks of.
+func take(n int) int? {
+	return n
+}
+
+func panic(n int) {
+}
+
+func k() int {
+	return take(2)
+}
+
+// The one call is quoted, and the other is meant.
+func lines() int {
+	return take(2,
+	) + 1
+}
+
+func uses(n int, r sink Row) int {
+	return n + len(r.xs)
+}
+
+func beside(r Row) int {
+	return uses(clone(r), r)
+}
+
+func main() {
+	println(clone(Row{}), replace(1, 2))
+	println(take(3) + 1)
+	panic(1)
+}

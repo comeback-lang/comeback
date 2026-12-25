@@ -1,0 +1,54 @@
+package main
+
+// What holds a value of a move type is borrowed in a statement of its own. That one
+// stands before the statement only where nothing decides whether the place is looked at.
+type Node struct {
+	v    int
+	next *Node?
+}
+
+func guarded(ns []Node) {
+	if len(ns) > 0 && ns[0].next.v > 2 {
+		println("large")
+	}
+}
+
+func looped(ns []Node) {
+	for i := 0; ns[i].next.v > 2; i++ {
+		println(i)
+	}
+}
+
+func declared(ns []Node) {
+	if n := &ns[0]; n.next.v > 2 {
+		println("large")
+	}
+}
+
+func second(n Node) {
+	if n.v > 2 {
+		println("first")
+	} else if n.next.v > 2 {
+		println("second")
+	}
+}
+
+func always(n Node) {
+	if n.next.v > 2 {
+		println("large")
+	}
+}
+
+// The name that is offered is one that the block does not declare further on.
+func further(n Node) {
+	println(n.next.v)
+	v := 3
+	println(v)
+}
+
+var root = Node{v: 1}
+
+var shown = root.next.v
+
+func main() {
+}

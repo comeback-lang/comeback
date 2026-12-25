@@ -87,7 +87,7 @@ var unsafeRules = []rule{
 		section: unsafeFuncs,
 		rule:    "Decision 13: a function or a method declared `unsafe func` is called only inside a block, in its own package and in another, where it is called now and where the call is deferred",
 		runs:    []use{{"unsafe_func", "fill(p, 4, 3)"}, {"unsafe_func", "b.set(2, 10)"}, {"unsafe_func", "defer fill(p, 4, 0)"}, {"unsafe_func", "put(ph, []int{4, 5})"}, {"unsafe_func_methods", "println(w.get(), w.Cell.get())"}, {"unsafe_func_methods", "pd.bump(unsafe.Addr(&by))"}, {"unsafe_func_methods", "println(c.end())"}, {"unsafe_func_of_other_package", "mem.Fill(p, 3, 9)"}},
-		fails:   []string{"unsafe_func_called_outside_block", "unsafe_method_called_outside_block", "unsafe_func_called_in_declaration", "unsafe_func_deferred_outside_block", "unsafe_func_in_package_variable", "unsafe_func_called_from_literal_after_block", "unsafe_func_of_other_package"},
+		fails:   []string{"unsafe_func_called_outside_block", "unsafe_func_with_type_parameter_called_outside_block", "unsafe_method_called_outside_block", "unsafe_func_called_in_declaration", "unsafe_func_deferred_outside_block", "unsafe_func_in_package_variable", "unsafe_func_called_from_literal_after_block", "unsafe_func_of_other_package"},
 	},
 	{
 		section: unsafeFuncs,

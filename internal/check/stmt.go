@@ -695,7 +695,8 @@ func (c *checker) assignment(node int32) {
 		}
 		return
 	}
-	if nl > 1 && n.Op == syntax.Assign {
+	if nl > 1 && n.Op == syntax.Assign && !(c.exchange == node && c.exchangeSaid) {
+		// Not where `swap` is offered for the statement: it finds both places first.
 		c.reachedThroughTarget(node)
 	}
 }
@@ -707,7 +708,28 @@ func (c *checker) exchanges(node int32) bool {
 	n := c.tree.Node(node)
 	l0, l1 := c.tree.ListAt(n.A, 0), c.tree.ListAt(n.A, 1)
 	r0, r1 := c.tree.ListAt(n.B, 0), c.tree.ListAt(n.B, 1)
-	return c.pure(l0) && c.pure(l1) && c.writtenAlike(l0, r1) && c.writtenAlike(l1, r0) && !c.writtenAlike(l0, l1)
+	return c.settledPlace(l0) && c.settledPlace(l1) && c.writtenAlike(l0, r1) && c.writtenAlike(l1, r0) && !c.writtenAlike(l0, l1)
+}
+
+// settledPlace reports whether an expression makes no call but of the predeclared `len`
+// and `cap`, as `rows[len(rows)-1]`, so that it means the same wherever it stands in one
+// statement.
+func (c *checker) settledPlace(node int32) bool {
+	n := c.tree.Node(node)
+	if n.Kind == syntax.NodeCall {
+		name := c.strip(n.A)
+		if c.tree.Node(name).Kind != syntax.NodeIdent || c.tree.ListLen(n.B) != 1 {
+			return false
+		}
+		o := c.info.Objects[c.lookup(c.tree.Name(name))]
+		return o.Kind == ObjBuiltin && (o.Builtin == BuiltinLen || o.Builtin == BuiltinCap) && c.settledPlace(c.tree.ListAt(n.B, 0))
+	}
+	for _, child := range c.tree.Children(node) {
+		if !c.settledPlace(child) {
+			return false
+		}
+	}
+	return true
 }
 
 // writtenAlike reports whether two expressions are written alike: the same operations
@@ -1428,6 +1450,9 @@ func (c *checker) shortDecl(node int32) {
 					c.diags[k].Notes = append(c.diags[k].Notes, "`"+c.tree.Name(l)+"` is already declared in this block: `:=` declares only the names on its left that are new, and assigns `"+c.tree.Name(l)+"`")
 				}
 			case existing[i] < 0 || c.tree.Name(l) == "_":
+				if existing[i] >= 0 {
+					c.expect(r, useDropped)
+				}
 				x := c.expr(r)
 				c.single(&x)
 				c.defaultType(&x)
@@ -1702,7 +1727,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 		case T.Under(x.typ) == types.KindMap:
 			key, value = T.Key(x.typ), T.Elem(x.typ)
 		case c.wraps(x.typ):
-			c.mayBeAbsent(x, "a loop cannot range over `"+c.text(over)+"`, which "+c.lost(x.typ), false)
+			c.rangesAbsent(node, x)
 		case c.enumAsNumber(x, over, diag.InvalidRange, "the count of a loop"):
 			// A member is no count: the loop would make values of the enum by adding.
 		case borrowing && T.Under(x.typ) == types.KindFunc:

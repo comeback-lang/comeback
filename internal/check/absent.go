@@ -2,6 +2,7 @@ package check
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -494,7 +495,9 @@ func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
 			d.Notes = append(d.Notes, "a conversion to a closed enum of a value that is known only when the program runs yields an optional, because the value may be that of no member")
 		}
 	case syntax.NodeIndex:
-		d.Notes = append(d.Notes, "reading a map yields an optional, because the key may be missing")
+		if of := c.info.TypeOf[n.A]; of != types.Invalid && c.info.Types.Under(of) == types.KindMap {
+			d.Notes = append(d.Notes, "reading a map yields an optional, because the key may be missing")
+		}
 	case syntax.NodeTypeAssert:
 		d.Notes = append(d.Notes, "a type assertion yields an optional, because the value may hold another type")
 	}
@@ -504,21 +507,32 @@ func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
 // headline is the first line. enclosed says that a fix has to put the expression in
 // parentheses, because something is selected from it or it is indexed.
 func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
-	T := &c.info.Types
+	c.mayBeAbsentIn(x, headline, enclosed, false, []string{})
+}
+
+// mayBeAbsentIn is mayBeAbsent with what is known of where the value goes: taken says that
+// it is taken over there, and more is added to the help, after what holds everywhere.
+func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken bool, more []string) {
 	text := c.text(x.node)
-	d := diag.Diagnostic{
-		Code:    diag.MayBeAbsent,
-		Message: headline,
-		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
+	d := c.absentValue(x, headline)
+	failing := c.info.Types.Under(x.typ) == types.KindResult
+	leaves := c.orReturn(0, x, true)
+	if held := c.borrowFirst(x, leaves, enclosed, taken); len(held) > 0 {
+		said := len(held)
+		held = append(held, more...)
+		d.Help = held
+		if u, ok := c.declaredFrom(x); ok && leaves && !taken && c.borrowsValue(u.value) && c.readOnlyCall(x) == "" {
+			// A borrow of the optional: where every use needs the value, it is the
+			// value that is borrowed (see fixAtDeclarations). A value that is taken over
+			// has to leave its place, which a borrow does not let it do, and a function
+			// that may not be called where it is may not be called through a borrow.
+			u.held = said
+			c.wantedAt(d.Primary.Span, u)
+		}
+		c.report(d)
+		return
 	}
-	c.origin(&d, x.node, x.typ)
-	failing := T.Under(x.typ) == types.KindResult
-	if failing {
-		d.Notes = append(d.Notes, "a result is handled before its value is used: the program says what happens when it holds an error")
-	} else {
-		d.Notes = append(d.Notes, "an optional is unwrapped before it is used: the program says what happens when there is no value")
-	}
-	if c.orReturn(0, x, true) {
+	if leaves {
 		fix := diag.Fix{Span: source.Span{Start: c.span(x.node).End, End: c.span(x.node).End}, Replacement: " or return", Text: "to leave the function when there is no value, write `or return`"}
 		if failing {
 			fix.Text = "to pass the error on to the caller, write `or return`"
@@ -529,10 +543,7 @@ func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
 		}
 		d.Fixes = []diag.Fix{fix}
 		if u, ok := c.declaredFrom(x); ok {
-			if len(c.declUses) == 0 {
-				c.declUses = map[source.Span]declUse{}
-			}
-			c.declUses[d.Primary.Span] = u
+			c.wantedAt(d.Primary.Span, u)
 		}
 	}
 	if c.inside(x.typ) != types.Invalid {
@@ -540,7 +551,382 @@ func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
 	} else {
 		d.Help = []string{"`" + text + " or { ... }` handles the error where it happens"}
 	}
+	d.Help = append(d.Help, more...)
 	c.report(d)
+}
+
+// absentValue is the part of the message on a value that may be missing which says what the
+// value is, where it comes from, and the rule. headline is the first line.
+func (c *checker) absentValue(x operand, headline string) diag.Diagnostic {
+	d := diag.Diagnostic{
+		Code:    diag.MayBeAbsent,
+		Message: headline,
+		Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.a(x.typ) + ": " + c.holds(x.typ)},
+	}
+	c.origin(&d, x.node, x.typ)
+	if c.info.Types.Under(x.typ) == types.KindResult {
+		d.Notes = append(d.Notes, "a result is handled before its value is used: the program says what happens when it holds an error")
+	} else {
+		d.Notes = append(d.Notes, "an optional is unwrapped before it is used: the program says what happens when there is no value")
+	}
+	return d
+}
+
+// borrowsValue reports whether a variable is declared from `&place`, with no `or` for the
+// place: `h := &g or return` says already what happens when there is no value, and takes no
+// second `or`.
+func (c *checker) borrowsValue(value int32) bool {
+	return c.isBorrow(value) && c.tree.Node(c.strip(c.operandOf(value))).Kind != syntax.NodeOr
+}
+
+// borrowFirst returns the help for an optional that holds a value of a move type in a
+// place which cannot give it away, as `t.next` for a `t` that the caller lent: `or`
+// would take the value out of there, so the way is a borrow in a statement of its own, or
+// `take` where the value is taken over. leaves says that `or return` may stand here, and
+// enclosed and taken are as in mayBeAbsentIn. The answer is empty for every other value.
+func (c *checker) borrowFirst(x operand, leaves bool, enclosed bool, taken bool) []string {
+	T := &c.info.Types
+	none := []string{}
+	if T.Under(x.typ) != types.KindOptional || T.IsCopy(x.typ) || x.dropped || c.isBorrow(x.node) {
+		return none
+	}
+	if k := c.tree.Node(c.strip(x.node)).Kind; k == syntax.NodeCall || k == syntax.NodeOr || k == syntax.NodeTypeAssert {
+		return none // a value of its own
+	}
+	if ok, _ := c.movable(x); ok {
+		return none
+	}
+	name, place, first := c.spare("v", "found"), c.text(x.node), ""
+	if declared, part, ok := c.keptFirst(x); ok {
+		place, first = part, "after `"+declared+"`, "
+	}
+	if taken {
+		if out := c.takeFirst(x, name, place, first, leaves); len(out) > 0 {
+			return out
+		}
+		if out := c.ownFirst(x); len(out) > 0 {
+			return out
+		}
+	}
+	if help := c.readOnlyCall(x); help != "" {
+		return []string{help}
+	}
+	if from, whole := c.mutatingFrom(x); whole {
+		place = c.borrowedPlace(from)
+	}
+	if c.fn < 0 {
+		return []string{"a package variable is given its value outside every function, where nothing can be borrowed first: work the value out in a function, which looks at it in `if " + name + " := &" + place + " { ... }`"}
+	}
+	if !c.standsAlone(x.node) {
+		return []string{"to use the value where it is, " + first + "test for it in a statement of its own: `if " + name + " := &" + place + " { ... }` runs only when the value is there, and borrows it"}
+	}
+	use := ""
+	if enclosed {
+		use = ", and `" + name + "` is used in its place"
+	}
+	out := []string{}
+	if leaves {
+		out = append(out, "to use the value where it is, "+first+"borrow it before this statement: `"+name+" := &"+place+" or return` leaves the function when there is no value"+use)
+	}
+	out = append(out, pick(leaves, "or ", "to use the value where it is, "+first)+"write `if "+name+" := &"+place+" { ... }`, which runs only when the value is there, and borrows it")
+	return out
+}
+
+// mutatingFrom returns, for a variable that borrows an optional `mutating func`, what it was
+// declared from, and true: every call of the function is a write to the place that holds it,
+// which is the place that was borrowed. It returns false for everything else.
+func (c *checker) mutatingFrom(x operand) (int32, bool) {
+	if !c.info.Types.IsMutating(c.inside(x.typ)) || c.fn < 0 || c.tree.Node(c.bare(x.node)).Kind != syntax.NodeIdent {
+		return 0, false
+	}
+	root := c.rootOf(x.node)
+	o := c.info.Objects[root]
+	return o.From, root != 0 && o.Kind == ObjVar && o.Borrow && c.isBorrow(o.From)
+}
+
+// readOnlyCall returns the help of borrowFirst for an optional `mutating func` that is
+// reached through a parameter which only reads: no call of it is allowed there, however the
+// function is borrowed. It returns "" for every other value.
+func (c *checker) readOnlyCall(x operand) string {
+	T := &c.info.Types
+	if !T.IsMutating(c.inside(x.typ)) || c.fn < 0 {
+		return ""
+	}
+	root := c.rootOf(x.node)
+	if from, whole := c.mutatingFrom(x); whole {
+		root = c.rootOf(c.operandOf(from))
+	}
+	o := c.info.Objects[root]
+	called := o.Param && o.Mode == types.ModeDefault && T.Under(c.inside(o.Type)) == types.KindFunc
+	if !o.Param || called || !c.locked(root) {
+		return ""
+	}
+	return "a call of the `" + c.typeName(c.inside(x.typ)) + "` may change what the function captured, and `" + o.Name + "` is only read here: " + c.modeHelp(root, types.ModeInout)
+}
+
+// takeFirst returns the help of borrowFirst for a value that is taken over where it goes:
+// `take` moves it out of a place that may be changed, and leaves `none` there; a place
+// that may not be gives a copy, where the type has one. name is what a borrow is called,
+// and place and first are as in borrowFirst. The answer is empty where neither is a way.
+func (c *checker) takeFirst(x operand, name string, place string, first string, leaves bool) []string {
+	out := []string{}
+	made := c.rootOf(x.node) == 0 // a part of a value that is given a name first
+	if made && first != "" || !made && !c.sealed(c.rootOf(x.node), x.node) {
+		out = append(out, "to give the value away, "+first+"take it out of where it is: `take(&"+place+") or "+pick(leaves, "return", "{ ... }")+"` yields the value and leaves `none` in its place")
+	}
+	if inside := c.inside(x.typ); inside != types.Invalid && c.cloneable(inside) && c.fn >= 0 {
+		out = append(out, pick(len(out) > 0, "or give away a copy: ", "to give away a copy, "+first+"borrow the value: ")+"`if "+name+" := &"+place+" { ... }` runs only when the value is there, and `clone("+name+")` copies it")
+	}
+	return out
+}
+
+// ownFirst returns the help of borrowFirst for a value that is taken over where it goes,
+// and that the function cannot give away, for it is only lent what holds the value: a
+// parameter that is lent is declared `sink`, also where a variable borrows from it, and for
+// anything else the help says whose the value is. The type of a function literal is mostly
+// given by the place it goes to, so no other mode is offered for a parameter of one.
+func (c *checker) ownFirst(x operand) []string {
+	root := c.rootOf(x.node)
+	o := c.info.Objects[root]
+	if root == 0 || o.Kind != ObjVar || c.fn < 0 {
+		return []string{}
+	}
+	if from := c.rootOf(c.madeFrom(root)); from != 0 && o.Borrow && !o.Param && c.givenPlace(o.Name) == 0 {
+		root, o = from, c.info.Objects[from]
+	}
+	if o.Param && o.Mode == types.ModeDefault && o.Func >= 0 && !c.info.Funcs[o.Func].Lit && !c.captured(root) {
+		return []string{c.modeHelp(root, types.ModeSink)}
+	}
+	_, from := c.movable(x)
+	return []string{"the value stays where it is: it cannot be moved out of " + from}
+}
+
+// standsAlone reports whether an expression of the statement being checked can be borrowed
+// in a statement that stands before that one. It cannot where it is looked at only after
+// something else was found to hold, or once more for each turn of a loop, and where it
+// names what the statement declares.
+func (c *checker) standsAlone(node int32) bool {
+	at := c.inStmt
+	if at == 0 {
+		return false
+	}
+	if found, always := c.alwaysRead(at, node); !found || !always {
+		return false
+	}
+	for _, n := range c.tree.Nodes {
+		if n.Kind == syntax.NodeIf && n.D == at {
+			return false // an `else if`: nothing can stand before it
+		}
+	}
+	return !c.namesOwn(node, c.span(at))
+}
+
+// alwaysRead finds an expression in a part of the tree.
+//
+// # Returns
+//
+// Whether it is there, and whether it is worked out once whenever that part is.
+func (c *checker) alwaysRead(at int32, node int32) (bool, bool) {
+	if at == node {
+		return true, true
+	}
+	n := c.tree.Node(at)
+	for _, child := range c.tree.Children(at) {
+		found, always := c.alwaysRead(child, node)
+		if !found {
+			continue
+		}
+		switch n.Kind {
+		case syntax.NodeBinary:
+			always = always && (child == n.A || n.Op != syntax.LogicalAnd && n.Op != syntax.LogicalOr)
+		case syntax.NodeOr:
+			always = always && child == n.A
+		case syntax.NodeFor:
+			always = always && child == n.A
+		case syntax.NodeCase, syntax.NodeFuncLit:
+			always = false
+		}
+		return true, always
+	}
+	return false, false
+}
+
+// namesOwn reports whether an expression names a local variable that is declared inside a
+// part of the program.
+func (c *checker) namesOwn(node int32, within source.Span) bool {
+	if c.tree.Node(node).Kind == syntax.NodeIdent {
+		o := c.info.Objects[c.info.Ref[node]]
+		if o.Kind == ObjVar && o.Func >= 0 && o.Ident != 0 {
+			at := c.span(o.Ident)
+			return within.Start <= at.Start && at.End <= within.End
+		}
+		return false
+	}
+	for _, child := range c.tree.Children(node) {
+		if c.namesOwn(child, within) {
+			return true
+		}
+	}
+	return false
+}
+
+// mayMiss returns the help for an optional that is returned where the function promises
+// a value: context is what the message calls the place it goes to.
+func (c *checker) mayMiss(x operand, target types.Type, context string) []string {
+	T := &c.info.Types
+	if T.Under(x.typ) != types.KindOptional || !strings.HasPrefix(context, "the result of ") || c.fn < 0 || len(c.info.Funcs[c.fn].Results) != 1 {
+		return []string{}
+	}
+	f := c.info.Funcs[c.fn]
+	if f.Lit {
+		return []string{} // its type is given by the place it goes to, as a rule
+	}
+	if ok, _ := c.movable(x); !ok && (x.mode == modeVar || x.place) && !T.IsCopy(x.typ) {
+		return []string{} // what cannot be moved is not returned as an optional either
+	}
+	if f.Fails && T.Under(target) == types.KindResult {
+		target = T.Elem(T.Underlying(target))
+	}
+	if c.way(typed(x.typ), T.Optional(target)).state != wayFound {
+		return []string{}
+	}
+	// The parentheses of a result list are not those of a type, so a type that begins with
+	// one is written in a list of its own, as every optional is before a `!`.
+	declared := c.typeName(T.Optional(target))
+	if f.Fails || strings.HasPrefix(declared, "(") {
+		declared = "(" + declared + ")"
+	}
+	if f.Fails && f.Err != types.Invalid {
+		declared += " ! " + c.typeName(f.Err)
+	}
+	out := []string{"to let the caller see that there may be no value, declare the result as `" + declared + "`"}
+	if inner := c.strip(x.node); c.tree.Node(inner).Kind == syntax.NodeCall {
+		out = append(out, "where the value is there unless the program is wrong, say so: `"+c.text(x.node)+" or { panic(\"...\") }`")
+	}
+	return out
+}
+
+// rangesAbsent reports a loop over an optional or a result. node is the loop. Where the
+// value inside can be ranged over, it is unwrapped as everywhere; where it cannot, an `or`
+// would lead nowhere, and the message says what the loop may be meant to do.
+func (c *checker) rangesAbsent(node int32, x operand) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	over := n.B
+	if c.isBorrow(over) {
+		over = c.operandOf(over)
+	}
+	headline := "a loop cannot range over `" + c.text(over) + "`, which " + c.lost(x.typ)
+	call := c.tree.Node(c.strip(n.B)).Kind == syntax.NodeCall
+	one := c.tree.ListLen(n.A) == 1 && n.Op == syntax.Define
+	elem := c.inside(x.typ)
+	if c.holdsMany(elem) {
+		more := []string{}
+		if made := c.info.Calls[c.strip(n.B)]; call && one && made.Kind == CallBuiltin && made.Builtin == BuiltinPop {
+			// What is popped can be ranged over itself: only the program knows which of
+			// the two loops is meant.
+			more = append(more, "to run the loop once for each value that is popped, write `for "+c.text(c.tree.ListAt(n.A, 0))+" := "+c.text(n.B)+" { ... }`")
+		}
+		c.mayBeAbsentIn(x, headline, false, false, more)
+		return
+	}
+	d := c.absentValue(x, headline)
+	if elem == types.Invalid {
+		// A result with no value, or with several.
+		d.Help = []string{"handle the error in a statement before the loop, and loop over a value that is there by then"}
+		c.report(d)
+		return
+	}
+	name := c.spare("v", "found")
+	if count := c.tree.ListLen(n.A); count > 0 && n.Op == syntax.Define {
+		if last := c.tree.ListAt(n.A, count-1); c.tree.Node(last).Kind == syntax.NodeIdent && c.tree.Name(last) != "_" {
+			name = c.tree.Name(last)
+		}
+	}
+	place, first := c.text(over), ""
+	if (x.mode == modeVar || x.mode == modeMapEntry || x.place) && !T.IsCopy(x.typ) {
+		if declared, part, ok := c.keptFirst(x); ok {
+			place, first = part, "after `"+declared+"`, "
+		}
+		place = "&" + place
+	}
+	once := "to run the body once, where there is a value, " + first + "write `if " + name + " := " + place + " { ... }"
+	if T.Under(x.typ) == types.KindResult {
+		// Only an `else` block may let go of the error.
+		once += " else { ... }`, whose `else` block sees the error as `err`"
+	} else {
+		once += "`"
+	}
+	switch each := call && T.Under(x.typ) == types.KindOptional && c.callChanges(c.strip(n.B)); {
+	case each && one:
+		// `for x := next(&s)` runs once for each value, until there is none.
+		d.Fixes = []diag.Fix{{
+			Span:        source.Span{Start: c.span(c.tree.ListAt(n.A, 0)).End, End: c.span(n.B).Start},
+			Replacement: " := ",
+			Text:        "without `range`, the loop makes the call for each turn, and ends when it yields no value",
+		}}
+		if made := c.info.Calls[c.strip(n.B)]; made.Kind == CallBuiltin && made.Builtin != BuiltinPop {
+			// `take` and `delete` yield nothing the second time, unless the body puts
+			// another value there.
+			d.Help = []string{once}
+		}
+	case each:
+		d.Help = []string{"to make the call for each turn, until it yields no value, write `for " + name + " := " + place + " { ... }`"}
+	default:
+		d.Notes = append(d.Notes, "a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and "+pick(T.Under(elem) == types.KindParam, "what `"+c.typeName(elem)+"` stands for need be none of these", c.a(elem)+" is none of these"))
+		d.Help = []string{once}
+		if T.Under(x.typ) == types.KindResult && c.orReturn(0, x, true) {
+			d.Help = append(d.Help, "to pass the error on to the caller, write `"+name+" := "+place+" or return` in place of the loop, and use `"+name+"` after it")
+		}
+	}
+	c.report(d)
+}
+
+// holdsMany reports whether a `range` loop can go over a value of a type.
+func (c *checker) holdsMany(t types.Type) bool {
+	T := &c.info.Types
+	if t == types.Invalid {
+		return false
+	}
+	switch T.Under(t) {
+	case types.KindArray, types.KindSlice, types.KindMap:
+		return true
+	case types.KindFunc:
+		return c.rangeable(T.Underlying(t))
+	}
+	return T.IsInteger(t) || T.IsString(t)
+}
+
+// callChanges reports whether a call is given something that it may change, so that the
+// same call may yield another value the next time: an argument written with `&`, a
+// receiver in the mode `inout`, or a value with a cell in it, which changes also where it
+// is only read. A function value is taken to change what it captured.
+func (c *checker) callChanges(node int32) bool {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	call := c.info.Calls[node]
+	if call.Kind == CallBuiltin && call.Builtin == BuiltinDelete {
+		return true // the map is named without `&`
+	}
+	if call.Kind == CallBuiltin && call.Builtin != BuiltinPop && call.Builtin != BuiltinTake {
+		return false
+	}
+	for i := 0; i < c.tree.ListLen(n.B); i++ {
+		arg := c.tree.ListAt(n.B, i)
+		if t := c.info.TypeOf[c.strip(arg)]; c.isBorrow(arg) || t != types.Invalid && T.HoldsCell(t) {
+			return true
+		}
+	}
+	if call.Kind != CallFunc && call.Kind != CallMethod && call.Kind != CallInterface {
+		return true
+	}
+	if at := c.info.Sel[c.strip(n.A)]; call.Kind == CallInterface && at != 0 {
+		// The method that an interface or a constraint lists: it has a mode, and no
+		// receiver of its own.
+		return c.info.Selections[at].Asked.Mode == types.ModeInout
+	}
+	recv := c.info.Funcs[call.Func].Recv
+	return recv != 0 && (c.info.Objects[recv].Mode == types.ModeInout || T.HoldsCell(c.info.Objects[recv].Type))
 }
 
 // declUse is a use of a local variable that E0502 reports, where the variable was
@@ -549,6 +935,17 @@ type declUse struct {
 	obj   int32 // the variable
 	use   int32 // the identifier that uses it
 	value int32 // the expression it was declared from
+	// held is, for a variable that borrows an optional, how many helps the message begins
+	// with that say how to borrow the value at the use.
+	held int
+}
+
+// wantedAt remembers the use that a message is about, for fixAtDeclarations.
+func (c *checker) wantedAt(at source.Span, u declUse) {
+	if len(c.declUses) == 0 {
+		c.declUses = map[source.Span]declUse{}
+	}
+	c.declUses[at] = u
 }
 
 // declaredFrom finds where a variable used as the value it may hold was declared, when
@@ -616,13 +1013,19 @@ func (c *checker) fixAtDeclarations() {
 	for i := range c.diags {
 		d := &c.diags[i]
 		u, ok := c.declUses[d.Primary.Span]
-		if !ok || d.Code != diag.MayBeAbsent || !every[u.obj] || len(d.Fixes) != 1 {
+		borrows := u.held > 0 && u.held <= len(d.Help)
+		if !ok || d.Code != diag.MayBeAbsent || !every[u.obj] || (len(d.Fixes) != 1 && !borrows) {
 			continue
 		}
 		name := c.info.Objects[u.obj].Name
 		span := c.span(u.value)
 		fix := diag.Fix{Span: source.Span{Start: span.End, End: span.End}, Replacement: " or return"}
-		if k := c.tree.Node(u.value).Kind; k == syntax.NodeUnary || k == syntax.NodeBinary {
+		if borrows {
+			// `&place or return` borrows what the place holds.
+			help := []string{"to test for the value instead, write `if " + name + " := " + c.text(u.value) + " { ... }` where `" + name + "` is declared: it runs only when the value is there"}
+			help = append(help, d.Help[u.held:]...)
+			d.Help = help
+		} else if k := c.tree.Node(u.value).Kind; k == syntax.NodeUnary || k == syntax.NodeBinary {
 			// `or` binds tighter than an operator: `<-ch or return` would handle `ch`.
 			fix.Span = span
 			fix.Replacement = "(" + c.tree.Text(u.value) + ") or return"

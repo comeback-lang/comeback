@@ -1,0 +1,17 @@
+package main
+
+// The label says where the borrow was given what it only reads.
+type Node struct {
+	v    int
+	kids []Node
+}
+
+func f(tree inout Node, shown Node) {
+	p := &tree
+	println(p.v)
+	p = &shown
+	p.v = 3
+}
+
+func main() {
+}

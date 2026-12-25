@@ -46,7 +46,7 @@ const (
 	// useGiven is the argument for the `sink` parameter that the `from` clause of an
 	// adapter names: the function takes it over, with whatever it borrows from.
 	useGiven
-	// useDropped is the value of an expression statement, and what is assigned to
+	// useDropped is the value of an expression statement, and what is given to
 	// `_`: it is dropped where it is made.
 	useDropped
 )
@@ -474,8 +474,11 @@ func (c *checker) readParam(obj int32) int32 {
 func (c *checker) readsOnly(d *diag.Diagnostic, o Object) {
 	what := c.litFor[o.Func]
 	d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a parameter of a function literal that is passed for " + what}}
-	d.Notes = append(d.Notes, "the type of "+what+" comes from a function that is written with a type parameter where `"+o.Name+"` is a `"+c.typeName(o.Type)+"`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given")
+	d.Notes = append(d.Notes, "the type of "+what+" comes from a function that is written with a type parameter where `"+o.Name+"` is "+c.a(o.Type)+". Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given")
 	d.Help = []string{"where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `" + o.Name + " " + c.typeName(o.Type) + "`, and not with a type parameter"}
+	if T := &c.info.Types; T.Kind(o.Type) == types.KindParam {
+		d.Help = []string{"where the functions have to be called, do it where the constraint says that they are functions: in the body of the function that declares the type parameter, or in one whose type parameter has the same constraint"}
+	}
 }
 
 // fromLit returns the function type want, which is expected of the literal fi, with the
@@ -939,8 +942,8 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 			Help:    []string{"call the method where the value is given away: `" + c.text(node) + pick(len(c.info.Funcs[fi].Params) == 0, "()", "(...)") + "`, or wrap the call in a function literal that takes the value as a `sink` parameter"},
 		}
 		switch decl := c.info.Funcs[fi].Decl; {
-		case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeFuncDecl && c.tree.Node(decl).D != 0:
-			d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"}}
+		case c.declOf(fi) != 0 && c.tree.Node(c.declOf(fi)).D != 0:
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(c.declOf(fi)).D).B), Text: "`" + name + "` takes its receiver by `sink`"}}
 		case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeMethodSpec:
 			// A method that an interface lists: the interface says what a call does.
 			d.Notes = []string{"a method value is a function that holds the value its method is called on; a method that an interface lists as `sink` takes that value over when it is called, and a second call would find nothing"}

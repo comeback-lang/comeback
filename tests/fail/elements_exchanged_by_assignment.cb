@@ -1,0 +1,52 @@
+package main
+
+// Go's way to exchange two elements moves each out of its place; `swap` exchanges them.
+type Row struct {
+	xs []int
+}
+
+func down(rows inout []Row, i int) {
+	rows[i], rows[len(rows)-1] = rows[len(rows)-1], rows[i]
+}
+
+func down2(rows inout []Row, i int, j int) {
+	rows[i], rows[j] = rows[j], rows[i]
+}
+
+type H struct {
+	rows []Row
+}
+
+func (h inout H) Swap(i int, j int) {
+	h.rows[i], h.rows[2*j+1] = h.rows[2*j+1], h.rows[i]
+}
+
+// What `swap` does not take is not offered to it.
+func entry(m inout map[string][]int, xs inout [][]int) {
+	m["a"], xs[0] = xs[0], m["a"]
+}
+
+func window(xs inout [][]int) {
+	xs[0:1][0], xs[1] = xs[1], xs[0:1][0]
+}
+
+func borrowed(xs inout [][]int) {
+	w := &xs[0]
+	w, xs[1] = xs[1], w
+}
+
+func lent(ys inout [][]int, zs [][]int) {
+	ys[0], zs[0] = zs[0], ys[0]
+}
+
+type Pair struct {
+	a []int
+	b []int?
+}
+
+func apart(p inout Pair) {
+	p.b, p.a = p.a, p.b
+}
+
+func main() {
+}

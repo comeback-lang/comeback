@@ -1,0 +1,43 @@
+package main
+
+import "iter"
+
+// The blank name takes no value: a function value that may borrow from values of the
+// caller is given to it in every form, and is used after that.
+func declared(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	var _ = seq
+	var _ iter.Seq[int] = seq
+	return seq
+}
+
+func beside(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	_, n := seq, 1
+	println(n)
+	return seq
+}
+
+func assigned(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	_, _ = seq, 1
+	_ = seq
+	return seq
+}
+
+func values(xs []int) iter.Seq[int] from xs {
+	return func(yield func(int) bool) {
+		for i := 0; i < len(xs); i++ {
+			if !yield(xs[i]) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	for x := range assigned(beside(declared(values(xs)))) {
+		println(x)
+	}
+	var _ = values(xs)
+	_, n := values(xs), len(xs)
+	println(n, len(xs))
+}

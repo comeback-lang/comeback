@@ -1,0 +1,110 @@
+error[E0703]: `a` is used after it was moved
+  at fail/help_names_hidden_builtin_after_move.cb:8:14
+  |
+7 |     b := a
+  |          ~ `a` is moved here
+8 |     println(len(a), len(b), clone)
+  |                 ^ `a` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: use `a` before it is moved, or read the value afterwards from where it went
+help: the `clone` that is meant is the predeclared one, which variable `clone` of this program hides here: give that another name first
+
+error[E0703]: `c` is used after it was moved
+  at fail/help_names_hidden_builtin_after_move.cb:15:15
+   |
+14 |     d := c
+   |          ~ `c` is moved here
+15 |     clone := len(c) + len(d)
+   |                  ^ `c` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `c`, move a copy of it: `clone(c)`
+help: use `c` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `e` is used after it was moved
+  at fail/help_names_hidden_builtin_after_move.cb:26:14
+   |
+23 |         g := e
+   |              ~ `e` is moved here
+  ...
+26 |     println(len(e))
+   |                 ^ `e` may hold no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: to keep `e`, move a copy of it: `clone(e)`
+help: use `e` before it is moved, or read the value afterwards from where it went
+help: the `clone` that is meant is the predeclared one, which variable `clone` of this program hides here: give that another name first
+
+error[E0703]: `i` is used after it was moved
+  at fail/help_names_hidden_builtin_after_move.cb:32:14
+   |
+31 |     j := i
+   |          ~ `i` is moved here
+32 |     println(len(i), len(j))
+   |                 ^ `i` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `i`, move a copy of it: `clone(i)`
+help: use `i` before it is moved, or read the value afterwards from where it went
+help: the `clone` that is meant is the predeclared one, which type parameter `clone` of this program hides here: give that another name first
+
+error[E0703]: `clone` is used after it was moved
+  at fail/help_names_hidden_builtin_after_move.cb:40:23
+   |
+39 |         k := clone
+   |              ~~~~~ `clone` is moved here
+40 |         println(len(k), len(clone))
+   |                             ^^^^^ `clone` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `clone`, move a copy of it: `clone(clone)`
+help: use `clone` before it is moved, or read the value afterwards from where it went
+help: the `clone` that is meant is the predeclared one, which variable `clone` of this program hides here: give that another name first
+
+error[E0703]: `a` is used after it was moved
+  at fail/help_names_hidden_builtin_after_move.cb:51:14
+   |
+50 |     b := a
+   |          ~ `a` is moved here
+51 |     println(len(a), len(b))
+   |                 ^ `a` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: use `a` before it is moved, or read the value afterwards from where it went
+
+error[E1303]: the result `out` may hold no value when the function recovers from a panic
+  at fail/help_names_hidden_builtin_after_move.cb:60:2
+   |
+56 |     defer func() { recover() }()
+   |     ~~~~~ the deferred call can stop a panic, and the function then returns
+57 |     out = []int{1}
+58 |     kept := out
+   |             ~~~ `out` is moved here
+59 |     replace := len(kept)
+60 |     shown(replace)
+   |     ^^^^^^^^^^^^^^ a panic in this call can be recovered, and `out` holds no value then
+   |
+note: after a recovery a function returns what its named results hold, so each of them holds a value wherever a panic can come from
+note: a slice is a move type: the function gives it away, and gets no value back for it on the way of a panic
+help: leave a value behind: write `replace(&out, []int{})` in the place of `out`
+help: or move a copy of it: `clone(out)`
+
+error[E1305]: the result `last` may hold no value in this deferred call
+  at fail/help_names_hidden_builtin_after_move.cb:69:25
+   |
+69 |     defer func() { println(last.name) }()
+   |                            ^^^^ `last` is used here, and holds nothing when a panic leaves the function after `last` was moved
+70 |     if clone := 1; clone > 0 {
+71 |         kept := last
+   |                 ~~~~ `last` is moved here
+   |
+note: an owning pointer is a move type. A deferred call also runs when a panic leaves the function, and nothing gives `last` a value back on that way
+help: leave a value behind: write `replace(&last, value)` in the place of `last`
+help: or move a copy of it: `clone(last)`
+help: the `clone` that is meant is the predeclared one, which variable `clone` of this program hides here: give that another name first
+
+cb: found 8 errors; run `cb explain E0703` to read more about the first

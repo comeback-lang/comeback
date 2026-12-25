@@ -1,0 +1,42 @@
+error[E0402]: `pop(&s)` is of type `int?`, but variable `s` is `[]int`
+  at fail/builtin_that_changes_assigned_back.cb:7:6
+  |
+6 |     s := []int{1, 2}
+  |     ~ variable `s` is declared here
+7 |     s = pop(&s)
+  |         ^^^^^^^ expected `[]int`, found `int?`
+  |
+note: `pop` changes `s` where it is, and yields the element it took off: nothing is assigned back. Only the result of `append` is
+help: make the call alone
+  |
+7 |     s = pop(&s)
+  |     ---
+
+error[E0402]: `delete(m, "a")` is of type `int?`, but variable `m` is `map[string]int`
+  at fail/builtin_that_changes_assigned_back.cb:9:6
+  |
+8 |     m := map[string]int{"a": 1}
+  |     ~ variable `m` is declared here
+9 |     m = delete(m, "a")
+  |         ^^^^^^^^^^^^^^ expected `map[string]int`, found `int?`
+  |
+note: `delete` changes `m` where it is, and yields the entry it removed: nothing is assigned back. Only the result of `append` is
+help: make the call alone
+  |
+9 |     m = delete(m, "a")
+  |     ---
+
+error[E0801]: `&` cannot be used here
+  at fail/builtin_that_changes_assigned_back.cb:11:8
+   |
+11 |     clear(&m)
+   |           ^ a borrow is not a value that can be stored, returned or computed with
+   |
+note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`
+note: comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`
+help: remove the `&`
+   |
+11 |     clear(&m)
+   |           -
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

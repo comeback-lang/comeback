@@ -4593,6 +4593,10 @@ Give the parameter the name _, and the word after it is its mode:
 
 A name of your own does as well, and tells the reader more: Read(p inout []byte) int.
 
+The mode inout var stands after the name in the same way. Where there is a name and the
+mode is written before it, as in func fill(inout p []byte), the two change places:
+func fill(p inout []byte).
+
 In the declaration of a function the same spelling is accepted, since Go code names
 parameters that way: func drain(sink Writer) has a parameter named sink that is lent for
 reading. A call that passes &x for it gets a message that points at the name (E0801).

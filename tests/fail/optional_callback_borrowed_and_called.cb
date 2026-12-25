@@ -1,0 +1,38 @@
+package main
+
+// A callback that may be absent is borrowed where it is declared, and what a call may
+// change has to be lent for writing.
+type Hooks struct {
+	seen  (func(int) int)?
+	count (mutating func(int) int)?
+}
+
+func each(visit (func(int))?) {
+	g := &visit
+	g(1)
+}
+
+func again(visit (func(int))?) {
+	known := &visit
+	if known == none {
+		return
+	}
+	known(1)
+}
+
+func read(h Hooks) {
+	println(h.seen(1))
+	println(h.count(1))
+}
+
+func kept(h Hooks) {
+	count := &h.count
+	println(count(1))
+}
+
+func written(h inout Hooks) {
+	println(h.count(1))
+}
+
+func main() {
+}

@@ -1,0 +1,25 @@
+error[E0410]: `p` is written through, and `tree.kids[0:2][1]` cannot be written
+  at fail/borrow_given_part_of_window_written.cb:12:6
+   |
+11 |     p.v = 1
+   |     ~~~ `p` is written through here
+12 |     p = &tree.kids[0:2][1]
+   |         ^^^^^^^^^^^^^^^^^^ this place is read only
+   |          ~~~~~~~~~~~~~~ `tree.kids[0:2]` is a window made without `&`, to read through
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: where the elements are to be written, give the window a name and write through that: `w := &tree.kids[0:2]`, and borrow from that
+help: declare a second variable for the borrow that only reads
+
+error[E0410]: `p` is written through, and `shown.kids[0:2][1]` cannot be written
+  at fail/borrow_given_part_of_window_written.cb:20:6
+   |
+19 |     p.v = 1
+   |     ~~~ `p` is written through here
+20 |     p = &shown.kids[0:2][1]
+   |         ^^^^^^^^^^^^^^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

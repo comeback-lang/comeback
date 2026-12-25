@@ -1,0 +1,26 @@
+error[E0410]: `xs` is assigned, but the parameter `xs` is read only
+  at fail/append_to_parameter_lent.cb:5:2
+  |
+4 | func add(xs []int) {
+  |          ~~ `xs` is declared in the default mode, which borrows it for reading
+5 |     xs = append(xs, 1)
+  |     ^^ this would change what the caller lent
+  |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change how many elements the caller's slice has, declare the parameter `inout var`: `xs inout var []int`; the caller then passes the variable that owns the slice with `&`
+help: a slice parameter can be given another window of itself, as in `xs = xs[1:]`, or of any slice that is reached through a parameter in the default mode, as in `xs = t.rows[i][:]` with a parameter `t`; for a slice that the function owns, declare a variable: `mine := clone(xs)`
+
+error[E0422]: `xs` is a window and cannot grow
+  at fail/append_to_parameter_lent.cb:9:14
+  |
+9 |     xs = append(xs, 1)
+  |                 ^^ `xs` is an `inout` parameter: a window of the caller's slice
+  |
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: to do without `var`, the function takes the slice over and returns the new one, as `append` does: `func ...(xs sink []int) []int`; the caller writes `x = f(x)`
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+  |
+8 | func add2(xs inout var []int) {
+  |                    +++
+
+cb: found 2 errors; run `cb explain E0410` to read more about the first

@@ -146,7 +146,7 @@ type shown struct {
 // are given no values in it.
 func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l := lowerer{tree: tree, info: info, turns: turns, pkg: info.Packages[info.Target].Name, globals: map[int32]int32{}}
-	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}}
+	l.prog = mir.Program{File: tree.File, Funcs: []mir.Func{}, Globals: []mir.Global{}, Start: []int32{}, Main: -1, Packages: []mir.Package{}, Files: []mir.File{}, Hides: info.Hides}
 	for p, pkg := range info.Packages {
 		l.prog.Packages = append(l.prog.Packages, mir.Package{Prefix: l.prefix(int32(p)), Name: pkg.Name, Held: pkg.Held})
 	}

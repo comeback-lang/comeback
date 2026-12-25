@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/constant"
+	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -31,6 +32,9 @@ type Program struct {
 	// may leave them empty.
 	Packages []Package
 	Files    []File
+	// Hides says where the program hides a predeclared function, for the helps of the
+	// ownership checker. No pass reads anything else from it.
+	Hides []diag.Hidden
 }
 
 // Package is one package of the program.

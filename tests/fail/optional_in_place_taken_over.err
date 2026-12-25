@@ -1,0 +1,149 @@
+error[E0502]: `n.next` may be absent, but parameter `n` of `keeps` is `*Node`
+  at fail/optional_in_place_taken_over.cb:29:8
+   |
+29 |     keeps(n.next)
+   |           ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give the value away, take it out of where it is: `take(&n.next) or return` yields the value and leaves `none` in its place
+help: or give away a copy: `if v := &n.next { ... }` runs only when the value is there, and `clone(v)` copies it
+
+error[E0502]: `n.next` may be absent, but `h.node` is `*Node`
+  at fail/optional_in_place_taken_over.cb:33:11
+   |
+33 |     h.node = n.next
+   |              ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give the value away, take it out of where it is: `take(&n.next) or return` yields the value and leaves `none` in its place
+help: or give away a copy: `if v := &n.next { ... }` runs only when the value is there, and `clone(v)` copies it
+
+error[E0502]: `n.next` may be absent, but the result of `returned` is `*Node`
+  at fail/optional_in_place_taken_over.cb:37:9
+   |
+37 |     return n.next
+   |            ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give the value away, take it out of where it is: `take(&n.next) or { ... }` yields the value and leaves `none` in its place
+help: or give away a copy: `if v := &n.next { ... }` runs only when the value is there, and `clone(v)` copies it
+
+error[E0502]: `n.next` may be absent, but parameter `n` of `keeps` is `*Node`
+  at fail/optional_in_place_taken_over.cb:41:8
+   |
+41 |     keeps(n.next)
+   |           ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give away a copy, borrow the value: `if v := &n.next { ... }` runs only when the value is there, and `clone(v)` copies it
+
+error[E0701]: `m["a"]` cannot be read as a value: that would move the entry out of the map `m`
+  at fail/optional_in_place_taken_over.cb:45:8
+   |
+45 |     keeps(m["a"])
+   |           ^^^^^^ a `*Node` is moved, not copied
+   |
+note: an owning pointer is a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it: `&m["a"] or { ... }`, or `if v := &m["a"] { ... }`
+help: to take the entry out of the map, write `delete(m, "a")`, which yields it as an optional
+
+error[E0502]: `s.node` may be absent, but the result of `opened` is `*Door`
+  at fail/optional_in_place_taken_over.cb:50:9
+   |
+50 |     return s.node
+   |            ^^^^^^ this is a `*Door?`: a `*Door`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give the value away, take it out of where it is: `take(&s.node) or { ... }` yields the value and leaves `none` in its place
+
+error[E0502]: `root.next` may be absent, but variable `second` is `*Node`
+  at fail/optional_in_place_taken_over.cb:56:20
+   |
+56 | var second *Node = root.next
+   |                    ^^^^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give the value away, take it out of where it is: `take(&root.next) or { ... }` yields the value and leaves `none` in its place
+
+error[E0502]: `d.shape` may be absent, but parameter `s` of `fills` is `Shape`
+  at fail/optional_in_place_taken_over.cb:72:8
+   |
+72 |     fills(d.shape)
+   |           ^^^^^^^ this is a `Shape?`: a `Shape`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to take the value over, declare the parameter `sink`: `d sink Drawn`; the caller then gives it away
+
+error[E0502]: `t` may be absent, but parameter `s` of `fills` is `Shape`
+  at fail/optional_in_place_taken_over.cb:78:8
+   |
+77 |     t := &at
+   |     ~ `t` is declared here, as a `Shape?`
+78 |     fills(t)
+   |           ^ this is a `Shape?`: a `Shape`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give the value away, take it out of where it is: `take(&t) or return` yields the value and leaves `none` in its place
+
+error[E0502]: `u` may be absent, but parameter `s` of `fills` is `Shape`
+  at fail/optional_in_place_taken_over.cb:83:8
+   |
+82 |     u := &seen
+   |     ~ `u` is declared here, as a `Shape?`
+83 |     fills(u)
+   |           ^ this is a `Shape?`: a `Shape`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to take the value over, declare the parameter `sink`: `seen sink Shape?`; the caller then gives it away
+
+error[E0502]: `many[0]` may be absent, but parameter `s` of `fills` is `Shape`
+  at fail/optional_in_place_taken_over.cb:87:8
+   |
+87 |     fills(many[0])
+   |           ^^^^^^^ this is a `Shape?`: a `Shape`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to take the value over, declare the parameter `sink`: `many sink ...(Shape?)`; the caller then gives it away
+
+error[E0502]: `what` may be absent, but parameter `s` of `fills` is `Shape`
+  at fail/optional_in_place_taken_over.cb:99:8
+   |
+98 | func (b Brush) paint(what Shape?) {
+   |                      ~~~~ `what` is declared here, as a `Shape?`
+99 |     fills(what)
+   |           ^^^^ this is a `Shape?`: a `Shape`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to take the value over, declare the parameter `sink`: `what sink Shape?`; the caller then gives it away; the interface `Painter` lists `paint`, and has to list it the same way
+
+error[E0502]: `v` may be absent, but the result of `first` is `T`
+  at fail/optional_in_place_taken_over.cb:103:9
+    |
+102 | func first[T any](v T?) T {
+    |                   ~ `v` is declared here, as a `T?`
+103 |     return v
+    |            ^ this is a `T?`: a `T`, or nothing
+    |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to take the value over, declare the parameter `sink`: `v sink T?`; the caller then gives it away
+
+error[E0502]: `h.xs` may be absent, but variable `xs` is `[]int`
+  at fail/optional_in_place_taken_over.cb:107:17
+    |
+107 |     var xs []int = h.xs
+    |                    ^^^^ this is a `[]int?`: a `[]int`, or nothing
+    |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give away a copy, borrow the value: `if v := &h.xs { ... }` runs only when the value is there, and `clone(v)` copies it
+
+error[E0502]: `m[s]` may be absent, but the result of the function literal is `int`
+  at fail/optional_in_place_taken_over.cb:117:41
+    |
+117 |     return use(func(s string) int { return m[s] })
+    |                                            ^^^^ this is an `int?`: an `int`, or nothing
+    |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `m[s] or { ... }` gives a value to use in its place, and `if v := m[s] { ... }` runs only when the value is there
+
+cb: found 15 errors; run `cb explain E0502` to read more about the first

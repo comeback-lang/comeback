@@ -22,6 +22,44 @@ func Check(p mir.Program) []diag.Diagnostic {
 // in one function does not hide the mistakes of the program in the rest. A finding
 // that would be a mistake of cb is left out too: the verifier has reported one.
 func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
+	diags := followed(p, skip)
+	for i, d := range diags {
+		at := d.Primary.Span.Start
+		if d.HelpAt.End > 0 {
+			at = d.HelpAt.Start
+		}
+		diags[i].SeeHidden(p.File, hiddenAt(p.Hides, at))
+	}
+	return diags
+}
+
+// hiddenAt returns the predeclared functions that are hidden at a place of the source. The
+// innermost declaration of a name is the one that the name means there.
+func hiddenAt(hides []diag.Hidden, at int) []diag.Hidden {
+	out := []diag.Hidden{}
+	for _, h := range hides {
+		if at < h.In.Start || h.In.End < at {
+			continue
+		}
+		known := false
+		for i, o := range out {
+			if o.Name != h.Name {
+				continue
+			}
+			known = true
+			if h.In.End-h.In.Start < o.In.End-o.In.Start {
+				out[i] = h
+			}
+		}
+		if !known {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// followed follows every function that is not left out, and returns what is wrong.
+func followed(p mir.Program, skip []bool) []diag.Diagnostic {
 	diags := []diag.Diagnostic{}
 	made := map[string]int{}
 	found := []inInstances{}
@@ -356,6 +394,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		}
 	} else {
 		d.Related = []diag.Label{label}
+		d.HelpAt = move.span // what keeps the value is written where it is moved
 	}
 	d.Notes = []string{T.WhyMoves(t) + ": each value has one owner, and a value that is moved is no longer where it was"}
 	if taken && T.HasCleanup(t) {

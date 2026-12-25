@@ -585,6 +585,7 @@ func (c *checker) unsure(holder mir.Local, span source.Span, st rescue) {
 		t := c.resultType(holder)
 		d.Primary.Text = name + " is used here, and holds nothing when a panic leaves the function after " + name + " was moved"
 		d.Related = []diag.Label{{Span: home.moved, Text: name + " is moved here"}}
+		d.HelpAt = home.moved
 		d.Notes = []string{c.p.Types.WhyMoves(t) + ". A deferred call also runs when a panic leaves the function, and nothing gives " + name + " a value back on that way"}
 		d.Help = []string{}
 		if returning(c.p.File, home.moved) {

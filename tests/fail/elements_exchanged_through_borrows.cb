@@ -1,0 +1,77 @@
+package main
+
+// A borrow on the way to a place changes nothing for `swap`, as long as the two places are
+// parts of what one borrow refers to, or parts that lie apart.
+type Two struct {
+	a [][]int
+	b [][]int
+}
+
+func turned(all inout []Two) {
+	for _, t := range &all {
+		t.a, t.b = t.b, t.a
+	}
+}
+
+func rows(tables inout [][][]int) {
+	for _, r := range &tables {
+		r[0], r[1] = r[1], r[0]
+	}
+}
+
+func entry(m inout map[string][][]int) {
+	found := &m["a"] or return
+	found[0], found[1] = found[1], found[0]
+}
+
+func owned(p inout *Two?) {
+	q := &p or return
+	q.a, q.b = q.b, q.a
+}
+
+func window(xs inout [][]int, i int) {
+	w := &xs[i:]
+	w[0], w[i] = w[i], w[0]
+}
+
+// Two borrows of different fields.
+func fields(p inout Two) {
+	left := &p.a
+	right := &p.b
+	left[0], right[1] = right[1], left[0]
+}
+
+func beside(p inout Two) {
+	kept := &p.a
+	kept[0], p.b[1] = p.b[1], kept[0]
+}
+
+func below(all inout []Two, i int) {
+	one := &all[i]
+	x := &one.a
+	y := &one.b
+	x[0], y[0] = y[0], x[0]
+}
+
+// What the one place borrows from holds the other, or may hold it: `swap` is not offered.
+func elements(tables inout [][][]int) {
+	first := &tables[0]
+	second := &tables[1]
+	first[0], second[1] = second[1], first[0]
+}
+
+func whole(p inout Two) {
+	it := &p
+	it.a, p.b = p.b, it.a
+}
+
+func again(p inout Two) {
+	g := &p.a
+	if len(p.a) == 0 {
+		g = &p.b
+	}
+	g[0], p.b[0] = p.b[0], g[0]
+}
+
+func main() {
+}

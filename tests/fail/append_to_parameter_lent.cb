@@ -1,0 +1,13 @@
+package main
+
+// A slice that is lent does not grow; one that is lent as the variable that owns it does.
+func add(xs []int) {
+	xs = append(xs, 1)
+}
+
+func add2(xs inout []int) {
+	xs = append(xs, 1)
+}
+
+func main() {
+}

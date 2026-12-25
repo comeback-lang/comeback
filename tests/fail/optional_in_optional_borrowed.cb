@@ -1,0 +1,25 @@
+package main
+
+// A borrow that an `or` unwrapped may refer to an optional again. The `or` that is there
+// already takes no second one behind it: the value is borrowed in a statement of its own.
+type Line struct {
+	cells []int
+}
+
+func nested(at inout (Line?)?) {
+	h := &at or return
+	println(len(h.cells))
+}
+
+func entry(m inout map[string](Line?)) {
+	found := &m["a"] or return
+	println(len(found.cells))
+}
+
+func block(at inout (Line?)?) {
+	there := &at or { return }
+	println(len(there.cells))
+}
+
+func main() {
+}

@@ -1,0 +1,15 @@
+File package=main
+
+error[E0817]: `inout` is the name of this parameter, not its mode
+  at Mode/var_after_inout_as_a_name.cb:3:11
+  |
+3 | func fill(inout var []byte, n int) {
+  |           ^^^^^ read as a name: a mode follows the name it applies to
+  |                 ~~~ `var` stands after the mode `inout`, and there is none before it
+  |
+note: a mode stands after the name of its parameter, as in `dst inout var []byte`, so that a parameter that Go code names `inout` keeps its meaning
+help: where the function uses the parameter, give it a name of its own in place of `_`
+help: name the parameter `_`, and `inout var` is its mode
+  |
+3 | func fill(_ inout var []byte, n int) {
+  |           +

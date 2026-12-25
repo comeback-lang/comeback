@@ -5,6 +5,6 @@ error[E0502]: `*` reads what a pointer owns, and `n.next` may be absent
   |              ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
   |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `n.next or { ... }` gives a value to use in its place, and `if v := n.next { ... }` runs only when the value is there
+help: to use the value where it is, write `if v := &n.next { ... }`, which runs only when the value is there, and borrows it
 
 cb: found 1 error; run `cb explain E0502` to read more about it

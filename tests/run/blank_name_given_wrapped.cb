@@ -1,0 +1,28 @@
+package main
+
+// A value that is given to the blank name with a declared type is wrapped into that
+// type, and dropped where it is made.
+type Work interface {
+	int | func() int
+}
+
+type Told struct {
+	name string
+}
+
+func (t inout Told) cleanup() {
+	println("cleanup", t.name)
+}
+
+func main() {
+	xs := []int{1, 2}
+	n := 3
+	var _ any = func() { println(len(xs)) }
+	var _ (func())? = func() { println(n) }
+	var _ Work = func() int { return n }
+	var _ func() = func() { println(n) }
+	println("before")
+	var _ any = Told{name: "first"}
+	var _ Told? = Told{name: "second"}
+	println("after", n)
+}

@@ -1,0 +1,171 @@
+error[E0701]: `rows[len(rows)-1]` cannot be stored in `rows[i]`: that would move it out of the parameter `rows`, which the caller lent for writing
+  at fail/elements_exchanged_by_assignment.cb:9:31
+  |
+8 | func down(rows inout []Row, i int) {
+  |           ~~~~ `rows` is declared in the mode `inout`, which borrows it from the caller
+9 |     rows[i], rows[len(rows)-1] = rows[len(rows)-1], rows[i]
+  |                                  ^^^^^^^^^^^^^^^^^ a `Row` is moved, not copied
+  |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+  |
+9 |     swap(&rows[i], &rows[len(rows)-1])
+  |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `rows[j]` cannot be stored in `rows[i]`: that would move it out of the parameter `rows`, which the caller lent for writing
+  at fail/elements_exchanged_by_assignment.cb:13:21
+   |
+12 | func down2(rows inout []Row, i int, j int) {
+   |            ~~~~ `rows` is declared in the mode `inout`, which borrows it from the caller
+13 |     rows[i], rows[j] = rows[j], rows[i]
+   |                        ^^^^^^^ a `Row` is moved, not copied
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+13 |     swap(&rows[i], &rows[j])
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `h.rows[2*j+1]` cannot be stored in `h.rows[i]`: that would move it out of the receiver `h`, which the caller lent for writing
+  at fail/elements_exchanged_by_assignment.cb:21:29
+   |
+20 | func (h inout H) Swap(i int, j int) {
+   |       ~ `h` is declared in the mode `inout`, which borrows it from the caller
+21 |     h.rows[i], h.rows[2*j+1] = h.rows[2*j+1], h.rows[i]
+   |                                ^^^^^^^^^^^^^ a `Row` is moved, not copied
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+21 |     swap(&h.rows[i], &h.rows[2*j+1])
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `xs[0]` cannot be stored in `m["a"]`: that would move it out of the parameter `xs`, which the caller lent for writing
+  at fail/elements_exchanged_by_assignment.cb:26:18
+   |
+25 | func entry(m inout map[string][]int, xs inout [][]int) {
+   |                                      ~~ `xs` is declared in the mode `inout`, which borrows it from the caller
+26 |     m["a"], xs[0] = xs[0], m["a"]
+   |                     ^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(xs[0])`
+help: to take the value and leave another in its place, write `replace(&xs[0], ...)`
+
+error[E0701]: `m["a"]` cannot be read as a value: that would move the entry out of the map `m`
+  at fail/elements_exchanged_by_assignment.cb:26:25
+   |
+26 |     m["a"], xs[0] = xs[0], m["a"]
+   |                            ^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it: `&m["a"] or { ... }`, or `if v := &m["a"] { ... }`
+help: to take the entry out of the map, write `delete(m, "a")`, which yields it as an optional
+
+error[E0410]: `xs[0:1][0]` is assigned, but `xs[0:1]` is a read only window
+  at fail/elements_exchanged_by_assignment.cb:30:2
+   |
+30 |     xs[0:1][0], xs[1] = xs[1], xs[0:1][0]
+   |     ^^^^^^^^^^ this would change what the window only reads
+   |     ~~~~~~~ `xs[0:1]` is a window made without `&`
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `w := &xs[0:1]`
+
+error[E0821]: `xs[1]` is found through `xs`, which the same statement assigns
+  at fail/elements_exchanged_by_assignment.cb:30:14
+   |
+30 |     xs[0:1][0], xs[1] = xs[1], xs[0:1][0]
+   |     ~~~~~~~~~~ `xs[0:1][0]` is given another value here, before `xs[1]` is found
+   |                 ^^^^^ this is an element of the slice `xs`
+   |
+note: the places on the left of one assignment are assigned from left to right, so `xs[1]` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning
+help: write one statement for each place, in the order that is meant
+
+error[E0701]: `xs[0:1][0]` cannot be stored in `xs[1]`: that would move it out of the parameter `xs`, which the caller lent for writing
+  at fail/elements_exchanged_by_assignment.cb:30:29
+   |
+29 | func window(xs inout [][]int) {
+   |             ~~ `xs` is declared in the mode `inout`, which borrows it from the caller
+30 |     xs[0:1][0], xs[1] = xs[1], xs[0:1][0]
+   |                                ^^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(xs[0:1][0])`
+
+error[E0701]: `xs[1]` cannot be stored in `w`: that would move it out of the parameter `xs`, which the caller lent for writing
+  at fail/elements_exchanged_by_assignment.cb:35:13
+   |
+33 | func borrowed(xs inout [][]int) {
+   |               ~~ `xs` is declared in the mode `inout`, which borrows it from the caller
+34 |     w := &xs[0]
+35 |     w, xs[1] = xs[1], w
+   |                ^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(xs[1])`
+help: to take the value and leave another in its place, write `replace(&xs[1], ...)`
+help: to make `w` stand for `xs[1]` from here on, borrow it
+   |
+35 |     w, xs[1] = &xs[1], w
+   |                +
+
+error[E0804]: `w` is a borrow and cannot be stored in `xs[1]`
+  at fail/elements_exchanged_by_assignment.cb:35:20
+   |
+34 |     w := &xs[0]
+   |     ~ `w` borrows a slice that another place owns
+35 |     w, xs[1] = xs[1], w
+   |                       ^ this refers to a slice that the caller of this function owns
+   |
+note: a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument and held in a local variable, but it is never returned, given away, or stored in a struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it
+
+error[E0410]: `zs[0]` is assigned, but the parameter `zs` is read only
+  at fail/elements_exchanged_by_assignment.cb:39:9
+   |
+38 | func lent(ys inout [][]int, zs [][]int) {
+   |                             ~~ `zs` is declared in the default mode, which borrows it for reading
+39 |     ys[0], zs[0] = zs[0], ys[0]
+   |            ^^^^^ this would change what the caller lent
+   |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `zs inout [][]int`; the caller then passes it with `&`
+
+error[E0701]: `zs[0]` cannot be stored in `ys[0]`: that would move it out of the parameter `zs`, which the caller lent
+  at fail/elements_exchanged_by_assignment.cb:39:17
+   |
+38 | func lent(ys inout [][]int, zs [][]int) {
+   |                             ~~ `zs` is declared in the default mode, which borrows it from the caller
+39 |     ys[0], zs[0] = zs[0], ys[0]
+   |                    ^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(zs[0])`
+
+error[E0701]: `p.a` cannot be stored in `p.b`: that would move it out of the parameter `p`, which the caller lent for writing
+  at fail/elements_exchanged_by_assignment.cb:48:13
+   |
+47 | func apart(p inout Pair) {
+   |            ~ `p` is declared in the mode `inout`, which borrows it from the caller
+48 |     p.b, p.a = p.a, p.b
+   |                ^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.a)`
+help: to take the value and leave another in its place, write `replace(&p.a, ...)`
+
+error[E0502]: `p.b` may be absent, but `p.a` is `[]int`
+  at fail/elements_exchanged_by_assignment.cb:48:18
+   |
+48 |     p.b, p.a = p.a, p.b
+   |                     ^^^ this is a `[]int?`: a `[]int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to give the value away, take it out of where it is: `take(&p.b) or return` yields the value and leaves `none` in its place
+help: or give away a copy: `if v := &p.b { ... }` runs only when the value is there, and `clone(v)` copies it
+
+cb: found 14 errors; run `cb explain E0701` to read more about the first

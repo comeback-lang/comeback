@@ -56,7 +56,7 @@ error[E0804]: `BumpAny(&List(xs[1:]))` borrows the window `xs[1:]`, which is gon
   at fail/from_window_for_writing_returned.cb:54:9
    |
 16 | func BumpAny[S ~[]int](xs inout S) (mutating func()) from xs {
-   |                                                      ~~~~~~~ what `BumpAny` returns borrows from `xs`
+   |                                                      ~~~~~~~ what `BumpAny[List]` returns borrows from `xs`
   ...
 54 |     return BumpAny(&List(xs[1:]))
    |            ^^^^^^^^^^^^^^^^^^^^^^ this function value refers to the window `xs[1:]`

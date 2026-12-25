@@ -1,0 +1,202 @@
+error[E0502]: a loop cannot range over `pop(&s)`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:6:17
+  |
+6 |     for x := range pop(&s) {
+  |                    ^^^^^^^ this is an `int?`: an `int`, or nothing
+  |
+note: `pop` yields the element it took off as an optional, because the slice may be empty
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `pop(&s) or { ... }` gives a value to use in its place, and `if v := pop(&s) { ... }` runs only when the value is there
+help: to run the loop once for each value that is popped, write `for x := pop(&s) { ... }`
+help: to leave the function when there is no value, write `or return`
+  |
+6 |     for x := range pop(&s) or return {
+  |                            +++++++++
+
+error[E0502]: a loop cannot range over `r.next()`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:10:17
+    |
+ 10 |     for l := range r.next() {
+    |                    ^^^^^^^^ this is a `Line?`: a `Line`, or nothing
+   ...
+104 | func (r inout Reader) next() Line? {
+    |                       ~~~~ `next` is declared to return `Line?`
+    |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: without `range`, the loop makes the call for each turn, and ends when it yields no value
+    |
+ 10 |     for l := range r.next() {
+    |              -----
+
+error[E0502]: a loop cannot range over `find(r, 3)`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:14:17
+    |
+ 14 |     for l := range find(r, 3) {
+    |                    ^^^^^^^^^^ this is a `Line?`: a `Line`, or nothing
+   ...
+112 | func find(r Reader, n int) Line? {
+    |      ~~~~ `find` is declared to return `Line?`
+    |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+help: to run the body once, where there is a value, write `if l := find(r, 3) { ... }`
+
+error[E0502]: a loop cannot range over `count()`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:18:17
+    |
+ 18 |     for i := range count() {
+    |                    ^^^^^^^ this is an `int?`: an `int`, or nothing
+   ...
+108 | func count() int? {
+    |      ~~~~~ `count` is declared to return `int?`
+    |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `count() or { ... }` gives a value to use in its place, and `if v := count() { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+    |
+ 18 |     for i := range count() or return {
+    |                            +++++++++
+
+error[E0502]: a loop cannot range over `s.pull()`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:31:17
+   |
+25 |     inout pull() Line?
+   |           ~~~~ `pull` is declared to return `Line?`
+  ...
+31 |     for l := range s.pull() {
+   |                    ^^^^^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: without `range`, the loop makes the call for each turn, and ends when it yields no value
+   |
+31 |     for l := range s.pull() {
+   |              -----
+
+error[E0502]: a loop cannot range over `s.after()`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:34:20
+   |
+26 |     inout after() Line?
+   |           ~~~~~ `after` is declared to return `Line?`
+  ...
+34 |     for i, l := range s.after() {
+   |                       ^^^^^^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to make the call for each turn, until it yields no value, write `for l := s.after() { ... }`
+
+error[E0502]: a loop cannot range over `s.peek()`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:37:17
+   |
+27 |     peek() Line?
+   |     ~~~~ `peek` is declared to return `Line?`
+  ...
+37 |     for l := range s.peek() {
+   |                    ^^^^^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+help: to run the body once, where there is a value, write `if l := s.peek() { ... }`
+
+error[E0502]: a loop cannot range over `delete(m, "a")`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:44:17
+   |
+44 |     for l := range delete(m, "a") {
+   |                    ^^^^^^^^^^^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: `delete` yields the entry it removed as an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to run the body once, where there is a value, write `if l := delete(m, "a") { ... }`
+help: without `range`, the loop makes the call for each turn, and ends when it yields no value
+   |
+44 |     for l := range delete(m, "a") {
+   |              -----
+
+error[E0502]: a loop cannot range over `take(&last)`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:47:17
+   |
+47 |     for l := range take(&last) {
+   |                    ^^^^^^^^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to run the body once, where there is a value, write `if l := take(&last) { ... }`
+help: without `range`, the loop makes the call for each turn, and ends when it yields no value
+   |
+47 |     for l := range take(&last) {
+   |              -----
+
+error[E0502]: a loop cannot range over `page`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:58:17
+   |
+57 | func looked(page Page?, line Line?) {
+   |             ~~~~ `page` is declared here, as a `Page?`
+58 |     for p := range page {
+   |                    ^^^^ this is a `Page?`: a `Page`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Page` is none of these
+help: to run the body once, where there is a value, write `if p := &page { ... }`
+
+error[E0502]: a loop cannot range over `line`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:61:12
+   |
+57 | func looked(page Page?, line Line?) {
+   |                         ~~~~ `line` is declared here, as a `Line?`
+  ...
+61 |     for range line {
+   |               ^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+help: to run the body once, where there is a value, write `if v := line { ... }`
+
+error[E0502]: a loop cannot range over `load()`, which may hold an error
+  at fail/loop_ranges_over_one_popped_value.cb:75:17
+   |
+66 | func load() Line ! error {
+   |      ~~~~ `load` is declared to return `Line ! error`
+  ...
+75 |     for l := range load() {
+   |                    ^^^^^^ this is a `Line ! error`: a `Line`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+help: to run the body once, where there is a value, write `if l := load() { ... } else { ... }`, whose `else` block sees the error as `err`
+help: to pass the error on to the caller, write `l := load() or return` in place of the loop, and use `l` after it
+
+error[E0502]: a loop cannot range over `both()`, which may hold an error
+  at fail/loop_ranges_over_one_popped_value.cb:78:17
+   |
+70 | func both() (int, int) ! error {
+   |      ~~~~ `both` is declared to return `(int, int) ! error`
+  ...
+78 |     for n := range both() {
+   |                    ^^^^^^ this is a `(int, int) ! error`: 2 values, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: handle the error in a statement before the loop, and loop over a value that is there by then
+
+error[E0502]: a loop cannot range over `v`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:85:17
+   |
+84 | func each[T any](v T?) {
+   |                  ~ `v` is declared here, as a `T?`
+85 |     for x := range v {
+   |                    ^ this is a `T?`: a `T`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and what `T` stands for need be none of these
+help: to run the body once, where there is a value, write `if x := &v { ... }`
+
+error[E0502]: a loop cannot range over `f`, which may be absent
+  at fail/loop_ranges_over_one_popped_value.cb:91:17
+   |
+90 | func called(f (func() int)?) {
+   |             ~ `f` is declared here, as a `(mutating func() int)?`
+91 |     for n := range f {
+   |                    ^ this is a `(mutating func() int)?`: a `mutating func() int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `mutating func() int` is none of these
+help: to run the body once, where there is a value, write `if n := &f { ... }`
+
+cb: found 15 errors; run `cb explain E0502` to read more about the first

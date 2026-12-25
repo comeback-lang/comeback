@@ -2,7 +2,7 @@ error[E0410]: `w` is a window to write through, and `b[1:]` is a read only windo
   at fail/window_to_write_given_read_only.cb:8:6
   |
 6 |     w := &a[1:]
-  |     ~ `w` is declared as a window to write through
+  |     ~ `w` holds a window that is made with `&`, to write through
 7 |     w[0] = 9
 8 |     w = b[1:]
   |         ^^^^^ nothing can be written through this

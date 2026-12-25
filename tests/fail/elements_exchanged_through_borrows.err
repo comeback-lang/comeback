@@ -1,0 +1,211 @@
+error[E0701]: `t.b` cannot be stored in `t.a`: that would move it out of the place that `t` only borrows
+  at fail/elements_exchanged_through_borrows.cb:12:14
+   |
+11 |     for _, t := range &all {
+   |            ~ `t` is declared here
+12 |         t.a, t.b = t.b, t.a
+   |                    ^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+12 |         swap(&t.a, &t.b)
+   |         ~~~~~~~~~~~~~~~~
+
+error[E0701]: `r[1]` cannot be stored in `r[0]`: that would move it out of the slice `r`
+  at fail/elements_exchanged_through_borrows.cb:18:16
+   |
+17 |     for _, r := range &tables {
+   |            ~ `r` is declared here
+18 |         r[0], r[1] = r[1], r[0]
+   |                      ^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+18 |         swap(&r[0], &r[1])
+   |         ~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `found[1]` cannot be stored in `found[0]`: that would move it out of the slice `found`
+  at fail/elements_exchanged_through_borrows.cb:24:23
+   |
+23 |     found := &m["a"] or return
+   |     ~~~~~ `found` is declared here
+24 |     found[0], found[1] = found[1], found[0]
+   |                          ^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+24 |     swap(&found[0], &found[1])
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `q.b` cannot be stored in `q.a`: that would move it out of `p`, which `q` only borrows
+  at fail/elements_exchanged_through_borrows.cb:29:13
+   |
+28 |     q := &p or return
+   |     ~ `q` is declared here
+29 |     q.a, q.b = q.b, q.a
+   |                ^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+29 |     swap(&q.a, &q.b)
+   |     ~~~~~~~~~~~~~~~~
+
+error[E0701]: `w[i]` cannot be stored in `w[0]`: that would move it out of the slice `w`
+  at fail/elements_exchanged_through_borrows.cb:34:15
+   |
+33 |     w := &xs[i:]
+   |     ~ `w` is declared here
+34 |     w[0], w[i] = w[i], w[0]
+   |                  ^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+34 |     swap(&w[0], &w[i])
+   |     ~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `right[1]` cannot be stored in `left[0]`: that would move it out of the slice `right`
+  at fail/elements_exchanged_through_borrows.cb:41:22
+   |
+40 |     right := &p.b
+   |     ~~~~~ `right` is declared here
+41 |     left[0], right[1] = right[1], left[0]
+   |                         ^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+41 |     swap(&left[0], &right[1])
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `p.b[1]` cannot be stored in `kept[0]`: that would move it out of the parameter `p`, which the caller lent for writing
+  at fail/elements_exchanged_through_borrows.cb:46:20
+   |
+44 | func beside(p inout Two) {
+   |             ~ `p` is declared in the mode `inout`, which borrows it from the caller
+45 |     kept := &p.a
+46 |     kept[0], p.b[1] = p.b[1], kept[0]
+   |                       ^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+46 |     swap(&kept[0], &p.b[1])
+   |     ~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `y[0]` cannot be stored in `x[0]`: that would move it out of the slice `y`
+  at fail/elements_exchanged_through_borrows.cb:53:15
+   |
+52 |     y := &one.b
+   |     ~ `y` is declared here
+53 |     x[0], y[0] = y[0], x[0]
+   |                  ^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+53 |     swap(&x[0], &y[0])
+   |     ~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `second[1]` cannot be stored in `first[0]`: that would move it out of the slice `second`
+  at fail/elements_exchanged_through_borrows.cb:60:24
+   |
+59 |     second := &tables[1]
+   |     ~~~~~~ `second` is declared here
+60 |     first[0], second[1] = second[1], first[0]
+   |                           ^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(second[1])`
+help: to take the value and leave another in its place, write `replace(&second[1], ...)`
+
+error[E0701]: `first[0]` cannot be stored in `second[1]`: that would move it out of the slice `first`
+  at fail/elements_exchanged_through_borrows.cb:60:35
+   |
+58 |     first := &tables[0]
+   |     ~~~~~ `first` is declared here
+59 |     second := &tables[1]
+60 |     first[0], second[1] = second[1], first[0]
+   |                                      ^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(first[0])`
+help: to take the value and leave another in its place, write `replace(&first[0], ...)`
+
+error[E0701]: `p.b` cannot be stored in `it.a`: that would move it out of the parameter `p`, which the caller lent for writing
+  at fail/elements_exchanged_through_borrows.cb:65:14
+   |
+63 | func whole(p inout Two) {
+   |            ~ `p` is declared in the mode `inout`, which borrows it from the caller
+64 |     it := &p
+65 |     it.a, p.b = p.b, it.a
+   |                 ^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.b)`
+help: to take the value and leave another in its place, write `replace(&p.b, ...)`
+
+error[E0701]: `it.a` cannot be stored in `p.b`: that would move it out of `p`, which `it` only borrows
+  at fail/elements_exchanged_through_borrows.cb:65:19
+   |
+64 |     it := &p
+   |     ~~ `it` is declared here
+65 |     it.a, p.b = p.b, it.a
+   |                      ^^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(it.a)`
+help: to take the value and leave another in its place, write `replace(&it.a, ...)`
+
+error[E0821]: `p.b[0]` is found through `p.b`, which the same statement assigns
+  at fail/elements_exchanged_through_borrows.cb:73:8
+   |
+71 |         g = &p.b
+   |         ~ `g` is given another place here, so the compiler does not follow which place it stands for: it is taken for one that `p.b[0]` is found through
+72 |     }
+73 |     g[0], p.b[0] = p.b[0], g[0]
+   |     ~~~~ `g[0]` is given another value here, before `p.b[0]` is found
+   |           ^^^^^^ this is an element of the slice `p.b`
+   |
+note: the places on the left of one assignment are assigned from left to right, so `p.b[0]` would be found through the new value. In Go every place is found before anything is stored, and the statement would write through the old one; where the old value is a slice that the variable owns, it is freed by then. cb refuses the statement in place of giving it another meaning
+help: write one statement for each place, in the order that is meant
+
+error[E0701]: `p.b[0]` cannot be stored in `g[0]`: that would move it out of the parameter `p`, which the caller lent for writing
+  at fail/elements_exchanged_through_borrows.cb:73:17
+   |
+68 | func again(p inout Two) {
+   |            ~ `p` is declared in the mode `inout`, which borrows it from the caller
+  ...
+73 |     g[0], p.b[0] = p.b[0], g[0]
+   |                    ^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.b[0])`
+help: to take the value and leave another in its place, write `replace(&p.b[0], ...)`
+
+error[E0701]: `g[0]` cannot be stored in `p.b[0]`: that would move it out of the slice `g`
+  at fail/elements_exchanged_through_borrows.cb:73:25
+   |
+69 |     g := &p.a
+   |     ~ `g` is declared here
+  ...
+73 |     g[0], p.b[0] = p.b[0], g[0]
+   |                            ^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(g[0])`
+help: to take the value and leave another in its place, write `replace(&g[0], ...)`
+
+cb: found 15 errors; run `cb explain E0701` to read more about the first

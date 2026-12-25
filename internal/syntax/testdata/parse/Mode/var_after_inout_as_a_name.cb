@@ -1,0 +1,4 @@
+package main
+
+func fill(inout var []byte, n int) {
+}

@@ -156,13 +156,13 @@ func typeKinds() map[string]*shape {
 }
 
 // TestJSONWritesEveryField holds the records of MIR to the Go structs they are written
-// from: a record has a field for each field of its struct, by the same name with a lower
-// case first letter. A field added to one of these structs fails it until the writer
-// writes the field, the model under proof/ reads it, and its shape here names it. A
-// program leaves out its source text and adds the format and the version of the form. A
-// function leaves out what only the messages about it use: the instance it is, where
-// the program asked for that instance, and whether it is the body of a loop over a
-// function.
+// from: a record has a field for each field of its struct, by the same name with a
+// lower case first letter. A field added to one of these structs fails it until the
+// writer writes the field, the model under proof/ reads it, and its shape here names
+// it. A program leaves out its source text and the names it hides, which only messages
+// use, and adds the format and the version of the form. A function leaves out what only
+// the messages about it use: the instance it is, where the program asked for that
+// instance, and whether it is the body of a loop over a function.
 func TestJSONWritesEveryField(t *testing.T) {
 	structs := []struct {
 		v     any
@@ -170,7 +170,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		left  []string
 		added []string
 	}{
-		{Program{}, programShape, []string{"file"}, []string{"format", "version"}},
+		{Program{}, programShape, []string{"file", "hides"}, []string{"format", "version"}},
 		{Package{}, packageShape, nil, nil},
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},

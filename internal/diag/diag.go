@@ -41,6 +41,10 @@ type Diagnostic struct {
 	Notes     []string // the rule that was broken, when the headline does not say it
 	Help      []string // advice in words
 	Fixes     []Fix    // advice as changes to the source
+	// HelpAt is where the code that the help proposes is written, when that is not where
+	// the problem is: what a name means there decides what the help may name. It is no part
+	// of what is shown.
+	HelpAt source.Span
 }
 
 // Sort orders diagnostics by where they point, keeping those without a place first and

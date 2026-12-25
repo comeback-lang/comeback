@@ -1,0 +1,28 @@
+error[E0502]: `some()[0]` indexes `some()`, which may be absent
+  at fail/optional_indexed_and_called_on.cb:18:10
+   |
+13 | func some() []T? {
+   |      ~~~~ `some` is declared to return `[]T?`
+  ...
+18 |     println(some()[0].Len())
+   |             ^^^^^^ this is a `[]T?`: a `[]T`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `some() or { ... }` gives a value to use in its place, and `if v := some() { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+18 |     println((some() or return)[0].Len())
+   |             +       ++++++++++
+
+error[E0502]: `x.Len` reads from `x`, which may be absent
+  at fail/optional_indexed_and_called_on.cb:22:9
+   |
+21 | func g(x T?) int {
+   |        ~ `x` is declared here, as a `T?`
+22 |     return x.Len()
+   |            ^ this is a `T?`: a `T`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, write `if v := &x { ... }`, which runs only when the value is there, and borrows it
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first

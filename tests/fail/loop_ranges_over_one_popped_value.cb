@@ -1,0 +1,114 @@
+package main
+
+// A loop that takes elements off a slice makes the call for each turn.
+func main() {
+	s := []int{1, 2}
+	for x := range pop(&s) {
+		println(x)
+	}
+	r := Reader{left: 2}
+	for l := range r.next() {
+		println(l.text)
+	}
+	// A line that is searched for again at every turn is the same line.
+	for l := range find(r, 3) {
+		println(l.text)
+	}
+	// The count of a loop that may be absent: the loop runs once, over the number.
+	for i := range count() {
+		println(i)
+	}
+}
+
+// What an interface lists as `inout` changes the value as any other method does.
+type Source interface {
+	inout pull() Line?
+	inout after() Line?
+	peek() Line?
+}
+
+func drained(s inout Source) {
+	for l := range s.pull() {
+		println(l.text)
+	}
+	for i, l := range s.after() {
+		println(i, l.text)
+	}
+	for l := range s.peek() {
+		println(l.text)
+	}
+}
+
+// What is taken out of a place is there once.
+func emptied(m inout map[string]Line, last inout Line?) {
+	for l := range delete(m, "a") {
+		println(l.text)
+	}
+	for l := range take(&last) {
+		println(l.text)
+	}
+}
+
+type Page struct {
+	lines []Line
+}
+
+// A value that no loop can range over is not made one by an `or`.
+func looked(page Page?, line Line?) {
+	for p := range page {
+		println(len(p.lines))
+	}
+	for range line {
+		println(1)
+	}
+}
+
+func load() Line ! error {
+	return Line{}
+}
+
+func both() (int, int) ! error {
+	return 1, 2
+}
+
+func failing() ! error {
+	for l := range load() {
+		println(l.text)
+	}
+	for n := range both() {
+		println(n)
+	}
+	return
+}
+
+func each[T any](v T?) {
+	for x := range v {
+		_ = x
+	}
+}
+
+func called(f (func() int)?) {
+	for n := range f {
+		println(n)
+	}
+}
+
+type Line struct {
+	text string
+}
+
+type Reader struct {
+	left int
+}
+
+func (r inout Reader) next() Line? {
+	return none
+}
+
+func count() int? {
+	return 3
+}
+
+func find(r Reader, n int) Line? {
+	return none
+}

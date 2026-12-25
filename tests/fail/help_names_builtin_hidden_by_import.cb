@@ -1,0 +1,15 @@
+package main
+
+import clone "iter"
+
+// An import hides a predeclared function in the file that writes it.
+func count(seq clone.Seq[int]) {
+	a := []int{1}
+	b := a
+	println(len(a), len(b))
+}
+
+func main() {
+	x := []int{1}
+	println(len(x))
+}

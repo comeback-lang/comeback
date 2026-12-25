@@ -280,20 +280,31 @@ func (c *checker) wordBefore(from int, to int) source.Span {
 // message about a use that the clause rules out.
 func (c *checker) declaredWithFrom(fi int32) []diag.Label {
 	f := c.info.Funcs[fi]
-	if of := f.Of; of != 0 {
-		f = c.info.Funcs[of-1]
-	}
-	// The declaration of a template is left out of the tree that the other passes read
-	// (see leaveOut), and has its parts all the same.
-	if f.Decl == 0 || (f.generic == 0 && c.tree.Node(f.Decl).Kind != syntax.NodeFuncDecl) {
+	decl := c.declOf(fi)
+	if decl == 0 {
 		return []diag.Label{}
 	}
-	sig := c.tree.Node(c.tree.Node(f.Decl).B)
+	sig := c.tree.Node(c.tree.Node(decl).B)
 	if sig.E == 0 {
 		return []diag.Label{}
 	}
 	source := c.tree.Name(c.tree.ListAt(c.tree.Node(sig.E).A, 0))
 	return []diag.Label{{Span: c.span(sig.E), Text: "what `" + f.Name + "` returns borrows from `" + source + "`"}}
+}
+
+// declOf returns the declaration of a function that is written with `func` and a name, or
+// 0 for every other function. An instance has the declaration of its template, which is
+// left out of the tree that the other passes read (see leaveOut), and has its parts all
+// the same.
+func (c *checker) declOf(fi int32) int32 {
+	f := c.info.Funcs[fi]
+	if of := f.Of; of != 0 {
+		f = c.info.Funcs[of-1]
+	}
+	if f.Decl == 0 || f.Lit || (f.generic == 0 && c.tree.Node(f.Decl).Kind != syntax.NodeFuncDecl) {
+		return 0
+	}
+	return f.Decl
 }
 
 // fromValue reports a function or a method that is declared with `from` and is used as
@@ -637,8 +648,8 @@ func (c *checker) carriedToMethod(node int32, x operand, recv types.Mode, whole 
 		Help:    []string{help},
 	}
 	switch decl := f.Decl; {
-	case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeFuncDecl && c.tree.Node(decl).D != 0:
-		d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + f.Name + "` takes its receiver with " + mode + ": it " + does})
+	case c.declOf(fi) != 0 && c.tree.Node(c.declOf(fi)).D != 0:
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(c.tree.Node(c.declOf(fi)).D).B), Text: "`" + f.Name + "` takes its receiver with " + mode + ": it " + does})
 	case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeMethodSpec:
 		// A method that an interface or a constraint lists.
 		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: "`" + f.Name + "` is listed as " + mode + ": the method " + does})
@@ -971,7 +982,7 @@ func (c *checker) clauseFix(fi int32, obj int32) []diag.Fix {
 		return none
 	}
 	f := c.info.Funcs[fi]
-	if f.Lit || f.Decl == 0 || c.tree.Node(f.Decl).Kind != syntax.NodeFuncDecl || f.Fails || len(f.Results) != 1 {
+	if c.declOf(fi) == 0 || f.Fails || len(f.Results) != 1 {
 		return none
 	}
 	if _, has := T.Borrows(f.Sig); has {

@@ -1,0 +1,125 @@
+package main
+
+// A value that is taken over is moved out of its place, or is a copy.
+type Node struct {
+	v    int
+	next *Node?
+}
+
+type Held struct {
+	node *Node
+}
+
+type Shut struct {
+	node *Door?
+}
+
+type Door struct {
+	id int
+}
+
+func (d inout Door) cleanup() {
+}
+
+func keeps(n sink *Node) {
+	println(n.v)
+}
+
+func given(n inout Node) {
+	keeps(n.next)
+}
+
+func stored(n inout Node, h inout Held) {
+	h.node = n.next
+}
+
+func returned(n inout Node) *Node {
+	return n.next
+}
+
+func shown(n Node) {
+	keeps(n.next)
+}
+
+func entry(m inout map[string]*Node) {
+	keeps(m["a"])
+}
+
+// A type with a cleanup method has no copy.
+func opened(s inout Shut) *Door {
+	return s.node
+}
+
+var root = Node{v: 1}
+
+// No statement stands before a package variable.
+var second *Node = root.next
+
+type Shape interface {
+	Area() int
+}
+
+type Drawn struct {
+	shape Shape?
+}
+
+func fills(s sink Shape) {
+	println(s.Area())
+}
+
+// What the caller only lent, and what has no copy, is the caller's to give.
+func drawn(d Drawn) {
+	fills(d.shape)
+}
+
+// A borrow of the optional gives away no more than the place it was made from.
+func borrowed(at inout Shape?) {
+	t := &at
+	fills(t)
+}
+
+func lent(seen Shape?) {
+	u := &seen
+	fills(u)
+}
+
+func several(many ...(Shape?)) {
+	fills(many[0])
+}
+
+type Painter interface {
+	paint(what Shape?)
+}
+
+type Brush struct {
+}
+
+// What the interface asks for is what the method is declared as.
+func (b Brush) paint(what Shape?) {
+	fills(what)
+}
+
+func first[T any](v T?) T {
+	return v
+}
+
+func declared(h Lines) int {
+	var xs []int = h.xs
+	return len(xs)
+}
+
+type Lines struct {
+	xs []int?
+}
+
+// The type of a function literal is given by the parameter it goes to.
+func literal(m map[string]int) int {
+	return use(func(s string) int { return m[s] })
+}
+
+func use(f func(string) int) int {
+	return f("a")
+}
+
+func main() {
+}

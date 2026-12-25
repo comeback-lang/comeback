@@ -1,0 +1,30 @@
+error[E0701]: `b.items` cannot be captured by a function literal that escapes: that would move it out of the receiver `b`, which the caller lent
+  at fail/function_value_borrows_from_receiver_with_type_parameter.cb:10:33
+   |
+ 9 | func (b Box[T]) All() (func() int) {
+   |       ~ `b` is declared in the default mode, which borrows it from the caller
+10 |     return func() int { return len(b.items) }
+   |                                    ^^^^^^^ a `[]T` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the receiver `sink`
+help: say in the signature that what `All` returns borrows from `b`
+   |
+ 9 | func (b Box[T]) All() (func() int) from b {
+   |                                    ++++++
+
+error[E0825]: the result of `Al` cannot borrow from `b`, which the function is given
+  at fail/function_value_borrows_from_receiver_with_type_parameter.cb:13:45
+   |
+13 | func (b sink Box[T]) Al() (func() int) from b {
+   |      ~~~~~~~~~~~~~~~ the parameter is given to the function here
+   |                                             ^ `b` is declared `sink`: it belongs to `Al`
+   |
+note: a result borrows from what the caller still owns; a value that the function was given is its own, and the function value it returns may take the value along and own it
+help: `sink` with `from` is for a parameter that is itself a function value, as the sequence of an adapter is: the result then borrows from what that function value borrowed from
+help: remove the clause
+   |
+13 | func (b sink Box[T]) Al() (func() int) from b {
+   |                                        ------
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

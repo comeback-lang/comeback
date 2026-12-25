@@ -653,6 +653,24 @@ func (c *checker) frozen(node int32, root int32, action string) {
 	c.frozenAs(node, root, action, false)
 }
 
+// appendedTo reports whether the statement being checked is `x = append(x, ...)`, for the
+// x at node: what is written is the length of the slice, and not its elements alone.
+func (c *checker) appendedTo(node int32) bool {
+	if c.inStmt == 0 {
+		return false
+	}
+	n := c.tree.Node(c.inStmt)
+	if n.Kind != syntax.NodeAssign || n.Op != syntax.Assign || c.tree.ListLen(n.A) != 1 || c.tree.ListLen(n.B) != 1 || c.strip(c.tree.ListAt(n.A, 0)) != c.strip(node) {
+		return false
+	}
+	call := c.tree.Node(c.strip(c.tree.ListAt(n.B, 0)))
+	if call.Kind != syntax.NodeCall || c.tree.Node(c.strip(call.A)).Kind != syntax.NodeIdent || c.tree.ListLen(call.B) == 0 {
+		return false
+	}
+	o := c.info.Objects[c.lookup(c.tree.Name(c.strip(call.A)))]
+	return o.Kind == ObjBuiltin && o.Builtin == BuiltinAppend && c.writtenAlike(c.tree.ListAt(call.B, 0), node)
+}
+
 // frozenAs is frozen for a write that may also be one to the length of a slice, as the one
 // of `pop`: such a parameter is declared `inout var`, where it is itself the slice.
 func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
@@ -684,7 +702,7 @@ func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 		d.Notes = []string{c.moves(o.Type) + ", and the function that a loop ranges over lends each value as its `yield` says: only a `yield` that takes the value with `inout` lets the loop change it"}
 	}
 	f := c.info.Funcs[o.Func]
-	whole := length && !o.Loop && c.tree.Node(c.strip(c.operandOf(node))).Kind == syntax.NodeIdent && c.info.Types.Under(o.Type) == types.KindSlice
+	whole := (length || c.appendedTo(node)) && !o.Loop && c.tree.Node(c.strip(c.placeOf(node))).Kind == syntax.NodeIdent && c.info.Types.Under(o.Type) == types.KindSlice
 	mode := pick(whole, "inout var", "inout")
 	if f.Recv == root {
 		recv := c.tree.Node(c.tree.Node(f.Decl).D)

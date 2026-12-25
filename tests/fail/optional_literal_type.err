@@ -4,6 +4,7 @@ error[E0101]: `[]int?` is an optional slice, and a literal builds the slice itse
 4 |     ages := []int?{36, none}
   |                  ^ `?` applies to the whole type on its left
   |
+help: for an optional that holds a slice, write the slice alone, `[]int{...}`: where the optional is expected, it is stored as the value
 help: for a slice of optional values, put the element type in parentheses
   |
 4 |     ages := [](int?){36, none}

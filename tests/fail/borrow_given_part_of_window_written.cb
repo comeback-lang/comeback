@@ -1,0 +1,25 @@
+package main
+
+// A borrow that is written through is given a part of a window that is only read.
+type Node struct {
+	v    int
+	kids []Node
+}
+
+func f(tree inout Node) {
+	p := &tree
+	p.v = 1
+	p = &tree.kids[0:2][1]
+	println(p.v)
+}
+
+// No `&` helps where the caller lent the tree for reading.
+func g(tree inout Node, shown Node) {
+	p := &tree
+	p.v = 1
+	p = &shown.kids[0:2][1]
+	println(p.v)
+}
+
+func main() {
+}

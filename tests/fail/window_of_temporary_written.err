@@ -1,0 +1,40 @@
+error[E0410]: `mk()[0:1][0]` is assigned, but `mk()[0:1]` is a read only window
+  at fail/window_of_temporary_written.cb:13:2
+   |
+13 |     mk()[0:1][0] = 3
+   |     ^^^^^^^^^^^^ this would change what the window only reads
+   |     ~~~~~~~~~ `mk()[0:1]` is a window made without `&`
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `whole := mk()`, then `part := &whole[0:1]`
+
+error[E0410]: `w[0:1][0]` is assigned, but `w` is a read only window
+  at fail/window_of_temporary_written.cb:16:2
+   |
+15 |     w := xs[0:2]
+   |          ~~~~~~~ `w` is a window made without `&`
+16 |     w[0:1][0] = 4
+   |     ^^^^^^^^^ this would change what `w` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+   |
+15 |     w := &xs[0:2]
+   |          +
+
+error[E0410]: `&w[0:1]` lends `w[0:1]` for writing, but `w` is a read only window
+  at fail/window_of_temporary_written.cb:17:7
+   |
+15 |     w := xs[0:2]
+   |          ~~~~~~~ `w` is a window made without `&`
+16 |     w[0:1][0] = 4
+17 |     fill(&w[0:1])
+   |          ^^^^^^^ this would change what `w` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+   |
+15 |     w := &xs[0:2]
+   |          +
+
+cb: found 3 errors; run `cb explain E0410` to read more about the first

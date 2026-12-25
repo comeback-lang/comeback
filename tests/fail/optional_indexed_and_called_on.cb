@@ -1,0 +1,28 @@
+package main
+
+// An optional that is indexed, or that a method is called on: the help writes the change
+// where it compiles.
+type T struct {
+	n []int
+}
+
+func (t T) Len() int {
+	return len(t.n)
+}
+
+func some() []T? {
+	return none
+}
+
+func f() {
+	println(some()[0].Len())
+}
+
+func g(x T?) int {
+	return x.Len()
+}
+
+func main() {
+	f()
+	println(g(none))
+}

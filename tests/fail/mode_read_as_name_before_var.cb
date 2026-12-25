@@ -1,0 +1,43 @@
+package main
+
+// A mode follows a name: before `var`, `inout` is the name of the parameter.
+func grow(f func(inout var []int)) {
+	xs := []int{1}
+	f(&xs)
+}
+
+// A mode that is written before the name of its parameter changes places with it.
+func push(inout var xs []int, v int) {
+	xs = append(xs, v)
+}
+
+type Filler interface {
+	Fill(inout to []byte) int
+}
+
+// `var` goes with `inout` alone, and a mode follows all the names it is for.
+func hand(sink var xs []int) {
+}
+
+func both(inout var a, b []int) {
+}
+
+func handed(sink var c, d []int) {
+}
+
+func lines(inout var from,
+	to []int) {
+}
+
+type Stack []int
+
+func (sink s Stack) drop() {
+}
+
+// `sink` is the name here, and `mutating func()` the type.
+func run(sink mutating func()) {
+	sink()
+}
+
+func main() {
+}

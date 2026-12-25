@@ -1,0 +1,101 @@
+error[E0817]: `inout` is the name of this parameter, not its mode
+  at fail/mode_read_as_name_before_var.cb:4:18
+  |
+4 | func grow(f func(inout var []int)) {
+  |                  ^^^^^ read as a name: a mode follows the name it applies to
+  |                        ~~~ `var` stands after the mode `inout`, and there is none before it
+  |
+note: a mode stands after the name of its parameter, as in `dst inout var []byte`, so that a parameter that Go code names `inout` keeps its meaning
+help: where the function uses the parameter, give it a name of its own in place of `_`
+help: name the parameter `_`, and `inout var` is its mode
+  |
+4 | func grow(f func(_ inout var []int)) {
+  |                  +
+
+error[E0817]: `inout var` stands before the name `xs`, and a mode stands after the name it applies to
+  at fail/mode_read_as_name_before_var.cb:10:11
+   |
+10 | func push(inout var xs []int, v int) {
+   |           ^^^^^^^^^ read as the name of a parameter here
+   |
+note: a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning
+help: write the mode after the name
+   |
+10 | func push(xs inout var []int, v int) {
+   |           ~~~~~~~~~~~~
+
+error[E0817]: `inout` stands before the name `to`, and a mode stands after the name it applies to
+  at fail/mode_read_as_name_before_var.cb:15:7
+   |
+15 |     Fill(inout to []byte) int
+   |          ^^^^^ read as the name of a parameter here
+   |
+note: a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning
+help: write the mode after the name
+   |
+15 |     Fill(to inout []byte) int
+   |          ~~~~~~~~
+
+error[E0817]: `sink var` stands before the name `xs`, and a mode stands after the name it applies to
+  at fail/mode_read_as_name_before_var.cb:19:11
+   |
+19 | func hand(sink var xs []int) {
+   |           ^^^^^^^^ read as the name of a parameter here
+   |
+note: a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning
+help: write the mode after the name, and leave `var` out: what is given by `sink` is owned already
+   |
+19 | func hand(xs sink []int) {
+   |           ~~~~~~~
+
+error[E0817]: `inout var` stands before the names `a, b`, and a mode stands after the names it applies to
+  at fail/mode_read_as_name_before_var.cb:22:11
+   |
+22 | func both(inout var a, b []int) {
+   |           ^^^^^^^^^ read as the name of a parameter here
+   |
+note: a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning
+help: write the mode after the names
+   |
+22 | func both(a, b inout var []int) {
+   |           ~~~~~~~~~~~~~~
+
+error[E0817]: `sink var` stands before the names `c, d`, and a mode stands after the names it applies to
+  at fail/mode_read_as_name_before_var.cb:25:13
+   |
+25 | func handed(sink var c, d []int) {
+   |             ^^^^^^^^ read as the name of a parameter here
+   |
+note: a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning
+help: write the mode after the names, and leave `var` out: what is given by `sink` is owned already
+   |
+25 | func handed(c, d sink []int) {
+   |             ~~~~~~~~~
+
+error[E0817]: `inout var` stands before the names `from, to`, and a mode stands after the names it applies to
+  at fail/mode_read_as_name_before_var.cb:28:12
+   |
+28 | func lines(inout var from,
+   |            ^^^^^^^^^ read as the name of a parameter here
+   |
+note: a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning
+help: write the mode after the names
+   |
+28 | func lines(from,
+   |            ~~~~~
+29 |     to inout var []int) {
+   |     ~~~~~~~~~~~~
+
+error[E0817]: `sink` stands before the name `s`, and a mode stands after the name it applies to
+  at fail/mode_read_as_name_before_var.cb:34:7
+   |
+34 | func (sink s Stack) drop() {
+   |       ^^^^ read as the name of a parameter here
+   |
+note: a mode follows the name of its parameter, as in `dst inout []byte`, so that a parameter that Go code names `inout` or `sink` keeps its meaning
+help: write the mode after the name
+   |
+34 | func (s sink Stack) drop() {
+   |         ~~~~
+
+cb: found 8 errors; run `cb explain E0817` to read more about the first

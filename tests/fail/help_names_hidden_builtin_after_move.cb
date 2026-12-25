@@ -1,0 +1,78 @@
+package main
+
+// The ownership checker looks up no names, and its helps say what hides one all the same.
+func main() {
+	clone := 3
+	a := []int{1}
+	b := a
+	println(len(a), len(b), clone)
+}
+
+// The copy would be made where the value is moved, before the name means another thing.
+func later() {
+	c := []int{1}
+	d := c
+	clone := len(c) + len(d)
+	println(clone)
+}
+
+// And here it would be made where the name means that already.
+func earlier(n int) {
+	e := []int{1}
+	if clone := n; clone > 0 {
+		g := e
+		println(len(g), clone)
+	}
+	println(len(e))
+}
+
+func typed[clone any](x clone) {
+	i := []int{1}
+	j := i
+	println(len(i), len(j))
+}
+
+func nested() {
+	clone := 1
+	if clone > 0 {
+		clone := []int{2}
+		k := clone
+		println(len(k), len(clone))
+	}
+}
+
+func inner() {
+	a := []int{1}
+	if len(a) > 1 {
+		clone := 3
+		println(clone)
+	}
+	b := a
+	println(len(a), len(b))
+}
+
+// A panic may find a result without a value: what leaves one behind is written at the move.
+func recovered() (out []int) {
+	defer func() { recover() }()
+	out = []int{1}
+	kept := out
+	replace := len(kept)
+	shown(replace)
+	out = []int{2}
+	return
+}
+
+type Item struct{ name string }
+
+func left() (last *Item) {
+	last = new(Item{name: "a"})
+	defer func() { println(last.name) }()
+	if clone := 1; clone > 0 {
+		kept := last
+		shown(len(kept.name))
+	}
+	last = new(Item{name: "b"})
+	return
+}
+
+func shown(n int) { println(n) }

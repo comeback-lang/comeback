@@ -1,0 +1,19 @@
+package main
+
+// A window made without `&` is only read, also where nothing holds the slice behind it.
+func mk() []int {
+	return []int{1, 2}
+}
+
+func fill(s inout []int) {
+	s[0] = 2
+}
+
+func main() {
+	mk()[0:1][0] = 3
+	xs := []int{1, 2, 3}
+	w := xs[0:2]
+	w[0:1][0] = 4
+	fill(&w[0:1])
+	println(xs[0])
+}

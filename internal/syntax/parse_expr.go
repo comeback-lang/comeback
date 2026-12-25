@@ -439,6 +439,7 @@ func (p *parser) primary(what string) (int32, bool) {
 						Replacement: "(" + inner + "?)",
 						Text:        "for " + lead + " of optional values, put the element type in parentheses",
 					}},
+					Help: []string{"for an optional that holds " + lead + ", write the " + what + " alone, `" + text[p.start(node):p.tree.Nodes[node].Span.End] + "{...}`: where the optional is expected, it is stored as the value"},
 				})
 				ok = false
 				break

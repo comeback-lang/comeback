@@ -1,0 +1,31 @@
+error[E0410]: `s[0:5][0:4][0:3][0:2][0]` is assigned, but `s[0:5][0:4][0:3][0:2]` is a read only window
+  at fail/window_of_windows_written.cb:6:2
+  |
+6 |     s[0:5][0:4][0:3][0:2][0] = 1
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the window only reads
+  |     ~~~~~~~~~~~~~~~~~~~~~ `s[0:5][0:4][0:3][0:2]` is a window made without `&`
+  |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `w := &s[0:5]`, then `part := &w[0:4]`, then `window := &part[0:3]`, then `w2 := &window[0:2]`
+
+error[E0410]: `s[0:5][0:4][0]` is assigned, but `s[0:5][0:4]` is a read only window
+  at fail/window_of_windows_written.cb:14:2
+   |
+14 |     s[0:5][0:4][0] = 1
+   |     ^^^^^^^^^^^^^^ this would change what the window only reads
+   |     ~~~~~~~~~~~ `s[0:5][0:4]` is a window made without `&`
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `window := &s[0:5]`, then `w2 := &window[0:4]`
+
+error[E0410]: `s[0:3][0]` is assigned, but `s[0:3]` is a read only window
+  at fail/window_of_windows_written.cb:19:2
+   |
+19 |     s[0:3][0] = 1
+   |     ^^^^^^^^^ this would change what the window only reads
+   |     ~~~~~~ `s[0:3]` is a window made without `&`
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: give the window a name and write through that: `part := &s[0:3]`
+
+cb: found 3 errors; run `cb explain E0410` to read more about the first

@@ -1,0 +1,36 @@
+error[E0502]: `pop(&s.items)` may be absent, but the result of `Pop` is `T`
+  at fail/optional_returned_for_value.cb:10:9
+   |
+10 |     return pop(&s.items)
+   |            ^^^^^^^^^^^^^ this is a `T?`: a `T`, or nothing
+   |
+note: `pop` yields the element it took off as an optional, because the slice may be empty
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `pop(&s.items) or { ... }` gives a value to use in its place, and `if v := pop(&s.items) { ... }` runs only when the value is there
+help: to let the caller see that there may be no value, declare the result as `T?`
+help: where the value is there unless the program is wrong, say so: `pop(&s.items) or { panic("...") }`
+
+error[E0502]: `take(&l.head)` may be absent, but the result of `Take` is `*Node`
+  at fail/optional_returned_for_value.cb:23:9
+   |
+23 |     return take(&l.head)
+   |            ^^^^^^^^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `take(&l.head) or { ... }` gives a value to use in its place, and `if v := take(&l.head) { ... }` runs only when the value is there
+help: to let the caller see that there may be no value, declare the result as `*Node?`
+help: where the value is there unless the program is wrong, say so: `take(&l.head) or { panic("...") }`
+
+error[E0502]: `pop(&xs)` may be absent, but the result of `last` is `string`
+  at fail/optional_returned_for_value.cb:27:9
+   |
+27 |     return pop(&xs)
+   |            ^^^^^^^^ this is a `string?`: a `string`, or nothing
+   |
+note: `pop` yields the element it took off as an optional, because the slice may be empty
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `pop(&xs) or { ... }` gives a value to use in its place, and `if v := pop(&xs) { ... }` runs only when the value is there
+help: to let the caller see that there may be no value, declare the result as `string?`
+help: where the value is there unless the program is wrong, say so: `pop(&xs) or { panic("...") }`
+
+cb: found 3 errors; run `cb explain E0502` to read more about the first

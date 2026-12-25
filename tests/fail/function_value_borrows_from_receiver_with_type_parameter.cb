@@ -1,0 +1,20 @@
+package main
+
+// The clause that says what the result borrows from is offered for a method of a type
+// with type parameters as for any other.
+type Box[T any] struct {
+	items []T
+}
+
+func (b Box[T]) All() (func() int) {
+	return func() int { return len(b.items) }
+}
+
+func (b sink Box[T]) Al() (func() int) from b {
+	return func() int { return len(b.items) }
+}
+
+func main() {
+	b := Box[int]{items: []int{1}}
+	println(b.All()())
+}

@@ -1,0 +1,21 @@
+package main
+
+// The result that the help writes is one that the function can be declared with.
+func maybe() int? {
+	return none
+}
+
+func plain() int {
+	return maybe()
+}
+
+func failing() int ! error {
+	return maybe()
+}
+
+func called(f sink (func() int)?) func() int {
+	return f
+}
+
+func main() {
+}

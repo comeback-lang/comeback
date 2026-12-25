@@ -1,0 +1,22 @@
+package main
+
+// Every window on the way is given a name, and none that the function uses.
+func main() {
+	s := []int{1, 2, 3, 4, 5}
+	s[0:5][0:4][0:3][0:2][0] = 1
+	used()
+	declared(&s)
+}
+
+func used() {
+	s := []int{1, 2, 3, 4, 5}
+	w, part := 1, 2
+	s[0:5][0:4][0] = 1
+	println(w, part)
+}
+
+func declared(s inout []int) {
+	s[0:3][0] = 1
+	type w int
+	println(int(w(3)))
+}

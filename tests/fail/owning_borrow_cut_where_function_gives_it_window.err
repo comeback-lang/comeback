@@ -2,7 +2,7 @@ error[E0410]: `row` is a window to write through, and `row[:2]` is a read only w
   at fail/owning_borrow_cut_where_function_gives_it_window.cb:6:8
   |
 5 |     row := &grid[0]
-  |     ~~~ `row` is declared as a window to write through
+  |     ~~~ `row` holds a window that is made with `&`, to write through
 6 |     row = row[:2]
   |           ^^^^^^^ nothing can be written through this
 7 |     println(len(row))

@@ -1,0 +1,110 @@
+error[E0402]: `n.next` is of type `*Node?`, but parameter `n` of `change` is `Node`
+  at fail/part_of_place_asked_for.cb:23:9
+   |
+10 | func change(n inout Node) {
+   |             ~ parameter `n` of `change` is declared here
+  ...
+23 |     change(n.next)
+   |            ^^^^^^ expected `Node`, found `*Node?`
+   |
+help: to lend what the pointer owns where there is one, borrow it first: `if v := &n.next { ... }`, and pass `&*v`
+
+error[E0402]: `p` is of type `*Node`, but parameter `n` of `change` is `Node`
+  at fail/part_of_place_asked_for.cb:24:9
+   |
+10 | func change(n inout Node) {
+   |             ~ parameter `n` of `change` is declared here
+  ...
+24 |     change(p)
+   |            ^ expected `Node`, found `*Node`
+   |
+help: to lend what the pointer owns, write `&*p`
+
+error[E0402]: `p` is of type `*Node`, but parameter `n` of `change` is `Node`
+  at fail/part_of_place_asked_for.cb:25:10
+   |
+10 | func change(n inout Node) {
+   |             ~ parameter `n` of `change` is declared here
+  ...
+25 |     change(&p)
+   |             ^ expected `Node`, found `*Node`
+   |
+help: to lend what the pointer owns, write `&*p`
+
+error[E0402]: `q` is of type `[]int?`, but parameter `xs` of `grow` is `[]int`
+  at fail/part_of_place_asked_for.cb:26:7
+   |
+14 | func grow(xs inout var []int) {
+   |           ~~ parameter `xs` of `grow` is declared here
+  ...
+26 |     grow(q)
+   |          ^ expected `[]int`, found `[]int?`
+   |
+help: to lend the value where it is there, borrow it first: `if v := &q { ... }`, and pass `&v`
+
+error[E0402]: `s` is of type `int?`, but parameter `n` of `add` is `int`
+  at fail/part_of_place_asked_for.cb:27:6
+   |
+18 | func add(n inout int) {
+   |          ~ parameter `n` of `add` is declared here
+  ...
+27 |     add(s)
+   |         ^ expected `int`, found `int?`
+   |
+help: to lend the value where it is there, borrow it first: `if v := &s { ... }`, and pass `&v`
+
+error[E0402]: `t` is of type `*string`, but parameter `n` of `add` is `int`
+  at fail/part_of_place_asked_for.cb:28:6
+   |
+18 | func add(n inout int) {
+   |          ~ parameter `n` of `add` is declared here
+  ...
+28 |     add(t)
+   |         ^ expected `int`, found `*string`
+
+error[E0402]: `m["a"]` is of type `*Node`, but parameter `n` of `change` is `Node`
+  at fail/part_of_place_asked_for.cb:33:9
+   |
+10 | func change(n inout Node) {
+   |             ~ parameter `n` of `change` is declared here
+  ...
+33 |     change(m["a"])
+   |            ^^^^^^ expected `Node`, found `*Node`
+   |
+help: to lend what the pointer owns where the entry is there, borrow the entry first: `if v := &m["a"] { ... }`, and pass `&*v`
+
+error[E0402]: `o["a"]` is of type `int?`, but parameter `n` of `add` is `int`
+  at fail/part_of_place_asked_for.cb:34:6
+   |
+18 | func add(n inout int) {
+   |          ~ parameter `n` of `add` is declared here
+  ...
+34 |     add(o["a"])
+   |         ^^^^^^ expected `int`, found `int?`
+   |
+help: to lend the value where it is there, borrow the entry first: `if v := &o["a"] { ... }`, then what it holds: `if found := &v { ... }`, and pass `&found`
+
+error[E0402]: `b["a"]` is of type `*Node?`, but parameter `n` of `change` is `Node`
+  at fail/part_of_place_asked_for.cb:35:9
+   |
+10 | func change(n inout Node) {
+   |             ~ parameter `n` of `change` is declared here
+  ...
+35 |     change(b["a"])
+   |            ^^^^^^ expected `Node`, found `*Node?`
+   |
+help: to lend what the pointer owns where there is one, borrow the entry first: `if v := &b["a"] { ... }`, then what it holds: `if found := &v { ... }`, and pass `&*found`
+
+error[E0802]: parameter `n` of `fill` is `inout`, so the argument is written with `&`
+  at fail/part_of_place_asked_for.cb:39:7
+   |
+39 |     fill(n)
+   |          ^ the function may change this
+  ...
+42 | func fill(n inout int?) {
+   |           ~ declared `inout` here
+   |
+note: an `inout` parameter borrows the caller's value for writing; the `&` shows, where the call is made, that the value may come back changed
+help: declare a variable of type `int?`, and lend that with `&`
+
+cb: found 10 errors; run `cb explain E0402` to read more about the first

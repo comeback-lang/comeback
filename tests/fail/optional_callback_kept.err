@@ -22,10 +22,7 @@ error[E0502]: `visit` cannot be called: it may be absent
    |     ^^^^^ this is a `(mutating func(int))?`: a `mutating func(int)`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `visit or { ... }` gives a value to use in its place, and `if v := visit { ... }` runs only when the value is there
-help: to leave the function when there is no value, write `or return`
-   |
-11 |     (visit or return)(3)
-   |     +      ++++++++++
+help: to use the value where it is, borrow it before this statement: `v := &visit or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &visit { ... }`, which runs only when the value is there, and borrows it
 
 cb: found 2 errors; run `cb explain E0701` to read more about the first

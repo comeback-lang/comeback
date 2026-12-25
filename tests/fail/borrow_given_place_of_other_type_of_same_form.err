@@ -8,6 +8,9 @@ error[E0402]: `&r` lends a `Row`, but variable `h` is `[]int`
    |         ^^ `r` is a `Row`, and it is lent as the place it is
    |
 note: `&` lends the place itself, and a place has one type. `Row` and `[]int` have the same form and are two types: a value goes from one to the other where it is assigned or converted, and a place that is lent stays what it is, since everything that is done through the borrow is done to it
-help: declare variable `h` as `Row`, or lend a variable of type `[]int`
+help: write the conversion under `&`: the place itself is lent, seen as a `[]int`
+   |
+10 |     h = &[]int(r)
+   |          ++++++ +
 
 cb: found 1 error; run `cb explain E0402` to read more about it

@@ -4,7 +4,7 @@ error[E0410]: `row` is a window to write through, and `&ro` is a read only windo
 3 | func look(grid inout [][]int, ro []int) {
   |                               ~~ `ro` is read only
 4 |     row := &grid[0]
-  |     ~~~ `row` is declared as a window to write through
+  |     ~~~ `row` holds a window that is made with `&`, to write through
 5 |     row = append(row, 4)
 6 |     row = &ro
   |           ^^^ nothing can be written through this

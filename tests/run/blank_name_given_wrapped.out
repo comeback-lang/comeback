@@ -1,0 +1,4 @@
+before
+cleanup first
+cleanup second
+after 3

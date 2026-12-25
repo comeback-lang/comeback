@@ -1,0 +1,66 @@
+error[E0502]: `ns[0].next.v` reads from `ns[0].next`, which may be absent
+  at fail/optional_in_place_looked_at_late.cb:11:20
+   |
+11 |     if len(ns) > 0 && ns[0].next.v > 2 {
+   |                       ^^^^^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, test for it in a statement of its own: `if v := &ns[0].next { ... }` runs only when the value is there, and borrows it
+
+error[E0502]: `ns[i].next.v` reads from `ns[i].next`, which may be absent
+  at fail/optional_in_place_looked_at_late.cb:17:14
+   |
+17 |     for i := 0; ns[i].next.v > 2; i++ {
+   |                 ^^^^^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, test for it in a statement of its own: `if v := &ns[i].next { ... }` runs only when the value is there, and borrows it
+
+error[E0502]: `n.next.v` reads from `n.next`, which may be absent
+  at fail/optional_in_place_looked_at_late.cb:23:18
+   |
+23 |     if n := &ns[0]; n.next.v > 2 {
+   |                     ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, test for it in a statement of its own: `if v := &n.next { ... }` runs only when the value is there, and borrows it
+
+error[E0502]: `n.next.v` reads from `n.next`, which may be absent
+  at fail/optional_in_place_looked_at_late.cb:31:12
+   |
+31 |     } else if n.next.v > 2 {
+   |               ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, test for it in a statement of its own: `if v := &n.next { ... }` runs only when the value is there, and borrows it
+
+error[E0502]: `n.next.v` reads from `n.next`, which may be absent
+  at fail/optional_in_place_looked_at_late.cb:37:5
+   |
+37 |     if n.next.v > 2 {
+   |        ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &n.next or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &n.next { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `n.next.v` reads from `n.next`, which may be absent
+  at fail/optional_in_place_looked_at_late.cb:44:10
+   |
+44 |     println(n.next.v)
+   |             ^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `found := &n.next or return` leaves the function when there is no value, and `found` is used in its place
+help: or write `if found := &n.next { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `root.next.v` reads from `root.next`, which may be absent
+  at fail/optional_in_place_looked_at_late.cb:51:13
+   |
+51 | var shown = root.next.v
+   |             ^^^^^^^^^ this is a `*Node?`: a `*Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: a package variable is given its value outside every function, where nothing can be borrowed first: work the value out in a function, which looks at it in `if v := &root.next { ... }`
+
+cb: found 7 errors; run `cb explain E0502` to read more about the first

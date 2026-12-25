@@ -1,0 +1,86 @@
+error[E0701]: `rows[0]` cannot be returned: that would move it out of the parameter `rows`, which the caller lent
+  at fail/help_names_hidden_builtin.cb:17:9
+   |
+16 | func f(rows []Row) Row {
+   |        ~~~~ `rows` is declared in the default mode, which borrows it from the caller
+17 |     return rows[0]
+   |            ^^^^^^^ a `Row` is moved, not copied
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[0])`
+help: the `clone` that is meant is the predeclared one, which function `clone` of this program hides here: give that another name first
+
+error[E0701]: `h[0]` cannot be stored in the new variable `x`: that would move it out of the parameter `h`, which the caller lent for writing
+  at fail/help_names_hidden_builtin.cb:21:7
+   |
+20 | func g(h inout []Row) {
+   |        ~ `h` is declared in the mode `inout`, which borrows it from the caller
+21 |     x := h[0]
+   |          ^^^^ a `Row` is moved, not copied
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(h[0])`
+help: to take the value and leave another in its place, write `replace(&h[0], ...)`
+help: the `clone` and `replace` that are meant are the predeclared ones, which function `clone` and function `replace` of this program hide here: give those other names first
+help: to look at the value where it is, borrow it
+   |
+21 |     x := &h[0]
+   |          +
+
+error[E0502]: `take(2)` may be absent, but the result of `k` is `int`
+  at fail/help_names_hidden_builtin.cb:34:9
+   |
+26 | func take(n int) int? {
+   |      ~~~~ `take` is declared to return `int?`
+  ...
+34 |     return take(2)
+   |            ^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `take(2) or { ... }` gives a value to use in its place, and `if v := take(2) { ... }` runs only when the value is there
+help: to let the caller see that there may be no value, declare the result as `int?`
+help: where the value is there unless the program is wrong, say so: `take(2) or { panic("...") }`
+help: the `panic` that is meant is the predeclared one, which function `panic` of this program hides here: give that another name first
+
+error[E0502]: `+` needs a value on each side, and `take(2, ...` may be absent
+  at fail/help_names_hidden_builtin.cb:39:9
+   |
+26 | func take(n int) int? {
+   |      ~~~~ `take` is declared to return `int?`
+  ...
+39 |     return take(2,
+   |            ^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `take(2, ... or { ... }` gives a value to use in its place, and `if v := take(2, ... { ... }` runs only when the value is there
+
+error[E0701]: `r` cannot be passed to parameter `r` of `uses`, which is `sink`: that would move it out of the parameter `r`, which the caller lent
+  at fail/help_names_hidden_builtin.cb:48:24
+   |
+47 | func beside(r Row) int {
+   |             ~ `r` is declared in the default mode, which borrows it from the caller
+48 |     return uses(clone(r), r)
+   |                           ^ a `Row` is moved, not copied
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(r)`
+help: to take the caller's value over, declare the parameter `sink`
+help: the `clone` that is meant is the predeclared one, which function `clone` of this program hides here: give that another name first
+
+error[E0502]: `+` needs a value on each side, and `take(3)` may be absent
+  at fail/help_names_hidden_builtin.cb:53:10
+   |
+26 | func take(n int) int? {
+   |      ~~~~ `take` is declared to return `int?`
+  ...
+53 |     println(take(3) + 1)
+   |             ^^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `take(3) or { ... }` gives a value to use in its place, and `if v := take(3) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+53 |     println((take(3) or return) + 1)
+   |             +        ++++++++++
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

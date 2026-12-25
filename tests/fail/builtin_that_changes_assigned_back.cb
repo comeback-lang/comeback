@@ -1,0 +1,12 @@
+package main
+
+// `pop`, `delete` and `clear` change what they are given where it is. Only `append` is
+// assigned back.
+func main() {
+	s := []int{1, 2}
+	s = pop(&s)
+	m := map[string]int{"a": 1}
+	m = delete(m, "a")
+	println(len(s), len(m))
+	clear(&m)
+}

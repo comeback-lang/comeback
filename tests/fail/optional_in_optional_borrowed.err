@@ -1,0 +1,37 @@
+error[E0502]: `h.cells` reads from `h`, which may be absent
+  at fail/optional_in_optional_borrowed.cb:11:14
+   |
+10 |     h := &at or return
+   |     ~ `h` is declared here, as a `Line?`
+11 |     println(len(h.cells))
+   |                 ^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &h or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `found.cells` reads from `found`, which may be absent
+  at fail/optional_in_optional_borrowed.cb:16:14
+   |
+15 |     found := &m["a"] or return
+   |     ~~~~~ `found` is declared here, as a `Line?`
+16 |     println(len(found.cells))
+   |                 ^^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &found or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &found { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `there.cells` reads from `there`, which may be absent
+  at fail/optional_in_optional_borrowed.cb:21:14
+   |
+20 |     there := &at or { return }
+   |     ~~~~~ `there` is declared here, as a `Line?`
+21 |     println(len(there.cells))
+   |                 ^^^^^ this is a `Line?`: a `Line`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &there or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &there { ... }`, which runs only when the value is there, and borrows it
+
+cb: found 3 errors; run `cb explain E0502` to read more about the first

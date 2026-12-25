@@ -557,6 +557,9 @@ type Info struct {
 	// Error and Any are the predeclared types `error` and `any`.
 	Error types.Type
 	Any   types.Type
+	// Hides says where the program hides a predeclared function by a declaration of its
+	// own: a help of a later pass that names the function says so there.
+	Hides []diag.Hidden
 	// Layout is the layout of the machine the program is checked for: what a value of
 	// a type takes there. Lowering asks it for the sizes that depend on the type
 	// arguments of an instance.
@@ -1358,6 +1361,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	// sets the names of the file it speaks of.
 	c.enterFile(c.firstFile(c.goal))
 	c.info.Types.SetPackages(c.shownAll)
+	c.info.Hides = c.hides()
 	diag.Sort(c.diags)
 	return c.tree, c.info, c.diags
 }
@@ -1368,6 +1372,7 @@ func (c *checker) report(d diag.Diagnostic) {
 		c.aside = append(c.aside, foundInPlace{d: d, own: c.info.Objects[c.reading[0]].generic == 0})
 		return
 	}
+	c.hiddenHelp(&d)
 	c.diags = append(c.diags, d)
 }
 
@@ -1378,6 +1383,132 @@ func (c *checker) tell(d diag.Diagnostic) {
 	if !c.isSaid(d) {
 		c.diags = append(c.diags, d)
 	}
+}
+
+// hiddenHelp sees to a help that names a predeclared function which the program hides
+// where the message is, by a declaration of its own with the same name: the help says so,
+// and a change that would call the wrong function is not offered as one to apply.
+func (c *checker) hiddenHelp(d *diag.Diagnostic) {
+	if c.current < 0 || (len(d.Help) == 0 && len(d.Fixes) == 0) {
+		return
+	}
+	hidden := []diag.Hidden{}
+	for _, name := range builtinNames {
+		if name == "" || strings.Contains(name, ".") {
+			continue // of package unsafe or c, which nothing hides
+		}
+		obj := c.lookup(name)
+		if obj == 0 || c.info.Objects[obj].Kind == ObjBuiltin {
+			continue
+		}
+		hidden = append(hidden, diag.Hidden{Name: name, By: c.hiddenBy(obj)})
+	}
+	d.SeeHidden(c.tree.File, hidden)
+}
+
+// hiddenBy names the declaration that hides a predeclared function, by what it declares.
+func (c *checker) hiddenBy(obj int32) string {
+	switch o := c.info.Objects[obj]; {
+	case o.Kind == ObjPackage:
+		return "import"
+	case o.Kind == ObjType && c.info.Types.Kind(o.Type) == types.KindParam:
+		return "type parameter"
+	}
+	return c.what(obj)
+}
+
+// hides returns the predeclared functions that the program hides, each with the part of
+// the source where its own declaration is the one that is found: the ownership checker
+// writes helps too, and looks up no names.
+func (c *checker) hides() []diag.Hidden {
+	out := []diag.Hidden{}
+	seen := map[int32]bool{} // the instances of a function declare its variables again
+	for i, o := range c.info.Objects {
+		obj := int32(i)
+		if o.Ident == 0 || o.Kind == ObjBuiltin || o.Name == "" || seen[o.Ident] || !predeclaredCall(o.Name) {
+			continue
+		}
+		seen[o.Ident] = true
+		h := diag.Hidden{Name: o.Name, By: c.hiddenBy(obj)}
+		if o.Pkg >= 0 && int(o.Pkg) < len(c.pkgScopes) && c.scopes[c.pkgScopes[o.Pkg]].names[o.Name] == obj {
+			for _, f := range c.info.Packages[o.Pkg].Files {
+				part := c.tree.File.Parts()[f]
+				h.In = source.Span{Start: part.Start, End: part.Start + len(part.Text)}
+				out = append(out, h)
+			}
+			continue
+		}
+		if o.Kind == ObjFunc {
+			continue // a method, which no name alone finds
+		}
+		if o.Kind == ObjPackage {
+			// An import, known in the file that writes it.
+			for f, scope := range c.fileScopes {
+				if part := c.tree.File.Parts()[f]; c.scopes[scope].names[o.Name] == obj {
+					h.In = source.Span{Start: part.Start, End: part.Start + len(part.Text)}
+					out = append(out, h)
+				}
+			}
+			continue
+		}
+		if h.In = c.scopeOf(o.Ident); h.In.End > h.In.Start {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// predeclaredCall reports whether a name is that of a predeclared function.
+func predeclaredCall(name string) bool {
+	for _, b := range builtinNames {
+		if b == name {
+			return true
+		}
+	}
+	return false
+}
+
+// scopeOf returns the part of the source where a local name means what an identifier
+// declares: from the end of the statement that declares it to the end of the block or the
+// statement around that, and the whole of a function for a parameter, a type parameter or
+// a result of it.
+func (c *checker) scopeOf(ident int32) source.Span {
+	at := c.span(ident)
+	out, from, whole := source.Span{}, at.End, false
+	for _, n := range c.tree.Nodes {
+		if n.Span.Start > at.Start || n.Span.End < at.End {
+			continue
+		}
+		if n.Kind == syntax.NodeAssign || n.Kind == syntax.NodeVarSpec || n.Kind == syntax.NodeConstSpec || n.Kind == syntax.NodeRange {
+			// `clone := f(clone(a))` still calls what the name meant before.
+			for i := 0; i < c.tree.ListLen(n.A); i++ {
+				if c.tree.ListAt(n.A, i) != ident {
+					continue
+				}
+				from = n.Span.End
+				if n.Kind == syntax.NodeRange {
+					from = c.span(n.B).End
+				}
+			}
+		}
+		// The declaration of a template is left out of the tree that the passes read (see
+		// leaveOut), and has its type parameters all the same.
+		function := n.Kind == syntax.NodeFuncDecl || n.Kind == syntax.NodeFuncLit || n.Kind == syntax.NodeFuncType || n.Kind == syntax.NodeMethodSpec || n.Kind == syntax.NodeBad
+		switch n.Kind {
+		case syntax.NodeBlock, syntax.NodeCase, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch, syntax.NodeOr:
+		default:
+			if !function {
+				continue
+			}
+		}
+		if out.End == 0 || n.Span.End-n.Span.Start < out.End-out.Start {
+			out, whole = n.Span, function
+		}
+	}
+	if !whole && out.End > 0 {
+		out.Start = from
+	}
+	return out
 }
 
 // sizes reports every type that takes more room than a value can have. The sizes of
@@ -1607,7 +1738,12 @@ func (c *checker) span(node int32) source.Span {
 
 // text returns the source text of a node, for messages. Long text is cut.
 func (c *checker) text(node int32) string {
-	text := c.tree.Text(node)
+	return shortened(c.tree.Text(node))
+}
+
+// shortened returns what a message shows of a text of the program: its first line, and no
+// more of it than a message has room for.
+func shortened(text string) string {
 	for i := 0; i < len(text); i++ {
 		if text[i] == '\n' {
 			return text[:i] + " ..."

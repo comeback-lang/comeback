@@ -55,12 +55,12 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "An argument to a default parameter: a read only borrow for the call",
 		runs:  []use{{"tree", "walk(node.left, visit)"}, {"records", "show(all)"}, {"callbacks", "less(players[j], players[j-1])"}},
-		fails: []string{"read_only_parameter", "read_only_receiver", "write_through_lent_pointer", "delete_from_read_only", "swap_of_read_only", "inout_method_on_read_only", "borrow_of_read_only_parameter", "borrow_on_default_parameter", "move_whole_parameter", "move_out_of_parameter", "move_out_of_lent_pointee"},
+		fails: []string{"read_only_parameter", "read_only_receiver", "write_through_lent_pointer", "delete_from_read_only", "swap_of_read_only", "inout_method_on_read_only", "borrow_of_read_only_parameter", "borrow_on_default_parameter", "move_whole_parameter", "move_out_of_parameter", "help_names_hidden_builtin", "help_names_hidden_builtin_after_move", "help_names_builtin_hidden_by_import", "move_out_of_lent_pointee"},
 	},
 	{
 		section: yields, rule: "`&place` as an argument to an `inout` parameter: a mutable borrow for the call",
 		runs:  []use{{"inout_parameters", "inc(&p.y)"}, {"resources", "conditional(&pool, true)"}, {"tree", "next := takeMin(&right) or {"}},
-		fails: []string{"borrow_missing", "borrow_missing_on_value", "borrow_missing_on_results", "function_value_missing_borrow", "defer_missing_borrow", "argument_lent_twice", "argument_lent_for_writing_twice", "argument_part_of_another", "move_out_of_inout_parameter"},
+		fails: []string{"borrow_missing", "borrow_missing_on_value", "borrow_missing_on_results", "part_of_place_asked_for", "function_value_missing_borrow", "defer_missing_borrow", "argument_lent_twice", "argument_lent_for_writing_twice", "argument_part_of_another", "move_out_of_inout_parameter"},
 	},
 	{
 		section: yields, rule: "An argument to a `sink` parameter or the operand of `return`, copy type: a copy",
@@ -75,7 +75,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "`s[a:b]`: a read only window",
 		runs:  []use{{"records", "line := rest[:end]"}, {"windows_in_variables", "w := all[1:4]"}},
-		fails: []string{"window_read_only_written", "window_of_read_only_written", "window_method_changes_receiver", "window_to_write_given_read_only", "window_written_before_read_only", "window_of_temporary"},
+		fails: []string{"window_read_only_written", "window_of_read_only_written", "window_of_temporary_written", "window_of_windows_written", "borrow_given_part_of_window_written", "borrow_given_parameter_only_read_written", "window_method_changes_receiver", "window_to_write_given_read_only", "window_written_before_read_only", "window_of_temporary"},
 	},
 	{
 		section: containers, rule: "A window written where it is used, as in `xs[0:2][0]`, is a read only window too: nothing is written through a place that goes through it",
@@ -95,7 +95,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "A value leaves a place that cannot be left empty through `swap`, `replace` or `take`, which leave a valid value behind",
 		runs:  []use{{"tree", "least := take(&cur) or { return none }"}, {"tree", "old := replace(&t, Tree{})"}, {"callbacks", "swap(&players[j], &players[j-1])"}, {"list", "take(&l.head)"}},
-		fails: []string{"swap_without_borrow", "swap_same_place", "swap_part_of_place", "replace_of_temporary", "replace_with_itself", "swap_of_windows", "move_type_elements_exchanged_by_tuple_assignment", "captured_move_type_elements_exchanged_by_tuple_assignment"},
+		fails: []string{"swap_without_borrow", "swap_same_place", "swap_part_of_place", "replace_of_temporary", "replace_with_itself", "swap_of_windows", "move_type_elements_exchanged_by_tuple_assignment", "elements_exchanged_by_assignment", "elements_exchanged_through_borrows", "captured_move_type_elements_exchanged_by_tuple_assignment"},
 	},
 
 	{
@@ -148,7 +148,7 @@ var ownershipRules = []rule{
 	{
 		section: unwraps, rule: "A mode follows the name of its parameter; in a function type and in a method of an interface, a parameter that is only named `inout` or `sink` is an error",
 		runs:  []use{{"interface_method_parameter_modes", "inout"}, {"callbacks", "inout"}},
-		fails: []string{"mode_as_name_in_function_type", "mode_as_name_in_interface_method"},
+		fails: []string{"mode_as_name_in_function_type", "mode_as_name_in_interface_method", "mode_read_as_name_before_var"},
 	},
 	{
 		section: unwraps, rule: "Storing a value of a move type into an optional, a result or a union moves it, also where the wrapping is implicit",

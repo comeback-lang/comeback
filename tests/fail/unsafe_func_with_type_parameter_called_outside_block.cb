@@ -1,0 +1,15 @@
+package main
+
+// The message shows where the function is declared, also where the call is one in an
+// instance of the function around it.
+unsafe func raw[T any](x T) int {
+	return 1
+}
+
+func plain[T any](x T) int {
+	return raw(x)
+}
+
+func main() {
+	println(plain(1))
+}

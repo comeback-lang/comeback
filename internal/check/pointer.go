@@ -484,14 +484,29 @@ func (c *checker) cloneCall(node int32) operand {
 	return operand{mode: modeValue, typ: x.typ}
 }
 
+// placeOf returns the place that an argument lends: what stands under its `&`, and the
+// argument itself where the `&` is missing.
+func (c *checker) placeOf(arg int32) int32 {
+	if c.isBorrow(arg) {
+		return c.operandOf(arg)
+	}
+	return arg
+}
+
 // exchanged checks an argument of `swap`, `replace`, `take` or `pop`: a place that is written
 // with `&` and that can be written to.
 func (c *checker) exchanged(arg int32, name string) operand {
 	T := &c.info.Types
 	if !c.isBorrow(arg) {
 		x := c.argument(arg)
+		if x.mode == modeType {
+			c.single(&x) // a type is no value, and no place either
+		}
 		if x.mode == modeInvalid {
 			return invalid()
+		}
+		if k := T.Under(x.typ); x.mode != modeNone && x.typ != types.Invalid && !T.IsUntyped(x.typ) && k != types.KindParam && (name == builtinNames[BuiltinPop] && k != types.KindSlice || name == builtinNames[BuiltinTake] && k != types.KindOptional) {
+			return x // no `&` would help: the type is what is wrong
 		}
 		d := diag.Diagnostic{
 			Code:    diag.MissingBorrow,
@@ -1097,10 +1112,18 @@ func (c *checker) takeCall(node int32) operand {
 		return invalid()
 	}
 	if T.Under(x.typ) != types.KindOptional {
-		inner := c.text(c.operandOf(arg))
-		return c.badArgument(arg, "`take` empties an optional, and `"+inner+"` is "+c.a(x.typ), "there is no `none` to leave behind here",
-			[]string{"`take(&place)` yields what an optional place holds and leaves `none` in it"},
-			[]string{"to take the value and leave another in its place, write `replace(&" + inner + ", ...)`"})
+		inner, help := c.text(c.placeOf(arg)), []string{}
+		is := c.a(x.typ)
+		switch root := c.rootOf(c.placeOf(arg)); {
+		case x.mode == modeMapEntry:
+			entry := c.tree.Node(c.strip(arg))
+			is = "an entry of a map, which holds " + is
+			help = append(help, "to take the entry out of the map, write `delete("+c.text(entry.A)+", "+c.text(entry.B)+")`, which yields it as an optional")
+		case root != 0 && c.info.Objects[root].Kind == ObjVar && !c.sealed(root, c.placeOf(arg)):
+			help = append(help, "to take the value and leave another in its place, write `replace(&"+inner+", ...)`")
+		}
+		return c.badArgument(arg, "`take` empties an optional, and `"+inner+"` is "+is, "there is no `none` to leave behind here",
+			[]string{"`take(&place)` yields what an optional place holds and leaves `none` in it"}, help)
 	}
 	return operand{mode: modeValue, typ: x.typ}
 }
@@ -1119,10 +1142,10 @@ func (c *checker) popCall(node int32) operand {
 		return invalid()
 	}
 	if T.Under(x.typ) != types.KindSlice {
-		inner := c.text(c.operandOf(arg))
+		inner := c.text(c.placeOf(arg))
 		help := []string{}
 		under := T.Under(x.typ)
-		of := c.tree.Node(c.strip(c.operandOf(arg)))
+		of := c.tree.Node(c.strip(c.placeOf(arg)))
 		if of.Kind == syntax.NodeIndex && c.info.TypeOf[of.A] != types.Invalid && T.Under(c.info.TypeOf[of.A]) == types.KindSlice {
 			help = append(help, "`pop` is given the slice, not an element of it: `pop(&"+c.text(of.A)+")` takes the last element out")
 			under = types.KindInvalid

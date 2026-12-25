@@ -1,0 +1,46 @@
+package main
+
+// No `&` is offered where the type does not fit either.
+func f(s inout []int) {
+	s[0] = 1
+}
+
+func g(n inout int) {
+	n = 1
+}
+
+// A type is no value of any kind.
+func types() {
+	f(int)
+	_ = pop(int)
+	_ = take(string)
+}
+
+func main() {
+	arr := [3]int{1, 2, 3}
+	println(pop(arr) or { 0 })
+	m := map[string]int{}
+	println(pop(m) or { 0 })
+	a := [3]int{1, 2, 3}
+	b := take(a)
+	f(arr)
+	g("a")
+	str := "abc"
+	g(str)
+	println(len(b))
+	f(&arr)
+	named := map[string][]int{}
+	_ = take(named["a"])
+	_ = take(none)
+	grow(arr)
+	held := new([3]int{1, 2, 3})
+	reads(*held)
+}
+
+func grow(s inout var []int) {
+	s = append(s, 1)
+}
+
+func reads(s []int) {
+	println(len(s))
+}

@@ -121,6 +121,7 @@ func (c *checker) lost(facts Facts, pr problem, at mir.Term, deferred mir.Stmt) 
 			label = "`" + held + "` is moved into the call"
 		}
 		d.Related = []diag.Label{{Span: move.span, Text: label}}
+		d.HelpAt = move.span
 		d.Notes = append(d.Notes, T.WhyMoves(t)+": the function gives it away, and gets no value back for it on the way of a panic")
 		if returning(c.p.File, move.span) {
 			d.Help = append(d.Help, computeFirst(name))

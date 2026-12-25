@@ -1,0 +1,31 @@
+package main
+
+// An optional is returned where a value is promised: there may be no value to use in its
+// place, so the message offers an optional result too.
+type Stack[T any] struct {
+	items []T
+}
+
+func (s inout Stack[T]) Pop() T {
+	return pop(&s.items)
+}
+
+type Node struct {
+	v []int
+	next *Node?
+}
+
+type List struct {
+	head *Node?
+}
+
+func (l inout List) Take() *Node {
+	return take(&l.head)
+}
+
+func last(xs inout var []string) string {
+	return pop(&xs)
+}
+
+func main() {
+}

@@ -163,11 +163,15 @@ func (c *checker) crossing(node int32, pointer int32, kind int) {
 // declaredUnsafe returns the label that shows where a function is declared `unsafe
 // func`: the word of its declaration.
 func (c *checker) declaredUnsafe(fi int32) []diag.Label {
-	f := c.info.Funcs[fi]
-	if f.Decl == 0 || c.tree.Node(f.Decl).Kind != syntax.NodeFuncDecl {
+	decl := c.declOf(fi)
+	if decl == 0 {
 		return []diag.Label{}
 	}
-	return []diag.Label{{Span: c.unsafeWord(f.Decl), Text: "`" + c.info.Objects[f.Object].Name + "` is declared `unsafe func` here"}}
+	name := c.info.Objects[c.info.Funcs[fi].Object].Name
+	if strings.Contains(name, "[") {
+		name = c.tree.Name(c.tree.Node(decl).A) // an instance: the declaration names none
+	}
+	return []diag.Label{{Span: c.unsafeWord(decl), Text: "`" + name + "` is declared `unsafe func` here"}}
 }
 
 // calledByItself reports a function declared `unsafe func` that is called with no call

@@ -845,7 +845,33 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 			}
 		}
 	}
+	c.assignedBack(&d, node)
 	c.report(d)
+}
+
+// assignedBack adds, to the message on a value of a wrong type, what is meant by
+// `s = pop(&s)` and `m = delete(m, key)`: both change what they are given where it is,
+// and yield what they took out of it, where `append` yields the slice.
+func (c *checker) assignedBack(d *diag.Diagnostic, node int32) {
+	call := c.info.Calls[c.strip(node)]
+	if c.inStmt == 0 || c.tree.Node(c.strip(node)).Kind != syntax.NodeCall || call.Kind != CallBuiltin || (call.Builtin != BuiltinPop && call.Builtin != BuiltinDelete) {
+		return
+	}
+	stmt, args := c.tree.Node(c.inStmt), c.tree.Node(c.strip(node)).B
+	if stmt.Kind != syntax.NodeAssign || stmt.Op != syntax.Assign || c.tree.ListLen(stmt.A) != 1 || c.tree.ListLen(stmt.B) != 1 || c.strip(c.tree.ListAt(stmt.B, 0)) != c.strip(node) || c.tree.ListLen(args) == 0 {
+		return
+	}
+	from, to := c.tree.ListAt(args, 0), c.tree.ListAt(stmt.A, 0)
+	if c.isBorrow(from) {
+		from = c.operandOf(from)
+	}
+	if !c.writtenAlike(from, to) {
+		return
+	}
+	name, took := "`"+builtinNames[call.Builtin]+"`", pick(call.Builtin == BuiltinPop, "the element it took off", "the entry it removed")
+	d.Notes = append(d.Notes, name+" changes `"+c.text(to)+"` where it is, and yields "+took+": nothing is assigned back. Only the result of `append` is")
+	d.Help = []string{}
+	d.Fixes = []diag.Fix{{Span: source.Span{Start: stmt.Span.Start, End: c.span(node).Start}, Replacement: "", Text: "make the call alone"}}
 }
 
 // holdsWider reports whether two types differ only in the functions they hold, where
@@ -921,7 +947,7 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 	case c.optionalsApart(x.typ, target):
 		c.optionalsApartWrong(*x, target, context, decl)
 	case c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound && !c.unsaid(x.typ, target):
-		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)
+		c.mayBeAbsentIn(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false, !c.lendsWindow, c.mayMiss(*x, target, context))
 	case T.IsDynamic(target):
 		c.doesNotImplement(*x, x.typ, target, context, decl)
 	case c.unsaid(x.typ, target):

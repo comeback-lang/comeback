@@ -1,0 +1,14 @@
+error[E0703]: `a` is used after it was moved
+  at fail/help_names_builtin_hidden_by_import.cb:9:14
+  |
+8 |     b := a
+  |          ~ `a` is moved here
+9 |     println(len(a), len(b))
+  |                 ^ `a` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: use `a` before it is moved, or read the value afterwards from where it went
+help: the `clone` that is meant is the predeclared one, which import `clone` of this program hides here: give that another name first
+
+cb: found 1 error; run `cb explain E0703` to read more about it

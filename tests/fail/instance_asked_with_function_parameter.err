@@ -6,7 +6,7 @@ error[E0808]: `f` cannot be called: `f` is lent to this function literal for rea
    |                                     ^ the function may change what it captured
    |
 note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
-note: the type of parameter `g` of `Each[F]` comes from a function that is written with a type parameter where `f` is a `F`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
-help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `f F`, and not with a type parameter
+note: the type of parameter `g` of `Each[F]` comes from a function that is written with a type parameter where `f` is an `F`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it where the constraint says that they are functions: in the body of the function that declares the type parameter, or in one whose type parameter has the same constraint
 
 cb: found 1 error; run `cb explain E0808` to read more about it
