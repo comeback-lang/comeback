@@ -1,0 +1,29 @@
+error[E0509]: the value and the error of `Namer ! Failed` cannot be told apart
+  at fail/result_told_apart_with_later_types.cb:6:9
+  |
+6 |     named (Namer ! Failed)
+  |            ^^^^^^^^^^^^^^ a `Failed` can be stored where a `Namer` is expected
+  |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: say what the value can be with a type that an error is not: a struct that holds the `Namer`, or a union that lists the types it may have
+
+error[E0509]: the value and the error of `Part ! Broken` cannot be told apart
+  at fail/result_told_apart_with_later_types.cb:7:10
+  |
+7 |     part  *(Part ! Broken)?
+  |             ^^^^^^^^^^^^^ a `Broken` can be stored where a `Part` is expected
+  |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+error[E0509]: `Code` is a result type, and cannot be the error of a result type
+  at fail/result_told_apart_with_later_types.cb:8:20
+  |
+8 |     held  [](string ! Code)
+  |                       ^^^^ an error of this type may hold an error of its own
+  |
+note: an error is handled by `or`, and the block that handles it may ignore it: one that holds an error of its own would be lost there without a trace
+help: give the error a type of its own that says what went wrong, as in `type Failure struct { ... }`
+help: to pass a result on as it is, make it the value: a result as the value is handled after the error of the result that holds it
+
+cb: found 3 errors; run `cb explain E0509` to read more about the first

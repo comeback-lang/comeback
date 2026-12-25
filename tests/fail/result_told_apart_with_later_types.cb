@@ -1,0 +1,35 @@
+package main
+
+// Whether the value and the error of a result type can be told apart depends on types
+// and methods that may be declared after it.
+type Reader struct {
+	named (Namer ! Failed)
+	part  *(Part ! Broken)?
+	held  [](string ! Code)
+}
+
+type Namer interface {
+	Name() string
+}
+
+type Failed struct {
+	n int
+}
+
+func (f Failed) Name() string { return "failed" }
+
+type Part interface {
+	Whole | Broken
+}
+
+type Whole struct {
+	n int
+}
+
+type Broken struct {
+	n int
+}
+
+type Code int ! Failed
+
+func main() {}

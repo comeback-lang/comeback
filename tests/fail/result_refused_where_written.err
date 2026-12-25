@@ -1,0 +1,64 @@
+error[E0509]: the value and the error of `int ! int` cannot be told apart
+  at fail/result_refused_where_written.cb:6:9
+  |
+6 |     last  (int ! int)
+  |            ^^^^^^^^^ the value and the error have the same type
+  |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+error[E0509]: the value and the error of `Point ! Point` cannot be told apart
+  at fail/result_refused_where_written.cb:7:9
+  |
+7 |     named (Point ! Point)
+  |            ^^^^^^^^^^^^^ the value and the error have the same type
+  |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+error[E0509]: the value and the error of `int ! int` cannot be told apart
+  at fail/result_refused_where_written.cb:15:11
+   |
+15 | type Same int ! int
+   |           ^^^^^^^^^ the value and the error have the same type
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+error[E0509]: the value and the error of `Point ! Point` cannot be told apart
+  at fail/result_refused_where_written.cb:17:12
+   |
+17 | type Twice Point ! Point
+   |            ^^^^^^^^^^^^^ the value and the error have the same type
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+error[E0509]: the value and the error of `Note ! error` cannot be told apart
+  at fail/result_refused_where_written.cb:28:9
+   |
+28 |     entry (Note ! error)
+   |            ^^^^^^^^^^^^ a `Note` can be stored where an `error` is expected
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+error[E0509]: the value and the error of `Note ! error` cannot be told apart
+  at fail/result_refused_where_written.cb:38:21
+   |
+38 | type Noted[T any] = Note ! error
+   |                     ^^^^^^^^^^^^ a `Note` can be stored where an `error` is expected
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+error[E0509]: the value and the error of `bool ! bool` cannot be told apart
+  at fail/result_refused_where_written.cb:42:25
+   |
+42 | const count = len([2][](bool ! bool){})
+   |                         ^^^^^^^^^^^ the value and the error have the same type
+   |
+note: where a `T ! E` is expected, a `T` is the value and an `E` is the error, with no keyword to say which; so neither type may be assignable to the other
+help: give the error a type of its own, as in `type Failure struct { ... }`
+
+cb: found 7 errors; run `cb explain E0509` to read more about the first

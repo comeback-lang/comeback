@@ -328,7 +328,7 @@ func (c *checker) steps(list []Conv, from types.Type) int32 {
 // or where the type arguments that make it are.
 func (c *checker) ambiguous(x operand, w way, context string) {
 	T := &c.info.Types
-	if c.mixed(T.Underlying(w.in)) {
+	if in := T.Underlying(w.in); c.indistinct[in] || c.mixed(in) {
 		return
 	}
 	text := c.tree.Text(x.node)
@@ -1834,9 +1834,16 @@ func (c *checker) needsValue(t types.Type) bool {
 // An error type that mentions a type parameter of a list that is being read waits for
 // the list: the constraint that says what the parameter may stand for may come later
 // in it.
+//
+// Before every type of the program is declared, the check waits until they are: whether
+// an error may hold an error depends on what its type is declared as.
 func (c *checker) errorHandled(err types.Type, errNode int32) bool {
 	if c.inList > 0 && c.info.Types.Mentions(err) {
-		c.resultsLater = append(c.resultsLater, resultLater{err: err, errNode: errNode})
+		c.resultsLater = append(c.resultsLater, resultLater{err: err, errNode: errNode, file: c.file})
+		return true
+	}
+	if !c.typesDone {
+		c.resultsWait = append(c.resultsWait, resultLater{err: err, errNode: errNode, file: c.file})
 		return true
 	}
 	return c.errorHandledNow(err, errNode)
@@ -1893,10 +1900,18 @@ func (c *checker) errorHandledNow(err types.Type, errNode int32) bool {
 // error. As the error it is refused by errorHandled, which is asked first.
 //
 // A result type that mentions a type parameter of a list that is being read waits for
-// the list, as its error does.
+// the list, as its error does, and so does every result type for the types of the program:
+// what can be stored where depends on what a type is declared as, and on the methods
+// that it has. One that is refused then is a type of the program already: indistinct has
+// it, so that no later message is about the same mistake.
 func (c *checker) distinct(value types.Type, err types.Type, valueNode int32, errNode int32) bool {
+	later := resultLater{value: value, err: err, valueNode: valueNode, errNode: errNode, whole: true, file: c.file}
 	if c.inList > 0 && (c.info.Types.Mentions(value) || c.info.Types.Mentions(err)) {
-		c.resultsLater = append(c.resultsLater, resultLater{value: value, err: err, valueNode: valueNode, errNode: errNode, whole: true})
+		c.resultsLater = append(c.resultsLater, later)
+		return true
+	}
+	if !c.typesDone {
+		c.resultsWait = append(c.resultsWait, later)
 		return true
 	}
 	return c.distinctNow(value, err, valueNode, errNode)

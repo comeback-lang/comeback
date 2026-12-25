@@ -10,11 +10,7 @@ import (
 // the order of the declarations is no part of what a program means. Every program here
 // is checked with its declarations in every order, and each order has the same codes.
 func TestAliasesInEveryOrder(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		decls []string
-		codes string
-	}{
+	inEveryOrder(t, []declared{
 		// Circles through an alias that are as good as the ones that are written out.
 		{"an alias of the type itself behind a pointer", []string{"type A = Node", "type Node struct { n int; next *A? }"}, ""},
 		{"an alias of an alias", []string{"type A = B", "type B = Node", "type Node struct { n int; next *A? }"}, ""},
@@ -58,7 +54,39 @@ func TestAliasesInEveryOrder(t *testing.T) {
 		// No method is declared on an alias of what has none.
 		{"a method on an alias of an interface", []string{"type I interface { M() int }", "type A = I", "func (a A) N() int { return 1 }"}, "E0222"},
 		{"a method on an alias of a pointer", []string{"type S struct { n int }", "type A = *S", "func (a A) N() int { return 1 }"}, "E0222"},
-	} {
+	})
+}
+
+// Whether the value and the error of a result type can be told apart depends on what
+// their types are declared as and on the methods that they have, wherever those are
+// declared.
+func TestResultTypesInEveryOrder(t *testing.T) {
+	inEveryOrder(t, []declared{
+		{"an error that has the method the value asks for", []string{"type S struct { r (Namer ! E); n int }", "type Namer interface { Name() string }", "type E struct { n int }", "func (e E) Name() string { return \"e\" }"}, "E0509"},
+		{"a type that has instances", []string{"type S[T any] struct { x (E ! E); y (int ! int); z T }", "type E struct { n int }", "func f(x *S[int]?, y *S[bool]?) {}"}, "E0509"},
+		{"an alias with type parameters", []string{"type S[T any] = E ! error", "type E struct { n int }", "func (e E) Error() string { return \"e\" }", "func f(x S[int], y S[bool]) {}"}, "E0509"},
+		{"an alias of a type of no declaration", []string{"type A = int ! int", "type L[T any] = A", "type S[T any] struct { x L[T]; y L[bool]; z A }", "func f(x *S[int]?, y L[int], z A) {}"}, "E0509"},
+		{"a type whose values are given", []string{"type S E ! E", "type E struct { n int }", "func f() S { return E{n: 1} }", "type R int ! int", "func g() R { return 1 }"}, "E0509"},
+		{"a constant that asks how long an array of it is", []string{"const n = len([2][](int ! int){})", "type S [n]int"}, "E0509"},
+		{"an error that is a result type", []string{"type S struct { xs [](string ! E) }", "type E int ! Bad", "type Bad struct { code int }"}, "E0509"},
+		{"an error that may hold a result", []string{"type S struct { x *(string ! E)? }", "type E M?", "type M int ! Bad", "type Bad struct { code int }"}, "E0509"},
+		{"an error that is a member of the value", []string{"type S struct { x (U ! E) }", "type U interface { E | F }", "type E struct { n int }", "type F struct { n int }"}, "E0509"},
+		{"the same in the constraint of a type parameter", []string{"type S[T interface { M() (U ! E) }] struct { x T }", "type U interface { E | F }", "type E struct { n int }", "type F struct { n int }"}, "E0509"},
+		{"an error without a value", []string{"type S struct { x (! E) }", "type E int ! Bad", "type Bad struct { code int }"}, "E0509"},
+		{"a value and an error that are told apart", []string{"type S struct { x (U ! E) }", "type U interface { G | F }", "type E struct { n int }", "type F struct { n int }", "type G struct { n int }"}, ""},
+	})
+}
+
+// declared is a program by its declarations, and the codes of what is wrong with it.
+type declared struct {
+	name  string
+	decls []string
+	codes string
+}
+
+// inEveryOrder checks each program with its declarations in every order.
+func inEveryOrder(t *testing.T, programs []declared) {
+	for _, c := range programs {
 		seen := []string{}
 		for _, order := range orders(len(c.decls)) {
 			decls := []string{}

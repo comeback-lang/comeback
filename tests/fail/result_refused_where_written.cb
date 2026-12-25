@@ -1,0 +1,52 @@
+package main
+
+// What is wrong with a result type is told where it is written, and not again for the
+// instances that hold it or the values that are stored in it.
+type Held[T any] struct {
+	last  (int ! int)
+	named (Point ! Point)
+	value T
+}
+
+type Point struct {
+	x int
+}
+
+type Same int ! int
+
+type Twice Point ! Point
+
+func same() Same {
+	return 3
+}
+
+func twice() Twice {
+	return Point{x: 1}
+}
+
+type Logged[T any] struct {
+	entry (Note ! error)
+	value T
+}
+
+type Note struct {
+	text string
+}
+
+func (n Note) Error() string { return n.text }
+
+type Noted[T any] = Note ! error
+
+func logged(a *Logged[int]?, b *Logged[string]?, c Noted[int], d Noted[string]) {}
+
+const count = len([2][](bool ! bool){})
+
+type Row [count]int
+
+func use(a *Held[int]?, b *Held[string]?) {}
+
+func main() {
+	n := same() or { return }
+	p := twice() or { return }
+	println(n, p.x)
+}

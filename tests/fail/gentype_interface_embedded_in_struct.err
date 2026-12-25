@@ -1,0 +1,19 @@
+error[E0199]: structs that embed an interface are not supported yet
+  at fail/gentype_interface_embedded_in_struct.cb:8:2
+  |
+8 |     Source[int]
+  |     ^^^^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: give the field a name, as in `source Source[int]`, and call the methods through it
+
+error[E0199]: structs that embed an interface are not supported yet
+  at fail/gentype_interface_embedded_in_struct.cb:14:2
+   |
+14 |     Source[T]
+   |     ^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: give the field a name, as in `source Source[T]`, and call the methods through it
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

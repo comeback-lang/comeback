@@ -530,6 +530,19 @@ func (c *checker) resolveAll() {
 		c.enterFile(k.file)
 		c.mapKey(k.node, k.key)
 	}
+	for _, r := range c.resultsWait {
+		c.enterFile(r.file)
+		T, whole := &c.info.Types, r.value
+		if !r.whole {
+			whole = T.Tuple([]types.Type{})
+		}
+		switch {
+		case r.whole && c.distinctNow(r.value, r.err, r.valueNode, r.errNode):
+		case !r.whole && c.errorHandledNow(r.err, r.errNode):
+		default:
+			c.indistinct[T.Result(whole, r.err)] = true
+		}
+	}
 	for obj := int32(1); obj < last; obj++ {
 		if o := c.info.Objects[obj]; o.Ident != 0 && (o.Kind != ObjVar || o.Func == -1) {
 			c.resolve(obj)
@@ -2058,7 +2071,7 @@ func (c *checker) structType(node int32) types.Type {
 			// Asked for an embedded field alone: the type of another one need not be
 			// known yet.
 			if is, _ := c.isInterface(t); is {
-				name := bare(c.tree.Name(f.B))
+				name := bare(c.tree.Name(idents[0]))
 				c.notYet(f.Span, "structs that embed an interface", []string{"give the field a name, as in `" + strings.ToLower(name[:1]) + name[1:] + " " + c.text(f.B) + "`, and call the methods through it"})
 				valid = false
 				continue

@@ -1,0 +1,17 @@
+package main
+
+type Source[T any] interface {
+	Next() T?
+}
+
+type Counted struct {
+	Source[int]
+	n int
+}
+
+type Named[T any] struct {
+	name string
+	Source[T]
+}
+
+func main() {}

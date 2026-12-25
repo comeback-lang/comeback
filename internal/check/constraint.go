@@ -70,11 +70,13 @@ type keyLater struct {
 }
 
 // resultLater is a result type that mentions a type parameter of a list that is being
-// read: its error, and with whole its value too, are checked when the list is read.
+// read, or that is written before every type of the program is declared: its error, and
+// with whole its value too, are checked when they are known. file is where it is written.
 type resultLater struct {
 	value, err         types.Type
 	valueNode, errNode int32
 	whole              bool
+	file               int32
 }
 
 // argCheck is a use of a declaration with type parameters whose type arguments wait to
@@ -1000,9 +1002,9 @@ func (c *checker) typeParams(g int32) {
 	c.resultsLater, c.termsLater = outerResults, outerTerms
 	for _, r := range results {
 		if r.whole {
-			c.distinctNow(r.value, r.err, r.valueNode, r.errNode)
+			c.distinct(r.value, r.err, r.valueNode, r.errNode)
 		} else {
-			c.errorHandledNow(r.err, r.errNode)
+			c.errorHandled(r.err, r.errNode)
 		}
 	}
 	for _, r := range terms {

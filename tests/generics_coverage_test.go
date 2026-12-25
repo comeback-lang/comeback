@@ -567,7 +567,7 @@ var typeRules = []bodyRule{
 	{
 		section: gentypes, rule: "An instance may be embedded in a struct; a type parameter may not",
 		accepts: []use{{"gentype_methods_and_interfaces", "w := Wrapper{Box: Box[int]{v: 7, name: \"inner\"}, extra: 1}"}, {"gentype_union_embedding_and_moves", "println(c.pushes, c.Len(), c.items[1])"}},
-		fails:   []string{"generic_type_parameter_embedded"},
+		fails:   []string{"generic_type_parameter_embedded", "gentype_interface_embedded_in_struct"},
 	},
 	{
 		section: gentypes, rule: "A type holds itself through an instance only behind a pointer or in a slice",

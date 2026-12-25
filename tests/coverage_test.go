@@ -170,7 +170,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "`return expr` is a value if assignable to T and an error if assignable to E, wherever a T ! E is expected; the two types must be distinguishable",
 		runs:  []use{{"result_basics", "return"}, {"result_widening", "Attempt{"}, {"config", "return SyntaxError{number, \"expected name = value\"}"}, {"result_alias", "return 1.5"}, {"result_alias", "type Parsed = int ! Bad"}},
-		fails: []string{"result_any_or_error", "result_value_and_error_alike", "result_value_fits_error", "result_of_result_alike", "result_error_is_a_result", "result_fits_both_interfaces", "return_neither_value_nor_error"},
+		fails: []string{"result_any_or_error", "result_value_and_error_alike", "result_value_fits_error", "result_of_result_alike", "result_error_is_a_result", "result_told_apart_with_later_types", "result_refused_where_written", "result_fits_both_interfaces", "return_neither_value_nor_error"},
 	},
 	{
 		section: absence, rule: "In a function that returns `! E`, a bare return is success",
@@ -298,7 +298,7 @@ var rules = []rule{
 	},
 	{
 		section: limits, rule: "Not in this milestone: a struct that embeds an interface, a type that holds itself through an optional",
-		fails:     []string{"struct_embeds_interface", "optional_contains_itself"},
+		fails:     []string{"struct_embeds_interface", "gentype_interface_embedded_in_struct", "optional_contains_itself"},
 		onlyFails: "the forms are rejected until a later milestone",
 	},
 }
