@@ -1,0 +1,22 @@
+package main
+
+// The type arguments only change places, so the instances come back to where they began, and
+// their number has an end: one for each order of seven types, 5040 in all. The limit is on
+// how many of one type a declaration leads to.
+type Turn[A, B, C, D, E, F, G any] struct {
+	value A
+	next  *Turn[B, C, D, E, F, G, A]?
+	swap  *Turn[B, A, C, D, E, F, G]?
+}
+
+// With three there are six, and all of them are made.
+type Few[A, B, C any] struct {
+	value A
+	next  *Few[B, C, A]?
+	swap  *Few[B, A, C]?
+}
+
+func main() {
+	f := Few[int, string, bool]{value: 1}
+	println(f.value)
+}

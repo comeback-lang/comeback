@@ -1,0 +1,27 @@
+package main
+
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Two[T any] = Pair[T, T]
+type Four[T any] = Two[Two[T]]
+type Sixteen[T any] = Four[Four[T]]
+
+// The type argument is 4096 times as large at every step, and no instance is made to find
+// that out.
+type Store[T any] struct {
+	next *Shelf[Sixteen[Sixteen[Sixteen[T]]]]?
+	v    T
+}
+
+type Shelf[T any] struct {
+	store *Store[T]?
+	v     T
+}
+
+func main() {
+	s := Store[int]{next: none, v: 3}
+	println(s.v)
+}

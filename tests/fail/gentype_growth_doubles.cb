@@ -5,8 +5,8 @@ type Pair[A, B any] struct {
 	b B
 }
 
-// Every instance asks for one whose type argument is twice as large, so what it is made
-// of passes the limit long before it is too deep.
+// Every instance asks for one whose type argument is twice as large. For the function
+// below, what that is made of passes the limit long before it is too deep.
 type Tree[T any] struct {
 	next *Tree[Pair[T, T]]?
 }

@@ -67,6 +67,12 @@ func (c *checker) expr(node int32) operand {
 		x = invalid()
 		x.node = node
 	}
+	if x.typ != types.Invalid && c.info.Types.GivenUp(x.typ) {
+		// So is a value of a type that could not be made: its fields and its elements
+		// are not known.
+		x = invalid()
+		x.node = node
+	}
 	c.info.TypeOf[node] = x.typ
 	if x.mode == modeConst {
 		c.info.ValueOf[node] = x.val
@@ -914,6 +920,9 @@ func (c *checker) heldWider(found types.Type, target types.Type) (types.Type, ty
 // as "parameter `n` of `fib`", and decl is the node that declares it, or 0.
 func (c *checker) assign(x *operand, target types.Type, context string, decl int32) {
 	T := &c.info.Types
+	if T.GivenUp(target) {
+		target = types.Invalid
+	}
 	if !c.expected(x, target, context) {
 		return
 	}
@@ -1660,7 +1669,7 @@ func (c *checker) wholeNote(sig types.Type, i int, target types.Type) string {
 // recorded under that node and position.
 func (c *checker) assignable(v types.Type, target types.Type, at int32, index int, what string, context string, decl int32) bool {
 	T := &c.info.Types
-	if v == types.Invalid || target == types.Invalid || T.AssignableTo(v, target) {
+	if v == types.Invalid || target == types.Invalid || T.GivenUp(target) || T.AssignableTo(v, target) {
 		return true
 	}
 	if w := c.way(typed(v), target); w.state == wayFound {

@@ -1,0 +1,16 @@
+error[E1407]: `Batch` asks for instances of itself without end
+  at fail/gentype_growth_through_each_other.cb:14:6
+   |
+11 |     batch *Batch[Key, Pair[[]Item, Note]]?
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Order` asks for a `Batch` with `Key` as it is, and with `Pair[[]Item, Note]`, which holds `Item` and is larger
+  ...
+14 | type Batch[Key, Held any] struct {
+   |      ^^^^^ every instance of `Batch` leads to another one, with a larger type argument
+15 |     first *Order[Key, []Held, Key]?
+   |            ~~~~~~~~~~~~~~~~~~~~~~~ `Batch` asks for an `Order` with `[]Held`, which holds `Held` and is larger, and with `Key` as it is
+   |
+note: `Batch[Key, Held]` leads to `Batch[[]Pair[[]Key, Key], Pair[[][]Held, []Held]]`, that one to `Batch[[]Pair[[][]Pair[[]Key, ... , []Pair[[][]Held, []Held]]]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: ask for `Order` with the type parameters of `Batch` as they are, and with no type that is made of them
+
+cb: found 1 error; run `cb explain E1407` to read more about it

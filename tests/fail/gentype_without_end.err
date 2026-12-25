@@ -1,23 +1,28 @@
-error[E1407]: `Grow` is asked for with a type argument that is more than 64 types deep
+error[E1407]: `Grow` asks for instances of itself without end
   at fail/gentype_without_end.cb:5:6
   |
 5 | type Grow[T any] struct {
-  |      ^^^^ this asks for an instance of `Grow` that asks for another one, with a larger type argument each time
+  |      ^^^^ every instance of `Grow` leads to another one, with a larger type argument
+6 |     next *Grow[[]T]?
+  |           ~~~~~~~~~ `Grow` asks for a `Grow` with `[]T`, which holds `T` and is larger
   |
-note: the instances start with `Grow[[]T]`, then `Grow[[][]T]`, then `Grow[[][][]T]`, and go on without end
-note: the instance that passed the limit is `Grow[[][][][][][][][][][][][ ... [][][][][][][][][][][][][]T]`
-note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+note: `Grow[T]` leads to `Grow[[]T]`, that one to `Grow[[][]T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
 help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*Grow[T]?`
 
-error[E1407]: `Q` is asked for with a type argument that is more than 64 types deep
-  at fail/gentype_without_end.cb:13:6
+error[E1407]: `P` asks for instances of itself without end
+  at fail/gentype_without_end.cb:9:6
    |
-13 | type Q[T any] struct {
-   |      ^ this asks for an instance of `Q` that asks for another one, with a larger type argument each time
+ 9 | type P[T any] struct {
+   |      ^ every instance of `P` leads to another one, with a larger type argument
+10 |     q *Q[[]T]?
+   |        ~~~~~~ `P` asks for a `Q` with `[]T`, which holds `T` and is larger
+  ...
+14 |     p *P[T]?
+   |        ~~~~ `Q` asks for a `P` with `T` as it is
    |
-note: the instances start with `P[T]`, then `Q[[]T]`, then `P[map[int]T]`, and go on without end
-note: the instance that passed the limit is `Q[[][][][][][][][][][][][][] ... [][][][][][][][][][][][][]T]`
-note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
-help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*Q[T]?`
+note: `P[T]` leads to `P[[]T]`, that one to `P[[][]T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: ask for `Q` with a type argument that does not grow: the type parameters of `P` as they are, as in `*Q[T]?`
 
 cb: found 2 errors; run `cb explain E1407` to read more about the first

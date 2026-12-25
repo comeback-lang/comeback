@@ -1,0 +1,42 @@
+package main
+
+// What an instance is given is checked wherever it is written, and so is what an interface
+// takes from one, also where the types that these name are declared later.
+type Log[T Table[Row, Row]] interface {
+	Table[Row, map[string]Cell]
+	Write(x T)
+}
+
+type Table[R any, C ~map[string]Cell] interface {
+	Rows() []R
+}
+
+type Cell struct {
+	text string
+}
+
+type Row struct {
+	n int
+}
+
+type Reader interface {
+	Seq[Row]
+	Seq[Cell]
+}
+
+type Seq[T any] interface {
+	Next() T
+}
+
+// A type that is declared over an instance is an interface where the instance is one.
+type Feed Seq[Row]
+
+func (f Feed) Close() {}
+
+// Nothing is said of what is declared with `Reader`: the message on it says what is wrong.
+type Shelf[T Seq[Reader]] struct {
+	first *Shelf[Cell]?
+	index map[Reader]int
+}
+
+func main() {}

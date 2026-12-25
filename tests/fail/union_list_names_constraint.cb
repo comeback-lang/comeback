@@ -1,0 +1,26 @@
+package main
+
+// `Other` and `Text` are constraints by the type that their declarations name. A list that
+// is the type of a value is refused for that, whether such a type is declared after the list
+// or before it.
+type Before struct {
+	of []interface{ Dot | Other }
+}
+
+type Dot struct {
+	x int
+}
+
+type Other Shape
+
+type Shape interface{ ~int | ~string }
+
+type Text Written
+
+type Written interface{ ~string | ~[]byte }
+
+type After struct {
+	of []interface{ Dot | Text }
+}
+
+func main() {}

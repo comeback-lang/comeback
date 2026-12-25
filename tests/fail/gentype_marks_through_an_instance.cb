@@ -1,0 +1,50 @@
+package main
+
+// What an instance is made of does not depend on the order of the declarations, also where
+// a type argument is only met inside another instance: the field `f` of `User[Step]` only
+// reads the function in the box that it is lent, whether `Step` is known when the instance
+// is asked for or not.
+type Box[T any] T?
+
+type User[T any] struct {
+	f func(Box[T], Box[T])
+}
+
+func (u User[T]) Twice(x Box[T]) {
+	u.f(x, x)
+}
+
+type Before struct {
+	a *User[Step]?
+}
+
+type Step mutating func(Box[Step])
+
+type Tock mutating func(Box[Tock])
+
+type After struct {
+	a *User[Tock]?
+}
+
+func step() User[Step] {
+	return User[Step]{f: func(first Box[Step], second Box[Step]) {
+		if one := &first {
+			one(second)
+		}
+	}}
+}
+
+func tock() User[Tock] {
+	return User[Tock]{f: func(left Box[Tock], right Box[Tock]) {
+		if two := &left {
+			two(right)
+		}
+	}}
+}
+
+func main() {
+	step().Twice(none)
+	tock().Twice(none)
+	b, a := Before{}, After{}
+	_, _ = b, a
+}

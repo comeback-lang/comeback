@@ -1,0 +1,49 @@
+package main
+
+// The message stands at the declaration that grows, whether the program uses the type before
+// it or after it. Nothing more is said of the fields of a type that could not be made, nor of
+// what holds one: `b.n` and `a.n` are read as the fields of any struct are.
+type Before struct {
+	Grow[int]
+	grow *Grow[string]?
+	n    int
+}
+
+type Grow[T any] struct {
+	next *Grow[[]T]?
+	size int
+}
+
+type More[T any] struct {
+	size int
+	all  map[string]*More[*T]?
+}
+
+type After struct {
+	more []More[int]
+	n    int
+}
+
+type Own More[bool]
+
+func (g Grow[T]) Size() int {
+	if next := &g.next {
+		return next.size + next.Size()
+	}
+	return g.size
+}
+
+func read(b Before, a After, o Own) int {
+	n := b.n + a.n + b.size + b.Size() + o.size
+	if g := &b.grow {
+		n += g.size + g.Size()
+	}
+	for m := range &a.more {
+		n += m.size + len(m.all)
+	}
+	return n
+}
+
+func main() {
+	println(read(Before{n: 1}, After{n: 2}, Own{size: 3}))
+}

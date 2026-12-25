@@ -1,0 +1,11 @@
+error[E1407]: the declaration of `Turn` leads to more than 4000 instances of `Turn`
+  at fail/gentype_too_many_instances.cb:8:9
+  |
+8 |     next  *Turn[B, C, D, E, F, G, A]?
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^ this one leads to others, and each of these to more
+  |
+note: some of them are `Turn[B, C, D, E, F, G, A]`, then `Turn[C, D, E, F, G, A, B]`, then `Turn[D, E, F, G, A, B, C]`, each asked for by what the one before it is made of
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and each instance that this names is made too; a declaration may lead to at most 4000 of one type with its own type parameters in them, and a program to at most 100000 without type parameters in them and 600000 in all
+help: hold an instance that asks for no other: the type itself with its own type parameters in their order, as in `*Turn[A, B, C, D, E, F, G]?`
+
+cb: found 1 error; run `cb explain E1407` to read more about it

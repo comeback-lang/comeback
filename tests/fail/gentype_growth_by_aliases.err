@@ -1,0 +1,15 @@
+error[E1407]: `Store` asks for instances of itself without end
+  at fail/gentype_growth_by_aliases.cb:14:6
+   |
+14 | type Store[T any] struct {
+   |      ^^^^^ every instance of `Store` leads to another one, with a larger type argument
+15 |     next *Shelf[Sixteen[Sixteen[Sixteen[T]]]]?
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `Store` asks for a `Shelf` with `Pair[..., ...]`, which holds `T` and is larger
+  ...
+20 |     store *Store[T]?
+   |            ~~~~~~~~ `Shelf` asks for a `Store` with `T` as it is
+   |
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: ask for `Shelf` with a type argument that does not grow: the type parameters of `Store` as they are, as in `*Shelf[T]?`
+
+cb: found 1 error; run `cb explain E1407` to read more about it

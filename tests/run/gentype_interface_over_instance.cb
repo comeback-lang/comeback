@@ -1,0 +1,128 @@
+package main
+
+// What an interface takes from an instance does not depend on the order of the
+// declarations: the methods of one that it embeds, and the types that one lists. Every type
+// argument here is declared after the interfaces that are made with it.
+type Source interface {
+	Seq[Item]
+	Close()
+}
+
+type Seq[T any] interface {
+	Next() T
+}
+
+type Item struct {
+	n int
+}
+
+type Tape struct {
+	at int
+}
+
+func (t Tape) Next() Item {
+	return Item{n: t.at}
+}
+
+func (t Tape) Close() {
+	println("closed")
+}
+
+func run(s Source) int {
+	s.Close()
+	return s.Next().n
+}
+
+// A constraint that is an instance with methods, and one whose type argument is a function
+// that is declared later: a list of types admits `Pair[Step, Tock]`, whatever these are.
+type Sorted[T Order[Key]] struct {
+	by T
+}
+
+type Order[T any] interface {
+	Less(a T, b T) bool
+}
+
+type Key struct {
+	n int
+}
+
+type Down struct{}
+
+func (d Down) Less(a Key, b Key) bool {
+	return a.n > b.n
+}
+
+func (s Sorted[T]) First(a Key, b Key) Key {
+	if s.by.Less(a, b) {
+		return a
+	}
+	return b
+}
+
+type Both interface {
+	Each[Pair[Step, Tock]]
+	Close()
+}
+
+type Each[T Pair[Step, Num] | Pair[Step, Tock]] interface {
+	Do(f func(_ T))
+}
+
+type Pair[T, U any] T?
+
+type Step mutating func()
+
+type Tock mutating func()
+
+// A constraint that lists types made with a type argument. The type that has it is used
+// before all of them.
+type Uses struct {
+	names *Group[[]Num]?
+}
+
+type Group[F Many[Num]] struct {
+	all F
+}
+
+type Many[T any] interface {
+	~[]T | ~map[string]T
+}
+
+type Num int
+
+type Once struct{}
+
+func (o Once) Do(f func(_ Pair[Step, Tock])) {
+	f(none)
+}
+
+func (o Once) Close() {
+	println("done")
+}
+
+func main() {
+	println(run(Tape{at: 3}))
+
+	s := Sorted[Down]{by: Down{}}
+	println(s.First(Key{n: 1}, Key{n: 2}).n)
+
+	var b Both = Once{}
+	b.Do(func(p Pair[Step, Tock]) {
+		if _ := &p {
+			println("a step")
+		} else {
+			println("no step")
+		}
+	})
+	b.Close()
+
+	g := Group[[]Num]{all: []Num{1, 2, 3}}
+	println(len(g.all))
+	m := Group[map[string]Num]{all: map[string]Num{"a": 1}}
+	println(len(m.all))
+	u := Uses{}
+	if u.names == none {
+		println("no names")
+	}
+}

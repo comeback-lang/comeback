@@ -1,0 +1,44 @@
+package main
+
+// The constraint of a type parameter may be a list that is written in place, and may name a
+// type that is declared as a constraint by its name alone. The list is read the same whether
+// that type is declared after it, as `Number` is for `Box`, or before it, as for `Pair`.
+type Page struct {
+	box *Box[int]?
+}
+
+type Box[T interface{ Dot | Number }] struct {
+	v T
+}
+
+type Number Wide
+
+type Wide interface{ ~int | ~float64 }
+
+type Dot struct {
+	x int
+}
+
+type Pair[T interface{ Number | Dot }] struct {
+	a, b T
+}
+
+type Sheet struct {
+	pair *Pair[float64]?
+}
+
+type Count int
+
+func main() {
+	p := Page{box: new(Box[int]{v: 7})}
+	if b := &p.box {
+		println(b.v)
+	}
+	s := Sheet{pair: new(Pair[float64]{a: 1.5, b: 2.5})}
+	if q := &s.pair {
+		println(q.a, q.b)
+	}
+	d := Box[Dot]{v: Dot{x: 3}}
+	c := Pair[Count]{a: 4, b: 5}
+	println(d.v.x, c.a, c.b)
+}

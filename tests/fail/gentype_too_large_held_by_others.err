@@ -1,0 +1,21 @@
+error[E1407]: `Leaf` is asked for with a type argument that is made of more than 10000 types
+  at fail/gentype_too_large_held_by_others.cb:25:6
+   |
+25 |     of *Second[Big[Big[Big[Big[T]]]]]?
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this leads to an instance of `Leaf` with a type argument of that size
+   |
+note: the instances start with `Second[...]`, then `First[...]`, then `Leaf[...]`, each asked for by what the one before it is made of
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and a type argument may be at most 64 types deep, and made of at most 10000
+help: declare a type of its own, without type parameters, for a part of the type argument: a declared type counts as one
+
+error[E1407]: `First` is asked for with a type argument that is made of more than 10000 types
+  at fail/gentype_too_large_held_by_others.cb:29:6
+   |
+29 |     of *Second[Big[Big[Big[Big[Big[string]]]]]]?
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this leads to an instance of `First` with a type argument of that size
+   |
+note: the instances start with `Second[...]`, then `First[...]`, each asked for by what the one before it is made of
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and a type argument may be at most 64 types deep, and made of at most 10000
+help: declare a type of its own, without type parameters, for a part of the type argument: a declared type counts as one
+
+cb: found 2 errors; run `cb explain E1407` to read more about the first

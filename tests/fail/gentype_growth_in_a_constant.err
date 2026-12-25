@@ -1,0 +1,13 @@
+error[E1407]: `Grow` asks for instances of itself without end
+  at fail/gentype_growth_in_a_constant.cb:12:6
+   |
+12 | type Grow[T any] struct {
+   |      ^^^^ every instance of `Grow` leads to another one, with a larger type argument
+13 |     next *Grow[[]T]?
+   |           ~~~~~~~~~ `Grow` asks for a `Grow` with `[]T`, which holds `T` and is larger
+   |
+note: `Grow[T]` leads to `Grow[[]T]`, that one to `Grow[[][]T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*Grow[T]?`
+
+cb: found 1 error; run `cb explain E1407` to read more about it

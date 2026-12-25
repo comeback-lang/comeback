@@ -1,0 +1,52 @@
+package main
+
+// Type arguments that change places come back to where they began: there are six instances
+// of `Turn`, one for each order of three types.
+type Turn[A, B, C any] struct {
+	value A
+	next  *Turn[B, C, A]?
+	swap  *Turn[B, A, C]?
+}
+
+// One that grows on its way to a declaration that does not lead back ends as well: `Step`
+// drops what it was given.
+type Walk[A, B any] struct {
+	kept *Step[*A, B]?
+	v    A
+}
+
+type Step[T, B any] struct {
+	kept *Walk[B, int]?
+	v    int
+}
+
+// A chain that hands on what it was given, each to the next one.
+type First[T any] struct {
+	next *Second[[]T]?
+	v    T
+}
+
+type Second[T any] struct {
+	next *Third[[]T]?
+	v    T
+}
+
+type Third[T any] struct {
+	first *First[int]?
+	v     T
+}
+
+func main() {
+	t := Turn[int, string, bool]{value: 1, next: new(Turn[string, bool, int]{value: "two"})}
+	if n := &t.next {
+		println(t.value, n.value, n.swap == none)
+	}
+	w := Walk[int, string]{v: 3, kept: new(Step[*int, string]{v: 4})}
+	if k := &w.kept {
+		println(w.v, k.v)
+	}
+	f := First[int]{v: 5, next: new(Second[[]int]{v: []int{6, 7}})}
+	if s := &f.next {
+		println(f.v, len(s.v))
+	}
+}

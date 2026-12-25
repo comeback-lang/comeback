@@ -1,0 +1,29 @@
+error[E1407]: `Page` asks for instances of itself without end
+  at fail/gentype_growth_of_two_circles.cb:10:6
+   |
+10 | type Page[T any] struct {
+   |      ^^^^ every instance of `Page` leads to another one, with a larger type argument
+11 |     link *Link[T, []T]?
+   |           ~~~~~~~~~~~~ `Page` asks for a `Link` with `[]T`, which holds `T` and is larger
+  ...
+16 |     to    *Page[To]?
+   |            ~~~~~~~~ `Link` asks for a `Page` with `To` as it is
+   |
+note: `Page[T]` leads to `Page[[]T]`, that one to `Page[[][]T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: ask for `Link` with the type parameters of `Page` as they are, and with no type that is made of them
+
+error[E1407]: `Link` asks for instances of itself without end
+  at fail/gentype_growth_of_two_circles.cb:15:6
+   |
+15 | type Link[From, To any] struct {
+   |      ^^^^ every instance of `Link` leads to another one, with a larger type argument
+16 |     to    *Page[To]?
+17 |     again *Link[To, []From]?
+   |            ~~~~~~~~~~~~~~~~ `Link` asks for a `Link` with `[]From`, which holds `From` and is larger, and with `To` as it is
+   |
+note: `Link[From, To]` leads to `Link[[]From, []To]`, that one to `Link[[][]From, [][]To]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*Link[From, To]?`
+
+cb: found 2 errors; run `cb explain E1407` to read more about the first

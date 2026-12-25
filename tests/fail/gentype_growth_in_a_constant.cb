@@ -1,0 +1,20 @@
+package main
+
+import "unsafe"
+
+// The size of an instance is asked for before the type is known to have no end. Nothing is
+// said of the constant.
+type Head struct {
+	room [unsafe.Sizeof(Grow[int]{})]byte
+	n    int
+}
+
+type Grow[T any] struct {
+	next *Grow[[]T]?
+	size int
+}
+
+func main() {
+	var h Head
+	println(h.n)
+}

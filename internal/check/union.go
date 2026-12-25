@@ -67,23 +67,84 @@ func (c *checker) declaredOn(t types.Type) string {
 	return "`" + c.typeName(t) + "`"
 }
 
-// isInterface reports whether a type is an interface. For a type whose declaration is
-// still being checked the answer comes from how the declaration is written, and known
-// is false: what the interface asks for cannot be read yet.
+// isInterface reports whether a type is an interface. That is said by its declaration
+// alone, whatever the type arguments of an instance are, and by how the declaration is
+// written where it was not read to its end: known is false then, and what the interface
+// asks for cannot be read yet.
 func (c *checker) isInterface(t types.Type) (is bool, known bool) {
 	T := &c.info.Types
 	if t == types.Invalid {
 		return false, true
 	}
-	c.resolveNamed(t)
 	if T.Kind(t) != types.KindNamed || T.Decl(t) == 0 {
 		return T.Under(t) == types.KindInterface, true
 	}
-	spec := c.tree.Node(T.Decl(t))
-	if obj := c.info.Ref[spec.A]; obj == 0 || c.info.Objects[obj].state == resolved {
+	obj := c.info.Ref[c.tree.Node(T.Decl(t)).A]
+	if obj == 0 {
 		return T.Under(t) == types.KindInterface, true
 	}
-	return c.tree.Node(c.strip(spec.B)).Kind == syntax.NodeInterfaceType, false
+	if c.info.Objects[obj].state != resolved && !c.mayBeInterface(obj) {
+		return false, true
+	}
+	c.resolveNamed(t)
+	if state := c.info.Objects[obj].state; state != resolved {
+		if state == unresolved || c.aroundList(obj) {
+			// Its own list of type parameters leads here (see resolve), or it is a list that
+			// what the interface is declared as leads to.
+			c.inDoubt()
+		}
+		return true, false
+	}
+	u := c.shape(t)
+	if u == types.Invalid && c.info.Objects[obj].Type != types.Invalid && c.mayBeInterface(obj) {
+		c.inDoubt()
+		return true, false
+	}
+	return T.Kind(u) == types.KindInterface, true
+}
+
+// shapeLater reports whether t is a declared type that nothing has asked for yet, and is
+// no interface by what its declaration writes.
+func (c *checker) shapeLater(t types.Type) bool {
+	T := &c.info.Types
+	if T.Kind(t) != types.KindNamed || T.Decl(t) == 0 {
+		return false
+	}
+	obj := c.info.Ref[c.tree.Node(T.Decl(t)).A]
+	return obj != 0 && c.info.Objects[obj].state == unresolved && !c.mayBeInterface(obj)
+}
+
+// mayBeInterface reports whether a declared type may be an interface, by what is written
+// alone: its declaration writes one, or the name of a type that may be one, as `type Other
+// Shape` does. A type of another package may be asked for at any time, since it holds none
+// of this one, and counts as one that may be.
+func (c *checker) mayBeInterface(obj int32) bool {
+	seen := map[int32]bool{}
+	for obj != 0 && !seen[obj] {
+		seen[obj] = true
+		o := c.info.Objects[obj]
+		if o.Kind != ObjType {
+			return false
+		}
+		if o.spec == 0 {
+			return c.info.Types.Under(o.Type) == types.KindInterface
+		}
+		name := c.strip(c.tree.Node(o.spec).B)
+		if n := c.tree.Node(name); n.Kind == syntax.NodeInstance || n.Kind == syntax.NodeIndex {
+			name = c.strip(n.A)
+		}
+		switch c.tree.Node(name).Kind {
+		case syntax.NodeInterfaceType, syntax.NodeSelector:
+			return true
+		case syntax.NodeIdent:
+		default:
+			return false
+		}
+		s := c.enterPackage(o.Ident)
+		obj = c.lookup(c.tree.Name(name))
+		c.leave(s)
+	}
+	return false
 }
 
 // interfaceType resolves an interface type: the methods it asks for, its own and those
@@ -245,10 +306,26 @@ func (c *checker) declaredElsewhere(t types.Type) bool {
 	return obj != 0 && c.info.Objects[obj].Pkg != c.at
 }
 
+// aroundList reports whether a type that is being declared was begun before the list of
+// type parameters that is being read. Its declaration names a type with that list, and
+// needs nothing of the list: whether a type may be a type argument is asked later. So this
+// is no circle, and the list is read again once the type is known.
+func (c *checker) aroundList(obj int32) bool {
+	for i := 0; i < c.listFrom && i < c.depth; i++ {
+		if c.opened[i] == obj {
+			return c.info.Objects[obj].state == resolving
+		}
+	}
+	return false
+}
+
 // embedsItself reports an interface that stands alone on a line of an interface while
 // its own declaration is still being checked: its methods are needed and not known.
 func (c *checker) embedsItself(term int32) bool {
 	ident := c.strip(term)
+	if n := c.tree.Node(ident); n.Kind == syntax.NodeInstance || n.Kind == syntax.NodeIndex {
+		ident = c.strip(n.A)
+	}
 	if c.tree.Node(ident).Kind != syntax.NodeIdent {
 		return false
 	}
@@ -261,6 +338,9 @@ func (c *checker) embedsItself(term int32) bool {
 		return false
 	}
 	c.info.Ref[ident] = obj
+	if c.aroundList(obj) {
+		c.inDoubt()
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.BadInterface,
 		Message: "interface `" + o.Name + "` embeds itself",
@@ -389,6 +469,9 @@ func (c *checker) apart(t types.Type) string {
 func (c *checker) checkUnions() {
 	T := &c.info.Types
 	for _, node := range c.unions {
+		if c.namesRefused(node) {
+			continue
+		}
 		c.from(node)
 		n := c.tree.Node(node)
 		union := c.info.TypeOf[node]
@@ -1415,8 +1498,7 @@ func (c *checker) typeSwitch(node int32, label string) {
 		// be written for it, and a `default` takes its place.
 		unnamed := []string{}
 		for i, have := range covered {
-			if !have {
-				member := T.Member(x.typ, i)
+			if member := T.Member(x.typ, i); !have && !T.GivenUp(member) {
 				name := c.typeName(member)
 				missing = append(missing, "`"+name+"`")
 				if T.Kind(member) == types.KindNamed && T.Package(member) >= 0 && c.hidden(T.Name(member), T.Package(member)) {

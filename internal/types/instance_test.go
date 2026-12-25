@@ -1,6 +1,9 @@
 package types
 
-import "testing"
+import (
+	"runtime/debug"
+	"testing"
+)
 
 // generic declares a type with one type parameter and returns it with the parameter.
 // Its underlying type is not set: the caller says when the declaration is read.
@@ -128,10 +131,98 @@ func TestDepthOfInterface(t *testing.T) {
 		arg = T.Interface([]IMethod{{Name: "M", Sig: sig}}, []Type{})
 	}
 	deep := T.Instance(box, []Type{arg})
-	if T.Expanded(deep) || len(T.Deep()) != 1 {
-		t.Errorf("an instance with a type argument past the limit is made")
+	if !T.GivenUp(deep) || T.NumFields(deep) != 0 || T.Deep() != deep {
+		t.Errorf("an instance with a type argument past the limit is made, or is not noted")
 	}
-	T.Resume()
+	held := T.Instance(box, []Type{Int})
+	if T.GivenUp(held) || T.NumFields(held) != 1 {
+		t.Errorf("an instance is not made after another passed the limit")
+	}
+	T.NextDeep()
+	if T.Deep() != Invalid {
+		t.Errorf("an instance that passed the limit is told of twice")
+	}
+}
+
+// TestInstanceThatHoldsOneOfItself covers an instance that asks, while it is made, for
+// another one with itself as the type argument: that one is made when the first is.
+func TestInstanceThatHoldsOneOfItself(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	list, e := c.generic("List")
+	T.SetUnderlying(list, T.Struct([]Field{{Name: "items", Type: T.Slice(e)}}))
+	tree, v := c.generic("Tree")
+	kids := T.Instance(list, []Type{tree})
+	T.SetUnderlying(tree, T.Struct([]Field{{Name: "value", Type: v}, {Name: "kids", Type: kids}}))
+	if !T.Expanded(kids) {
+		t.Errorf("`List[Tree[T]]` waits after `Tree` is declared")
+	}
+	// Every type is declared now, and the program asks for one instance.
+	of := T.Instance(tree, []Type{Int})
+	held := T.Field(of, 1).Type
+	if !T.Expanded(held) || T.NumFields(held) != 1 || T.Field(held, 0).Type != T.Slice(of) {
+		t.Errorf("`List[Tree[int]]` is not made with `Tree[int]`")
+	}
+	if led := T.AskedAfter(held); len(led) != 2 || led[0] != of || led[1] != held {
+		t.Errorf("`List[Tree[int]]` is not asked for by `Tree[int]`")
+	}
+}
+
+// turning declares a type that asks for two instances of itself, whose type arguments
+// change places and never grow: `count` of them give one instance for each order.
+func turning(c *constraints, count int) Type {
+	T := &c.T
+	params := []Type{}
+	for i := 0; i < count; i++ {
+		params = append(params, c.param(string(rune('A'+i)), T.Interface([]IMethod{}, []Type{})))
+	}
+	turn := T.NewNamed("Turn", 0)
+	T.SetTypeParams(turn, params)
+	// The first two change places, and all move on by one.
+	swapped, moved := []Type{params[1], params[0]}, []Type{}
+	for i := range params {
+		if i > 1 {
+			swapped = append(swapped, params[i])
+		}
+		moved = append(moved, params[(i+1)%len(params)])
+	}
+	T.SetUnderlying(turn, T.Struct([]Field{{Name: "a", Type: T.Slice(T.Instance(turn, swapped))}, {Name: "b", Type: T.Slice(T.Instance(turn, moved))}}))
+	return turn
+}
+
+// TestInstancesInARow covers instances that ask for one another with type arguments that
+// change places and never grow: all are made, up to a number that one may lead to.
+func TestInstancesInARow(t *testing.T) {
+	few := newConstraints()
+	turning(&few, 6)
+	if n := few.T.NumInstances(); n != 719 || few.T.Deep() != Invalid {
+		t.Errorf("%d instances are made of a type with six type parameters, want 719", n)
+	}
+	for i := 0; i < few.T.NumInstances(); i++ {
+		// Most of them are more than maxRow after the first, and waited for their turn.
+		x := few.T.InstanceAt(i)
+		want := few.T.Subst(few.T.Underlying(few.T.Origin(x)), few.T.TypeParams(x), few.T.TypeArgs(x))
+		if !few.T.Expanded(x) || few.T.Underlying(x) != want {
+			t.Fatalf("%s is made of %s, want %s", few.T.String(x), few.T.String(few.T.Underlying(x)), few.T.String(want))
+		}
+	}
+	// The row of the next ones is thousands long: they are not made each inside the other.
+	defer debug.SetMaxStack(debug.SetMaxStack(16 << 20))
+	many := newConstraints()
+	T := &many.T
+	turn := turning(&many, 10)
+	if T.Deep() == Invalid {
+		t.Errorf("no limit is met by %d instances", T.NumInstances())
+	}
+	if n := T.NumInstances(); n > 3*MaxLed {
+		t.Errorf("%d instances are made before the limit is met", n)
+	}
+	if T.GivenUp(turn) || len(T.AllDeep()) != 1 || T.Deep() != Invalid {
+		t.Errorf("the limit is noted more than once for one declaration")
+	}
+	if circles := T.Endless(); len(circles) > 0 {
+		t.Errorf("a type whose type arguments only change places is said to have no end")
+	}
 }
 
 // TestBackendKeepsTheNameOfAMethodWithItsOwnTypeParameters covers the table that the
@@ -229,6 +320,142 @@ func TestInstanceOverParamReadLater(t *testing.T) {
 	}
 }
 
+// TestInstanceMadeAgain covers what an instance says of a parameter of a function type
+// when a type that decides it is known only after the instance is made: `func(Box[T])` in
+// `User[Step]`, where `Box[Step]` waits for `Step`. The instance is made again then, and a
+// type that is declared over it has what it has.
+func TestInstanceMadeAgain(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	box, p := c.generic("Box")
+	T.SetUnderlying(box, T.Optional(p))
+	user, q := c.generic("User")
+	held := T.Instance(box, []Type{q})
+	T.SetUnderlying(user, T.Struct([]Field{{Name: "f", Type: T.Func([]Type{held}, []Mode{ModeDefault}, []bool{false}, false, c.none)}}))
+	outer, r := c.generic("Outer")
+	T.SetUnderlying(outer, T.Struct([]Field{{Name: "u", Type: T.Instance(user, []Type{r})}}))
+
+	step := T.NewNamed("Step", 0)
+	of := T.Instance(user, []Type{T.Pointer(step)})
+	direct, nested := T.Instance(user, []Type{step}), T.Instance(outer, []Type{step})
+	// The box is asked for after them, so it is made after them as well.
+	T.Instance(box, []Type{step})
+	over := T.NewNamed("Over", 0)
+	T.SetUnderlying(over, direct)
+	before := T.NumInstances()
+	T.SetUnderlying(step, T.Mutating(T.Func([]Type{}, []Mode{}, []bool{}, false, c.none)))
+	for _, x := range []Type{direct, T.Field(nested, 0).Type, over} {
+		if f := T.Field(x, 0).Type; !T.ParamReads(f, 0) {
+			t.Errorf("the field `f` of `%s` is `%s` without the mark of a parameter that is only read", T.String(x), T.String(f))
+		}
+	}
+	if !T.Expanded(of) {
+		t.Errorf("an instance waits for a type that its type argument only points at")
+	}
+	if n := T.NumInstances(); n != before {
+		t.Errorf("%d instances are added when one is made again", n-before)
+	}
+}
+
+// TestInstanceMadeAgainEnds covers two instances whose marks ask about each other: they
+// are made again a few times, and no more.
+func TestInstanceMadeAgainEnds(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	tick, p := c.generic("Tick")
+	T.SetUnderlying(tick, T.Mutating(T.Func([]Type{p}, []Mode{ModeDefault}, []bool{false}, false, c.none)))
+	f := T.NewParam("F", 0)
+	form := T.Mutating(T.Func([]Type{f}, []Mode{ModeDefault}, []bool{false}, false, c.none))
+	of := T.Instance(tick, []Type{f})
+	T.SetConstraint(f, T.Constraint([]IMethod{}, []Term{{Type: of}, {Type: form}}, ConsOnly))
+	if !T.Expanded(of) || T.Underlying(of) == Invalid {
+		t.Errorf("`Tick[F]` is not made in the constraint of `F`")
+	}
+}
+
+// TestCleanupMethodDeclaredLater covers an instance that asked what a type is built as
+// before the cleanup method of that type was declared.
+func TestCleanupMethodDeclaredLater(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		c := newConstraints()
+		T := &c.T
+		sig := T.Func([]Type{}, []Mode{}, []bool{}, false, c.none)
+		rows, p := c.generic("Rows")
+		T.SetUnderlying(rows, T.Slice(p))
+		if before {
+			T.AddMethod(rows, Method{Name: Cleanup, Sig: sig, Mode: ModeInout})
+		}
+		hold, q := c.generic("Hold")
+		T.SetUnderlying(hold, T.Struct([]Field{{Name: "f", Type: T.Func([]Type{q}, []Mode{ModeInout}, []bool{false}, false, c.none)}}))
+		r := c.param("R", T.Constraint([]IMethod{}, []Term{{Type: T.Instance(rows, []Type{Int})}}, ConsOnly))
+		x := T.Instance(hold, []Type{r})
+		if !before {
+			T.AddMethod(rows, Method{Name: Cleanup, Sig: sig, Mode: ModeInout})
+		}
+		T.MethodsDeclared()
+		f := T.Field(x, 0).Type
+		if want := T.Subst(T.Field(hold, 0).Type, []Type{q}, []Type{r}); f != want {
+			t.Errorf("with the method declared before the instance is made: %v, the field is `%s`, want `%s`", before, T.String(f), T.String(want))
+		}
+		// The table of the passes after the checker has methods of its own, and no
+		// instance is made again there.
+		B := T.Backend()
+		if B.NumTypes() != T.NumTypes() {
+			t.Errorf("the table of the passes after the checker has %d types, want %d", B.NumTypes(), T.NumTypes())
+		}
+	}
+}
+
+// TestGivenUp covers a declaration that asks for larger and larger instances of itself:
+// it is made of nothing with all of its instances, and what holds one keeps its own.
+func TestGivenUp(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	user := T.NewNamed("User", 0)
+	grow, p := c.generic("Grow")
+	early := T.Instance(grow, []Type{Int})
+	over := T.NewNamed("Over", 0)
+	T.SetUnderlying(over, early)
+	T.SetUnderlying(user, T.Struct([]Field{{Name: "g", Type: early}, {Name: "n", Type: Int}}))
+	T.SetUnderlying(grow, T.Struct([]Field{{Name: "next", Type: T.Optional(T.Pointer(T.Instance(grow, []Type{T.Slice(p)})))}}))
+	if T.Expanded(early) || !T.GivenUp(early) || T.NumInstances() != 2 {
+		t.Errorf("an instance of a type that has no end is made")
+	}
+	if circles := T.Endless(); len(circles) != 1 || len(circles[0]) != 1 || circles[0][0].In != grow || !circles[0][0].Grows {
+		t.Fatalf("`Grow` is not refused for asking for itself")
+	}
+	late := T.Instance(grow, []Type{String})
+	for _, x := range []Type{grow, early, over, late, T.Slice(late), T.Optional(T.Pointer(over)), T.Map(String, early)} {
+		if !T.GivenUp(x) {
+			t.Errorf("`%s` is not given up", T.String(x))
+		}
+	}
+	for _, x := range []Type{user, Int, T.Slice(user), T.Slice(p)} {
+		if T.GivenUp(x) {
+			t.Errorf("`%s` is given up", T.String(x))
+		}
+	}
+	if T.NumFields(user) != 2 || T.NumFields(early) != 0 || T.NumFields(over) != 0 || T.NumFields(late) != 0 {
+		t.Errorf("`User` has %d fields, want 2, and the instances of `Grow` have %d, %d and %d, want none", T.NumFields(user), T.NumFields(early), T.NumFields(over), T.NumFields(late))
+	}
+	for i := 0; i < T.NumInstances(); i++ {
+		if !T.Expanded(T.InstanceAt(i)) {
+			t.Fatalf("`%s` waits for ever", T.String(T.InstanceAt(i)))
+		}
+	}
+	holder := T.NewNamed("Holder", 0)
+	T.SetUnderlying(holder, T.Struct([]Field{{Name: "User", Type: user, Embedded: true}}))
+	if T.EmbedsGivenUp(holder) {
+		t.Errorf("a type that embeds one with a sound list of names is said to embed one that was given up")
+	}
+	deeper := T.NewNamed("Deeper", 0)
+	T.SetUnderlying(deeper, T.Struct([]Field{{Name: "Over", Type: over, Embedded: true}}))
+	T.SetUnderlying(holder, T.Struct([]Field{{Name: "Deeper", Type: deeper, Embedded: true}}))
+	if !T.EmbedsGivenUp(holder) {
+		t.Errorf("a type that embeds one that was given up, two deep, is not said to")
+	}
+}
+
 // TestLendsMutating covers what a parameter is handed of a value that holds a
 // `mutating func`: the function where it stands, or one that is wrapped on the way and
 // is the call's own.
@@ -256,5 +483,60 @@ func TestLendsMutating(t *testing.T) {
 		if got := T.LendsMutating(r.from, r.to); got != r.want {
 			t.Errorf("rule %d: a `%s` lent as a `%s`: %v, want %v", i, T.String(r.from), T.String(r.to), got, r.want)
 		}
+	}
+}
+
+// TestQuestionsOnATypeThatHoldsItself covers the questions that follow what a value holds,
+// asked of a type that holds itself in place: `type Ring Pair[Ring]` where a `Pair[T]` holds
+// two of `T`. Such a type is refused once every type is known. Until then each question has
+// an end, and an answer that leads to no message.
+func TestQuestionsOnATypeThatHoldsItself(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	pair, p := c.generic("Pair")
+	T.SetUnderlying(pair, T.Struct([]Field{{Name: "a", Type: p}, {Name: "b", Type: p}}))
+	ring := T.NewNamed("Ring", 0)
+	T.SetUnderlying(ring, T.Struct([]Field{{Name: "own", Type: T.Instance(pair, []Type{ring})}, {Name: "n", Type: Int}}))
+	many := T.Interface([]IMethod{}, []Type{Int, ring})
+	for _, x := range []Type{ring, T.Instance(pair, []Type{ring}), T.Optional(ring), T.Array(ring, 3), many, T.Result(ring, c.none)} {
+		if !T.IsCopy(x) || !T.MayCopy(x) {
+			t.Errorf("a value of %s is moved, before its declaration is refused", T.String(x))
+		}
+		if T.CarriesError(x) || T.MayBeResult(x) != Invalid || T.HoldsCell(x) || T.HasZero(x) || T.HoldsDynamic(x) || T.HoldsCleanup(x) || T.ZeroCleans(x) || T.NeedsDrop(x) {
+			t.Errorf("something is said of what %s holds, before its declaration is refused", T.String(x))
+		}
+	}
+	// What only leads to such a type holds none of it, and what a type holds twice is no
+	// circle.
+	slice := T.Slice(ring)
+	if T.IsCopy(slice) || !T.NeedsDrop(slice) {
+		t.Errorf("a slice of a type that holds itself is no slice any more")
+	}
+	twice := T.Instance(pair, []Type{T.Instance(pair, []Type{T.Slice(Int)})})
+	if T.IsCopy(twice) || !T.HasZero(twice) || !T.NeedsDrop(twice) {
+		t.Errorf("%s is taken for a type that holds itself", T.String(twice))
+	}
+}
+
+// TestRestsOn covers the way from a type that waits for itself back to that type.
+func TestRestsOn(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	up, p := c.generic("Up")
+	down, q := c.generic("Down")
+	both, r := c.generic("Both")
+	T.SetUnderlying(both, T.Struct([]Field{{Name: "v", Type: r}}))
+	T.SetUnderlying(up, T.Instance(down, []Type{T.Slice(p)}))
+	T.SetUnderlying(down, T.Instance(both, []Type{T.Instance(up, []Type{Int})}))
+	_ = q
+	seen := map[Type]bool{}
+	for x := T.RestsOn(up); x != up; x = T.RestsOn(x) {
+		if x == Invalid || seen[x] {
+			t.Fatalf("the way from `Up` does not lead back to it")
+		}
+		seen[x] = true
+	}
+	if got := T.RestsOn(both); got != Invalid {
+		t.Errorf("a type that is known waits for %s", T.String(got))
 	}
 }

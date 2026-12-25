@@ -177,7 +177,7 @@ func (c *checker) forValue(node int32, t types.Type) types.Type {
 	T := &c.info.Types
 	if T.Kind(t) == types.KindNamed {
 		if spec := T.Decl(t); spec != 0 {
-			if obj := c.info.Ref[c.tree.Node(spec).A]; obj != 0 && c.info.Objects[obj].state != resolved {
+			if obj := c.info.Ref[c.tree.Node(spec).A]; obj != 0 && (c.info.Objects[obj].state != resolved || !c.typesDone && T.Underlying(t) == types.Invalid) {
 				// What it is declared as is not known yet.
 				c.valueUses = append(c.valueUses, valueUse{node: node, typ: t})
 				return t
@@ -464,6 +464,7 @@ func (c *checker) termLine(e int32, methods *[]types.IMethod, from *[]int32) ter
 			return line
 		}
 		c.embedded[term] = true
+		t = c.interfaceAs(t)
 		for k := 0; k < T.NumIMethods(t); k++ {
 			if !c.method(methods, from, T.IMethod(t, k), term, false) {
 				line.valid = false
@@ -491,10 +492,14 @@ func (c *checker) termLine(e int32, methods *[]types.IMethod, from *[]int32) ter
 			line.only = true
 			continue
 		}
-		if is, known := c.isInterface(r.typ); is && !known {
-			c.resolveNamed(r.typ)
+		if c.indirect > 0 && c.shapeLater(r.typ) {
+			// Behind a slice, a pointer or a map a type may hold what is being
+			// declared, and is not asked for: see checkUnions.
+			continue
 		}
-		line.only = line.only || T.IsConstraintOnly(r.typ)
+		if is, _ := c.isInterface(r.typ); is {
+			line.only = line.only || T.IsConstraintOnly(c.interfaceAs(r.typ))
+		}
 	}
 	return line
 }
@@ -566,6 +571,12 @@ func (c *checker) resultTerm(r rawTerm) diag.Diagnostic {
 func (c *checker) flatten(l termLine) ([]types.Term, bool, bool) {
 	T := &c.info.Types
 	terms, every, valid := []types.Term{}, l.embeds && l.all, l.valid
+	admits := func(term types.Term, t types.Type) bool {
+		T.Ask()
+		does := T.Covers(term, t)
+		c.answered()
+		return does
+	}
 	if l.embeds {
 		for _, r := range l.raw {
 			terms = append(terms, types.Term{Type: r.typ, Tilde: r.tilde})
@@ -593,6 +604,9 @@ func (c *checker) flatten(l termLine) ([]types.Term, bool, bool) {
 		d := diag.Diagnostic{Code: diag.BadConstraint, Primary: diag.Label{Span: c.span(r.node)}}
 		c.resolveNamed(r.typ)
 		is, known := c.isInterface(r.typ)
+		if is && known {
+			r.typ = c.interfaceAs(r.typ)
+		}
 		switch {
 		case T.IsParam(r.typ):
 			d.Message = "the type parameter `" + text + "` is listed as a term"
@@ -661,9 +675,9 @@ func (c *checker) flatten(l termLine) ([]types.Term, bool, bool) {
 					Notes:   []string{"each term of a constraint is listed once"},
 					Fixes:   []diag.Fix{{Span: c.termSpan(b.node), Replacement: "", Text: "remove the second one"}},
 				})
-			case ta.Tilde && !tb.Tilde && T.Covers(ta, tb.Type):
+			case ta.Tilde && !tb.Tilde && admits(ta, tb.Type):
 				c.overlap(a, b)
-			case tb.Tilde && !ta.Tilde && T.Covers(tb, ta.Type):
+			case tb.Tilde && !ta.Tilde && admits(tb, ta.Type):
 				c.overlap(b, a)
 			default:
 				continue
@@ -721,10 +735,12 @@ func (c *checker) typeSet(node int32, methods []types.IMethod, lines []termLine,
 			continue
 		}
 		if all {
-			all, acc, first = false, T.Normalize(terms), l.node
+			all, acc, first = false, c.keptTerms(terms), l.node
 			continue
 		}
+		T.Ask()
 		both := T.Intersect(acc, terms)
+		c.answered()
 		if len(both) == 0 {
 			c.report(diag.Diagnostic{
 				Code:    diag.BadConstraint,
@@ -761,7 +777,9 @@ func (c *checker) typeSet(node int32, methods []types.IMethod, lines []termLine,
 		open := false
 		for _, term := range acc {
 			c.complete(term.Type)
-			open = open || !T.Barred(flags, term)
+			T.Ask()
+			open = !T.Barred(flags, term) || open
+			c.answered()
 		}
 		if !open {
 			c.report(diag.Diagnostic{
@@ -870,7 +888,7 @@ func (c *checker) constraint(node int32) types.Type {
 		}
 		line.raw = append(line.raw, rawTerm{node: node, typ: t})
 	}
-	if len(line.raw) == 1 && !line.raw[0].tilde {
+	if line.valid && len(line.raw) == 1 && !line.raw[0].tilde {
 		// One interface in a list of one, as in `[T (Shape)]`.
 		if is, known := c.isInterface(line.raw[0].typ); is && known {
 			return line.raw[0].typ
@@ -889,12 +907,24 @@ func (c *checker) constraint(node int32) types.Type {
 			flags = types.ConsOnly
 		}
 	}
-	return T.Constraint([]types.IMethod{}, T.Normalize(terms), flags)
+	return T.Constraint([]types.IMethod{}, c.keptTerms(terms), flags)
+}
+
+// keptTerms returns the terms of a list without those that say nothing new.
+func (c *checker) keptTerms(terms []types.Term) []types.Term {
+	T := &c.info.Types
+	T.Ask()
+	terms = T.Normalize(terms)
+	c.answered()
+	return terms
 }
 
 // typeParams resolves the list of type parameters of a declaration. Every parameter
 // becomes a type of its own, and each constraint is read with all the parameters of
 // the list in scope, as in `[S ~[]E, E any]`.
+//
+// A list that is a draft is read a second time (see again.go), with the parameters that
+// the first reading made.
 func (c *checker) typeParams(g int32) {
 	T := &c.info.Types
 	d := c.gdecls[g]
@@ -902,6 +932,7 @@ func (c *checker) typeParams(g int32) {
 		return
 	}
 	c.gdecls[g].state = resolving
+	T.Hold()
 	s := saved{}
 	if !d.local {
 		s = c.enterPackage(d.node)
@@ -913,7 +944,12 @@ func (c *checker) typeParams(g int32) {
 	c.resultsLater, c.termsLater = []resultLater{}, []rawTerm{}
 	c.inList++
 	params, idents, objs := []types.Type{}, []int32{}, []int32{}
-	if d.method && d.recv != 0 {
+	again := len(d.params) > 0
+	if again {
+		params, idents, objs = d.params, d.idents, d.objs
+		c.nameParams(objs)
+	}
+	if !again && d.method && d.recv != 0 {
 		// The type parameters of the type of a method, under the names that the
 		// receiver gives them. A name that the receiver has too many is no type.
 		c.typeParams(d.recv - 1)
@@ -945,7 +981,7 @@ func (c *checker) typeParams(g int32) {
 	if d.list != 0 {
 		entries = c.tree.ListLen(d.list)
 	}
-	for i := 0; i < entries; i++ {
+	for i := 0; i < entries && !again; i++ {
 		e := c.tree.Node(c.tree.ListAt(d.list, i))
 		if e.Kind != syntax.NodeTypeParam {
 			continue
@@ -962,7 +998,7 @@ func (c *checker) typeParams(g int32) {
 		}
 	}
 	c.gdecls[g].params, c.gdecls[g].idents, c.gdecls[g].objs = params, idents, objs
-	if d.isType && d.typ != types.Invalid {
+	if !again && d.isType && d.typ != types.Invalid {
 		// Before the constraints are read: one of them may name the type.
 		T.SetTypeParams(d.typ, params)
 	}
@@ -973,7 +1009,8 @@ func (c *checker) typeParams(g int32) {
 	// A constraint is no part of what the declaration holds: it may name a type
 	// that is being declared, and the list of a type is read from wherever the
 	// type is first given type arguments, which may be inside that declaration.
-	inPlace := c.indirect
+	inPlace, outerDoubt, outerFrom, draft := c.indirect, c.doubt, c.listFrom, false
+	c.listFrom = c.depth
 	c.indirect = 1
 	for i := 0; i < entries; i++ {
 		e := c.tree.Node(c.tree.ListAt(d.list, i))
@@ -981,18 +1018,31 @@ func (c *checker) typeParams(g int32) {
 			continue
 		}
 		constraint := types.Invalid
+		c.doubt = false
 		if e.B != 0 {
 			constraint = c.constraint(e.B)
 		}
 		for k := 0; k < c.tree.ListLen(e.A); k++ {
-			T.SetConstraint(params[at], constraint)
+			if c.doubt {
+				T.DraftConstraint(params[at], constraint)
+			} else {
+				T.SetConstraint(params[at], constraint)
+			}
 			at++
 		}
+		draft = draft || c.doubt
 	}
-	c.indirect = inPlace
+	c.indirect, c.doubt, c.listFrom = inPlace, outerDoubt, outerFrom
+	if draft {
+		c.draftLists = append(c.draftLists, g)
+	}
 	c.inList--
 	later := c.keysLater
 	c.keysLater = outer
+	if draft && c.typesDone {
+		// The second reading asks again.
+		later, c.resultsLater, c.termsLater = []keyLater{}, []resultLater{}, []rawTerm{}
+	}
 	for _, k := range later {
 		c.mapKey(k.node, k.key)
 	}
@@ -1017,6 +1067,21 @@ func (c *checker) typeParams(g int32) {
 		c.leave(s)
 	}
 	c.gdecls[g].state = resolved
+	if c.typesDone && c.inList == 0 && c.unsettled == 0 && !c.rereading {
+		c.readAgain()
+	}
+	T.Release()
+}
+
+// nameParams declares the type parameters of a list in the scope that was opened for them.
+// A name that the list declares twice was reported when the list was first read.
+func (c *checker) nameParams(objs []int32) {
+	for _, obj := range objs {
+		name := c.info.Objects[obj].Name
+		if _, twice := c.scopes[c.current].names[name]; !twice && name != "_" {
+			c.scopes[c.current].names[name] = obj
+		}
+	}
 }
 
 // openTypeParams opens a scope with the type parameters of a template in it, for its
@@ -1057,20 +1122,20 @@ func (c *checker) closeTypeParams() {
 func (c *checker) openParams(g int32) {
 	g++
 	c.open()
+	T, params, named := &c.info.Types, c.gdecls[g-1].params, []int32{}
 	for i, obj := range c.gdecls[g-1].objs {
 		o := c.info.Objects[obj]
-		if c.info.Types.ParamConstraint(c.gdecls[g-1].params[i]) == types.Invalid {
+		if p := params[i]; !c.gdecls[g-1].isType && T.Final(p) && T.ParamConstraint(p) == types.Invalid {
 			// What is wrong with the constraint was said where it is written. The
 			// name is then no type to check the function against, so that nothing
-			// more is said of what the function does with it.
+			// more is said of what the function does with it. The shape of a type does
+			// not depend on the constraints of its list.
 			o.Type = types.Invalid
 			obj = c.add(o)
 		}
-		// A name that the list declares twice was reported when the list was read.
-		if _, twice := c.scopes[c.current].names[o.Name]; !twice && o.Name != "_" {
-			c.scopes[c.current].names[o.Name] = obj
-		}
+		named = append(named, obj)
 	}
+	c.nameParams(named)
 }
 
 // allTypeParams resolves the list of every declaration with type parameters that no
@@ -1084,17 +1149,25 @@ func (c *checker) allTypeParams() {
 }
 
 // mapKey checks that the key type of a map can be compared, and reports one that
-// cannot. A key that holds an instance which is not made yet is asked again once every
-// type is declared: whether it can be compared does not depend on the order of the
-// declarations.
+// cannot. That is asked again once every type is declared: it may rest on what is not final
+// yet, such as an instance that is not made, or on a type that is refused later, and whether
+// a key can be compared does not depend on the order of the declarations.
 func (c *checker) mapKey(node int32, key types.Type) bool {
 	T := &c.info.Types
 	c.resolveNamed(key)
 	if T.Comparable(key) {
 		return true
 	}
-	if !c.typesDone && T.HoldsUnmade(key) {
+	if !c.typesDone {
 		c.keysWait = append(c.keysWait, keyLater{node: node, key: key, file: c.file})
+		return true
+	}
+	if c.namesRefused(node) || T.HoldsUnmade(key) && len(c.diags)+len(c.heldBack) > 0 {
+		// Every type is known by now but one that was refused.
+		return true
+	}
+	if p := c.paramWithoutEquality(key, 0); p != types.Invalid && T.ParamConstraint(p) == types.Invalid {
+		// What is wrong with its constraint was said there.
 		return true
 	}
 	d := diag.Diagnostic{
@@ -1198,6 +1271,9 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 		// Asked while its own list is read.
 		return valid
 	}
+	if c.namesRefused(c.tree.Node(node).A) {
+		return false
+	}
 	what, name := "function", d.name
 	if d.isType {
 		what = "type"
@@ -1226,7 +1302,7 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 		c.report(r)
 		return false
 	}
-	if !valid {
+	if !valid || c.namesRefused(node) {
 		return false
 	}
 	params := []types.Type{}
@@ -1243,8 +1319,17 @@ func (c *checker) checkTypeArgs(a argCheck) bool {
 			continue
 		}
 		constraint = T.Subst(constraint, params, given)
+		if c.tooDeepType(args[i-a.lead]) {
+			// The constraint names an instance that is made of the type argument.
+			valid = false
+			continue
+		}
 		if T.Mentions(constraint) && len(given) < len(d.params) {
 			// It depends on a type argument that is left to be inferred.
+			continue
+		}
+		if T.IsParam(arg) && T.ParamConstraint(arg) == types.Invalid {
+			// What is wrong with its own constraint was said there.
 			continue
 		}
 		c.complete(arg)
@@ -1275,6 +1360,10 @@ func counted(n int, what string) string {
 // parameter: the one thing that is missing.
 func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type, u types.Unmet, d genericDecl, at int) {
 	T := &c.info.Types
+	if T.GivenUp(arg) {
+		// What is wrong with the type argument was reported where it is declared.
+		return
+	}
 	if T.IsParam(arg) {
 		// One type parameter that lacks what another asks for is one mistake, also
 		// where a function writes the type that needs it more than once: in its

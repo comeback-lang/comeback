@@ -456,7 +456,10 @@ func (c *checker) instances() {
 					deep = deep || T.Beyond(t)
 				}
 				if deep {
+					// The types that the arguments are made of may have passed the
+					// limit as well, which is the same mistake.
 					c.tooDeep(node, index, e.Of-1, targs)
+					_ = T.AllDeep()
 					endless = true
 					break
 				}
@@ -473,9 +476,8 @@ func (c *checker) instances() {
 		if endless {
 			break
 		}
-		made := T.NumInstances()
 		c.formed(index, within[gfi])
-		if c.tooDeepTypeIn(index, made) {
+		if c.tooDeepTypeIn(index) {
 			break
 		}
 		queue = c.takeWanted(queue, index)
@@ -535,18 +537,14 @@ func (c *checker) instances() {
 				}
 				c.reachedByStandIn(target)
 			}
-			made := T.NumInstances()
 			for _, node := range within[gfi] {
 				if t := c.info.TypeOf[node]; stood && t != types.Invalid && T.Mentions(t) {
 					T.Subst(t, from, inst.TArgs)
 				}
 			}
-			if stood && len(T.Deep()) > 0 {
+			for T.Deep() != types.Invalid {
 				stood = false
-				for i := made; i < T.NumInstances(); i++ {
-					T.Blank(T.InstanceAt(i))
-				}
-				T.Resume()
+				T.NextDeep()
 			}
 			if !stood {
 				// A type that is too deep to make: the body is not followed with
@@ -981,7 +979,7 @@ func (c *checker) depending(index int32) {
 			// over the instances reports it where it stands, by the call that grows
 			// or by the body, and not as the signature of one of the methods.
 			held := T.Subst(kept.typ, from, inst.TArgs)
-			if len(T.Deep()) > 0 {
+			if T.Deep() != types.Invalid {
 				return
 			}
 			c.following = index + 1

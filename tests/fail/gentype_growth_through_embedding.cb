@@ -1,0 +1,29 @@
+package main
+
+// An interface that embeds another one lists its methods, so `Source` names itself.
+type Source[T any] interface {
+	Stage[[]T]
+}
+
+type Stage[T any] interface {
+	Next() *Source[T]?
+}
+
+// A union lists the type that grows.
+type Shape[T any] interface {
+	Dot | Group[T]
+}
+
+type Dot struct {
+	x int
+}
+
+type Group[T any] struct {
+	of []Shape[map[string]T]
+	v  T
+}
+
+func main() {
+	var g Group[int]
+	println(len(g.of))
+}

@@ -571,13 +571,13 @@ var typeRules = []bodyRule{
 	},
 	{
 		section: gentypes, rule: "A type holds itself through an instance only behind a pointer or in a slice",
-		accepts: []use{{"gentype_union_embedding_and_moves", "left  *Tree[T]?"}, {"gentype_methods_and_interfaces", "next *Node[T]?"}},
-		fails:   []string{"gentype_holds_itself", "gentype_instance_holds_itself", "gentype_key_holds_itself", "gentype_needed_by_its_constraint"},
+		accepts: []use{{"gentype_union_embedding_and_moves", "left  *Tree[T]?"}, {"gentype_methods_and_interfaces", "next *Node[T]?"}, {"gentype_holds_container_of_itself", "kids  List[Tree[T]]"}, {"gentype_holds_container_of_itself", "next  Link[Node[T]]"}, {"gentype_holds_container_of_itself", "named map[K]List[Folder[K]]"}, {"gentype_holds_container_of_itself", "parts []interface { Dot | Frame }"}, {"gentype_holds_container_of_itself", "type Step Then[Step]?"}},
+		fails:   []string{"gentype_holds_itself", "gentype_instance_holds_itself", "gentype_key_holds_itself", "gentype_holds_itself_and_is_listed"},
 	},
 	{
-		section: gentypes, rule: "A type that asks for deeper instances of itself without end is stopped at 64 types deep, or when its type argument is made of more than 10000; a method whose result is a deeper instance is made only where it is called",
-		accepts: []use{{"gentype_constraints", "func (l List[T]) Wrap() List[List[T]] {"}, {"gentype_constraints", "println(l.Len(), l.Wrap().Len())"}},
-		fails:   []string{"gentype_without_end", "gentype_growth_doubles", "gentype_without_end_through_an_interface", "gentype_method_without_end", "gentype_method_signature_too_deep", "gentype_method_called_too_deep"},
+		section: gentypes, rule: "A type that asks for larger instances of itself without end, itself or through others, is refused where it is declared, in every order of the declarations; a type argument may be at most 64 types deep and made of at most 10000, and a declaration may lead to at most 4000 instances of one type; a method whose result is a deeper instance is made only where it is called",
+		accepts: []use{{"gentype_constraints", "func (l List[T]) Wrap() List[List[T]] {"}, {"gentype_constraints", "println(l.Len(), l.Wrap().Len())"}, {"gentype_places_that_change", "next  *Turn[B, C, A]?"}, {"gentype_places_that_change", "kept *Step[*A, B]?"}},
+		fails:   []string{"gentype_without_end", "gentype_growth_doubles", "gentype_growth_over_several", "gentype_growth_through_each_other", "gentype_growth_of_two_circles", "gentype_growth_by_aliases", "gentype_growth_in_a_constant", "gentype_growth_through_embedding", "gentype_growth_in_an_interface_embedded", "gentype_too_large_by_a_constraint", "gentype_too_large_held_by_others", "gentype_growth_stands_at_declaration", "gentype_too_many_instances", "gentype_without_end_through_an_interface", "gentype_method_without_end", "gentype_method_signature_too_deep", "gentype_method_called_too_deep"},
 	},
 	{
 		section: gentypes, rule: "The receiver of a method names the type parameters of its type, under any names or `_`; a name that is a type in scope is an error",
@@ -600,7 +600,7 @@ var typeRules = []bodyRule{
 	},
 	{
 		section: gentypes, rule: "What an alias stands for is read where the alias is written: types may refer to each other through one behind a pointer, a slice or a map, in any order. It is not made of itself, and what it stands for holds nothing in place that holds the alias",
-		accepts: []use{{"alias_in_a_circle", "type Link = *Node?"}, {"alias_in_a_circle", "type Again = Tree"}, {"alias_in_a_circle", "type Shape = Figure"}, {"gentype_alias_in_a_circle", "type Link = Node"}, {"gentype_alias_in_a_circle", "type link[V any] = *node[V]?"}, {"gentype_alias_in_a_circle", "type handle[V any] = Handle[entry[V]]"}},
+		accepts: []use{{"alias_in_a_circle", "type Link = *Node?"}, {"alias_in_a_circle", "type Again = Tree"}, {"alias_in_a_circle", "type Shape = Figure"}, {"gentype_alias_in_a_circle", "type Link = Node"}, {"gentype_alias_in_a_circle", "type link[V any] = *node[V]?"}, {"gentype_alias_in_a_circle", "type handle[V any] = Handle[entry[V]]"}, {"generic_alias_whose_list_names_its_holder", "type Maybe[T Plain[T]] = (T)?"}},
 		fails:   []string{"gentype_alias_of_itself", "alias_holds_itself_in_place", "alias_in_value_of_enum_member", "alias_mistakes_told_once", "alias_read_twice_told_once"},
 	}, {
 		section: gentypes, rule: "What type arguments make of an alias is a type of the language, as what the program writes itself is, and is at most 64 types deep and made of at most 10000",
@@ -639,8 +639,18 @@ var typeRules = []bodyRule{
 	},
 	{
 		section: gentypes, rule: "What an instance is made of does not depend on the order of the declarations",
-		accepts: []use{{"gentype_declared_after_its_use", "u.Grow(&xs)"}},
-		fails:   []string{"gentype_marks_do_not_depend_on_order"},
+		accepts: []use{{"gentype_declared_after_its_use", "u.Grow(&xs)"}, {"gentype_instance_made_again", "b *Outer[Late]?"}, {"gentype_instance_made_again", "type Mine User[Step]"}},
+		fails:   []string{"gentype_marks_do_not_depend_on_order", "gentype_marks_through_an_instance"},
+	},
+	{
+		section: gentypes, rule: "What an interface or a constraint takes from an instance does not depend on the order of the declarations, and a constraint may name a type that is being declared",
+		accepts: []use{{"gentype_interface_over_instance", "	Seq[Item]"}, {"gentype_interface_over_instance", "type Sorted[T Order[Key]] struct {"}, {"gentype_interface_over_instance", "type Group[F Many[Num]] struct {"}, {"gentype_circle_through_lists", "type Maybe[T Slot[Hook[int]] | int] T?"}, {"gentype_circle_through_lists", "type Num[T Addable[T]] struct {"}, {"generic_alias_whose_list_names_its_holder", "type Of[T Name[int] | int] interface {"}},
+		fails:   []string{"gentype_interface_over_instance"},
+	},
+	{
+		section: gentypes, rule: "A list of types that is written in place is read the same wherever the types that it names are declared. One of these may be a constraint by the name in its declaration: the list is then a constraint as well, and no value has it as its type",
+		accepts: []use{{"gentype_list_names_constraint", "type Box[T interface{ Dot | Number }] struct {"}, {"gentype_list_names_constraint", "type Pair[T interface{ Number | Dot }] struct {"}},
+		fails:   []string{"union_list_names_constraint"},
 	},
 	{
 		section: gentypes, rule: "A type declared over an instance has the shape of the instance and methods of its own, wherever the types that the instance is made of are declared; one that would stand for an instance made of itself is refused, unless the type argument is a pointer to it or a slice of it",

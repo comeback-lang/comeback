@@ -1,7 +1,7 @@
 package main
 
-// A type whose instances ask for deeper instances of it without end: the limit of 64
-// types deep stands in for a check that would have to follow every type argument.
+// A type whose instances ask for deeper instances of it without end, itself or through
+// another type, is refused for what its declaration says.
 type Grow[T any] struct {
 	next *Grow[[]T]?
 }

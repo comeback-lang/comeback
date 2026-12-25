@@ -1,0 +1,27 @@
+error[E0808]: `one` cannot be called: it is a borrow of the parameter `first`, which is lent to this function literal for reading only
+  at fail/gentype_marks_through_an_instance.cb:32:4
+   |
+30 |     return User[Step]{f: func(first Box[Step], second Box[Step]) {
+   |                               ~~~~~ `first` is a parameter of a function literal that is passed for field `f` of `User[Step]`
+31 |         if one := &first {
+32 |             one(second)
+   |             ^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of field `f` of `User[Step]` comes from a function that is written with a type parameter where `first` is a `Box[Step]`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `first Box[Step]`, and not with a type parameter
+
+error[E0808]: `two` cannot be called: it is a borrow of the parameter `left`, which is lent to this function literal for reading only
+  at fail/gentype_marks_through_an_instance.cb:40:4
+   |
+38 |     return User[Tock]{f: func(left Box[Tock], right Box[Tock]) {
+   |                               ~~~~ `left` is a parameter of a function literal that is passed for field `f` of `User[Tock]`
+39 |         if two := &left {
+40 |             two(right)
+   |             ^^^ the function may change what it captured
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: the type of field `f` of `User[Tock]` comes from a function that is written with a type parameter where `left` is a `Box[Tock]`. Code that is written for every type only reads a value of that type, and promises so to whoever calls it; the function that is passed keeps the promise, so it may not call what it is given
+help: where the functions have to be called, do it in a function whose parameter is written with the type itself, such as `left Box[Tock]`, and not with a type parameter
+
+cb: found 2 errors; run `cb explain E0808` to read more about the first

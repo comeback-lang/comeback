@@ -67,6 +67,9 @@ func (c *checker) aliasWith(node int32, obj int32, given []types.Type, ok bool) 
 		}
 	}
 	c.resolve(obj)
+	if c.isDraft[obj] {
+		c.inDoubt()
+	}
 	g := c.info.Objects[obj].generic - 1
 	c.typeParams(g)
 	declared := c.info.Objects[obj]
@@ -138,6 +141,13 @@ func (c *checker) expand(node int32, obj int32, given []types.Type) types.Type {
 	for i := range meant {
 		c.info.TypeOf[from+int32(i)], c.info.Ref[from+int32(i)] = meant[i], named[i]
 	}
+	if c.doubt {
+		// It is read again with the declaration that uses it.
+		if first {
+			c.aside, c.aliasFailed = []foundInPlace{}, map[string]bool{}
+		}
+		return t
+	}
 	told, failed := c.circles > circles, t == types.Invalid || len(c.aside) > before
 	found := []diag.Diagnostic{}
 	if first {
@@ -186,6 +196,17 @@ func (c *checker) expand(node int32, obj int32, given []types.Type) types.Type {
 func (c *checker) isSaid(d diag.Diagnostic) bool {
 	for _, said := range c.diags {
 		if said.Code == d.Code && said.Primary.Span == d.Primary.Span {
+			return true
+		}
+	}
+	return false
+}
+
+// isRepeated reports whether the message was given before, when a declaration that is read
+// again was first read.
+func (c *checker) isRepeated(d diag.Diagnostic) bool {
+	for _, said := range c.diags {
+		if said.Code == d.Code && said.Primary.Span == d.Primary.Span && said.Message == d.Message {
 			return true
 		}
 	}
@@ -254,6 +275,9 @@ func (c *checker) partsInPlace(t types.Type, seen map[types.Type]bool) bool {
 		obj := c.info.Ref[c.tree.Node(spec).A]
 		if obj == 0 {
 			return true
+		}
+		if c.aroundList(obj) {
+			return true // the list of an alias asks nothing of it yet
 		}
 		if c.info.Objects[obj].state == resolving {
 			c.recursive(c.inPlaceOf, obj)

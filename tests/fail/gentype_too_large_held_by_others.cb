@@ -1,0 +1,47 @@
+package main
+
+// The type argument is too large in `Third`, whatever that one is given. `Fourth` and
+// `Uses` lead through `Third`, so nothing is said of them. `Other` makes one that is too
+// large of its own, and is told as well. The order of the declarations changes nothing.
+type Uses struct {
+	all Fourth[int]
+	n   int
+}
+
+type Fourth[T any] struct {
+	of *Third[T]?
+}
+
+type Four[A, B, C, D any] struct {
+	a A
+	b B
+	c C
+	d D
+}
+
+type Big[T any] = Four[T, T, T, T]
+
+type Third[T any] struct {
+	of *Second[Big[Big[Big[Big[T]]]]]?
+}
+
+type Other struct {
+	of *Second[Big[Big[Big[Big[Big[string]]]]]]?
+}
+
+type Second[T any] struct {
+	of *First[Big[Big[T]]]?
+}
+
+type First[T any] struct {
+	of *Leaf[Big[T]]?
+}
+
+type Leaf[T any] struct {
+	n int
+}
+
+func main() {
+	var u Uses
+	println(u.n)
+}

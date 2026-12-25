@@ -1,0 +1,52 @@
+package main
+
+// The lists of type parameters of these types lead to each other: `Slot` admits a `Hook`,
+// what a `Hook` calls takes a `Maybe` of a `Slot`, and `Maybe` admits that. None of them is
+// held in place by another, and the first use stands before all.
+type Panel struct {
+	slot *Slot[int]?
+}
+
+type Slot[T Hook[int] | int] struct {
+	v T
+}
+
+type Hook[T any] struct {
+	f func(Maybe[Slot[Hook[int]]]) int
+}
+
+type Maybe[T Slot[Hook[int]] | int] T?
+
+func taken(s sink Slot[int]) int {
+	return s.v
+}
+
+// A constraint may name a type that holds an instance of the type it belongs to.
+type Num[T Addable[T]] struct {
+	v T
+}
+
+type Addable[T any] interface {
+	int | Num[int]
+}
+
+func (n Num[T]) Get() T {
+	return n.v
+}
+
+func main() {
+	println(taken(Slot[int]{v: 3}))
+	h := Slot[Hook[int]]{v: Hook[int]{f: func(m Maybe[Slot[Hook[int]]]) int {
+		if m == none {
+			return 0
+		}
+		return 1
+	}}}
+	println(h.v.f(none))
+	p := Panel{}
+	println(p.slot == none)
+
+	one := Num[int]{v: 4}
+	two := Num[Num[int]]{v: one}
+	println(two.Get().Get())
+}

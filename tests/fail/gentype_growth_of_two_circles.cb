@@ -1,0 +1,23 @@
+package main
+
+// Two circles that share a declaration are two mistakes: each is told once, at the first in
+// the alphabet of the declarations on it that make a type argument larger. `Visit` leads to
+// them and is on neither.
+type Visit[T, U any] struct {
+	page *Page[T]?
+}
+
+type Page[T any] struct {
+	link *Link[T, []T]?
+	size int
+}
+
+type Link[From, To any] struct {
+	to    *Page[To]?
+	again *Link[To, []From]?
+}
+
+func main() {
+	var p Page[int]
+	println(p.size)
+}

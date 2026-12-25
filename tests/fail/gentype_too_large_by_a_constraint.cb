@@ -1,0 +1,18 @@
+package main
+
+type Addable[T any] interface {
+	Add(other T) T
+}
+
+type Sum[T Addable[[][][][]T]] struct {
+	v T
+}
+
+type Rows[T any] = [][][][][][][][][][][][][][][]T
+
+// The type argument is 61 types deep, and what the constraint makes of it is 65.
+type Table struct {
+	sum *Sum[Rows[Rows[Rows[Rows[int]]]]]?
+}
+
+func main() {}

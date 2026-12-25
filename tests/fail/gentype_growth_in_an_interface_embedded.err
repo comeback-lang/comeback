@@ -1,0 +1,28 @@
+error[E1407]: `Walk` asks for instances of itself without end
+  at fail/gentype_growth_in_an_interface_embedded.cb:16:6
+   |
+16 | type Walk[T any] interface {
+   |      ^^^^ every instance of `Walk` leads to another one, with a larger type argument
+17 |     Next() []Walk[[]T]
+   |              ~~~~~~~~~ `Walk` asks for a `Walk` with `[]T`, which holds `T` and is larger
+   |
+note: `Walk[T]` leads to `Walk[[]T]`, that one to `Walk[[][]T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `Walk[T]`
+
+error[E1407]: `Step` asks for instances of itself without end
+  at fail/gentype_growth_in_an_interface_embedded.cb:20:6
+   |
+20 | type Step[T any] interface {
+   |      ^^^^ every instance of `Step` leads to another one, with a larger type argument
+21 |     Turn() []Back[*T]
+   |              ~~~~~~~~ `Step` asks for a `Back` with `*T`, which holds `T` and is larger
+  ...
+25 |     Turn() []Step[T]
+   |              ~~~~~~~ `Back` asks for a `Step` with `T` as it is
+   |
+note: `Step[T]` leads to `Step[*T]`, that one to `Step[**T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: ask for `Back` with a type argument that does not grow: the type parameters of `Step` as they are, as in `Back[T]`
+
+cb: found 2 errors; run `cb explain E1407` to read more about the first

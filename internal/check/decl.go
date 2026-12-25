@@ -309,15 +309,16 @@ func (c *checker) collectMethod(fi int32) {
 		c.methodThroughAlias(fi, base, obj, named)
 		return
 	}
-	if T := &c.info.Types; T.Under(named) == types.KindPointer {
+	shape := c.shape(named)
+	if T := &c.info.Types; T.Kind(shape) == types.KindPointer {
 		d := diag.Diagnostic{
 			Code:    diag.BadReceiver,
 			Message: "a method cannot be declared on `" + typeName + "`, which is a pointer type",
 			Primary: diag.Label{Span: c.span(base), Text: "the methods of what a pointer owns are called through the pointer"},
 			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "`" + typeName + "` is declared here"}},
-			Help:    []string{"declare the method on `" + c.typeName(T.Elem(named)) + "`: it is called on " + c.a(named) + " as it is"},
+			Help:    []string{"declare the method on `" + c.typeName(T.Elem(shape)) + "`: it is called on " + c.a(named) + " as it is"},
 		}
-		if T.IsParam(T.Elem(named)) {
+		if T.IsParam(T.Elem(shape)) {
 			// What the pointer owns is a type parameter, which has no methods of
 			// its own to add to.
 			list, taken := c.asDeclared(obj, typeName)
@@ -326,7 +327,7 @@ func (c *checker) collectMethod(fi int32) {
 		c.report(d)
 		return
 	}
-	if T := &c.info.Types; T.IsConstraintOnly(named) {
+	if T := &c.info.Types; T.IsConstraintOnly(shape) {
 		c.report(diag.Diagnostic{
 			Code:    diag.BadReceiver,
 			Message: "a method cannot be declared on `" + typeName + "`, which is a constraint",
@@ -336,7 +337,7 @@ func (c *checker) collectMethod(fi int32) {
 		})
 		return
 	}
-	if T := &c.info.Types; T.Under(named) == types.KindInterface {
+	if T := &c.info.Types; T.Kind(shape) == types.KindInterface {
 		d := diag.Diagnostic{
 			Code:    diag.BadReceiver,
 			Message: "a method cannot be declared on `" + typeName + "`, which is an interface",
@@ -347,11 +348,11 @@ func (c *checker) collectMethod(fi int32) {
 		if list, taken := c.asDeclared(obj, typeName); list != "" {
 			d.Help = []string{"write a function that takes " + article(taken) + ", as in `func " + name + list + "(x " + taken + ")`"}
 		}
-		if T.IsUnion(named) {
+		if T.IsUnion(shape) {
 			d.Message = "a method cannot be declared on `" + typeName + "`, which is a union"
 			d.Primary.Text = "a union has the methods that its declaration lists, and each member implements them"
 			d.Help = []string{
-				"to call `" + name + "` on " + c.a(named) + ", list it in the declaration of `" + typeName + "` and declare it on every member: " + c.members(named),
+				"to call `" + name + "` on " + c.a(named) + ", list it in the declaration of `" + typeName + "` and declare it on every member: " + c.members(shape),
 				"or write a function that takes " + c.a(named) + " and switches on the type it holds",
 			}
 		}
@@ -480,6 +481,11 @@ func (c *checker) resolve(obj int32) {
 	}
 	switch o.Kind {
 	case ObjType:
+		if o.generic != 0 && c.gdecls[o.generic-1].state == resolving {
+			// Asked for by what its own list of type parameters names: it is read once the
+			// list is, and is not known here.
+			return
+		}
 		s := c.enterPackage(o.Ident)
 		if c.isAlias(obj) {
 			c.reading, c.readFrom = s.reading, s.readFrom
@@ -521,10 +527,22 @@ func (c *checker) resolveAll() {
 			c.resolve(obj)
 		}
 	}
+	c.readAgain()
+	c.tellEndless()
+	c.info.Types.Release()
 	for obj := int32(1); obj < last; obj++ {
-		c.holdsItself(obj)
+		c.holdsItself(obj, true)
 	}
+	for obj := int32(1); obj < last; obj++ {
+		c.holdsItself(obj, false)
+	}
+	c.neverKnown()
 	c.emptyCircles()
+	c.info.Types.Declared()
+	c.tellTooLarge()
+	if c.refusedOne {
+		c.refuseUsers()
+	}
 	c.typesDone = true
 	for _, k := range c.keysWait {
 		c.enterFile(k.file)
@@ -662,6 +680,8 @@ func (c *checker) resolveType(obj int32) {
 		return
 	}
 	alias := spec.Flag&syntax.FlagAlias != 0
+	outer := c.doubt
+	c.doubt = false
 	reading, readFrom := c.reading, c.readFrom
 	c.reading = []int32{}
 	if alias {
@@ -670,7 +690,6 @@ func (c *checker) resolveType(obj int32) {
 	}
 	// What a type with type parameters is declared as is read with them in scope.
 	generic := c.info.Objects[obj].generic
-	instances := c.info.Types.NumInstances()
 	if generic != 0 {
 		c.typeParams(generic - 1)
 		c.openParams(generic - 1)
@@ -686,6 +705,12 @@ func (c *checker) resolveType(obj int32) {
 	}
 	c.reading, c.readFrom = reading, readFrom
 	c.depth--
+	doubt := c.doubt
+	c.doubt = outer
+	if doubt {
+		c.draft(obj, under)
+		return
+	}
 	o := c.info.Objects[obj]
 	switch {
 	case under == types.Invalid:
@@ -715,10 +740,8 @@ func (c *checker) resolveType(obj int32) {
 		} else {
 			c.overWaits = append(c.overWaits, obj)
 		}
-		if c.endless(obj, instances) {
-			o.Type = types.Invalid
-		}
 	}
+	c.refusedOne = c.refusedOne || o.Type == types.Invalid
 	o.state = resolved
 	c.info.Objects[obj] = o
 	c.info.TypeOf[spec.A] = o.Type
@@ -1754,6 +1777,11 @@ func (c *checker) typeExpr(node int32) types.Type {
 	if t != types.Invalid && !c.asConstraint[node] && c.inPlaceOf == 0 {
 		t = c.forValue(node, t)
 	}
+	if c.typesDone && c.info.Types.GivenUp(t) {
+		// What is wrong with the type was said where it is declared. The declarations of
+		// types go on with it, so that each of them is told of its own mistakes.
+		t = types.Invalid
+	}
 	c.info.TypeOf[node] = t
 	return t
 }
@@ -1818,8 +1846,10 @@ func (c *checker) typeOf(node int32) types.Type {
 			// Another name that is not resolved yet stands for the type that its
 			// declaration writes, read in its place.
 			return c.aliasInPlace(node, obj, []types.Type{})
-		case o.state == resolving && named && c.indirect > 0:
-			// The type refers to itself through a slice or a map, which is fine.
+		case o.state == resolving && named && (c.indirect > 0 || c.aroundList(obj)):
+			// The type refers to itself through a slice or a map, which is fine, or through a
+			// list of type parameters. One that holds itself on another way as well is found
+			// once every type is known (see holdsItself).
 		case o.state == resolving:
 			c.recursive(node, obj)
 			return types.Invalid
@@ -1831,6 +1861,10 @@ func (c *checker) typeOf(node int32) types.Type {
 		if c.info.Objects[obj].Type == types.NoCopy && node != c.fieldType {
 			c.noCopyHere(node)
 			return types.Invalid
+		}
+		if c.isDraft[obj] && c.isAlias(obj) {
+			// What it stands for may be another type when it is read again.
+			c.inDoubt()
 		}
 		c.names(c.info.Objects[obj].Type)
 		return c.info.Objects[obj].Type

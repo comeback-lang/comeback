@@ -125,7 +125,13 @@ func (t Table) Clone() Table {
 	for _, x := range t.shown {
 		c.shown = append(c.shown, x)
 	}
-	c.insts, c.deep, c.shownFor = CopyOf(t.insts), CopyOf(t.deep), CopyOf(t.shownFor)
+	// Every type is known where a table is copied, so nothing waits.
+	c.waits, c.over, c.asks = map[Type][]Type{}, map[Type][]Type{}, map[Type][]Type{}
+	c.met, c.through, c.circles = map[int]bool{}, map[int]bool{}, map[int]bool{}
+	c.again, c.opened, c.queue, c.withheld = []Type{}, []Type{}, []Type{}, []Type{}
+	c.steps, c.reached, c.endless, c.deep = map[Type][]Step{}, map[Type]bool{}, map[Type]bool{}, CopyOf(t.deep)
+	c.led, c.noted = map[ledBy]int{}, map[Type]bool{}
+	c.insts, c.shownFor = CopyOf(t.insts), CopyOf(t.shownFor)
 	c.shownAs = []string{}
 	for _, x := range t.shownAs {
 		c.shownAs = append(c.shownAs, x)

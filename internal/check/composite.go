@@ -327,6 +327,17 @@ func (c *checker) embeddedAt(t types.Type, path []int32) bool {
 	return false
 }
 
+// isRefused reports whether t is a declared type, or an instance of one, whose declaration
+// was refused. The values of such a type, which its methods still have, are made of nothing.
+func (c *checker) isRefused(t types.Type) bool {
+	T := &c.info.Types
+	if T.Kind(t) != types.KindNamed || T.Decl(t) == 0 {
+		return false
+	}
+	obj := c.info.Ref[c.tree.Node(T.Decl(t)).A]
+	return obj != 0 && c.info.Objects[obj].Type == types.Invalid
+}
+
 // noSuchName reports a selector, or a key of a struct literal, that names nothing in
 // its type. literal is the text of the literal's type, or empty for a selector.
 func (c *checker) noSuchName(node int32, t types.Type, name string, literal string) {
@@ -336,6 +347,11 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		at = c.tree.Node(node).B
 		if c.leftMethods[name] {
 			// A method with type parameters: reported where it is declared.
+			return
+		}
+		if T.EmbedsGivenUp(t) || c.isRefused(t) {
+			// The name may be one of the embedded type, which was reported where it is
+			// declared, or one that the type has once its own declaration is corrected.
 			return
 		}
 	}
@@ -1092,7 +1108,8 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 			return invalid()
 		}
 		t = c.typ(n.A)
-		if t == types.Invalid {
+		if t == types.Invalid || T.GivenUp(t) {
+			// What is wrong with the type is said where it is declared.
 			c.elementsOnly(n.B)
 			return invalid()
 		}

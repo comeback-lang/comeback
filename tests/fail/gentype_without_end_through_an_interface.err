@@ -1,23 +1,25 @@
-error[E1407]: `A` is asked for with a type argument that is more than 64 types deep
+error[E1407]: `A` asks for instances of itself without end
   at fail/gentype_without_end_through_an_interface.cb:5:6
   |
 5 | type A[T any] struct {
-  |      ^ this asks for an instance of `A` that asks for another one, with a larger type argument each time
+  |      ^ every instance of `A` leads to another one, with a larger type argument
+6 |     next *A[interface{ M() T }]?
+  |           ~~~~~~~~~~~~~~~~~~~~~ `A` asks for an `A` with `interface{ M() T }`, which holds `T` and is larger
   |
-note: the instances start with `A[interface{ M() T }]`, then `A[interface{ M() interface{ M() T } }]`, then `A[interface{ M() interface{ M() interface{ M() T } } }]`, and go on without end
-note: the instance that passed the limit is `A[interface{ M() interface{  ... } } } } } } } } } } } } } }]`
-note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+note: `A[T]` leads to `A[interface{ M() T }]`, that one to `A[interface{ M() interface{ M() T } }]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
 help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*A[T]?`
 
-error[E1407]: `B` is asked for with a type argument that is more than 64 types deep
+error[E1407]: `B` asks for instances of itself without end
   at fail/gentype_without_end_through_an_interface.cb:9:6
-  |
-9 | type B[T any] struct {
-  |      ^ this asks for an instance of `B` that asks for another one, with a larger type argument each time
-  |
-note: the instances start with `B[interface{ int | []T }]`, then `B[interface{ int | []interface{ int | []T } }]`, then `B[interface{ int | []interfa ... ]interface{ int | []T } } }]`, and go on without end
-note: the instance that passed the limit is `B[interface{ int | []interfa ... } } } } } } } } } } } } } }]`
-note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+   |
+ 9 | type B[T any] struct {
+   |      ^ every instance of `B` leads to another one, with a larger type argument
+10 |     next *B[interface{ int | []T }]?
+   |           ~~~~~~~~~~~~~~~~~~~~~~~~~ `B` asks for a `B` with `interface{ int | []T }`, which holds `T` and is larger
+   |
+note: `B[T]` leads to `B[interface{ int | []T }]`, that one to `B[interface{ int | []interface{ int | []T } }]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
 help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*B[T]?`
 
 error[E1407]: `grow` is asked for with a type argument that is more than 64 types deep

@@ -1,0 +1,34 @@
+error[E1407]: `A0` is asked for with a type argument that is made of more than 10000 types
+  at fail/gentype_growth_over_several.cb:20:27
+   |
+20 | type A7[T any] struct { x A6[Four[T, T, T, T]] }
+   |                           ^^^^^^^^^^^^^^^^^^^^ this leads to an instance of `A0` with a type argument of that size
+   |
+note: the instances start with `A6[Four[T, T, T, T]]`, then `A5[Four[Four[T, T, T, T], Fo ... T, T, T], Four[T, T, T, T]]]`, then `A4[Four[Four[Four[T, T, T, T ... , T, T], Four[T, T, T, T]]]]`, each asked for by what the one before it is made of
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and a type argument may be at most 64 types deep, and made of at most 10000
+help: declare a type of its own, without type parameters, for a part of the type argument: a declared type counts as one
+
+error[E1407]: `S2` asks for instances of itself without end
+  at fail/gentype_growth_over_several.cb:28:6
+   |
+25 |     a []S2[T]
+   |         ~~~~~ `S1` asks for a `S2` with `T` as it is
+  ...
+28 | type S2[T any] struct {
+   |      ^^ every instance of `S2` leads to another one, with a larger type argument
+29 |     b []S1[S1[S2[T]]]
+   |         ~~~~~~~~~~~~~ `S2` asks for a `S1` with `S1[S2[T]]`, which holds `T` and is larger
+   |
+note: `S2[T]` leads to `S2[S1[S2[T]]]`, that one to `S2[S1[S2[S1[S2[T]]]]]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: ask for `S1` with a type argument that does not grow: the type parameters of `S2` as they are, as in `*S1[T]?`
+
+error[E0201]: undefined name `Missing`
+  at fail/gentype_growth_over_several.cb:38:5
+   |
+38 |     at Missing
+   |        ^^^^^^^ no type with this name is declared
+   |
+help: check the spelling, or declare a type with this name
+
+cb: found 3 errors; run `cb explain E1407` to read more about the first

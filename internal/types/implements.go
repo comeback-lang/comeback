@@ -35,11 +35,18 @@ const (
 
 // CarriesError reports whether x is a result type, or an optional of one.
 func (t Table) CarriesError(x Type) bool {
+	if t.comesBack(x) {
+		return false
+	}
+	return t.carriesError(x)
+}
+
+func (t Table) carriesError(x Type) bool {
 	switch t.Under(x) {
 	case KindResult:
 		return true
 	case KindOptional:
-		return t.CarriesError(t.Elem(x))
+		return t.carriesError(t.Elem(x))
 	}
 	return false
 }
@@ -57,6 +64,13 @@ func (t Table) MayCarryError(x Type) bool {
 // that x is an optional of, and Invalid for every other type: what such a parameter
 // stands for may be a result type.
 func (t Table) MayBeResult(x Type) Type {
+	if t.comesBack(x) {
+		return Invalid
+	}
+	return t.mayBeResult(x)
+}
+
+func (t Table) mayBeResult(x Type) Type {
 	if x == Invalid {
 		return Invalid
 	}
@@ -70,7 +84,7 @@ func (t Table) MayBeResult(x Type) Type {
 			return u
 		}
 	case KindOptional:
-		return t.MayBeResult(t.types[u].elem)
+		return t.mayBeResult(t.types[u].elem)
 	}
 	return Invalid
 }

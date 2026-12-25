@@ -1,0 +1,130 @@
+package main
+
+// A type with type parameters may hold a container of itself: what the container is made
+// of is known once the type is. The program may ask for such a type in a body alone.
+
+type List[T any] struct {
+	items []T
+}
+
+func (l inout List[T]) add(v sink T) {
+	l.items = append(l.items, v)
+}
+
+type Tree[T any] struct {
+	value T
+	kids  List[Tree[T]]
+}
+
+func size[T any](t Tree[T]) int {
+	n := 1
+	for _, kid := range &t.kids.items {
+		n += size(kid)
+	}
+	return n
+}
+
+func (t Tree[T]) leaves() int {
+	if len(t.kids.items) == 0 {
+		return 1
+	}
+	n := 0
+	for _, kid := range &t.kids.items {
+		n += kid.leaves()
+	}
+	return n
+}
+
+type Link[T any] struct {
+	to *T?
+}
+
+type Node[T any] struct {
+	value T
+	next  Link[Node[T]]
+}
+
+// Two that hold containers of each other, and a map of them.
+type Folder[K comparable] struct {
+	files List[File[K]]
+	named map[K]List[Folder[K]]
+}
+
+type File[K comparable] struct {
+	key  K
+	from List[Folder[K]]
+}
+
+// The members of a union behind a slice may hold what is being declared.
+type Group struct {
+	parts []interface { Dot | Frame }
+}
+
+type Frame struct {
+	inner Group
+	name  string
+}
+
+type Dot struct {
+	x int
+}
+
+func dots(g Group) int {
+	n := 0
+	for _, part := range &g.parts {
+		switch p := &part.(type) {
+		case Dot:
+			n += p.x
+		case Frame:
+			n += dots(p.inner)
+		}
+	}
+	return n
+}
+
+// A type that is an optional of an instance of itself: what kind of type the instance is,
+// its declaration says.
+type Then[T any] mutating func(T) int
+
+type Step Then[Step]?
+
+func call(f inout Then[Step]) int {
+	var last Step
+	return f(last)
+}
+
+func main() {
+	root := Tree[string]{value: "root"}
+	left := Tree[string]{value: "left"}
+	left.kids.add(Tree[string]{value: "deep"})
+	root.kids.add(left)
+	root.kids.add(Tree[string]{value: "right"})
+	println(size(root), root.leaves(), root.kids.items[0].kids.items[0].value)
+
+	chain := Node[[]int]{value: []int{1, 2}}
+	chain.next.to = new(Node[[]int]{value: []int{3}})
+	if n := &chain.next.to {
+		println(len(chain.value), n.value[0], n.next.to == none)
+	}
+
+	f := Folder[string]{named: map[string]List[Folder[string]]{}}
+	f.files.add(File[string]{key: "a"})
+	f.files.items[0].from.add(Folder[string]{})
+	println(len(f.files.items), len(f.files.items[0].from.items), len(f.named))
+
+	g := Group{parts: []interface { Dot | Frame }{Dot{x: 1}}}
+	outer := Group{}
+	outer.parts = append(outer.parts, Frame{inner: g, name: "in"})
+	outer.parts = append(outer.parts, Dot{x: 2})
+	println(dots(outer))
+
+	calls := 0
+	var step Then[Step] = func(next Step) int {
+		calls++
+		if next == none {
+			return calls
+		}
+		return -1
+	}
+	println(call(&step), call(&step))
+}

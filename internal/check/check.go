@@ -988,6 +988,11 @@ type checker struct {
 	// deepSaid holds the types with type parameters that were reported for an instance
 	// with a type argument past the limit.
 	deepSaid map[types.Type]bool
+	// endlessSaid says that a declaration was reported that asks for instances of itself
+	// without end, and manySaid that nothing more is to be said of a program with too many
+	// instances (see tellTooMany).
+	endlessSaid bool
+	manySaid    bool
 	// deepSeen says that a type argument passed the limit since the flag was last
 	// lowered, reported or not: the pass over the instances ends on it, since every
 	// instance that follows would ask for a deeper one.
@@ -1036,6 +1041,25 @@ type checker struct {
 	declsDone bool
 	unsettled int
 	argsLater []argCheck
+	// doubt says that the declaration which is being read holds something that was read
+	// from an instance and is not final. drafts has the types that were declared so, and
+	// draftLists the lists of type parameters: they are read again, and rereading is set
+	// meanwhile (see again.go). withheld has the messages that rested on what was not
+	// final, and lastReading is set where there is nothing left to wait for.
+	//
+	// listFrom counts the types that were being declared when the innermost list of type
+	// parameters that is being read was begun.
+	doubt       bool
+	drafts      []int32
+	listFrom    int
+	isDraft     map[int32]bool
+	draftLists  []int32
+	rereading   bool
+	lastReading bool
+	withheld    []diag.Diagnostic
+	// refusedOne says that a declaration was refused, and not yet what names it (see
+	// refuseUsers).
+	refusedOne bool
 	// inListLit marks the interfaces that are written as the constraint of a type
 	// parameter, in its list: no value has such an interface as its type.
 	inListLit map[int32]bool
@@ -1288,7 +1312,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(nodes, tree.Nodes)
 	tree.Nodes = nodes
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}}
+	c := checker{tree: tree, fn: -1, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -1329,6 +1353,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		}
 	}
 	c.methodsKnown = true
+	c.info.Types.MethodsDeclared()
 	for _, obj := range c.overWaits {
 		c.overCleanup(obj)
 	}
@@ -1339,6 +1364,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.recoveries()
 	c.writtenInstances()
 	c.instances()
+	c.tellTooLarge()
 	c.checkUnions()
 	c.sizes()
 	c.throughInterfaces()
@@ -1357,6 +1383,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.fixAtDeclarations()
 	c.settleInstances()
 	c.adoptAll()
+	c.tellWithheld()
 	// The passes that follow name types as the package that is built does, and each
 	// sets the names of the file it speaks of.
 	c.enterFile(c.firstFile(c.goal))
@@ -1367,6 +1394,13 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 }
 
 func (c *checker) report(d diag.Diagnostic) {
+	if c.doubt && onLines(d.Code) {
+		c.withheld = append(c.withheld, d)
+		return
+	}
+	if c.rereading && c.isRepeated(d) {
+		return
+	}
 	if c.inPlaceOf != 0 {
 		// The right side of an alias, read in place of a use of it (see aliasInPlace).
 		c.aside = append(c.aside, foundInPlace{d: d, own: c.info.Objects[c.reading[0]].generic == 0})

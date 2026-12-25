@@ -1,0 +1,35 @@
+package main
+
+// These embed an interface that asks for larger ones of itself. What they list is read as it
+// is written: the embedded one is no member of a union, and nothing else is wrong here.
+type Named interface {
+	Walk[int]
+	Name() string
+}
+
+type Pair interface {
+	Step[string]
+	First() int
+	Second() int
+}
+
+type Walk[T any] interface {
+	Next() []Walk[[]T]
+}
+
+type Step[T any] interface {
+	Turn() []Back[*T]
+}
+
+type Back[T any] interface {
+	Turn() []Step[T]
+}
+
+type Last interface {
+	Walk[string]
+	Name() string
+}
+
+func show(n Named, l Last) { println(n.Name(), l.Name()) }
+
+func main() {}

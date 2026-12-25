@@ -1,11 +1,13 @@
-error[E1407]: `Tree` is asked for with a type argument that is made of more than 10000 types
+error[E1407]: `Tree` asks for instances of itself without end
   at fail/gentype_growth_doubles.cb:10:6
    |
 10 | type Tree[T any] struct {
-   |      ^^^^ this asks for an instance of `Tree` that asks for another one, with a larger type argument each time
+   |      ^^^^ every instance of `Tree` leads to another one, with a larger type argument
+11 |     next *Tree[Pair[T, T]]?
+   |           ~~~~~~~~~~~~~~~~ `Tree` asks for a `Tree` with `Pair[T, T]`, which holds `T` and is larger
    |
-note: the instances start with `Pair[T, T]`, then `Tree[Pair[T, T]]`, then `Pair[Pair[T, T], Pair[T, T]]`, and go on without end
-note: an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end
+note: `Tree[T]` leads to `Tree[Pair[T, T]]`, that one to `Tree[Pair[Pair[T, T], Pair[T, T]]]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
 help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*Tree[T]?`
 
 error[E1407]: `grow` is asked for with a type argument that is made of more than 10000 types

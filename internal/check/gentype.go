@@ -1,6 +1,7 @@
 package check
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -38,7 +39,6 @@ func (c *checker) instanceType(node int32, g int32, args []int32) types.Type {
 	// Whether the type holds itself is asked where the whole form stands: behind a
 	// pointer or a slice it does not.
 	indirect := c.indirect
-	before := T.NumInstances()
 	given, ok := c.typeArgsOf(g, node, args)
 	o := c.info.Objects[obj]
 	if c.gdecls[g].alias {
@@ -46,13 +46,14 @@ func (c *checker) instanceType(node int32, g int32, args []int32) types.Type {
 	}
 	switch {
 	case o.state == resolved:
-	case o.state == resolving && indirect > 0:
-		// The type refers to itself through a slice or a pointer, which is fine.
-	case o.state == resolving && c.gdecls[g].state == resolving:
-		// Held in place by something that a constraint of the type itself names:
-		// the list of the type is still being read.
-		c.neededByItsConstraint(node, obj, g)
-		return types.Invalid
+	case o.state == resolving && (indirect > 0 || c.aroundList(obj)):
+		// The type refers to itself through a slice or a pointer, or through a list of type
+		// parameters, which is fine.
+	case c.gdecls[g].state == resolving:
+		// Held in place by something that a constraint of the type itself names, as in
+		// `type Num[T Addable[T]] struct` with `type Addable[T any] interface { int |
+		// Num[int] }`. What the type is declared as is no part of its constraints, and
+		// whether it holds itself is asked when every type is known (see holdsItself).
 	case o.state == resolving:
 		c.recursive(node, obj)
 		return types.Invalid
@@ -68,9 +69,6 @@ func (c *checker) instanceType(node int32, g int32, args []int32) types.Type {
 		return types.Invalid
 	}
 	t := T.Instance(named, given)
-	if c.tooDeepType(node, before) {
-		return types.Invalid
-	}
 	if _, written := c.typeAt[t]; !written {
 		// One that an alias with type parameters stands for is written where the alias
 		// is used. That of any other alias is written in the declaration, which is
@@ -80,6 +78,9 @@ func (c *checker) instanceType(node int32, g int32, args []int32) types.Type {
 		} else if k := c.tree.Node(at).Kind; k == syntax.NodeInstance || k == syntax.NodeIndex {
 			c.typeAt[t] = at
 		}
+	}
+	if c.typesDone && c.tooDeepType(node) {
+		return types.Invalid
 	}
 	c.names(t)
 	return t
@@ -99,25 +100,6 @@ func (c *checker) asDeclared(obj int32, written string) (string, string) {
 	s := c.tree.Node(c.gdecls[o.generic-1].node)
 	names, _ := c.typeParamNames(o.generic - 1)
 	return c.tree.File.Slice(c.brackets(c.span(s.A).End, s.C, s.Span.End)), written + "[" + names + "]"
-}
-
-// neededByItsConstraint reports an instance of a type that is held in place by a type
-// which a constraint of that very type names, as in `type Num[T Addable[T]] struct`
-// with `type Addable[T any] interface { int | Num[int] }`. The constraint cannot be
-// read before the union, nor the union before the constraint, which says whether
-// `int` may be given to `Num` at all.
-func (c *checker) neededByItsConstraint(node int32, obj int32, g int32) {
-	o := c.info.Objects[obj]
-	d := c.gdecls[g]
-	s := c.tree.Node(d.node)
-	c.report(diag.Diagnostic{
-		Code:    diag.RecursiveType,
-		Message: "`" + c.text(node) + "` is needed to read the constraints of `" + o.Name + "` itself",
-		Primary: diag.Label{Span: c.span(node), Text: "an instance of `" + o.Name + "`, held in place by a type that a constraint of `" + o.Name + "` names"},
-		Related: []diag.Label{{Span: c.brackets(c.span(s.A).End, s.C, s.Span.End), Text: "a constraint in this list leads here"}},
-		Notes:   []string{"whether a type may be given to `" + o.Name + "` is what its constraints say, and here a constraint is made of a type that holds such an instance: neither can be read first"},
-		Help:    []string{"take the instance out of what the constraint names, or let that type refer to it through a pointer or a slice"},
-	})
 }
 
 // bareType reports the name of a type with type parameters that is written without
@@ -150,13 +132,11 @@ func (c *checker) bareType(node int32, obj int32) {
 	c.report(d)
 }
 
-// tooDeepType reports an instance of a type that was asked for with a type argument
-// more than types.MaxDepth types deep, since the table held from instances: at is
-// where the program asked. It reports whether there was one. Nothing is made of such
-// an instance, nor of those that were asked for after it, so that no later pass
-// follows them.
-func (c *checker) tooDeepType(at int32, from int) bool {
-	return c.tooDeepTypeBy(at, from, types.Selection{}, -1)
+// tooDeepType reports an instance of a type that passed a limit (see types.Deep): at is
+// where the program asked. It reports whether there was one. Such an instance is made of
+// nothing, so that no later pass follows what it would hold.
+func (c *checker) tooDeepType(at int32) bool {
+	return c.tooDeepTypeBy(at, types.Selection{}, -1)
 }
 
 // beyond says how a type passes the limit on type arguments (see types.Beyond).
@@ -167,7 +147,8 @@ func (c *checker) beyond(t types.Type) string {
 	return "made of more than " + strconv.Itoa(types.MaxParts) + " types"
 }
 
-// beyondIn returns the type argument of an instance that passes the limit.
+// beyondIn returns the type argument of an instance that passes the limit, or the instance
+// where none does: too many instances were asked for on the way to it then.
 func (c *checker) beyondIn(instance types.Type) types.Type {
 	T := &c.info.Types
 	args := T.TypeArgs(instance)
@@ -185,8 +166,8 @@ func (c *checker) beyondIn(instance types.Type) types.Type {
 // the program asks for such a method by storing a value in an interface, or by making
 // a value that has a cleanup method, and each instance of the method then asks for
 // the next. The report stands where the program asked for the first of them.
-func (c *checker) tooDeepTypeIn(index int32, from int) bool {
-	if len(c.info.Types.Deep()) == 0 {
+func (c *checker) tooDeepTypeIn(index int32) bool {
+	if c.info.Types.Deep() == types.Invalid {
 		return false
 	}
 	file := c.file
@@ -195,7 +176,7 @@ func (c *checker) tooDeepTypeIn(index int32, from int) bool {
 		at = c.tree.Node(c.info.Funcs[c.info.Funcs[index].Of-1].Decl).A
 	}
 	c.from(at)
-	said := c.tooDeepTypeBy(at, from, types.Selection{}, index)
+	said := c.tooDeepTypeBy(at, types.Selection{}, index)
 	c.enterFile(file)
 	return said
 }
@@ -204,60 +185,40 @@ func (c *checker) tooDeepTypeIn(index int32, from int) bool {
 // passed the limit with, when by is a method (see deepBy). One declaration is reported
 // once: what follows from the first report is the same mistake seen from another place.
 // in is the instance whose body made the type, or -1 (see tooDeepTypeIn).
-func (c *checker) tooDeepTypeBy(at int32, from int, by types.Selection, in int32) bool {
+func (c *checker) tooDeepTypeBy(at int32, by types.Selection, in int32) bool {
+	found := false
+	for c.info.Types.Deep() != types.Invalid {
+		c.tooDeepOnce(at, by, in)
+		c.info.Types.NextDeep()
+		found = true
+	}
+	return found
+}
+
+// tooDeepOnce is tooDeepTypeBy for one instance that passed a limit. No type that led to it
+// comes back on the way without end: a declaration that asks for itself so is refused where
+// it stands (see tellEndless).
+func (c *checker) tooDeepOnce(at int32, by types.Selection, in int32) {
 	T := &c.info.Types
 	deep := T.Deep()
-	if len(deep) == 0 {
-		return false
-	}
 	c.deepSeen = true
-	if c.deepSaid[T.Origin(deep[0])] {
-		for i := from; i < T.NumInstances(); i++ {
-			T.Blank(T.InstanceAt(i))
-		}
-		T.Resume()
-		return true
+	said := c.manySaid
+	for _, t := range T.AskedAfter(deep) {
+		said = said || c.deepSaid[T.Origin(t)]
 	}
-	c.deepSaid[T.Origin(deep[0])] = true
-	steps := []string{}
-	for i := from; i < T.NumInstances() && len(steps) < 3; i++ {
-		step := c.typeName(T.InstanceAt(i))
-		if len(step) > 60 {
-			step = step[:28] + " ... " + step[len(step)-28:]
-		}
-		steps = append(steps, "`"+step+"`")
+	if said {
+		return
 	}
-	shown := T.String(deep[0])
-	if len(shown) > 60 {
-		shown = shown[:28] + " ... " + shown[len(shown)-28:]
-	}
-	origin := T.Origin(deep[0])
+	c.deepSaid[T.Origin(deep)] = true
+	d := c.ledTooFar(at, T.AskedAfter(deep))
+	origin := T.Origin(deep)
 	name := T.Name(origin)
-	notes := []string{}
-	if len(steps) > 0 {
-		notes = append(notes, "the instances start with "+strings.Join(steps, ", then ")+", and go on without end")
-	}
-	passed := c.beyondIn(deep[0])
-	if T.Depth(passed) > types.MaxDepth {
-		// One that doubles at every step is too large to be shown.
-		notes = append(notes, "the instance that passed the limit is `"+shown+"`")
-	}
-	notes = append(notes, "an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end")
-	d := diag.Diagnostic{
-		Code:    diag.TypeTooDeep,
-		Message: "`" + name + "` is asked for with a type argument that is " + c.beyond(passed),
-		Primary: diag.Label{Span: c.span(at), Text: "this asks for an instance of `" + name + "` that asks for another one, with a larger type argument each time"},
-		Notes:   notes,
-		Help:    []string{"hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*" + name + "[" + c.ownParams(origin) + "]?`"},
-	}
+	shown := bothEnds(T.String(deep))
 	if by.Kind == types.MethodSel {
-		recv := T.String(by.Recv)
-		if len(recv) > 60 {
-			recv = recv[:28] + " ... " + recv[len(recv)-28:]
-		}
+		passed := c.beyondIn(deep)
 		d.Primary.Text = "the signature of the method `" + by.Method.Name + "` asks for an instance of `" + name + "` that " + pick(T.Depth(passed) > types.MaxDepth, "deep", "large")
 		d.Notes = []string{
-			"the method belongs to `" + recv + "`, and its signature names a type that is deeper than the type it belongs to",
+			"the method belongs to `" + bothEnds(T.String(by.Recv)) + "`, and its signature names a type that is deeper than the type it belongs to",
 			"the instance that passed the limit is `" + shown + "`",
 			"every type that a signature names is made when the method is asked for, and a type argument may be at most " + strconv.Itoa(types.MaxDepth) + " types deep, and made of at most " + strconv.Itoa(types.MaxParts),
 		}
@@ -282,11 +243,86 @@ func (c *checker) tooDeepTypeBy(at int32, from int, by types.Selection, in int32
 		d.Help = []string{"make no instance of `" + name + "` in `" + g.Name + "` whose type argument is the type of the receiver or holds it"}
 	}
 	c.report(d)
-	for i := from; i < T.NumInstances(); i++ {
-		T.Blank(T.InstanceAt(i))
+}
+
+// bothEnds returns what a message shows of a type: all of it, or its two ends where it is
+// long.
+func bothEnds(text string) string {
+	if len(text) > 60 {
+		return text[:28] + " ... " + text[len(text)-28:]
 	}
-	T.Resume()
-	return true
+	return text
+}
+
+// firstOf writes the first three instances of a chain, for a message.
+func (c *checker) firstOf(led []types.Type) string {
+	steps := []string{}
+	for i := 0; i < len(led) && i < 3; i++ {
+		steps = append(steps, "`"+bothEnds(c.typeName(led[i]))+"`")
+	}
+	return strings.Join(steps, ", then ")
+}
+
+// ledTooFar is the message for an instance that passed a limit: led has the instances that
+// led to it, each made with the one after it, and the instance itself at the end. The first
+// is one that the program wrote, at the node at.
+func (c *checker) ledTooFar(at int32, led []types.Type) diag.Diagnostic {
+	T := &c.info.Types
+	deep := led[len(led)-1]
+	name, passed := T.Name(T.Origin(deep)), c.beyondIn(deep)
+	if passed == deep {
+		return c.tooMany(at, led)
+	}
+	depth, parts := strconv.Itoa(types.MaxDepth), strconv.Itoa(types.MaxParts)
+	d := diag.Diagnostic{
+		Code:    diag.TypeTooDeep,
+		Message: "`" + name + "` is asked for with a type argument that is " + c.beyond(passed),
+		Primary: diag.Label{Span: c.span(at), Text: "this leads to an instance of `" + name + "` with a type argument of that size"},
+		Notes:   []string{},
+		Help:    []string{"declare a type of its own, without type parameters, for a part of the type argument: a declared type counts as one"},
+	}
+	if len(led) > 1 {
+		d.Notes = append(d.Notes, "the instances start with "+c.firstOf(led)+", each asked for by what the one before it is made of")
+	} else if c.typeAt[deep] == at {
+		d.Primary.Text = "the type argument is written here, with every alias in it replaced by the type that it stands for"
+	}
+	d.Notes = append(d.Notes, "an instance of a type is made of what the type is declared as, with the type arguments in place, and a type argument may be at most "+depth+" types deep, and made of at most "+parts)
+	return d
+}
+
+// tooMany is ledTooFar where there are too many instances. In the declaration of a type
+// with type parameters these are the ones that it leads to whatever its type arguments are.
+func (c *checker) tooMany(at int32, led []types.Type) diag.Diagnostic {
+	c.manySaid = true
+	T := &c.info.Types
+	in := c.declaredAround(at)
+	limit, all := strconv.Itoa(types.MaxLed), strconv.Itoa(types.MaxKnown)
+	if T.NumInstances() > types.MaxInstances {
+		all = strconv.Itoa(types.MaxInstances)
+	}
+	d := diag.Diagnostic{
+		Code:    diag.TypeTooDeep,
+		Message: "the types of this program lead to more than " + all + " instances",
+		Primary: diag.Label{Span: c.span(at), Text: "this one leads to others, and each of these to more"},
+		Notes: []string{
+			"some of them are " + c.firstOf(led) + ", each asked for by what the one before it is made of",
+			"an instance of a type is made of what the type is declared as, with the type arguments in place, and each instance that this names is made too; a declaration may lead to at most " + limit + " of one type with its own type parameters in them, and a program to at most " + strconv.Itoa(types.MaxKnown) + " without type parameters in them and " + strconv.Itoa(types.MaxInstances) + " in all",
+		},
+		Help: []string{"hold fewer different instances: each list of type arguments makes a type of its own, also one that has the same types in another order"},
+	}
+	if !T.Mentions(led[0]) || T.NumInstances() > types.MaxInstances {
+		return d
+	}
+	if in == types.Invalid {
+		d.Message = "`" + T.Name(T.Origin(led[len(led)-1])) + "` is asked for with more than " + limit + " lists of type arguments over one type parameter"
+		return d
+	}
+	name := T.Name(in)
+	d.Message = "the declaration of `" + name + "` leads to more than " + limit + " instances of `" + T.Name(T.Origin(led[len(led)-1])) + "`"
+	if in == T.Origin(led[0]) {
+		d.Help = []string{"hold an instance that asks for no other: the type itself with its own type parameters in their order, as in `" + c.heldWith(in, in) + "`"}
+	}
+	return d
 }
 
 // ownParams writes the type parameters of a type as its declaration names them.
@@ -298,18 +334,352 @@ func (c *checker) ownParams(origin types.Type) string {
 	return strings.Join(names, ", ")
 }
 
-// endless reports a type with type parameters whose declaration asks for instances
-// without end, once it is known what the type is declared as: obj is the type, and
-// from the number of instances that the table held before its declaration was read.
-// It reports whether it did. The type is then made of nothing.
-func (c *checker) endless(obj int32, from int) bool {
+// heldWith writes the instance of a type for the type parameters of the declaration in, in
+// a form that a value of its own kind can hold: a struct holds another one of its type
+// behind a pointer, and what a slice, a function or an interface names is held by nothing.
+func (c *checker) heldWith(t types.Type, in types.Type) string {
 	T := &c.info.Types
-	o := c.info.Objects[obj]
-	if !c.tooDeepType(o.Ident, from) {
-		return false
+	written := T.Name(t) + "[" + c.ownParams(in) + "]"
+	switch T.Under(t) {
+	case types.KindSlice, types.KindMap, types.KindFunc, types.KindInterface:
+		return written
 	}
-	T.SetUnderlying(o.Type, T.Struct([]types.Field{}))
-	return true
+	return "*" + written + "?"
+}
+
+// tellEndless reports the declarations that ask for instances of themselves without end,
+// once every type is declared: each circle once, at the name of the declaration that is
+// refused for it (see types.Endless). It reports whether instances had been held back, which
+// are made now.
+func (c *checker) tellEndless() bool {
+	held := c.info.Types.HeldBack()
+	for _, circle := range c.info.Types.Endless() {
+		c.withoutEnd(circle)
+		c.endlessSaid = true
+	}
+	return held
+}
+
+// maxSteps is how many instances on the way round a message shows where they are written.
+const maxSteps = 6
+
+// withoutEnd reports one circle of declarations that ask for each other with larger and
+// larger type arguments: it starts at the declaration that is refused, with a step that
+// makes a type argument larger.
+func (c *checker) withoutEnd(circle []types.Step) {
+	T := &c.info.Types
+	origin := circle[0].In
+	c.deepSeen, c.deepSaid[origin] = true, true
+	at := c.tree.Node(T.Decl(origin)).A
+	s := c.enterPackage(at)
+	name := T.Name(origin)
+	d := diag.Diagnostic{
+		Code:    diag.TypeTooDeep,
+		Message: "`" + name + "` asks for instances of itself without end",
+		Primary: diag.Label{Span: c.span(at), Text: "every instance of `" + name + "` leads to another one, with a larger type argument"},
+		Notes:   []string{},
+		Help:    []string{"hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `" + c.heldWith(origin, origin) + "`"},
+	}
+	// The way may lead through one instance twice, by two of its type arguments.
+	given := map[types.Type]string{}
+	asked := []types.Step{}
+	for _, step := range circle {
+		if given[step.By] == "" {
+			asked = append(asked, step)
+			given[step.By] = c.askedWith(step)
+		} else {
+			given[step.By] += ", and with " + c.givenIn(step)
+		}
+	}
+	for i, step := range asked {
+		if i == maxSteps {
+			d.Notes = append(d.Notes, "the way back to `"+name+"` leads through "+strconv.Itoa(len(asked))+" instances, of which the first "+strconv.Itoa(maxSteps)+" are shown")
+			break
+		}
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.writtenAt(step.By)), Text: given[step.By]})
+	}
+	if shown := c.wayRound(circle); len(shown) > 0 {
+		d.Notes = append(d.Notes, "`"+shown[0]+"` leads to `"+shown[1]+"`, that one to `"+shown[2]+"`, and so on: each is a type of its own that would have to be made")
+	}
+	d.Notes = append(d.Notes, "an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too")
+	if through := T.Origin(circle[0].By); through != origin {
+		// The declaration asks for another type, which leads back to it.
+		other := T.Name(through)
+		d.Help = []string{"ask for `" + other + "` with the type parameters of `" + name + "` as they are, and with no type that is made of them"}
+		if len(T.TypeParams(through)) == len(T.TypeParams(origin)) {
+			d.Help = []string{"ask for `" + other + "` with a type argument that does not grow: the type parameters of `" + name + "` as they are, as in `" + c.heldWith(through, origin) + "`"}
+		}
+	}
+	c.report(d)
+	c.leave(s)
+}
+
+// askedWith says what one step of a circle does, for the place where it is written.
+func (c *checker) askedWith(step types.Step) string {
+	T := &c.info.Types
+	through := ""
+	if led := T.AskedAfter(step.By); c.typeAt[step.By] == 0 && len(led) > 1 {
+		// An interface that embeds another one lists what that one does.
+		through = "through `" + bothEnds(c.typeName(led[0])) + "`, "
+	}
+	return through + "`" + T.Name(step.In) + "` asks for " + article(T.Name(T.Origin(step.By))) + " with " + c.givenIn(step)
+}
+
+// givenIn says what type argument a step is about.
+func (c *checker) givenIn(step types.Step) string {
+	arg := "`" + bothEnds(c.typeName(c.info.Types.TypeArgs(step.By)[step.At])) + "`"
+	if step.Grows {
+		return arg + ", which holds `" + c.typeName(step.From) + "` and is larger"
+	}
+	return arg + " as it is"
+}
+
+// wayRound writes the instance that a circle starts at, with its own type parameters for
+// type arguments, and the ones that it comes back to after one time round and after two;
+// nothing where these are too long to be written. None of them is made for it.
+func (c *checker) wayRound(circle []types.Step) []string {
+	T := &c.info.Types
+	origin := circle[0].In
+	args := []string{}
+	for _, p := range T.TypeParams(origin) {
+		args = append(args, T.String(p))
+	}
+	shown := []string{bothEnds(T.Name(origin) + "[" + strings.Join(args, ", ") + "]")}
+	for len(shown) < 3 {
+		for _, step := range circle {
+			longest := 0
+			for _, arg := range args {
+				longest = max(longest, len(arg))
+			}
+			next := []string{}
+			T.ShowAs(T.TypeParams(step.In), args)
+			for _, t := range T.TypeArgs(step.By) {
+				if T.Parts(t)*longest > types.MaxParts {
+					T.ShowAsDeclared()
+					return []string{}
+				}
+				next = append(next, T.String(t))
+			}
+			T.ShowAsDeclared()
+			args = next
+		}
+		shown = append(shown, bothEnds(T.Name(origin)+"["+strings.Join(args, ", ")+"]"))
+	}
+	return shown
+}
+
+// writtenAt returns where the program wrote an instance, or, for one that it did not
+// write, the first one that led to it. One that nobody wrote stands at its declaration.
+func (c *checker) writtenAt(t types.Type) int32 {
+	T := &c.info.Types
+	if at, written := c.typeAt[t]; written {
+		return at
+	}
+	first := T.AskedAfter(t)[0]
+	if at, written := c.typeAt[first]; written {
+		return at
+	}
+	return c.tree.Node(T.Decl(T.Origin(first))).A
+}
+
+// mention is an instance that the program writes and that leads to one which passed a
+// limit: in is the type with type parameters whose declaration it is written in, or
+// Invalid, and own says that a way leads there which passes through no other such
+// declaration, so that what is wrong is wrong here.
+type mention struct {
+	typ  types.Type
+	node int32
+	in   types.Type
+	own  bool
+	far  int
+	text string
+}
+
+// tellTooLarge reports the instances that passed a limit while the declarations of types
+// were read, once every type is declared: each where the program wrote the instance that
+// leads to it. Many may lead to one, a type that holds such a type among them. So it is
+// told in the declaration that makes the type argument too large, whatever the type
+// arguments of that one are, and what leads through a declaration that was reported
+// follows from that. Which of them are told does not depend on the order of the
+// declarations. Where all lead through one another, as those that turn three type
+// arguments round do, the first is told: a declaration with type parameters before anything
+// else, and then the one with the shortest way.
+func (c *checker) tellTooLarge() {
+	T := &c.info.Types
+	large := T.AllDeep()
+	if len(large) == 0 {
+		return
+	}
+	c.deepSeen = true
+	if c.tellTooMany(large) {
+		return
+	}
+	asks, askers := c.whoAsks()
+	list := []mention{}
+	guilty := map[types.Type]bool{}
+	all := nearest(T, askers, large, map[types.Type]bool{})
+	add := func(t types.Type, node int32) {
+		m := mention{typ: t, node: node, in: c.declaredAround(node), far: all[t], text: T.String(t)}
+		list = append(list, m)
+		if m.in != types.Invalid {
+			guilty[m.in] = true
+		}
+	}
+	for i := 0; i < T.NumInstances(); i++ {
+		t := T.InstanceAt(i)
+		if _, leads := all[t]; !leads {
+			continue
+		}
+		if node, written := c.typeAt[t]; written {
+			add(t, node)
+		} else if T.AskedAfter(t)[0] == t {
+			add(t, c.writtenAt(t))
+		}
+	}
+	apart := nearest(T, askers, large, guilty)
+	for i := range list {
+		_, list[i].own = apart[list[i].typ]
+	}
+	sort.SliceStable(list, func(i int, j int) bool {
+		a, b := list[i], list[j]
+		switch {
+		case a.own != b.own:
+			return a.own
+		case (a.in != types.Invalid) != (b.in != types.Invalid):
+			return a.in != types.Invalid
+		case a.far != b.far:
+			return a.far < b.far
+		case a.text != b.text:
+			return a.text < b.text
+		}
+		return a.node < b.node
+	})
+	file := c.file
+	left := nearest(T, askers, large, c.deepSaid)
+	for _, m := range list {
+		if _, leads := left[m.typ]; !leads || c.deepSaid[m.in] {
+			continue
+		}
+		c.from(m.node)
+		c.report(c.ledTooFar(m.node, wayTo(asks, left, m.typ)))
+		if m.in == types.Invalid {
+			c.deepSaid[T.Origin(m.typ)] = true
+		} else {
+			c.deepSaid[m.in] = true
+		}
+		left = nearest(T, askers, large, c.deepSaid)
+	}
+	c.enterFile(file)
+}
+
+// tellTooMany is tellTooLarge for a program with too many instances. It is told once, for
+// the first declaration in the alphabet that leads to so many (see types.TooMany), and
+// alone: not all instances were made, so what else is wrong with them is not known. It reports whether
+// there was one, or was before.
+func (c *checker) tellTooMany(large []types.Type) bool {
+	T := &c.info.Types
+	first, at, name := types.Invalid, int32(0), ""
+	for _, x := range large {
+		if c.beyondIn(x) != x {
+			continue
+		}
+		node := c.writtenAt(x)
+		by := T.Name(c.declaredAround(node))
+		if first == types.Invalid || by < name {
+			first, at, name = x, node, by
+		}
+	}
+	if first != types.Invalid && c.endlessSaid {
+		// How many were made before a circle was closed depends on the order in which its
+		// declarations were read. The circle is what is wrong.
+		c.manySaid = true
+	}
+	if first != types.Invalid && !c.manySaid {
+		file := c.file
+		led := T.AskedAfter(first)
+		if way := T.TooMany(); len(way) > 0 {
+			led, at = way, c.writtenAt(way[0])
+		}
+		c.from(at)
+		c.report(c.tooMany(at, led))
+		c.enterFile(file)
+	}
+	return c.manySaid
+}
+
+// whoAsks returns, for every instance, the ones that it asks for, and the ones that ask
+// for it.
+func (c *checker) whoAsks() (map[types.Type][]types.Type, map[types.Type][]types.Type) {
+	T := &c.info.Types
+	asks, askers := map[types.Type][]types.Type{}, map[types.Type][]types.Type{}
+	note := func(x types.Type, y types.Type) {
+		to, from := asks[x], askers[y]
+		to, from = append(to, y), append(from, x)
+		asks[x], askers[y] = to, from
+	}
+	for i := 0; i < T.NumInstances(); i++ {
+		x := T.InstanceAt(i)
+		named := T.AsksFor(x)
+		for _, y := range named {
+			note(x, y)
+		}
+		if by := T.Asker(x); by != types.Invalid {
+			// One that is made again may be made with others than before.
+			note(by, x)
+		}
+	}
+	return asks, askers
+}
+
+// nearest returns how many steps it is from each instance to the nearest one that passed a
+// limit, for those that lead to one without passing through an instance of a type in not.
+func nearest(T *types.Table, askers map[types.Type][]types.Type, large []types.Type, not map[types.Type]bool) map[types.Type]int {
+	far, list := map[types.Type]int{}, []types.Type{}
+	reach := func(x types.Type, steps int) {
+		if _, met := far[x]; !met && !not[T.Origin(x)] {
+			far[x] = steps
+			list = append(list, x)
+		}
+	}
+	for _, x := range large {
+		reach(x, 0)
+	}
+	for at := 0; at < len(list); at++ {
+		for _, by := range askers[list[at]] {
+			reach(by, far[list[at]]+1)
+		}
+	}
+	return far
+}
+
+// wayTo returns the shortest way from an instance to one that passed a limit: far is what
+// nearest returned.
+func wayTo(asks map[types.Type][]types.Type, far map[types.Type]int, from types.Type) []types.Type {
+	way := []types.Type{from}
+	for at := from; far[at] > 0; {
+		for _, next := range asks[at] {
+			if steps, leads := far[next]; leads && steps == far[at]-1 {
+				at = next
+				break
+			}
+		}
+		way = append(way, at)
+	}
+	return way
+}
+
+// declaredAround returns the type with type parameters whose declaration holds node, or
+// Invalid.
+func (c *checker) declaredAround(node int32) types.Type {
+	for _, g := range c.gdecls {
+		if !g.isType || g.typ == types.Invalid || c.fileOf(g.node) != c.fileOf(node) {
+			continue
+		}
+		if whole, at := c.span(g.node), c.span(node); whole.Start <= at.Start && at.End <= whole.End {
+			return g.typ
+		}
+	}
+	return types.Invalid
 }
 
 // receiverList checks the list that the receiver of a method writes after its type,
@@ -429,24 +799,23 @@ func (c *checker) methodFunc(sel types.Selection, at int32) int32 {
 		return sel.Method.Func
 	}
 	c.resolve(c.info.Funcs[sel.Method.Func].Object)
-	before := c.info.Types.NumInstances()
 	inst := c.instFunc(sel.Method.Func, c.info.Types.TypeArgs(sel.Recv))
-	c.deepBy(sel, before, at)
+	c.deepBy(sel, at)
 	return inst
 }
 
 // deepBy reports a type argument that passed the limit while a method of an instance
-// was given its signature, since the table held from instances: a method such as
+// was given its signature: a method such as
 // `Wrap() List[List[T]]` asks for a type two deeper than its receiver. at is where the
 // program names the method. Where it names it nowhere (a value stored in an interface
 // has all its methods), the report stands where the program first wrote the instance
 // whose method it is, and where nobody wrote that one, at the method.
-func (c *checker) deepBy(sel types.Selection, from int, at int32) {
-	if len(c.info.Types.Deep()) == 0 {
+func (c *checker) deepBy(sel types.Selection, at int32) {
+	if c.info.Types.Deep() == types.Invalid {
 		return
 	}
 	if at == 0 && c.following > 0 && c.growsIn(c.following-1, sel) {
-		c.tooDeepTypeIn(c.following-1, from)
+		c.tooDeepTypeIn(c.following - 1)
 		return
 	}
 	file := c.file
@@ -458,7 +827,7 @@ func (c *checker) deepBy(sel types.Selection, from int, at int32) {
 		at = written
 		c.from(at)
 	}
-	c.tooDeepTypeBy(at, from, sel, -1)
+	c.tooDeepTypeBy(at, sel, -1)
 	c.enterFile(file)
 }
 
@@ -492,9 +861,8 @@ func (c *checker) methodSig(sel types.Selection) types.Type {
 	if !sel.Method.Generic || sig == types.Invalid {
 		return sig
 	}
-	before := T.NumInstances()
 	sig = T.Subst(sig, T.TypeParams(sel.Recv), T.TypeArgs(sel.Recv))
-	c.deepBy(sel, before, 0)
+	c.deepBy(sel, 0)
 	return sig
 }
 
@@ -507,9 +875,8 @@ func (c *checker) want(sel types.Selection) {
 	if c.info.Funcs[sel.Method.Func].Sig == types.Invalid || !c.sound(sel.Method.Func) {
 		return
 	}
-	before := c.info.Types.NumInstances()
 	c.wantedInsts = append(c.wantedInsts, c.instFunc(sel.Method.Func, c.info.Types.TypeArgs(sel.Recv)))
-	c.deepBy(sel, before, 0)
+	c.deepBy(sel, 0)
 }
 
 // wantMethods asks for the methods of a type whose value is stored in an interface:
@@ -729,7 +1096,10 @@ func (c *checker) declaredAsParam(obj int32, node int32, p types.Type) {
 // the instance is made. A type of the circle is then made of nothing, so that no
 // later pass follows it without end. A type that is declared over an instance which
 // waits for that type is reported here as well (see overItself).
-func (c *checker) holdsItself(obj int32) {
+//
+// Where ownOnly is set, a type that only holds one that holds itself is passed over: the
+// message belongs where the circle is declared, and is told there first.
+func (c *checker) holdsItself(obj int32, ownOnly bool) {
 	T := &c.info.Types
 	o := c.info.Objects[obj]
 	if o.Kind != ObjType || o.Ident == 0 || o.Type == types.Invalid || T.Kind(o.Type) != types.KindNamed || o.state != resolved {
@@ -739,7 +1109,7 @@ func (c *checker) holdsItself(obj int32) {
 		return
 	}
 	if over := c.declaredOver[obj]; over != types.Invalid && !T.Expanded(over) {
-		if c.waitsFor(over, o.Type, map[types.Type]bool{}) {
+		if c.waitsForItself(o.Type) {
 			c.overItself(obj)
 		}
 		return
@@ -748,13 +1118,16 @@ func (c *checker) holdsItself(obj int32) {
 	if len(chain) == 0 {
 		return
 	}
-	held := article(c.typeName(chain[0]))
-	for i := 1; i < len(chain); i++ {
-		held += pick(i == 1, " holds ", ", which holds ") + article(c.typeName(chain[i]))
-	}
 	own := chain[0] == o.Type
 	for _, t := range chain {
 		own = own || t == o.Type
+	}
+	if ownOnly && !own {
+		return
+	}
+	held := article(c.typeName(chain[0]))
+	for i := 1; i < len(chain); i++ {
+		held += pick(i == 1, " holds ", ", which holds ") + article(c.typeName(chain[i]))
 	}
 	// The circle is named from the declared type where it is a part of it, and
 	// from the first type that comes back to itself otherwise.
@@ -810,36 +1183,32 @@ func (c *checker) emptyCircles() {
 	}
 }
 
-// waitsFor reports whether an instance that is not made waits for the type t, itself or
-// through what its type arguments are declared over. One that waits for a type whose
-// declaration is wrong does not: that was reported where it stands.
-func (c *checker) waitsFor(x types.Type, t types.Type, seen map[types.Type]bool) bool {
+// waitsForItself reports whether the declared type t cannot be known before t is, or before
+// an instance of t is.
+func (c *checker) waitsForItself(t types.Type) bool {
 	T := &c.info.Types
-	if seen[x] {
-		return false
-	}
-	seen[x] = true
-	for _, arg := range T.TypeArgs(x) {
-		// A type is known once the one that it is declared over is, and an optional once
-		// the type that it holds is.
-		for {
-			for T.Kind(arg) == types.KindOptional {
-				arg = T.Elem(arg)
-			}
-			if arg == t {
-				return true
-			}
-			if T.Kind(arg) != types.KindNamed || T.Origin(arg) != types.Invalid || seen[arg] {
-				break
-			}
-			seen[arg] = true
-			arg = c.declaredOver[c.info.Ref[c.tree.Node(T.Decl(arg)).A]]
-		}
-		if T.Origin(arg) != types.Invalid && !T.Expanded(arg) && c.waitsFor(arg, t, seen) {
+	seen := map[types.Type]bool{}
+	for by := T.RestsOn(t); by != types.Invalid && !seen[by]; by = T.RestsOn(by) {
+		if by == t || T.Origin(by) == t {
 			return true
 		}
+		seen[by] = true
 	}
 	return false
+}
+
+// neverKnown reports a declared type that has no underlying type now that every type was
+// read, where nothing was reported. It waits for itself, or for one that does, and
+// holdsItself says so where it is declared over an instance. No such type is passed over in
+// silence, for what is never known is never checked either.
+func (c *checker) neverKnown() {
+	T := &c.info.Types
+	for obj := 0; obj < len(c.info.Objects) && len(c.diags)+len(c.heldBack) == 0; obj++ {
+		o := c.info.Objects[obj]
+		if o.Kind == ObjType && o.Ident != 0 && o.state == resolved && !c.isAlias(int32(obj)) && T.Kind(o.Type) == types.KindNamed && T.Underlying(o.Type) == types.Invalid {
+			c.overItself(int32(obj))
+		}
+	}
 }
 
 // overItself reports a type that is declared over an instance which cannot be made
@@ -851,16 +1220,17 @@ func (c *checker) overItself(obj int32) {
 	over := c.tree.Node(o.spec).B
 	written := c.tree.File.Slice(c.span(over))
 	c.from(o.Ident)
+	list, _ := c.asDeclared(obj, o.Name)
 	c.report(diag.Diagnostic{
 		Code:    diag.RecursiveType,
 		Message: "type `" + o.Name + "` is declared over `" + written + "`, and what " + article(written) + " is depends on `" + o.Name + "`",
 		Primary: diag.Label{Span: c.span(over), Text: "this is not known before `" + o.Name + "` is"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}},
 		Notes:   []string{"a type that is declared over another has the shape of that type, and an instance of a type with type parameters has its shape once each of its type arguments has one"},
-		Help:    []string{"declare a struct, which has a shape of its own, and embed the instance: `type " + o.Name + " struct { " + written + " }`"},
+		Help:    []string{"declare a struct, which has a shape of its own, and embed the instance: `type " + o.Name + list + " struct { " + written + " }`"},
 	})
 	T.SetUnderlying(o.Type, T.Struct([]types.Field{}))
-	c.info.Objects[obj].Type = types.Invalid
+	c.info.Objects[obj].Type, c.refusedOne = types.Invalid, true
 }
 
 // heldIn looks, among what a value of the type t holds in place, for a type that

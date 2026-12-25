@@ -1,0 +1,41 @@
+// A type that holds itself through an instance is reported where it is declared. What names
+// it is not: an interface and a type parameter that list it, and a type that holds it.
+package main
+
+type Many interface {
+	~int | Ring
+}
+
+type Ring Box[Ring]?
+
+type Box[T any] (T)?
+
+type Has[T Link | int] struct {
+	f func(_ T)
+}
+
+type Link struct {
+	next Pair[Link]
+}
+
+type Pair[T any] struct {
+	left, right []T
+	own         T
+}
+
+type Holds struct {
+	ring Ring
+	link Link
+	has  *Has[int]?
+}
+
+// Behind a pointer it is held elsewhere, and may be listed.
+type Chain struct {
+	next *Pair[Chain]?
+}
+
+type Some interface {
+	Chain | Pair[Chain]
+}
+
+func main() {}

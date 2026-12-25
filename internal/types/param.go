@@ -155,24 +155,27 @@ func (t Table) Terms(x Type) []Term {
 // interned: two parameters named `T` are two types. Its constraint is set once it is
 // resolved; until then the parameter is treated as one that `any` constrains.
 func (t *Table) NewParam(name string, decl int32) Type {
-	return t.add(info{kind: KindParam, name: name, decl: decl, first: int32(len(t.insts))}, "")
+	return t.add(info{kind: KindParam, name: name, decl: decl}, "")
 }
 
-// SetConstraint gives a type parameter its constraint, an interface type.
+// SetConstraint gives a type parameter its constraint, an interface type, or Invalid for
+// one that was refused.
 //
 // What a type parameter stands for decides what an instance over it is made of (see
 // ReadsFor and WholeFor), and a list may name a parameter before it says what the
-// parameter stands for, as `[G Fn[F], F Tock? | Tick?]` does. So the instances over type
-// parameters that were asked for since this one was declared are made again: the order
-// of a list changes nothing.
+// parameter stands for, as `[G Fn[F], F Tock? | Tick?]` does. The instances that asked are
+// made again: the order of a list changes nothing.
 func (t *Table) SetConstraint(param Type, constraint Type) {
 	t.changes++
-	t.types[param].elem = constraint
-	for i := int(t.types[param].first); i < len(t.insts); i++ {
-		if x := t.insts[i]; !t.types[x].unexpanded && t.Mentions(x) {
-			t.expand(x)
-		}
-	}
+	t.types[param].elem, t.types[param].known, t.types[param].rest = constraint, true, left{}
+	t.answer(param)
+	t.finish()
+}
+
+// DraftConstraint is SetConstraint for a constraint that is read again (see SetDraft).
+func (t *Table) DraftConstraint(param Type, constraint Type) {
+	t.changes++
+	t.types[param].elem, t.types[param].known, t.types[param].rest = constraint, true, left{open: true, terms: true}
 }
 
 // IsParam reports whether x is a type parameter.
@@ -306,6 +309,21 @@ func (t Table) writtenAs(x Type) writtenAs {
 }
 
 func (t Table) measure(x Type) writtenAs {
+	w := writtenAs{}
+	for _, part := range t.writtenWith(x) {
+		of := t.writtenAs(part)
+		w.deep, w.parts = max(w.deep, of.deep), min(w.parts+of.parts, 2*MaxParts)
+	}
+	if t.types[x].kind == KindTuple {
+		// A list of results is no type of its own.
+		return w
+	}
+	return writtenAs{deep: w.deep + 1, parts: w.parts + 1}
+}
+
+// writtenWith returns the types that x is written with, each as often as it is written:
+// what Subst puts together again.
+func (t Table) writtenWith(x Type) []Type {
 	n := t.types[x]
 	held := []Type{}
 	switch n.kind {
@@ -315,7 +333,7 @@ func (t Table) measure(x Type) writtenAs {
 		held = append(held, n.elem, n.key)
 	case KindFunc:
 		if n.mutating {
-			return t.writtenAs(n.plain)
+			return t.writtenWith(n.plain)
 		}
 		held = append(held, n.results)
 		for i := 0; i < int(n.count); i++ {
@@ -346,16 +364,7 @@ func (t Table) measure(x Type) writtenAs {
 			}
 		}
 	}
-	w := writtenAs{}
-	for _, part := range held {
-		of := t.writtenAs(part)
-		w.deep, w.parts = max(w.deep, of.deep), min(w.parts+of.parts, 2*MaxParts)
-	}
-	if n.kind == KindTuple {
-		// A list of results is no type of its own.
-		return w
-	}
-	return writtenAs{deep: w.deep + 1, parts: w.parts + 1}
+	return held
 }
 
 // Subst returns x with every type parameter of params replaced by the type argument at
@@ -423,8 +432,12 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			to := t.remake(from, params, args, plainly)
 			elems = append(elems, to)
 			modes = append(modes, t.ParamMode(x, i))
-			wholes = append(wholes, t.ParamWhole(x, i) || (!plainly && t.WholeFor(from, t.ParamMode(x, i), to)))
-			reads = append(reads, !plainly && (t.ParamReads(x, i) || t.ReadsFor(from, t.ParamMode(x, i), to)))
+			read, whole := false, false
+			if !plainly {
+				read, whole = t.marks(from, t.ParamMode(x, i), to)
+			}
+			wholes = append(wholes, t.ParamWhole(x, i) || whole)
+			reads = append(reads, !plainly && t.ParamReads(x, i) || read)
 		}
 		made := t.Reading(t.Func(elems, modes, wholes, n.variadic, t.remake(n.results, params, args, plainly)), reads)
 		if n.borrows != 0 {
@@ -469,7 +482,7 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			// Two terms may have become one type. A closed union, a type for values,
 			// keeps its members as they are written: one that lists a type twice is
 			// no type, and whoever makes the instance says so.
-			terms = t.Normalize(terms)
+			terms = t.kept(terms)
 		}
 		return t.Constraint(methods, terms, n.cflags)
 	}
@@ -539,7 +552,7 @@ func (t Table) Covers(term Term, x Type) bool {
 	if term.Type == x {
 		return true
 	}
-	return term.Tilde && t.types[x].kind != KindParam && t.Underlying(x) == term.Type && !t.HasCleanup(x) && t.OfC(x) == NotOfC
+	return term.Tilde && t.types[x].kind != KindParam && !t.doubts(x) && t.Underlying(x) == term.Type && !t.HasCleanup(x) && t.OfC(x) == NotOfC
 }
 
 // within reports whether every type a term admits is admitted by one of terms.
@@ -679,6 +692,13 @@ func (t Table) has1(x Type, p property) bool {
 // is a copy all the same in the instances whose type argument is copied: a rule that
 // holds for copy types alone is asked this.
 func (t Table) MayCopy(x Type) bool {
+	if t.comesBack(x) {
+		return true
+	}
+	return t.mayCopy(x)
+}
+
+func (t Table) mayCopy(x Type) bool {
 	if t.IsCopy(x) {
 		return true
 	}
@@ -692,25 +712,25 @@ func (t Table) MayCopy(x Type) bool {
 		return t.some(u, propCopy)
 	case KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			if !t.MayCopy(t.elems[int(n.first)+i]) {
+			if !t.mayCopy(t.elems[int(n.first)+i]) {
 				return false
 			}
 		}
 		return true
 	case KindArray, KindOptional:
-		return t.MayCopy(n.elem)
+		return t.mayCopy(n.elem)
 	case KindResult:
-		return t.MayCopy(n.elem) && t.MayCopy(n.key)
+		return t.mayCopy(n.elem) && t.mayCopy(n.key)
 	case KindInterface:
 		for i := 0; i < int(n.count); i++ {
-			if !t.MayCopy(t.elems[int(n.first)+i]) {
+			if !t.mayCopy(t.elems[int(n.first)+i]) {
 				return false
 			}
 		}
 		return n.count > 0
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if !t.MayCopy(t.fields[int(n.first)+i].Type) {
+			if !t.mayCopy(t.fields[int(n.first)+i].Type) {
 				return false
 			}
 		}
@@ -741,7 +761,7 @@ func (t Table) MayBeInterface(x Type) bool {
 // each other. No type is in such a set, and the question that meets itself is answered
 // the strict way.
 func (t Table) every(param Type, p property) bool {
-	c := t.types[param].elem
+	c := t.constraintOf(param)
 	if c == Invalid || t.NumTerms(c) == 0 {
 		return false
 	}
@@ -779,7 +799,7 @@ func (t Table) Barred(flags uint8, term Term) bool {
 // some reports whether a property may hold for a type that a type parameter stands
 // for: it may when the constraint lists no terms, or when one of them has it.
 func (t Table) some(param Type, p property) bool {
-	c := t.types[param].elem
+	c := t.constraintOf(param)
 	if c == Invalid || t.NumTerms(c) == 0 {
 		return true
 	}
@@ -807,12 +827,16 @@ func (t Table) some(param Type, p property) bool {
 // it: every type of the set is built that way, so what holds for it holds for each.
 //
 // A set that lists a type with a cleanup method, or a type of package `c`, has none: a
-// value of such a type is not built or copied as its underlying type is.
+// value of such a type is not built or copied as its underlying type is. Neither has one
+// that lists an instance which is made of this very answer (see settle).
 func (t Table) Core(x Type) Type {
-	if t.types[x].kind != KindParam {
+	if t.types[x].kind != KindParam || t.types[x].noCore {
 		return Invalid
 	}
-	c := t.types[x].elem
+	if t.hears {
+		t.through[int(x)*2] = true
+	}
+	c := t.constraintOf(x)
 	if c == Invalid {
 		return Invalid
 	}
@@ -825,7 +849,7 @@ func (t Table) Core(x Type) Type {
 	}
 	t.asking[key] = true
 	flags := t.ConstraintFlags(c)
-	core, one := Invalid, true
+	core, one, first := Invalid, true, Invalid
 	for i := 0; i < t.NumTerms(c) && one; i++ {
 		term := t.TermAt(c, i)
 		if t.types[term.Type].kind == KindParam {
@@ -839,15 +863,12 @@ func (t Table) Core(x Type) Type {
 			one = false
 			break
 		}
-		u := term.Type
-		if t.types[u].kind == KindNamed {
-			u = t.types[u].elem
-		}
-		if u == Invalid || (core != Invalid && u != core) {
+		u := t.Underlying(term.Type)
+		if u == Invalid || first != Invalid && (t.doubts(first) || t.doubts(term.Type) || u != core) {
 			one = false
 			break
 		}
-		core = u
+		core, first = u, term.Type
 	}
 	if one && core != Invalid && t.inlines(core, x, map[Type]bool{}) {
 		// A value of the type would hold a value of the parameter in itself: such a
@@ -876,7 +897,9 @@ func (t Table) inlines(u Type, target Type, visited map[Type]bool) bool {
 			return true
 		}
 		return t.inlines(t.Core(u), target, visited)
-	case KindNamed, KindArray, KindOptional:
+	case KindNamed:
+		return t.inlines(t.Underlying(u), target, visited)
+	case KindArray, KindOptional:
 		return t.inlines(n.elem, target, visited)
 	case KindResult:
 		return t.inlines(n.elem, target, visited) || t.inlines(n.key, target, visited)
@@ -915,7 +938,7 @@ func (t Table) StandsFor(x Type) (set []Type, known bool) {
 	set = []Type{}
 	first := x
 	if t.types[first].kind == KindNamed {
-		first = t.types[first].elem
+		first = t.Underlying(first)
 	}
 	if first == Invalid || t.types[first].kind != KindParam {
 		set = append(set, x)
@@ -930,7 +953,7 @@ func (t Table) StandsFor(x Type) (set []Type, known bool) {
 			continue
 		}
 		visited[p] = true
-		c := t.types[p].elem
+		c := t.constraintOf(p)
 		if c == Invalid || t.NumTerms(c) == 0 {
 			known = false
 			continue
@@ -957,7 +980,7 @@ func (t Table) StandsFor(x Type) (set []Type, known bool) {
 
 // grants reports whether the constraint of a type parameter holds one of the flags.
 func (t Table) grants(param Type, flags uint8) bool {
-	c := t.types[param].elem
+	c := t.constraintOf(param)
 	return c != Invalid && t.ConstraintFlags(c)&flags != 0
 }
 

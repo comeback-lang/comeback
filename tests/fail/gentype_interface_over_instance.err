@@ -1,0 +1,31 @@
+error[E1403]: `Row` does not satisfy `~map[string]Cell`
+  at fail/gentype_interface_over_instance.cb:5:23
+   |
+ 5 | type Log[T Table[Row, Row]] interface {
+   |                       ^^^ `~map[string]Cell` does not admit `Row`
+  ...
+10 | type Table[R any, C ~map[string]Cell] interface {
+   |                   ~ `C` is declared here, with the constraint `~map[string]Cell`
+
+error[E0607]: this interface asks for the method `Next` with two signatures
+  at fail/gentype_interface_over_instance.cb:24:2
+   |
+23 |     Seq[Row]
+   |     ~~~~~~~~ `Seq[Row]` asks for `Next() Row`
+24 |     Seq[Cell]
+   |     ^^^^^^^^^ `Seq[Cell]` asks for `Next() Cell`
+   |
+note: a type has one method of each name, so no type could implement both
+
+error[E0222]: a method cannot be declared on `Feed`, which is an interface
+  at fail/gentype_interface_over_instance.cb:34:9
+   |
+32 | type Feed Seq[Row]
+   |      ~~~~ `Feed` is declared here
+33 |
+34 | func (f Feed) Close() {}
+   |         ^^^^ an interface lists the methods of other types and has none of its own
+   |
+help: write a function that takes a `Feed`, as in `func Close(x Feed)`
+
+cb: found 3 errors; run `cb explain E1403` to read more about the first

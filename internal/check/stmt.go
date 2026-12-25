@@ -137,10 +137,15 @@ func (c *checker) statement(node int32) {
 				continue
 			}
 			c.unsettled++
+			c.info.Types.Hold()
+			c.info.Types.Declaring()
 			declared := c.declareType(spec)
 			c.resolveType(declared)
-			c.holdsItself(declared)
+			c.readAgain()
+			c.info.Types.Release()
+			c.holdsItself(declared, false)
 			c.emptyCircles()
+			c.info.Types.Declared()
 			c.unsettled--
 			if c.declsDone && c.unsettled == 0 {
 				c.checkArgsLater()

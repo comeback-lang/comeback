@@ -1,0 +1,28 @@
+error[E1407]: `Source` asks for instances of itself without end
+  at fail/gentype_growth_through_embedding.cb:4:6
+  |
+4 | type Source[T any] interface {
+  |      ^^^^^^ every instance of `Source` leads to another one, with a larger type argument
+5 |     Stage[[]T]
+  |     ~~~~~~~~~~ through `Stage[[]T]`, `Source` asks for a `Source` with `[]T`, which holds `T` and is larger
+  |
+note: `Source[T]` leads to `Source[[]T]`, that one to `Source[[][]T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `Source[T]`
+
+error[E1407]: `Group` asks for instances of itself without end
+  at fail/gentype_growth_through_embedding.cb:21:6
+   |
+14 |     Dot | Group[T]
+   |           ~~~~~~~~ `Shape` asks for a `Group` with `T` as it is
+  ...
+21 | type Group[T any] struct {
+   |      ^^^^^ every instance of `Group` leads to another one, with a larger type argument
+22 |     of []Shape[map[string]T]
+   |          ~~~~~~~~~~~~~~~~~~~ `Group` asks for a `Shape` with `map[string]T`, which holds `T` and is larger
+   |
+note: `Group[T]` leads to `Group[map[string]T]`, that one to `Group[map[string]map[string]T]`, and so on: each is a type of its own that would have to be made
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and every instance that this names is made too
+help: ask for `Shape` with a type argument that does not grow: the type parameters of `Group` as they are, as in `Shape[T]`
+
+cb: found 2 errors; run `cb explain E1407` to read more about the first

@@ -90,6 +90,96 @@ func TestTypesOverTypesInEveryOrder(t *testing.T) {
 	})
 }
 
+func TestContainersInEveryOrder(t *testing.T) {
+	inEveryOrder(t, []declared{
+		{"a tree that holds a list of trees", []string{"type Tree[T any] struct { value T; kids List[Tree[T]] }", "type List[T any] struct { items []T }", "func count[T any](t Tree[T]) int { return len(t.kids.items) }", "func f() int { return len([]Tree[int]{}) }"}, ""},
+		{"two that hold containers of each other", []string{"type One[T any] struct { of []Two[T]; v T }", "type Two[T any] struct { of Box[One[Two[T]?]] }", "type Box[T any] struct { of *T? }", "func f(o One[int]) int { return len(o.of) }"}, "E1407"},
+		{"a union behind a slice that lists what holds it", []string{"type Dot struct { x int }", "type Group struct { parts []interface { Dot | Frame } }", "type Frame struct { g Group }"}, ""},
+		{"the same through an alias", []string{"type Dot struct { x int }", "type Group struct { parts []Shape }", "type Shape = interface { Dot | Frame }", "type Frame struct { g Group }"}, ""},
+		{"the same with type parameters", []string{"type Dot struct { x int }", "type Group[T any] struct { parts map[int]interface { Dot | Frame[T] } }", "type Frame[T any] struct { g Group[T]; v T }"}, ""},
+		{"the same held in place", []string{"type Dot struct { x int }", "type Group struct { part interface { Dot | Frame } }", "type Frame struct { g Group }"}, "E0215"},
+		{"a union behind a slice that lists an interface", []string{"type Dot struct { x int }", "type Group struct { parts []interface { Dot | Other } }", "type Other Shape", "type Shape interface { int | string }"}, "E0603"},
+		{"a key that was refused", []string{"type Index map[Key]int", "type Key struct { a Missing }"}, "E0201"},
+		{"a key that holds one that was refused", []string{"type Index map[Box[Key]]int", "type Key struct { a Missing }", "type Box[T any] struct { v T }"}, "E0201"},
+		{"a key that cannot be compared", []string{"type Index map[Key]int", "type Key struct { a []int }"}, "E0425"},
+		{"a type that is an optional of an instance of itself", []string{"type Then[T any] mutating func(T) int", "type Step Then[Step]?", "func call(f inout Then[Step], next Step) int { return f(next) }"}, ""},
+		{"the same as a key that holds a slice", []string{"type Box[T any] struct { items []T }", "type Some Box[Some]?", "type Index struct { of map[Some]int }"}, "E0425"},
+		{"the same with type parameters", []string{"type Box[T any] struct { items []T }", "type Some[T any] Box[Some[T]]?", "type Index struct { of map[Box[Some[int]]]int }"}, "E0425"},
+		{"the same as a key that can be compared", []string{"type Box[T any] struct { n int }", "type Some[T any] Box[Some[T]]?", "type Index struct { of map[Box[Some[int]]]int }"}, ""},
+		{"what is lent to a function made with one", []string{"type Then[T any] mutating func(T)", "type Step Then[Step]?", "type User[T any] struct { f func(T); n int }", "func h() { _ = User[Step]{f: func(g Step) { if k := &g { var e Step; k(e) } }, n: 1} }"}, "E0808"},
+		{"two that ask for each other with more each time", []string{"type S1[T any] struct { a []S2[T] }", "type S2[T any] struct { b []S1[S1[S2[T]]] }", "func f(a S1[int], b S2[string]) {}", "type Other struct { n int }"}, "E1407"},
+		// What was given up says nothing more.
+		{"a read of what holds a type that grows", []string{"type Grow[T any] struct { next *Grow[[]T]?; v T }", "type U struct { g Grow[int]; n int }", "type E struct { Grow[int]; n int }", "func f(u U, e E) int { if g := &u.g.next { return g.v }; return u.n + u.g.w + e.n + e.v + e.w }"}, "E1407"},
+		{"a type that grows as a type argument", []string{"type Nest[T any] []Nest[[]T]", "type Set[S ~[]int] struct { s S }", "type U struct { n *Set[Nest[int]]? }", "type A interface { Nest[int] | Dot }", "type Dot struct { x int }\n\nfunc f(a A) int { switch v := &a.(type) { case Dot: return v.x }; return 0 }"}, "E1407"},
+		{"a value for a type that grows", []string{"type Grow[T any] struct { next *Grow[[]T]? }", "type U struct { g Grow[int]; n int }", "type Own Grow[string]", "func take(g Grow[int], o Own) Own { return 1 }", "func f() { take(3, Own{more: 4}); u := U{g: 5, n: 1}; u.g = 6; var o Own = 7; println(o, u.n) }"}, "E1407"},
+		{"a type with type parameters over one that grows", []string{"type A[T any] B[T]", "type B[T any] C[T]", "type C[T any] struct { x []T; y *A[B[T]]? }", "func f(s A[int]) int { return len(s.x) }"}, "E1407"},
+		{"a type that grows beside a circle", []string{"type Grow[T any] struct { next *Grow[[]T]? }", "type A[T any] B[T]", "type B[T any] A[T]", "func f(a A[int], g Grow[int]) { println(a.x, g.x) }"}, "E0215 E1407"},
+		// The list of a constraint that is written in place, and a union.
+		{"a list in place that names a constraint", []string{"type Page struct { g *Box[int]? }", "type Box[T interface{ Dot | Number }] struct { v T }", "type Number Wide", "type Wide interface { ~int | ~float64 }", "type Dot struct { x int }"}, ""},
+		{"a list in a list", []string{"type Page struct { g *Box[int]? }", "type Box[T interface{ interface { Dot | Number } }] struct { v T }", "type Number Wide", "type Wide interface { ~int | ~float64 }", "type Dot struct { x int }"}, ""},
+		{"a list that names a constraint with type parameters", []string{"type Page struct { g *Box[int]? }", "type Box[T interface{ Dot | Number }] struct { v T }", "type Number Wide[int8]", "type Wide[T any] interface { ~int | ~float64 }", "type Dot struct { x int }"}, ""},
+		{"a union that names a constraint", []string{"type Rows struct { of []interface { Dot | Other } }", "type Dot struct { x int }", "type Other Shape", "type Shape interface { ~int | ~string }"}, "E1401"},
+		{"a union that names a union", []string{"type Rows struct { of []interface { Dot | Other } }", "type Dot struct { x int }", "type Other Shape", "type Shape interface { int | string }"}, "E0603"},
+	})
+}
+
+// TestMarksInEveryOrder covers what the function types of an instance say of the type
+// argument: that a parameter is only read, and that one is changed as a whole. Whether that
+// is said depends on what other types hold, and these may be declared later, as `Step` is
+// here, or be instances that are not made yet, as `Box[Step]` is.
+func TestMarksInEveryOrder(t *testing.T) {
+	step, box := "type Step mutating func()", "type Box[T any] T?"
+	holder := "type Holder struct { a *User[Step]? }"
+	user := "type User[T any] struct { f func(Box[T]) }"
+	calls := "{f: func(g Box[Step]) { if k := &g { k() } }} }"
+	reads := "{f: func(g Box[Step]) { println(g == none) }} }"
+	inEveryOrder(t, []declared{
+		{"a box of the function, that is called", []string{box, user, holder, step, "func h() { _ = User[Step]" + calls}, "E0808"},
+		{"a box of the function, that is read", []string{box, user, holder, step, "func (u User[T]) Go(x Box[T]) { u.f(x) }\n\nfunc h() { u := User[Step]" + strings.TrimSuffix(reads, " }") + "; u.Go(none) }"}, ""},
+		{"a struct that holds the function", []string{"type Box[T any] struct { v T }", user, holder, step, "func h() { _ = User[Step]{f: func(g Box[Step]) { g.v() }} }"}, "E0808"},
+		{"a box that something else asks for as well", []string{box, user, "type Holder struct { a *User[Step]?; b *Box[Step]? }", step, "func h() { _ = User[Step]" + calls}, "E0808"},
+		{"a function that is given a box of itself", []string{box, user, holder, "type Step mutating func(Box[Step])", "func h() { _ = User[Step]{f: func(g Box[Step]) { if k := &g { var b Box[Step]; k(b) } }} }"}, "E0808"},
+		{"a type over the instance", []string{box, user, "type Mine User[Step]", step, "func h() { _ = Mine" + calls}, "E0808"},
+		{"an alias of the box", []string{"type Box[T any] = Held[T]\n\ntype Held[T any] T?", user, holder, step, "func h() { _ = User[Step]" + calls}, "E0808"},
+		{"an instance that holds the instance", []string{box, user, "type Holder struct { a *Outer[Step]? }\n\ntype Outer[T any] struct { u User[T] }", step, "func h() { _ = Outer[Step]{u: User[Step]" + strings.TrimSuffix(calls, " }") + "} }"}, "E0808"},
+	})
+}
+
+// TestPlaceOfGrowth covers where the message on a type that asks for larger and larger
+// instances of itself stands: at the name of the declaration that grows, in every order.
+func TestPlaceOfGrowth(t *testing.T) {
+	for _, c := range []struct {
+		decls []string
+		at    string
+	}{
+		{[]string{"type U struct { g Grow[int]; n int }", "type Grow[T any] struct { next *Grow[[]T]? }", "type Own Grow[string]", "func f(u U) int { return u.n }"}, "Grow"},
+		{[]string{"type P[T any] struct { q *Q[[]T]? }", "type Q[T any] struct { p *P[T]? }", "type U struct { q Q[int] }", "func f(p P[string]) {}"}, "P"},
+		{[]string{"type S1[T any] struct { a []S2[T] }", "type S2[T any] struct { b []S1[S1[S2[T]]] }", "func f(a S1[int], b S2[string]) {}", "type U struct { s S1[int] }"}, "S2"},
+		{[]string{"type Leaf[T any] struct { v T }", "type Grow[T any] struct { l *Leaf[[][]T]?; next *Grow[[]T]? }", "type U struct { l Leaf[Grow[int]] }"}, "Grow"},
+		{[]string{"type D1[T any] struct { n *D1[*T]? }", "type D2[T any] struct { d *D1[T]?; n *D2[map[int]T]? }", "type D3[T any] struct { d *D2[T]?; n *D3[[]T]? }", "type U struct { d D3[int] }"}, "D1 D2 D3"},
+	} {
+		for _, order := range orders(len(c.decls)) {
+			decls := []string{}
+			for _, i := range order {
+				decls = append(decls, c.decls[i])
+			}
+			tree, _, diags := checkText(t, "package main\n\n"+strings.Join(decls, "\n\n")+"\n\nfunc main() {}\n")
+			at := []string{}
+			for _, d := range diags {
+				span := d.Primary.Span
+				at = append(at, d.Code+" "+tree.File.Text[span.Start:span.End])
+				if before := tree.File.Text[:span.Start]; !strings.HasSuffix(before, "type ") {
+					t.Errorf("a message stands at a use of `%s`, not at its declaration", tree.File.Text[span.Start:span.End])
+				}
+			}
+			slices.Sort(at)
+			if got, want := strings.Join(at, ", "), "E1407 "+strings.ReplaceAll(c.at, " ", ", E1407 "); got != want {
+				t.Fatalf("the messages stand at %q, want %q, for\n%s", got, want, tree.File.Text)
+			}
+		}
+	}
+}
+
 // declared is a program by its declarations, and the codes of what is wrong with it.
 type declared struct {
 	name  string
@@ -107,7 +197,10 @@ func inEveryOrder(t *testing.T, programs []declared) {
 				decls = append(decls, c.decls[i])
 			}
 			text := "package main\n\n" + strings.Join(decls, "\n\n") + "\n\nfunc main() {}\n"
-			_, _, diags := checkText(t, text)
+			_, info, diags := checkText(t, text)
+			if len(diags) == 0 {
+				madeAnew(t, info, text)
+			}
 			codes := []string{}
 			for _, d := range diags {
 				if len(codes) == 0 || codes[len(codes)-1] != string(d.Code) {

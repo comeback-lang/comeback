@@ -7067,19 +7067,51 @@ A type can ask for instances of itself without end in the same way:
     }
 
 A Grow[int] holds a pointer to a Grow[[]int], which holds one to a Grow[[][]int], and
-each of them is a type of its own that cb would have to lay out. The same limit of 64
-stops it. Hold an instance whose type argument does not grow, as in *Grow[T]?.
+each of them is a type of its own that cb would have to lay out. No limit is needed to see
+this: the declaration names an instance of itself whose type argument holds its own type
+parameter and more. So it is refused where it is declared, whether the program uses it or
+not. The way back may lead through other declarations, and through several type parameters:
 
-What grows by more than one part at a step passes the other limit first. A type that asks
-for an instance of itself with Pair[T, T] doubles its type argument, which would be made
-of a billion types before it is 64 types deep. An alias is replaced by the type it stands
-for, so a chain of aliases can double in the same way: with type A = func(int, int),
-type B = func(A, A) and so on, each stands for twice as much as the one before it.
-Declare a type of its own for a part of it, without the =: a declared type counts as one.
+    type Page[T any] struct {
+        link *Link[T, []T]?
+    }
 
-The limit counts every type that a type argument is made of: the parts of a slice or a
-map, the fields of a struct, and what the methods and members of an interface type name.
-A method whose signature names a deeper instance than the type it belongs to, such as
+    type Link[From, To any] struct {
+        to *Page[To]?
+    }
+
+A Page[T] leads to a Page[[]T] here. The message stands at the name of a declaration that
+makes a type argument larger, and points at each instance on the way back. Hold an
+instance whose type argument does not grow, as in *Grow[T]? and *Link[T, T]?. A type
+argument that grows on a way that does not lead back is no mistake.
+
+A type argument that has an end may be too large all the same: the limits of 64 types deep
+and of 10000 types hold for it too. Eight declarations that each hold an instance of the
+next with a type argument four times as large as their own pass the second limit. An alias
+is replaced by the type it stands for, so a chain of aliases can double in the same way:
+with type A = func(int, int), type B = func(A, A) and so on, each stands for twice as much
+as the one before it. Declare a type of its own for a part of it, without the =: a declared
+type counts as one.
+
+A third limit counts instances: a declaration may lead to at most 4000 of one type with its
+own type parameters in them. A type that holds an instance of itself with its type
+parameters in other places comes back to where it began, and stays far below that limit as
+a rule:
+
+    type Turn[A, B, C any] struct {
+        value A
+        next  *Turn[B, C, A]?
+    }
+
+With seven type parameters and a second field that changes the places of two of them there
+are 5040 instances, one for each order of seven types, and cb would have to lay out every
+one of them. Hold an instance with the type parameters in their own order, as in
+*Turn[A, B, C]?, which is the type itself. The types of a program may have at most 100000
+instances without a type parameter in them, and 600000 in all.
+
+The limit on size counts every type that a type argument is made of: the parts of a slice
+or a map, the fields of a struct, and what the methods and members of an interface type
+name. A method whose signature names a deeper instance than the type it belongs to, such as
 Wrap() List[List[T]], passes the limit on a value that is itself at the limit: the message
 then stands where the method is called, or where the instance is written when the value is
 stored in an interface, which has all its methods. Use the method on a value whose type

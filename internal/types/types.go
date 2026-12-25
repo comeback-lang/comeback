@@ -212,7 +212,7 @@ type info struct {
 	elem     Type   // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value
 	key      Type   // Map: the key; Result: the error
 	length   int64  // Array
-	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there; Param: how many instances there were when it was declared
+	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
 	count    int32  // how many of them
 	mfirst   int32  // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
 	mcount   int32  // how many of them
@@ -235,8 +235,33 @@ type info struct {
 	// instance of: the type itself for such a declaration, and Invalid for a named
 	// type without type parameters.
 	origin Type
-	// unexpanded is set for an instance that has no underlying type yet.
+	// unexpanded is set for an instance that has no underlying type yet, and emptied for
+	// one, or for a declaration with type parameters, that was given up (see GivenUp).
 	unexpanded bool
+	emptied    bool
+	// takes is, for a named type, the named type that it has its underlying type from:
+	// the one it is declared over, or, for an instance, what its declaration makes of
+	// that one. Invalid for a type that is declared as anything else.
+	takes Type
+	// rest says what of a named type, or of what a type parameter stands for, is not final
+	// yet (see expand), and again is set for an instance that is to be made again. draft is
+	// set for a declared type that is read again (see SetDraft), and known for a type
+	// parameter whose constraint was read.
+	rest  left
+	again bool
+	draft bool
+	known bool
+	// noCore and noForm are set for a type parameter that asks about itself where it asks
+	// for its underlying type, or for the function that it holds (see settle).
+	noCore bool
+	noForm bool
+	// asker is, for an instance, the one that was being made when it was first asked
+	// for, or Invalid when the program asked for it.
+	asker Type
+	// over is, for a type parameter of a type, that type. For an instance it is the
+	// declaration whose type parameters its type arguments hold, or Invalid where they
+	// hold none (see overOf).
+	over Type
 	// stands is, for a named type that stands in for a type parameter while a body is
 	// followed for every type, that parameter (see standin.go).
 	stands Type
@@ -278,15 +303,64 @@ type Table struct {
 	// unsafe is the package `unsafe` among those of the program, plus one; 0 when the
 	// program does not import it. The raw pointer types are written with its name.
 	unsafe int32
-	// insts holds the instances of declared types in the order they were asked for,
-	// and deep those that were asked for with a type argument that is too deep. While
-	// endless is set no instance is given its underlying type (see instance.go).
-	insts   []Type
-	deep    []Type
-	endless bool
-	// over holds the types that are declared over an instance which had no underlying
-	// type yet: they get theirs when the instance does (see SetUnderlying).
-	over []declaredOver
+	// insts holds the instances of declared types in the order they were asked for, and
+	// making the one that is being given its underlying type (see instance.go).
+	insts  []Type
+	making Type
+	// waits holds, for a named type whose underlying type is not known yet, the instances
+	// that are made once it is. over holds the types that take their underlying type from
+	// it, and asks the instances that asked about it, or about a type parameter, while it
+	// was not final. Those that asked for the methods of a type while some may be declared
+	// still are found under Invalid.
+	waits map[Type][]Type
+	over  map[Type][]Type
+	asks  map[Type][]Type
+	// hears is set while such a question is asked, met notes what the answer rests on and is
+	// not final, and through what was asked of type parameters (see hear). left says what of
+	// the instance that is being made is not final.
+	hears   bool
+	met     map[int]bool
+	through map[int]bool
+	left    left
+	// again has the instances that are to be made again, and finishing is set while they
+	// are (see finish). opened has those that were open when they were made.
+	again     []Type
+	opened    []Type
+	finishing bool
+	// ending is set while circles gets the questions that wait for themselves (see settle),
+	// and readers counts the readers of declarations (see Hold). circling is above zero
+	// while a type may hold itself in place (see comesBack).
+	ending   bool
+	circles  map[int]bool
+	readers  int
+	circling int
+	// methodsKnown is set once every method is declared (see MethodsDeclared).
+	methodsKnown bool
+	// row is how many instances are being made, each asked for by the one before it, and
+	// queue has those that are made once the first of them is (see expand).
+	row   int
+	queue []Type
+	// deep has the instances that passed a limit and were not told of yet (see Deep). led
+	// counts the instances of each type over the type parameters of each declaration, and
+	// plain those without a type parameter. noted has the declarations of which one was
+	// noted for their number, and most is how many there may be in all (see passes).
+	// counting is set while they are counted again, and none is made (see TooMany).
+	deep     []Type
+	led      map[ledBy]int
+	plain    int
+	counting bool
+	noted    map[Type]bool
+	most     int
+	// steps has, for a type parameter, what its declaration gives it to, and reached
+	// the parameters that something is given to. endless has the declarations that may ask for
+	// instances without end, and withheld the instances of these: none is made before
+	// Endless says which declarations are refused (see endless.go).
+	steps    map[Type][]Step
+	reached  map[Type]bool
+	endless  map[Type]bool
+	withheld []Type
+	// gaveUp says that a type was given up, or may be (see GivenUp).
+	gaveUp bool
 	// backend is set for the table of the passes after the checker, in which an
 	// instance has the methods that were written into it (see BindMethod).
 	backend bool
@@ -391,7 +465,7 @@ func (t Table) declaring(x Type) int32 {
 
 // New returns a table that holds the predeclared types.
 func New() Table {
-	t := Table{interned: map[string]Type{}, asking: map[int]bool{}, written: map[Type]writtenAs{}, mentioned: map[Type]bool{}, extents: map[laid]measured{}}
+	t := Table{interned: map[string]Type{}, asking: map[int]bool{}, written: map[Type]writtenAs{}, mentioned: map[Type]bool{}, extents: map[laid]measured{}, waits: map[Type][]Type{}, over: map[Type][]Type{}, asks: map[Type][]Type{}, met: map[int]bool{}, steps: map[Type][]Step{}, reached: map[Type]bool{}, endless: map[Type]bool{}, led: map[ledBy]int{}, noted: map[Type]bool{}, most: MaxInstances, through: map[int]bool{}, circles: map[int]bool{}, readers: 1, circling: 1}
 	for k := KindInvalid; k < kindBasicEnd; k++ {
 		t.types = append(t.types, info{kind: k, methods: -1})
 	}
@@ -724,7 +798,7 @@ func (t Table) IsMutating(x Type) bool {
 // called. Two forms in one set have no such conversion: the value is read and never
 // called.
 func (t Table) HoldsMutating(x Type) bool {
-	form, _ := t.heldFunc(x, true)
+	form, _ := t.heldFunc(x, true, false)
 	return form != Invalid
 }
 
@@ -733,8 +807,8 @@ func (t Table) HoldsMutating(x Type) bool {
 // (see HoldsMutating), and nothing is wrapped on the way. A function that is wrapped into
 // an optional for the parameter is moved into a value of the call's own instead.
 func (t Table) LendsMutating(v Type, target Type) bool {
-	from, inside := t.heldFunc(v, true)
-	to, optional := t.heldFunc(target, true)
+	from, inside := t.heldFunc(v, true, false)
+	to, optional := t.heldFunc(target, true, false)
 	return from != Invalid && to != Invalid && (inside || !optional)
 }
 
@@ -743,21 +817,28 @@ func (t Table) LendsMutating(v Type, target Type) bool {
 // held in one. It returns the invalid type where x holds no such function, or where the
 // types of a type parameter hold functions of different forms. A type of a set is looked
 // at the same way, so the answer holds where the set names type parameters again, as
-// `F G? | H?` does for `G Tock | CkM`.
-func (t Table) heldFunc(x Type, optional bool) (form Type, inside bool) {
+// `F G? | H?` does for `G Tock | CkM`. compared says that the form is compared with that of
+// another type.
+func (t Table) heldFunc(x Type, optional bool, compared bool) (form Type, inside bool) {
+	if compared && t.doubts(x) {
+		return Invalid, false
+	}
 	u := t.Underlying(x)
 	switch {
 	case t.IsMutating(u):
 		return u, false
 	case t.types[u].kind == KindOptional && optional:
-		form, _ = t.heldFunc(t.Elem(u), false)
+		form, _ = t.heldFunc(t.Elem(u), false, compared)
 		return form, form != Invalid
-	case t.types[u].kind != KindParam:
+	case t.types[u].kind != KindParam || t.types[u].noForm:
 		return Invalid, false
+	}
+	if t.hears {
+		t.through[int(u)*2+1] = true
 	}
 	set, _ := t.StandsFor(u)
 	for i, each := range set {
-		f, in := t.heldFunc(each, optional)
+		f, in := t.heldFunc(each, optional, compared || len(set) > 1)
 		if f == Invalid || i > 0 && (f != form || in != inside) {
 			return Invalid, false
 		}
@@ -840,6 +921,13 @@ func (t Table) IsCell(x Type) bool {
 // The bytes of such a value are never copied while the value is lent: a copy would be
 // a second cell, and what is written through one would not be seen through the other.
 func (t Table) HoldsCell(x Type) bool {
+	if t.comesBack(x) {
+		return false
+	}
+	return t.holdsCell(x)
+}
+
+func (t Table) holdsCell(x Type) bool {
 	if x == Invalid {
 		return false
 	}
@@ -852,14 +940,14 @@ func (t Table) HoldsCell(x Type) bool {
 	case KindParam:
 		return !t.grants(u, ConsCopyable) && t.some(u, propHoldsCell)
 	case KindArray:
-		return n.length > 0 && t.HoldsCell(n.elem)
+		return n.length > 0 && t.holdsCell(n.elem)
 	case KindOptional:
-		return t.HoldsCell(n.elem)
+		return t.holdsCell(n.elem)
 	case KindResult:
-		return t.HoldsCell(n.elem) || t.HoldsCell(n.key)
+		return t.holdsCell(n.elem) || t.holdsCell(n.key)
 	case KindInterface, KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsCell(t.elems[int(n.first)+i]) {
+			if t.holdsCell(t.elems[int(n.first)+i]) {
 				return true
 			}
 		}
@@ -868,7 +956,7 @@ func (t Table) HoldsCell(x Type) bool {
 			return true
 		}
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsCell(t.fields[int(n.first)+i].Type) {
+			if t.holdsCell(t.fields[int(n.first)+i].Type) {
 				return true
 			}
 		}
@@ -987,41 +1075,30 @@ func (t *Table) NewNamed(name string, decl int32) Type {
 	return t.add(info{kind: KindNamed, name: name, decl: decl}, "")
 }
 
-// declaredOver is a type that is declared over another one whose underlying type was not
-// known then: an instance, or a type that is itself declared over such a one.
-type declaredOver struct {
-	named Type
-	over  Type
+// SetUnderlying completes a named type, and makes what waited for it. The underlying type
+// of a named type is never itself a named type: a type that is declared over one whose own
+// is not known yet gets its own with that one. One that was refused stays what it is made
+// of since then (see Endless).
+func (t *Table) SetUnderlying(named Type, underlying Type) {
+	if t.types[named].emptied {
+		return
+	}
+	t.follow(named, underlying)
+	t.types[named].draft = false
+	t.give(named, underlying, left{})
+	t.finish()
 }
 
-// SetUnderlying completes a named type. The underlying type of a named type is never
-// itself a named type.
-func (t *Table) SetUnderlying(named Type, underlying Type) {
-	t.changes++
-	t.types[named].elem = t.Underlying(underlying)
-	if t.types[named].elem == Invalid && t.types[underlying].kind == KindNamed {
-		t.over = append(t.over, declaredOver{named: named, over: underlying})
+// SetDraft is SetUnderlying for a type whose declaration is read again: what was copied
+// from an instance into it is not final. Which kind of type it is, is known.
+func (t *Table) SetDraft(named Type, underlying Type) {
+	if t.types[named].emptied {
+		return
 	}
-	// The instances that waited for this declaration: those of it, and those that have
-	// it among their type arguments. One that is made now may be what another waited
-	// for, or what a type is declared over, so the lists are read until nothing more is
-	// made.
-	for again := true; again; {
-		again = false
-		for _, o := range t.over {
-			if t.types[o.named].elem == Invalid && t.types[o.over].elem != Invalid {
-				t.changes++
-				t.types[o.named].elem = t.types[o.over].elem
-				again = true
-			}
-		}
-		for i := 0; i < len(t.insts); i++ {
-			if x := t.insts[i]; t.types[x].unexpanded {
-				t.expand(x)
-				again = again || !t.types[x].unexpanded
-			}
-		}
-	}
+	t.follow(named, underlying)
+	t.types[named].draft = true
+	t.give(named, underlying, left{open: true, terms: true})
+	t.finish()
 }
 
 // AddMethod adds a method to a named type.
@@ -1031,13 +1108,13 @@ func (t *Table) AddMethod(named Type, m Method) {
 	index := int32(len(t.methods) - 1)
 	if t.types[named].methods < 0 {
 		t.types[named].methods = index
-		return
+	} else {
+		last := t.types[named].methods
+		for t.methods[last].next >= 0 {
+			last = t.methods[last].next
+		}
+		t.methods[last].next = index
 	}
-	last := t.types[named].methods
-	for t.methods[last].next >= 0 {
-		last = t.methods[last].next
-	}
-	t.methods[last].next = index
 }
 
 // SetMethodSig gives a method of a named type its signature, which is known later than
@@ -1092,6 +1169,9 @@ func (t Table) Kind(x Type) Kind {
 func (t Table) Underlying(x Type) Type {
 	switch t.types[x].kind {
 	case KindNamed:
+		if t.hears && t.types[x].elem == Invalid {
+			t.met[int(x)] = true
+		}
 		return t.types[x].elem
 	case KindParam:
 		if core := t.Core(x); core != Invalid {
@@ -1726,33 +1806,40 @@ func (t Table) holdsUnmade(x Type, seen map[Type]bool) bool {
 // holds is known only when the program runs, so comparing two of them, or using one as
 // the key of a map, can meet a type that cannot be compared, and panics then.
 func (t Table) HoldsDynamic(x Type) bool {
+	if t.comesBack(x) {
+		return false
+	}
+	return t.holdsDynamic(x)
+}
+
+func (t Table) holdsDynamic(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
 	case KindParam:
 		return t.some(u, propHoldsDynamic)
 	case KindArray, KindOptional:
-		return t.HoldsDynamic(n.elem)
+		return t.holdsDynamic(n.elem)
 	case KindResult:
-		return t.HoldsDynamic(n.elem) || t.HoldsDynamic(n.key)
+		return t.holdsDynamic(n.elem) || t.holdsDynamic(n.key)
 	case KindInterface:
 		if n.count == 0 {
 			return true
 		}
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsDynamic(t.elems[int(n.first)+i]) {
+			if t.holdsDynamic(t.elems[int(n.first)+i]) {
 				return true
 			}
 		}
 	case KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsDynamic(t.elems[int(n.first)+i]) {
+			if t.holdsDynamic(t.elems[int(n.first)+i]) {
 				return true
 			}
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsDynamic(t.fields[int(n.first)+i].Type) {
+			if t.holdsDynamic(t.fields[int(n.first)+i].Type) {
 				return true
 			}
 		}
@@ -1778,6 +1865,13 @@ func (t Table) Ordered(x Type) bool {
 // copy would be cleaned up, or released, twice. A cell is a move type, and so is
 // whatever holds one.
 func (t Table) IsCopy(x Type) bool {
+	if t.comesBack(x) {
+		return true
+	}
+	return t.isCopy(x)
+}
+
+func (t Table) isCopy(x Type) bool {
 	if t.types[x].kind == KindParam && t.grants(x, ConsCopyable) {
 		return true
 	}
@@ -1793,20 +1887,20 @@ func (t Table) IsCopy(x Type) bool {
 		return t.grants(u, ConsCopyable) || t.every(u, propCopy)
 	case KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			if !t.IsCopy(t.elems[int(n.first)+i]) {
+			if !t.isCopy(t.elems[int(n.first)+i]) {
 				return false
 			}
 		}
 	case KindArray, KindOptional:
-		return t.IsCopy(n.elem)
+		return t.isCopy(n.elem)
 	case KindResult:
-		return t.IsCopy(n.elem) && t.IsCopy(n.key)
+		return t.isCopy(n.elem) && t.isCopy(n.key)
 	case KindInterface:
 		if n.count == 0 {
 			return false
 		}
 		for i := 0; i < int(n.count); i++ {
-			if !t.IsCopy(t.elems[int(n.first)+i]) {
+			if !t.isCopy(t.elems[int(n.first)+i]) {
 				return false
 			}
 		}
@@ -1817,7 +1911,7 @@ func (t Table) IsCopy(x Type) bool {
 			return false
 		}
 		for i := 0; i < int(n.count); i++ {
-			if !t.IsCopy(t.fields[int(n.first)+i].Type) {
+			if !t.isCopy(t.fields[int(n.first)+i].Type) {
 				return false
 			}
 		}
@@ -1831,6 +1925,9 @@ const Cleanup = "cleanup"
 // HasCleanup reports whether x is a named type that declares a cleanup method.
 func (t Table) HasCleanup(x Type) bool {
 	_, has := t.method(x, Cleanup)
+	if t.hears && !has && !t.methodsKnown && t.types[x].kind == KindNamed {
+		t.met[int(Invalid)] = true
+	}
 	return has
 }
 
@@ -1842,6 +1939,13 @@ func (t Table) HasCleanup(x Type) bool {
 // cleanup method has none: its method would run for a value that nothing made. An array
 // or a struct that holds such a type has none either.
 func (t Table) HasZero(x Type) bool {
+	if t.comesBack(x) {
+		return false
+	}
+	return t.hasZero(x)
+}
+
+func (t Table) hasZero(x Type) bool {
 	if t.HasCleanup(x) {
 		// A cleanup method only ever sees a value that the program made (ruling of
 		// 2026-12-12).
@@ -1860,10 +1964,10 @@ func (t Table) HasZero(x Type) bool {
 		_, has := t.EnumMemberOf(u, 0)
 		return has
 	case KindArray:
-		return n.length == 0 || t.HasZero(n.elem)
+		return n.length == 0 || t.hasZero(n.elem)
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if !t.HasZero(t.fields[int(n.first)+i].Type) {
+			if !t.hasZero(t.fields[int(n.first)+i].Type) {
 				return false
 			}
 		}

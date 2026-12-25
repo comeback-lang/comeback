@@ -1,0 +1,10 @@
+error[E1407]: `Addable` is asked for with a type argument that is more than 64 types deep
+  at fail/gentype_too_large_by_a_constraint.cb:15:11
+   |
+15 |     sum *Sum[Rows[Rows[Rows[Rows[int]]]]]?
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this leads to an instance of `Addable` with a type argument of that size
+   |
+note: an instance of a type is made of what the type is declared as, with the type arguments in place, and a type argument may be at most 64 types deep, and made of at most 10000
+help: declare a type of its own, without type parameters, for a part of the type argument: a declared type counts as one
+
+cb: found 1 error; run `cb explain E1407` to read more about it

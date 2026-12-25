@@ -1,0 +1,41 @@
+package main
+
+// None of these asks for itself, and each makes the type argument four times as large.
+// The first that passes the limit is told.
+
+type Four[A, B, C, D any] struct {
+	a A
+	b B
+	c C
+	d D
+}
+
+type A0[T any] struct { x *T? }
+type A1[T any] struct { x A0[Four[T, T, T, T]] }
+type A2[T any] struct { x A1[Four[T, T, T, T]] }
+type A3[T any] struct { x A2[Four[T, T, T, T]] }
+type A4[T any] struct { x A3[Four[T, T, T, T]] }
+type A5[T any] struct { x A4[Four[T, T, T, T]] }
+type A6[T any] struct { x A5[Four[T, T, T, T]] }
+type A7[T any] struct { x A6[Four[T, T, T, T]] }
+type A8[T any] struct { x A7[Four[T, T, T, T]] }
+
+// Each asks for the other twice, with more every time.
+type S1[T any] struct {
+	a []S2[T]
+}
+
+type S2[T any] struct {
+	b []S1[S1[S2[T]]]
+}
+
+func f(a *A8[int]?, s S1[int]) {}
+
+// One that was refused is no key that cannot be compared.
+type Index map[Key]int
+
+type Key struct {
+	at Missing
+}
+
+func main() {}

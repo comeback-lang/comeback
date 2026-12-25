@@ -11,6 +11,13 @@ package types
 // method needs the call of that method. Numbers and booleans own nothing, nor does
 // what is made only of them.
 func (t Table) NeedsDrop(x Type) bool {
+	if t.comesBack(x) {
+		return false
+	}
+	return t.needsDrop(x)
+}
+
+func (t Table) needsDrop(x Type) bool {
 	if t.HasCleanup(x) {
 		return true
 	}
@@ -23,29 +30,29 @@ func (t Table) NeedsDrop(x Type) bool {
 		// A copy type may own memory, as a string does.
 		return t.some(u, propNeedsDrop)
 	case KindArray:
-		return n.length > 0 && t.NeedsDrop(n.elem)
+		return n.length > 0 && t.needsDrop(n.elem)
 	case KindOptional:
-		return t.NeedsDrop(n.elem)
+		return t.needsDrop(n.elem)
 	case KindResult:
-		return t.NeedsDrop(n.elem) || t.NeedsDrop(n.key)
+		return t.needsDrop(n.elem) || t.needsDrop(n.key)
 	case KindInterface:
 		if n.count == 0 {
 			return true
 		}
 		for i := 0; i < int(n.count); i++ {
-			if t.NeedsDrop(t.elems[int(n.first)+i]) {
+			if t.needsDrop(t.elems[int(n.first)+i]) {
 				return true
 			}
 		}
 	case KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			if t.NeedsDrop(t.elems[int(n.first)+i]) {
+			if t.needsDrop(t.elems[int(n.first)+i]) {
 				return true
 			}
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.NeedsDrop(t.fields[int(n.first)+i].Type) {
+			if t.needsDrop(t.fields[int(n.first)+i].Type) {
 				return true
 			}
 		}
@@ -58,6 +65,13 @@ func (t Table) NeedsDrop(x Type) bool {
 // type in place. The none of an optional, an empty slice or map and a pointer hold
 // nothing to clean up.
 func (t Table) ZeroCleans(x Type) bool {
+	if t.comesBack(x) {
+		return false
+	}
+	return t.zeroCleans(x)
+}
+
+func (t Table) zeroCleans(x Type) bool {
 	if t.types[x].kind == KindParam && t.grants(x, ConsCopyable) {
 		return false
 	}
@@ -70,18 +84,18 @@ func (t Table) ZeroCleans(x Type) bool {
 	case KindParam:
 		return !t.grants(u, ConsCopyable) && t.some(u, propZeroCleans)
 	case KindArray:
-		return n.length > 0 && t.ZeroCleans(n.elem)
+		return n.length > 0 && t.zeroCleans(n.elem)
 	case KindResult:
-		return t.ZeroCleans(n.elem) || t.ZeroCleans(n.key)
+		return t.zeroCleans(n.elem) || t.zeroCleans(n.key)
 	case KindInterface, KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			if t.ZeroCleans(t.elems[int(n.first)+i]) {
+			if t.zeroCleans(t.elems[int(n.first)+i]) {
 				return true
 			}
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.ZeroCleans(t.fields[int(n.first)+i].Type) {
+			if t.zeroCleans(t.fields[int(n.first)+i].Type) {
 				return true
 			}
 		}
@@ -94,6 +108,13 @@ func (t Table) ZeroCleans(x Type) bool {
 // optional, a result or a union with a part of such a type. A slice, a map and a
 // pointer keep their values elsewhere and do not count.
 func (t Table) HoldsCleanup(x Type) bool {
+	if t.comesBack(x) {
+		return false
+	}
+	return t.holdsCleanup(x)
+}
+
+func (t Table) holdsCleanup(x Type) bool {
 	if t.types[x].kind == KindParam && t.grants(x, ConsCopyable) {
 		return false
 	}
@@ -106,20 +127,20 @@ func (t Table) HoldsCleanup(x Type) bool {
 	case KindParam:
 		return !t.grants(u, ConsCopyable) && t.some(u, propHoldsCleanup)
 	case KindArray:
-		return n.length > 0 && t.HoldsCleanup(n.elem)
+		return n.length > 0 && t.holdsCleanup(n.elem)
 	case KindOptional:
-		return t.HoldsCleanup(n.elem)
+		return t.holdsCleanup(n.elem)
 	case KindResult:
-		return t.HoldsCleanup(n.elem) || t.HoldsCleanup(n.key)
+		return t.holdsCleanup(n.elem) || t.holdsCleanup(n.key)
 	case KindInterface, KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsCleanup(t.elems[int(n.first)+i]) {
+			if t.holdsCleanup(t.elems[int(n.first)+i]) {
 				return true
 			}
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsCleanup(t.fields[int(n.first)+i].Type) {
+			if t.holdsCleanup(t.fields[int(n.first)+i].Type) {
 				return true
 			}
 		}

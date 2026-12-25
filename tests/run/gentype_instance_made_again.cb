@@ -1,0 +1,75 @@
+package main
+
+// What an instance is made of does not depend on the order of the declarations. The field
+// `f` of `User[Step]` only reads the function in the box that it is lent. Whether a type
+// argument is such a function may be known only after the instance was asked for: `Step`,
+// `Late` and `Last` are declared after the types that hold the instances, and `Tock` before.
+type Box[T any] T?
+
+type User[T any] struct {
+	f func(Box[T]) int
+}
+
+func (u User[T]) Go(x Box[T]) int {
+	return u.f(x)
+}
+
+// Another one that holds the box, and one that holds that.
+type Outer[T any] struct {
+	user User[T]
+	name string
+}
+
+type Up[T any] = User[Box[T]]
+
+type Before struct {
+	a *User[Step]?
+	b *Outer[Late]?
+	c *Up[Last]?
+}
+
+type Mine User[Step]
+
+type Step mutating func() int
+
+type Late mutating func() int
+
+type Last mutating func() int
+
+type Tock mutating func() int
+
+type After struct {
+	a *User[Tock]?
+}
+
+func called[T any](x Box[T]) int {
+	if _ := &x {
+		return 1
+	}
+	return 0
+}
+
+func main() {
+	n := 0
+	var step Box[Step] = func() int {
+		n++
+		return n
+	}
+	u := User[Step]{f: func(g Box[Step]) int { return called(g) }}
+	println(u.Go(step), u.Go(none))
+
+	o := Outer[Late]{user: User[Late]{f: func(g Box[Late]) int { return called(g) + 10 }}, name: "outer"}
+	println(o.name, o.user.Go(none))
+
+	up := Up[Last]{f: func(g Box[Box[Last]]) int { return called(g) + 20 }}
+	println(up.Go(none))
+
+	m := Mine{f: func(g Box[Step]) int { return called(g) + 30 }}
+	println(m.f(step), m.f(none))
+
+	t := User[Tock]{f: func(g Box[Tock]) int { return called(g) + 40 }}
+	println(t.Go(none))
+
+	b, a := Before{}, After{}
+	_, _ = b, a
+}

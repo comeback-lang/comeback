@@ -1,0 +1,26 @@
+package main
+
+// Neither declaration asks for an instance of itself. The way back to `Batch` leads twice
+// through each of them, by other type parameters each time.
+type Pair[A, B any] struct {
+	a A
+	b B
+}
+
+type Order[Item, Key, Note any] struct {
+	batch *Batch[Key, Pair[[]Item, Note]]?
+}
+
+type Batch[Key, Held any] struct {
+	first *Order[Key, []Held, Key]?
+}
+
+type Shop struct {
+	open  Order[int, string, bool]
+	count int
+}
+
+func main() {
+	var s Shop
+	println(s.count)
+}

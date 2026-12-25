@@ -1,0 +1,45 @@
+package main
+
+// The list of an alias may name the type that holds what the alias stands for: only what it
+// stands for is held in place.
+type Item struct {
+	next Maybe[int]
+	last Maybe[Late]
+}
+
+type Maybe[T Plain[T]] = (T)?
+
+type Plain[T any] interface {
+	int | Late | Item | Maybe[Item]
+}
+
+type Late struct {
+	name string
+}
+
+// A list of type parameters and an interface that lead to each other.
+type Of[T Name[int] | int] interface {
+	~int | ~string
+}
+
+type Counted interface {
+	Of[int]
+	~int
+}
+
+type Name[T any] = Counted
+
+func double[T Counted](x T) T {
+	return x + x
+}
+
+func main() {
+	x := Item{next: 1, last: Late{name: "last"}}
+	if n := x.next {
+		println(n)
+	}
+	if l := x.last {
+		println(l.name)
+	}
+	println(x.next == none, double(21))
+}

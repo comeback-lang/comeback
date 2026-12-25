@@ -12,8 +12,32 @@ type A Chain[B]
 
 type B Chain[A]
 
+// An optional has no shape before what it holds, also under a name of its own.
+type Turn Chain[Maybe[int]]
+
+type Maybe[T any] Turn?
+
+// An instance of the type is not known before the type is, whatever its type arguments are.
+type Row[T any] Chain[Row[int]]
+
+func (r Row[T]) Len() int {
+	return len(r.next)
+}
+
+// The way back may lead through what another type is declared over.
+type Up[T any] Down[[]T]
+
+type Down[T any] Both[Up[int], T]
+
+type Both[T, U any] struct {
+	left  []T
+	right []U
+}
+
 // The form that the message offers.
 type Tree struct{ Chain[Tree] }
+
+type Bush[T any] struct{ Chain[Bush[int]] }
 
 func main() {
 	type Local Chain[Local]
