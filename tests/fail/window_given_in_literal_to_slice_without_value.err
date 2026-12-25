@@ -1,0 +1,65 @@
+error[E0816]: `head` belongs to the function around this literal, and cannot be given a window inside it
+  at fail/window_given_in_literal_to_slice_without_value.cb:25:10
+   |
+23 |     var head []byte
+   |         ~~~~ `head` is declared here, outside the function literal
+24 |     p.view(func(pg Page) {
+25 |         head = pg.Data[:1]
+   |                ^^^^^^^^^^^ this refers to elements that something else owns
+   |
+note: `head` is declared without a value, and is a window or a slice of its own by what it is given first
+note: what a window refers to must outlive it, and cb checks that in the function that declares it; a function literal runs when it is called, which that check cannot follow
+help: to look at the elements inside the literal alone, declare a window there: `mine := ...`
+help: to keep the elements, copy them into a slice of their own
+   |
+25 |         head = clone(pg.Data[:1])
+   |                ++++++           +
+
+error[E0816]: `tail` belongs to the function around this literal, and cannot be given a window inside it
+  at fail/window_given_in_literal_to_slice_without_value.cb:31:10
+   |
+29 |     var tail []byte
+   |         ~~~~ `tail` is declared here, outside the function literal
+30 |     p.view(func(pg Page) {
+31 |         tail = &p.Data[1:]
+   |                ^^^^^^^^^^^ this refers to elements that something else owns
+   |
+note: `tail` is declared without a value, and is a window or a slice of its own by what it is given first
+note: what a window refers to must outlive it, and cb checks that in the function that declares it; a function literal runs when it is called, which that check cannot follow
+help: to look at the elements inside the literal alone, declare a window there: `mine := ...`
+help: to keep the elements, copy them into a slice of their own
+   |
+31 |         tail = clone(p.Data[1:])
+   |                ~~~~~~~~~~~~~~~~~
+
+error[E0816]: `part` belongs to the function around the loop, and cannot be given a window in the body of a loop over a function
+  at fail/window_given_in_literal_to_slice_without_value.cb:37:10
+   |
+35 |     var part []byte
+   |         ~~~~ `part` is declared here, before the loop
+36 |     for i := range parts(2) {
+37 |         part = p.Data[i:]
+   |                ^^^^^^^^^^ this refers to elements that something else owns
+   |
+note: `part` is declared without a value, and is a window or a slice of its own by what it is given first
+note: what a window refers to must outlive it, and cb checks that in the function that declares it; the body of a loop over a function is called by that function for every turn, which that check cannot follow
+help: to look at the elements in the body of the loop alone, declare a window there: `mine := ...`
+help: to keep the elements, copy them into a slice of their own
+   |
+37 |         part = clone(p.Data[i:])
+   |                ++++++          +
+
+error[E0816]: `some` belongs to the function around this literal, and cannot be given a window inside it
+  at fail/window_given_in_literal_to_slice_without_value.cb:49:10
+   |
+47 |     var some []unique
+   |         ~~~~ `some` is declared here, outside the function literal
+48 |     p.view(func(pg Page) {
+49 |         some = pages[1:]
+   |                ^^^^^^^^^ this refers to elements that something else owns
+   |
+note: `some` is declared without a value, and is a window or a slice of its own by what it is given first
+note: what a window refers to must outlive it, and cb checks that in the function that declares it; a function literal runs when it is called, which that check cannot follow
+help: to look at the elements inside the literal alone, declare a window there: `mine := ...`
+
+cb: found 4 errors; run `cb explain E0816` to read more about the first

@@ -1,0 +1,33 @@
+package main
+
+func rows(n int) [][]int? {
+	if n == 0 {
+		return none
+	}
+	return [][]int{{n}, {n, n}}
+}
+
+func lines() map[string][]int ! Bad { return Bad{} }
+
+type Bad struct{}
+
+func (b Bad) Error() string { return "bad" }
+
+func main() {
+	for _, r := range rows(1) or { return } {
+		println(len(r))
+	}
+	for k, r := range lines() or { return } {
+		println(k, len(r))
+	}
+
+	// The `&` stands for a borrow of what is inside the result.
+	for _, r := range &(rows(2) or { return }) {
+		println(len(r))
+	}
+
+	// The elements of a value that no variable holds are lent.
+	for _, r := range &[][]int{{1}} {
+		println(len(r))
+	}
+}

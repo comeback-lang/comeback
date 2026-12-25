@@ -4510,6 +4510,12 @@ A window that only the literal needs is declared inside it:
         return mine[0]
     }
 
+A slice that is declared without a value owns its elements or is a window by what it is
+given first. A literal may give it elements of its own, and no window:
+
+    var head []int
+    pick := func() { head = clone(b[0:1]) }
+
 To write the value a borrow refers to, assign without &: u = v writes through u, and
 u = &v would make u refer to v.
 `},

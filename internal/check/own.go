@@ -3343,7 +3343,12 @@ func (c *checker) rebind(l int32, r int32) bool {
 		// known when every function has been checked, the cut shortens it in place.
 		c.lhs(l)
 		if x := c.expr(r); x.mode != modeInvalid {
-			c.selfCuts = append(c.selfCuts, selfCut{obj: obj, target: l, value: c.strip(r)})
+			cut := selfCut{obj: obj, target: l, value: c.strip(r), inLiteral: c.captured(obj)}
+			if cut.inLiteral {
+				cut.rebound = c.givenInside(l, obj)
+			}
+			c.selfCuts = append(c.selfCuts, cut)
+			c.changes(obj, l, changeAssign)
 		}
 		return true
 	}
@@ -3364,7 +3369,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 		} else {
 			c.expr(r)
 		}
-		c.reboundInLiteral(l, obj)
+		c.report(c.givenInside(l, obj))
 		return true
 	}
 	if c.isBorrow(r) {
@@ -3373,7 +3378,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 			return true
 		}
 		if c.captured(obj) {
-			c.reboundInLiteral(l, obj)
+			c.report(c.windowInLiteral(l, r, x, obj))
 			return true
 		}
 		window := T.Under(x.typ) == types.KindSlice
@@ -3476,13 +3481,14 @@ func (c *checker) rebind(l int32, r int32) bool {
 		if o.undecided {
 			c.info.Objects[obj].undecided = false
 			c.given(before, &x, "stored in "+name)
+			c.changes(obj, l, changeAssign)
 			return true
 		}
 		c.kindMismatch(l, obj, before, r)
 		return true
 	}
 	if c.captured(obj) {
-		c.reboundInLiteral(l, obj)
+		c.report(c.windowInLiteral(l, r, before, obj))
 		return true
 	}
 	if !c.rooted(before, r, true, "") {
@@ -3612,7 +3618,7 @@ func (c *checker) rebindParameter(l int32, r int32, obj int32) bool {
 		return true
 	}
 	if c.captured(obj) {
-		c.reboundInLiteral(l, obj)
+		c.report(c.givenInside(l, obj))
 		return true
 	}
 	if inner := c.bare(r); c.tree.Node(inner).Kind == syntax.NodeIdent && before.root != 0 && c.info.Objects[before.root].undecided {
@@ -3777,6 +3783,11 @@ type selfCut struct {
 	obj    int32
 	target int32
 	value  int32
+
+	// inLiteral is set for a cut inside a function literal of a slice that is declared around
+	// it. Where the slice ends up a window, the cut is refused with rebound.
+	inLiteral bool
+	rebound   diag.Diagnostic
 }
 
 // ownerCuts checks the cuts of slices declared without a value that came before any
@@ -3789,6 +3800,8 @@ func (c *checker) ownerCuts() {
 		switch o := c.info.Objects[s.obj]; {
 		case !o.Window && !o.Borrow:
 			c.ownerCut(s.target, s.value)
+		case o.Window && s.inLiteral:
+			c.report(s.rebound)
 		case o.Window && !o.ReadOnly && (!o.open || o.Written):
 			// A cut without `&` is a read only window, and the variable is one to
 			// write through, as it is after a cut of a window it was given before.
@@ -3861,11 +3874,38 @@ func (c *checker) strayed(local int32, param int32, seen map[int32]bool) (int32,
 	return 0, 0, 0
 }
 
-// reboundInLiteral reports a borrow or a window of the function around a literal that
+// windowInLiteral is the message for a window, x, that a function literal gives at r to a slice
+// of the function around it. A slice that is declared without a value holds no window before
+// that, and holds a slice of its own where it is given one.
+func (c *checker) windowInLiteral(l int32, r int32, x operand, obj int32) diag.Diagnostic {
+	d := c.givenInside(l, obj)
+	o := c.info.Objects[obj]
+	if !o.undecided {
+		return d
+	}
+	name, around, inside, mine := "`"+o.Name+"`", "the function around this literal", "inside it", "inside the literal"
+	if c.inLoopBody() {
+		around, inside, mine = "the function around the loop", "in the body of a loop over a function", "in the body of the loop"
+	}
+	d.Message = name + " belongs to " + around + ", and cannot be given a window " + inside
+	d.Primary = diag.Label{Span: c.span(r), Text: "this refers to elements that something else owns"}
+	d.Notes = []string{name + " is declared without a value, and is a window or a slice of its own by what it is given first", d.Notes[0]}
+	d.Help = []string{"to look at the elements " + mine + " alone, declare a window there: `mine := ...`"}
+	from := c.strip(r)
+	if c.isBorrow(r) {
+		from = c.operandOf(r)
+	}
+	if copied, ok := c.cloneText(from, x.typ, c.tree.Text(from)); ok && c.cloneable(c.info.Types.Elem(x.typ)) {
+		d.Fixes = []diag.Fix{{Span: c.span(r), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"}}
+	}
+	return d
+}
+
+// givenInside is the message for a borrow or a window of the function around a literal that
 // the literal gives something else to refer to. What a borrow refers to must outlive
 // it, and that is checked in the function that declares it: the literal may run when
 // what it names here is gone.
-func (c *checker) reboundInLiteral(l int32, obj int32) {
+func (c *checker) givenInside(l int32, obj int32) diag.Diagnostic {
 	o := c.info.Objects[obj]
 	name := "`" + o.Name + "`"
 	what, other, help := "a borrow", "another place", "to write the value that "+name+" borrows, assign without `&`"
@@ -3890,7 +3930,7 @@ func (c *checker) reboundInLiteral(l int32, obj int32) {
 		d.Notes = []string{"what " + what + " refers to must outlive it, and cb checks that in the function that declares it; the body of a loop over a function is called by that function for every turn, which that check cannot follow"}
 		d.Help = []string{help, "or keep in a variable what says where " + name + " is to refer to, an index or a key, and give " + name + " its new value after the loop"}
 	}
-	c.report(d)
+	return d
 }
 
 // readOnlyWindow reports a window to read through that is assigned to a variable

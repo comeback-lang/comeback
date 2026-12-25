@@ -1,0 +1,14 @@
+error[E0816]: `w` is a window of the function around this literal, and cannot be given other elements inside it
+  at fail/cut_in_literal_of_slice_that_becomes_window.cb:11:3
+   |
+ 9 |     var w []int
+   |         ~ `w` is declared here, outside the function literal
+10 |     called(func() {
+11 |         w = w[1:]
+   |         ^ this would change what `w` refers to
+   |
+note: what a window refers to must outlive it, and cb checks that in the function that declares it; a function literal runs when it is called, which that check cannot follow
+help: to look at other elements inside the literal, declare a window there: `mine := ...`
+help: or give `w` its new value in the function that declares it, with what the literal returns
+
+cb: found 1 error; run `cb explain E0816` to read more about it

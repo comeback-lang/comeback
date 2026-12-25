@@ -130,6 +130,11 @@ var ownershipRules = []rule{
 		fails: []string{"captured_borrow_given_other_place", "captured_window_given_other_elements", "range_borrow_into_old_variable", "package_variable_written_through_borrow"},
 	},
 	{
+		section: unwraps, rule: "a slice declared without a value owns its elements or is a window by what it is given first; a function literal, or the body of a loop over a function, may give it a slice of its own and no window",
+		runs:  []use{{"literal_gives_slice_its_first_value", "out = append(out, []byte{byte('a' + i)})"}, {"literal_gives_slice_its_first_value", "none = none[:0]"}, {"literal_gives_slice_its_first_value", "for i := range upTo(6) {"}},
+		fails: []string{"window_given_in_literal_to_slice_without_value", "cut_in_literal_of_slice_that_becomes_window"},
+	},
+	{
 		section: unwraps, rule: "`&` is written on an `inout` argument, on the right of a local borrow, after `range`, before the operand of an unwrapping form, and on the arguments of `swap`, `replace` and `take`, and nowhere else",
 		runs:  []use{{"inout_forms", "bump(&p.y)"}, {"range_borrows", "for _, u := range &users {"}, {"tree", "left := take(&gone.left)"}},
 		fails: []string{"borrow_misplaced", "clone_with_borrow", "borrow_on_default_parameter", "borrow_on_sink_parameter", "borrow_missing", "swap_without_borrow", "range_borrow_of_number", "range_borrow_of_string", "borrow_for_parameter_named_like_mode"},

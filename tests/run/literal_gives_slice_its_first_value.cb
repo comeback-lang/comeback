@@ -1,0 +1,65 @@
+// A slice that is declared without a value is given its first one by a function literal, or in
+// the body of a loop over a function.
+package main
+
+func each(n int, f func(i int)) {
+	for i := range n {
+		f(i)
+	}
+}
+
+func upTo(n int) func(yield func(i int) bool) {
+	return func(yield func(i int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func keys(n int) [][]byte {
+	var out [][]byte
+	each(n, func(i int) {
+		out = append(out, []byte{byte('a' + i)})
+	})
+	return out
+}
+
+func main() {
+	for _, k := range &keys(3) {
+		print(string(k), " ")
+	}
+	println()
+
+	var whole []int
+	each(3, func(i int) { whole = []int{i, i} })
+	println(len(whole), whole[1])
+
+	// A cut is a change as well.
+	var none []int
+	each(2, func(i int) { none = none[:0] })
+	none = append(none, 4)
+	each(1, func(i int) { none = none[:0] })
+	println(len(none))
+
+	// Within another literal, and one that is held.
+	var pairs []int
+	each(2, func(i int) {
+		each(2, func(j int) { pairs = append(pairs, i*10+j) })
+	})
+	println(len(pairs), pairs[3])
+	var held []int
+	add := func(i int) { held = append(held, i) }
+	add(7)
+	each(2, add)
+	println(len(held), held[0], held[2])
+
+	var odd []int
+	for i := range upTo(6) {
+		if i%2 == 1 {
+			odd = append(odd, i)
+		}
+	}
+	println(len(odd), odd[2])
+}

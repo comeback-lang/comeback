@@ -1,0 +1,33 @@
+error[E0431]: this loop would copy each element of `rows(1) or { return }`, and a `[]int` is never copied silently
+  at fail/range_copies_elements_of_unwrapped_call.cb:17:9
+   |
+17 |     for _, r := range rows(1) or { return } {
+   |            ^ `r` would be a copy of an element
+   |
+note: a slice is a move type: each value has one owner, and a copy has to be asked for
+help: to use each element in place, hold them in a variable first, `all := rows(1) or { return }`, and loop over `range &all`
+help: or to use the indices alone, loop over them: `for i := range rows(1) or { return }`
+
+error[E0431]: this loop would copy each value of `lines() or { return }`, and a `[]int` is never copied silently
+  at fail/range_copies_elements_of_unwrapped_call.cb:20:9
+   |
+20 |     for k, r := range lines() or { return } {
+   |            ^ `r` would be a copy of a value
+   |
+note: a slice is a move type: each value has one owner, and a copy has to be asked for
+help: to use each value in place, hold them in a variable first, `all := lines() or { return }`, and loop over `range &all`
+help: or to use the keys alone, loop over them: `for k := range lines() or { return }`
+
+error[E0803]: `rows(2)` is a value that no variable holds, so there is nothing to borrow
+  at fail/range_copies_elements_of_unwrapped_call.cb:25:20
+   |
+25 |     for _, r := range &(rows(2) or { return }) {
+   |                       ^ `&` borrows what is inside a variable, a field or an element
+   |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+   |
+25 |     for _, r := range &(rows(2) or { return }) {
+   |                       --
+
+cb: found 3 errors; run `cb explain E0431` to read more about the first

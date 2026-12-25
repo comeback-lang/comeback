@@ -294,7 +294,7 @@ var rules = []rule{
 	{
 		section: limits, rule: "Interface values are move types: no copy by a loop, and `m[k]` reads copy types only",
 		runs:  []use{{"interface_in_values", "for "}, {"shapes_iface", "for i := 0; i < len(shapes); i++ {"}},
-		fails: []string{"range_copies_interface_values", "map_entry_read_move_type", "map_entry_part_written"},
+		fails: []string{"range_copies_interface_values", "range_copies_elements_of_unwrapped_call", "map_entry_read_move_type", "map_entry_part_written"},
 	},
 	{
 		section: limits, rule: "Not in this milestone: a struct that embeds an interface, a type that holds itself through an optional",

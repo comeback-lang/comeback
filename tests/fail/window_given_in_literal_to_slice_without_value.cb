@@ -1,0 +1,52 @@
+package main
+
+type Page struct {
+	Data []byte
+}
+
+func (p Page) view(f func(pg Page)) { f(p) }
+
+func parts(n int) func(yield func(i int) bool) {
+	return func(yield func(i int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	p := Page{Data: []byte("abc")}
+
+	// The page is lent for the length of the call.
+	var head []byte
+	p.view(func(pg Page) {
+		head = pg.Data[:1]
+	})
+	println(string(head))
+
+	var tail []byte
+	p.view(func(pg Page) {
+		tail = &p.Data[1:]
+	})
+	println(string(tail))
+
+	var part []byte
+	for i := range parts(2) {
+		part = p.Data[i:]
+	}
+	println(string(part))
+
+	// What is no copy is given none.
+	type unique struct {
+		_  nocopy
+		id int
+	}
+	pages := []unique{unique{id: 1}, unique{id: 2}}
+	var some []unique
+	p.view(func(pg Page) {
+		some = pages[1:]
+	})
+	println(len(some))
+}

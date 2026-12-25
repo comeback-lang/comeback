@@ -1,0 +1,15 @@
+package main
+
+func called(f func()) { f() }
+
+func main() {
+	xs := []int{1, 2, 3}
+
+	// `w` is a window by what it is given last.
+	var w []int
+	called(func() {
+		w = w[1:]
+	})
+	w = xs[1:]
+	println(len(w))
+}

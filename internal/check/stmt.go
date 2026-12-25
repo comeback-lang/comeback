@@ -1737,7 +1737,12 @@ func (c *checker) rangeStmt(node int32, label string) {
 				at, t, part = 0, key, "key"
 			}
 		}
-		if named(at) && t != types.Invalid && !T.IsCopy(t) {
+		switch {
+		case !named(at) || t == types.Invalid || T.IsCopy(t):
+		case x.dropped:
+			// The `&` that lends the elements is written, where it cannot stand: that has
+			// been said.
+		default:
 			v := c.tree.ListAt(n.A, at)
 			d := diag.Diagnostic{
 				Code:    diag.RangeCopiesMove,
@@ -1746,7 +1751,12 @@ func (c *checker) rangeStmt(node int32, label string) {
 				Notes:   []string{c.moves(t) + ": each value has one owner, and a copy has to be asked for"},
 			}
 			start := c.span(over).Start
-			if n.Op == syntax.Define {
+			if unwrapped := c.tree.Node(c.strip(over)); unwrapped.Kind == syntax.NodeOr && c.tree.Node(c.bare(unwrapped.A)).Kind == syntax.NodeCall {
+				// The `&` would borrow what is inside the result of the call, which no
+				// variable holds.
+				name := c.spare("all", "held")
+				d.Help = []string{"to use each " + part + " in place, hold them in a variable first, `" + name + " := " + c.text(c.strip(over)) + "`, and loop over `range &" + name + "`"}
+			} else if n.Op == syntax.Define {
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "&", Text: "to use each " + part + " in place, borrow them"}}
 			} else {
 				d.Help = []string{"to use each " + part + " in place, declare the variables of the loop with `:=` and write `range &" + c.text(over) + "`"}
@@ -1764,6 +1774,8 @@ func (c *checker) rangeStmt(node int32, label string) {
 				d.Help = append(d.Help, or+"to use the indices alone, loop over them: `for i := range "+c.text(over)+"`")
 			}
 			c.report(d)
+		}
+		if named(at) && t != types.Invalid && !T.IsCopy(t) {
 			if at == 0 {
 				key = types.Invalid
 			} else {
