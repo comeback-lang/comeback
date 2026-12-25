@@ -1,0 +1,44 @@
+package main
+
+import "iter"
+
+func each(xs []string) iter.Seq[string] from xs {
+	return func(yield func(string) bool) {
+		for _, x := range xs {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+// inside names its sequence without using it, in the literal it returns.
+func inside(seq sink iter.Seq[string]) iter.Seq[string] from seq {
+	return func(yield func(string) bool) {
+		_ = seq
+		for v := range seq {
+			if !yield(v + "!") {
+				return
+			}
+		}
+		_ = (seq)
+	}
+}
+
+// outside does it before the literal, and in a literal of its own.
+func outside(seq sink iter.Seq[string]) iter.Seq[string] from seq {
+	_ = seq
+	named := func() {
+		_ = seq
+		println("named")
+	}
+	named()
+	return inside(seq)
+}
+
+func main() {
+	xs := []string{"a", "b"}
+	for x := range outside(each(xs)) {
+		println(x)
+	}
+}

@@ -1,0 +1,39 @@
+package main
+
+type Node struct {
+	v    int
+	kids []Node
+}
+
+// `first` is made from `cur` and only read, so `cur` may be given a place that cannot be
+// written.
+func look(tree inout Node, shown Node) {
+	cur := &tree
+	for i := 0; i < 2; i++ {
+		first := &cur.kids[0]
+		println(cur.v, first.v)
+		cur = &shown.kids[0]
+	}
+	println(cur.v, tree.v)
+	tree.v = 9
+}
+
+// `kid` is written, and is made from a variable that is given no such place.
+func beside(tree inout Node, shown Node) {
+	at := &tree
+	cur := &shown
+	if len(shown.kids) > 0 {
+		cur = &shown.kids[0]
+	}
+	kid := &at.kids[0]
+	kid.v = cur.v
+	println(cur.v, at.kids[0].v)
+}
+
+func main() {
+	tree := Node{v: 3, kids: []Node{Node{v: 2}}}
+	shown := Node{v: 4, kids: []Node{Node{v: 5, kids: []Node{Node{v: 6}}}}}
+	look(&tree, shown)
+	beside(&tree, shown)
+	println(tree.v, tree.kids[0].v)
+}

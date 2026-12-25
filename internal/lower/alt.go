@@ -164,7 +164,9 @@ func (l *lowerer) leave(span source.Span) {
 	// ran, nothing has changed what the caller is about to read through it.
 	kept := l.kept
 	l.kept = []carried{}
-	if l.f.Blocks[l.cur].Term.Kind == mir.TermNone && !l.gone[l.cur] {
+	if l.f.Blocks[l.cur].Term.Kind == mir.TermNone {
+		// Also where nothing gets to the return, as after a `panic`: the verifier asks
+		// for it wherever a result is given such a value.
 		for _, c := range kept {
 			// The carrier is made where the program wrote the return: that is the
 			// use a message points at.

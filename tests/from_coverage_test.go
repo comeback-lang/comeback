@@ -87,11 +87,11 @@ var fromRules = []bodyRule{
 		fails: []string{"from_parameter_given_another", "from_parameter_given_own_value", "from_parameter_assigned_a_value"},
 	},
 	{
-		section: fromInside, rule: "A function value that holds `p` is called, lent and returned, and nothing else: it is not stored, given away, or captured by another literal that escapes, in a constructor and in an adapter alike",
-		accepts: []use{{"from_constructors_and_adapters", "println(\"  made, and counted before it is returned:\", Count(seq))"}, {"from_constructors_and_adapters", "return Map(Filter(seq, long), size)"}},
+		section: fromInside, rule: "A function value that holds `p` is called, lent and returned, and nothing else: it is not stored, given away, or captured by another literal that escapes, in a constructor and in an adapter alike. `_ = p` looks at it, where it still holds its value and no loop calls it. A literal that is called where it is written, or deferred, may do all of that in the function's place",
+		accepts: []use{{"from_adapter_looks_at_its_sequence", "_ = seq"}, {"from_adapter_looks_at_its_sequence", "_ = (seq)"}, {"from_adapter_calls_literals", "func() { _ = seq }()"}, {"from_adapter_calls_literals", "defer func() { println(\"  counted\", count(seq)) }()"}, {"from_constructors_and_adapters", "println(\"  made, and counted before it is returned:\", Count(seq))"}, {"from_constructors_and_adapters", "return Map(Filter(seq, long), size)"}},
 		fails: []string{
 			"from_literal_returned_and_stored", "from_adapter_stores_its_sequence", "from_adapter_sequence_captured_elsewhere",
-			"from_literal_called_while_source_walked",
+			"from_literal_called_while_source_walked", "from_adapter_looks_at_its_sequence_too_late", "from_adapter_calls_literals_too_late",
 		},
 	},
 	{
@@ -114,6 +114,7 @@ var fromRules = []bodyRule{
 		accepts: []use{
 			{"from_result_stays_lent_up_to_the_return", "s.items = append(s.items, more)"}, {"from_result_stays_lent_up_to_the_return", "println(\"told of\", len(s.items))"},
 			{"from_result_stays_lent_up_to_the_return", "println(\"the first is\", s.items[0])"}, {"from_result_stays_lent_up_to_the_return", "println(\"counted\", Count(s.All()), \"before the return\")"},
+			{"from_return_that_nothing_reaches", "panic(\"too short\")\n\treturn func() int { return 0 + len(xs) }"},
 		},
 		fails: []string{
 			"from_source_changed_before_return", "from_source_changed_by_deferred_call_at_return",

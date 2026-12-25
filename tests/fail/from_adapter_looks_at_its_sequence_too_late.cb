@@ -1,0 +1,34 @@
+package main
+
+import "iter"
+
+func plain(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	return func(yield func(int) bool) {
+		for v := range seq {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// The sequence was moved into the other adapter.
+func moved(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	inner := plain(seq)
+	_ = seq
+	return inner
+}
+
+// The loop calls the sequence for all its turns.
+func called(numbers sink iter.Seq[int]) iter.Seq[int] from numbers {
+	return func(yield func(int) bool) {
+		for v := range numbers {
+			_ = numbers
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func main() {}

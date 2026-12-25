@@ -1759,6 +1759,31 @@ A variable that only reads walks the slice as in Go:
         return n
     }
 
+A borrow of one place is decided in the same way. A variable that the function writes
+through, by its own name or by way of another borrow that is made from it, is given only
+places that can be written.
+
+Example of the mistake:
+
+    func show(tree inout Node, shown Node) {
+        cur := &tree
+        first := &cur.kids[0]
+        first.v = 1
+        cur = &shown
+        println(cur.v)
+    }
+
+first is made from cur and is written through, so cur is not given shown, which is lent
+for reading. Declare another variable for it:
+
+    func show(tree inout Node, shown Node) {
+        cur := &tree
+        first := &cur.kids[0]
+        first.v = 1
+        other := &shown
+        println(other.v)
+    }
+
 An index on a string reads a byte: it is no place in the string, and nothing is written
 through it. A string is never changed, since every value made from it shares it.
 

@@ -50,7 +50,7 @@ var ownershipRules = []rule{
 	{
 		section: yields, rule: "`y := &place`: a local borrow",
 		runs:  []use{{"borrows_read", "u := &users[1]"}, {"tree", "cur := &t.root"}, {"borrows_live", "first := &nums[0]"}},
-		fails: []string{"borrow_of_temporary", "borrow_of_constant", "borrow_of_literal", "borrow_of_map_entry", "borrow_misplaced", "borrow_of_read_only_written", "borrow_written_given_read_only"},
+		fails: []string{"borrow_of_temporary", "borrow_of_constant", "borrow_of_literal", "borrow_of_map_entry", "borrow_misplaced", "borrow_of_read_only_written", "borrow_written_given_read_only", "borrow_written_by_way_of_another_given_read_only"},
 	},
 	{
 		section: yields, rule: "An argument to a default parameter: a read only borrow for the call",

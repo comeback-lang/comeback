@@ -1,0 +1,97 @@
+package main
+
+import "iter"
+
+type File struct {
+	n int
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.n)
+}
+
+// Two gives two numbers, which it reads from the file.
+func (f File) Two() iter.Seq[int] from f {
+	return func(yield func(int) bool) {
+		if yield(f.n) {
+			yield(f.n + 1)
+		}
+	}
+}
+
+func count(seq iter.Seq[int]) int {
+	n := 0
+	for _ = range seq {
+		n++
+	}
+	return n
+}
+
+// A literal that is called where it is written looks at the sequence.
+func looked(seq sink iter.Seq[int], loud bool) iter.Seq[int] from seq {
+	func() { _ = seq }()
+	_ = loud && func() bool {
+		return func() bool { return count(seq) > 1 }()
+	}()
+	return seq
+}
+
+// It walks the sequence, here and in what is returned, and so does a deferred one.
+func walked(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	func() {
+		for v := range seq {
+			println("  first", v)
+		}
+	}()
+	return func(yield func(int) bool) {
+		func() {
+			for v := range seq {
+				println("  before", v)
+			}
+		}()
+		defer func() {
+			for v := range seq {
+				println("  after", v)
+			}
+		}()
+		for v := range seq {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// Every one of the sequences is walked inside a literal that is called or deferred by
+// another.
+func deep(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	return func(yield func(int) bool) {
+		defer func() {
+			func() {
+				defer func() { println("  counted", count(seq)) }()
+				seq(func(v int) bool {
+					println("  deep", v)
+					return true
+				})
+			}()
+		}()
+		seq(yield)
+	}
+}
+
+func main() {
+	f := File{n: 10}
+	println("looked")
+	for v := range looked(f.Two(), true) {
+		println(v)
+	}
+	println("walked")
+	for v := range walked(f.Two()) {
+		println(v)
+	}
+	println("deep, left at the first")
+	for v := range deep(f.Two()) {
+		println(v)
+		break
+	}
+}

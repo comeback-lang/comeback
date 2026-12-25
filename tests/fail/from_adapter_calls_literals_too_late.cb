@@ -1,0 +1,44 @@
+package main
+
+import "iter"
+
+// The literal that is returned took the sequence over.
+func moved(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	kept := func(yield func(int) bool) {
+		for v := range seq {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+	func() {
+		for v := range seq {
+			println(v)
+		}
+	}()
+	return kept
+}
+
+// The deferred call would walk a sequence that was returned.
+func returned(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	defer func() {
+		for v := range seq {
+			println(v)
+		}
+	}()
+	return seq
+}
+
+// The loop calls the sequence for all its turns, and so does the literal in it.
+func called(seq sink iter.Seq[int]) iter.Seq[int] from seq {
+	for v := range seq {
+		func() {
+			for w := range seq {
+				println(v, w)
+			}
+		}()
+	}
+	return seq
+}
+
+func main() {}

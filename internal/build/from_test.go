@@ -43,6 +43,27 @@ func Twice(seq sink Seq) Seq from seq {
 	}
 }
 
+func Seen(seq sink Seq) Seq from seq {
+	_ = seq
+	return Twice(seq)
+}
+
+func Told(seq sink Seq) Seq from seq {
+	func() {
+		for v := range seq {
+			println(v)
+		}
+	}()
+	return func(yield func(int) bool) {
+		defer func() {
+			for v := range seq {
+				println(v)
+			}
+		}()
+		seq(yield)
+	}
+}
+
 func Pick(s Set, t Set) Seq from s {
 	println(len(t.items))
 	return Twice(s.All())
@@ -113,6 +134,19 @@ func funcNamed(t *testing.T, p mir.Program, name string) int {
 		}
 	}
 	t.Fatalf("the program has no function %s", name)
+	return 0
+}
+
+// literalCalled returns the place of the function literal that a function calls where it
+// is written.
+func literalCalled(t *testing.T, p mir.Program, name string) int {
+	t.Helper()
+	for _, block := range p.Funcs[funcNamed(t, p, name)].Blocks {
+		if block.Term.Kind == mir.TermCall && strings.HasPrefix(p.Funcs[block.Term.Func].Name, name+".") {
+			return int(block.Term.Func)
+		}
+	}
+	t.Fatalf("%s calls no literal", name)
 	return 0
 }
 
@@ -289,6 +323,59 @@ func TestSecondNetHoldsLoweringToTheRulesOfFrom(t *testing.T) {
 			with = append(with, f.Blocks[rb].Stmts[ri:]...)
 			f.Blocks[rb].Stmts = with
 		}, "no carrier of the result holds what it borrows from where the function returns"},
+		{"a use of what looks at the parameter of an adapter", func(t *testing.T, p *mir.Program) {
+			// The temporary is read once more: it would be a second way to the value,
+			// and no carrier.
+			f := p.Funcs[funcNamed(t, *p, "main.Seen")]
+			b, i := stmtWhere(t, f, "the look at the parameter", func(s mir.Stmt) bool {
+				return s.Kind == mir.StmtBorrow
+			})
+			seen := f.Blocks[b].Stmts[i].Dest
+			typ := f.Locals[seen.Root].Type
+			second := int32(len(f.Locals))
+			f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalTemp, Type: typ, Dependent: true})
+			f.Blocks[b].Stmts = append(f.Blocks[b].Stmts, mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: mir.LocalPlace(second), A: mir.Copy(seen, typ)})
+			p.Funcs[funcNamed(t, *p, "main.Seen")] = f
+		}, "is borrowed, exchanged or cleared"},
+		{"a look at the parameter of an adapter that may write it", func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.Seen")]
+			b, i := stmtWhere(t, f, "the look at the parameter", func(s mir.Stmt) bool {
+				return s.Kind == mir.StmtBorrow
+			})
+			f.Blocks[b].Stmts[i].Mut = true
+		}, "is borrowed, exchanged or cleared"},
+		{"a look at an owner in place of its carrier", func(t *testing.T, p *mir.Program) {
+			f := p.Funcs[funcNamed(t, *p, "main.main")]
+			b, i := stmtWhere(t, f, "a move of an owner", isMove(f))
+			owner := f.Blocks[b].Stmts[i].Dest
+			seen := int32(len(f.Locals))
+			f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalTemp, Type: f.Locals[owner.Root].Type, Dependent: true})
+			f.Blocks[b].Stmts = append(f.Blocks[b].Stmts, mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(seen), Base: owner})
+			p.Funcs[funcNamed(t, *p, "main.main")] = f
+		}, "is borrowed, exchanged or cleared"},
+		{"a called literal that does not mark what it captured", func(t *testing.T, p *mir.Program) {
+			callee := p.Funcs[literalCalled(t, *p, "main.Told")]
+			callee.Locals[callee.Params[0]].Carried = false
+		}, "used otherwise than by a move, an end, or through its carrier"},
+		{"a function that is no literal and takes a value that borrows by its place", func(t *testing.T, p *mir.Program) {
+			p.Funcs[literalCalled(t, *p, "main.Told")].Captures = 0
+		}, "used otherwise than by a move, an end, or through its carrier"},
+		{"a deferred call that does more with a value that borrows than hand it to a literal", func(t *testing.T, p *mir.Program) {
+			held := -1
+			for i, f := range p.Funcs {
+				if strings.HasPrefix(f.Name, "main.Told") && strings.HasSuffix(f.Name, ".defer1") {
+					held = i
+				}
+			}
+			if held < 0 {
+				t.Fatalf("main.Told defers no call")
+			}
+			f := p.Funcs[held]
+			other := int32(len(f.Locals))
+			f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalTemp, Type: f.Locals[f.Params[0]].Type, Dependent: true})
+			f.Blocks[0].Stmts = append(f.Blocks[0].Stmts, mir.Stmt{Kind: mir.StmtBorrow, Dest: mir.LocalPlace(other), Base: mir.LocalPlace(f.Params[0]), Mut: true})
+			p.Funcs[held] = f
+		}, "used otherwise than by a move, an end, or through its carrier"},
 		{"a call through the owner", func(t *testing.T, p *mir.Program) {
 			f := p.Funcs[funcNamed(t, *p, "main.main")]
 			b, i := stmtWhere(t, f, "a move of an owner", isMove(f))

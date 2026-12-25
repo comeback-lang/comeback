@@ -3143,6 +3143,7 @@ func (c *checker) standsFor(obj int32, value int32) {
 // frozenLocal reports a write through a local that depends on something read only.
 func (c *checker) frozenLocal(node int32, root int32, action string) {
 	o := c.info.Objects[root]
+	c.sealedTold(root)
 	// The write is what the variable was for: it is not reported as unused as well.
 	c.info.Objects[root].Used = true
 	is := "is a read only window"
@@ -3489,15 +3490,13 @@ func (c *checker) rebind(l int32, r int32) bool {
 		c.standsFor(obj, r)
 		switch {
 		case o.Borrow && ro && !o.ReadOnly && o.writtenAt != 0:
-			c.report(diag.Diagnostic{
-				Code:    diag.ReadOnly,
-				Message: name + " is written through, and `" + c.text(c.operandOf(r)) + "` cannot be written",
-				Primary: diag.Label{Span: c.span(r), Text: "this place is read only"},
-				Related: []diag.Label{{Span: c.span(o.writtenAt), Text: name + " is written through here"}},
-				Notes:   []string{"a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them"},
-				Help:    []string{"declare a second variable for the borrow that only reads"},
-			})
+			c.report(c.writtenGiven(obj, r, diag.Label{Span: c.span(o.writtenAt), Text: name + " is written through here"}))
+			c.sealedTold(x.root)
 		case o.Borrow && ro:
+			if !o.ReadOnly || o.sealed {
+				c.info.Objects[obj].sealed = true
+				c.sealedGiven = append(c.sealedGiven, narrowing{window: obj, value: r, root: x.root})
+			}
 			c.info.Objects[obj].ReadOnly, c.info.Objects[obj].Source = true, x.root
 		case o.Borrow:
 		case o.undecided:
@@ -3577,6 +3576,60 @@ func (c *checker) narrowedWindows() {
 			c.readOnlyWindow(n.window, n.value, n.root)
 		}
 	}
+}
+
+// writtenGiven is the message for a borrow that the function writes through and that is
+// given a place which cannot be written. at says where the write is made.
+func (c *checker) writtenGiven(obj int32, r int32, at diag.Label) diag.Diagnostic {
+	return diag.Diagnostic{
+		Code:    diag.ReadOnly,
+		Message: "`" + c.info.Objects[obj].Name + "` is written through, and `" + c.text(c.operandOf(r)) + "` cannot be written",
+		Primary: diag.Label{Span: c.span(r), Text: "this place is read only"},
+		Related: []diag.Label{at},
+		Notes:   []string{"a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them"},
+		Help:    []string{"declare a second variable for the borrow that only reads"},
+	}
+}
+
+// sealedBorrows reports the places that cannot be written and that were given to a
+// borrow which the function writes through by way of another one: `q := &p.kids[0]`
+// before `p = &shown.kids[0]`, with a `q` that is assigned through. That `q` is written
+// may be read after the place was given, so it is asked when every function has been
+// checked. A borrow that is made from p later is read only itself, and a write through
+// it has been refused where it stands.
+func (c *checker) sealedBorrows() {
+	for _, n := range c.sealedGiven {
+		if !c.info.Objects[n.window].Written {
+			continue
+		}
+		via := c.writtenVia(n.window)
+		if via == 0 {
+			continue
+		}
+		c.from(n.value)
+		o, vo := c.info.Objects[n.window], c.info.Objects[via]
+		at := diag.Label{Span: c.span(vo.Ident), Text: "`" + vo.Name + "` is made from `" + o.Name + "`, and is written through"}
+		if vo.writtenAt != 0 {
+			at = diag.Label{Span: c.span(vo.writtenAt), Text: "`" + vo.Name + "`, which is made from `" + o.Name + "`, is written through here"}
+		}
+		c.report(c.writtenGiven(n.window, n.value, at))
+	}
+}
+
+// sealedTold forgets the places that a borrow was given so far: a write has just been
+// refused because the borrow is read only, or what was made from it is, and one message
+// about that is enough.
+func (c *checker) sealedTold(obj int32) {
+	if obj == 0 || !c.info.Objects[obj].sealed {
+		return
+	}
+	left := []narrowing{}
+	for _, n := range c.sealedGiven {
+		if n.window != obj {
+			left = append(left, n)
+		}
+	}
+	c.sealedGiven = left
 }
 
 // lentSlice reports whether a variable is a slice parameter or receiver in the default

@@ -1,0 +1,85 @@
+error[E0410]: `cur` is written through, and `shown.kids[0]` cannot be written
+  at fail/borrow_written_by_way_of_another_given_read_only.cb:22:9
+   |
+22 |         cur = &shown.kids[0]
+   |               ^^^^^^^^^^^^^^ this place is read only
+  ...
+25 |     first.v = 1
+   |     ~~~~~~~ `first`, which is made from `cur`, is written through here
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+error[E0410]: `at` is written through, and `shared.kids[0]` cannot be written
+  at fail/borrow_written_by_way_of_another_given_read_only.cb:35:8
+   |
+33 |         bump(&kid)
+   |              ~~~~ `kid`, which is made from `at`, is written through here
+34 |     } else {
+35 |         at = &shared.kids[0]
+   |              ^^^^^^^^^^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+error[E0410]: `walk` is written through, and `shown.kids[0]` cannot be written
+  at fail/borrow_written_by_way_of_another_given_read_only.cb:46:10
+   |
+44 |         window := &walk.kids[0:1]
+   |         ~~~~~~ `window` is made from `walk`, and is written through
+45 |         window[0].v = i
+46 |         walk = &shown.kids[0]
+   |                ^^^^^^^^^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+error[E0410]: `top` is written through, and `shown.kids[0]` cannot be written
+  at fail/borrow_written_by_way_of_another_given_read_only.cb:60:9
+   |
+55 |         mid := &top.kids[0]
+   |         ~~~ `mid` is made from `top`, and is written through
+  ...
+60 |         top = &shown.kids[0]
+   |               ^^^^^^^^^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+error[E0410]: `one` is written through, and `shown` cannot be written
+  at fail/borrow_written_by_way_of_another_given_read_only.cb:71:9
+   |
+69 |     kid.v = 1
+   |     ~~~~~ `kid`, which is made from `one`, is written through here
+70 |     if tree.v > 1 {
+71 |         one = &shown
+   |               ^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+error[E0410]: `one` is written through, and `spare` cannot be written
+  at fail/borrow_written_by_way_of_another_given_read_only.cb:73:9
+   |
+69 |     kid.v = 1
+   |     ~~~~~ `kid`, which is made from `one`, is written through here
+  ...
+73 |         one = &spare
+   |               ^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+error[E0410]: `part` is written through, and `from.kids[0]` cannot be written
+  at fail/borrow_written_by_way_of_another_given_read_only.cb:84:9
+   |
+82 |     part.v = 1
+   |     ~~~~~~ `part` is written through here
+83 |     from = &shown
+84 |     part = &from.kids[0]
+   |            ^^^^^^^^^^^^^ this place is read only
+   |
+note: a borrow that the function writes through borrows only places that can be written, wherever in the function it is given them
+help: declare a second variable for the borrow that only reads
+
+cb: found 7 errors; run `cb explain E0410` to read more about the first

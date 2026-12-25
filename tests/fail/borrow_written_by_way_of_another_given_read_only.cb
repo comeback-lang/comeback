@@ -1,0 +1,97 @@
+package main
+
+type Node struct {
+	v    int
+	next *Node?
+	kids []Node
+}
+
+var shared = Node{v: 1, kids: []Node{Node{v: 2}}}
+
+func bump(n inout Node) {
+	n.v++
+}
+
+// The write through `first` comes after `cur` is given its second place.
+func later(tree inout Node, shown Node) {
+	cur := &tree
+	first := &tree
+	if tree.v > 1 {
+		first = &cur.kids[0]
+	} else {
+		cur = &shown.kids[0]
+	}
+	println(cur.v)
+	first.v = 1
+}
+
+// The borrow that is written lives only on the other way.
+func other(tree inout Node) {
+	at := &tree
+	if tree.v > 1 {
+		kid := &at.kids[0]
+		bump(&kid)
+	} else {
+		at = &shared.kids[0]
+	}
+	println(at.v)
+}
+
+// What is written is a window, and the turn before gave the other place.
+func turns(tree inout Node, shown Node) {
+	walk := &tree
+	for i := 0; i < 2; i++ {
+		window := &walk.kids[0:1]
+		window[0].v = i
+		walk = &shown.kids[0]
+	}
+	println(walk.v)
+}
+
+// Two borrows lie between the one that is given the place and the one that is written.
+func chain(tree inout Node, shown Node) {
+	top := &tree
+	if tree.v > 1 {
+		mid := &top.kids[0]
+		if low := &mid.next {
+			low.v = 1
+		}
+	} else {
+		top = &shown.kids[0]
+	}
+	println(top.v)
+}
+
+// Each place that cannot be written is told.
+func either(tree inout Node, shown Node, spare Node) {
+	one := &tree
+	kid := &one.kids[0]
+	kid.v = 1
+	if tree.v > 1 {
+		one = &shown
+	} else {
+		one = &spare
+	}
+	println(one.v)
+}
+
+// What was made of the read only place is what is told, and that is enough.
+func once(tree inout Node, shown Node) {
+	from := &tree
+	part := &from.kids[0]
+	part.v = 1
+	from = &shown
+	part = &from.kids[0]
+	println(from.v, part.v)
+}
+
+func main() {
+	tree := Node{v: 3, kids: []Node{Node{v: 2}}}
+	shown := Node{v: 3, kids: []Node{Node{v: 2}}}
+	later(&tree, shown)
+	other(&tree)
+	turns(&tree, shown)
+	chain(&tree, shown)
+	either(&tree, shown, shown)
+	once(&tree, shown)
+}

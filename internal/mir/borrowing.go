@@ -25,7 +25,7 @@ import (
 //     and nothing else: it is never stored in a place, never passed, and never
 //     called but through the carrier. The parameter that an adapter takes over
 //     borrows from nothing that the adapter can name, and is called and lent as it
-//     is;
+//     is, and looked at by a temporary that nothing else names;
 //   - the carrier is made where the owner gets its value, before anything else can
 //     run, and it holds every temporary that stands for what the owner borrows from;
 //   - a function returns a marked value only where it has From, and only one that
@@ -153,6 +153,9 @@ func (v *verifier) borrowing() {
 				}
 				continue
 			case StmtBorrow, StmtSwap, StmtDelete, StmtClear:
+				if s.Kind == StmtBorrow && !s.Mut && whole(s.Base) && f.Locals[s.Base.Root].Kind == LocalParam && v.onlyMade(s.Dest) {
+					continue // looked at where it is, as `_ = seq` does
+				}
 				if marked(s.Base) || (s.Kind != StmtDelete && s.Kind != StmtClear && marked(s.Dest)) {
 					v.fail("_" + strconv.Itoa(int(s.Base.Root)) + " or _" + strconv.Itoa(int(s.Dest.Root)) + " holds a function value that borrows, and is borrowed, exchanged or cleared")
 				}
@@ -301,9 +304,9 @@ func (v *verifier) borrowing() {
 			if s.Kind == StmtAssign && s.Rv == RvDefer {
 				// The parameter that an adapter took over, lent to a deferred call
 				// where it is, as it is lent to a call, or read where it is by a
-				// deferred literal that captured it.
+				// deferred literal that captured it, or called by one.
 				for k, o := range s.Args {
-					if lentParam(o) && marked(o.Place) && k < len(s.Passes) && (s.Passes[k] == PassLend || s.Passes[k] == PassRef) {
+					if lentParam(o) && marked(o.Place) && k < len(s.Passes) && (s.Passes[k] == PassLend || s.Passes[k] == PassRef || s.Passes[k] == PassInout && v.handedToLiteral(s.Func, k)) {
 						admitted++
 					}
 				}
@@ -376,8 +379,8 @@ func (v *verifier) borrowing() {
 		}
 		if calls {
 			for k, arg := range t.Args {
-				if k != taken && lentParam(arg.Value) && arg.Pass == PassLend {
-					admitted++ // lent where it is
+				if k != taken && lentParam(arg.Value) && (arg.Pass == PassLend || t.Kind == TermCall && v.capturedCarried(t.Func, k, arg.Pass)) {
+					admitted++ // lent where it is, or captured by a literal that is called where it is written
 				}
 			}
 			for _, d := range t.Dests {
@@ -604,6 +607,99 @@ func (v *verifier) keptToReturn(result int32, at origin, sources []int32, origin
 		}
 	}
 	return true
+}
+
+// capturedCarried reports whether the function index takes its argument k as a capture
+// of a function literal, where the variable is, and marks it as a function value that
+// borrows: the rules on such a parameter hold in the literal as they do here.
+func (v *verifier) capturedCarried(index int32, k int, pass PassKind) bool {
+	if int(index) < 0 || int(index) >= len(v.p.Funcs) || (pass != PassRef && pass != PassInout) {
+		return false
+	}
+	callee := v.p.Funcs[index]
+	return k < len(callee.Params) && callee.Captured(callee.Params[k]) && callee.Locals[callee.Params[k]].Carried
+}
+
+// handedToLiteral reports whether the function index, which a deferred call runs, does
+// nothing with its parameter k but hand it to function literals that captured it, as
+// capturedCarried says.
+func (v *verifier) handedToLiteral(index int32, k int) bool {
+	if int(index) < 0 || int(index) >= len(v.p.Funcs) || k >= len(v.p.Funcs[index].Params) {
+		return false
+	}
+	held := v.p.Funcs[index]
+	local := held.Params[k]
+	handed := 0
+	for _, block := range held.Blocks {
+		if t := block.Term; t.Kind == TermCall {
+			for i, arg := range t.Args {
+				if arg.Value.Kind == OperandCopy && !arg.Value.Place.Global && arg.Value.Place.Root == local && len(arg.Value.Place.Proj) == 0 && v.capturedCarried(t.Func, i, arg.Pass) {
+					handed++
+				}
+			}
+		}
+	}
+	return handed > 0 && handed == timesNamed(held, local)
+}
+
+// onlyMade reports whether a place is a whole temporary that owns nothing and that the
+// function names once: where it is given what it holds, and nowhere after. What the
+// function lists in Handed is not counted: a local read from there is named by a
+// statement too.
+func (v *verifier) onlyMade(p Place) bool {
+	f := v.f
+	if p.Global || len(p.Proj) != 0 || int(p.Root) < 0 || int(p.Root) >= len(f.Locals) {
+		return false
+	}
+	if l := f.Locals[p.Root]; l.Kind != LocalTemp || !l.Dependent || l.Carried {
+		return false
+	}
+	return timesNamed(f, p.Root) == 1
+}
+
+// timesNamed returns how many times the statements and the terminators of a function name a
+// local.
+func timesNamed(f Func, local int32) int {
+	times := 0
+	place := func(q Place) {
+		if !q.Global && q.Root == local {
+			times++
+		}
+		for _, step := range q.Proj {
+			if step.Kind == ProjIndex && step.Local == local {
+				times++
+			}
+		}
+	}
+	operand := func(o Operand) {
+		if o.Reads() {
+			place(o.Place)
+		}
+	}
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			place(s.Dest)
+			place(s.Base)
+			operand(s.A)
+			operand(s.B)
+			for _, o := range s.Args {
+				operand(o)
+			}
+			for _, other := range s.Locals {
+				place(LocalPlace(other))
+			}
+		}
+		operand(block.Term.A)
+		operand(block.Term.X)
+		operand(block.Term.Y)
+		for _, arg := range block.Term.Args {
+			operand(arg.Value)
+		}
+		for _, d := range block.Term.Dests {
+			place(d)
+		}
+	}
+	return times
 }
 
 // setsFlag reports whether a statement sets a drop flag, which drop elaboration puts

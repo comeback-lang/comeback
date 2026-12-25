@@ -1,0 +1,23 @@
+error[E0703]: `seq` is used after it was moved
+  at fail/from_adapter_looks_at_its_sequence_too_late.cb:18:6
+   |
+17 |     inner := plain(seq)
+   |                    ~~~ `seq` is moved here
+18 |     _ = seq
+   |         ^^^ `seq` holds no value here
+   |
+note: an `iter.Seq[int]` is a function value, and a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `seq` with its caller
+
+error[E0810]: `numbers` is lent for writing while the body of the loop uses it
+  at fail/from_adapter_looks_at_its_sequence_too_late.cb:25:18
+   |
+25 |         for v := range numbers {
+   |                        ^^^^^^^ `numbers` is lent for writing here: the call may change it
+26 |             _ = numbers
+   |                 ~~~~~~~ the body of the loop uses `numbers` here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: let the body work on what each turn hands it, gather in a variable that is declared before the loop what is to be done, and do that to `numbers` after the loop
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

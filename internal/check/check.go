@@ -213,6 +213,9 @@ type Object struct {
 	cutAt      int32
 	consumedAt int32
 	writtenAt  int32
+	// sealed is set for a borrow that was given a place which cannot be written, when
+	// nothing had been written through it before: see sealedBorrows.
+	sealed bool
 	// calledLent is, for a borrow of the function inside an optional parameter in
 	// the default mode, the first call through it, a node, or 0.
 	calledLent int32
@@ -819,6 +822,9 @@ type checker struct {
 	// function has been.
 	selfCuts []selfCut
 	narrowed []narrowing
+	// sealedGiven has the places that cannot be written and were given to a borrow
+	// which nothing had been written through before: see sealedBorrows.
+	sealedGiven []narrowing
 	// wanted holds the messages about a slice parameter that is declared `inout` and
 	// used as one declared `inout var` could be: whether the word can be offered as a
 	// fix is known when every call of the program has been checked. windowLent is by
@@ -1308,6 +1314,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.initOrder()
 	c.spreadWrites()
 	c.narrowedWindows()
+	c.sealedBorrows()
 	c.ofParameter()
 	c.ownerCuts()
 	c.wholesLate()
