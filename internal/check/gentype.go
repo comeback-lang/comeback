@@ -820,20 +820,22 @@ func (c *checker) waitsFor(x types.Type, t types.Type, seen map[types.Type]bool)
 	}
 	seen[x] = true
 	for _, arg := range T.TypeArgs(x) {
-		for T.Kind(arg) == types.KindOptional {
-			arg = T.Elem(arg)
+		// A type is known once the one that it is declared over is, and an optional once
+		// the type that it holds is.
+		for {
+			for T.Kind(arg) == types.KindOptional {
+				arg = T.Elem(arg)
+			}
+			if arg == t {
+				return true
+			}
+			if T.Kind(arg) != types.KindNamed || T.Origin(arg) != types.Invalid || seen[arg] {
+				break
+			}
+			seen[arg] = true
+			arg = c.declaredOver[c.info.Ref[c.tree.Node(T.Decl(arg)).A]]
 		}
-		if arg == t {
-			return true
-		}
-		if T.Kind(arg) != types.KindNamed {
-			continue
-		}
-		over := arg
-		if T.Origin(arg) == types.Invalid {
-			over = c.declaredOver[c.info.Ref[c.tree.Node(T.Decl(arg)).A]]
-		}
-		if over != types.Invalid && !T.Expanded(over) && c.waitsFor(over, t, seen) {
+		if T.Origin(arg) != types.Invalid && !T.Expanded(arg) && c.waitsFor(arg, t, seen) {
 			return true
 		}
 	}

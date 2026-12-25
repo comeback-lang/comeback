@@ -987,10 +987,11 @@ func (t *Table) NewNamed(name string, decl int32) Type {
 	return t.add(info{kind: KindNamed, name: name, decl: decl}, "")
 }
 
-// declaredOver is a type that is declared over an instance.
+// declaredOver is a type that is declared over another one whose underlying type was not
+// known then: an instance, or a type that is itself declared over such a one.
 type declaredOver struct {
-	named    Type
-	instance Type
+	named Type
+	over  Type
 }
 
 // SetUnderlying completes a named type. The underlying type of a named type is never
@@ -998,8 +999,8 @@ type declaredOver struct {
 func (t *Table) SetUnderlying(named Type, underlying Type) {
 	t.changes++
 	t.types[named].elem = t.Underlying(underlying)
-	if t.types[named].elem == Invalid && t.types[underlying].unexpanded {
-		t.over = append(t.over, declaredOver{named: named, instance: underlying})
+	if t.types[named].elem == Invalid && t.types[underlying].kind == KindNamed {
+		t.over = append(t.over, declaredOver{named: named, over: underlying})
 	}
 	// The instances that waited for this declaration: those of it, and those that have
 	// it among their type arguments. One that is made now may be what another waited
@@ -1008,9 +1009,9 @@ func (t *Table) SetUnderlying(named Type, underlying Type) {
 	for again := true; again; {
 		again = false
 		for _, o := range t.over {
-			if t.types[o.named].elem == Invalid && !t.types[o.instance].unexpanded {
+			if t.types[o.named].elem == Invalid && t.types[o.over].elem != Invalid {
 				t.changes++
-				t.types[o.named].elem = t.types[o.instance].elem
+				t.types[o.named].elem = t.types[o.over].elem
 				again = true
 			}
 		}

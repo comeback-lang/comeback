@@ -644,7 +644,7 @@ var typeRules = []bodyRule{
 	},
 	{
 		section: gentypes, rule: "A type declared over an instance has the shape of the instance and methods of its own, wherever the types that the instance is made of are declared; one that would stand for an instance made of itself is refused, unless the type argument is a pointer to it or a slice of it",
-		accepts: []use{{"gentype_declared_over_instance", "type At Cursor[Node]"}, {"gentype_declared_over_instance", "at     map[At]int"}, {"gentype_declared_over_instance", "type Ring Cursor[*Ring?]"}},
+		accepts: []use{{"gentype_declared_over_instance", "type At Cursor[Node]"}, {"gentype_declared_over_instance", "at     map[At]int"}, {"gentype_declared_over_instance", "type Ring Cursor[*Ring?]"}, {"type_declared_over_type_over_instance", "type Outer Inner"}},
 		fails:   []string{"gentype_declared_over_instance_of_itself", "gentype_key_declared_over_instance"},
 	},
 	{

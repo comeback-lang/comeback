@@ -1,0 +1,45 @@
+package main
+
+import "unsafe"
+
+// Outer is declared over a type that is declared over an instance, and the instance is
+// known only when Part is, which names Outer.
+type Inner Pair[Part]
+
+type Outer Inner
+
+type Part struct {
+	next *Outer?
+	id   int
+}
+
+type Pair[T any] struct {
+	first T
+	count int
+}
+
+func made(id int) Outer {
+	return Outer{first: Part{next: none, id: id}, count: 1}
+}
+
+func (o Outer) total() int {
+	n := o.first.id
+	if next := &o.first.next {
+		n += next.total()
+	}
+	return n
+}
+
+func main() {
+	a := made(1)
+	b := made(2)
+	b.first.next = new(a)
+	println(b.total(), b.count)
+	var c Outer? = none
+	println(c == none)
+	c = made(3)
+	if v := &c {
+		println(v.first.id)
+	}
+	println(unsafe.Sizeof(made(4)) == unsafe.Sizeof(Inner(made(5))))
+}

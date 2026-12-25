@@ -77,6 +77,19 @@ func TestResultTypesInEveryOrder(t *testing.T) {
 	})
 }
 
+// A type that is declared over another one has what that one has, also where the other is
+// known only when an instance of a type further on is made.
+func TestTypesOverTypesInEveryOrder(t *testing.T) {
+	inEveryOrder(t, []declared{
+		{"a type over a type over an instance", []string{"type M G[S]", "type N M", "type S struct { n *N }", "type G[T any] struct { a T; b int }", "func f(n N, m M) int { return n.b + m.b }"}, ""},
+		{"a type three deep", []string{"type O N", "type N M", "type M G[S]", "type S struct { o *O? }", "type G[T any] struct { a T; b int }\n\nfunc f(o O) int { return o.b }"}, ""},
+		{"a type over a slice of an instance", []string{"type M G[S]", "type N M", "type S struct { n N }", "type G[T any] []T", "func f(n N) int { return len(n) }"}, ""},
+		{"a type that holds itself through a type over an instance", []string{"type M G[N]", "type N M", "type G[T any] struct { a T }"}, "E0215"},
+		{"the same with an optional between them", []string{"type M G[N]", "type N M?", "type G[T any] struct { a T }"}, "E0215"},
+		{"the same three deep", []string{"type M G[O]", "type N M", "type O N", "type G[T any] struct { a T }"}, "E0215"},
+	})
+}
+
 // declared is a program by its declarations, and the codes of what is wrong with it.
 type declared struct {
 	name  string
