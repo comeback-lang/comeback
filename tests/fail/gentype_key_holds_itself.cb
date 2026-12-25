@@ -1,0 +1,27 @@
+package main
+
+type Index struct {
+	places map[Point]int
+}
+
+type Point struct {
+	near Box[Point]
+}
+
+type Box[T any] struct {
+	value T
+}
+
+type Seen[T any] struct {
+	all map[Either]T
+}
+
+type Either interface {
+	Flag | Box[Either]
+}
+
+type Flag struct {
+	on bool
+}
+
+func main() {}

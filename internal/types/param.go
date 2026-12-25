@@ -248,56 +248,97 @@ func (t Table) Mentions(x Type) bool {
 	return false
 }
 
+// writtenAs is how large a type is as it is written: how many types deep, and how many types
+// it is made of.
+type writtenAs struct {
+	deep  int
+	parts int
+}
+
 // Depth returns how many types deep x is written: 1 for a type with a name or a basic
 // type, and one more than the deepest type it is made of for any other. It is what the
 // limit on type arguments measures.
 func (t Table) Depth(x Type) int {
+	return t.writtenAs(x).deep
+}
+
+// Parts returns how many types x is made of, itself among them, each counted as often as
+// it is written: 1 for a type with a name or a basic type, and 3 for `map[int]string`.
+// What is more than the limit on type arguments is not counted to its end.
+func (t Table) Parts(x Type) int {
+	return t.writtenAs(x).parts
+}
+
+// Beyond reports whether x passes the limit on type arguments: it is more than MaxDepth
+// types deep, or made of more than MaxParts types.
+func (t Table) Beyond(x Type) bool {
+	w := t.writtenAs(x)
+	return w.deep > MaxDepth || w.parts > MaxParts
+}
+
+// writtenAs measures x. A type may hold another in several places, and that one another:
+// what was found of a type is kept.
+func (t Table) writtenAs(x Type) writtenAs {
+	if w, found := t.written[x]; found {
+		return w
+	}
+	w := t.measure(x)
+	w.parts = min(w.parts, 2*MaxParts)
+	t.written[x] = w
+	return w
+}
+
+func (t Table) measure(x Type) writtenAs {
 	n := t.types[x]
-	deepest := 0
+	held := []Type{}
 	switch n.kind {
 	case KindArray, KindSlice, KindPointer, KindOptional, KindRaw:
-		deepest = t.Depth(n.elem)
+		held = append(held, n.elem)
 	case KindMap, KindResult:
-		deepest = max(t.Depth(n.elem), t.Depth(n.key))
+		held = append(held, n.elem, n.key)
 	case KindFunc:
 		if n.mutating {
-			return t.Depth(n.plain)
+			return t.writtenAs(n.plain)
 		}
-		deepest = t.Depth(n.results)
+		held = append(held, n.results)
 		for i := 0; i < int(n.count); i++ {
-			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
+			held = append(held, t.elems[int(n.first)+i])
 		}
 	case KindTuple:
 		for i := 0; i < int(n.count); i++ {
-			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
+			held = append(held, t.elems[int(n.first)+i])
 		}
-		// A list of results is no type of its own.
-		return deepest
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			deepest = max(deepest, t.Depth(t.fields[int(n.first)+i].Type))
+			held = append(held, t.fields[int(n.first)+i].Type)
 		}
 	case KindInterface:
 		// An interface written in place is made of what its members and the
 		// signatures of its methods name, as a struct is made of its fields.
 		for i := 0; i < int(n.count); i++ {
-			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
+			held = append(held, t.elems[int(n.first)+i])
 		}
 		for i := 0; i < int(n.mcount); i++ {
-			deepest = max(deepest, t.Depth(t.imethods[int(n.mfirst)+i].Sig))
+			held = append(held, t.imethods[int(n.mfirst)+i].Sig)
 		}
 	case KindNamed:
 		// An instance is as deep as its type arguments, and one more.
-		if n.origin == Invalid {
-			return 1
+		if n.origin != Invalid {
+			for i := 0; i < int(n.count); i++ {
+				held = append(held, t.elems[int(n.first)+i])
+			}
 		}
-		for i := 0; i < int(n.count); i++ {
-			deepest = max(deepest, t.Depth(t.elems[int(n.first)+i]))
-		}
-	default:
-		return 1
 	}
-	return deepest + 1
+	w := writtenAs{}
+	for _, part := range held {
+		of := t.writtenAs(part)
+		w.deep, w.parts = max(w.deep, of.deep), min(w.parts+of.parts, 2*MaxParts)
+	}
+	if n.kind == KindTuple {
+		// A list of results is no type of its own.
+		return w
+	}
+	return writtenAs{deep: w.deep + 1, parts: w.parts + 1}
 }
 
 // Subst returns x with every type parameter of params replaced by the type argument at

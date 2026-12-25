@@ -1,0 +1,37 @@
+error[E0215]: type `Row` contains itself
+  at fail/gentype_instance_holds_itself.cb:8:6
+  |
+8 | type Row[T any] struct {
+  |      ^^^ a `Row[T]` would hold another `Row[T]`, without end
+  |
+note: a `Row[T]` holds a `Box[Row[T]]`, which holds a `Row[T]`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*Row[T]?` or `[]Row[T]`
+
+error[E0215]: type `List` holds a `Box[List[string]]`, which contains itself
+  at fail/gentype_instance_holds_itself.cb:17:6
+   |
+17 | type List[T any] struct {
+   |      ^^^^ a `Box[List[string]]` would hold another `Box[List[string]]`, without end
+   |
+note: a `Box[List[string]]` holds a `List[string]`, which holds a `Box[List[string]]`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*Box[List[string]]?` or `[]Box[List[string]]`
+
+error[E0201]: undefined name `Missing`
+  at fail/gentype_instance_holds_itself.cb:24:8
+   |
+24 |     value Missing
+   |           ^^^^^^^ no type with this name is declared
+   |
+help: check the spelling, or declare a type with this name
+
+error[E0201]: undefined name `Missing`
+  at fail/gentype_instance_holds_itself.cb:30:8
+   |
+30 |     value Missing
+   |           ^^^^^^^ no type with this name is declared
+   |
+help: check the spelling, or declare a type with this name
+
+cb: found 4 errors; run `cb explain E0215` to read more about the first

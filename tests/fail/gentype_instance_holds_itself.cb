@@ -1,0 +1,35 @@
+package main
+
+type Box[T any] struct {
+	value T
+}
+
+// Every instance of the type holds itself, as the type does.
+type Row[T any] struct {
+	next Box[Row[T]]
+}
+
+type Rows struct {
+	first *Row[int]?
+}
+
+// The circle leads through an array, which is a part of what closes it.
+type List[T any] struct {
+	value T
+	rest  [1]Box[List[string]]
+}
+
+// A type with another mistake in it is told of that one.
+type Broken[T any] struct {
+	value Missing
+	rest  Box[Broken[string]]
+}
+
+type Chain[T any] struct {
+	rest  Box[Chain[string]]
+	value Missing
+}
+
+func first(a *Broken[int]?, b *Chain[int]?, c *List[int]?) {}
+
+func main() {}

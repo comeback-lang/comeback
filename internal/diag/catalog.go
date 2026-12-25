@@ -7019,7 +7019,8 @@ for each N, and c.Scale[int] names one of them.
 cb makes one function for each list of type arguments that the program uses. A function
 with type parameters that calls itself with a larger type each time asks for a new
 function at every step: for a slice of T, then a slice of slices of T, and so on without
-end. cb stops when a type argument is more than 64 types deep, and shows the first steps.
+end. cb stops when a type argument is more than 64 types deep, or made of more than 10000
+types, and shows the first steps.
 
 Example of the mistake:
 
@@ -7054,6 +7055,10 @@ A type can ask for instances of itself without end in the same way:
 A Grow[int] holds a pointer to a Grow[[]int], which holds one to a Grow[[][]int], and
 each of them is a type of its own that cb would have to lay out. The same limit of 64
 stops it. Hold an instance whose type argument does not grow, as in *Grow[T]?.
+
+What grows by more than one part at a step passes the other limit first. A type that asks
+for an instance of itself with Pair[T, T] doubles its type argument, which would be made
+of a billion types before it is 64 types deep.
 
 The limit counts every type that a type argument is made of: the parts of a slice or a
 map, the fields of a struct, and what the methods and members of an interface type name.

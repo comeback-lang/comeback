@@ -6,7 +6,7 @@ error[E1407]: `List` is asked for with a type argument that is more than 64 type
    |
 note: the method belongs to `List[List[List[List[List[Lis ... ]]]]]]]]]]]]]]]]]]]]]]]]]]]]`, and its signature names a type that is deeper than the type it belongs to
 note: the instance that passed the limit is `List[List[List[List[List[Lis ... ]]]]]]]]]]]]]]]]]]]]]]]]]]]]`
-note: every type that a signature names is made when the method is asked for, and a type argument may be at most 64 types deep
+note: every type that a signature names is made when the method is asked for, and a type argument may be at most 64 types deep, and made of at most 10000
 help: use the method on a value whose type is less deep
 
 cb: found 1 error; run `cb explain E1407` to read more about it

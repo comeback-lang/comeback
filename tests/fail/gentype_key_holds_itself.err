@@ -1,0 +1,21 @@
+error[E0215]: type `Point` contains itself
+  at fail/gentype_key_holds_itself.cb:7:6
+  |
+7 | type Point struct {
+  |      ^^^^^ a `Point` would hold another `Point`, without end
+  |
+note: a `Point` holds a `Box[Point]`, which holds a `Point`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*Point?` or `[]Point`
+
+error[E0215]: type `Either` contains itself
+  at fail/gentype_key_holds_itself.cb:19:6
+   |
+19 | type Either interface {
+   |      ^^^^^^ an `Either` would hold another `Either`, without end
+   |
+note: an `Either` holds a `Box[Either]`, which holds an `Either`, each in place
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself, also not through an instance of a type with type parameters
+help: hold it behind a pointer or in a slice, as in `*Either?` or `[]Either`
+
+cb: found 2 errors; run `cb explain E0215` to read more about the first

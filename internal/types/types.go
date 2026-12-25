@@ -259,6 +259,9 @@ type Table struct {
 	// answered: a constraint may name its own parameter, as in `[T ~[2]T]`, and the
 	// question then meets itself (see every and some in param.go).
 	asking map[int]bool
+	// written holds how large the types are that were asked for: a type may hold another
+	// in several places, and that one another (see writtenAs).
+	written map[Type]writtenAs
 	// shown has, for each package of the program, what a type of it is written with
 	// in a message that is about another package: the name of the package, or its
 	// import path where two packages share a name. viewer is the package the
@@ -381,7 +384,7 @@ func (t Table) declaring(x Type) int32 {
 
 // New returns a table that holds the predeclared types.
 func New() Table {
-	t := Table{interned: map[string]Type{}, asking: map[int]bool{}}
+	t := Table{interned: map[string]Type{}, asking: map[int]bool{}, written: map[Type]writtenAs{}}
 	for k := KindInvalid; k < kindBasicEnd; k++ {
 		t.types = append(t.types, info{kind: k, methods: -1})
 	}
@@ -1280,49 +1283,67 @@ func (t Table) Decl(x Type) int32 {
 
 // inner writes a type that stands inside another type. The postfix `?` and the `!` of a
 // result apply to everything on their left, so there they take parentheses.
-func (t Table) inner(x Type) string {
+func (t Table) inner(x Type, brief bool) string {
 	if k := t.types[x].kind; k == KindOptional || k == KindResult {
-		return "(" + t.String(x) + ")"
+		return "(" + t.part(x, brief) + ")"
+	}
+	return t.part(x, brief)
+}
+
+// String returns a type as a program writes it, for messages. A type made of more than
+// partsShown types is written with dots in place of all but the smallest of its parts.
+func (t Table) String(x Type) string {
+	return t.text(x, t.Parts(x) > partsShown)
+}
+
+// partsShown is how many types a type may be made of that a message writes out, and
+// partShown how many a part of a larger one may be.
+const partsShown, partShown = 200, 12
+
+// part writes a type that x is made of, where brief says that x is not written out.
+func (t Table) part(x Type, brief bool) string {
+	if brief && t.Parts(x) > partShown {
+		return "..."
 	}
 	return t.String(x)
 }
 
-// String returns a type as a program writes it, for messages.
-func (t Table) String(x Type) string {
+// text writes a type: brief says to leave out its larger parts.
+func (t Table) text(x Type, brief bool) string {
 	n := t.types[x]
 	switch n.kind {
 	case KindArray:
-		return "[" + strconv.FormatInt(n.length, 10) + "]" + t.inner(n.elem)
+		return "[" + strconv.FormatInt(n.length, 10) + "]" + t.inner(n.elem, brief)
 	case KindSlice:
-		return "[]" + t.inner(n.elem)
+		return "[]" + t.inner(n.elem, brief)
 	case KindMap:
-		key := t.String(n.key)
+		key := t.part(n.key, brief)
 		if t.types[n.key].kind == KindResult {
 			key = "(" + key + ")"
 		}
-		return "map[" + key + "]" + t.inner(n.elem)
+		return "map[" + key + "]" + t.inner(n.elem, brief)
 	case KindPointer:
-		return "*" + t.inner(n.elem)
+		return "*" + t.inner(n.elem, brief)
 	case KindEnum:
 		parts := []string{}
 		for _, m := range t.members[n.first : n.first+n.count] {
 			parts = append(parts, m.Name)
 		}
-		return "enum " + t.String(n.elem) + " { " + strings.Join(parts, "; ") + " }"
+		return "enum " + t.part(n.elem, brief) + " { " + strings.Join(parts, "; ") + " }"
 	case KindRaw:
 		if n.elem == Invalid {
 			return t.held() + ".Pointer"
 		}
-		return t.held() + ".Ptr[" + t.String(n.elem) + "]"
+		return t.held() + ".Ptr[" + t.part(n.elem, brief) + "]"
 	case KindOptional:
 		// The signature of a function type takes what follows it, so a function that may
 		// be missing is written in parentheses.
 		if k := t.types[n.elem].kind; k == KindResult || k == KindFunc {
-			return "(" + t.String(n.elem) + ")?"
+			return "(" + t.part(n.elem, brief) + ")?"
 		}
-		return t.String(n.elem) + "?"
+		return t.part(n.elem, brief) + "?"
 	case KindResult:
-		err := t.String(n.key)
+		err := t.part(n.key, brief)
 		if t.types[n.key].kind == KindResult {
 			err = "(" + err + ")"
 		}
@@ -1330,9 +1351,9 @@ func (t Table) String(x Type) string {
 		case t.types[n.elem].kind == KindTuple && t.types[n.elem].count == 0:
 			return "! " + err
 		case t.types[n.elem].kind == KindResult || t.types[n.elem].kind == KindFunc:
-			return "(" + t.String(n.elem) + ") ! " + err
+			return "(" + t.part(n.elem, brief) + ") ! " + err
 		}
-		return t.String(n.elem) + " ! " + err
+		return t.part(n.elem, brief) + " ! " + err
 	case KindParam:
 		for i, p := range t.shownFor {
 			if p == x {
@@ -1377,7 +1398,7 @@ func (t Table) String(x Type) string {
 			case m.Mode == ModeInout:
 				mode = "inout "
 			}
-			parts = append(parts, mode+m.Name+strings.TrimPrefix(t.String(m.Sig), "func"))
+			parts = append(parts, mode+m.Name+strings.TrimPrefix(t.part(m.Sig, brief), "func"))
 		}
 		if n.count > 0 {
 			members := []string{}
@@ -1386,14 +1407,14 @@ func (t Table) String(x Type) string {
 				if n.tildes != 0 && t.tildes[int(n.tildes)-1+i] {
 					mark = "~"
 				}
-				members = append(members, mark+t.String(t.elems[int(n.first)+i]))
+				members = append(members, mark+t.part(t.elems[int(n.first)+i], brief))
 			}
 			parts = append(parts, strings.Join(members, " | "))
 		}
 		return "interface{ " + strings.Join(parts, "; ") + " }"
 	case KindStruct:
 		if n.cell {
-			return t.held() + ".Cell[" + t.String(t.fields[n.first].Type) + "]"
+			return t.held() + ".Cell[" + t.part(t.fields[n.first].Type, brief) + "]"
 		}
 		if n.count == 0 {
 			return "struct{}"
@@ -1402,9 +1423,9 @@ func (t Table) String(x Type) string {
 		for i := 0; i < int(n.count); i++ {
 			f := t.fields[int(n.first)+i]
 			if f.Embedded {
-				parts = append(parts, t.String(f.Type))
+				parts = append(parts, t.part(f.Type, brief))
 			} else {
-				parts = append(parts, f.Name+" "+t.String(f.Type))
+				parts = append(parts, f.Name+" "+t.part(f.Type, brief))
 			}
 		}
 		return "struct{ " + strings.Join(parts, "; ") + " }"
@@ -1413,7 +1434,7 @@ func (t Table) String(x Type) string {
 		if n.origin != Invalid {
 			args := []string{}
 			for i := 0; i < int(n.count); i++ {
-				args = append(args, t.String(t.elems[int(n.first)+i]))
+				args = append(args, t.part(t.elems[int(n.first)+i], brief))
 			}
 			name += "[" + strings.Join(args, ", ") + "]"
 		}
@@ -1428,7 +1449,7 @@ func (t Table) String(x Type) string {
 	case KindTuple:
 		parts := []string{}
 		for i := 0; i < int(n.count); i++ {
-			parts = append(parts, t.String(t.elems[int(n.first)+i]))
+			parts = append(parts, t.part(t.elems[int(n.first)+i], brief))
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
 	case KindFunc:
@@ -1450,9 +1471,9 @@ func (t Table) String(x Type) string {
 				}
 			}
 			if n.variadic && i == int(n.count)-1 {
-				parts = append(parts, lead+"..."+t.String(t.Elem(p)))
+				parts = append(parts, lead+"..."+t.part(t.Elem(p), brief))
 			} else {
-				parts = append(parts, lead+t.String(p))
+				parts = append(parts, lead+t.part(p, brief))
 			}
 		}
 		text := "func(" + strings.Join(parts, ", ") + ")"
@@ -1462,9 +1483,9 @@ func (t Table) String(x Type) string {
 		switch t.Count(n.results) {
 		case 0:
 		case 1:
-			text += " " + t.String(t.At(n.results, 0))
+			text += " " + t.part(t.At(n.results, 0), brief)
 		default:
-			text += " " + t.String(n.results)
+			text += " " + t.part(n.results, brief)
 		}
 		switch {
 		case n.borrows == 1:
@@ -1603,11 +1624,21 @@ func (t Table) Default(x Type) Type {
 // compared. An interface without members is comparable: whether the two values it holds
 // are is found when the program runs.
 func (t Table) Comparable(x Type) bool {
+	return t.comparable(x, map[Type]bool{})
+}
+
+// comparable is Comparable for a type that others hold: seen has the types that were
+// looked into. Each says all that it has to say the first time. A type that holds itself
+// in place is refused, and may be met here before.
+func (t Table) comparable(x Type, seen map[Type]bool) bool {
 	if t.types[x].kind == KindParam && t.grants(x, ConsComparable) {
 		// What the constraint says holds whatever the types of the set are built as.
 		return true
 	}
 	u := t.Underlying(x)
+	if seen[u] {
+		return true
+	}
 	n := t.types[u]
 	switch n.kind {
 	case KindInvalid, KindSlice, KindMap, KindTuple, KindFunc, KindResult, KindPointer:
@@ -1617,10 +1648,11 @@ func (t Table) Comparable(x Type) bool {
 		// nor a type argument, but a struct may hold one.
 		return t.grants(u, ConsComparable) || t.every(u, propComparable)
 	case KindArray, KindOptional:
-		return t.Comparable(n.elem)
+		return t.comparable(n.elem, seen)
 	case KindInterface:
+		seen[u] = true
 		for i := 0; i < int(n.count); i++ {
-			if !t.Comparable(t.elems[int(n.first)+i]) {
+			if !t.comparable(t.elems[int(n.first)+i], seen) {
 				return false
 			}
 		}
@@ -1629,8 +1661,9 @@ func (t Table) Comparable(x Type) bool {
 			// Nothing reads a cell but the code that reaches into it.
 			return false
 		}
+		seen[u] = true
 		for i := 0; i < int(n.count); i++ {
-			if !t.Comparable(t.fields[int(n.first)+i].Type) {
+			if !t.comparable(t.fields[int(n.first)+i].Type, seen) {
 				return false
 			}
 		}
@@ -1642,25 +1675,35 @@ func (t Table) Comparable(x Type) bool {
 // underlying type is not known yet: an instance that waits for a declaration (see
 // expand), or a type that is declared over one.
 func (t Table) HoldsUnmade(x Type) bool {
+	return t.holdsUnmade(x, map[Type]bool{})
+}
+
+// holdsUnmade is HoldsUnmade for a type that others hold: seen has the types that were
+// looked into. A type that holds itself in place is refused, and may be met here before.
+func (t Table) holdsUnmade(x Type, seen map[Type]bool) bool {
 	if x == Invalid {
 		return false
 	}
 	u := t.Underlying(x)
+	if seen[u] {
+		return false
+	}
+	seen[u] = true
 	n := t.types[u]
 	switch n.kind {
 	case KindInvalid:
 		return true
 	case KindArray, KindOptional:
-		return t.HoldsUnmade(n.elem)
+		return t.holdsUnmade(n.elem, seen)
 	case KindInterface:
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsUnmade(t.elems[int(n.first)+i]) {
+			if t.holdsUnmade(t.elems[int(n.first)+i], seen) {
 				return true
 			}
 		}
 	case KindStruct:
 		for i := 0; i < int(n.count); i++ {
-			if t.HoldsUnmade(t.fields[int(n.first)+i].Type) {
+			if t.holdsUnmade(t.fields[int(n.first)+i].Type, seen) {
 				return true
 			}
 		}

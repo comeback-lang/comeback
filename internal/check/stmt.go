@@ -140,6 +140,7 @@ func (c *checker) statement(node int32) {
 			declared := c.declareType(spec)
 			c.resolveType(declared)
 			c.holdsItself(declared)
+			c.emptyCircles()
 			c.unsettled--
 			if c.declsDone && c.unsettled == 0 {
 				c.checkArgsLater()

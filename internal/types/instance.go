@@ -26,6 +26,12 @@ import "strings"
 // stops it.
 const MaxDepth = 64
 
+// MaxParts is how many types a type argument may be made of, each counted as often as it
+// is written: see Parts. A type argument that holds the one before it twice, as in
+// `type A[T any] struct { next *A[Pair[T, T]]? }`, is a billion types large before it is
+// MaxDepth types deep.
+const MaxParts = 10000
+
 // SetTypeParams says that a named type is declared with type parameters.
 func (t *Table) SetTypeParams(named Type, params []Type) {
 	first := int32(len(t.elems))
@@ -123,7 +129,7 @@ func (t *Table) expand(x Type) {
 		}
 	}
 	for i := 0; i < int(n.count); i++ {
-		if t.Depth(t.elems[int(n.first)+i]) > MaxDepth {
+		if t.Beyond(t.elems[int(n.first)+i]) {
 			t.types[x].unexpanded = true
 			t.deep = append(t.deep, x)
 			t.endless = true
@@ -164,8 +170,8 @@ func (t Table) InstanceAt(i int) Type {
 	return t.insts[i]
 }
 
-// Deep returns the instances that were asked for with a type argument more than
-// MaxDepth types deep. Such an instance is made of nothing, and no instance is made
+// Deep returns the instances that were asked for with a type argument that passes the
+// limit (see Beyond). Such an instance is made of nothing, and no instance is made
 // of anything after the first of them until Resume is called.
 func (t Table) Deep() []Type {
 	return t.deep

@@ -920,7 +920,7 @@ func TestWholeFor(t *testing.T) {
 	}
 }
 
-// TestDepth covers what the limit on type arguments measures.
+// TestDepth covers what the limit on type arguments measures: how deep a type is written.
 func TestDepth(t *testing.T) {
 	c := newConstraints()
 	T := &c.T
@@ -943,5 +943,74 @@ func TestDepth(t *testing.T) {
 		if got := T.Depth(k.x); got != k.want {
 			t.Errorf("case %d: `%s` is %d deep, want %d", i, T.String(k.x), got, k.want)
 		}
+	}
+}
+
+// TestParts covers the other measure of the limit: how many types a type is made of.
+func TestParts(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	cases := []struct {
+		x    Type
+		want int
+	}{
+		{Int, 1},
+		{c.names, 1},
+		{T.Slice(Int), 2},
+		{T.Map(String, T.Slice(Int)), 4},
+		{T.Result(T.Slice(Int), Int), 4},
+		{T.Func([]Type{Int, Int}, []Mode{ModeDefault, ModeDefault}, []bool{false, false}, false, T.Tuple([]Type{Int, String})), 5},
+		{T.Struct([]Field{{Name: "a", Type: T.Slice(Int)}, {Name: "b", Type: T.Slice(Int)}}), 5},
+	}
+	for i, k := range cases {
+		if got := T.Parts(k.x); got != k.want {
+			t.Errorf("case %d: `%s` is made of %d types, want %d", i, T.String(k.x), got, k.want)
+		}
+		if T.Beyond(k.x) {
+			t.Errorf("case %d: `%s` passes the limit", i, T.String(k.x))
+		}
+	}
+	// A type that doubles at every step passes the limit long before it is too deep, and
+	// is counted and written in no time.
+	x := Int
+	for steps := 1; steps <= 60; steps++ {
+		x = T.Struct([]Field{{Name: "a", Type: x}, {Name: "b", Type: x}})
+		if got, want := T.Beyond(x), steps >= 13; got != want {
+			t.Errorf("a type that doubled %d times: beyond the limit is %v, want %v", steps, got, want)
+		}
+		if n := len(T.String(x)); n > 4000 {
+			t.Errorf("a type that doubled %d times is written with %d bytes", steps, n)
+		}
+	}
+	if got, want := T.String(x), "struct{ a ...; b ... }"; got != want {
+		t.Errorf("a type that doubled 60 times is written `%s`, want `%s`", got, want)
+	}
+	// What is small is written out beside what is not.
+	if got, want := T.String(T.Map(String, x)), "map[string]..."; got != want {
+		t.Errorf("a map of such a type is written `%s`, want `%s`", got, want)
+	}
+	// Depth alone passes the limit as well.
+	x = Int
+	for i := 0; i < MaxDepth; i++ {
+		x = T.Slice(x)
+	}
+	if !T.Beyond(x) || T.Beyond(T.Elem(x)) {
+		t.Errorf("a slice that is %d types deep: beyond the limit is %v, and %v for its element", T.Depth(x), T.Beyond(x), T.Beyond(T.Elem(x)))
+	}
+}
+
+// TestTypesInACircle covers what is asked of a type that holds itself in place while the
+// declarations are still being read: the answer comes, whatever it is.
+func TestTypesInACircle(t *testing.T) {
+	T := New()
+	u := T.NewNamed("U", 0)
+	T.SetUnderlying(u, T.Struct([]Field{{Name: "n", Type: Int}, {Name: "u", Type: T.Array(u, 2)}}))
+	if !T.Comparable(u) || T.HoldsUnmade(u) {
+		t.Errorf("a struct of numbers that holds itself: comparable %v, holds what is not made %v", T.Comparable(u), T.HoldsUnmade(u))
+	}
+	v := T.NewNamed("V", 0)
+	T.SetUnderlying(v, T.Struct([]Field{{Name: "v", Type: T.Optional(v)}, {Name: "s", Type: T.Slice(Int)}}))
+	if T.Comparable(v) {
+		t.Errorf("a struct that holds itself and a slice can be compared")
 	}
 }

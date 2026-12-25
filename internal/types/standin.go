@@ -118,6 +118,9 @@ func (t Table) Clone() Table {
 		c.interned[key] = x
 	}
 	c.asking = map[int]bool{}
+	// What was found of a type is found again: the types that the two tables add from
+	// here on have the same numbers.
+	c.written = map[Type]writtenAs{}
 	c.shown = []string{}
 	for _, x := range t.shown {
 		c.shown = append(c.shown, x)

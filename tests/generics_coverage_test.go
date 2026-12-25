@@ -572,12 +572,12 @@ var typeRules = []bodyRule{
 	{
 		section: gentypes, rule: "A type holds itself through an instance only behind a pointer or in a slice",
 		accepts: []use{{"gentype_union_embedding_and_moves", "left  *Tree[T]?"}, {"gentype_methods_and_interfaces", "next *Node[T]?"}},
-		fails:   []string{"gentype_holds_itself", "gentype_needed_by_its_constraint"},
+		fails:   []string{"gentype_holds_itself", "gentype_instance_holds_itself", "gentype_key_holds_itself", "gentype_needed_by_its_constraint"},
 	},
 	{
-		section: gentypes, rule: "A type that asks for deeper instances of itself without end is stopped at 64 types deep; a method whose result is a deeper instance is made only where it is called",
+		section: gentypes, rule: "A type that asks for deeper instances of itself without end is stopped at 64 types deep, or when its type argument is made of more than 10000; a method whose result is a deeper instance is made only where it is called",
 		accepts: []use{{"gentype_constraints", "func (l List[T]) Wrap() List[List[T]] {"}, {"gentype_constraints", "println(l.Len(), l.Wrap().Len())"}},
-		fails:   []string{"gentype_without_end", "gentype_without_end_through_an_interface", "gentype_method_without_end", "gentype_method_signature_too_deep", "gentype_method_called_too_deep"},
+		fails:   []string{"gentype_without_end", "gentype_growth_doubles", "gentype_without_end_through_an_interface", "gentype_method_without_end", "gentype_method_signature_too_deep", "gentype_method_called_too_deep"},
 	},
 	{
 		section: gentypes, rule: "The receiver of a method names the type parameters of its type, under any names or `_`; a name that is a type in scope is an error",

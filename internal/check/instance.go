@@ -257,12 +257,13 @@ func (c *checker) restNotInferred(node int32, fi int32, given int) {
 	})
 }
 
-// maxTypeDepth is how many types deep a type argument may be written. A function with
-// type parameters that asks for itself with a larger type argument each time, as
+// maxTypeDepth is how many types deep a type argument may be written, and types.MaxParts
+// how many types it may be made of (see types.Beyond). A function with type parameters
+// that asks for itself with a larger type argument each time, as
 // `func F[T any](x T) { F[[]T](...) }` does, would ask without end; since a program
 // declares a fixed number of such functions, asking without end must grow a type
 // without end, and the limit stops all of it.
-const maxTypeDepth = 64
+const maxTypeDepth = types.MaxDepth
 
 // Root returns the function that a function literal is written in, through the
 // literals around it: a negative number for one in the value of a package variable.
@@ -452,7 +453,7 @@ func (c *checker) instances() {
 				for _, t := range e.TArgs {
 					t = T.Subst(t, from, inst.TArgs)
 					targs = append(targs, t)
-					deep = deep || T.Depth(t) > maxTypeDepth
+					deep = deep || T.Beyond(t)
 				}
 				if deep {
 					c.tooDeep(node, index, e.Of-1, targs)
@@ -525,7 +526,7 @@ func (c *checker) instances() {
 					for _, t := range e.TArgs {
 						t = T.Subst(t, from, inst.TArgs)
 						targs = append(targs, t)
-						stood = stood && T.Depth(t) <= maxTypeDepth
+						stood = stood && !T.Beyond(t)
 					}
 					if !stood {
 						break
@@ -1004,7 +1005,7 @@ func (c *checker) refresh(from int32, to int32) {
 	c.info.Objects[to] = o
 }
 
-// tooDeep reports a type argument that is written more than maxTypeDepth types deep:
+// tooDeep reports a type argument that passes the limit (see types.Beyond):
 // node is the list that asks for it, inside the instance by, and of is the template
 // that is asked for with the type arguments targs.
 func (c *checker) tooDeep(node int32, by int32, of int32, targs []types.Type) {
@@ -1026,7 +1027,7 @@ func (c *checker) tooDeep(node int32, by int32, of int32, targs []types.Type) {
 	}
 	deepest := targs[0]
 	for _, t := range targs {
-		if T.Depth(t) > T.Depth(deepest) {
+		if T.Beyond(t) && !T.Beyond(deepest) || T.Depth(t) > T.Depth(deepest) {
 			deepest = t
 		}
 	}
@@ -1042,15 +1043,17 @@ func (c *checker) tooDeep(node int32, by int32, of int32, targs []types.Type) {
 		why = "cb makes one method for each instance of its type, and for each list of type arguments of its own, so a method that asks for itself on a type that grows each time would need methods without end"
 		help = "call `" + g.Name + "` on a value of a type that does not grow from one call to the next, and with type arguments of its own that do not grow either"
 	}
+	notes := []string{"the instances start with " + strings.Join(steps, ", then ") + ", and go on without end"}
+	if T.Depth(deepest) > types.MaxDepth {
+		// One that doubles at every step is too large to be shown.
+		notes = append(notes, "the type argument that passed the limit is `"+shown+"`")
+	}
+	notes = append(notes, why)
 	c.report(diag.Diagnostic{
 		Code:    diag.TypeTooDeep,
-		Message: "`" + name + "` is asked for with a type argument that is more than " + strconv.Itoa(maxTypeDepth) + " types deep",
+		Message: "`" + name + "` is asked for with a type argument that is " + c.beyond(deepest),
 		Primary: diag.Label{Span: c.span(node), Text: "each instance asks for another one here, with a larger type argument"},
-		Notes: []string{
-			"the instances start with " + strings.Join(steps, ", then ") + ", and go on without end",
-			"the type argument that passed the limit is `" + shown + "`",
-			why,
-		},
-		Help: []string{help},
+		Notes:   notes,
+		Help:    []string{help},
 	})
 }

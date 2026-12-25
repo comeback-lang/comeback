@@ -511,6 +511,7 @@ func (c *checker) resolveAll() {
 	for obj := int32(1); obj < last; obj++ {
 		c.holdsItself(obj)
 	}
+	c.emptyCircles()
 	c.typesDone = true
 	for _, k := range c.keysWait {
 		c.enterFile(k.file)

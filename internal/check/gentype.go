@@ -139,6 +139,26 @@ func (c *checker) tooDeepType(at int32, from int) bool {
 	return c.tooDeepTypeBy(at, from, types.Selection{}, -1)
 }
 
+// beyond says how a type passes the limit on type arguments (see types.Beyond).
+func (c *checker) beyond(t types.Type) string {
+	if c.info.Types.Depth(t) > types.MaxDepth {
+		return "more than " + strconv.Itoa(types.MaxDepth) + " types deep"
+	}
+	return "made of more than " + strconv.Itoa(types.MaxParts) + " types"
+}
+
+// beyondIn returns the type argument of an instance that passes the limit.
+func (c *checker) beyondIn(instance types.Type) types.Type {
+	T := &c.info.Types
+	args := T.TypeArgs(instance)
+	for _, t := range args {
+		if T.Beyond(t) {
+			return t
+		}
+	}
+	return instance
+}
+
 // tooDeepTypeIn is tooDeepType for a type that the body of an instance passed the
 // limit with: index is the instance. Where it is a method, the report says that the
 // body makes an instance of the method's own type that is deeper than its receiver:
@@ -197,11 +217,15 @@ func (c *checker) tooDeepTypeBy(at int32, from int, by types.Selection, in int32
 	if len(steps) > 0 {
 		notes = append(notes, "the instances start with "+strings.Join(steps, ", then ")+", and go on without end")
 	}
-	notes = append(notes, "the instance that passed the limit is `"+shown+"`")
+	passed := c.beyondIn(deep[0])
+	if T.Depth(passed) > types.MaxDepth {
+		// One that doubles at every step is too large to be shown.
+		notes = append(notes, "the instance that passed the limit is `"+shown+"`")
+	}
 	notes = append(notes, "an instance of a type is made of what the type is declared as, with the type arguments in place; a type that holds an instance of itself with a type argument that grows would need instances without end")
 	d := diag.Diagnostic{
 		Code:    diag.TypeTooDeep,
-		Message: "`" + name + "` is asked for with a type argument that is more than " + strconv.Itoa(types.MaxDepth) + " types deep",
+		Message: "`" + name + "` is asked for with a type argument that is " + c.beyond(passed),
 		Primary: diag.Label{Span: c.span(at), Text: "this asks for an instance of `" + name + "` that asks for another one, with a larger type argument each time"},
 		Notes:   notes,
 		Help:    []string{"hold an instance whose type argument does not grow: the type itself with its own type parameters, as in `*" + name + "[" + c.ownParams(origin) + "]?`"},
@@ -211,11 +235,11 @@ func (c *checker) tooDeepTypeBy(at int32, from int, by types.Selection, in int32
 		if len(recv) > 60 {
 			recv = recv[:28] + " ... " + recv[len(recv)-28:]
 		}
-		d.Primary.Text = "the signature of the method `" + by.Method.Name + "` asks for an instance of `" + name + "` that deep"
+		d.Primary.Text = "the signature of the method `" + by.Method.Name + "` asks for an instance of `" + name + "` that " + pick(T.Depth(passed) > types.MaxDepth, "deep", "large")
 		d.Notes = []string{
 			"the method belongs to `" + recv + "`, and its signature names a type that is deeper than the type it belongs to",
 			"the instance that passed the limit is `" + shown + "`",
-			"every type that a signature names is made when the method is asked for, and a type argument may be at most " + strconv.Itoa(types.MaxDepth) + " types deep",
+			"every type that a signature names is made when the method is asked for, and a type argument may be at most " + strconv.Itoa(types.MaxDepth) + " types deep, and made of at most " + strconv.Itoa(types.MaxParts),
 		}
 		d.Help = []string{"use the method on a value whose type is less deep"}
 	}
@@ -731,6 +755,30 @@ func (c *checker) holdsItself(obj int32) {
 	}
 }
 
+// emptyCircles makes every instance that holds itself in place one that is made of
+// nothing, where a mistake was reported: the instances of a type that was reported hold
+// themselves as it does, and so may those of a type that is none for another reason,
+// which holdsItself passes over.
+func (c *checker) emptyCircles() {
+	T := &c.info.Types
+	if len(c.diags) == 0 {
+		return
+	}
+	seen := map[types.Type]bool{}
+	for i := 0; i < T.NumInstances(); i++ {
+		for {
+			circle := c.heldIn(T.InstanceAt(i), seen, []types.Type{})
+			if len(circle) == 0 {
+				break
+			}
+			for _, t := range circle {
+				T.Blank(t)
+			}
+			seen = map[types.Type]bool{}
+		}
+	}
+}
+
 // waitsFor reports whether an instance that is not made waits for the type t, itself or
 // through what its type arguments are declared over. One that waits for a type whose
 // declaration is wrong does not: that was reported where it stands.
@@ -784,8 +832,9 @@ func (c *checker) overItself(obj int32) {
 
 // heldIn looks, among what a value of the type t holds in place, for a type that
 // holds itself, and returns the circle: from that type back to it; an empty list when
-// there is none. path holds the named types that led to t, and seen those that were
-// looked into.
+// there is none. path holds the named types that led to t, and seen the types that were
+// looked into to the end. A type without a name, such as `[2]Row[int]`, may be met again
+// on the way round, and leads on to the named type that closes the circle.
 func (c *checker) heldIn(t types.Type, seen map[types.Type]bool, path []types.Type) []types.Type {
 	T := &c.info.Types
 	none := []types.Type{}
@@ -802,7 +851,6 @@ func (c *checker) heldIn(t types.Type, seen map[types.Type]bool, path []types.Ty
 	if seen[t] {
 		return none
 	}
-	seen[t] = true
 	next := path
 	if T.Kind(t) == types.KindNamed {
 		next = types.CopyOf(path)
@@ -829,5 +877,6 @@ func (c *checker) heldIn(t types.Type, seen map[types.Type]bool, path []types.Ty
 			return found
 		}
 	}
+	seen[t] = true
 	return none
 }
