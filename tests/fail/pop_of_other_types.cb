@@ -1,0 +1,18 @@
+package main
+
+// `pop` is given a slice, and is a function: it is no method of one, and it yields one
+// value, an optional.
+
+func main() {
+	arr := [2]int{1, 2}
+	m := map[string]int{"a": 1}
+	o := ([]int?)([]int{1})
+	n := (int?)(1)
+	s := "text"
+	println(pop(&arr) == none, pop(&m) == none, pop(&o) == none, pop(&n) == none, pop(&s) == none)
+	xs := []int{1, 2}
+	p := new([]int{1, 2})
+	println(pop(&p) == none, pop(&xs[len(xs)-1]) == none, xs.pop() == none)
+	x, ok := pop(&xs)
+	println(x, ok)
+}

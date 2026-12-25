@@ -1762,7 +1762,7 @@ func (c *checker) unaryOf(node int32) operand {
 					Message: "`&` cannot be used here",
 					Primary: diag.Label{Span: source.Span{Start: n.Span.Start, End: n.Span.Start + 1}, Text: "a borrow is not a value that can be stored, returned or computed with"},
 					Notes: []string{
-						"`&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace` and `take`",
+						"`&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`",
 						"without the `&` the value would be taken out of where it is, which this place does not allow",
 					},
 					Help: []string{"to use the value where it is, declare a local variable for the borrow, `v := " + c.unwrapped(node) + "`, and use `v`"},
@@ -1776,7 +1776,7 @@ func (c *checker) unaryOf(node int32) operand {
 			Message: "`&` cannot be used here",
 			Primary: diag.Label{Span: source.Span{Start: n.Span.Start, End: n.Span.Start + 1}, Text: "a borrow is not a value that can be stored, returned or computed with"},
 			Notes: []string{
-				"`&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace` and `take`",
+				"`&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`",
 				"comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`",
 			},
 			Fixes: []diag.Fix{{Span: at, Replacement: "", Text: "remove the `&`"}},

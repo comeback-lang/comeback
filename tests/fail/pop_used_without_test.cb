@@ -1,0 +1,10 @@
+package main
+
+// The slice may be empty: what `pop` yields is an optional, and is unwrapped first.
+
+func main() {
+	xs := []int{1, 2}
+	total := pop(&xs) + 1
+	var n int = pop(&xs)
+	println(total, n)
+}

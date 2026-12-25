@@ -1,0 +1,10 @@
+error[E0802]: `pop` changes the place it is given, so the argument is written with `&`
+  at fail/pop_of_made_value.cb:11:14
+   |
+11 |     println(pop(made()) == none)
+   |                 ^^^^^^ `pop` writes to this
+   |
+note: the `&` shows, where the call is made, that the value may come back changed
+help: store the value in a variable, and pass the variable with `&`
+
+cb: found 1 error; run `cb explain E0802` to read more about it

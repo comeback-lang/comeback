@@ -405,7 +405,7 @@ type Operand struct {
 // UsesBase reports whether an assignment reads, or writes through, its place Base.
 func (s Stmt) UsesBase() bool {
 	switch s.Rv {
-	case RvWindow, RvMapEntry, RvMapEnd, RvMapNext, RvMapKey, RvMapValue, RvMapLookup, RvMapTake, RvTag, RvReplace, RvAddr:
+	case RvWindow, RvMapEntry, RvMapEnd, RvMapNext, RvMapKey, RvMapValue, RvMapLookup, RvMapTake, RvPop, RvTag, RvReplace, RvAddr:
 		return true
 	}
 	return false
@@ -524,6 +524,11 @@ const (
 	RvMapValue
 	RvMapLookup // the value of the map Base under the key A, as an optional: nothing when the map has no such entry, and none is made
 	RvMapTake   // as RvMapLookup, and the entry is removed from the map
+	// RvPop moves the last element out of the slice that the place Base holds, and makes
+	// that slice shorter by one: an optional, nothing when the slice is empty. The place
+	// is written through, as a borrow for writing would be, and the room of the slice stays
+	// as it is.
+	RvPop
 	// RvBuild is a value with alternatives: the alternative Alt, holding Args. With Flag the
 	// destination is a holder, Alt is the alternative that is there, and the one argument
 	// moves the result into it: a result that holds no value leaves the holder empty. Drop

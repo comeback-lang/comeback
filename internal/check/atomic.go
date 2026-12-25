@@ -24,7 +24,7 @@ func atomic(b Builtin) bool {
 // acts reports whether a builtin changes something, so that a statement which calls it
 // and drops what it yields still does its work.
 func acts(b Builtin) bool {
-	return b == BuiltinCopy || b == BuiltinDelete || b == BuiltinRecover || (atomic(b) && b != BuiltinAtomicLoad)
+	return b == BuiltinCopy || b == BuiltinDelete || b == BuiltinPop || b == BuiltinRecover || (atomic(b) && b != BuiltinAtomicLoad)
 }
 
 // atomicCall checks one of the seven atomic operations of package `unsafe`:

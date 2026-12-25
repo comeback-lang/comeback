@@ -1,0 +1,24 @@
+package main
+
+// `pop` makes a slice shorter, so it is given the place that owns the slice: a window is
+// a part of a slice, and an `inout` slice without `var` may be one.
+
+type Ints []int
+
+func (s inout Ints) Last() int? {
+	return pop(&s)
+}
+
+func fill(dst inout []int) int {
+	return pop(&dst) or { 0 }
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	w := xs[:2]
+	println(pop(&w) == none, pop(&xs[1:]) == none, pop(&xs[:1]) == none)
+	row := &xs
+	row = &xs[1:]
+	println(pop(&row) == none)
+	println(fill(&xs), Ints(xs).Last() == none)
+}

@@ -317,6 +317,8 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "lookup " + base + "[" + a + "]"
 	case RvMapTake:
 		value = "take " + base + "[" + a + "]"
+	case RvPop:
+		value = "pop " + base
 	case RvBuild:
 		value = "build " + AltName(p.Types, PlaceType(p, f, s.Dest), int(s.Alt))
 		if len(s.Args) > 0 {

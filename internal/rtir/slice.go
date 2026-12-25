@@ -36,8 +36,8 @@ get:
 ; The slice made extra elements longer. When its buffer has no room for them, the
 ; elements move to a new buffer of at least twice the size, and the old buffer stays:
 ; the caller gives it back. A length is never above the largest int: elements that take
-; no room could otherwise be counted past it. What lies past the length of a buffer is
-; zero.
+; no room could otherwise be counted past it. What lies past the length of a buffer owns
+; nothing.
 define internal { ptr, i64, i64 } @cb.slice.regrow(ptr %p, i64 %n, i64 %c, i64 %extra, i64 %size) {
 entry:
   %need = add i64 %n, %extra

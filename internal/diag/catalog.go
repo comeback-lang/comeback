@@ -940,8 +940,11 @@ without & to a parameter that only reads. A receiver of a slice type may be lent
 parameter declared inout without var, which takes a window and writes the elements only;
 a parameter declared inout var could grow the slice, and is refused.
 
+A receiver of a slice type keeps its length: the elements are cleaned up when the method
+returns, so it takes none of them out with pop, and does not grow the slice with append.
+
 Nor does the method call on its receiver a method that may give the receiver a new
-value: one that assigns it, gives it to swap, replace or take, lends it whole for
+value: one that assigns it, gives it to swap, replace, take or pop, lends it whole for
 writing, lets a variable borrow it whole, or calls such a method on it in turn. Reset
 assigns its receiver here:
 
@@ -2017,9 +2020,9 @@ range s.All() and not range s.All.
 `},
 	{InvalidArgument, "an argument that a builtin function cannot take", `
 Each builtin function accepts certain types: len takes a string, array, slice or map;
-cap an array or slice; append and copy slices; delete a map and a key; make a slice or
-map type and sizes; min and max numbers or strings; print and println numbers, strings
-and booleans.
+cap an array or slice; append, copy and pop slices; delete a map and a key; take an
+optional; make a slice or map type and sizes; min and max numbers or strings; print and
+println numbers, strings and booleans.
 
 Example of the mistake:
 
@@ -3095,8 +3098,7 @@ Example of the mistake:
         println(len(first.items))
     }
 
-There are three ways out, and the message names those that apply. To look at the value
-where it is, borrow it:
+The message names the ways out that apply. To look at the value where it is, borrow it:
 
     first := &boxes[0]
 
@@ -3114,8 +3116,16 @@ what a parameter lends, the values are exchanged where they are, by swap:
 
     swap(&boxes[0], &boxes[1])
 
-For an optional, take(&place) takes the value and leaves none. A function that keeps what
-it is given declares the parameter sink, and its caller gives the value away:
+For an optional, take(&place) takes the value and leaves none.
+
+The last element of a slice is the one that can leave it with nothing put in its place:
+pop(&s) moves it out and makes the slice shorter by one, so no cut follows it. The slice
+may be empty, so the call yields an optional:
+
+    last := pop(&boxes) or { return }
+
+A function that keeps what it is given declares the parameter sink, and its caller gives
+the value away:
 
     func keep(b sink Box) Box {
         return b
@@ -3159,7 +3169,7 @@ A function literal that is stored, returned or given away owns what it captures,
 values of move types that it uses are moved into it, by the same rule. Inside a function
 literal, a captured variable is never moved from: the literal may be called twice, and
 the second call would find nothing. There, replace and take are the way to take a value
-out.
+out, and pop is the one for the last element of a slice.
 
 A type with a cleanup method is a move type also when it is a number or a string, and
 three forms that would make a second value with the contents of the first are this error:
@@ -3347,7 +3357,7 @@ The prefix & borrows a place: it lends the variable, field or element itself, no
 of its value. It is written in a few positions only: on an argument for an inout
 parameter, on the right of := or = where a local borrow is made, after range, before the
 operand of a form that unwraps (if v := &x, &x or ..., &x.(T)), and on the arguments of
-swap, replace and take.
+swap, replace, take and pop.
 
 An argument for a parameter in the default mode is lent for reading without any mark, and
 an argument for a sink parameter is given away. Neither takes an &.
@@ -3696,7 +3706,8 @@ inout parameter is a place like any other, and can be assigned and appended to.
 
 The same holds for a variable that holds a window: swap, replace and take change values
 that their places own, and a window owns nothing. Name the elements to change, as in
-swap(&w[0], &w[1]).
+swap(&w[0], &w[1]). Nor does pop take an element out of a window: it makes the slice
+shorter, so it is given the place that owns the slice.
 
 A variable that is declared with & from a place that owns its slice is no window: it is
 that place, and swap(&row, &xs) after row := &grid[0] exchanges grid[0] and xs. It

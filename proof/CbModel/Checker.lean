@@ -844,6 +844,11 @@ def rvalue (c : Ctx) (s : Stmt) : AM AMade := do
     use c s.a
     change c ((← resolve c s.base).elem c.limit)
     pure .value
+  | .pop => do
+    -- A cut of the slice itself, which only a slice that may grow allows and which a `range`
+    -- loop over the slice does not go on past (Places and borrows, Slices).
+    change c (← resolve c s.base)
+    pure .value
   | .build =>
     match s.args.toList.filter fun o => o.kind == .copy && isMove prog.types o.type with
     | [] => do
@@ -1112,7 +1117,7 @@ def stmtWrites (f : Func) (s : Stmt) : List Nat :=
     let dest := if s.rv == .grow || s.rv == .append then rootOf s.dest else storeWrites f s.dest stands
     let other := match s.rv with
       | .copy => rootOf s.a.place
-      | .mapEntry | .mapTake | .replace => rootOf s.base
+      | .mapEntry | .mapTake | .pop | .replace => rootOf s.base
       | .window => if s.flag then rootOf s.base else []
       | _ => []
     dest ++ other

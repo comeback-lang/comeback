@@ -641,6 +641,12 @@ def rvalue (prog : Program) (f : Func) (s : Stmt) : M Made := do
     use prog f s.a
     change prog f (← resolve f s.base).elem
     pure .value
+  | .pop => do
+    -- The last element is moved out and the slice is cut short by one, in one step (Design
+    -- gaps, a value moved out of the end of a slice). The slice itself is changed, as by the
+    -- cut `s = s[:n]` (Places and borrows, Slices), and no element of it is left empty.
+    change prog f (← resolve f s.base)
+    pure .value
   | .build =>
     -- A value with alternatives built around a value of a move type that stays where it
     -- is borrows it, as a lookup that lends its key does (Places and borrows, Maps): only a

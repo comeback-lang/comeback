@@ -159,7 +159,7 @@ inductive StmtKind
 /-- How the value of an assignment is computed. -/
 inductive RvalueKind
   | use | unary | binary | convert | len | cap | makeSlice | makeMap | window | grow
-  | append | copy | mapEntry | mapEnd | mapNext | mapKey | mapValue | mapLookup | mapTake
+  | append | copy | mapEntry | mapEnd | mapNext | mapKey | mapValue | mapLookup | mapTake | pop
   | build | tag | interface | «as» | decode | new | replace | clone | closure | defer
   | runDefers | addr | data | offset | pointee | read | rawSlice | atomic | extern | errno
   | member

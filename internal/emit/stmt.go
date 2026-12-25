@@ -258,6 +258,8 @@ func (e *emitter) assign(s mir.Stmt) {
 		e.mapRvalue(s, owns)
 	case mir.RvMapLookup, mir.RvMapTake:
 		e.mapLookup(s, owns)
+	case mir.RvPop:
+		e.pop(s)
 	case mir.RvBuild:
 		e.build(s, owns)
 	case mir.RvTag:
@@ -425,8 +427,9 @@ func (e *emitter) window(s mir.Stmt) string {
 	room := size
 	if s.Flag {
 		// A truncation in place: the owner keeps all of its buffer. The elements that
-		// are cut off are freed, and their bytes set to zero: what lies past the
-		// length of a buffer owns nothing, so that an element can be stored there.
+		// are cut off are freed, and their bytes set to zero. What lies past the
+		// length of a buffer owns nothing, so that an element can be stored there; it
+		// need not be zero, since pop leaves the bytes of what it moved out.
 		room = e.part(sliceType, whole, 2)
 		if T.NeedsDrop(elem) {
 			length := e.part(sliceType, whole, 1)

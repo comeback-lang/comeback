@@ -756,10 +756,13 @@ func (v *verifier) stmt(s Stmt) {
 	if s.Fresh && (s.Rv != RvUse || s.Drops) {
 		v.fail("a first value that is computed in place, or that frees what was there")
 	}
-	if s.Rv == RvReplace {
+	if s.Rv == RvReplace || s.Rv == RvPop {
 		// The place is written through, as a borrow for writing would be.
 		if v.owned(s.Base) {
-			v.fail("what an interface value holds is replaced, and not through a borrow of the interface value")
+			v.fail("what an interface value holds is changed as a whole, and not through a borrow of the interface value")
+		}
+		if s.Rv == RvPop && shared(s.Dest) {
+			v.fail("what an interface value holds is written to")
 		}
 	} else if shared(s.Dest) || shared(s.Base) {
 		v.fail("what an interface value holds is written to")
@@ -991,6 +994,21 @@ func (v *verifier) stmt(s Stmt) {
 		// and the map lie elsewhere.
 		if (s.A.Reads() && s.A.Place.Global == s.Dest.Global && s.A.Place.Root == s.Dest.Root) || (s.Base.Global == s.Dest.Global && s.Base.Root == s.Dest.Root) {
 			v.fail("a " + v.name(dest) + " is built from a part of the place it is assigned to")
+		}
+	case RvPop:
+		t := v.place(s.Base)
+		if t == types.Invalid {
+			return
+		}
+		if v.kind(t) != types.KindSlice {
+			v.fail("the last element is taken out of a " + v.name(t))
+			return
+		}
+		if v.kind(dest) != types.KindOptional || !v.same(T.Elem(dest), T.Elem(T.Underlying(t))) {
+			v.fail("the last element of a " + v.name(t) + " is assigned to a place of type " + v.name(dest))
+		}
+		if s.Base.Global == s.Dest.Global && s.Base.Root == s.Dest.Root {
+			v.fail("the last element of a slice goes to a part of what holds the slice")
 		}
 	case RvClosure:
 		v.closure(s, dest)

@@ -1,0 +1,30 @@
+package main
+
+type Ints []int
+
+type Box struct {
+	items []Ints
+}
+
+func eat(b sink Box) int {
+	return len(b.items)
+}
+
+func eatAll(xs sink []Ints) int {
+	return len(xs)
+}
+
+// What is moved away has no last element to take out, on one way as on all of them.
+func main() {
+	xs := []Ints{Ints{1}, Ints{2}}
+	println(eatAll(xs))
+	pop(&xs)
+	b := Box{items: []Ints{Ints{1}}}
+	println(eat(b))
+	pop(&b.items)
+	ys := []Ints{Ints{1}}
+	if len(ys) > 1 {
+		println(eatAll(ys))
+	}
+	pop(&ys)
+}

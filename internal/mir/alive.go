@@ -133,7 +133,7 @@ func after(known tags, s Stmt, f Func, lent []bool, through []bool) {
 	if writes {
 		targets := []Place{}
 		switch {
-		case s.Kind == StmtSwap || (s.Kind == StmtAssign && s.Rv == RvReplace):
+		case s.Kind == StmtSwap || (s.Kind == StmtAssign && (s.Rv == RvReplace || s.Rv == RvPop)):
 			targets = append(targets, s.Dest, s.Base)
 		case s.Kind == StmtAssign:
 			targets = append(targets, s.Dest)

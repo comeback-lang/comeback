@@ -774,7 +774,7 @@ func (ls *loans) writes(b int, j int) []through {
 				span := pick(s.A, s.Span)
 				out = append(out, through{place: s.A.Place, span: span}, through{place: mir.Filled(f, s.A.Place), span: span})
 			}
-		case mir.RvReplace, mir.RvMapEntry, mir.RvMapTake:
+		case mir.RvReplace, mir.RvMapEntry, mir.RvMapTake, mir.RvPop:
 			out = append(out, through{place: s.Base, span: s.Span})
 		case mir.RvWindow, mir.RvMapKey, mir.RvMapValue:
 			if s.Mut && !carried {
@@ -1060,7 +1060,7 @@ func (ls *loans) accesses(b int, j int) []access {
 		out = append(out, access{place: part(s.Base, partValue), how: accRead, span: s.Span})
 	case mir.RvMapTake:
 		out = append(out, access{place: elems(s.Base), how: accWrite, span: s.Span})
-	case mir.RvReplace:
+	case mir.RvReplace, mir.RvPop:
 		out = append(out, access{place: s.Base, how: accWrite, span: s.Span})
 	}
 	if ls.lentHeader(s.Dest) {

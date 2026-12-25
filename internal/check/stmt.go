@@ -1065,6 +1065,21 @@ func (c *checker) calls(node int32) int {
 	return count
 }
 
+// yieldsOptional returns, for a call of `pop` or `delete`, when the value they yield is
+// absent, and an empty text for every other expression.
+func (c *checker) yieldsOptional(node int32) string {
+	node = c.strip(node)
+	if call := c.info.Calls[node]; c.tree.Node(node).Kind == syntax.NodeCall && call.Kind == CallBuiltin {
+		switch call.Builtin {
+		case BuiltinPop:
+			return "`pop` yields `none` for an empty slice"
+		case BuiltinDelete:
+			return "`delete` yields `none` where the key is not in the map"
+		}
+	}
+	return ""
+}
+
 // several checks the one value on the right of an assignment or declaration with
 // several names on the left: it must be a call that returns that many values.
 func (c *checker) several(x *operand, names int32, value int32, what string) bool {
@@ -1092,6 +1107,16 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 			Related: []diag.Label{{Span: left, Text: plural(nl, what)}},
 			Notes:   []string{"in Go the second value says whether the assertion held; in comeback the optional type `" + c.typeName(x.typ) + "` does that"},
 			Help:    []string{"`if v := " + c.text(value) + " { ... } else { ... }` runs the first block when the assertion holds, and `" + c.text(value) + " or { ... }` gives a value to use when it does not"},
+		})
+		return false
+	case x.mode == modeValue && c.yieldsOptional(value) != "":
+		c.report(diag.Diagnostic{
+			Code:    diag.AssignmentCount,
+			Message: "comeback has no two value form of `" + c.text(value) + "`",
+			Primary: diag.Label{Span: c.span(value), Text: "this yields one value of type `" + c.typeName(x.typ) + "`, which may be absent"},
+			Related: []diag.Label{{Span: left, Text: plural(nl, what)}},
+			Notes:   []string{"where Go would return a second value that says whether there is one, " + c.yieldsOptional(value) + "; the optional type `" + c.typeName(x.typ) + "` says so"},
+			Help:    []string{"`if v := " + c.text(value) + " { ... } else { ... }` runs the first block when the value is there, and `" + c.text(value) + " or { ... }` gives a value to use when it is not"},
 		})
 		return false
 	case x.mode == modeValue && T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) == types.KindTuple && T.Count(T.Value(x.typ)) == nl:

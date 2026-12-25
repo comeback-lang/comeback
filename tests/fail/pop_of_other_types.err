@@ -1,0 +1,76 @@
+error[E0422]: `pop` takes the last element out of a slice, and `arr` is a `[2]int`
+  at fail/pop_of_other_types.cb:12:14
+   |
+12 |     println(pop(&arr) == none, pop(&m) == none, pop(&o) == none, pop(&n) == none, pop(&s) == none)
+   |                 ^^^^ not a slice
+   |
+help: an array holds a value at every index for as long as it lives; keep the values in a slice to take them out one by one
+
+error[E0422]: `pop` takes the last element out of a slice, and `m` is a `map[string]int`
+  at fail/pop_of_other_types.cb:12:33
+   |
+12 |     println(pop(&arr) == none, pop(&m) == none, pop(&o) == none, pop(&n) == none, pop(&s) == none)
+   |                                    ^^ not a slice
+   |
+help: `delete(m, key)` removes an entry of a map and yields what it held
+
+error[E0422]: `pop` takes the last element out of a slice, and `o` is a `[]int?`
+  at fail/pop_of_other_types.cb:12:50
+   |
+12 |     println(pop(&arr) == none, pop(&m) == none, pop(&o) == none, pop(&n) == none, pop(&s) == none)
+   |                                                     ^^ not a slice
+   |
+help: look inside first, and pop from what it holds: `if s := &o { ... pop(&s) ... }`
+
+error[E0422]: `pop` takes the last element out of a slice, and `n` is an `int?`
+  at fail/pop_of_other_types.cb:12:67
+   |
+12 |     println(pop(&arr) == none, pop(&m) == none, pop(&o) == none, pop(&n) == none, pop(&s) == none)
+   |                                                                      ^^ not a slice
+   |
+help: `take(&n)` yields what an optional holds and leaves `none` in it
+
+error[E0422]: `pop` takes the last element out of a slice, and `s` is a `string`
+  at fail/pop_of_other_types.cb:12:84
+   |
+12 |     println(pop(&arr) == none, pop(&m) == none, pop(&o) == none, pop(&n) == none, pop(&s) == none)
+   |                                                                                       ^^ not a slice
+   |
+help: a string is cut short by an assignment: `s = s[:len(s)-1]` leaves out its last byte
+
+error[E0422]: `pop` takes the last element out of a slice, and `p` is a `*[]int`
+  at fail/pop_of_other_types.cb:15:14
+   |
+15 |     println(pop(&p) == none, pop(&xs[len(xs)-1]) == none, xs.pop() == none)
+   |                 ^^ not a slice
+   |
+help: the slice is what the pointer owns: `pop(&*p)`
+
+error[E0422]: `pop` takes the last element out of a slice, and `xs[len(xs)-1]` is an `int`
+  at fail/pop_of_other_types.cb:15:31
+   |
+15 |     println(pop(&p) == none, pop(&xs[len(xs)-1]) == none, xs.pop() == none)
+   |                                  ^^^^^^^^^^^^^^ not a slice
+   |
+help: `pop` is given the slice, not an element of it: `pop(&xs)` takes the last element out
+
+error[E0219]: `[]int` has no field or method `pop`
+  at fail/pop_of_other_types.cb:15:59
+   |
+15 |     println(pop(&p) == none, pop(&xs[len(xs)-1]) == none, xs.pop() == none)
+   |                                                              ^^^ nothing in `[]int` has this name
+   |
+note: `[]int` has no fields and no methods
+help: `pop` is a function: `pop(&xs)` takes the last element out, and yields `none` when the slice is empty
+
+error[E0411]: comeback has no two value form of `pop(&xs)`
+  at fail/pop_of_other_types.cb:16:11
+   |
+16 |     x, ok := pop(&xs)
+   |     ~~~~~ 2 variables
+   |              ^^^^^^^^ this yields one value of type `int?`, which may be absent
+   |
+note: where Go would return a second value that says whether there is one, `pop` yields `none` for an empty slice; the optional type `int?` says so
+help: `if v := pop(&xs) { ... } else { ... }` runs the first block when the value is there, and `pop(&xs) or { ... }` gives a value to use when it is not
+
+cb: found 9 errors; run `cb explain E0422` to read more about the first

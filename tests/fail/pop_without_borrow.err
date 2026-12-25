@@ -1,0 +1,33 @@
+error[E0802]: `pop` changes the place it is given, so the argument is written with `&`
+  at fail/pop_without_borrow.cb:9:14
+  |
+9 |     println(pop(xs) == none, pop(&made()) == none)
+  |                 ^^ `pop` writes to this
+  |
+note: the `&` shows, where the call is made, that the value may come back changed
+help: add the `&`
+  |
+9 |     println(pop(&xs) == none, pop(&made()) == none)
+  |                 +
+
+error[E0803]: `pop` changes a place, and `made()` is a value that no variable holds
+  at fail/pop_without_borrow.cb:9:31
+  |
+9 |     println(pop(xs) == none, pop(&made()) == none)
+  |                                  ^^^^^^^ there is nothing here to change
+  |
+help: store the value in a variable first
+
+error[E0206]: `pop` takes 1 argument, but none was given
+  at fail/pop_without_borrow.cb:10:14
+   |
+10 |     println(pop() == none, pop(&xs, 1) == none)
+   |                 ^ an argument is missing
+
+error[E0206]: `pop` takes 1 argument, but 2 were given
+  at fail/pop_without_borrow.cb:10:34
+   |
+10 |     println(pop() == none, pop(&xs, 1) == none)
+   |                                     ^ unexpected
+
+cb: found 4 errors; run `cb explain E0802` to read more about the first

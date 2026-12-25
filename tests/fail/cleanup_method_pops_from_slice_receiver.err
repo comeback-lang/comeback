@@ -1,0 +1,27 @@
+error[E0223]: the cleanup method of `Pool` cannot take elements out of its receiver `p`
+  at fail/cleanup_method_pops_from_slice_receiver.cb:17:16
+   |
+16 | func (p inout var Pool) cleanup() {
+   |       ~ `p` is the value that is being cleaned up
+17 |     for r := pop(&p) {
+   |                   ^ `pop` makes `p` shorter by one
+   |
+note: a cleanup method releases what its receiver stands for and leaves the value as it is: when the method returns, the elements that `p` holds are cleaned up one after the other
+help: to do something with each element first, loop over them: `for i := range p { ... p[i] ... }`
+help: to take the elements out one by one, make `Pool` a struct with a field that holds the slice: a field of the receiver may be changed
+
+error[E0223]: the cleanup method of `Queue` cannot call `Last` on its receiver `q`, since `Last` takes elements out of it
+  at fail/cleanup_method_pops_from_slice_receiver.cb:29:11
+   |
+25 |     return pop(&q)
+   |                 ~ `Last` takes an element out of its receiver here
+  ...
+28 | func (q inout var Queue) cleanup() {
+   |       ~ `q` is the value that is being cleaned up
+29 |     for r := q.Last() {
+   |              ^^^^^^ `Last` is lent `q` whole for writing
+   |
+note: a cleanup method releases what its receiver stands for and leaves the value as it is: when the method returns, the elements that `q` holds are cleaned up one after the other
+help: change the elements of `q` here, or call a method whose receiver is declared `inout` without `var`: it takes a window of the elements, and never gives `q` a new value
+
+cb: found 2 errors; run `cb explain E0223` to read more about the first

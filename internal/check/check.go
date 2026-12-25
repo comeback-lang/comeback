@@ -61,6 +61,7 @@ const (
 	BuiltinMin
 	BuiltinNew
 	BuiltinPanic
+	BuiltinPop
 	BuiltinPrint
 	BuiltinPrintln
 	BuiltinRecover
@@ -98,7 +99,7 @@ var builtinNames = []string{
 	BuiltinNone: "", BuiltinAppend: "append", BuiltinCap: "cap", BuiltinClear: "clear",
 	BuiltinClone: "clone", BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len",
 	BuiltinMake: "make", BuiltinMax: "max", BuiltinMin: "min", BuiltinNew: "new",
-	BuiltinPanic: "panic", BuiltinPrint: "print", BuiltinPrintln: "println",
+	BuiltinPanic: "panic", BuiltinPop: "pop", BuiltinPrint: "print", BuiltinPrintln: "println",
 	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinSwap: "swap", BuiltinTake: "take",
 	BuiltinPtr: "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
 	BuiltinSliceData: "unsafe.SliceData", BuiltinStringData: "unsafe.StringData",

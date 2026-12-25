@@ -2907,7 +2907,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		return []Proj{anyIndex(), {Kind: ProjField, Field: which}}
 	}
 	switch s.Rv {
-	case RvReplace:
+	case RvReplace, RvPop:
 		if c.lentBits(s.Base) {
 			// The value that is taken out would have two owners, and the local a value
 			// that nothing frees.

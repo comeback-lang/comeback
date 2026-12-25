@@ -1,0 +1,44 @@
+package main
+
+// A panic after `pop` finds the value with the variable that took it and the slice
+// without it, so each value is cleaned up once.
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+func fails(name string) int {
+	panic("at " + name)
+}
+
+func stopped(rs inout var []Res) {
+	defer func() {
+		println("recovered", recover() != none)
+	}()
+	r := pop(&rs) or { return }
+	println("holding", r.name, fails(r.name))
+}
+
+func filled(rs inout var []Res) {
+	defer func() {
+		println("recovered", recover() != none)
+	}()
+	// The second argument stops the call, and the first already owns its value.
+	both(pop(&rs) or { return }, fails("both"))
+}
+
+func both(r sink Res, n int) {
+	println("not reached", r.name, n)
+}
+
+func main() {
+	rs := []Res{Res{name: "a"}, Res{name: "b"}, Res{name: "c"}}
+	stopped(&rs)
+	println(len(rs))
+	filled(&rs)
+	println(len(rs))
+}

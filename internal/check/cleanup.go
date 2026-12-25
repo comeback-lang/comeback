@@ -1041,6 +1041,35 @@ func (c *checker) receiverRenewed(place int32, how string) bool {
 	return true
 }
 
+// receiverPopped reports a cleanup method that takes elements out of its receiver with
+// `pop`: the receiver keeps its length, as it keeps its value (see receiverRenewed).
+// place is the node that names the slice.
+func (c *checker) receiverPopped(place int32) bool {
+	o, f, ok := c.cleanupReceiver(place)
+	if !ok {
+		c.renewed(place, place, -1, renewPop)
+		return false
+	}
+	name := c.typeName(f.RecvType)
+	c.report(diag.Diagnostic{
+		Code:    diag.BadCleanup,
+		Message: "the cleanup method of `" + name + "` cannot take elements out of its receiver `" + o.Name + "`",
+		Primary: diag.Label{Span: c.span(place), Text: "`pop` makes `" + o.Name + "` shorter by one"},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is the value that is being cleaned up"}},
+		Notes:   []string{c.poppedNote(o.Name)},
+		Help: []string{
+			"to do something with each element first, loop over them: `for i := range " + o.Name + " { ... " + o.Name + "[i] ... }`",
+			"to take the elements out one by one, make `" + name + "` a struct with a field that holds the slice: a field of the receiver may be changed",
+		},
+	})
+	return true
+}
+
+// poppedNote says why a cleanup method takes no element out of its receiver.
+func (c *checker) poppedNote(name string) string {
+	return "a cleanup method releases what its receiver stands for and leaves the value as it is: when the method returns, the elements that `" + name + "` holds are cleaned up one after the other"
+}
+
 // cleanupReceiver reports whether a place is, as a whole, the receiver of the cleanup
 // method that is being checked, and returns it and the method.
 func (c *checker) cleanupReceiver(place int32) (Object, Func, bool) {
@@ -1079,6 +1108,7 @@ const (
 	renewLend                // it is lent whole for writing
 	renewBorrow              // a variable borrows it whole
 	renewByCall              // a method that is called on it may give it one
+	renewPop                 // `pop` takes an element out of it
 )
 
 // renewal is a way a method gives its receiver a new value: a statement of its own, or
@@ -1111,6 +1141,8 @@ func (c *checker) renewedHere(r renewal) string {
 		return name + " borrows its receiver whole here"
 	case renewByCall:
 		return name + " calls `" + c.info.Funcs[r.call].Name + "` on its receiver here"
+	case renewPop:
+		return name + " takes an element out of its receiver here"
 	}
 	return name + " gives its receiver a new value here"
 }
@@ -1178,6 +1210,10 @@ func (c *checker) renewingCalls() {
 			seen++
 		}
 		d.Related = append(d.Related, diag.Label{Span: c.span(c.renewals[at].node), Text: c.renewedHere(c.renewals[at])})
+		if c.renewals[at].how == renewPop {
+			d.Message = "the cleanup method of `" + c.typeName(f.RecvType) + "` cannot call `" + called + "` on its receiver `" + o.Name + "`, since `" + called + "` takes elements out of it"
+			d.Notes = []string{c.poppedNote(o.Name)}
+		}
 		c.report(d)
 	}
 }

@@ -1155,6 +1155,12 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		l.build(empty, mir.AltAbsent, []mir.Operand{}, span)
 		place, _ := l.commit(from)
 		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvReplace, Base: place, A: l.give(mir.Copy(empty, t))}, span)}
+	case check.BuiltinPop:
+		// The element moves out, and the slice is shorter by one: one step, after which
+		// no element of the slice is without a value.
+		from := l.pathFor(arg(0), true)
+		place, _ := l.commit(from)
+		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvPop, Base: place}, span)}
 	case check.BuiltinClone:
 		// The value is read where it is, and the copy owns everything it holds. A copy
 		// of a value of a copy type is the value.

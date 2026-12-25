@@ -1,0 +1,31 @@
+package main
+
+// What `pop` is given is changed. A slice parameter is then declared `inout var`, a
+// parameter that holds the slice `inout`, and what a loop lends from a slice that is only
+// read is only read as well.
+
+var table = []int{1, 2}
+
+type Stack struct {
+	items []int
+}
+
+func (s Stack) Pop() int? {
+	return pop(&s.items)
+}
+
+func last(xs []int) int? {
+	return pop(&xs)
+}
+
+func rows(list [][]int) {
+	for _, row := range &list {
+		println(pop(&row) == none)
+	}
+}
+
+func main() {
+	s := Stack{items: []int{1}}
+	rows([][]int{[]int{1}})
+	println(s.Pop() == none, last(s.items) == none, pop(&table) == none)
+}

@@ -52,7 +52,7 @@ func Written(p Program, f Func) []bool {
 						mark(s.A.Place)
 						mark(Filled(f, s.A.Place))
 					}
-				case RvReplace, RvMapEntry, RvMapTake:
+				case RvReplace, RvMapEntry, RvMapTake, RvPop:
 					mark(s.Base)
 				case RvWindow, RvMapKey, RvMapValue:
 					if s.Mut {

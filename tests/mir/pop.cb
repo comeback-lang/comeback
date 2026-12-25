@@ -1,0 +1,28 @@
+package main
+
+// `pop` is one statement: the place is written through, the element moves to the optional
+// that the statement fills, and no element is without a value at any point.
+
+type Stack struct {
+	items []string
+}
+
+func (s inout Stack) Pop() string? {
+	return pop(&s.items)
+}
+
+func drain(xs inout var []int) int {
+	n := 0
+	for x := pop(&xs) {
+		n += x
+	}
+	return n
+}
+
+func main() {
+	s := Stack{items: []string{"a", "b"}}
+	pop(&s.items)
+	println(s.Pop() or { "none" })
+	xs := []int{1, 2}
+	println(drain(&xs))
+}

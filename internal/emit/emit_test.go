@@ -244,6 +244,36 @@ func main() {
 	}
 }
 
+// TestPopMarksWhatItLeaves: the element that `pop` moves out leaves its place in the room
+// of the slice, past the length. A build for the sanitizer marks that place, as it marks
+// the room of a slice that is cut short, so that a borrow which outlived the element stops
+// the program; and it takes the mark off before the slice grows into the room again.
+func TestPopMarksWhatItLeaves(t *testing.T) {
+	text := `package main
+
+func main() {
+	xs := []int{1, 2, 3}
+	pop(&xs)
+	xs = append(xs, 4)
+	println(len(xs))
+}
+`
+	ir := emitText(t, "left.cb", text, emit.Options{Sanitize: true})
+	body := ir[strings.Index(ir, "@main.main("):]
+	body = body[:strings.Index(body, "\n}\n")]
+	have, grow := strings.Index(body, "\nhave"), strings.Index(body, "@cb.slice.grow(")
+	if have < 0 || grow < have {
+		t.Fatalf("main.main does not take an element out and grow then:\n%s", body)
+	}
+	marked := strings.Index(body[have:grow], "call void @__asan_poison_memory_region(ptr %t")
+	if marked < 0 || !strings.Contains(body[have+marked:grow], "call void @__asan_unpoison_memory_region(ptr %t") {
+		t.Errorf("the place that pop leaves is not marked, or the mark is there when the slice grows:\n%s", body)
+	}
+	if plain := emitText(t, "left.cb", text, emit.Options{}); strings.Contains(plain, "__asan") {
+		t.Errorf("a build without the sanitizer has marks for it")
+	}
+}
+
 // TestEveryCutBuilds runs the whole front end on every test program cut at every
 // byte. Most cuts are not programs, and the few that are (a program that ends early
 // and still makes sense) must go all the way to LLVM IR: the passes after the checker
@@ -415,7 +445,8 @@ func TestSecondCheckStopsWhatLoweringMissed(t *testing.T) {
 // computed from an index that is not a constant is preceded by a comparison that
 // leaves to the block of the second check. The one other form is a loop the emitter
 // writes itself, over the elements of a slice it frees or copies: there the index is
-// the loop's own, compared with the end of the stretch before every element.
+// the loop's own, compared with the end of the stretch before every element. And `pop`
+// computes its index itself, as the length less one, behind a branch on a length of 0.
 func TestSecondCheckIsAtEveryUse(t *testing.T) {
 	element := regexp.MustCompile(`^element\d+:$`)
 	// The element of a slice or a string at a variable index: the pointer to the
@@ -442,6 +473,7 @@ func TestSecondCheckIsAtEveryUse(t *testing.T) {
 			if i >= 2 && element.MatchString(lines[i-1]) && strings.Contains(lines[i-2], "br i1 ") && strings.Contains(lines[i-3], " = icmp ult i64 ") {
 				guarded = true
 			}
+			guarded = guarded || popped(lines, i)
 			if !guarded {
 				t.Errorf("%s: an address is computed from an index without the second check before it:\n%s", path, line)
 			}
@@ -451,6 +483,23 @@ func TestSecondCheckIsAtEveryUse(t *testing.T) {
 	if checked < 100 {
 		t.Errorf("only %d indexed addresses were found in the run suite; the pattern no longer matches what the emitter writes", checked)
 	}
+}
+
+// popped reports whether the address at a line of the IR is that of the element which
+// `pop` moves out: its index is a length less one, and the block starts where a branch has
+// found that this length is not 0.
+func popped(lines []string, at int) bool {
+	index := regexp.MustCompile(`, i64 (%t\d+)$`).FindStringSubmatch(lines[at])
+	for i := at - 1; i >= 2 && i >= at-8 && index != nil; i-- {
+		length := regexp.MustCompile(`^  (%t\d+) = sub i64 (%t\d+), 1$`).FindStringSubmatch(lines[i])
+		if length == nil || length[1] != index[1] {
+			continue
+		}
+		block := strings.TrimSuffix(lines[i-1], ":")
+		left := regexp.MustCompile(`^  br i1 (%t\d+), label %none\d+, label %(have\d+)$`).FindStringSubmatch(lines[i-2])
+		return left != nil && left[2] == block && strings.Contains(lines[i-3], left[1]+" = icmp eq i64 "+length[2]+", 0")
+	}
+	return false
 }
 
 // TestEveryFunctionProbesItsFrame: a frame that is larger than the guard below the

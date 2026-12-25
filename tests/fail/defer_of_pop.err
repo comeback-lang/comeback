@@ -1,0 +1,11 @@
+error[E0199]: deferred calls of the builtin `pop` are not supported yet
+  at fail/defer_of_pop.cb:5:8
+  |
+5 |     defer pop(&xs)
+  |           ^^^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: defer a function literal that makes the call: `defer func() { pop(&xs) }()`
+help: the literal reads the arguments when it runs, at the end of the function, not at the `defer` statement
+
+cb: found 1 error; run `cb explain E0199` to read more about it

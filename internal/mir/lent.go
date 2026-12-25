@@ -242,7 +242,7 @@ func replaces(p Program, carried [][]bool) [][]bool {
 					if !s.Binds() {
 						mark(s.Dest)
 					}
-					if s.Rv == RvReplace {
+					if s.Rv == RvReplace || s.Rv == RvPop {
 						mark(s.Base)
 					}
 					if grows(p, f, s) {

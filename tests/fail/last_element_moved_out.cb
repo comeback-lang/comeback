@@ -1,0 +1,62 @@
+package main
+
+// An element of a move type does not leave its slice by an index, also where it is the
+// last one. The message names `pop`, which takes the last element out: first where the
+// index is `len(s)-1`, also in a function literal, whose captured slice is changed where it
+// is; last, and with what it holds for, where the index only may be the last one; and with
+// the mode that is missing where the slice is a parameter that is only read. It is not
+// named for a window, nor where two elements are exchanged, which `swap` does. Where the
+// program has a `pop` of its own, the message says that this one hides the other.
+
+type Ints []int
+
+type Stack[T any] struct {
+	items []T
+}
+
+func (s inout Stack[T]) Pop() T {
+	return s.items[len(s.items)-1]
+}
+
+func (s Stack[T]) Top() T {
+	return s.items[len(s.items)-1]
+}
+
+func grid(w inout []Ints) Ints {
+	return w[len(w)-1]
+}
+
+func newest(list []Ints) Ints {
+	return list[len(list)-1]
+}
+
+func hidden(rows inout var []Ints, pop int) int {
+	return pop + eat(rows[len(rows)-1])
+}
+
+func sort(rows inout var []Ints) {
+	for i := 1; i < len(rows); i++ {
+		for j := i; j > 0 && len(rows[j]) < len(rows[j-1]); j-- {
+			rows[j], rows[j-1] = rows[j-1], rows[j]
+		}
+	}
+}
+
+func eat(x sink Ints) int {
+	return len(x)
+}
+
+func main() {
+	rows := []Ints{Ints{1}, Ints{2}}
+	last := rows[len(rows)-1]
+	n := len(rows)
+	other := rows[n-1]
+	println(len(last), len(other), eat(rows[n - 1]), eat(rows[0]))
+	f := func() Ints { return rows[len(rows)-1] }
+	println(len(f()), eat(rows[2-1]), eat(rows[:2][n-1]))
+	w := rows[:1]
+	x := w[len(w)-1]
+	pair := [2]Ints{Ints{1}, Ints{2}}
+	y := pair[n-1]
+	println(len(x), len(y))
+}

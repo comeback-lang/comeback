@@ -650,6 +650,12 @@ func (c *checker) moves(t types.Type) string {
 // frozen reports a write through a parameter or receiver that is read only. verb says
 // what the write does, to follow the name of the place: "is assigned", "is grown".
 func (c *checker) frozen(node int32, root int32, action string) {
+	c.frozenAs(node, root, action, false)
+}
+
+// frozenAs is frozen for a write that may also be one to the length of a slice, as the one
+// of `pop`: such a parameter is declared `inout var`, where it is itself the slice.
+func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 	if cut := c.cut(node); cut != 0 && !c.locked(root) {
 		c.cutWritten(node, cut, action)
 		return
@@ -678,11 +684,16 @@ func (c *checker) frozen(node int32, root int32, action string) {
 		d.Notes = []string{c.moves(o.Type) + ", and the function that a loop ranges over lends each value as its `yield` says: only a `yield` that takes the value with `inout` lets the loop change it"}
 	}
 	f := c.info.Funcs[o.Func]
+	whole := length && !o.Loop && c.tree.Node(c.strip(c.operandOf(node))).Kind == syntax.NodeIdent && c.info.Types.Under(o.Type) == types.KindSlice
+	mode := pick(whole, "inout var", "inout")
 	if f.Recv == root {
 		recv := c.tree.Node(c.tree.Node(f.Decl).D)
-		d.Fixes = []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "declare the receiver `inout`"}}
+		d.Fixes = []diag.Fix{{Span: c.span(recv.B), Replacement: mode + " " + c.tree.Text(recv.B), Text: "declare the receiver `" + mode + "`"}}
 	} else {
 		d.Help = []string{c.modeHelp(root, types.ModeInout)}
+		if whole {
+			d.Help[0] = "to change how many elements the caller's slice has, declare the " + what + " `inout var`: `" + o.Name + " inout var " + c.typeName(o.Type) + "`; the caller then passes the variable that owns the slice with `&`"
+		}
 	}
 	if c.lentSlice(root) && c.tree.Node(c.strip(node)).Kind == syntax.NodeIdent {
 		// The whole parameter is assigned: the one thing it can be given is another
@@ -832,6 +843,8 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return c.replaceCall(node)
 		case BuiltinTake:
 			return c.takeCall(node)
+		case BuiltinPop:
+			return c.popCall(node)
 		}
 	}
 	if n.Flag&syntax.FlagVariadic != 0 {

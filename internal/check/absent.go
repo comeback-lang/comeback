@@ -483,6 +483,8 @@ func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
 			}
 		case call.Kind == CallBuiltin && call.Builtin == BuiltinDelete:
 			d.Notes = append(d.Notes, "`delete` yields the entry it removed as an optional, because the key may be missing")
+		case call.Kind == CallBuiltin && call.Builtin == BuiltinPop:
+			d.Notes = append(d.Notes, "`pop` yields the element it took off as an optional, because the slice may be empty")
 		case call.Kind == CallToEnum:
 			d.Notes = append(d.Notes, "a conversion to a closed enum of a value that is known only when the program runs yields an optional, because the value may be that of no member")
 		}

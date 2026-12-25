@@ -214,8 +214,8 @@ func (v *verifier) ownership(index int) {
 		}
 	}
 	// exchanged checks a place that a statement gives another value as a whole while what
-	// it held goes on, as an exchange does, and a slice that grows or is cut short where it
-	// is: the place owns what it holds. A local that has only the bits of a value, as a
+	// it held goes on, as an exchange does, and a slice that grows, is cut short where it is
+	// or gives its last element away: the place owns what it holds. A local that has only the bits of a value, as a
 	// window has, would hand on, or give another length to, what something else owns.
 	exchanged := func(p Place) {
 		if v.isBits(p) {
@@ -368,6 +368,8 @@ func (v *verifier) ownership(index int) {
 				}
 			case RvReplace:
 				v.stored(s.A, "in a place")
+				exchanged(s.Base)
+			case RvPop:
 				exchanged(s.Base)
 			case RvConvert:
 				// A slice of bytes or of code points that becomes a string is read:

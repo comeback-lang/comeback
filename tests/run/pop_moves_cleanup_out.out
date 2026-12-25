@@ -1,0 +1,19 @@
+cleanup c
+the value of the statement is gone
+holding b 1
+cleanup b
+cleanup a
+--
+d e 2
+cleanup d
+cleanup e
+--
+popped y
+cleanup y
+--
+2
+closing 2
+cleanup 2
+closing 1
+cleanup 1
+cleanup x

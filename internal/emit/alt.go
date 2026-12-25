@@ -230,6 +230,34 @@ func (e *emitter) mapLookup(s mir.Stmt, owns bool) {
 	e.mark(done)
 }
 
+// pop emits RvPop: the destination, an optional, becomes the last element of a slice,
+// which is shorter by one then, or nothing where the slice is empty. The element leaves
+// its place with everything it owns, and nothing reads or frees that place again: it is
+// past the end of the slice, where the next element to come is stored as a first value.
+func (e *emitter) pop(s mir.Stmt) {
+	T := e.p.Types
+	from, st := e.address(s.Base)
+	elem := T.Elem(e.under(st))
+	at, dt := e.address(s.Dest)
+	held := e.def("load " + sliceType + ", ptr " + from)
+	data, length := e.part(sliceType, held, 0), e.part(sliceType, held, 1)
+	have, none, done := e.label("have"), e.label("none"), e.label("done")
+	e.line("br i1 " + e.def("icmp eq i64 "+length+", 0") + ", label %" + none + ", label %" + have)
+	e.mark(have)
+	left := e.def("sub i64 " + length + ", 1")
+	e.line("store i64 " + left + ", ptr " + e.def("getelementptr inbounds "+sliceType+", ptr "+from+", i32 0, i32 1"))
+	e.setTag(at, dt, mir.AltPresent)
+	e.move(e.payload(at, dt), e.def("getelementptr inbounds "+e.ty(elem)+", ptr "+data+", i64 "+left), elem)
+	if e.opts.Sanitize {
+		e.spare(e.def("load "+sliceType+", ptr "+from), elem, true)
+	}
+	e.line("br label %" + done)
+	e.mark(none)
+	e.setTag(at, dt, mir.AltAbsent)
+	e.line("br label %" + done)
+	e.mark(done)
+}
+
 // equalAlternatives emits the body of the function that compares two values of an
 // optional or a union type at %a and %b: they are equal when they are the same
 // alternative and hold equal values.

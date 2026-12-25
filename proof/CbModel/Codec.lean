@@ -193,7 +193,8 @@ def RvalueKind.name : RvalueKind → String
   | .window => "window" | .grow => "grow" | .append => "append" | .copy => "copy"
   | .mapEntry => "mapEntry" | .mapEnd => "mapEnd" | .mapNext => "mapNext"
   | .mapKey => "mapKey" | .mapValue => "mapValue" | .mapLookup => "mapLookup"
-  | .mapTake => "mapTake" | .build => "build" | .tag => "tag" | .interface => "interface"
+  | .mapTake => "mapTake" | .pop => "pop"
+  | .build => "build" | .tag => "tag" | .interface => "interface"
   | .«as» => "as" | .decode => "decode" | .new => "new" | .replace => "replace"
   | .clone => "clone" | .closure => "closure" | .defer => "defer"
   | .runDefers => "runDefers" | .addr => "addr" | .data => "data" | .offset => "offset"
@@ -207,7 +208,8 @@ def RvalueKind.ofName? : String → Option RvalueKind
   | "grow" => some .grow | "append" => some .append | "copy" => some .copy
   | "mapEntry" => some .mapEntry | "mapEnd" => some .mapEnd | "mapNext" => some .mapNext
   | "mapKey" => some .mapKey | "mapValue" => some .mapValue
-  | "mapLookup" => some .mapLookup | "mapTake" => some .mapTake | "build" => some .build
+  | "mapLookup" => some .mapLookup | "mapTake" => some .mapTake | "pop" => some .pop
+  | "build" => some .build
   | "tag" => some .tag | "interface" => some .interface | "as" => some .«as»
   | "decode" => some .decode | "new" => some .new | "replace" => some .replace
   | "clone" => some .clone | "closure" => some .closure | "defer" => some .defer

@@ -1,0 +1,2 @@
+panic: at c
+  at pop_then_panic.cb:15:2, in main.fails

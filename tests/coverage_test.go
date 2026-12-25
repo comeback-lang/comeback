@@ -44,7 +44,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "`T?`: a T or nothing; must be unwrapped before use",
 		runs:  []use{{"optional_basics", "int?"}, {"inventory", "price int?"}, {"optional_named_methods", "type MaybeInt int?"}},
-		fails: []string{"optional_in_arithmetic", "optional_field_read", "optional_as_argument", "optional_as_condition", "optional_as_index", "optional_in_range", "optional_changed_in_place", "interface_optional_into", "prefix_operator_before_or", "deref_of_optional_pointer", "field_of_optional_pointer", "optional_function_called", "optional_read_through_pointer_then_used"},
+		fails: []string{"optional_in_arithmetic", "optional_field_read", "pop_used_without_test", "optional_as_argument", "optional_as_condition", "optional_as_index", "optional_in_range", "optional_changed_in_place", "interface_optional_into", "prefix_operator_before_or", "deref_of_optional_pointer", "field_of_optional_pointer", "optional_function_called", "optional_read_through_pointer_then_used"},
 	},
 	{
 		section: absence, rule: "`T ! E`: a T or an error of type E; errors are ordinary values",

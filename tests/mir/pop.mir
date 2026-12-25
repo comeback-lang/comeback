@@ -1,0 +1,112 @@
+func main.Stack.Pop(_0 s ref Stack) (_1 string?) {
+    _2 string?
+b0:
+    _2 = pop _0.items
+    _1 = _2
+    drop _2
+    end _2
+    return
+b1:
+    unreachable
+}
+
+func main.drain(_0 xs ref whole []int) (_1 int) {
+    _2 n int
+    _3 int?
+    _4 int
+    _5 x int
+    _6 int
+    _7 int
+b0:
+    _2 = 0
+    goto b1
+b1:
+    goto b2
+b2:
+    _3 = pop _0
+    switch _3 [none: b6, some: b5]
+b3:
+    goto b1
+b4:
+    _1 = _2
+    end _2
+    return
+b5:
+    _4 = _3.some
+    _5 = _4
+    end _3
+    _6 = _5
+    _7 = _2 + _6
+    _2 = _7
+    end _5
+    goto b7
+b6:
+    end _3
+    goto b4
+b7:
+    goto b3
+b8:
+    goto b7
+b9:
+    unreachable
+}
+
+func main.main() {
+    _0 Stack
+    _1 []string
+    _2 s Stack
+    _3 string?
+    _4 string?
+    _5 string
+    _6 []int
+    _7 xs []int
+    _8 int
+b0:
+    _0 = zero Stack
+    _1 = make([]string, 2, 2)
+    _1[0] = "a", first value
+    _1[1] = "b", first value
+    _0.items = move _1, first value
+    _2 = move _0
+    end _1, _0
+    _3 = pop _2.items
+    drop _3
+    end _3
+    _4 = call main.Stack.Pop(&_2) -> b1 unwind b7
+b1:
+    switch _4 [none: b2, some: b3]
+b2:
+    drop _4
+    end _4
+    _5 = "none"
+    goto b4
+b3:
+    _5 = _4.some
+    drop _4
+    end _4
+    goto b4
+b4:
+    println(_5)
+    drop _5
+    end _5
+    _6 = make([]int, 2, 2)
+    _6[0] = 1, first value
+    _6[1] = 2, first value
+    _7 = move _6
+    end _6
+    _8 = call main.drain(&_7) -> b5 unwind b6
+b5:
+    println(_8)
+    drop _7
+    drop _2
+    end _7, _2
+    return
+b6:
+    drop _7
+    end _7
+    goto b7
+b7:
+    drop _2
+    end _2
+    resume
+}

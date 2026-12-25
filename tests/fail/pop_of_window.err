@@ -1,0 +1,66 @@
+error[E0806]: `s` is a window, and `pop` cannot take an element out of a window
+  at fail/pop_of_window.cb:9:13
+  |
+9 |     return pop(&s)
+  |                ^^ `s` is an `inout` receiver: a window of the caller's slice
+  |
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: to do without `var`, the method takes the slice over and returns the new one: `func (s sink Ints) ...(...) Ints`; the caller writes `x = x.m(...)`
+help: declare the receiver `inout var`: it is then lent the variable that owns the slice
+  |
+8 | func (s inout var Ints) Last() int? {
+  |               +++
+
+error[E0806]: `dst` is a window, and `pop` cannot take an element out of a window
+  at fail/pop_of_window.cb:13:13
+   |
+13 |     return pop(&dst) or { 0 }
+   |                ^^^^ `dst` is an `inout` parameter: a window of the caller's slice
+   |
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: to do without `var`, the function takes the slice over and returns the new one, as `append` does: `func ...(dst sink []int) []int`; the caller writes `x = f(x)`
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+   |
+12 | func fill(dst inout var []int) int {
+   |                     +++
+
+error[E0806]: `w` is a window, and `pop` cannot take an element out of a window
+  at fail/pop_of_window.cb:19:14
+   |
+19 |     println(pop(&w) == none, pop(&xs[1:]) == none, pop(&xs[:1]) == none)
+   |                 ^^ this refers to elements that something else owns
+   |
+note: `pop` moves the last element out of a slice and makes the slice shorter by one; a window is a part of a slice, and what it refers to is not its own to give
+help: pop from the slice that owns the elements
+help: to look at the last element of the window, write `w[len(w)-1]`
+
+error[E0806]: `xs[1:]` is a window, and `pop` cannot take an element out of a window
+  at fail/pop_of_window.cb:19:31
+   |
+19 |     println(pop(&w) == none, pop(&xs[1:]) == none, pop(&xs[:1]) == none)
+   |                                  ^^^^^^^ this refers to elements that something else owns
+   |
+note: `pop` moves the last element out of a slice and makes the slice shorter by one; a window is a part of a slice, and what it refers to is not its own to give
+help: `xs[1:]` ends where `xs` ends, so the last element is the same: `pop(&xs)`
+
+error[E0806]: `xs[:1]` is a window, and `pop` cannot take an element out of a window
+  at fail/pop_of_window.cb:19:53
+   |
+19 |     println(pop(&w) == none, pop(&xs[1:]) == none, pop(&xs[:1]) == none)
+   |                                                        ^^^^^^^ this refers to elements that something else owns
+   |
+note: `pop` moves the last element out of a slice and makes the slice shorter by one; a window is a part of a slice, and what it refers to is not its own to give
+help: pop from the slice that owns the elements
+
+error[E0806]: `row` is a window, and `pop` cannot change a window as a whole
+  at fail/pop_of_window.cb:22:14
+   |
+21 |     row = &xs[1:]
+   |     ~~~ `row` is given a window here, so it is a window with a length of its own, and not the place it was declared from
+22 |     println(pop(&row) == none)
+   |                 ^^^^ `row` holds a window
+   |
+note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap`, `replace`, `take` and `pop`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
+help: declare another variable for the window, and leave `row` as it is
+
+cb: found 6 errors; run `cb explain E0806` to read more about the first

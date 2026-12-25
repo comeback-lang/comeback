@@ -71,7 +71,7 @@ func (c *checker) deferStmt(node int32) {
 				Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: "func() { " + c.tree.Text(n.A) + " }()", Text: "defer a function literal that calls it, which stops the panic and drops its value"}},
 			})
 			return
-		case BuiltinClear, BuiltinCopy, BuiltinDelete, BuiltinSwap, BuiltinWrite,
+		case BuiltinClear, BuiltinCopy, BuiltinDelete, BuiltinPop, BuiltinSwap, BuiltinWrite,
 			BuiltinAtomicStore, BuiltinAtomicSwap, BuiltinAtomicCompareAndSwap, BuiltinAtomicAdd, BuiltinAtomicAnd, BuiltinAtomicOr:
 			name := "the builtin `" + builtinNames[call.Builtin] + "`"
 			if call.Builtin >= BuiltinAddr {
@@ -101,7 +101,7 @@ func (c *checker) deferStmt(node int32) {
 		dropped("`defer` cannot run a conversion")
 	case call.Kind == CallBuiltin && call.Builtin >= BuiltinAddr:
 		dropped("`defer` cannot run `" + c.text(c.tree.Node(inner).A) + "`")
-	case call.Kind == CallBuiltin && call.Builtin != BuiltinCopy && call.Builtin != BuiltinDelete:
+	case call.Kind == CallBuiltin && call.Builtin != BuiltinCopy && call.Builtin != BuiltinDelete && call.Builtin != BuiltinPop:
 		dropped("`defer` cannot run the builtin `" + builtinNames[call.Builtin] + "`")
 	case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
 		c.deferredError(node, keyword, x)

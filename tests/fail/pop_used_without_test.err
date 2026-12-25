@@ -1,0 +1,29 @@
+error[E0502]: `+` needs a value on each side, and `pop(&xs)` may be absent
+  at fail/pop_used_without_test.cb:7:11
+  |
+7 |     total := pop(&xs) + 1
+  |              ^^^^^^^^ this is an `int?`: an `int`, or nothing
+  |
+note: `pop` yields the element it took off as an optional, because the slice may be empty
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `pop(&xs) or { ... }` gives a value to use in its place, and `if v := pop(&xs) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+7 |     total := (pop(&xs) or return) + 1
+  |              +         ++++++++++
+
+error[E0502]: `pop(&xs)` may be absent, but variable `n` is `int`
+  at fail/pop_used_without_test.cb:8:14
+  |
+8 |     var n int = pop(&xs)
+  |                 ^^^^^^^^ this is an `int?`: an `int`, or nothing
+  |
+note: `pop` yields the element it took off as an optional, because the slice may be empty
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `pop(&xs) or { ... }` gives a value to use in its place, and `if v := pop(&xs) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+8 |     var n int = pop(&xs) or return
+  |                          +++++++++
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first

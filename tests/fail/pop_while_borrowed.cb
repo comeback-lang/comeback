@@ -1,0 +1,38 @@
+package main
+
+type Ints []int
+
+func lend(a []int, b int?) int {
+	return len(a)
+}
+
+func twice(xs inout var []int) {
+	p := &xs
+	q := &xs
+	pop(&p)
+	pop(&q)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	twice(&xs)
+	p := &xs[0]
+	pop(&xs)
+	println(p)
+	w := xs[:1]
+	pop(&xs)
+	println(w[0])
+	println(lend(xs, pop(&xs)))
+	size := func() int { return len(xs) }
+	pop(&xs)
+	println(size())
+	for _, x := range xs {
+		pop(&xs)
+		println(x)
+	}
+	rows := []Ints{Ints{1}, Ints{2}}
+	for _, r := range &rows {
+		pop(&rows)
+		println(len(r))
+	}
+}

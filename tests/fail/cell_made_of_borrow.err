@@ -4,7 +4,7 @@ error[E0801]: `&` cannot be used here
 11 |     a := unsafe.Cell[int64](&n)
    |                             ^ a borrow is not a value that can be stored, returned or computed with
    |
-note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace` and `take`
+note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`
 note: comeback has no pointers to variables; a value that lives on the heap is made with `new` and has the type `*T`
 help: remove the `&`
    |

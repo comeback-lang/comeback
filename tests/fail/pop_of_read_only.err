@@ -1,0 +1,49 @@
+error[E0410]: `pop` changes `s.items`, but the receiver `s` is read only
+  at fail/pop_of_read_only.cb:14:13
+   |
+13 | func (s Stack) Pop() int? {
+   |       ~ `s` is declared in the default mode, which borrows it for reading
+14 |     return pop(&s.items)
+   |                ^^^^^^^^ this would change what the caller lent
+   |
+note: a `Stack` holds a slice, which makes it a move type, and a receiver of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: declare the receiver `inout`
+   |
+13 | func (s inout Stack) Pop() int? {
+   |         +++++
+
+error[E0410]: `pop` changes `xs`, but the parameter `xs` is read only
+  at fail/pop_of_read_only.cb:18:13
+   |
+17 | func last(xs []int) int? {
+   |           ~~ `xs` is declared in the default mode, which borrows it for reading
+18 |     return pop(&xs)
+   |                ^^^ this would change what the caller lent
+   |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change how many elements the caller's slice has, declare the parameter `inout var`: `xs inout var []int`; the caller then passes the variable that owns the slice with `&`
+
+error[E0410]: `pop` changes `row`, but `row` is a read only window
+  at fail/pop_of_read_only.cb:23:15
+   |
+22 |     for _, row := range &list {
+   |            ~~~ `row` is a window of the parameter `list`, which the caller lent for reading
+23 |         println(pop(&row) == none)
+   |                     ^^^^ this would change what `row` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `list` in the mode `inout`
+
+error[E0410]: `pop` changes `table`, but the package variable `table` is read only once the program is initialized
+  at fail/pop_of_read_only.cb:30:54
+   |
+ 7 | var table = []int{1, 2}
+   |     ~~~~~ `table` is a package variable
+  ...
+30 |     println(s.Pop() == none, last(s.items) == none, pop(&table) == none)
+   |                                                         ^^^^^^ this runs after `table` was frozen
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: declare `table` as a local variable of `main`, and pass it with `&` to the functions that change it
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

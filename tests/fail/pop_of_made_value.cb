@@ -1,0 +1,12 @@
+package main
+
+// `pop` changes the slice it is given, so a slice that a call returned is stored in a
+// variable first.
+
+func made() []int {
+	return []int{1, 2}
+}
+
+func main() {
+	println(pop(made()) == none)
+}

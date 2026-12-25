@@ -16,7 +16,7 @@ import (
 // change to the form changes the version and the reader together.
 const (
 	JSONFormat  = "comeback-mir"
-	JSONVersion = 3
+	JSONVersion = 4
 )
 
 // JSON returns a program in the JSON form of MIR, which the model of the ownership rules
@@ -394,7 +394,7 @@ var rvalueKindNames = []string{
 	RvUse: "use", RvUnary: "unary", RvBinary: "binary", RvConvert: "convert", RvLen: "len", RvCap: "cap",
 	RvMakeSlice: "makeSlice", RvMakeMap: "makeMap", RvWindow: "window", RvGrow: "grow", RvAppend: "append",
 	RvCopy: "copy", RvMapEntry: "mapEntry", RvMapEnd: "mapEnd", RvMapNext: "mapNext", RvMapKey: "mapKey",
-	RvMapValue: "mapValue", RvMapLookup: "mapLookup", RvMapTake: "mapTake", RvBuild: "build", RvTag: "tag",
+	RvMapValue: "mapValue", RvMapLookup: "mapLookup", RvMapTake: "mapTake", RvPop: "pop", RvBuild: "build", RvTag: "tag",
 	RvInterface: "interface", RvAs: "as", RvDecode: "decode", RvNew: "new", RvReplace: "replace",
 	RvClone: "clone", RvClosure: "closure", RvDefer: "defer", RvRunDefers: "runDefers", RvAddr: "addr",
 	RvData: "data", RvOffset: "offset", RvPointee: "pointee", RvRead: "read", RvRawSlice: "rawSlice",

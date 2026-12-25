@@ -1,0 +1,38 @@
+package main
+
+// A cleanup method of a slice type takes no element out of its receiver, by `pop` or by a
+// method that calls it. The elements are cleaned up after it, one by one.
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Pool []Res
+
+func (p inout var Pool) cleanup() {
+	for r := pop(&p) {
+		println("closing", r.name)
+	}
+}
+
+type Queue []Res
+
+func (q inout var Queue) Last() Res? {
+	return pop(&q)
+}
+
+func (q inout var Queue) cleanup() {
+	for r := q.Last() {
+		println("closing", r.name)
+	}
+}
+
+func main() {
+	p := Pool{Res{name: "a"}, Res{name: "b"}}
+	q := Queue{Res{name: "c"}}
+	println(len(p), len(q))
+}

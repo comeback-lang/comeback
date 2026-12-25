@@ -1,0 +1,212 @@
+error[E0701]: `s.items[len(s.items)-1]` cannot be returned: that would move it out of the receiver `s`, which the caller lent for writing
+  at fail/last_element_moved_out.cb:18:9
+   |
+17 | func (s inout Stack[T]) Pop() T {
+   |       ~ `s` is declared in the mode `inout`, which borrows it from the caller
+18 |     return s.items[len(s.items)-1]
+   |            ^^^^^^^^^^^^^^^^^^^^^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the last element out, write `pop(&s.items)`: it makes the slice shorter by one as well, so no cut such as `s.items = s.items[:len(s.items)-1]` follows it, and it yields a `T?`, `none` when the slice is empty
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(s.items[len(s.items)-1])`
+
+error[E0701]: `s.items[len(s.items)-1]` cannot be returned: that would move it out of the receiver `s`, which the caller lent
+  at fail/last_element_moved_out.cb:22:9
+   |
+21 | func (s Stack[T]) Top() T {
+   |       ~ `s` is declared in the default mode, which borrows it from the caller
+22 |     return s.items[len(s.items)-1]
+   |            ^^^^^^^^^^^^^^^^^^^^^^^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(s.items[len(s.items)-1])`
+help: to take the last element out of what the caller has, declare the receiver `s` in the mode `inout`, and write `pop(&s.items)`: it makes the slice shorter by one and yields a `T?`, `none` when the slice is empty
+
+error[E0701]: `w[len(w)-1]` cannot be returned: that would move it out of the parameter `w`, which the caller lent for writing
+  at fail/last_element_moved_out.cb:26:9
+   |
+25 | func grid(w inout []Ints) Ints {
+   |           ~ `w` is declared in the mode `inout`, which borrows it from the caller
+26 |     return w[len(w)-1]
+   |            ^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(w[len(w)-1])`
+help: to take the value and leave another in its place, write `replace(&w[len(w)-1], ...)`
+
+error[E0701]: `list[len(list)-1]` cannot be returned: that would move it out of the parameter `list`, which the caller lent
+  at fail/last_element_moved_out.cb:30:9
+   |
+29 | func newest(list []Ints) Ints {
+   |             ~~~~ `list` is declared in the default mode, which borrows it from the caller
+30 |     return list[len(list)-1]
+   |            ^^^^^^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(list[len(list)-1])`
+help: to take the last element out of what the caller has, declare the parameter `list` in the mode `inout var`, and write `pop(&list)`: it makes the slice shorter by one and yields an `Ints?`, `none` when the slice is empty
+
+error[E0701]: `rows[len(rows)-1]` cannot be passed to parameter `x` of `eat`, which is `sink`: that would move it out of the parameter `rows`, which the caller lent for writing
+  at fail/last_element_moved_out.cb:34:19
+   |
+33 | func hidden(rows inout var []Ints, pop int) int {
+   |             ~~~~ `rows` is declared in the mode `inout`, which borrows it from the caller
+34 |     return pop + eat(rows[len(rows)-1])
+   |                      ^^^^^^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[len(rows)-1])`
+help: to take the value and leave another in its place, write `replace(&rows[len(rows)-1], ...)`
+help: the predeclared `pop` takes the last element out of a slice and makes the slice shorter by one; the `pop` that is declared in this program hides it here
+
+error[E0701]: `rows[j-1]` cannot be stored in `rows[j]`: that would move it out of the parameter `rows`, which the caller lent for writing
+  at fail/last_element_moved_out.cb:40:25
+   |
+37 | func sort(rows inout var []Ints) {
+   |           ~~~~ `rows` is declared in the mode `inout`, which borrows it from the caller
+  ...
+40 |             rows[j], rows[j-1] = rows[j-1], rows[j]
+   |                                  ^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an assignment that exchanges two values takes each out of its place before it stores the other, and this place cannot be left empty in between; `swap` exchanges the two values where they are
+help: exchange the two values in place
+   |
+40 |             swap(&rows[j], &rows[j-1])
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+error[E0701]: `rows[len(rows)-1]` cannot be stored in the new variable `last`: that would move it out of the slice `rows`
+  at fail/last_element_moved_out.cb:51:10
+   |
+50 |     rows := []Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `rows` is declared here
+51 |     last := rows[len(rows)-1]
+   |             ^^^^^^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the last element out, write `pop(&rows)`: it makes the slice shorter by one as well, so no cut such as `rows = rows[:len(rows)-1]` follows it, and it yields an `Ints?`, `none` when the slice is empty
+help: to store a copy of its own, write `clone(rows[len(rows)-1])`
+help: to take the value and leave another in its place, write `replace(&rows[len(rows)-1], ...)`
+help: to look at the value where it is, borrow it
+   |
+51 |     last := &rows[len(rows)-1]
+   |             +
+
+error[E0701]: `rows[n-1]` cannot be stored in the new variable `other`: that would move it out of the slice `rows`
+  at fail/last_element_moved_out.cb:53:11
+   |
+50 |     rows := []Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `rows` is declared here
+  ...
+53 |     other := rows[n-1]
+   |              ^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[n-1])`
+help: to take the value and leave another in its place, write `replace(&rows[n-1], ...)`
+help: if `n-1` is the index of the last element, `pop(&rows)` takes that element out and makes the slice shorter by one; it yields an `Ints?`
+help: to look at the value where it is, borrow it
+   |
+53 |     other := &rows[n-1]
+   |              +
+
+error[E0701]: `rows[n - 1]` cannot be passed to parameter `x` of `eat`, which is `sink`: that would move it out of the slice `rows`
+  at fail/last_element_moved_out.cb:54:37
+   |
+50 |     rows := []Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `rows` is declared here
+  ...
+54 |     println(len(last), len(other), eat(rows[n - 1]), eat(rows[0]))
+   |                                        ^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[n - 1])`
+help: to take the value and leave another in its place, write `replace(&rows[n - 1], ...)`
+help: if `n - 1` is the index of the last element, `pop(&rows)` takes that element out and makes the slice shorter by one; it yields an `Ints?`
+
+error[E0701]: `rows[0]` cannot be passed to parameter `x` of `eat`, which is `sink`: that would move it out of the slice `rows`
+  at fail/last_element_moved_out.cb:54:55
+   |
+50 |     rows := []Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `rows` is declared here
+  ...
+54 |     println(len(last), len(other), eat(rows[n - 1]), eat(rows[0]))
+   |                                                          ^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[0])`
+help: to take the value and leave another in its place, write `replace(&rows[0], ...)`
+
+error[E0701]: `rows[len(rows)-1]` cannot be returned: that would move it out of the variable `rows`, which the function literal captured
+  at fail/last_element_moved_out.cb:55:28
+   |
+50 |     rows := []Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `rows` is declared here
+  ...
+55 |     f := func() Ints { return rows[len(rows)-1] }
+   |                               ^^^^^^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to take the last element out, write `pop(&rows)`: it makes the slice shorter by one as well, so no cut such as `rows = rows[:len(rows)-1]` follows it, and it yields an `Ints?`, `none` when the slice is empty
+help: to store a copy of its own, write `clone(rows[len(rows)-1])`
+help: to take the value and leave another in its place, write `replace(&rows[len(rows)-1], ...)`
+
+error[E0701]: `rows[2-1]` cannot be passed to parameter `x` of `eat`, which is `sink`: that would move it out of the slice `rows`
+  at fail/last_element_moved_out.cb:56:24
+   |
+50 |     rows := []Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `rows` is declared here
+  ...
+56 |     println(len(f()), eat(rows[2-1]), eat(rows[:2][n-1]))
+   |                           ^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[2-1])`
+help: to take the value and leave another in its place, write `replace(&rows[2-1], ...)`
+
+error[E0701]: `rows[:2][n-1]` cannot be passed to parameter `x` of `eat`, which is `sink`: that would move it out of the slice `rows[:2]`
+  at fail/last_element_moved_out.cb:56:40
+   |
+50 |     rows := []Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `rows` is declared here
+  ...
+56 |     println(len(f()), eat(rows[2-1]), eat(rows[:2][n-1]))
+   |                                           ^^^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(rows[:2][n-1])`
+help: to take the value and leave another in its place, write `replace(&rows[:2][n-1], ...)`
+
+error[E0701]: `w[len(w)-1]` cannot be stored in the new variable `x`: that would move it out of the slice `w`
+  at fail/last_element_moved_out.cb:58:7
+   |
+57 |     w := rows[:1]
+   |     ~ `w` is declared here
+58 |     x := w[len(w)-1]
+   |          ^^^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(w[len(w)-1])`
+help: to look at the value where it is, borrow it
+   |
+58 |     x := &w[len(w)-1]
+   |          +
+
+error[E0701]: `pair[n-1]` cannot be stored in the new variable `y`: that would move it out of the array `pair`
+  at fail/last_element_moved_out.cb:60:7
+   |
+59 |     pair := [2]Ints{Ints{1}, Ints{2}}
+   |     ~~~~ `pair` is declared here
+60 |     y := pair[n-1]
+   |          ^^^^^^^^^ an `Ints` is moved, not copied
+   |
+note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(pair[n-1])`
+help: to take the value and leave another in its place, write `replace(&pair[n-1], ...)`
+help: to look at the value where it is, borrow it
+   |
+60 |     y := &pair[n-1]
+   |          +
+
+cb: found 15 errors; run `cb explain E0701` to read more about the first

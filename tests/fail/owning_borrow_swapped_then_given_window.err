@@ -6,7 +6,7 @@ error[E0806]: `row` is a window, and `swap` cannot change a window as a whole
 8 |     row = &row[1:]
   |     ~~~ `row` is given a window here, so it is a window with a length of its own, and not the place it was declared from
   |
-note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap` and `replace`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
+note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap`, `replace`, `take` and `pop`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
 help: declare another variable for the window, and leave `row` as it is
 
 cb: found 1 error; run `cb explain E0806` to read more about it

@@ -1,0 +1,67 @@
+package main
+
+// The value that `pop` yields has left the slice: it is cleaned up once, where it dies,
+// and the slice cleans up what is still in it.
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Stack[T any] struct {
+	items []T
+}
+
+func (s inout Stack[T]) Push(v sink T) {
+	s.items = append(s.items, v)
+}
+
+func (s inout Stack[T]) Pop() T? {
+	return pop(&s.items)
+}
+
+// A cleanup method may take the elements of a field out one by one, the last one first.
+type Pool struct {
+	open []Res
+}
+
+func (p inout Pool) cleanup() {
+	for r := pop(&p.open) {
+		println("closing", r.name)
+	}
+}
+
+func dropped() {
+	rs := []Res{Res{name: "a"}, Res{name: "b"}, Res{name: "c"}}
+	pop(&rs)
+	println("the value of the statement is gone")
+	r := pop(&rs) or { return }
+	println("holding", r.name, len(rs))
+}
+
+func reused() {
+	rs := make([]Res, 0, 2)
+	rs = append(rs, Res{name: "d"})
+	d := pop(&rs) or { return }
+	rs = append(rs, Res{name: "e"})
+	println(d.name, rs[0].name, cap(rs))
+}
+
+func main() {
+	dropped()
+	println("--")
+	reused()
+	println("--")
+	s := Stack[Res]{}
+	s.Push(Res{name: "x"})
+	s.Push(Res{name: "y"})
+	if y := s.Pop() {
+		println("popped", y.name)
+	}
+	println("--")
+	p := Pool{open: []Res{Res{name: "1"}, Res{name: "2"}}}
+	println(len(p.open))
+}

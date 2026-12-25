@@ -498,6 +498,10 @@ theorem rvalue_Sim {ρ : Temps} {c : Ctx} {s : State} {a : AState} {st : Stmt} (
     refine Sim.bind (resolve_Sim k1) fun t T s2 a2 k2 ht => ?_
     refine Sim.bind (change_Sim (k1.trans k2) (ht.elem c.limit)) fun _ _ s3 a3 k3 _ => ?_
     exact Sim.ret k3.rel .value
+  case pop =>
+    refine Sim.bind (resolve_Sim K0) fun t T s1 a1 k1 ht => ?_
+    refine Sim.bind (change_Sim k1 ht) fun _ _ s2 a2 k2 _ => ?_
+    exact Sim.ret k2.rel .value
   case build =>
     split
     · rename_i heq

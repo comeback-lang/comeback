@@ -4,7 +4,7 @@ error[E0801]: `&` cannot be used here
 14 |     return &a.(Stack) or {
    |            ^ a borrow is not a value that can be stored, returned or computed with
    |
-note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace` and `take`
+note: `&` lends a place for a call or to a local variable: it is written on an argument for an `inout` parameter, on the value of a local variable (`v := &x`), after `range`, before what `if v := ...`, `or` and a type assertion unwrap, and on the arguments of `swap`, `replace`, `take` and `pop`
 note: without the `&` the value would be taken out of where it is, which this place does not allow
 help: to use the value where it is, declare a local variable for the borrow, `v := &a.(Stack) or { ... }`, and use `v`
 

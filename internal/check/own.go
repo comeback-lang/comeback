@@ -3,6 +3,7 @@ package check
 import (
 	"strings"
 
+	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -890,7 +891,7 @@ func (c *checker) unstand(obj int32, at int32) {
 }
 
 // standsNote says when a variable stands for the place it was declared from.
-const standsNote = "a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap` and `replace`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens"
+const standsNote = "a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap`, `replace`, `take` and `pop`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens"
 
 // madeWindow reports whether a variable that holds a window was declared with `&` from
 // a place that owns its slice, and is a window only because the function gives it one
@@ -2617,6 +2618,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	case passes:
 		help = append(help, "to handle the error where it is, give the `or` a block: inside it, `err` borrows the error")
 	}
+	if how != capturing && how != unwrapping && c.swapFor(x.node) == "" {
+		// The last element is the one that can leave its slice for good.
+		help = c.popInstead(x, help)
+	}
 	d.Help = help
 	if strings.HasPrefix(from, rawStorage) {
 		// Storage behind a raw pointer gives its value up through `unsafe.Read`.
@@ -2650,6 +2655,60 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Message = "`" + text + "` cannot be unwrapped as a value: that would move what it holds out of " + from
 	}
 	c.report(d)
+}
+
+// popInstead adds `pop` to the helps for an element that cannot be moved out of its
+// slice, where the element is the last one, `s[len(s)-1]`, or may be, `s[n-1]`. The
+// first is what a program writes to take the last element, so there `pop` comes first;
+// for the second the help says what it holds for, and comes last. Nothing is added where
+// `pop` could not be given the slice: a window, storage behind a raw pointer, and what
+// is only read, but for a parameter, which can be declared for it.
+func (c *checker) popInstead(x operand, help []string) []string {
+	T := &c.info.Types
+	n := c.tree.Node(c.bare(x.node))
+	if n.Kind != syntax.NodeIndex || c.info.TypeOf[n.A] == types.Invalid || T.Under(c.info.TypeOf[n.A]) != types.KindSlice {
+		return help
+	}
+	index := c.tree.Node(c.strip(n.B))
+	if index.Kind != syntax.NodeBinary || index.Op != syntax.Sub || c.tree.Text(index.B) != "1" || c.info.ValueOf[n.B].Kind != constant.Unknown {
+		return help
+	}
+	slice := c.strip(n.A)
+	if x.root == 0 || c.tree.Node(slice).Kind == syntax.NodeSlice {
+		return help
+	}
+	last := false
+	if of := c.tree.Node(c.strip(index.A)); of.Kind == syntax.NodeCall && c.info.Calls[c.strip(index.A)].Kind == CallBuiltin && c.info.Calls[c.strip(index.A)].Builtin == BuiltinLen {
+		last = c.tree.ListLen(of.B) == 1 && c.text(c.strip(c.tree.ListAt(of.B, 0))) == c.text(slice)
+	}
+	text := c.text(slice)
+	yields := c.a(T.Optional(x.typ))
+	o := c.info.Objects[x.root]
+	if hides := c.lookup(builtinNames[BuiltinPop]); hides != 0 && c.info.Objects[hides].Kind != ObjBuiltin {
+		if last && !c.sealed(x.root, slice) && (!c.holdsWindow(slice) || c.stands(slice)) {
+			help = append(help, "the predeclared `pop` takes the last element out of a slice and makes the slice shorter by one; the `pop` that is declared in this program hides it here")
+		}
+		return help
+	}
+	if c.readOnly(x.root) && !o.Loop && last && !c.info.Funcs[o.Func].Lit {
+		// The caller only lent the slice: the declaration has to say that it changes.
+		mode := "inout"
+		if c.tree.Node(slice).Kind == syntax.NodeIdent {
+			mode = "inout var"
+		}
+		help = append(help, "to take the last element out of what the caller has, declare the "+c.what(x.root)+" `"+o.Name+"` in the mode `"+mode+"`, and write `pop(&"+text+")`: it makes the slice shorter by one and yields "+yields+", `none` when the slice is empty")
+		return help
+	}
+	if c.sealed(x.root, slice) || c.holdsWindow(slice) && !c.stands(slice) {
+		return help
+	}
+	if !last {
+		help = append(help, "if `"+c.text(n.B)+"` is the index of the last element, `pop(&"+text+")` takes that element out and makes the slice shorter by one; it yields "+yields)
+		return help
+	}
+	first := []string{"to take the last element out, write `pop(&" + text + ")`: it makes the slice shorter by one as well, so no cut such as `" + text + " = " + text + "[:len(" + text + ")-1]` follows it, and it yields " + yields + ", `none` when the slice is empty"}
+	first = append(first, help...)
+	return first
 }
 
 // passingOn is what cannotMove is told when `&x or return` would move the error out

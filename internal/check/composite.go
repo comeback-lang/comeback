@@ -417,7 +417,33 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 			d.Notes = []string{"its exported fields are " + list(fields)}
 		}
 	}
+	if help := c.asFunction(name, t, c.tree.Node(node).A); literal == "" && help != "" {
+		d.Help = append(d.Help, help)
+	}
 	c.report(d)
+}
+
+// asFunction returns the help for a predeclared function that is written as a method of a
+// slice, as other languages have it: `s.pop()`, `s.len()` and `s.append(v)`. It is empty
+// for every other name, for a value of another type, and where the program has a function
+// of its own under the name.
+func (c *checker) asFunction(name string, t types.Type, value int32) string {
+	if c.info.Types.Under(t) != types.KindSlice {
+		return ""
+	}
+	if obj := c.lookup(name); obj == 0 || c.info.Objects[obj].Kind != ObjBuiltin {
+		return ""
+	}
+	text := c.text(value)
+	switch name {
+	case builtinNames[BuiltinPop]:
+		return "`pop` is a function: `pop(&" + text + ")` takes the last element out, and yields `none` when the slice is empty"
+	case builtinNames[BuiltinLen]:
+		return "`len` is a function: `len(" + text + ")`"
+	case builtinNames[BuiltinAppend]:
+		return "`append` is a function, and its result is assigned: `" + text + " = append(" + text + ", ...)`"
+	}
+	return ""
 }
 
 // noSuchNameInParam reports a selector on a value of a type parameter that names no

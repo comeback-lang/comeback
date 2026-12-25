@@ -11,7 +11,7 @@ import (
 
 // This file holds owning pointers, and the builtins that put a value on the heap, copy
 // it, and take it out of a place that cannot be left empty: `new`, `clone`, `swap`,
-// `replace` and `take`.
+// `replace`, `take` and `pop`.
 
 // pointee returns what a pointer owns: a place when the pointer is one. What a pointer
 // that can be given away points at can be taken out of it, which frees the allocation.
@@ -484,7 +484,7 @@ func (c *checker) cloneCall(node int32) operand {
 	return operand{mode: modeValue, typ: x.typ}
 }
 
-// exchanged checks an argument of `swap`, `replace` or `take`: a place that is written
+// exchanged checks an argument of `swap`, `replace`, `take` or `pop`: a place that is written
 // with `&` and that can be written to.
 func (c *checker) exchanged(arg int32, name string) operand {
 	T := &c.info.Types
@@ -514,7 +514,8 @@ func (c *checker) exchanged(arg int32, name string) operand {
 		return invalid()
 	}
 	inner := c.operandOf(arg)
-	if c.receiverRenewed(inner, "`"+name+"` gives `"+c.text(inner)+"` a new value") {
+	pops := name == builtinNames[BuiltinPop]
+	if pops && c.receiverPopped(inner) || !pops && c.receiverRenewed(inner, "`"+name+"` gives `"+c.text(inner)+"` a new value") {
 		return invalid()
 	}
 	switch {
@@ -527,6 +528,12 @@ func (c *checker) exchanged(arg int32, name string) operand {
 		})
 		return invalid()
 	case c.lentInterface(inner, x, "changed as a whole by `"+name+"`"):
+		return invalid()
+	case pops && c.readOnly(x.root):
+		c.frozenAs(arg, x.root, "`"+name+"` changes `"+c.text(inner)+"`", true)
+		return invalid()
+	case c.lentToRead(x.root):
+		c.frozen(arg, x.root, "`"+name+"` changes `"+c.text(inner)+"`")
 		return invalid()
 	case x.window && T.Under(x.typ) == types.KindSlice && !c.standsAt(arg):
 		// A variable that stands for a place which owns its slice is that place
@@ -558,6 +565,10 @@ func (c *checker) exchanged(arg int32, name string) operand {
 				return invalid()
 			}
 		}
+		if pops {
+			c.windowPopped(arg, inner, x)
+			return invalid()
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.WindowLength,
 			Message: "`" + c.text(inner) + "` is a window, and `" + name + "` cannot change a window as a whole",
@@ -572,6 +583,17 @@ func (c *checker) exchanged(arg int32, name string) operand {
 	}
 	c.wrote(x.root, arg)
 	return x
+}
+
+// lentToRead reports whether a variable is what a loop over `&s` lends on each turn, a
+// slice, where `s` can only be read: what stops a change is that, and not that the
+// variable refers to a slice which another place owns.
+func (c *checker) lentToRead(obj int32) bool {
+	if obj == 0 {
+		return false
+	}
+	o := c.info.Objects[obj]
+	return !o.Param && o.Window && o.ReadOnly && o.From == 0 && o.Source != 0 && c.locked(o.Source)
 }
 
 // lender reports whether a variable is an interface value that only lends what it
@@ -1081,4 +1103,79 @@ func (c *checker) takeCall(node int32) operand {
 			[]string{"to take the value and leave another in its place, write `replace(&" + inner + ", ...)`"})
 	}
 	return operand{mode: modeValue, typ: x.typ}
+}
+
+// popCall checks `pop(&s)`, which moves the last element out of a slice and makes the
+// slice shorter by one. The slice may be empty, so the call yields an optional.
+func (c *checker) popCall(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	if !c.builtinCount(node, 1, 1) {
+		return invalid()
+	}
+	arg := c.tree.ListAt(n.B, 0)
+	x := c.exchanged(arg, builtinNames[BuiltinPop])
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	if T.Under(x.typ) != types.KindSlice {
+		inner := c.text(c.operandOf(arg))
+		help := []string{}
+		under := T.Under(x.typ)
+		of := c.tree.Node(c.strip(c.operandOf(arg)))
+		if of.Kind == syntax.NodeIndex && c.info.TypeOf[of.A] != types.Invalid && T.Under(c.info.TypeOf[of.A]) == types.KindSlice {
+			help = append(help, "`pop` is given the slice, not an element of it: `pop(&"+c.text(of.A)+")` takes the last element out")
+			under = types.KindInvalid
+		}
+		switch under {
+		case types.KindString:
+			help = append(help, "a string is cut short by an assignment: `"+inner+" = "+inner+"[:len("+inner+")-1]` leaves out its last byte")
+		case types.KindPointer:
+			if T.Under(T.Elem(T.Underlying(x.typ))) == types.KindSlice {
+				help = append(help, "the slice is what the pointer owns: `pop(&*"+inner+")`")
+			}
+		case types.KindArray:
+			help = append(help, "an array holds a value at every index for as long as it lives; keep the values in a slice to take them out one by one")
+		case types.KindMap:
+			help = append(help, "`delete("+inner+", key)` removes an entry of a map and yields what it held")
+		case types.KindOptional:
+			if T.Under(T.Elem(T.Underlying(x.typ))) == types.KindSlice {
+				help = append(help, "look inside first, and pop from what it holds: `if s := &"+inner+" { ... pop(&s) ... }`")
+			} else {
+				help = append(help, "`take(&"+inner+")` yields what an optional holds and leaves `none` in it")
+			}
+		}
+		return c.badShape(arg, x.typ, "`pop` takes the last element out of a slice, and `"+inner+"` is "+c.a(x.typ), "not a slice", []string{}, help, "`pop`", "~[]int")
+	}
+	return operand{mode: modeValue, typ: T.Optional(T.Elem(x.typ))}
+}
+
+// windowPopped reports `pop` of a window. arg is the argument, and inner the window that
+// stands under its `&`.
+func (c *checker) windowPopped(arg int32, inner int32, x operand) {
+	text := c.text(inner)
+	d := diag.Diagnostic{
+		Code:    diag.WindowLength,
+		Message: "`" + text + "` is a window, and `pop` cannot take an element out of a window",
+		Primary: diag.Label{Span: c.span(arg), Text: "this refers to elements that something else owns"},
+	}
+	if id := c.strip(inner); c.tree.Node(id).Kind == syntax.NodeIdent && x.root != 0 {
+		if o := c.info.Objects[x.root]; o.Param && o.Mode == types.ModeInout && !o.Whole {
+			note, help := c.lengthHelp(x.root)
+			d.Primary.Text = "`" + o.Name + "` is an `inout` " + c.what(x.root) + ": a window of the caller's slice"
+			d.Notes, d.Help = []string{note}, []string{help}
+			c.wantsVar(d, x.root)
+			return
+		}
+	}
+	d.Notes = []string{"`pop` moves the last element out of a slice and makes the slice shorter by one; a window is a part of a slice, and what it refers to is not its own to give"}
+	d.Help = []string{"pop from the slice that owns the elements"}
+	if w := c.tree.Node(c.strip(inner)); w.Kind == syntax.NodeSlice && w.C == 0 && c.info.TypeOf[w.A] != types.Invalid && c.info.Types.Under(c.info.TypeOf[w.A]) == types.KindSlice && !c.holdsWindow(w.A) {
+		// A window up to the end of its slice: the last element is the same.
+		d.Help[0] = "`" + text + "` ends where `" + c.text(w.A) + "` ends, so the last element is the same: `pop(&" + c.text(w.A) + ")`"
+	}
+	if c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent {
+		d.Help = append(d.Help, "to look at the last element of the window, write `"+text+"[len("+text+")-1]`")
+	}
+	c.report(d)
 }

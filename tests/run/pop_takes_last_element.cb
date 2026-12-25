@@ -1,0 +1,110 @@
+package main
+
+// `pop(&s)` moves the last element out of a slice and makes the slice shorter by one. The
+// slice may be empty, so the call yields an optional.
+
+type Ints []int
+
+type Shape interface {
+	Area() int
+}
+
+type Square struct {
+	side int
+}
+
+func (s Square) Area() int {
+	return s.side * s.side
+}
+
+type Deck struct {
+	name  string
+	cards []string
+}
+
+// The variable that owns the slice is lent as `inout var`, and may get another length.
+func drain(xs inout var []int) int {
+	total := 0
+	for x := pop(&xs) {
+		total = total*10 + x
+	}
+	return total
+}
+
+func last(xs inout var []int) int? {
+	return pop(&xs) or return
+}
+
+func draw(d inout Deck) string {
+	return pop(&d.cards) or { "no card in " + d.name }
+}
+
+func index(at string, i int) int {
+	println("index", at)
+	return i
+}
+
+func main() {
+	xs := []int{1, 2, 3, 4}
+	a := pop(&xs) or { return }
+	println(a, len(xs), cap(xs) >= 4)
+	println(last(&xs) or { -1 }, len(xs))
+	println(drain(&xs), len(xs), last(&xs) == none)
+	if x := pop(&xs) {
+		println("not reached", x)
+	} else {
+		println("empty, and still a slice:", len(xs))
+	}
+	xs = append(xs, 7)
+	xs = append(xs, 8)
+	println(xs[0], xs[1], len(xs))
+
+	// What is moved out is the element itself, with everything it owns.
+	rows := []Ints{Ints{1}, Ints{2, 3}, Ints{4, 5, 6}}
+	row := pop(&rows) or { return }
+	row = append(row, 7)
+	println(len(row), row[2], row[3], len(rows))
+	pop(&rows)
+	println(len(rows), rows[0][0])
+	words := []string{"no", "yes" + "!"}
+	println(pop(&words) or { "" }, pop(&words) or { "" }, pop(&words) or { "nothing" })
+	shapes := []Shape{Square{side: 2}, Square{side: 3}}
+	shape := pop(&shapes) or { return }
+	println(shape.Area(), len(shapes))
+	pointers := [](*int){new(4), new(5)}
+	p := pop(&pointers) or { return }
+	*p++
+	println(*p, *pointers[0])
+	calls := [](func(n int) int){func(n int) int { return n + 1 }, func(n int) int { return n * a }}
+	call := pop(&calls) or { return }
+	println(call(10))
+	nothing := []struct{}{struct{}{}, struct{}{}}
+	pop(&nothing)
+	println(len(nothing))
+
+	// An element that is an optional: the slice was empty, or the element holds nothing.
+	maybe := [](int?){1, none}
+	first := pop(&maybe) or { return }
+	second := pop(&maybe) or { return }
+	println(first == none, second == 1, pop(&maybe) == none)
+
+	// The slice may be a part of something else, and each place is named once.
+	decks := []Deck{Deck{name: "left", cards: []string{"ace"}}, Deck{name: "right"}}
+	println(draw(&decks[0]), len(decks[0].cards))
+	println(draw(&decks[0]))
+	println(pop(&decks[index("deck", 1)].cards) or { "none" })
+	grid := [2][]int{[]int{1, 2}, []int{3}}
+	line := &grid[0]
+	println(pop(&line) or { 0 }, len(grid[0]), pop(&grid[1]) or { 0 }, len(grid[1]))
+	held := ([]int?)([]int{5, 6})
+	if h := &held {
+		println(pop(&h) or { 0 }, len(h))
+	}
+	behind := new([]int{8, 9})
+	println(pop(&*behind) or { 0 }, len(*behind))
+
+	// A function literal reaches the slice where it is.
+	next := func() int? { return pop(&xs) }
+	println(next() or { 0 }, next() or { 0 }, next() or { 0 })
+	println(len(xs))
+}

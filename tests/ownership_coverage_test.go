@@ -98,6 +98,12 @@ var ownershipRules = []rule{
 		fails: []string{"swap_without_borrow", "swap_same_place", "swap_part_of_place", "replace_of_temporary", "replace_with_itself", "swap_of_windows", "move_type_elements_exchanged_by_tuple_assignment", "captured_move_type_elements_exchanged_by_tuple_assignment"},
 	},
 
+	{
+		section: yields, rule: "The last element of a slice leaves it through `pop(&s)`, which makes the slice shorter by one and yields an optional; the place owns its slice and is no window",
+		runs:  []use{{"pop_takes_last_element", "row := pop(&rows) or { return }"}, {"pop_takes_last_element", "for x := pop(&xs) {"}, {"pop_takes_last_element", "pop(&line) or { 0 }"}, {"pop_moves_cleanup_out", "return pop(&s.items)"}, {"pop_moves_cleanup_out", "rs = append(rs, Res{name: \"e\"})"}, {"pop_then_panic", "both(pop(&rs) or { return }, fails(\"both\"))"}},
+		fails: []string{"last_element_moved_out", "pop_after_move", "pop_of_window", "pop_of_read_only", "pop_while_borrowed", "pop_without_borrow", "pop_of_made_value"},
+	},
+
 	// ---- Unwrapping, temporaries, and the decisions on dependent locals.
 	{
 		section: unwraps, rule: "Unwrapping moves out of a whole local or `sink` parameter; on any other place it needs `&` and binds a borrow",
@@ -393,7 +399,7 @@ var ownershipRules = []rule{
 	{
 		section: values, rule: "A cleanup method runs once for each value: it does not give its receiver a new value as a whole, nor lend it whole for writing, to a parameter, to a variable or to a method that may give it a new value, though it may change and lend the fields one by one, give it to a parameter that only reads, and lend a slice as a window, and no constant has a type with a cleanup method",
 		runs:  []use{{"cleanup_method_changes_fields_of_receiver", "r.name += \"!\""}, {"cleanup_method_changes_fields_of_receiver", "var f Fd = std + 1"}, {"cleanup_method_changes_fields_of_receiver", "func Std() Fd { return std }"}, {"cleanup_method_lends_fields_of_receiver", "touch(&r.n)"}, {"cleanup_method_lends_fields_of_receiver", "show(r)"}, {"cleanup_method_lends_fields_of_receiver", "f(&b)"}, {"cleanup_method_calls_methods_that_keep_receiver", "r.Ping(3)"}, {"cleanup_method_calls_methods_that_keep_receiver", "o.Set(\"inner\")"}, {"cleanup_method_calls_methods_that_keep_receiver", "b.First(5)"}},
-		fails: []string{"cleanup_method_gives_receiver_new_value", "cleanup_method_grows_slice_receiver", "cleanup_method_lends_receiver_whole", "cleanup_method_calls_method_that_renews_receiver", "constant_of_cleanup_type"},
+		fails: []string{"cleanup_method_gives_receiver_new_value", "cleanup_method_grows_slice_receiver", "cleanup_method_pops_from_slice_receiver", "cleanup_method_lends_receiver_whole", "cleanup_method_calls_method_that_renews_receiver", "constant_of_cleanup_type"},
 	},
 	{
 		section: values, rule: "An owner is freed where it dies: locals in the reverse order of their declaration, a value that moved by its new owner, and a cleanup method before the fields",
@@ -602,13 +608,13 @@ func TestEveryRuleOfMilestone5HasItsCases(t *testing.T) {
 
 	// The counts follow the specification. The place table has 8 rows; three of them
 	// differ between a copy type and a move type and are two rules each, and the two
-	// paragraphs under the table are one rule each: 13. Liveness and freezing has 7
+	// paragraphs under the table are one rule each: 14. Liveness and freezing has 7
 	// bullets, the last three since the rulings of 2026-12-12 on the arguments of one
 	// call, of 2026-12-13 on its receiver and of 2026-12-14 on an argument that is a
 	// value. What a dependent value may not do lists
 	// 7 things, and one of them, a send on a channel, waits for channels: 6.
 	// Variables that hold dependent values has 5 rules.
-	want := map[string]int{yields: 13, liveness: 8, chaining: 1, mayNot: 6, dependents: 5}
+	want := map[string]int{yields: 14, liveness: 8, chaining: 1, mayNot: 6, dependents: 5}
 	for section, n := range want {
 		if counts[section] != n {
 			t.Errorf("%s: %d rules, want %d", section, counts[section], n)

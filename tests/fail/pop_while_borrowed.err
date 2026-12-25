@@ -1,0 +1,93 @@
+error[E0812]: `xs` is borrowed for writing while `p` borrows from it for writing
+  at fail/pop_while_borrowed.cb:11:7
+   |
+10 |     p := &xs
+   |          ~~~ `p` borrows `xs` here, to write through it
+11 |     q := &xs
+   |          ^^^ `xs` is borrowed for writing here
+12 |     pop(&p)
+   |     ~~~~~~~ `p` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0810]: `xs` is changed while `p` borrows from it
+  at fail/pop_while_borrowed.cb:20:2
+   |
+19 |     p := &xs[0]
+   |          ~~~~~~ `p` borrows `xs` here
+20 |     pop(&xs)
+   |     ^^^^^^^^ `xs` is changed here
+21 |     println(p)
+   |             ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is changed while `w` borrows from it
+  at fail/pop_while_borrowed.cb:23:2
+   |
+22 |     w := xs[:1]
+   |          ~~~~~~ `w` borrows `xs` here
+23 |     pop(&xs)
+   |     ^^^^^^^^ `xs` is changed here
+24 |     println(w[0])
+   |             ~~~~ `w` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `w` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `xs` is changed while an earlier argument of the same call lends it
+  at fail/pop_while_borrowed.cb:25:19
+   |
+25 |     println(lend(xs, pop(&xs)))
+   |                  ~~ `xs` is lent to the call here, as it is at this point
+   |                      ^^^^^^^^ `xs` is changed here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs`: a `clone`
+
+error[E0810]: `xs` is changed while `size` captures it
+  at fail/pop_while_borrowed.cb:27:2
+   |
+26 |     size := func() int { return len(xs) }
+   |                                     ~~ the function literal uses `xs` here
+27 |     pop(&xs)
+   |     ^^^^^^^^ `xs` is changed here
+28 |     println(size())
+   |             ~~~~~~ `size` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `size` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0809]: `xs` cannot be changed inside a loop that ranges over it
+  at fail/pop_while_borrowed.cb:30:3
+   |
+29 |     for _, x := range xs {
+   |                       ~~ the loop holds `xs` until it ends
+30 |         pop(&xs)
+   |         ^^^^^^^^ this would change the slice that the loop is walking
+   |
+note: a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice
+help: a loop that counts, `for i := 0; i < len(xs); i++`, holds nothing: its body may change `xs` freely
+
+error[E0810]: `rows` is changed while `r` borrows from it
+  at fail/pop_while_borrowed.cb:35:3
+   |
+34 |     for _, r := range &rows {
+   |                       ~~~~~ `r` borrows `rows` here
+35 |         pop(&rows)
+   |         ^^^^^^^^^^ `rows` is changed here
+36 |         println(len(r))
+   |                     ~ `r` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `r` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 7 errors; run `cb explain E0812` to read more about the first

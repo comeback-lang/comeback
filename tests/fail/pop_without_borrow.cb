@@ -1,0 +1,11 @@
+package main
+
+func made() []int {
+	return []int{1, 2}
+}
+
+func main() {
+	xs := []int{1, 2}
+	println(pop(xs) == none, pop(&made()) == none)
+	println(pop() == none, pop(&xs, 1) == none)
+}
