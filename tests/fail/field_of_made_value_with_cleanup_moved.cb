@@ -4,7 +4,7 @@ package main
 // holds it: a field of a move type is not moved out of what a call returned, and neither
 // is what a pointer in it points at, which would leave with the pointer. The message
 // names the value by its type with the method, also behind a pointer that was returned and
-// under a conversion. Outside a function no variable can hold the whole first, so there
+// under a conversion to that type or from it. Outside a function no variable can hold the whole first, so there
 // only the copy is offered.
 
 type Ints []int
@@ -68,6 +68,10 @@ func plain() Plain {
 	return Plain{name: Ints{1}}
 }
 
+func closed() Closed {
+	return Closed(plain())
+}
+
 func boxed[T any](v sink T) Box[T] {
 	return Box[T]{value: v}
 }
@@ -106,5 +110,6 @@ func main() {
 	k := *file.rest
 	l := pointer().name
 	m := Closed(plain()).name
-	println(len(k), len(file.name), len(l), len(m), len(kept))
+	n := Plain(closed()).name
+	println(len(k), len(file.name), len(l), len(m), len(n), len(kept))
 }

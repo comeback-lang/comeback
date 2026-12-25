@@ -1,0 +1,50 @@
+package main
+
+// A function in a field of a struct literal is taken out of it to be called. The field is
+// given by a call, which may panic: then the literal is freed while the field has no value
+// yet, and the fields before it are cleaned up.
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {
+	println("cleanup", r.name)
+}
+
+type Both struct {
+	res  Res
+	f    func() int
+	list []int
+}
+
+func from(n int) func() int {
+	if n < 0 {
+		panic("no function")
+	}
+	return func() int { return n }
+}
+
+func numbers(n int) []int {
+	if n < 0 {
+		panic("no numbers")
+	}
+	return []int{n}
+}
+
+func called(name string, a int, b int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	println(Both{res: Res{name}, f: from(a), list: numbers(b)}.f())
+	list := Both{res: Res{name}, f: from(a), list: numbers(b)}.list
+	println(len(list))
+}
+
+func main() {
+	called("a", 1, 2)
+	called("b", -1, 2)
+	called("c", 1, -2)
+}

@@ -222,6 +222,27 @@ func TestVerifyFollowsAZeroToItsFirstValue(t *testing.T) {
 			s := *stmts
 			*stmts = append(s[:16:16], Stmt{Kind: StmtDrop, Base: LocalPlace(6)}, Stmt{Kind: StmtEnd, Locals: []int32{6}})
 		}, ""},
+		{"the array freed one element at a time while one is missing", func(b *built, stmts *[]Stmt) {
+			// As above, where the elements are freed by themselves.
+			s := *stmts
+			*stmts = append(s[:16:16],
+				Stmt{Kind: StmtDrop, Base: IndexConst(LocalPlace(6), 0)},
+				Stmt{Kind: StmtDrop, Base: IndexConst(LocalPlace(6), 1)},
+				Stmt{Kind: StmtEnd, Locals: []int32{6}})
+		}, ""},
+		{"the array read after an element that is missing was freed", func(b *built, stmts *[]Stmt) {
+			s := *stmts
+			s[16] = Stmt{Kind: StmtDrop, Base: IndexConst(LocalPlace(6), 1)}
+		}, "_6 is read while element 1 of it has no value"},
+		{"an element freed at an index that is known only when the program runs, while one is missing", func(b *built, stmts *[]Stmt) {
+			s := *stmts
+			*stmts = append(s[:16:16], Stmt{Kind: StmtDrop, Base: Index(LocalPlace(6), 4)}, Stmt{Kind: StmtEnd, Locals: []int32{6}})
+		}, "_6 is freed in part while element 1 of it has no value"},
+		{"an element freed by itself that is missing and that a cleanup method would be handed", func(b *built, stmts *[]Stmt) {
+			b.p.Types.AddMethod(b.opcode, types.Method{Name: types.Cleanup, Mode: types.ModeInout, Func: 0})
+			s := *stmts
+			*stmts = append(s[:16:16], Stmt{Kind: StmtDrop, Base: IndexConst(LocalPlace(6), 1)}, Stmt{Kind: StmtEnd, Locals: []int32{6}})
+		}, "_6 is freed in part while element 1 of it has no value"},
 		{"the array freed while an element is missing that a cleanup method would be handed", func(b *built, stmts *[]Stmt) {
 			b.p.Types.AddMethod(b.opcode, types.Method{Name: types.Cleanup, Mode: types.ModeInout, Func: 0})
 			s := *stmts

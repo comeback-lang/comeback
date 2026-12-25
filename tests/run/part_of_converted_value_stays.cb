@@ -1,0 +1,100 @@
+package main
+
+// A field, an element or what a pointer owns is a part of the same place when a
+// conversion shows the whole under another name for its type. A part that is only looked
+// at stays there: it is lent as an interface value, called and changed where it is, and
+// it is cleaned up once, with the variable. The same holds for a part of a value that no
+// variable holds and that keeps its parts together, also behind a pointer.
+
+type Ints []int
+
+func (n Ints) Len() int {
+	return len(n)
+}
+
+func (n inout Ints) Reset() {
+	n[0] = 0
+}
+
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() {
+	println("drop", r.id)
+}
+
+func (r Res) Len() int {
+	return r.id
+}
+
+type Sized interface {
+	Len() int
+}
+
+type Resets interface {
+	Sized
+	inout Reset()
+}
+
+type Holder struct {
+	res  Res
+	list Ints
+	pair [2]Ints
+	ptr  *Ints
+	call func() int
+}
+
+type Other Holder
+
+type Box struct {
+	list Ints
+	res  Res
+}
+
+func (b inout Box) cleanup() {
+	println("box", len(b.list))
+}
+
+func from(n int) func() int {
+	return func() int { return n }
+}
+
+func made(id int) Holder {
+	return Holder{res: Res{id}, list: Ints{1}, pair: [2]Ints{Ints{1, 2}, Ints{1, 2, 3}}, ptr: new(Ints{1, 2, 3, 4}), call: from(id)}
+}
+
+func box() *Box {
+	return new(Box{list: Ints{1, 2}, res: Res{7}})
+}
+
+func sized(v Sized) {
+	print("sized ", v.Len(), "; ")
+}
+
+func reset(v inout Resets) {
+	v.Reset()
+}
+
+func lent(h Holder) int {
+	return Other(h).call()
+}
+
+func main() {
+	h := made(1)
+	sized(Other(h).res)
+	sized(Other(h).list)
+	sized(Other(h).list)
+	sized(Other(h).pair[1])
+	sized(*Other(h).ptr)
+	println(Other(h).call(), lent(h))
+	reset(&Other(h).list)
+	reset(&Other(h).pair[1])
+	println(h.list[0], h.pair[1][0], h.pair[1][1])
+	sized(box().list)
+	println("after")
+	sized(box().res)
+	println("after")
+	reset(&made(2).pair[0])
+	println("end")
+}

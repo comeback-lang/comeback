@@ -364,8 +364,9 @@ func (l *lowerer) discard(v mir.Operand, span source.Span) {
 	}
 }
 
-// isPlace reports whether an expression names a variable or a part of one. A method
-// that is used as a value, as `b.m`, is none: it is a function value that the
+// isPlace reports whether an expression names a variable or a part of one, also a part
+// that is reached through a conversion between names for one type, as `Bag(b).items`.
+// A method that is used as a value, as `b.m`, is none: it is a function value that the
 // expression makes, held in a temporary, also where `b` is a variable.
 func (l *lowerer) isPlace(node int32) bool {
 	T := &l.info.Types
@@ -379,20 +380,21 @@ func (l *lowerer) isPlace(node int32) bool {
 		if l.isMethodValue(node) {
 			return false
 		}
-		return l.isPlace(n.A)
+		return l.placeUnder(n.A)
 	case syntax.NodeIndex:
 		if k := T.Under(l.typeOf(n.A)); k == types.KindSlice || k == types.KindMap {
 			return true
 		}
-		return l.isPlace(n.A)
+		return l.placeUnder(n.A)
 	case syntax.NodeUnary:
-		return n.Op == syntax.Mul && l.isPlace(n.A)
+		return n.Op == syntax.Mul && l.placeUnder(n.A)
 	}
 	return false
 }
 
 // appendCall returns the node of `append(p, ...)` when an expression is such a call
-// whose first argument is a place, and 0 otherwise.
+// whose first argument is a place that is named plainly, and 0 otherwise. The checker
+// lets the result of such a call go back to that very place alone.
 func (l *lowerer) appendCall(node int32) int32 {
 	node = l.strip(node)
 	n := l.tree.Node(node)
@@ -402,10 +404,29 @@ func (l *lowerer) appendCall(node int32) int32 {
 	if c := l.callOf(node); c.Kind != check.CallBuiltin || c.Builtin != check.BuiltinAppend {
 		return 0
 	}
-	if !l.isPlace(l.tree.ListAt(n.B, 0)) {
+	if first := l.tree.ListAt(n.B, 0); !l.isPlace(first) || !l.namedPlainly(first) {
 		return 0
 	}
 	return node
+}
+
+// namedPlainly reports whether a place is named by a variable, its fields, its elements
+// and what its pointers own, with no call on the way. A slice that is reached through a
+// conversion, as `Bag(b).items`, is taken over by `append` as a value is, and grows for
+// whatever place the result is given to.
+func (l *lowerer) namedPlainly(node int32) bool {
+	for {
+		node = l.strip(node)
+		n := l.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeIdent:
+			return true
+		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeUnary:
+			node = n.A
+		default:
+			return false
+		}
+	}
 }
 
 var assignOps = map[syntax.Kind]mir.Op{

@@ -329,10 +329,10 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 				p.path, p.as = l.pathFor(node, false), l.info.Conv[node]
 				return p
 			}
-			if inner, ok := l.borrowOf(node); ok && pass == mir.PassInout && l.asInterfaceOnly(node, inner) {
+			if inner, ok := l.borrowOf(node); ok && pass == mir.PassInout && l.asInterfaces(node) && (l.isPlace(inner) || l.staysUnder(inner)) {
 				// The place is lent to be written, as an interface value that holds
 				// its address: the callee changes it through the methods of the
-				// interface.
+				// interface. So is a part that stays in what the expression made.
 				p.path, p.as, p.write = l.pathFor(inner, true), l.info.Conv[node], true
 				return p
 			}
@@ -645,7 +645,7 @@ func (l *lowerer) staysUnder(node int32) bool {
 		case syntax.NodeCall:
 			node = l.tree.ListAt(n.B, 0)
 		case syntax.NodeSelector:
-			if l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) {
+			if l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) || l.madeWithCleanup(n.A) {
 				return true
 			}
 			node = n.A
@@ -656,10 +656,32 @@ func (l *lowerer) staysUnder(node int32) bool {
 	return false
 }
 
+// madeWithCleanup reports whether an expression is a conversion of a value whose own type
+// has a cleanup method: the value dies as what it was made, so its fields stay together
+// under the other type too.
+func (l *lowerer) madeWithCleanup(node int32) bool {
+	T := &l.info.Types
+	for {
+		node = l.strip(node)
+		n := l.tree.Node(node)
+		if n.Kind != syntax.NodeCall || l.callOf(node).Kind != check.CallConversion || l.tree.ListLen(n.B) != 1 {
+			return false
+		}
+		node = l.tree.ListAt(n.B, 0)
+		if T.HasCleanup(l.typeOf(node)) {
+			return true
+		}
+	}
+}
+
 // cleanedWhole reports whether a value of type t, or an embedded field on the way from
-// it to the field that a selector names, has a cleanup method.
+// it to the field that a selector names, has a cleanup method. A field that is reached
+// through a pointer is a field of what the pointer owns.
 func (l *lowerer) cleanedWhole(t types.Type, sel types.Selection) bool {
 	T := &l.info.Types
+	if T.Under(t) == types.KindPointer {
+		t = T.Elem(T.Underlying(t))
+	}
 	for i, at := range sel.Path {
 		if T.HasCleanup(t) {
 			return true

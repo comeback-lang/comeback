@@ -152,7 +152,14 @@ func (c *checker) selector(node int32) operand {
 		}
 		// A field of a value that no variable holds can be taken out of it, unless the
 		// value is cleaned up as a whole: then the field stays in it, as in a variable.
-		return operand{mode: modeValue, typ: sel.Type, place: !T.IsCopy(sel.Type) && c.staysTogether(x.typ, sel)}
+		// A conversion only shows the value under another type, so what counts is also
+		// the type that the value was made with.
+		stays := false
+		if !T.IsCopy(sel.Type) {
+			_, made := c.cleanedAsMade(n.A)
+			stays = made != types.Invalid || c.staysTogether(x.typ, sel)
+		}
+		return operand{mode: modeValue, typ: sel.Type, place: stays}
 	case types.MethodSel:
 		if name == types.Cleanup {
 			c.cleanupUsed(node, x, sel)

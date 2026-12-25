@@ -2167,12 +2167,15 @@ func (c *checker) cleanedAsMade(node int32) (string, types.Type) {
 		if t == types.Invalid {
 			return "", types.Invalid
 		}
-		written := c.text(node)
-		if T.Under(t) == types.KindPointer {
-			t, written = T.Elem(T.Underlying(t)), c.starred(node)
+		behind := T.Under(t) == types.KindPointer
+		if behind {
+			t = T.Elem(T.Underlying(t))
 		}
 		if c.mayBeCleaned(t) {
-			return written, t
+			if behind {
+				return c.starred(node), t
+			}
+			return c.text(node), t
 		}
 		n := c.tree.Node(node)
 		if n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallConversion || c.tree.ListLen(n.B) != 1 {

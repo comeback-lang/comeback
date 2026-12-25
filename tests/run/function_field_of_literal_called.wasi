@@ -1,0 +1,2 @@
+panic: no function
+  at function_field_of_literal_called.cb:23:3, in main.from

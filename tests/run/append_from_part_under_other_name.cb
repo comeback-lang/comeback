@@ -1,0 +1,76 @@
+package main
+
+type Ints []int
+
+type Bag struct {
+	list  Ints
+	other Ints
+	rows  []Ints
+	n     int
+}
+
+type Bag2 Bag
+
+type P *Ints
+
+type Res struct {
+	id int
+}
+
+func (r inout Res) cleanup() { println("cleanup", r.id) }
+
+type Rs struct {
+	rs []Res
+	n  int
+}
+
+type Rs2 Rs
+
+type CS []int
+
+func (c inout CS) cleanup() { println("cs", len(c)) }
+
+type Holder struct {
+	cs CS
+	n  int
+}
+
+type Holder2 Holder
+
+// `append` takes over a slice that is reached through a conversion, as it takes over a
+// value: what it returns has the elements of that slice, whatever place it is given to.
+func main() {
+	h := Bag{list: Ints{1, 2, 3}, other: Ints{7}}
+	h.other = append(Bag2(h).list, 4)
+	println("field", len(h.other), h.other[0], h.other[3])
+
+	g := Bag{list: Ints{1, 2, 3}, other: Ints{7}}
+	g.other, g.n = append(Bag2(g).list, 5), 3
+	println("several", len(g.other), g.other[0], g.n)
+
+	p := new(Ints{1, 2, 3})
+	out := Ints{}
+	out = append(*P(p), 6)
+	println("pointer", len(out), out[3])
+
+	k := Bag{list: Ints{1, 2, 3}, other: Ints{7}}
+	m := map[string]Ints{}
+	m["k"] = append(Bag2(k).list, 4, 5)
+	if found := &m["k"] {
+		println("entry", len(found), found[0], found[4])
+	}
+
+	b := Rs{rs: []Res{Res{1}, Res{2}}, n: 1}
+	rs := []Res{Res{9}}
+	rs = append(Rs2(b).rs, Res{3})
+	println("cleaned", len(rs), rs[0].id, rs[2].id)
+
+	c := Holder{cs: CS{1, 2, 3}, n: 1}
+	var cs CS
+	cs = append(Holder2(c).cs, 4)
+	println("unset", len(cs))
+
+	self := Bag{list: Ints{1, 2}, other: Ints{7}}
+	self.list = append(Bag2(self).list, 8)
+	println("itself", len(self.list), self.list[2])
+}

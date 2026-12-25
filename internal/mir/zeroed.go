@@ -29,10 +29,11 @@ import (
 //     lent, moved or written into below a part that is still missing;
 //   - the first value of such a part is stored as a first value: nothing is freed
 //     there, since nothing is there;
-//   - the local may end, and may be freed on a way out of the function, while parts are
-//     missing, since the zero of a pointer, an interface value, a function, a result or
-//     a member frees nothing; not so while a missing part is of a type whose zero would
-//     be handed to a cleanup method, which must only ever see a value the program made;
+//   - the local may end, and may be freed on a way out of the function, as a whole or
+//     part by part, while parts are missing, since the zero of a pointer, an interface
+//     value, a function, a result or a member frees nothing; not so while a missing part
+//     is of a type whose zero would be handed to a cleanup method, which must only ever
+//     see a value the program made;
 //   - a slice of elements with no zero value is made with a length that is written in
 //     the program text, and each element is stored before the slice is used;
 //   - the elements that a slice grows by are stored by the statements that follow, with
@@ -242,6 +243,15 @@ func (v *verifier) cleans(z zeroed, local int32) bool {
 	return false
 }
 
+// partOf returns the part of a local that the first step of a place reaches: the field of
+// a struct, or an element at an index that is written in the program text.
+func partOf(step Proj) (int64, bool) {
+	if step.Kind == ProjIndex && step.Local < 0 {
+		return step.Const, true
+	}
+	return int64(step.Field), step.Kind == ProjField
+}
+
 // partsWithoutZero returns the parts of a struct or an array, one step deep, whose type
 // has no zero value, as gaps of no local: the fields by their position, the elements by
 // their index. ok is false for a type that is neither.
@@ -431,11 +441,7 @@ func (v *verifier) zeroedBlock(index int, b Block, z zeroed, g zeroed, report bo
 			}
 			return
 		}
-		step := dest.Proj[0]
-		part, known := int64(step.Field), step.Kind == ProjField
-		if step.Kind == ProjIndex && step.Local < 0 {
-			part, known = step.Const, true
-		}
+		part, known := partOf(dest.Proj[0])
 		switch {
 		case !known:
 			fail(local(dest.Root) + " is written at a part that is known only when the program runs, while " + v.missing(z, dest.Root) + " of it has no value")
@@ -469,7 +475,15 @@ func (v *verifier) zeroedBlock(index int, b Block, z zeroed, g zeroed, report bo
 				// be handed to a cleanup method.
 				freed(s.Base.Root, "is freed")
 			default:
-				read(s.Base, "is freed in part")
+				// One part is freed, where another was moved out on some way: a part
+				// that has its value as any is, and the zero of a missing one, which
+				// frees nothing and leaves the part missing. What is inside a missing
+				// part is not reached.
+				part, known := partOf(s.Base.Proj[0])
+				whole := len(s.Base.Proj) == 1 && !v.cleans(zeroed{}.with(s.Base.Root, part, part+1), s.Base.Root)
+				if !known || z.has(s.Base.Root, part) && !whole {
+					read(s.Base, "is freed in part")
+				}
 			}
 			continue
 		}
