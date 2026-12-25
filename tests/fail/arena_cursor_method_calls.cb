@@ -1,0 +1,54 @@
+// A method of a cursor belongs to the cursor: the value alone has it not, and neither has a type
+// that is declared over the cursor.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	next arena.Ref[Node]?
+	tags []string
+}
+
+func (n Node) Tag() int { return 1 }
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+type Place At
+
+type Texter interface {
+	Text() string
+}
+
+func (n At) Text() string { return "x" }
+
+func (n At) Kept() []string { return n.tags }
+
+func (n At) Set() { n.tags = []string{} }
+
+func (p Place) Own() string { return p.Text() }
+
+func (n At) Size() int { return len(n.tags) }
+
+func node(n Node) { println(n.Size()) }
+
+func store(n At) {
+	var t Texter = n
+	println(t.Text())
+}
+
+func main() {
+	f := File{}
+	n := arena.CursorOf(f, f.nodes.Push(Node{}))
+	println(n.Txt(), n.text(), n.Tags(), (*n).Text())
+	println(n.Text(1))
+	println((n.next or return).Texts())
+	node(n)
+	store(n)
+	println(Place(n).Own(), len(n.Kept()))
+	n.Set()
+}

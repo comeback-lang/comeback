@@ -1,0 +1,8 @@
+package main
+
+import (
+	"arena"
+	of "example.com/app/wood"
+)
+
+func (n arena.Cursor[File, of.Node]) Text() string { return "wood" }

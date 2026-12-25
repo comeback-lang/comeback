@@ -1,0 +1,61 @@
+// The receiver of a method may be the cursor itself, of any length, and what the program does not
+// see of a cursor takes no name away: a method may be called `ref` or `graph`.
+package main
+
+import "arena"
+
+type ControlFlowNode struct {
+	name string
+	out  arena.Span[ControlFlowEdge]
+}
+
+type ControlFlowEdge struct {
+	to     arena.Ref[ControlFlowNode]
+	weight int
+}
+
+type ControlFlowGraph struct {
+	nodes arena.Log[ControlFlowNode]
+	edges arena.Log[ControlFlowEdge]
+}
+
+type EdgeAt = arena.Cursor[ControlFlowGraph, ControlFlowEdge]
+
+func (n arena.Cursor[ControlFlowGraph, ControlFlowNode]) Text() string { return n.name }
+
+func (e arena.Cursor[ControlFlowGraph, ControlFlowEdge]) Text() string { return "to " + e.to.Text() }
+
+// Over several lines they begin alike.
+func (n arena.Cursor[
+	ControlFlowGraph,
+	ControlFlowNode,
+]) Degree() int {
+	return n.out.Len()
+}
+
+func (e arena.Cursor[
+	ControlFlowGraph,
+	ControlFlowEdge,
+]) Degree() int {
+	return e.to.Degree()
+}
+
+func (e EdgeAt) ref() arena.Ref[ControlFlowNode] { return (*e).to }
+
+func (e EdgeAt) graph() string { return "flow" }
+
+// A type that is declared over the cursor may have such a method as well.
+type Exit arena.Cursor[ControlFlowGraph, ControlFlowNode]
+
+func (x Exit) ref() string { return x.name + "!" }
+
+func main() {
+	g := ControlFlowGraph{}
+	end := g.nodes.Push(ControlFlowNode{name: "end"})
+	out := g.edges.PushAll([]ControlFlowEdge{ControlFlowEdge{to: end, weight: 3}})
+	start := g.nodes.Push(ControlFlowNode{name: "start", out: out})
+	n := arena.CursorOf(g, start)
+	e := n.out.Get(0)
+	println(n.Text(), n.Degree(), e.Text(), e.Degree(), e.weight)
+	println(e.ref() == end, e.graph(), Exit(e.to).ref())
+}

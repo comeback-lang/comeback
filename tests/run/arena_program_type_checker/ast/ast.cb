@@ -1,0 +1,185 @@
+// Package ast is the syntax tree of a compiler and the symbols that its binder makes, in the
+// shape that TypeScript's compiler has in Go. Each link inside a file is a Ref.
+package ast
+
+import "arena"
+
+type Kind enum int16 {
+	KindUnknown
+	KindIdentifier
+	KindQualifiedName
+	KindTypeQuery
+	KindCallExpression
+	KindFunctionDeclaration
+	KindSourceFile
+}
+
+// A NodeRef is a node of the same file, and a SymbolRef a symbol of the same Log.
+type NodeRef = arena.Ref[Node]
+type SymbolRef = arena.Ref[Symbol]
+type ListRef = arena.Ref[NodeList]
+
+// A NodeID is a node anywhere in the program.
+type NodeID struct {
+	File uint32
+	Node NodeRef
+}
+
+type TextRange struct {
+	Pos int32
+	End int32
+}
+
+// A Node has what every kind has. The rest lies in the Log of its kind, at data.
+type Node struct {
+	Kind   Kind
+	Flags  uint32
+	Loc    TextRange
+	Parent NodeRef?
+	data   uint32
+}
+
+type NodeList struct {
+	Loc   TextRange
+	Nodes arena.Span[NodeRef]
+}
+
+type Identifier struct {
+	Text string
+}
+
+type CallExpression struct {
+	Expression  NodeRef
+	QuestionDot NodeRef?
+	Arguments   ListRef
+}
+
+type FunctionDeclaration struct {
+	Name   NodeRef?
+	Body   ListRef
+	Symbol SymbolRef? // written by the binder
+}
+
+// A SymbolID is a symbol anywhere: made by the binder in a file, or by a checker.
+type SymbolID struct {
+	Owner  uint32
+	Symbol SymbolRef
+}
+
+type Symbol struct {
+	Name         string
+	Declarations []NodeID
+	Members      map[string]SymbolID
+}
+
+// A SourceFile is the graph: it owns the nodes, the lists and the symbols of one file.
+type SourceFile struct {
+	Index    uint32
+	FileName string
+	Root     NodeRef
+	nodes    arena.Log[Node]
+	lists    arena.Log[NodeList]
+	items    arena.Log[NodeRef]
+	symbols  arena.Log[Symbol]
+	names    arena.Log[Identifier]
+	calls    arena.Log[CallExpression]
+	funcs    arena.Log[FunctionDeclaration]
+}
+
+// A NodeAt is a place in the tree of a file, and reads as Go's *Node does.
+type NodeAt = arena.Cursor[SourceFile, Node]
+type SymbolAt = arena.Cursor[SourceFile, Symbol]
+type FuncAt = arena.Cursor[SourceFile, FunctionDeclaration]
+type CallAt = arena.Cursor[SourceFile, CallExpression]
+type NameAt = arena.Cursor[SourceFile, Identifier]
+
+// At is the place of a node.
+func (f SourceFile) At(r NodeRef) NodeAt from f { return arena.CursorOf(f, r) }
+
+// Len counts the nodes.
+func (f SourceFile) Len() int { return f.nodes.Len() }
+
+// AsIdentifier gives what a node of this kind has.
+//
+// # Panics
+//
+// It panics when the node is of another kind, as the other functions of this form do.
+func (n NodeAt) AsIdentifier() NameAt from n {
+	if n.Kind != KindIdentifier {
+		panic("AsIdentifier: not an identifier")
+	}
+	return arena.Follow(n, arena.RefFrom[Identifier](n.data))
+}
+
+// AsCallExpression gives what a node of this kind has.
+func (n NodeAt) AsCallExpression() CallAt from n {
+	if n.Kind != KindCallExpression {
+		panic("AsCallExpression: not a call")
+	}
+	return arena.Follow(n, arena.RefFrom[CallExpression](n.data))
+}
+
+// AsFunctionDeclaration gives what a node of this kind has.
+func (n NodeAt) AsFunctionDeclaration() FuncAt from n {
+	if n.Kind != KindFunctionDeclaration {
+		panic("AsFunctionDeclaration: not a function declaration")
+	}
+	return arena.Follow(n, arena.RefFrom[FunctionDeclaration](n.data))
+}
+
+// IsPartOfTypeQuery reports whether a name stands in a `typeof` type.
+func IsPartOfTypeQuery(node NodeAt) bool {
+	n := node
+	for n.Kind == KindQualifiedName || n.Kind == KindIdentifier {
+		n = n.Parent or { return false }
+	}
+	return n.Kind == KindTypeQuery
+}
+
+// Function returns the declaration around a node.
+func (n NodeAt) Function() NodeAt? from n {
+	at := n.Parent
+	for p := at {
+		if p.Kind == KindFunctionDeclaration {
+			return p
+		}
+		at = p.Parent
+	}
+	return none
+}
+
+// ForEachChild calls visit for each child, until it returns true.
+func (n NodeAt) ForEachChild(visit func(NodeAt) bool) bool {
+	switch n.Kind {
+	case KindCallExpression:
+		call := n.AsCallExpression()
+		if visit(call.Expression) {
+			return true
+		}
+		for i := range call.Arguments.Nodes.Len() {
+			if visit(call.Arguments.Nodes.Get(i)) {
+				return true
+			}
+		}
+	case KindFunctionDeclaration:
+		fn := n.AsFunctionDeclaration()
+		if name := fn.Name {
+			if visit(name) {
+				return true
+			}
+		}
+		for i := range fn.Body.Nodes.Len() {
+			if visit(fn.Body.Nodes.Get(i)) {
+				return true
+			}
+		}
+	default:
+	}
+	return false
+}
+
+// SymbolName is the name of the symbol that the binder gave a function.
+func (fn FuncAt) SymbolName() string {
+	sym := fn.Symbol or { return "" }
+	return sym.Name
+}

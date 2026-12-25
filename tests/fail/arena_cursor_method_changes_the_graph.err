@@ -1,0 +1,33 @@
+error[E0810]: `f.nodes` is lent for writing while `x` borrows from `f`
+  at fail/arena_cursor_method_changes_the_graph.cb:29:2
+   |
+28 |     x := arena.CursorOf(f, r).Tags()
+   |                         ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+29 |     f.nodes.Push(Node{name: "b"})
+   |     ^^^^^^^ `f.nodes` is lent for writing here: the call may change it
+30 |     println(len(x))
+   |                 ~ `x` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: use `x` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep a copy of the elements, which `clone` makes
+
+error[E0810]: `f.nodes` is lent for writing while `n` borrows from `f`
+  at fail/arena_cursor_method_changes_the_graph.cb:35:2
+   |
+34 |     n := arena.CursorOf(f, r).Last()
+   |                         ~ the result of `arena.CursorOf(f, r)` borrows `f` here
+35 |     f.nodes.At(r).name = "c"
+   |     ^^^^^^^ `f.nodes` is lent for writing here: the call may change it
+36 |     println(n.name)
+   |             ~ `n` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `f`, and what the view refers to is not known here, so that all of `f` stays lent from the call to the last use of the view
+help: use `n` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

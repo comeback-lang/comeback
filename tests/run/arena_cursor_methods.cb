@@ -1,0 +1,133 @@
+// The package that declares a graph gives its cursors methods, which are called on what a link
+// reads as too.
+package main
+
+import "arena"
+
+type Kind enum uint8 {
+	Name
+	Call
+	Whole
+}
+
+type NodeRef = arena.Ref[Node]
+
+type Node struct {
+	kind   Kind
+	start  int
+	parent NodeRef?
+	callee NodeRef?
+	symbol arena.Ref[Symbol]?
+	args   arena.Span[NodeRef]
+}
+
+type Symbol struct {
+	name string
+	decl NodeRef
+	uses int
+}
+
+type File struct {
+	nodes   arena.Log[Node]
+	links   arena.Log[NodeRef]
+	symbols arena.Log[Symbol]
+}
+
+type NodeAt = arena.Cursor[File, Node]
+type SymbolAt = arena.Cursor[File, Symbol]
+
+func (f File) At(r NodeRef) NodeAt from f { return arena.CursorOf(f, r) }
+
+// Text calls a method that is declared after it, and reads through a link.
+func (n NodeAt) Text() string {
+	return "[" + n.name() + "]"
+}
+
+func (n NodeAt) name() string {
+	if s := n.symbol {
+		return s.name
+	}
+	return "?"
+}
+
+// Name lends a part of the graph.
+func (n NodeAt) Name() string? from n {
+	return (n.symbol or return).name
+}
+
+// Root goes on to another place in a variable of its own.
+func (n NodeAt) Root() NodeAt from n {
+	at := n
+	for {
+		at = at.parent or { return at }
+	}
+	return at
+}
+
+func (n NodeAt) Up(steps int) NodeAt? from n {
+	at := n
+	for range steps {
+		at = at.parent or return
+	}
+	return at
+}
+
+// Each is a sequence, and calls itself.
+func (n NodeAt) Each(yield func(NodeAt) bool) {
+	if !yield(n) {
+		return
+	}
+	for _, a := range n.args.All() {
+		a.Each(yield)
+	}
+}
+
+// A symbol has a method of the same name, which calls that of a node.
+func (s SymbolAt) Text() string {
+	return s.name + " in " + s.decl.Root().Text()
+}
+
+// The receiver may be written out.
+func (s arena.Cursor[File, Symbol]) Used() bool { return s.uses > 0 }
+
+// Pick has a type parameter of its own.
+func (n NodeAt) Pick[T any](x sink T, y sink T) T {
+	if n.kind == Call {
+		return x
+	}
+	return y
+}
+
+func shown(show func() string) { println("shown", show()) }
+
+func main() {
+	f := File{}
+	root := f.nodes.Push(Node{kind: Whole})
+	call := f.nodes.Push(Node{kind: Call, start: 5, parent: root})
+	fn := f.nodes.Push(Node{kind: Name, start: 5, parent: call})
+	f.nodes.At(fn).symbol = f.symbols.Push(Symbol{name: "print", decl: fn, uses: 2})
+	f.nodes.At(call).callee = fn
+	f.nodes.At(call).args = f.links.PushAll([]NodeRef{fn, fn})
+
+	n := f.At(call)
+	println(n.Text(), n.Root().kind == Whole, n.Name() == none)
+	c := n.callee or return
+	println(c.Text(), (n.callee or return).Name() or { "" }, c.Root() == n.Root())
+	s := c.symbol or return
+	println(s.Text(), s.Used())
+	println((c.Up(1) or return).start, c.Up(3) == none)
+	n.Each(func(m NodeAt) bool {
+		println(m.start, m.Text())
+		return true
+	})
+	println(n.Pick(1, 2), n.Pick[string]("a", "b"), len(c.Pick([]int{1}, []int{2, 3})))
+	for i, a := range n.args.All() {
+		println(i, a.Text(), a.Up(2) == f.At(root))
+	}
+	shown(c.Text)
+	defer println("end")
+	defer n.Each(func(m NodeAt) bool {
+		println("late", m.start)
+		return false
+	})
+}

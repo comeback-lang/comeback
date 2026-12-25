@@ -195,7 +195,12 @@ type Method struct {
 	Generic bool
 	// Own is the number of type parameters that the method declares itself, after
 	// those of its type. Such a method implements no method of an interface.
-	Own  int32
+	Own int32
+	// One is set for a method of one instance of a type, which the other instances do not
+	// have: a cursor of package `arena` over a graph has the methods that the package of the
+	// graph, which is Pkg, declares.
+	One  bool
+	Pkg  int32
 	next int32 // the next method of the same type, or -1
 }
 
@@ -1390,6 +1395,13 @@ func (t Table) Methods(x Type) []Method {
 			continue
 		}
 		list = append(list, t.methods[i])
+	}
+	if t.declared(x) != x {
+		for i := t.types[x].methods; i >= 0; i = t.methods[i].next {
+			if t.methods[i].One && !(t.backend && t.methods[i].Own > 0) {
+				list = append(list, t.methods[i])
+			}
+		}
 	}
 	return list
 }

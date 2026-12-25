@@ -22,8 +22,7 @@ error[E0222]: a method cannot be declared on `Local`, which is another name for 
    |         ^^^^^ this is an alias of an instance, not a type of its own
    |
 note: a method of a type with type parameters is declared once, for every instance of the type: no instance has a method that the others lack
-help: declare it on the type, as in `func (x box.Box[T]) More()`, if every instance can have it
-help: or write a function that takes a `Local`, as in `func More(x Local)`
+help: write a function that takes a `Local`, as in `func More(x Local)`
 
 error[E0910]: the field `count` of `box.Box[int]` is not exported
   at fail/gentype_in_another_package/main.cb:19:12

@@ -1,0 +1,10 @@
+error[E0222]: the receiver of `Text` does not say which cursor has the method
+  at fail/arena_cursor_method_of_an_import/main.cb:9:9
+  |
+9 | func (n arena.Cursor[ast.Node]) Text() string { return n.Name }
+  |         ^^^^^^^^^^^^^^^^^^^^^^ a cursor is of a graph and of a value in it
+  |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph
+help: write both, as in `arena.Cursor[File, Node]`
+
+cb: found 1 error; run `cb explain E0222` to read more about it

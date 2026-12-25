@@ -1,0 +1,74 @@
+error[E1506]: the signature of `given` does not say what its result borrows from
+  at fail/arena_cursor_from_no_graph.cb:17:44
+   |
+17 | func given(f sink File, r arena.Ref[Node]) At {
+   |            ~ `f` is given to the function, and is gone when it returns
+   |                                            ^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere, and nothing is lent to `given`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+help: take `f` in the default mode, without `sink`: the caller keeps it, and the view refers to it
+
+error[E1506]: the signature of `alone` does not say what its result borrows from
+  at fail/arena_cursor_from_no_graph.cb:21:31
+   |
+21 | func alone(r arena.Ref[Node]) At {
+   |                               ^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere, and nothing is lent to `alone`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+note: a cursor borrows its graph, and a Ref names a place without saying in which graph
+help: take the graph as a parameter in the default mode, a `File` beside the `arena.Ref[Node]`
+
+error[E1506]: the signature of `maybe` does not say what its result borrows from
+  at fail/arena_cursor_from_no_graph.cb:33:32
+   |
+33 | func maybe(r arena.Ref[Node]?) At? {
+   |                                ^^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere, and nothing is lent to `maybe`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+note: a cursor borrows its graph, and a Ref names a place without saying in which graph
+help: take the graph as a parameter in the default mode, a `File` beside the `arena.Ref[Node]`
+
+error[E1506]: the signature of `named` does not say what its result borrows from
+  at fail/arena_cursor_from_no_graph.cb:37:23
+   |
+37 | func named(r NodeRef) At? {
+   |                       ^^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere, and nothing is lent to `named`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+note: a cursor borrows its graph, and a Ref names a place without saying in which graph
+help: take the graph as a parameter in the default mode, a `File` beside the `arena.Ref[Node]`
+
+error[E1506]: the signature of `marked` does not say what its result borrows from
+  at fail/arena_cursor_from_no_graph.cb:41:21
+   |
+41 | func marked(m Mark) At? {
+   |                     ^^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere, and nothing is lent to `marked`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+note: a cursor borrows its graph, and a Ref names a place without saying in which graph
+help: take the graph as a parameter in the default mode, a `File` beside the `arena.Ref[Node]`
+
+error[E1506]: the signature of `Used` does not say what its result borrows from
+  at fail/arena_cursor_from_no_graph.cb:55:21
+   |
+55 | func (f Few) Used() Run {
+   |       ~ `f` holds a `Few`, which is copied
+   |                     ^^^ a `Run` refers to values that live elsewhere
+   |
+note: a view may refer to a part of a value whose type is copied, as an array is, and the signature then says so: with no `from` clause only what is lent or is itself a view counts
+help: when it refers to a part of `f`, say so
+   |
+55 | func (f Few) Used() Run from f {
+   |                         ++++++
+
+error[E1506]: the signature of `First` does not say what its result borrows from
+  at fail/arena_cursor_from_no_graph.cb:59:22
+   |
+59 | func (f Few) First() At? {
+   |                      ^^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere, and nothing is lent to `First`
+   |
+note: what a function returns can refer only to what its caller lends it: to its receiver, or to a parameter in the default mode or in the mode `inout`
+note: a cursor borrows its graph, and a Ref names a place without saying in which graph
+help: take the graph as a parameter in the default mode, a `File` beside the `arena.Ref[Node]`
+
+cb: found 7 errors; run `cb explain E1506` to read more about the first

@@ -1,0 +1,20 @@
+// Two files name two packages alike, so the two receivers read the same.
+package main
+
+import (
+	"arena"
+	"example.com/app/stone"
+	"example.com/app/wood"
+)
+
+type File struct {
+	stones arena.Log[stone.Node]
+	woods  arena.Log[wood.Node]
+}
+
+func main() {
+	f := File{}
+	s := f.stones.Push(stone.Node{Weight: 7})
+	w := f.woods.Push(wood.Node{Rings: 40})
+	println(arena.CursorOf(f, s).Text(), arena.CursorOf(f, w).Text())
+}

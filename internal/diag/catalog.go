@@ -907,6 +907,15 @@ type. So no method is declared on another name for one instance:
 Declare it on the type, func (p Pair[A, B]) ..., where every instance can have it, or
 write a function that takes an IntPair. The same holds for an alias with type parameters,
 as type Same[T any] = Pair[T, T].
+
+A cursor is the one instance that has methods of its own. The package that declares the
+graph declares them, on another name for the cursor or on the cursor as it is written out:
+
+    type NodeAt = arena.Cursor[File, Node]
+
+    func (n NodeAt) Text() string { ... }
+
+The receiver is taken in the default mode, since a cursor only reads its graph.
 `},
 	{BadCleanup, "a cleanup method that is declared or used the wrong way", `
 A type may declare a cleanup method. The compiler calls it when the owner of a value of
@@ -5742,6 +5751,9 @@ methods to that:
     func (r Round) Describe() string { ... }
 
 A value converts between the two types where the conversion is written: Round(c).
+
+The methods of a cursor, as arena.Cursor[File, Node] is one, are declared in the package
+that declares its graph, File.
 `},
 	{BadImportPath, "an import path that is no path", `
 An import path is the module path of the program followed by the directory of the

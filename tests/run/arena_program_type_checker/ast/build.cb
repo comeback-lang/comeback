@@ -1,0 +1,66 @@
+package ast
+
+// The parser and the binder own the file while they write it.
+
+func (f inout SourceFile) push(kind Kind, data uint32, pos int) NodeRef {
+	return f.nodes.Push(Node{Kind: kind, data: data, Loc: TextRange{Pos: int32(pos), End: int32(pos + 1)}})
+}
+
+// Name adds an identifier.
+func (f inout SourceFile) Name(text string, pos int) NodeRef {
+	at := f.names.Push(Identifier{Text: text})
+	return f.push(KindIdentifier, at.Index(), pos)
+}
+
+// Over adds a node of a kind without data over one child.
+func (f inout SourceFile) Over(kind Kind, child NodeRef, pos int) NodeRef {
+	r := f.push(kind, 0, pos)
+	f.nodes.At(child).Parent = r
+	return r
+}
+
+func (f inout SourceFile) list(nodes sink []NodeRef, over NodeRef) ListRef {
+	for _, r := range nodes {
+		f.nodes.At(r).Parent = over
+	}
+	return f.lists.Push(NodeList{Nodes: f.items.PushAll(nodes)})
+}
+
+// Call adds a call expression.
+func (f inout SourceFile) Call(fn NodeRef, args sink []NodeRef, pos int) NodeRef {
+	r := f.push(KindCallExpression, uint32(f.calls.Len()), pos)
+	f.nodes.At(fn).Parent = r
+	arguments := f.list(args, r)
+	_ = f.calls.Push(CallExpression{Expression: fn, Arguments: arguments})
+	return r
+}
+
+// Function adds a function declaration.
+func (f inout SourceFile) Function(name NodeRef, body sink []NodeRef, pos int) NodeRef {
+	r := f.push(KindFunctionDeclaration, uint32(f.funcs.Len()), pos)
+	f.nodes.At(name).Parent = r
+	statements := f.list(body, r)
+	_ = f.funcs.Push(FunctionDeclaration{Name: name, Body: statements})
+	return r
+}
+
+// Bind gives each function its symbol, and returns the names of the file.
+func (f inout SourceFile) Bind() map[string]SymbolID {
+	table := map[string]SymbolID{}
+	for r := range f.nodes.Refs() {
+		if f.nodes.Get(r).Kind != KindFunctionDeclaration {
+			continue
+		}
+		fn := arenaRef(f.nodes.Get(r).data)
+		name := nameOf(f, f.funcs.Get(fn).Name)
+		sym := f.symbols.Push(Symbol{Name: name, Declarations: []NodeID{NodeID{File: f.Index, Node: r}}})
+		f.funcs.At(fn).Symbol = sym
+		table[name] = SymbolID{Owner: f.Index, Symbol: sym}
+	}
+	return table
+}
+
+func nameOf(f SourceFile, name NodeRef?) string {
+	r := name or { return "(none)" }
+	return f.At(r).AsIdentifier().Text
+}

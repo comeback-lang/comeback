@@ -49,7 +49,22 @@ func (t Table) method(x Type, name string) (Method, bool) {
 			return t.methods[i], true
 		}
 	}
+	if t.declared(x) != x {
+		for i := t.types[x].methods; i >= 0; i = t.methods[i].next {
+			if t.methods[i].One && t.methods[i].Name == name {
+				return t.methods[i], true
+			}
+		}
+	}
 	return Method{}, false
+}
+
+// methodBy returns the package that declares a method of a type.
+func (t Table) methodBy(x Type, m Method) int32 {
+	if m.One {
+		return m.Pkg
+	}
+	return t.declaring(x)
 }
 
 // bySpelling stands for no package in particular: a name is then found by its spelling
@@ -117,12 +132,12 @@ func (t *Table) lookup(x Type, name string, pkg int32) Selection {
 				seen[c.typ] = true
 				done = append(done, c.typ)
 				twice = times[c.typ] > 1
-				if m, ok := t.method(c.typ, name); ok && same(t.declaring(c.typ)) {
-					if o := t.types[c.typ].origin; o != Invalid && o != c.typ && !t.backend {
+				if m, ok := t.method(c.typ, name); ok && same(t.methodBy(c.typ, m)) {
+					if o := t.types[c.typ].origin; o != Invalid && o != c.typ && !t.backend && !m.One {
 						// A method of an instance, as the instance has it.
 						m.Sig = t.Subst(m.Sig, t.TypeArgs(o), t.TypeArgs(c.typ))
 					}
-					sel := Selection{Kind: MethodSel, Path: c.path, Recv: c.typ, Method: m, Pkg: t.declaring(c.typ)}
+					sel := Selection{Kind: MethodSel, Path: c.path, Recv: c.typ, Method: m, Pkg: t.methodBy(c.typ, m)}
 					found = append(found, sel)
 					if twice {
 						found = append(found, sel)
@@ -201,7 +216,7 @@ func (t Table) Names(x Type, pkg int32) []string {
 				}
 				seen[typ] = true
 				for _, m := range t.Methods(typ) {
-					if !have[m.Name] && (Exported(m.Name) || t.declaring(typ) == pkg) {
+					if !have[m.Name] && (Exported(m.Name) || t.methodBy(typ, m) == pkg) {
 						have[m.Name] = true
 						names = append(names, m.Name)
 					}

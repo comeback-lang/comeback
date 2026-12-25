@@ -53,6 +53,7 @@ note: `h` was made from `r`: a borrow that is made from another keeps in use wha
 note: the function that is called there returns a view of `buf`, and what the view refers to is not known here, so that all of `buf` stays lent from the call to the last use of the view
 help: use `h` for the last time before this: a borrow ends where it is last used
 help: or borrow again after the change
+help: or keep a value that owns its data, which the method `Own` of `wire.Header` returns
 
 error[E0813]: `short` does not live as long as the borrow of it
   at fail/view_source_of_other_package/main.cb:30:13

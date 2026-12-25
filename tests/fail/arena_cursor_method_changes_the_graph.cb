@@ -1,0 +1,44 @@
+// What a method of a cursor returns with a clause is lent from the graph, as a field is.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	next arena.Ref[Node]?
+	tags []string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func (n At) Tags() []string from n { return n.tags }
+
+func (n At) Last() At from n {
+	at := n
+	for {
+		at = at.next or { return at }
+	}
+}
+
+func tags(f inout File, r arena.Ref[Node]) {
+	x := arena.CursorOf(f, r).Tags()
+	f.nodes.Push(Node{name: "b"})
+	println(len(x))
+}
+
+func last(f inout File, r arena.Ref[Node]) {
+	n := arena.CursorOf(f, r).Last()
+	f.nodes.At(r).name = "c"
+	println(n.name)
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a"})
+	tags(&f, r)
+	last(&f, r)
+}

@@ -1,0 +1,6 @@
+// Package stone has a Node.
+package stone
+
+type Node struct {
+	Weight int
+}

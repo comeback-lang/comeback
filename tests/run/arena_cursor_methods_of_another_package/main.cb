@@ -1,0 +1,25 @@
+package main
+
+import (
+	"example.com/app/ast"
+)
+
+type Place = ast.NodeAt
+
+func deepest(n Place, best int) int {
+	return max(best, n.Depth())
+}
+
+func main() {
+	f := ast.File{}
+	a := f.Add("a", none)
+	b := f.Add("b", a)
+	c := f.Add("c", b)
+	n := f.At(c)
+	println(n.Path(), n.Depth(), n.Text(), deepest(n, 1))
+	m := n.Parent() or { n }
+	println(m.Path(), m.Name)
+	if first := f.At(a).First {
+		println(first.Path(), first.Text())
+	}
+}

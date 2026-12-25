@@ -1,0 +1,115 @@
+error[E0204]: `Node` has a field `kind` already, which a cursor at a `Node` has too
+  at fail/arena_cursor_method_names.cb:26:13
+   |
+14 |     kind int
+   |     ~~~~ the field is declared here
+  ...
+26 | func (n At) kind() int { return 1 }
+   |             ^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, so `n.kind` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has a method `Title` already, which a cursor at a `Node` has too
+  at fail/arena_cursor_method_names.cb:28:13
+   |
+18 | func (n Node) Title() string { return "t" }
+   |               ~~~~~ the method is declared here
+  ...
+28 | func (n At) Title() string { return "x" }
+   |             ^^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, so `n.Title` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has a method `Level` already, which a cursor at a `Node` has too
+  at fail/arena_cursor_method_names.cb:30:13
+   |
+10 | func (i Inner) Level() int { return i.depth }
+   |                ~~~~~ the method is declared here
+  ...
+30 | func (n At) Level() string { return "x" }
+   |             ^^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, so `n.Level` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has a field `depth` already, which a cursor at a `Node` has too
+  at fail/arena_cursor_method_names.cb:32:13
+   |
+ 7 |     depth int
+   |     ~~~~~ the field is declared here
+  ...
+32 | func (n At) depth() string { return "x" }
+   |             ^^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, so `n.depth` would mean two things
+help: give the method another name
+
+error[E0204]: method `arena.Cursor[File, Node].Text` is declared twice
+  at fail/arena_cursor_method_names.cb:36:35
+   |
+34 | func (n At) Text() string { return "x" }
+   |             ~~~~ first declared here
+35 |
+36 | func (n arena.Cursor[File, Node]) Text() string { return "y" }
+   |                                   ^^^^ declared again here
+   |
+note: a type can have only one method of each name
+help: remove one of the two declarations, or give one a different name
+
+error[E0223]: a cursor cannot have a cleanup method
+  at fail/arena_cursor_method_names.cb:38:13
+   |
+38 | func (n At) cleanup() {}
+   |             ^^^^^^^ nothing would call this when a cursor goes
+   |
+note: a cursor borrows the graph and owns nothing, so nothing is left to clean up when it goes
+help: declare `cleanup` on the type that owns what is to be given back, as `File` or `Node`
+
+error[E0204]: `Node` has a method `Title` already, which a cursor at a `shared Node` has too
+  at fail/arena_cursor_method_names.cb:64:43
+   |
+18 | func (n Node) Title() string { return "t" }
+   |               ~~~~~ the method is declared here
+  ...
+64 | func (n arena.Cursor[Sheet, shared Node]) Title() string { return "x" }
+   |                                           ^^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, so `n.Title` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has a field `next` already, which a cursor at a `shared Node` has too
+  at fail/arena_cursor_method_names.cb:66:43
+   |
+15 |     next arena.Ref[Node]?
+   |     ~~~~ the field is declared here
+  ...
+66 | func (n arena.Cursor[Sheet, shared Node]) next() int { return 1 }
+   |                                           ^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, so `n.next` would mean two things
+help: give the method another name
+
+error[E0204]: `Symbol` has a field `name` already, which a cursor at a `*Symbol` has too
+  at fail/arena_cursor_method_names.cb:68:39
+   |
+48 |     name string
+   |     ~~~~ the field is declared here
+  ...
+68 | func (s arena.Cursor[Sheet, *Symbol]) name() string { return "x" }
+   |                                       ^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, so `n.name` would mean two things
+help: give the method another name
+
+error[E0204]: `Twice` has the name `side` more than once already, through what it embeds
+  at fail/arena_cursor_method_names.cb:70:37
+   |
+70 | func (t arena.Cursor[Sheet, Twice]) side() int { return 1 }
+   |                                     ^^^^ a method of a cursor needs a name that the value does not use
+   |
+note: a cursor has the fields and the methods of the value that it is at, and for the value `side` is ambiguous
+help: give the method another name
+
+cb: found 10 errors; run `cb explain E0204` to read more about the first

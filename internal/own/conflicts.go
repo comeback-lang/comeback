@@ -774,7 +774,7 @@ func (c *checker) breaks(ls loans, x clash) {
 				d.Help = []string{keep, "or use " + whose + " for the last time before the call is made again: a borrow ends where it is last used"}
 			} else if again := c.overRefs(x.use); again != "" {
 				d.Help = append(d.Help, "or "+again)
-			} else if t := c.f.Locals[l.holder].Type; c.isCursor(c.viewOf(t)) {
+			} else if t := c.usedType(l, x); c.isCursor(c.viewOf(t)) {
 				d.Help = append(d.Help, "or "+keepRef)
 			} else if c.hasOwn(c.viewOf(t)) {
 				d.Help = append(d.Help, "or keep a value that owns its data, which the method `Own` of `"+c.p.Types.String(c.viewOf(t))+"` returns")

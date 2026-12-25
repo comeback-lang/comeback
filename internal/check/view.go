@@ -824,7 +824,7 @@ func (c *checker) clausesKnown() {
 		}
 		sources, want := T.Sources(f.Sig), []types.Source{}
 		if c.viewResult(results) >= 0 {
-			if s := c.viewSources(f); len(s.could) == 1 {
+			if s := c.viewSources(f, results); len(s.could) == 1 {
 				want = []types.Source{{At: s.at}}
 			}
 		}
@@ -854,8 +854,9 @@ type viewSources struct {
 }
 
 // viewSources finds the parameters that a view which a function returns could borrow from.
-func (c *checker) viewSources(f Func) viewSources {
+func (c *checker) viewSources(f Func, results []types.Type) viewSources {
 	T := &c.info.Types
+	placesOnly := c.ofGraphOnly(results)
 	s := viewSources{could: []int32{}, given: []int32{}, copied: []int32{}}
 	list := []int32{}
 	if f.Recv != 0 {
@@ -882,7 +883,7 @@ func (c *checker) viewSources(f Func) viewSources {
 			if f.Recv != 0 {
 				s.at--
 			}
-		case !c.plainValue(o.Type) && o.Name != "" && o.Name != "_":
+		case !c.plainValue(o.Type) && !c.isPlace(o.Type) && !(placesOnly && c.namesPlace(o.Type)) && o.Name != "" && o.Name != "_":
 			s.copied = append(s.copied, p)
 		}
 	}
@@ -912,7 +913,7 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 		c.notYet(sig.Span, "views among several results of a function which can fail", []string{"declare one result: a `view struct` may have a field for each value that belongs together"})
 		return []types.Source{}, false
 	}
-	found := c.viewSources(f)
+	found := c.viewSources(f, results)
 	if found.bad {
 		return []types.Source{}, false
 	}
@@ -1040,6 +1041,10 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 	default:
 		d.Primary.Text = c.a(view) + " refers to values that live elsewhere, and " + pick(decl.Kind == syntax.NodeFuncType, "a function of this type is lent nothing", "nothing is lent to "+name)
 		d.Help = []string{"take what the view refers to as a parameter"}
+		if graph, of, ok := c.cursorOf(view); ok {
+			d.Notes = append(d.Notes, "a cursor borrows its graph, and a Ref names a place without saying in which graph")
+			d.Help = []string{"take the graph as a parameter in the default mode, a `" + c.typeName(graph) + "` beside the `" + c.arenaName() + ".Ref[" + c.typeName(of) + "]`"}
+		}
 	}
 	if owned, ok := c.ownedForm(view); ok && len(could) == 0 {
 		d.Help = append(d.Help, "or return "+c.a(owned)+", which owns its data")

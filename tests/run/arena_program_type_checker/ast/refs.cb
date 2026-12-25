@@ -1,0 +1,10 @@
+package ast
+
+import "arena"
+
+func arenaRef(data uint32) arena.Ref[FunctionDeclaration] {
+	return arena.RefFrom[FunctionDeclaration](data)
+}
+
+// SymbolAt is the place of a symbol of the file.
+func (f SourceFile) SymbolAt(r SymbolRef) SymbolAt from f { return arena.CursorOf(f, r) }

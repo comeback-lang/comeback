@@ -112,7 +112,9 @@ The features themselves are described, with programs, in the pages of the
   parent or none, and a loop over `n.kids.All()` gives the cursors of the children. `*n` is
   the node itself. `arena.CursorOf(file, r)` makes a cursor of a Ref and `arena.RefOf(n)`
   gives the Ref back, which is what a graph and a map keep: a cursor borrows the file, so
-  nothing changes the file while the cursor is in use.
+  nothing changes the file while the cursor is in use. What Go declares as a
+  method of `*Node`, to walk on from the node, the package of the `File` declares on the
+  cursor: `func (n NodeAt) Depth() int`, with `type NodeAt = arena.Cursor[File, Node]`.
 * `for v := next() { ... }` runs while an optional holds a value, beside `if v := opt`.
 * A package variable is written while the program starts, by its own value and by `init`
   functions, and is read only from the moment `main` runs.

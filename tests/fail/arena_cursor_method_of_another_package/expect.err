@@ -1,0 +1,121 @@
+error[E0914]: a method cannot be declared on a cursor over `ast.File`, a graph of another package
+  at fail/arena_cursor_method_of_another_package/main.cb:13:9
+   |
+13 | func (n Place) Length() int { return len(n.Name) }
+   |         ^^^^^ `ast.File` is declared in package `example.com/app/ast`
+   |
+note: the methods of a cursor are declared by the package that declares its graph: every program that has the cursor then finds the same ones
+help: write a function that takes the cursor, as in `func Length(n Place)`
+help: or declare a type of this package over it, `type MyPlace Place`, and declare the method on that: it reads as the cursor does, and what its links lead to are cursors without the method
+
+error[E0914]: a method cannot be declared on a cursor over `ast.File`, a graph of another package
+  at fail/arena_cursor_method_of_another_package/main.cb:15:9
+   |
+15 | func (n arena.Cursor[ast.File, ast.Node]) Size() int { return len(n.Name) }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ast.File` is declared in package `example.com/app/ast`
+   |
+note: the methods of a cursor are declared by the package that declares its graph: every program that has the cursor then finds the same ones
+help: write a function that takes the cursor, as in `func Size(n arena.Cursor[ast.File, ast.Node])`
+help: or declare a type of this package over it, `type Place arena.Cursor[ast.File, ast.Node]`, and declare the method on that: it reads as the cursor does, and what its links lead to are cursors without the method
+
+error[E0914]: a method cannot be declared on `ast.NodeAt`, a type of another package
+  at fail/arena_cursor_method_of_another_package/main.cb:17:9
+   |
+17 | func (n ast.NodeAt) Large() bool { return true }
+   |         ^^^^^^^^^^ `NodeAt` is declared in package `example.com/app/ast`
+  at fail/arena_cursor_method_of_another_package/ast/ast.cb:23:6
+   |
+23 | type NodeAt = arena.Cursor[File, Node]
+   |      ~~~~~~ `NodeAt` is declared here, and its methods are declared in the same package
+   |
+note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
+help: write a function that takes the value: `func Large(n ast.NodeAt, ...)`
+help: or declare a type of this package over it, `type MyNodeAt ast.NodeAt`, and declare the method on `MyNodeAt`; a value converts between the two where the conversion is written
+
+error[E0914]: a method cannot be declared on a cursor over `ast.List[K]`, a graph of another package
+  at fail/arena_cursor_method_of_another_package/main.cb:19:9
+   |
+19 | func (n arena.Cursor[ast.List[K], K]) First() int { return 1 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ast.List[K]` is declared in package `example.com/app/ast`
+   |
+note: the methods of a cursor are declared by the package that declares its graph: every program that has the cursor then finds the same ones
+help: write a function that takes the cursor, which can have type parameters
+
+error[E0914]: a method cannot be declared on a cursor over `ast.List[int]`, a graph of another package
+  at fail/arena_cursor_method_of_another_package/main.cb:21:9
+   |
+21 | func (n arena.Cursor[ast.List[int], int]) Second() int { return 2 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ast.List[int]` is declared in package `example.com/app/ast`
+   |
+note: the methods of a cursor are declared by the package that declares its graph: every program that has the cursor then finds the same ones
+help: write a function that takes the cursor, as in `func Second(n arena.Cursor[ast.List[int], int])`
+help: or declare a type of this package over it, `type Place arena.Cursor[ast.List[int], int]`, and declare the method on that: it reads as the cursor does, and what its links lead to are cursors without the method
+
+error[E0910]: the method `depth` of `arena.Cursor[ast.File, ast.Node]` is not exported
+  at fail/arena_cursor_method_of_another_package/main.cb:28:12
+   |
+28 |     println(n.depth(), n.secret(), n.Dept(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+   |               ^^^^^ this method can be used inside `example.com/app/ast` only
+  at fail/arena_cursor_method_of_another_package/ast/ast.cb:30:17
+   |
+30 | func (n NodeAt) depth() int {
+   |                 ~~~~~ `depth` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: the type exports a method with this name
+   |
+28 |     println(n.Depth(), n.secret(), n.Dept(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+   |               ~
+
+error[E0910]: the method `secret` of `arena.Cursor[ast.File, ast.Node]` is not exported
+  at fail/arena_cursor_method_of_another_package/main.cb:28:23
+   |
+28 |     println(n.depth(), n.secret(), n.Dept(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+   |                          ^^^^^^ this method can be used inside `example.com/app/ast` only
+  at fail/arena_cursor_method_of_another_package/ast/ast.cb:43:17
+   |
+43 | func (n NodeAt) secret() int { return 1 }
+   |                 ~~~~~~ `secret` is declared here: a name that starts with a lower case letter belongs to its package
+   |
+note: a package decides what the rest of the program may use by the first letter of each name: upper case is exported, lower case is not. That holds for fields and methods as for the names of the package
+help: use what the type exports; to use this method from other packages, name it `Secret` where it is declared
+
+error[E0219]: `ast.Node` has no field or method `Dept`
+  at fail/arena_cursor_method_of_another_package/main.cb:28:35
+   |
+28 |     println(n.depth(), n.secret(), n.Dept(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+   |                                      ^^^^ nothing in `ast.Node` has this name
+  at fail/arena_cursor_method_of_another_package/ast/ast.cb:7:6
+   |
+ 7 | type Node struct {
+   |      ~~~~ `ast.Node` is declared here
+   |
+help: a cursor has a method with a similar name
+   |
+28 |     println(n.depth(), n.secret(), n.Depth(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+   |                                          +
+
+error[E0219]: `Mine` has no field or method `Depth`
+  at fail/arena_cursor_method_of_another_package/main.cb:28:81
+   |
+11 | type Mine ast.NodeAt
+   |      ~~~~ `Mine` is declared here
+  ...
+28 |     println(n.depth(), n.secret(), n.Dept(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+   |                                                                                    ^^^^^ a cursor has this method, and `Mine` is a type of its own
+   |
+help: convert it to the cursor that it is declared over: `arena.Cursor[ast.File, ast.Node](Mine(n)).Depth`
+
+error[E0219]: `ast.Node` has no field or method `Place`
+  at fail/arena_cursor_method_of_another_package/main.cb:28:92
+   |
+28 |     println(n.depth(), n.secret(), n.Dept(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+   |                                                                                               ^^^^^ nothing in `ast.Node` has this name
+  at fail/arena_cursor_method_of_another_package/ast/ast.cb:7:6
+   |
+ 7 | type Node struct {
+   |      ~~~~ `ast.Node` is declared here
+   |
+note: its only exported field is `Name`
+
+cb: found 10 errors; run `cb explain E0914` to read more about the first

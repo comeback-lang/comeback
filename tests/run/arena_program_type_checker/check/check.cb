@@ -1,0 +1,212 @@
+// Package check is the part of a type checker that reads the trees and grows a graph of types.
+package check
+
+import (
+	"arena"
+	"example.com/tsc/ast"
+)
+
+// A Program is frozen: every checker reads it, and nothing writes it.
+type Program struct {
+	Files   []ast.SourceFile
+	Globals map[string]ast.SymbolID
+}
+
+const (
+	FlagNumber uint32 = 1 << iota
+	FlagString
+	FlagNever
+	FlagUnion
+	FlagIntersection
+)
+
+const (
+	containsIntersections uint32 = 1 << iota
+	neverComputed
+	isNever
+)
+
+type TypeRef = arena.Ref[Type]
+
+type Type struct {
+	flags       uint32
+	objectFlags uint32
+	symbol      ast.SymbolID?
+	data        uint32
+}
+
+type UnionType struct {
+	types   arena.Span[TypeRef]
+	reduced TypeRef?
+}
+
+// A Checker holds Refs and Spans only: its graph grows while it is read.
+type Checker struct {
+	program  shared Program
+	types    arena.Log[Type]
+	unions   arena.Log[UnionType]
+	typeList arena.Log[TypeRef]
+	never    TypeRef
+	Number   TypeRef
+	String   TypeRef
+	ofSymbol map[ast.SymbolID]TypeRef
+	visited  int
+}
+
+func New(program shared Program) Checker {
+	types := arena.Log[Type]{}
+	never := types.Push(Type{flags: FlagNever})
+	number := types.Push(Type{flags: FlagNumber})
+	text := types.Push(Type{flags: FlagString})
+	return Checker{program: program, types: types, never: never, Number: number, String: text, ofSymbol: map[ast.SymbolID]TypeRef{}}
+}
+
+func (c inout Checker) made(flags uint32, objectFlags uint32, of []TypeRef) TypeRef {
+	list := []TypeRef{}
+	for _, t := range of {
+		list = append(list, t)
+	}
+	u := c.unions.Push(UnionType{types: c.typeList.PushAll(list)})
+	return c.types.Push(Type{flags: flags, objectFlags: objectFlags, data: u.Index()})
+}
+
+func (c inout Checker) Union(of []TypeRef) TypeRef {
+	has := uint32(0)
+	for _, t := range of {
+		if c.types.Get(t).flags&FlagIntersection != 0 {
+			has = containsIntersections
+		}
+	}
+	return c.made(FlagUnion, has, of)
+}
+
+func (c inout Checker) Intersection(of []TypeRef) TypeRef { return c.made(FlagIntersection, 0, of) }
+
+func (c Checker) unionOf(t TypeRef) arena.Ref[UnionType] {
+	return arena.RefFrom[UnionType](c.types.Get(t).data)
+}
+
+// Reduced is getReducedType: it reads, then calls, and reads again.
+func (c inout Checker) Reduced(t TypeRef) TypeRef {
+	flags := c.types.Get(t).flags
+	switch {
+	case flags&FlagUnion != 0:
+		if c.types.Get(t).objectFlags&containsIntersections != 0 {
+			u := c.unionOf(t)
+			if reduced := c.unions.Get(u).reduced {
+				return reduced
+			}
+			reduced := c.reducedUnion(t)
+			c.unions.At(u).reduced = reduced
+			return reduced
+		}
+	case flags&FlagIntersection != 0:
+		if c.types.Get(t).objectFlags&neverComputed == 0 {
+			c.types.At(t).objectFlags |= neverComputed
+			all := uint32(0)
+			for r := range c.unions.Get(c.unionOf(t)).types.Refs() {
+				one := c.Reduced(c.typeList.Get(r))
+				all |= c.types.Get(one).flags
+			}
+			if all&FlagNever != 0 || all&FlagNumber != 0 && all&FlagString != 0 {
+				c.types.At(t).objectFlags |= isNever
+			}
+		}
+		if c.types.Get(t).objectFlags&isNever != 0 {
+			return c.never
+		}
+	}
+	return t
+}
+
+func (c inout Checker) reducedUnion(t TypeRef) TypeRef {
+	kept := []TypeRef{}
+	for r := range c.unions.Get(c.unionOf(t)).types.Refs() {
+		if one := c.Reduced(c.typeList.Get(r)); one != c.never {
+			kept = append(kept, one)
+		}
+	}
+	switch len(kept) {
+	case 0:
+		return c.never
+	case 1:
+		return kept[0]
+	}
+	return c.Union(kept)
+}
+
+// Text writes a type.
+func (c Checker) Text(t TypeRef) string {
+	at := c.types.Get(t)
+	switch at.flags {
+	case FlagNever:
+		return "never"
+	case FlagNumber:
+		return "number"
+	case FlagString:
+		return "string"
+	}
+	text, by := "", " | "
+	if at.flags == FlagIntersection {
+		by = " & "
+	}
+	for i, r := range c.typeList.Items(c.unions.Get(c.unionOf(t)).types) {
+		if i > 0 {
+			text += by
+		}
+		text += c.Text(r)
+	}
+	return "(" + text + ")"
+}
+
+// TypeOfSymbol gives each symbol a type once.
+func (c inout Checker) TypeOfSymbol(id ast.SymbolID) TypeRef {
+	if t := c.ofSymbol[id] {
+		return t
+	}
+	t := c.types.Push(Type{flags: FlagNumber, symbol: id})
+	c.ofSymbol[id] = t
+	return t
+}
+
+// CheckFile walks the tree of a file and calls methods that change the checker: the walk borrows
+// a copy of the shared program, and not the checker.
+func (c inout Checker) CheckFile(file int) {
+	program := c.program
+	root := program.Files[file].At(program.Files[file].Root)
+	c.node(root)
+}
+
+func (c inout Checker) node(n ast.NodeAt) {
+	c.visited++
+	if n.Kind == ast.KindCallExpression {
+		c.call(n)
+	}
+	_ = n.ForEachChild(func(child ast.NodeAt) bool {
+		c.node(child)
+		return false
+	})
+}
+
+func (c inout Checker) call(n ast.NodeAt) {
+	call := n.AsCallExpression()
+	name := call.Expression.AsIdentifier().Text
+	inside := "the file"
+	if fn := n.Function() {
+		inside = fn.AsFunctionDeclaration().SymbolName()
+	}
+	id := c.program.Globals[name] or {
+		println(inside, "calls", name, "which is not declared,", call.Arguments.Nodes.Len(), "arguments")
+		return
+	}
+	before := c.types.Len()
+	t := c.TypeOfSymbol(id)
+	println(inside, "calls", name, "with", call.Arguments.Nodes.Len(), "arguments, a", c.Text(t), c.types.Len() > before)
+	decl := c.program.Files[id.Owner].SymbolAt(id.Symbol)
+	for _, d := range decl.Declarations {
+		println("  declared at", c.program.Files[d.File].At(d.Node).Loc.Pos, "in", c.program.Files[d.File].FileName)
+	}
+}
+
+// Visited counts the nodes that were checked.
+func (c Checker) Visited() int { return c.visited }

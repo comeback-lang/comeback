@@ -1196,6 +1196,7 @@ func (p *parser) pointerReceiver(name int32, flag uint16) {
 	switch {
 	case name != 0 && flag == 0:
 		d.Fixes = []diag.Fix{{Span: star.Span, Replacement: "inout ", Text: "declare the receiver `inout`"}}
+		d.Help = []string{"a method that only reads its receiver is declared without a mode: remove the `*`"}
 	case name != 0:
 		d.Fixes = []diag.Fix{{Span: star.Span, Replacement: "", Text: "remove the `*`"}}
 	default:

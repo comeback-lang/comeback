@@ -1,0 +1,27 @@
+// The trace of a panic names a method of a cursor after its receiver, as the program writes it.
+package main
+
+import "arena"
+
+type Node struct {
+	next arena.Ref[Node]?
+	ns   []int
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func (n At) First() int { return n.ns[3] }
+
+func (n arena.Cursor[File, Node]) Second() int { return n.First() }
+
+func (n At) Third[T any](v T) int { return n.Second() }
+
+func main() {
+	f := File{}
+	n := f.nodes.Push(Node{})
+	println(arena.CursorOf(f, n).Third("x"))
+}

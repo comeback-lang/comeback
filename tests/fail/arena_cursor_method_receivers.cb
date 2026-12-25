@@ -1,0 +1,103 @@
+// The receiver of a method of a cursor is the cursor itself, in the default mode, over a graph of
+// this package that has the Log.
+package main
+
+import "arena"
+
+type Node struct {
+	next arena.Ref[Node]?
+}
+
+type Symbol struct {
+	name string
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+type SymbolAt = arena.Cursor[File, Symbol]
+
+type Vertex[K any] struct {
+	key  K
+	next arena.Ref[Vertex[K]]?
+}
+
+type Graph[K any] struct {
+	nodes arena.Log[Vertex[K]]
+}
+
+type VertexAt[K any] = arena.Cursor[Graph[K], Vertex[K]]
+
+type IntAt = arena.Cursor[Graph[int], Vertex[int]]
+
+func (n inout At) Advance() { n = n.next or return }
+
+func (n sink At) Gone() {}
+
+func (s SymbolAt) Name() string { return s.name }
+
+func (s SymbolAt) Other() string { return s.name }
+
+func (v VertexAt[K]) One() int { return 1 }
+
+func (v arena.Cursor[Graph[K], Vertex[K]]) Two() int { return 2 }
+
+func (v IntAt) Three() int { return 3 }
+
+func (v arena.Cursor[int, Node]) Four() int { return 4 }
+
+func (v arena.Cursor[struct{ xs arena.Log[Node] }, Node]) Five() int { return 5 }
+
+func (v arena.Cursor) Six() int { return 6 }
+
+func (v arena.Cursor[File]) Seven() int { return 7 }
+
+func (v At[int]) Eight() int { return 8 }
+
+func (v arena.Items[File, Node]) Nine() int { return 9 }
+
+func (v arena.Cursor[G, T]) Ten() int { return 10 }
+
+func (_ arena.Cursor[G, T]) Eleven[G any, T any]() int { return 11 }
+
+func (v arena.Cursor[File, T]) Twelve() int { return 12 }
+
+func (v arena.Cursor[error, Node]) Thirteen() int { return 13 }
+
+func (n arena.Cursor[G, Node]) Nineteen(x int) int { return x }
+
+func (n arena.Cursor[Tree, Elem]) Twenty[Tree any, Elem comparable, V any]() int { return 20 }
+
+// A Log is no graph, and nothing here is another package.
+func (n arena.Cursor[arena.Log[Node], Node]) TwentyOne() int { return 21 }
+
+// Another name for more than one cursor.
+type AtOf[T any] = arena.Cursor[File, T]
+
+func (v AtOf[Node]) Fourteen() int { return 14 }
+
+func (v AtOf) Fifteen() int { return 15 }
+
+func (v AtOf[V]) Sixteen() int { return 16 }
+
+// One mistake in the graph is one message.
+type Loop struct {
+	nodes arena.Log[Node]
+	again Loop
+}
+
+func (v arena.Cursor[Loop, Node]) Seventeen() int { return 17 }
+
+type Kids = arena.Items[File, Node]
+
+func (k Kids) Eighteen() int { return 18 }
+
+// What was said of a declaration is not said again where the method is called.
+func main() {
+	f := File{}
+	n := arena.CursorOf(f, f.nodes.Push(Node{}))
+	println(n.Eight(), n.Fourteen(), n.Sixteen(), n.Two(), n.One(), n.Three(), n.Nineteen(1), n.TwentyOne())
+}

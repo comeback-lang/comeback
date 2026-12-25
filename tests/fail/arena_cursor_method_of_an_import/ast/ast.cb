@@ -1,0 +1,6 @@
+// Package ast has a Node.
+package ast
+
+type Node struct {
+	Name string
+}

@@ -198,7 +198,10 @@ func (c *checker) selector(node int32) operand {
 					c.methodNeedsTypeArgs(node, sel)
 					return invalid()
 				}
-				c.partial[node] = types.CopyOf(T.TypeArgs(sel.Recv))
+				c.partial[node] = []types.Type{}
+				if !sel.Method.One {
+					c.partial[node] = types.CopyOf(T.TypeArgs(sel.Recv))
+				}
 				c.info.Selections = append(c.info.Selections, sel)
 				c.info.Sel[node] = int32(len(c.info.Selections) - 1)
 				if with {
@@ -380,6 +383,9 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// A pointer to a view: that there is none was reported where its type is written.
 		return
 	}
+	if literal == "" && c.hiddenOfCursor(node, name) {
+		return
+	}
 	candidates := T.Names(t, c.at)
 	what := "field or method"
 	if literal != "" {
@@ -408,6 +414,8 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		d.Code = diag.CellUse
 		d.Primary.Text = "a cell does not show what it holds"
 		d.Notes, d.Help = c.cellIs(c.tree.Node(node).A)
+	case literal == "" && c.methodOfCursor(&d, node, t, name):
+		// `(*n).Text()` or `n.Txt()`, where a cursor has a method `Text`.
 	case literal == "" && c.notOfCursor(&d, node, name):
 		// `n.Ref()`, which a function of package `arena` does.
 	case literal == "" && c.calledOtherwise(&d, at, t, name):

@@ -163,7 +163,7 @@ func (c *checker) instFunc(gfi int32, targs []types.Type) int32 {
 		// A method of an instance of its type: `List[int].Push`. The type arguments
 		// that its name shows are those of its own type parameters.
 		inst.RecvType = T.Subst(g.RecvType, from, targs)
-		own := len(targs) - len(T.TypeArgs(g.RecvType))
+		own := int(c.ownTypeParams(gfi))
 		inst.Name = g.Name
 		if own > 0 && own <= len(targs) {
 			inst.Name = c.instName(g.Name, targs[len(targs)-own:])

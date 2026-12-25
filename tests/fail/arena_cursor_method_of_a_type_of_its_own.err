@@ -1,0 +1,62 @@
+error[E0219]: `arena.Cursor[File, Node]` has no field or method `Depth`
+  at fail/arena_cursor_method_of_a_type_of_its_own.cb:20:15
+   |
+16 | type At arena.Cursor[File, Node]
+   |      ~~ `At` is declared here, over the cursor
+17 |
+18 | func (n At) Depth() int {
+   |             ~~~~~ the method is declared here
+19 |     p := n.next or { return 0 }
+20 |     return 1 + p.Depth()
+   |                  ^^^^^ `Depth` is a method of `At`, which is a type of its own
+   |
+note: what a link is read as, and what the functions of `arena` return, is a cursor of the package: it has the methods that are declared on the cursor itself
+help: declare `At` as another name for the cursor, with `=`: `type At = arena.Cursor[File, Node]`
+help: or convert it: `At(p).Depth`
+
+error[E0219]: `arena.Cursor[Items[K], Item[K]]` has no field or method `Rest`
+  at fail/arena_cursor_method_of_a_type_of_its_own.cb:35:38
+   |
+32 | type ItemAt[K any] arena.Cursor[Items[K], Item[K]]
+   |      ~~~~~~ `ItemAt[K]` is declared here, over the cursor
+33 |
+34 | func (n ItemAt[K]) Rest() int {
+   |                    ~~~~ the method is declared here
+35 |     return 1 + (n.next or { return 0 }).Rest()
+   |                                         ^^^^ `Rest` is a method of `ItemAt[K]`, which is a type of its own
+   |
+note: what a link is read as, and what the functions of `arena` return, is a cursor of the package: it has the methods that are declared on the cursor itself
+help: convert the cursor to `ItemAt[K]` first, with the type arguments that it needs
+
+error[E0219]: `arena.Cursor[File, Node]` has no field or method `Depth`
+  at fail/arena_cursor_method_of_a_type_of_its_own.cb:45:31
+   |
+16 | type At arena.Cursor[File, Node]
+   |      ~~ `At` is declared here, over the cursor
+17 |
+18 | func (n At) Depth() int {
+   |             ~~~~~ the method is declared here
+  ...
+45 |     println(arena.CursorOf(f, r).Depth())
+   |                                  ^^^^^ `Depth` is a method of `At`, which is a type of its own
+   |
+note: what a link is read as, and what the functions of `arena` return, is a cursor of the package: it has the methods that are declared on the cursor itself
+help: declare `At` as another name for the cursor, with `=`: `type At = arena.Cursor[File, Node]`
+help: or convert it: `At(arena.CursorOf(f, r)).Depth`
+
+error[E0219]: `At` has no field or method `Twice`
+  at fail/arena_cursor_method_of_a_type_of_its_own.cb:46:35
+   |
+38 | type Again At
+   |      ~~~~~ `Again` is declared here, over the cursor
+39 |
+40 | func (a Again) Twice() int { return 2 * At(a).Depth() }
+   |                ~~~~~ the method is declared here
+  ...
+46 |     println(At(arena.CursorOf(f, r)).Twice())
+   |                                      ^^^^^ `Twice` is a method of `Again`, which is a type of its own
+   |
+note: what a link is read as, and what the functions of `arena` return, is a cursor of the package: it has the methods that are declared on the cursor itself
+help: convert it: `Again(At(arena.CursorOf(f, r))).Twice`
+
+cb: found 4 errors; run `cb explain E0219` to read more about the first

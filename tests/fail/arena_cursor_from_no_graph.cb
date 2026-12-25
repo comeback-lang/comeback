@@ -1,0 +1,71 @@
+// A cursor borrows its graph, so a function that returns one is lent the graph.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	next arena.Ref[Node]?
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func given(f sink File, r arena.Ref[Node]) At {
+	return arena.CursorOf(f, r)
+}
+
+func alone(r arena.Ref[Node]) At {
+	f := File{}
+	return arena.CursorOf(f, r)
+}
+
+type NodeRef arena.Ref[Node]
+
+type Mark struct {
+	at   arena.Ref[Node]
+	line int
+}
+
+func maybe(r arena.Ref[Node]?) At? {
+	return none
+}
+
+func named(r NodeRef) At? {
+	return none
+}
+
+func marked(m Mark) At? {
+	return none
+}
+
+// A view that is no cursor may refer to the Refs themselves.
+type Few struct {
+	refs [4]arena.Ref[Node]
+	n    int
+}
+
+type Run view struct {
+	refs []arena.Ref[Node]
+}
+
+func (f Few) Used() Run {
+	return Run{refs: f.refs[:f.n]}
+}
+
+func (f Few) First() At? {
+	return none
+}
+
+func lent(f File, r arena.Ref[Node]) At {
+	return arena.CursorOf(f, r)
+}
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a"})
+	println(lent(f, r).name, alone(r).name, given(f, r).name)
+}

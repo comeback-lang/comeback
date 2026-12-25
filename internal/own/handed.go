@@ -664,6 +664,15 @@ func (c *checker) keeping(l loan) string {
 	return ""
 }
 
+// usedType returns the type of the variable that is used past a change: the one that holds what
+// the function lent, or one that was made from it, as `tags` is by `tags := n.Tags()`.
+func (c *checker) usedType(l loan, x clash) types.Type {
+	if x.user >= 0 && c.f.Locals[x.user].Name != "" {
+		return c.f.Locals[x.user].Type
+	}
+	return c.f.Locals[l.holder].Type
+}
+
 // hasOwn reports whether a type is a view with the method `Own`, which returns, by
 // convention, a value that owns what the view borrows.
 func (c *checker) hasOwn(view types.Type) bool {

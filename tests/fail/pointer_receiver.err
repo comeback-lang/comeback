@@ -5,6 +5,7 @@ error[E0103]: a method cannot have a pointer receiver
   |         ^ a receiver is never a pointer
   |
 note: a method that changes its receiver declares it `inout`, and the change is made to the caller's value
+help: a method that only reads its receiver is declared without a mode: remove the `*`
 help: declare the receiver `inout`
   |
 7 | func (c inout Counter) Add(n int) {

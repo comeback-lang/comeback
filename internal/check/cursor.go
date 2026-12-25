@@ -82,25 +82,39 @@ func (c *checker) cursorAt(t types.Type, of types.Type) bool {
 // it is a view.
 func (c *checker) cursorUnder(t types.Type) types.Type {
 	T := &c.info.Types
-	for depth := 0; depth < 64 && T.IsView(t) && T.Kind(t) == types.KindNamed; depth++ {
-		decl := t
-		if o := T.Origin(t); o != types.Invalid {
-			decl = o
-		}
-		if T.Decl(decl) == 0 {
+	for depth := 0; depth < 64 && T.IsView(t); depth++ {
+		over := c.overOnce(t)
+		if over == t {
 			break
-		}
-		over := c.declaredOver[c.info.Ref[c.tree.Node(T.Decl(decl)).A]]
-		if over == types.Invalid || T.Kind(over) != types.KindNamed {
-			break
-		}
-		if decl != t {
-			// `Place[int]`, of `type Place[K any] arena.Cursor[Graph[K], Node[K]]`.
-			over = T.Subst(over, T.TypeParams(decl), T.TypeArgs(t))
 		}
 		t = over
 	}
 	return t
+}
+
+// overOnce returns the type that a type is declared over, where that is a type with a name too:
+// `File` for `type Other File`. It returns every other type itself.
+func (c *checker) overOnce(t types.Type) types.Type {
+	T := &c.info.Types
+	if t == types.Invalid || T.Kind(t) != types.KindNamed {
+		return t
+	}
+	decl := t
+	if o := T.Origin(t); o != types.Invalid {
+		decl = o
+	}
+	if T.Decl(decl) == 0 {
+		return t
+	}
+	over := c.declaredOver[c.info.Ref[c.tree.Node(T.Decl(decl)).A]]
+	if over == types.Invalid || T.Kind(over) != types.KindNamed {
+		return t
+	}
+	if decl != t {
+		// `Place[int]`, of `type Place[K any] arena.Cursor[Graph[K], Node[K]]`.
+		over = T.Subst(over, T.TypeParams(decl), T.TypeArgs(t))
+	}
+	return over
 }
 
 // inArena reports whether the package that is being checked is `arena` itself, where a cursor

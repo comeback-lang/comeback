@@ -289,6 +289,9 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 				if shown := info.Types.Packages(); int(cf.Pkg) < len(shown) {
 					of = strings.TrimPrefix(of, shown[cf.Pkg]+".")
 				}
+				if written, one := l.ofOne(l.info.Funcs[cf.Of-1]); one {
+					of = written
+				}
 				name = l.prefix(cf.Pkg) + "." + of + "." + strings.ReplaceAll(cf.Name, ", ", ",")
 			}
 			first := name
@@ -297,12 +300,16 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			}
 			instNames[name] = true
 		}
+		of, one := "", false
 		if cf.Method && cf.Of == 0 {
 			name = l.prefix(cf.Pkg) + "." + info.Types.Name(cf.RecvType) + "." + cf.Name
+			if of, one = l.ofOne(cf); one {
+				name = l.prefix(cf.Pkg) + "." + of + "." + cf.Name
+			}
 		}
-		if cf.Method && cf.Of == 0 && cf.StandIn != 0 {
+		if cf.Method && cf.Of == 0 && (cf.StandIn != 0 || one) {
 			// A method of a stand in type: the stand ins of one type parameter share
-			// its name.
+			// its name. Two types that are written out may be shown alike as well.
 			first := name
 			for n := 2; instNames[name]; n++ {
 				name = first + "$" + strconv.Itoa(n)
@@ -404,6 +411,17 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	}
 	l.prog.Types = l.bound()
 	return l.prog
+}
+
+// ofOne returns the receiver of a method that one instance of a type has, as it is written: such
+// a method is named after that, as in `main.NodeAt.Text`. It reports whether f is one.
+func (l *lowerer) ofOne(f check.Func) (string, bool) {
+	T := &l.info.Types
+	if o := T.Origin(f.RecvType); o == types.Invalid || o == f.RecvType {
+		return "", false
+	}
+	written := strings.TrimSuffix(l.obj(f.Object).Name, "."+f.Name)
+	return strings.ReplaceAll(written, ", ", ","), true
 }
 
 // bound returns the table of types for the passes that follow. An instance of a type

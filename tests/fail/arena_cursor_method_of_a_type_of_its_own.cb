@@ -1,0 +1,50 @@
+// A type that is declared over a cursor, without `=`, is a type of its own: a link is not read as
+// one, and its methods are not those of a cursor.
+package main
+
+import "arena"
+
+type Node struct {
+	name string
+	next arena.Ref[Node]?
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At arena.Cursor[File, Node]
+
+func (n At) Depth() int {
+	p := n.next or { return 0 }
+	return 1 + p.Depth()
+}
+
+type Item[K any] struct {
+	key  K
+	next arena.Ref[Item[K]]?
+}
+
+type Items[K any] struct {
+	all arena.Log[Item[K]]
+}
+
+type ItemAt[K any] arena.Cursor[Items[K], Item[K]]
+
+func (n ItemAt[K]) Rest() int {
+	return 1 + (n.next or { return 0 }).Rest()
+}
+
+type Again At
+
+func (a Again) Twice() int { return 2 * At(a).Depth() }
+
+func main() {
+	f := File{}
+	r := f.nodes.Push(Node{name: "a"})
+	println(arena.CursorOf(f, r).Depth())
+	println(At(arena.CursorOf(f, r)).Twice())
+	xs := Items[int]{}
+	x := xs.all.Push(Item[int]{key: 1})
+	println(ItemAt[int](arena.CursorOf(xs, x)).Rest())
+}

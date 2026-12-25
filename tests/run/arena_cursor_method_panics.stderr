@@ -1,0 +1,5 @@
+panic: runtime error: index out of range [3] with length 0
+  at arena_cursor_method_panics.cb:17:39, in main.At.First
+  called from arena_cursor_method_panics.cb:19:57, in main.arena.Cursor[File,Node].Second
+  called from arena_cursor_method_panics.cb:21:44, in main.At.Third[string]
+  called from arena_cursor_method_panics.cb:26:10, in main.main

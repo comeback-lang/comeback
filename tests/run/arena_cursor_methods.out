@@ -1,0 +1,13 @@
+[?] true true
+[print] print true
+print in [?] true
+5 true
+5 [?]
+5 [print]
+5 [print]
+1 a 2
+0 [print] true
+1 [print] true
+shown [print]
+late 5
+end

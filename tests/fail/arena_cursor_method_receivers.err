@@ -1,0 +1,248 @@
+error[E0222]: a method of a cursor takes the cursor in the default mode, and `Advance` takes it with `inout`
+  at fail/arena_cursor_method_receivers.cb:36:6
+   |
+36 | func (n inout At) Advance() { n = n.next or return }
+   |      ^^^^^^^^^^^^ the receiver is the cursor `At`
+   |
+note: a cursor only reads the graph, whatever the mode is, and it is copied where it is given to another variable
+help: leave the mode out: a method that goes on to another place declares a variable for it, as in `at := n`, or returns the cursor, with a clause, as in `func (n At) Advance() At from n`
+
+error[E0222]: a method of a cursor takes the cursor in the default mode, and `Gone` takes it with `sink`
+  at fail/arena_cursor_method_receivers.cb:38:6
+   |
+38 | func (n sink At) Gone() {}
+   |      ^^^^^^^^^^^ the receiver is the cursor `At`
+   |
+note: a cursor only reads the graph, whatever the mode is, and it is copied where it is given to another variable
+help: leave the mode out: a method that goes on to another place declares a variable for it, as in `at := n`, or returns the cursor, with a clause, as in `func (n At) Gone() At from n`
+
+error[E1510]: `File` has no field that is an `arena.Log[Symbol]`, so it has no value that such a cursor could be at
+  at fail/arena_cursor_method_receivers.cb:40:9
+   |
+40 | func (s SymbolAt) Name() string { return s.name }
+   |         ^^^^^^^^ no Log of `Symbol` in this graph
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+note: the Logs of `File` have values of the type `Node`
+
+error[E0199]: methods of a cursor over a graph with type parameters are not supported yet
+  at fail/arena_cursor_method_receivers.cb:44:9
+   |
+44 | func (v VertexAt[K]) One() int { return 1 }
+   |         ^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write a function that takes the cursor
+help: or declare a type over the cursor, as in `type Place[K any] arena.Cursor[Graph[K], Node[K]]`, and declare the method on that: it reads as the cursor does, and what its links lead to are cursors without the method
+
+error[E0199]: methods of a cursor over a graph with type parameters are not supported yet
+  at fail/arena_cursor_method_receivers.cb:46:9
+   |
+46 | func (v arena.Cursor[Graph[K], Vertex[K]]) Two() int { return 2 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write a function that takes the cursor
+help: or declare a type over the cursor, as in `type Place[K any] arena.Cursor[Graph[K], Node[K]]`, and declare the method on that: it reads as the cursor does, and what its links lead to are cursors without the method
+
+error[E0199]: methods of a cursor over a graph with type parameters are not supported yet
+  at fail/arena_cursor_method_receivers.cb:48:9
+   |
+48 | func (v IntAt) Three() int { return 3 }
+   |         ^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: write a function that takes the cursor
+help: or declare a type over the cursor, as in `type Place[K any] arena.Cursor[Graph[K], Node[K]]`, and declare the method on that: it reads as the cursor does, and what its links lead to are cursors without the method
+
+error[E1510]: a cursor needs a graph, a struct that has Logs as fields, and this one is an `int`
+  at fail/arena_cursor_method_receivers.cb:50:9
+   |
+50 | func (v arena.Cursor[int, Node]) Four() int { return 4 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^ `int` is no struct
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+
+error[E0222]: a method cannot be declared on a cursor over `struct{ xs arena.Log[Node] }`, a type without a name
+  at fail/arena_cursor_method_receivers.cb:52:9
+   |
+52 | func (v arena.Cursor[struct{ xs arena.Log[Node] }, Node]) Five() int { return 5 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no package declares the graph of this cursor
+   |
+note: the methods of a cursor are declared by the package that declares its graph
+help: declare the graph, as in `type Graph struct{ xs arena.Log[Node] }`, and use that
+
+error[E0222]: the receiver of `Six` does not say which cursor has the method
+  at fail/arena_cursor_method_receivers.cb:54:9
+   |
+54 | func (v arena.Cursor) Six() int { return 6 }
+   |         ^^^^^^^^^^^^ a cursor is of a graph and of a value in it
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph
+help: write both, as in `arena.Cursor[File, Node]`
+
+error[E0222]: the receiver of `Seven` does not say which cursor has the method
+  at fail/arena_cursor_method_receivers.cb:56:9
+   |
+56 | func (v arena.Cursor[File]) Seven() int { return 7 }
+   |         ^^^^^^^^^^^^^^^^^^ a cursor is of a graph and of a value in it
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph
+help: write both, as in `arena.Cursor[File, Node]`
+
+error[E1404]: `At` takes no type arguments, but 1 was given
+  at fail/arena_cursor_method_receivers.cb:58:11
+   |
+19 | type At = arena.Cursor[File, Node]
+   |      ~~ `At` is declared here, without type parameters
+  ...
+58 | func (v At[int]) Eight() int { return 8 }
+   |           ^^^^^ unexpected
+   |
+note: a list in brackets gives type arguments to a type that is declared with type parameters, as `type At[T any]` would be; `At` is declared without them
+help: remove the brackets
+   |
+58 | func (v At[int]) Eight() int { return 8 }
+   |           -----
+
+error[E0914]: a method cannot be declared on `arena.Items`, a type of another package
+  at fail/arena_cursor_method_receivers.cb:60:9
+   |
+60 | func (v arena.Items[File, Node]) Nine() int { return 9 }
+   |         ^^^^^^^^^^^ `Items` is declared in package `arena`
+  at cb:arena/cursor.cb:98:6
+   |
+98 | type Items[G any, T any] view struct {
+   |      ~~~~~ `Items` is declared here, and its methods are declared in the same package
+   |
+note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
+help: write a function that takes the value: `func Nine[G any, T any](v arena.Items[G, T], ...)`
+help: or declare a type of this package over it, `type MyItems[G any, T any] arena.Items[G, T]`, and declare the method on `MyItems`; a value converts between the two where the conversion is written
+
+error[E0222]: the receiver of `Ten` names no type for `G`
+  at fail/arena_cursor_method_receivers.cb:62:22
+   |
+62 | func (v arena.Cursor[G, T]) Ten() int { return 10 }
+   |                      ^ no type with this name is declared
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph: no type parameter can stand for them
+help: write the two types, as in `arena.Cursor[File, Node]`
+help: or write a function, which can take the cursor of any graph: `func Ten[G any, T any](v arena.Cursor[G, T])`
+
+error[E0222]: the receiver of `Eleven` names no type for `G`
+  at fail/arena_cursor_method_receivers.cb:64:22
+   |
+64 | func (_ arena.Cursor[G, T]) Eleven[G any, T any]() int { return 11 }
+   |                      ^ no type with this name is declared
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph: no type parameter can stand for them
+help: write the two types, as in `arena.Cursor[File, Node]`
+help: or write a function, which can take the cursor of any graph: `func Eleven[G any, T any](c arena.Cursor[G, T])`
+
+error[E0222]: the receiver of `Twelve` names no type for `T`
+  at fail/arena_cursor_method_receivers.cb:66:28
+   |
+66 | func (v arena.Cursor[File, T]) Twelve() int { return 12 }
+   |                            ^ no type with this name is declared
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph: no type parameter can stand for them
+help: write the two types, as in `arena.Cursor[File, Node]`
+help: or write a function that takes the cursor, which can have type parameters
+
+error[E0222]: a method cannot be declared on a cursor over `error`, which no package of the program declares
+  at fail/arena_cursor_method_receivers.cb:68:9
+   |
+68 | func (v arena.Cursor[error, Node]) Thirteen() int { return 13 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^ the methods of a cursor are declared by the package that declares its graph
+   |
+help: declare the graph, a struct that has Logs as fields, and use that
+
+error[E0222]: the receiver of `Nineteen` names no type for `G`
+  at fail/arena_cursor_method_receivers.cb:70:22
+   |
+70 | func (n arena.Cursor[G, Node]) Nineteen(x int) int { return x }
+   |                      ^ no type with this name is declared
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph: no type parameter can stand for them
+help: write the two types, as in `arena.Cursor[File, Node]`
+help: or write a function, which can take the cursor of any graph: `func Nineteen[G any](n arena.Cursor[G, Node], ...)`
+
+error[E0222]: the receiver of `Twenty` names no type for `Tree`
+  at fail/arena_cursor_method_receivers.cb:72:22
+   |
+72 | func (n arena.Cursor[Tree, Elem]) Twenty[Tree any, Elem comparable, V any]() int { return 20 }
+   |                      ^^^^ no type with this name is declared
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph: no type parameter can stand for them
+help: write the two types, as in `arena.Cursor[File, Node]`
+help: or write a function, which can take the cursor of any graph: `func Twenty[Tree any, Elem comparable, V any](n arena.Cursor[Tree, Elem])`
+
+error[E1510]: a cursor needs a graph, a struct that has Logs as fields, and this one is an `arena.Log[Node]`
+  at fail/arena_cursor_method_receivers.cb:75:9
+   |
+75 | func (n arena.Cursor[arena.Log[Node], Node]) TwentyOne() int { return 21 }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a Log alone
+   |
+note: a cursor borrows the graph, and follows a link in the one field of the graph that is an `arena.Log` of the type that the link leads to
+help: declare the graph, as in `type Graph struct { nodes arena.Log[Node] }`, and lend that
+
+error[E0222]: a method cannot be declared on `AtOf[Node]`: `AtOf` has type parameters, and stands for more than one cursor
+  at fail/arena_cursor_method_receivers.cb:80:9
+   |
+78 | type AtOf[T any] = arena.Cursor[File, T]
+   |      ~~~~ `AtOf` is declared here
+79 |
+80 | func (v AtOf[Node]) Fourteen() int { return 14 }
+   |         ^^^^^^^^^^ this is written with type arguments
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph
+help: write the cursor out, as `arena.Cursor[File, Node]`
+help: or declare a name for this one, as in `type NodeAt = AtOf[Node]`, and declare the method on that
+
+error[E0222]: a method cannot be declared on `AtOf`: `AtOf` has type parameters, and stands for more than one cursor
+  at fail/arena_cursor_method_receivers.cb:82:9
+   |
+78 | type AtOf[T any] = arena.Cursor[File, T]
+   |      ~~~~ `AtOf` is declared here
+  ...
+82 | func (v AtOf) Fifteen() int { return 15 }
+   |         ^^^^ this does not name one cursor
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph
+help: write the cursor that has the method out, as in `arena.Cursor[File, Node]`, or declare a name for it
+
+error[E0222]: the receiver of `Sixteen` names no type for `V`
+  at fail/arena_cursor_method_receivers.cb:84:14
+   |
+84 | func (v AtOf[V]) Sixteen() int { return 16 }
+   |              ^ no type with this name is declared
+   |
+note: a method of a cursor is declared for one graph and one type of its values, by the package that declares the graph: no type parameter can stand for them
+help: write the two types, as in `arena.Cursor[File, Node]`
+help: or write a function that takes the cursor, which can have type parameters
+
+error[E0215]: type `Loop` contains itself
+  at fail/arena_cursor_method_receivers.cb:89:8
+   |
+87 | type Loop struct {
+   |      ~~~~ `Loop` is declared here
+88 |     nodes arena.Log[Node]
+89 |     again Loop
+   |           ^^^^ a `Loop` would hold another `Loop` here, without end
+   |
+note: a struct, an array, an optional and a union hold their parts in place, so a type cannot be a part of itself
+help: a slice can refer to the type it is part of, as in `[]Loop`
+
+error[E0222]: a method cannot be declared on `Kids`, which is another name for `arena.Items[File, Node]`, one instance of `Items`
+  at fail/arena_cursor_method_receivers.cb:96:9
+   |
+94 | type Kids = arena.Items[File, Node]
+   |      ~~~~ declared here with `=`
+95 |
+96 | func (k Kids) Eighteen() int { return 18 }
+   |         ^^^^ this is an alias of an instance, not a type of its own
+   |
+note: a method of a type with type parameters is declared once, for every instance of the type: no instance has a method that the others lack
+help: write a function that takes a `Kids`, as in `func Eighteen(x Kids)`
+
+cb: found 24 errors; run `cb explain E0222` to read more about the first

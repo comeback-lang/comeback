@@ -1,0 +1,10 @@
+true false 5
+main calls print which is not declared, 2 arguments
+main calls twice with 1 arguments, a number true
+  declared at 3 in b.ts
+twice calls twice with 0 arguments, a number true
+  declared at 3 in b.ts
+((number & string) | string | (number & number)) is (string | (number & number)) true
+(number & string) is never true
+((number & string) | string) is string true
+8 4 twice

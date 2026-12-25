@@ -1,0 +1,61 @@
+// The syntax tree, the symbols and the types of a compiler, in the shape that they have in
+// TypeScript's own: files that are frozen and walked with cursors, and a checker whose graph of
+// types grows while it is read.
+package main
+
+import (
+	"example.com/tsc/ast"
+	"example.com/tsc/check"
+)
+
+func first() ast.SourceFile {
+	f := ast.SourceFile{Index: 0, FileName: "a.ts"}
+	x, y := f.Name("x", 12), f.Name("y", 14)
+	inner := f.Call(f.Name("twice", 20), []ast.NodeRef{x}, 26)
+	outer := f.Call(f.Name("print", 30), []ast.NodeRef{inner, y}, 36)
+	f.Root = f.Function(f.Name("main", 9), []ast.NodeRef{outer}, 0)
+	return f
+}
+
+func second() ast.SourceFile {
+	f := ast.SourceFile{Index: 1, FileName: "b.ts"}
+	call := f.Call(f.Name("twice", 40), []ast.NodeRef{}, 45)
+	f.Root = f.Function(f.Name("twice", 9), []ast.NodeRef{call}, 3)
+	return f
+}
+
+func queries() {
+	f := ast.SourceFile{FileName: "q.ts"}
+	name := f.Name("a", 1)
+	f.Root = f.Over(ast.KindTypeQuery, f.Over(ast.KindQualifiedName, name, 2), 3)
+	alone := f.Over(ast.KindQualifiedName, f.Name("b", 4), 5)
+	println(ast.IsPartOfTypeQuery(f.At(name)), ast.IsPartOfTypeQuery(f.At(alone)), f.Len())
+}
+
+func types(c inout check.Checker) {
+	never := c.Intersection([]check.TypeRef{c.Number, c.String})
+	fine := c.Intersection([]check.TypeRef{c.Number, c.Number})
+	all := c.Union([]check.TypeRef{never, c.String, fine})
+	for _, t := range []check.TypeRef{all, never, c.Union([]check.TypeRef{never, c.String})} {
+		reduced := c.Reduced(t)
+		println(c.Text(t), "is", c.Text(reduced), reduced == c.Reduced(t))
+	}
+}
+
+func main() {
+	queries()
+	a, b := first(), second()
+	globals := map[string]ast.SymbolID{}
+	for name, id := range a.Bind() {
+		globals[name] = id
+	}
+	for name, id := range b.Bind() {
+		globals[name] = id
+	}
+	program := shared(check.Program{Files: []ast.SourceFile{a, b}, Globals: globals})
+	c, d := check.New(program), check.New(program)
+	c.CheckFile(0)
+	d.CheckFile(1)
+	types(&c)
+	println(c.Visited(), d.Visited(), program.Files[1].At(program.Files[1].Root).AsFunctionDeclaration().SymbolName())
+}

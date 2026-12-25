@@ -1,0 +1,6 @@
+// Package wood has a Node too.
+package wood
+
+type Node struct {
+	Rings int
+}

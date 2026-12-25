@@ -216,6 +216,9 @@ func (c *checker) collectMethod(fi int32) {
 		c.info.Funcs[fi].dropped = true
 	}
 	name := c.tree.Name(decl.A)
+	if c.cursorReceiver(fi, whole, base, listed) {
+		return
+	}
 	if b := c.tree.Node(base); b.Kind == syntax.NodeSelector && c.tree.Node(b.A).Kind == syntax.NodeIdent {
 		if q := c.lookup(c.tree.Name(b.A)); q != 0 && c.info.Objects[q].Kind == ObjPackage {
 			c.methodElsewhere(fi, base, q)
@@ -307,10 +310,7 @@ func (c *checker) collectMethod(fi int32) {
 			Primary: diag.Label{Span: c.span(base), Text: "this is an alias of an instance, not a type of its own"},
 			Related: []diag.Label{{Span: c.span(c.info.Objects[obj].Ident), Text: "declared here with `=`"}},
 			Notes:   []string{"a method of a type with type parameters is declared once, for every instance of the type: no instance has a method that the others lack"},
-			Help: []string{
-				"declare it on the type, as in `func (x " + c.typeName(origin) + ") " + name + "()`, if every instance can have it",
-				"or write a function that takes " + article(typeName) + ", as in `func " + name + "(x " + typeName + ")`",
-			},
+			Help:    c.methodInstead(origin, name, typeName),
 		})
 		return
 	}
@@ -601,9 +601,12 @@ func (c *checker) resolveAll() {
 		}
 		c.from(o.Ident)
 		for _, m := range c.info.Types.Methods(o.Type) {
+			if m.One {
+				continue // a method of a cursor: see cursorMethodNames
+			}
 			for i := 0; i < c.info.Types.NumFields(o.Type); i++ {
-				if c.info.Types.Field(o.Type, i).Name != m.Name {
-					continue
+				if f := c.info.Types.Field(o.Type, i); f.Name != m.Name || c.hidden(f.Name, f.Pkg) {
+					continue // a field that another package does not export is no name here
 				}
 				c.report(diag.Diagnostic{
 					Code:    diag.Redeclared,
@@ -618,6 +621,16 @@ func (c *checker) resolveAll() {
 	}
 	c.viewsAtTop(last)
 	c.entryPoints()
+}
+
+// methodInstead says what is written in place of a method on an alias of an instance of origin:
+// a method of the type, where this package declares that, and otherwise a function.
+func (c *checker) methodInstead(origin types.Type, name string, alias string) []string {
+	function := "write a function that takes " + article(alias) + ", as in `func " + name + "(x " + alias + ")`"
+	if c.info.Types.Package(origin) != c.at {
+		return []string{function}
+	}
+	return []string{"declare it on the type, as in `func (x " + c.typeName(origin) + ") " + name + "()`, if every instance can have it", "or " + function}
 }
 
 // entryPoints checks main and the init functions.

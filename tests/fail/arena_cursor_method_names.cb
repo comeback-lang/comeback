@@ -1,0 +1,76 @@
+// A cursor has the names of the value that it is at, and a method of its own needs another one.
+package main
+
+import "arena"
+
+type Inner struct {
+	depth int
+}
+
+func (i Inner) Level() int { return i.depth }
+
+type Node struct {
+	Inner
+	kind int
+	next arena.Ref[Node]?
+}
+
+func (n Node) Title() string { return "t" }
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[File, Node]
+
+func (n At) kind() int { return 1 }
+
+func (n At) Title() string { return "x" }
+
+func (n At) Level() string { return "x" }
+
+func (n At) depth() string { return "x" }
+
+func (n At) Text() string { return "x" }
+
+func (n arena.Cursor[File, Node]) Text() string { return "y" }
+
+func (n At) cleanup() {}
+
+// A cursor at a shared value, or at a pointer, reads through it.
+type Sheet struct {
+	shared arena.Log[shared Node]
+	owned  arena.Log[*Symbol]
+	twice  arena.Log[Twice]
+}
+
+type Symbol struct {
+	name string
+}
+
+type Left struct {
+	side int
+}
+
+type Right struct {
+	side int
+}
+
+type Twice struct {
+	Left
+	Right
+}
+
+func (n arena.Cursor[Sheet, shared Node]) Title() string { return "x" }
+
+func (n arena.Cursor[Sheet, shared Node]) next() int { return 1 }
+
+func (s arena.Cursor[Sheet, *Symbol]) name() string { return "x" }
+
+func (t arena.Cursor[Sheet, Twice]) side() int { return 1 }
+
+func main() {
+	f := File{}
+	n := f.nodes.Push(Node{})
+	println(arena.CursorOf(f, n).Text())
+}

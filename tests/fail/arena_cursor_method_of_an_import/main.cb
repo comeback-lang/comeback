@@ -1,0 +1,11 @@
+// An import that a refused receiver names is used.
+package main
+
+import (
+	"arena"
+	"example.com/app/ast"
+)
+
+func (n arena.Cursor[ast.Node]) Text() string { return n.Name }
+
+func main() {}

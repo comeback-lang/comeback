@@ -1,0 +1,29 @@
+// The package that declares a graph declares the methods of its cursors, and exports them or not.
+package main
+
+import (
+	"arena"
+	"example.com/app/ast"
+)
+
+type Place = ast.NodeAt
+
+type Mine ast.NodeAt
+
+func (n Place) Length() int { return len(n.Name) }
+
+func (n arena.Cursor[ast.File, ast.Node]) Size() int { return len(n.Name) }
+
+func (n ast.NodeAt) Large() bool { return true }
+
+func (n arena.Cursor[ast.List[K], K]) First() int { return 1 }
+
+func (n arena.Cursor[ast.List[int], int]) Second() int { return 2 }
+
+func (n Mine) Length() int { return len(n.Name) }
+
+func main() {
+	f := ast.File{}
+	n := f.At(f.Add("a", none))
+	println(n.depth(), n.secret(), n.Dept(), n.Length(), Mine(n).Length(), Mine(n).Depth(), n.Place())
+}

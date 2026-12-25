@@ -1,0 +1,46 @@
+// Package ast holds a small tree.
+package ast
+
+import "arena"
+
+// A Node is one place of the tree.
+type Node struct {
+	Name   string
+	parent arena.Ref[Node]?
+}
+
+// A File holds the nodes.
+type File struct {
+	nodes arena.Log[Node]
+}
+
+// A List is a graph with a type parameter.
+type List[K any] struct {
+	Items arena.Log[K]
+}
+
+// A NodeAt is a place in the tree of a file.
+type NodeAt = arena.Cursor[File, Node]
+
+// Add puts a node under another.
+func (f inout File) Add(name string, under arena.Ref[Node]?) arena.Ref[Node] {
+	return f.nodes.Push(Node{Name: name, parent: under})
+}
+
+func (n NodeAt) depth() int {
+	p := n.parent or { return 0 }
+	return 1 + p.depth()
+}
+
+// Depth counts the nodes above.
+func (n NodeAt) Depth() int { return n.depth() }
+
+// A type that the package keeps for itself.
+type place arena.Cursor[File, Node]
+
+func (p place) Place() int { return 2 }
+
+func (n NodeAt) secret() int { return 1 }
+
+// At is the place of a node.
+func (f File) At(r arena.Ref[Node]) NodeAt from f { return arena.CursorOf(f, r) }

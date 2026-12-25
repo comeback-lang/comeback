@@ -1,0 +1,134 @@
+error[E0701]: `n.tags` cannot be returned: that would move it out of the graph, which `n` only reads
+  at fail/arena_cursor_method_calls.cb:29:38
+   |
+29 | func (n At) Kept() []string { return n.tags }
+   |                                      ^^^^^^ a `[]string` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(n.tags)`
+
+error[E0410]: `n.tags` is assigned, but a cursor only reads the graph
+  at fail/arena_cursor_method_calls.cb:31:21
+   |
+31 | func (n At) Set() { n.tags = []string{} }
+   |                     ^^^^^^ this would change the value that `n` is at
+   |
+note: a cursor borrows the whole graph for reading, and other cursors may be at the same value
+help: keep the Ref of the value, `r := arena.RefOf(n)`, and change the value through its Log once no cursor is in use: `g.nodes.At(r)` lends it for writing, where `g` is the `File`
+
+error[E0219]: `Place` has no field or method `Text`
+  at fail/arena_cursor_method_calls.cb:33:40
+   |
+21 | type Place At
+   |      ~~~~~ `Place` is declared here
+  ...
+33 | func (p Place) Own() string { return p.Text() }
+   |                                        ^^^^ a cursor has this method, and `Place` is a type of its own
+   |
+help: convert it to the cursor that it is declared over: `arena.Cursor[File, Node](p).Text`
+
+error[E0219]: `Node` has no field or method `Size`
+  at fail/arena_cursor_method_calls.cb:37:31
+   |
+ 7 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+37 | func node(n Node) { println(n.Size()) }
+   |                               ^^^^ a cursor has this method, and this is the value alone
+   |
+note: `Size` is a method of `arena.Cursor[File, Node]`, a place in a graph, from which it can follow links
+help: take the cursor in place of the value: it has the same fields and methods, and `Size`
+
+error[E1503]: an interface value cannot hold a view, and a `Texter` is asked for here
+  at fail/arena_cursor_method_calls.cb:40:17
+   |
+40 |     var t Texter = n
+   |                    ^ an `arena.Cursor[File, Node]` refers to values that live elsewhere
+  at cb:arena/cursor.cb:62:6
+   |
+62 | type Cursor[G any, T any] view struct {
+   |      ~~~~~~ `arena.Cursor[File, Node]` is declared here, as a `view struct`
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; an interface value can be kept anywhere, and for any time
+help: keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+error[E0219]: `Node` has no field or method `Txt`
+  at fail/arena_cursor_method_calls.cb:47:12
+   |
+ 7 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+47 |     println(n.Txt(), n.text(), n.Tags(), (*n).Text())
+   |               ^^^ nothing in `Node` has this name
+   |
+help: a cursor has a method with a similar name
+   |
+47 |     println(n.Text(), n.text(), n.Tags(), (*n).Text())
+   |                +
+
+error[E0219]: `Node` has no field or method `text`
+  at fail/arena_cursor_method_calls.cb:47:21
+   |
+ 7 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+47 |     println(n.Txt(), n.text(), n.Tags(), (*n).Text())
+   |                        ^^^^ nothing in `Node` has this name
+   |
+help: a cursor has a method with a similar name
+   |
+47 |     println(n.Txt(), n.Text(), n.Tags(), (*n).Text())
+   |                        ~
+
+error[E0219]: `Node` has no field or method `Tags`
+  at fail/arena_cursor_method_calls.cb:47:31
+   |
+ 7 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+47 |     println(n.Txt(), n.text(), n.Tags(), (*n).Text())
+   |                                  ^^^^ nothing in `Node` has this name
+   |
+help: a field or method with a similar name exists
+   |
+47 |     println(n.Txt(), n.text(), n.Tags(), (*n).Text())
+   |                                     -
+
+error[E0219]: `Node` has no field or method `Text`
+  at fail/arena_cursor_method_calls.cb:47:44
+   |
+ 7 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+47 |     println(n.Txt(), n.text(), n.Tags(), (*n).Text())
+   |                                               ^^^^ the cursor has this method, and this is the value that it is at
+   |
+help: call it on the cursor
+   |
+47 |     println(n.Txt(), n.text(), n.Tags(), n.Text())
+   |                                          ~
+
+error[E0206]: `n.Text` takes no arguments, but 1 was given
+  at fail/arena_cursor_method_calls.cb:48:17
+   |
+27 | func (n At) Text() string { return "x" }
+   |             ~~~~ `n.Text` is declared here without parameters
+  ...
+48 |     println(n.Text(1))
+   |                    ^ unexpected argument
+
+error[E0219]: `Node` has no field or method `Texts`
+  at fail/arena_cursor_method_calls.cb:49:29
+   |
+ 7 | type Node struct {
+   |      ~~~~ `Node` is declared here
+  ...
+49 |     println((n.next or return).Texts())
+   |                                ^^^^^ nothing in `Node` has this name
+   |
+help: a cursor has a method with a similar name
+   |
+49 |     println((n.next or return).Texts())
+   |                                    -
+
+cb: found 11 errors; run `cb explain E0701` to read more about the first

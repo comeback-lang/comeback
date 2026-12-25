@@ -189,6 +189,31 @@ var arenaRules = []bodyRule{
 		onlyAccepts: "what the type refuses is what every declared type refuses, and what every cursor does",
 	},
 	{
+		section: arenaPlaces, rule: "The package that declares a graph declares methods of its cursors, in the default mode, on another name for the cursor or on the cursor written out, and they are called on what a link reads as",
+		accepts: []use{
+			{"arena_cursor_methods", "func (n NodeAt) Text() string {"}, {"arena_cursor_methods", "func (s arena.Cursor[File, Symbol]) Used() bool { return s.uses > 0 }"},
+			{"arena_cursor_methods", "func (n NodeAt) Pick[T any](x sink T, y sink T) T {"}, {"arena_cursor_methods", "s.decl.Root().Text()"}, {"arena_cursor_methods", "shown(c.Text)"},
+			{"arena_program_type_checker", "program.Files[1].At(program.Files[1].Root).AsFunctionDeclaration().SymbolName()"},
+		},
+		fails: []string{"arena_cursor_method_receivers", "arena_cursor_method_of_an_import", "arena_cursor_method_calls", "arena_cursor_method_of_a_type_of_its_own", "arena_cursor_method_changes_the_graph"},
+	},
+	{
+		section: arenaPlaces, rule: "A method of a cursor has a name that the value does not use, it is found from every package and hidden as any other name is, and no other package declares one",
+		accepts: []use{
+			{"arena_cursor_methods_of_another_package", "println(n.Path(), n.Depth(), n.Text(), deepest(n, 1))"}, {"arena_cursor_methods_of_another_package", "first.Path()"},
+			{"arena_cursor_method_panics", "func (n arena.Cursor[File, Node]) Second() int { return n.First() }"},
+			{"arena_cursor_methods_written_out", "func (e EdgeAt) ref() arena.Ref[ControlFlowNode] { return (*e).to }"}, {"arena_cursor_methods_named_alike", "arena.CursorOf(f, s).Text(), arena.CursorOf(f, w).Text()"},
+		},
+		fails: []string{"arena_cursor_method_names", "arena_cursor_method_of_another_package"},
+	},
+	{
+		section: arenaPlaces, rule: "A cursor borrows its graph and not the Ref, so a function that returns one is lent the graph",
+		accepts: []use{
+			{"arena_cursor_methods", "func (f File) At(r NodeRef) NodeAt from f { return arena.CursorOf(f, r) }"},
+		},
+		fails: []string{"arena_cursor_from_no_graph"},
+	},
+	{
 		section: arenaPlaces, rule: "A Ref that is out of range panics where a cursor is made of it, or where the link that has it is read",
 		accepts: []use{
 			{"arena_cursor_misses", "says(\"a link\", func() { println(n.next == none) })"}, {"arena_cursor_misses", "n.uses.Get(1) == n"},

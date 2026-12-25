@@ -46,8 +46,19 @@ import (
 // *n. Two cursors are equal when they are the same place of the same graph. A cursor only reads:
 // a value is changed through [Log.At], with the Ref that [RefOf] returns.
 //
-// A type that is declared over a cursor, as in type Place arena.Cursor[File, Node], reads as the
-// cursor does, and has methods of its own.
+// The package that declares the graph may give its cursors methods, as it would give them to a
+// pointer to the value, and every package then calls them, also on what a link reads as:
+//
+//	type NodeAt = arena.Cursor[File, Node]
+//
+//	func (n NodeAt) Depth() int {
+//		p := n.parent or { return 0 }
+//		return 1 + p.Depth()
+//	}
+//
+// Such a method takes the cursor in the default mode, and its name is none of a field or a method
+// of the value. Any package may declare a type over a cursor, as in type Place NodeAt: it reads as
+// the cursor does and has methods of its own, and what its links lead to are cursors.
 type Cursor[G any, T any] view struct {
 	graph G
 	ref   Ref[T]
