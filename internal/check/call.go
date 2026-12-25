@@ -888,21 +888,48 @@ func (c *checker) size(node int32, what string) int64 {
 	return -1
 }
 
-// pure reports whether an expression has no call in it, so that evaluating it does
-// nothing but yield its value. What is read through a cursor, or compared, is a call that
-// the checker wrote, which does no more than that either.
+// pure reports whether evaluating an expression does nothing but yield its value: it has no
+// call in it, and no assignment, which the block of an `or` may have.
 func (c *checker) pure(node int32) bool {
-	if n := c.tree.Node(node); n.Kind == syntax.NodeCall {
-		if _, made := c.madeNames[n.A]; !made {
-			return false
-		}
+	return !c.has(node, c.callWritten) && !c.has(node, c.givesAgain)
+}
+
+// has reports whether an expression, or a part of it, is what a function asks for.
+func (c *checker) has(node int32, asked func(int32) bool) bool {
+	if asked(node) {
+		return true
 	}
 	for _, child := range c.tree.Children(node) {
-		if !c.pure(child) {
-			return false
+		if c.has(child, asked) {
+			return true
 		}
 	}
-	return true
+	return false
+}
+
+// callWritten reports whether a node is a call that the program wrote. What is read through a
+// cursor, or compared, is a call that the checker wrote, which does nothing but yield a value.
+func (c *checker) callWritten(node int32) bool {
+	n := c.tree.Node(node)
+	if n.Kind != syntax.NodeCall {
+		return false
+	}
+	_, made := c.madeNames[n.A]
+	return !made
+}
+
+// givesAgain reports whether a node is a statement that gives a variable another value.
+func (c *checker) givesAgain(node int32) bool {
+	n := c.tree.Node(node)
+	return n.Kind == syntax.NodeAssign && n.Op != syntax.Define || n.Kind == syntax.NodeIncDec
+}
+
+// leaves reports whether a node goes on elsewhere than behind the expression that it is in: `x or
+// return`, and a `return`, `break` or `continue` in the block of an `or`. What has one is computed
+// for that, also where its value is known.
+func (c *checker) leaves(node int32) bool {
+	k := c.tree.Node(node).Kind
+	return k == syntax.NodeReturn || k == syntax.NodeBreak || k == syntax.NodeContinue
 }
 
 func (c *checker) builtin(node int32, b Builtin) operand {
@@ -977,7 +1004,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				return operand{mode: modeValue, typ: types.Int}
 			}
 		case types.KindArray:
-			if c.pure(arg(0)) {
+			if c.pure(arg(0)) && !c.has(arg(0), c.leaves) {
 				return operand{mode: modeConst, typ: types.Int, val: constant.MakeInt(constant.FromInt64(T.Len(T.Underlying(x.typ))))}
 			}
 			return operand{mode: modeValue, typ: types.Int}
@@ -1547,8 +1574,12 @@ func (c *checker) appendCall(node int32) operand {
 				} else if target != 0 {
 					d.Related = []diag.Label{{Span: c.span(target), Text: "the result goes to `" + c.text(target) + "` instead"}}
 				}
-				d.Notes = append(d.Notes, "`"+c.text(first)+"` contains a call, and cb does not assume that two calls return the same value")
-				d.Help = []string{"compute the result of the call once, into a variable, and use the variable in both places"}
+				if c.has(first, c.callWritten) {
+					d.Notes = append(d.Notes, "`"+c.text(first)+"` contains a call, and cb does not assume that two calls return the same value")
+				} else {
+					d.Notes = append(d.Notes, "`"+c.text(first)+"` assigns to a variable where it is computed, and would do so twice")
+				}
+				d.Help = []string{"compute " + pick(c.has(first, c.callWritten), "the result of the call", "what the brackets hold") + " once, into a variable, and use the variable in both places"}
 				if at := c.lentAt(c.lentIn(first)); at != 0 {
 					// A call that lends a place of its argument, `a.At(k).list`.
 					d.Help = []string{"make the call once, and bind a variable to what it lends: `v := &" + c.unwrappedText(c.lentIn(first)) + "`; then use `v` in both places"}

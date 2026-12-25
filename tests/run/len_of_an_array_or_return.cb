@@ -1,0 +1,73 @@
+// The length of an array is a constant, but not where the way to the array may leave: a `return`, a
+// `break` or a `continue` in the block of an `or` is carried out.
+package main
+
+import "arena"
+
+type Row struct {
+	marks [3]int
+	name  string
+}
+
+type Node struct {
+	marks [3]int
+	next  arena.Ref[Node]?
+}
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+func plain(r Row?) int {
+	return len((r or { return -1 }).marks)
+}
+
+func lent(m map[string]Row, k string) int? {
+	return cap((m[k] or return).marks)
+}
+
+func link(n arena.Cursor[File, Node]) int {
+	return len((n.next or { return -1 }).marks)
+}
+
+func turns(rows [](Row?)) int {
+	n := 0
+	for _, r := range rows {
+		n += len((r or { continue }).marks)
+	}
+	for _, r := range rows {
+		n += len((r or { break }).marks)
+	}
+	return n
+}
+
+func each(r Row?) int {
+	n := 0
+	for i := range (r or { return -1 }).marks { n += i }
+	return n
+}
+
+func discarded(r Row?) string {
+	_ = len((r or { return "left" }).marks)
+	return "stayed"
+}
+
+func same(r Row?) int {
+	const N = len((r or { Row{} }).marks)
+	return N
+}
+
+func main() {
+	println(plain(none), plain(Row{}))
+	m := map[string]Row{}
+	m["a"] = Row{}
+	println(lent(m, "b") == none, lent(m, "a") or { 0 })
+	f := File{}
+	a := f.nodes.Push(Node{})
+	b := f.nodes.Push(Node{next: a})
+	println(link(arena.CursorOf(f, a)), link(arena.CursorOf(f, b)))
+	println(turns([](Row?){Row{}, none, Row{}}))
+	println(each(none), each(Row{}))
+	println(discarded(none), discarded(Row{}))
+	println(same(none))
+}

@@ -1,0 +1,16 @@
+// A place that an assignment writes twice is computed once, so nothing in it may be a statement
+// that would be carried out twice: neither a call nor an assignment.
+package main
+
+func main() {
+	var at int? = none
+	k := 0
+	rows := [][]int{[]int{1}, []int{2}}
+	rows[at or { k++; 0 }] = append(rows[at or { k++; 0 }], 5)
+	rows[at or { k = 1; k }] = rows[at or { k = 1; k }][:1]
+
+	threes := map[int][3]int{}
+	const N = len(threes[at or { k += 2; 0 }] or { [3]int{} })
+	const M = len(threes[at or return] or { [3]int{} })
+	println(k, N, M)
+}

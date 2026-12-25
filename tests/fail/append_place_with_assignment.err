@@ -1,0 +1,42 @@
+error[E0423]: the result of `append` must be assigned back to `rows[at or { k++; 0 }]`
+  at fail/append_place_with_assignment.cb:9:27
+  |
+9 |     rows[at or { k++; 0 }] = append(rows[at or { k++; 0 }], 5)
+  |     ~~~~~~~~~~~~~~~~~~~~~~ this is computed on its own, and may name another place
+  |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `rows[at or { k++; 0 }]` and returns the slice that replaces it
+  |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `rows[at or { k++; 0 }]` assigns to a variable where it is computed, and would do so twice
+help: compute what the brackets hold once, into a variable, and use the variable in both places
+
+error[E0804]: `rows[at or { k = 1; k }][:1]` is a window and cannot be stored in `rows[at or { k = 1; k }]`
+  at fail/append_place_with_assignment.cb:10:29
+   |
+10 |     rows[at or { k = 1; k }] = rows[at or { k = 1; k }][:1]
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this refers to elements that `rows` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+10 |     rows[at or { k = 1; k }] = clone(rows[at or { k = 1; k }][:1])
+   |                                ++++++                            +
+
+error[E0406]: the value of constant `N` is not constant
+  at fail/append_place_with_assignment.cb:13:12
+   |
+13 |     const N = len(threes[at or { k += 2; 0 }] or { [3]int{} })
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is computed when the program runs
+   |
+note: the value of a constant is known when the program is compiled: it is built from literals, other constants and operators
+help: declare `N` with `var` instead of `const`
+
+error[E0406]: the value of constant `M` is not constant
+  at fail/append_place_with_assignment.cb:14:12
+   |
+14 |     const M = len(threes[at or return] or { [3]int{} })
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is computed when the program runs
+   |
+note: the value of a constant is known when the program is compiled: it is built from literals, other constants and operators
+help: declare `M` with `var` instead of `const`
+
+cb: found 4 errors; run `cb explain E0423` to read more about the first
