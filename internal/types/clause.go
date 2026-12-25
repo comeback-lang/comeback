@@ -233,6 +233,19 @@ func (t Table) Borrows(x Type) bool {
 	return x != Invalid && t.types[x].kind == KindFunc && t.types[x].clause != 0
 }
 
+// OwnedForm returns the type of what a method of the signature x makes of a view, where that
+// owns its data: the one result of a method that is given nothing and lends nothing.
+func (t Table) OwnedForm(x Type) (Type, bool) {
+	if x == Invalid || t.Count(x) != 0 || t.Borrows(x) {
+		return Invalid, false
+	}
+	results := t.Results(x)
+	if results == Invalid || t.Count(results) != 1 || t.HoldsBorrow(t.At(results, 0)) {
+		return Invalid, false
+	}
+	return t.At(results, 0), true
+}
+
 // Sources returns what the clause of a function type names.
 func (t Table) Sources(x Type) []Source {
 	clause, _ := t.Clause(x)
@@ -418,9 +431,14 @@ func (t Table) LentWhole(param Type, self bool, result Type, how Lending) bool {
 	viewed := t.HoldsBorrow(result)
 	switch {
 	case !viewed && how&^LendsPlace == 0 && t.Under(result) == KindFunc:
-		// A function value that borrows: it holds the address of what it was lent, or the
-		// bits of a slice. Of a view it holds a copy, but where the clause names the view.
-		return self && t.HoldsBorrow(param) && t.Under(param) != KindSlice
+		// A function value that borrows: it holds the address of what it was lent, by itself
+		// or in a view that it captured, or the bits of a slice or of another function
+		// value. Of a view that it was given it holds a copy, but where the clause names
+		// the view.
+		if t.HoldsBorrow(param) {
+			return self && t.Under(param) != KindSlice
+		}
+		return t.Under(param) != KindSlice && t.Under(param) != KindFunc
 	case t.HoldsBorrow(param) && !self:
 		return false
 	case t.Under(param) != KindSlice:

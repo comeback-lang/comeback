@@ -432,6 +432,36 @@ func TestSecondNetHoldsViewsInFunctionValues(t *testing.T) {
 	defer func() { println(len(r.key)) }()
 	println(b[0])
 }`},
+		{"a window of rows that a deferred literal reaches is given another place", `() {
+	b := []byte("ab")
+	p, q := page{rows: split(b)}, page{rows: split(b)}
+	w := p.all()
+	defer func() { println(len(w)) }()
+	w = q.all()
+	q.rows = []row{}
+}`, `() {
+	b := []byte("ab")
+	p, q := page{rows: split(b)}, page{rows: split(b)}
+	w := p.all()
+	w = q.all()
+	defer func() { println(len(w)) }()
+	p.rows = []row{}
+}`},
+		{"a window of rows that a deferred literal reaches ends with its block", `() {
+	b := []byte("ab")
+	p := page{rows: split(b)}
+	if len(b) > 1 {
+		w := p.all()
+		defer func() { println(w[1].n) }()
+	}
+}`, `() {
+	b := []byte("ab")
+	p := page{rows: split(b)}
+	w := p.all()
+	if len(b) > 1 {
+		defer func() { println(w[1].n) }()
+	}
+}`},
 		{"a returned literal holds a view of the variable that has the slice", `(xs []int) (func() int) from xs {
 	p := cellOf[[]int]{x: xs}
 	return func() int { return len(p.x) }

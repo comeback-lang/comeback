@@ -1,0 +1,103 @@
+// The page reader of a tree: a row is two windows of its page, a scan hands the rows of a chain
+// of pages to a function, and a cursor returns rows that own their bytes.
+package main
+
+import (
+	"example.com/db/btree"
+	"example.com/db/bufpool"
+)
+
+func row(key string, value string) btree.OwnedRow {
+	return btree.OwnedRow{Key: []byte(key), Value: []byte(value)}
+}
+
+func fill(pool inout bufpool.Pool) ! error {
+	pool.Update(1, func(pg inout bufpool.Page) ! error {
+		btree.Fill(&pg, []btree.OwnedRow{row("ant", "small"), row("bee", "stings a little"), row("cow", "")}, 3)
+		return
+	}) or return
+	pool.Update(3, func(pg inout bufpool.Page) ! error {
+		btree.Fill(&pg, []btree.OwnedRow{}, 4)
+		return
+	}) or return
+	pool.Update(4, func(pg inout bufpool.Page) ! error {
+		btree.Fill(&pg, []btree.OwnedRow{row("dog", "barks"), row("eel", "swims")}, 0)
+		return
+	}) or return
+	return
+}
+
+func find(pool inout bufpool.Pool, id bufpool.PageID, key string) int ! error {
+	n := -1
+	pool.View(id, func(pg bufpool.Page) ! error {
+		leaf := btree.AsLeaf(pg) or return
+		if r := leaf.Find(key) {
+			println(string(r.Key), "is", string(r.Value))
+			n = len(r.Value)
+		}
+		return
+	}) or return
+	return n
+}
+
+func run(pool inout bufpool.Pool) ! error {
+	fill(&pool) or return
+
+	total := 0
+	btree.Scan(&pool, 1, func(r btree.Row) bool {
+		println(string(r.Key), string(r.Value))
+		total += len(r.Key) + len(r.Value)
+		return true
+	}) or return
+	println(total, "bytes")
+
+	// The scan is left early.
+	btree.Scan(&pool, 1, func(r btree.Row) bool {
+		println(string(r.Key))
+		return string(r.Key) < "bee"
+	}) or return
+
+	keys := btree.Keys(&pool, 1) or return
+	for _, k := range &keys {
+		print(string(k), " ")
+	}
+	println()
+
+	// A loop over the rows of one page, while the page is held.
+	pool.View(1, func(pg bufpool.Page) ! error {
+		leaf := btree.AsLeaf(pg) or return
+		longest := leaf.Row(0)
+		for r := range leaf.Rows {
+			if len(r.Value) == 0 {
+				println(string(r.Key), "has no value")
+			}
+		}
+		for i := range leaf.Len() {
+			if r := leaf.Row(i); len(r.Value) > len(longest.Value) {
+				longest = r
+			}
+		}
+		println(string(longest.Key), "is the longest")
+		return
+	}) or return
+
+	c := btree.Cursor{Page: 1}
+	for r := (c.Next(&pool) or return) {
+		println(string(r.Key), len(r.Value))
+	}
+	println(find(&pool, 4, "eel") or return, find(&pool, 4, "elk") or return)
+	println(pool.File.Reads, pool.File.Writes)
+
+	find(&pool, 2, "ant") or err {
+		println(err.Error())
+	}
+	btree.Keys(&pool, 9) or return
+	return
+}
+
+func main() {
+	pool := bufpool.Open(4, 2)
+	run(&pool) or err {
+		println(err.Error())
+	}
+}

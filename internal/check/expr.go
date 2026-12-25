@@ -808,6 +808,8 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		d.Notes = []string{"one value can only be the error here: " + c.a(T.Err(target))}
 	}
 	switch {
+	case c.ownerWanted(&d, node, target):
+		// A view where the program has a value that owns its data.
 	case fix && c.notOurs(&d, c.info.TypeOf[c.strip(node)], target):
 		// The conversion is another package's to write.
 	case twins && fix:

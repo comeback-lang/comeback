@@ -2774,6 +2774,13 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, th
 		made[i].led = led
 	}
 	c.also(local, made, through, ok)
+	if src := c.wholeDep(o.Place); src >= 0 && src != d && !c.f.Locals[o.Place.Root].Ref && !c.owner(o.Place) && (arg.Pass == PassRef || arg.Pass == PassInout) {
+		// The address of a variable that holds a window, also one of views, or a function
+		// value: the function reaches the variable where it is, and reads what it holds when it
+		// runs. A new value for the variable is a change of what the function reaches.
+		c.add(&c.st[d], reach{place: LocalPlace(o.Place.Root)})
+		c.st[d].parts = true
+	}
 	if view {
 		if !keep {
 			made, through, ok := c.behind(o)
@@ -2788,13 +2795,6 @@ func (c *staleCheck) lend(local int32, arg Arg, deferred bool, captured bool, th
 			c.also(local, made, through, ok)
 		}
 		return
-	}
-	if src := c.wholeDep(o.Place); src >= 0 && src != d && !c.f.Locals[o.Place.Root].Ref && (arg.Pass == PassRef || arg.Pass == PassInout) {
-		// The address of a variable that holds a window or a function value: the
-		// function reaches the variable where it is, and reads what it holds when it
-		// runs. A new value for the variable is a change of what the function reaches.
-		c.add(&c.st[d], reach{place: LocalPlace(o.Place.Root)})
-		c.st[d].parts = true
 	}
 }
 
@@ -2934,16 +2934,17 @@ func (c *staleCheck) callersWindow(place Place) bool {
 	return l.Kind == LocalParam && l.Dependent && !l.Ref && c.p.Types.Under(l.Type) == types.KindSlice
 }
 
-// callersValue reports whether a place is a whole parameter that holds the bits of a
-// value the caller lent for reading, of whatever type: a slice, a struct that owns
-// slices, a pointer. The function can change nothing that is reached through it, and
-// the caller keeps all of it until the function returns.
+// callersValue reports whether a place is a whole parameter that the caller lent for
+// reading, of whatever type: a slice, a struct that owns slices, a pointer. The parameter
+// holds the bits of the value, or is the place that the caller has. The function can change
+// nothing that is reached through it, and the caller keeps all of it until the function
+// returns.
 func (c *staleCheck) callersValue(place Place) bool {
 	if place.Global || len(place.Proj) != 0 {
 		return false
 	}
 	l := c.f.Locals[place.Root]
-	return l.Kind == LocalParam && l.Dependent && !l.Ref && !c.p.Types.IsCopy(l.Type) && !c.p.Types.IsMutating(l.Type)
+	return l.Kind == LocalParam && (l.Dependent && !l.Ref || l.Ref && l.ReadOnly) && !c.p.Types.IsCopy(l.Type) && !c.p.Types.IsMutating(l.Type)
 }
 
 // lentParam reports whether a place is a whole parameter that holds the bits of a value
@@ -3129,7 +3130,7 @@ func (c *staleCheck) alone(args []Arg, called bool, later bool, whole func(i int
 		if !arg.Value.Reads() {
 			continue
 		}
-		gives := arg.Value.Kind == OperandMove && c.wholeDep(arg.Value.Place) < 0
+		gives := arg.Value.Kind == OperandMove && (c.wholeDep(arg.Value.Place) < 0 || c.owner(arg.Value.Place))
 		calls := arg.Pass == PassLend && Mutates(c.p, c.f, arg.Value) && !reads(i)
 		if arg.Pass != PassInout && !gives && !calls {
 			continue

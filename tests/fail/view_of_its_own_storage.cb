@@ -24,6 +24,18 @@ func again(b []byte) {
 	}
 }
 
+type Request view struct {
+	path []byte
+	text sink []byte
+}
+
+// An element of a slice that borrows from another element would refer to the slice itself.
+func grown(b []byte) {
+	all := []Request{{path: b, text: []byte("own")}}
+	all = append(all, Request{path: all[0].text})
+	println(len(all))
+}
+
 func main() {
 	b := []byte("x")
 	s := Scanner{input: b}
@@ -31,4 +43,5 @@ func main() {
 	s.token = part
 	println(len(s.token))
 	again(b)
+	grown(b)
 }

@@ -128,12 +128,9 @@ func (l *lowerer) lentTo(f types.Field, value int32) mir.Operand {
 		return mir.Zero(b)
 	}
 	span := l.span(value)
-	place := mir.Place{}
-	if window, cuts := l.windowUnder(inner); cuts {
-		place = l.slice(l.cut(window)).Place
-	} else {
-		place, _ = l.commit(l.pathFor(value, false))
-	}
+	// It is lent as an argument for a parameter in the default mode is, conversions to the
+	// type of the field included: what they make is held for the statement.
+	place := l.settle(l.lent(value, mir.PassLend, f.Type)).Value.Place
 	into := mir.LocalPlace(l.temp(b, span))
 	l.emit(mir.Stmt{Kind: mir.StmtBorrow, Dest: into, Base: place, Span: span})
 	return mir.Copy(into, b)

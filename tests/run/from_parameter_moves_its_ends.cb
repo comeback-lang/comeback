@@ -124,6 +124,23 @@ func held(a []string) (func() int) from a {
 	}
 }
 
+// beside gives another parameter a window of what the clause names, which is a place here and
+// not a slice.
+func (n Node) beside(b []Node) (func() int) from n {
+	b = n.kids[1:]
+	println(len(b), b[0].name)
+	return func() int {
+		return len(n.kids)
+	}
+}
+
+// lent does the same where the place itself is lent.
+func (n Node) lent(b []Node) []Node from n {
+	b = n.kids[1:]
+	println(len(b), b[0].name)
+	return n.kids
+}
+
 func main() {
 	xs := []string{"", "", "one", "two", "three"}
 	for x := range after(xs) {
@@ -152,4 +169,6 @@ func main() {
 	kids := []Node{Node{name: "k", kids: []Node{}, byID: map[int]Node{}}, Node{name: "l", kids: []Node{}, byID: map[int]Node{}}}
 	nodes := []Node{Node{name: "n", kids: []Node{}, byID: map[int]Node{7: Node{name: "m", kids: kids, byID: map[int]Node{}}}}}
 	println(under(nodes, 7)(), under(nodes, 8)(), last(nodes)(), held(xs)())
+	m := Node{name: "m", kids: []Node{Node{name: "x", kids: []Node{}, byID: map[int]Node{}}, Node{name: "y", kids: []Node{}, byID: map[int]Node{}}}, byID: map[int]Node{}}
+	println(m.beside(nodes)(), len(m.lent(nodes)))
 }

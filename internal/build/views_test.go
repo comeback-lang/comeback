@@ -78,6 +78,10 @@ func done(p sink page) {}
 
 func eat(rows sink []row) {}
 
+func beside(r row, p sink page) { println(len(r.key)) }
+
+func among(rows []row, all sink []row) { println(len(rows)) }
+
 func made(b []byte) row { return row{key: b} }
 
 func call(r row, f func()) {
@@ -119,6 +123,22 @@ func TestSecondNetHoldsViews(t *testing.T) {
 		wrong string
 		right string
 	}{
+		{"a view is moved into a call beside a view of what it owns", `
+	b := []byte("ab")
+	p := page{path: b, text: []byte("cd")}
+	r := row{key: p.text}
+	beside(r, p)`, `
+	b := []byte("ab")
+	p := page{path: b, text: []byte("cd")}
+	r := row{key: p.path}
+	beside(r, p)`},
+		{"rows are moved into a call beside a window of them", `
+	b := []byte("ab")
+	rows := split(b)
+	among(rows[1:], rows)`, `
+	b := []byte("ab")
+	rows, more := split(b), split(b)
+	among(rows[1:], more)`},
 		{"the source is written, and the number of the rows is asked for", `
 	b := []byte("ab")
 	rows := split(b)

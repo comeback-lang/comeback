@@ -1,0 +1,56 @@
+// An optional and a union that are made for a lent field take over what they hold: it is given up
+// by a variable of the function, and by nothing that belongs to somebody else.
+package main
+
+type Page struct {
+	data []byte
+	n    int
+}
+
+type Kind interface { Page | int }
+
+type Maybe view struct {
+	page Page?
+}
+
+type Either view struct {
+	of Kind
+}
+
+func (m Maybe) size() int {
+	if p := &m.page {
+		return p.n
+	}
+	return 0
+}
+
+func number(e Either) int {
+	switch x := &e.of.(type) {
+	case Page:
+		return x.n
+	case int:
+		return x
+	}
+}
+
+func parameter(p Page) int {
+	return Maybe{page: p}.size()
+}
+
+func element(ps []Page) int {
+	return number(Either{of: ps[0]})
+}
+
+func borrowed(p inout Page) int {
+	q := &p
+	return Maybe{page: q}.size()
+}
+
+func main() {
+	p := Page{data: []byte("y"), n: 2}
+	println(parameter(p), element([]Page{p}))
+	q := Page{data: []byte("z"), n: 3}
+	println(borrowed(&q))
+	count := func() int { return Maybe{page: q}.size() }
+	println(count())
+}

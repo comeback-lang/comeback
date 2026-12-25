@@ -1311,6 +1311,13 @@ and one without the clause gives a value that the caller owns:
 So a function with the clause stands for none without it, for none that names another
 parameter, and the other way round.
 
+A view refers to its data, and a struct that owns the same fields has them for itself, so
+the one does not stand for the other. A view that can be kept has a method that makes the
+owner, named Own by convention:
+
+    rows = append(rows, row)            refused, where rows holds the owned form
+    rows = append(rows, row.Own())
+
 The type of a function also says whether a call may change what the function captured.
 A func() int promises that it changes nothing, so it is called through any place that
 can be read. A function literal that assigns a variable of the function around it,
@@ -4275,6 +4282,17 @@ parameter holds then.
 Change the parameter first and make the function value after that. A deferred call
 runs when the value to return is already made, so it reads the parameter and does not
 change it.
+
+A clause that names a whole value keeps all of it lent while the result is used. Where
+everything that the function returns lies in one field, the clause can name the field,
+and the rest of the value is free:
+
+    func (r Reader) Pending() []byte from r.buf { return r.buf[r.pos:] }
+
+    p := r.Pending()
+    r.pos = 0             accepted while p is used
+
+E0822 says what such a clause may name.
 `},
 	{MovedWhileBorrowed, "a value moved while a borrow of it is still used", `
 A borrow refers to a value where it is. A value of a move type that is assigned to
@@ -4416,6 +4434,10 @@ writes a variable borrows it for writing:
 total is read while add, which writes it, is still used. Read it after the last call
 of add. A method value that is kept in a variable borrows its receiver the same way,
 for writing when the method has an inout receiver.
+
+What a function with a from clause returns holds what the clause names, all of it. Where
+the function reaches one field alone, let the clause name the field, as in from t.rows:
+the rest of the value is then free while the result is used, as E0810 shows.
 `},
 	{BorrowOutlives, "a borrow that is used after the value it refers to is freed", `
 A variable lives until the block that declares it ends, and what it owns is freed

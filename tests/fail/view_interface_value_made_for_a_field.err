@@ -1,0 +1,33 @@
+error[E1501]: `returned` returns a borrow of the `Sizer` that is made of `p`, which is gone when the function returns
+  at fail/view_interface_value_made_for_a_field.cb:23:2
+   |
+22 | func returned(p Page) Seen from p {
+   |                            ~~~~~~ the result borrows from `p`
+23 |     return same(Seen{s: p})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ this may refer to the `Sizer` that is made of `p`
+   |
+note: what is returned is lent by `p` and not given: it refers to what the caller has already
+help: to hand out a value that the function makes, return one that owns what it holds: a slice, or a struct that is no `view struct`
+help: or let the view own it: a field that is marked `sink` takes the value over, and the view is then moved and not copied
+
+error[E0810]: the `Sizer` that is made of `ps[i]` is given another value while `all` borrows from it
+  at fail/view_interface_value_made_for_a_field.cb:29:34
+   |
+29 |         all = append(all, same(Seen{s: ps[i]}))
+   |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `all` is used here, after that
+   |                                        ^^^^^ the `Sizer` that is made of `ps[i]` is made again here when the loop comes round
+   |
+note: a field of an interface type refers to an interface value. Where the view is given a value of another type, one is made of it for the call, and it is there until the same statement makes the next one
+help: use `all` for the last time before this
+help: or keep the interface values in a variable, as the elements of a slice, and make each view of one of them
+
+error[E0813]: the `Sizer` that is made of `ps[i]` does not live until the function returns, where a deferred call uses it
+  at fail/view_interface_value_made_for_a_field.cb:36:22
+   |
+36 |         defer show(Seen{s: ps[i]})
+   |                            ^^^^^ every turn of the loop makes another one in its place
+   |
+note: a field of an interface type refers to an interface value. Where the view is given a value of another type, one is made of it for the call, and it is there until the same statement makes the next one
+help: do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again
+
+cb: found 3 errors; run `cb explain E1501` to read more about the first

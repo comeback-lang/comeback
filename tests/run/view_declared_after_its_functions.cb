@@ -1,0 +1,70 @@
+// A signature may return a view that is declared further down, and one whose fields name a type
+// which is declared further down still: the order of the declarations says nothing.
+package main
+
+import "iter"
+
+type Finder interface {
+	find(k int) Row
+	all() iter.Seq[Row] from receiver
+}
+
+type Pick func(b []byte) Row
+
+type Reader struct {
+	pick  Pick
+	data  []byte
+	pairs map[string]func(b []byte) Pair
+}
+
+func (r Reader) next(b []byte) Row from b { return r.pick(b) }
+
+func (p Page) find(k int) Row { return Row{Key: p.data[k:]} }
+
+func (p Page) all() iter.Seq[Row] from p {
+	return func(yield func(r Row) bool) {
+		if yield(p.find(0)) {
+			yield(p.find(2))
+		}
+	}
+}
+
+func pair(b []byte) Pair { return Pair{left: Row{Key: b[:1]}, right: Row{Key: b[1:]}} }
+
+func maybe(b []byte) Row? {
+	if len(b) == 0 {
+		return none
+	}
+	return Row{Key: b}
+}
+
+type Pair view struct {
+	left  Row
+	right Row
+}
+
+type Row view struct {
+	Key Bytes
+}
+
+type Bytes []byte
+
+type Page struct{ data []byte }
+
+func main() {
+	var f Finder = Page{data: []byte("abcd")}
+	println(len(f.find(1).Key))
+	for r := range f.all() {
+		println(string(r.Key))
+	}
+	b := []byte("xyz")
+	r := Reader{pick: func(b []byte) Row { return Row{Key: b[2:]} }, data: []byte("d"), pairs: map[string]func(b []byte) Pair{"p": pair}}
+	println(string(r.next(b).Key), len(r.data))
+	if p := &r.pairs["p"] {
+		println(string(p(b).left.Key), string(p(b).right.Key))
+	}
+	if m := maybe(b) {
+		println(string(m.Key))
+	}
+	println(maybe([]byte{}) == none)
+}

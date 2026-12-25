@@ -1,0 +1,25 @@
+// A server that parses its requests where they were received, and refills the same buffer
+// between them.
+package main
+
+import (
+	"example.com/web/httpd"
+	"example.com/web/net"
+)
+
+func serve(conn sink net.Conn) {
+	httpd.Serve(conn) or err {
+		println(err.Error())
+		return
+	}
+	println("done")
+}
+
+func main() {
+	serve(net.Dial("whole", "GET / HTTP/1.1\r\nHost: a.example\r\n\r\n"))
+	serve(net.Dial("pieces", "GET /a?b=1 HT", "TP/1.1\r\nHo", "st:  b.example \r\n\r", "\nPOST /c HTTP/1.1\r\nContent-Length: 5\r\n\r\nhe", "llo", "GET /d HTTP/1.1\r\nconnection: Close\r\n\r\nGET /never HTTP/1.1\r\n\r\n"))
+	serve(net.Dial("half", "GET / HTTP/1.1\r\n"))
+	serve(net.Dial("bad", "GET /\r\n\r\n"))
+	serve(net.Dial("worse", "GET / HTTP/1.1\r\nno colon\r\n\r\n"))
+	serve(net.Dial("large", "GET /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa HTTP/1.1\r\n\r\n"))
+}

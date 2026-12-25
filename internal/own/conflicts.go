@@ -101,19 +101,20 @@ func (c *checker) borrowed() {
 	// with, and not again by the end of the storage.
 	left, given := map[int32]bool{}, map[[2]int32]bool{}
 	// A view that is given a borrow of itself is changed while it is borrowed, and that is
-	// the one mistake. So is what is done to the view later, while it borrows from itself.
-	itself, selves := map[[2]int32]bool{}, map[[2]int32]bool{}
+	// the one mistake. So is what is done to the view later, while it borrows from itself, and
+	// what an `append` does to the slice that is given the view.
+	itself, selves := map[source.Span]bool{}, map[[2]int32]bool{}
 	for _, x := range kept {
 		if x.kind == clashForeign {
 			left[x.loan] = true
 			if x.self {
-				itself[[2]int32{x.block, x.stmt}] = true
+				itself[x.acc.span] = true
 				selves[[2]int32{x.loan, x.user}] = true
 			}
 		}
 	}
 	for _, x := range kept {
-		if x.kind == clashLoan && (itself[[2]int32{x.block, x.stmt}] || selves[[2]int32{x.loan, x.user}]) {
+		if x.kind == clashLoan && (itself[x.acc.span] || selves[[2]int32{x.loan, x.user}]) {
 			continue
 		}
 		if x.kind == clashLoan && left[x.loan] && x.acc.how == accFree {
@@ -811,6 +812,13 @@ func (c *checker) breaks(ls loans, x clash) {
 			d.Related = []diag.Label{}
 			d.Notes = []string{"to see a value as an interface type, as `&x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. A borrow of it is good until the next one is made in its place"}
 			d.Help = []string{"use " + whose + " for the last time before this", "or keep a borrow of the place that is asked, and ask it again where the methods are called"}
+			if made := c.madeOf(l); made != "" {
+				// It was made for a field of a view, whose place it is that the view refers to.
+				d.Message = strings.Replace(d.Message, found, made, 1)
+				d.Primary.Text = strings.Replace(d.Primary.Text, found+" is given another value", made+" is made again", 1)
+				d.Notes = []string{"a field of an interface type refers to an interface value. Where the view is given a value of another type, one is made of it for the call, and it is there until the same statement makes the next one"}
+				d.Help[1] = "or keep the interface values in a variable, as the elements of a slice, and make each view of one of them"
+			}
 		}
 	}
 	if x.again {
@@ -851,6 +859,9 @@ func (c *checker) breaks(ls loans, x clash) {
 			}
 			if l.kind == loanExcl && !ls.wrote[x.loan].found {
 				d.Notes = append(d.Notes, c.heldAlone(l))
+			}
+			if help := c.narrowed(l, lent, x.acc.place); help != "" {
+				d.Help = append(d.Help, help)
 			}
 		} else {
 			from := "that argument"
@@ -1498,6 +1509,14 @@ func (c *checker) againInLoop(ls loans, x clash, l loan, name string, what strin
 	}
 	d.Notes = []string{"a deferred call that is given a borrow with `&` holds the place the borrow refers to until the function returns. Each turn of the loop that defers the call holds the place once more, and while one deferred call holds it, nothing else borrows it for writing"}
 	d.Help = []string{"do in the loop what does not have to wait, or defer one call outside the loop that goes through the values again"}
+	if made := c.madeOf(l); made != "" && name == "" {
+		d.Code = diag.BorrowOutlives
+		d.Message = made + " does not live until the function returns, where a deferred call uses it"
+		d.Primary.Text = "every turn of the loop makes another one in its place"
+		d.Notes[0] = "a field of an interface type refers to an interface value. Where the view is given a value of another type, one is made of it for the call, and it is there until the same statement makes the next one"
+		c.diags = append(c.diags, d)
+		return
+	}
 	if name == "" {
 		d.Notes[0] = "a deferred call holds what it is lent until the function returns. Each turn of the loop defers another call that is lent the same value, and while one deferred call holds it for writing, nothing else borrows it"
 		c.diags = append(c.diags, d)

@@ -228,7 +228,8 @@ func TestSecondNetHoldsLoweringToTheRulesOfFrom(t *testing.T) {
 			f.Blocks[b].Stmts = stmts
 		}, "no carrier follows where the owner of a function value that borrows gets its value"},
 		{"a carrier that misses a source", func(t *testing.T, p *mir.Program) {
-			// The carrier of the last value holds the temporary of the first one.
+			// The carrier of a later value holds the temporary of the first one, which borrows
+			// from a place of the same type.
 			f := p.Funcs[funcNamed(t, *p, "main.main")]
 			first, last := mir.Place{}, [2]int{-1, -1}
 			for b := range f.Blocks {
@@ -238,6 +239,9 @@ func TestSecondNetHoldsLoweringToTheRulesOfFrom(t *testing.T) {
 					}
 					if last[0] < 0 {
 						first = s.Args[1].Place
+					}
+					if f.Locals[s.Args[1].Place.Root].Type != f.Locals[first.Root].Type {
+						continue
 					}
 					last = [2]int{b, i}
 				}
@@ -598,7 +602,8 @@ func TestSecondNetHoldsTheParameterOfTheClauseToItself(t *testing.T) {
 			}
 			t.Fatalf("main.Raw calls nothing")
 		}, "a parameter that was lent is given the result of a call"},
-		{"another struct", first("main.Whole", given(0, 1)), value},
+		{"another struct", first("main.Whole", given(0, 1)), "a write through _0, which was not lent for writing"},
+		{"another struct, of a parameter that the clause does not name", first("main.Whole", given(1, 0)), value},
 		{"another function, of a parameter that is lent to be called", first("main.Whole", given(2, 3)), value},
 		{"another struct in exchange", first("main.Whole", func(f mir.Func) mir.Stmt {
 			return mir.Stmt{Kind: mir.StmtSwap, Dest: mir.LocalPlace(f.Params[0]), Base: mir.LocalPlace(f.Params[1])}
@@ -621,7 +626,8 @@ func TestSecondNetHoldsTheParameterOfTheClauseToItself(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			p := loweredText(t, namedText)
 			c.harm(t, &p)
-			problems := mir.VerifyBorrows(drop.Elaborate(p))
+			problems := mir.Verify(p)
+			problems = append(problems, mir.VerifyBorrows(drop.Elaborate(p))...)
 			for _, problem := range problems {
 				if strings.Contains(problem, c.wants) {
 					return

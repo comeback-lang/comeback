@@ -1,0 +1,44 @@
+// A field of an interface type refers to an interface value. One that is made for the call is there
+// until the same statement makes the next one, and ends with the function.
+package main
+
+type Page struct {
+	data []byte
+	n    int
+}
+
+func (p Page) size() int { return p.n }
+
+type Sizer interface { size() int }
+
+type Seen view struct {
+	s Sizer
+}
+
+func same(v Seen) Seen from v { return v }
+
+func show(v Seen) { println(v.s.size()) }
+
+func returned(p Page) Seen from p {
+	return same(Seen{s: p})
+}
+
+func gathered(ps []Page) int {
+	all := []Seen{}
+	for i := range ps {
+		all = append(all, same(Seen{s: ps[i]}))
+	}
+	return all[0].s.size()
+}
+
+func deferred(ps []Page) {
+	for i := range ps {
+		defer show(Seen{s: ps[i]})
+	}
+}
+
+func main() {
+	ps := []Page{Page{data: []byte("a"), n: 1}, Page{data: []byte("b"), n: 2}}
+	println(returned(ps[0]).s.size(), gathered(ps))
+	deferred(ps)
+}

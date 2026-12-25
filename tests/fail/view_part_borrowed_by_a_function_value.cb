@@ -1,0 +1,62 @@
+// A function value that borrows a field of a view borrows what the field refers to, which has to
+// be the caller's where the value is returned, and stays as it is while the value is held.
+package main
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Index view struct{ of map[string][]byte }
+
+type Page struct {
+	data []byte
+	n    int
+}
+
+type Leaf view struct{ page Page }
+
+func size(b []byte) (func() int) from b {
+	return func() int { return len(b) }
+}
+
+func ofLocal(b []byte) (func() int) from b {
+	own := clone(b)
+	r := Row{Key: own, n: 1}
+	return size(r.Key)
+}
+
+func ofOther(a []byte, b []byte) (func() int) from b {
+	r := Row{Key: a, n: 1}
+	return size(r.Key)
+}
+
+func ofEntry(b []byte) (func() int) from b {
+	m := map[string][]byte{"a": clone(b)}
+	x := Index{of: m}
+	if e := &x.of["a"] {
+		return size(e)
+	}
+	return size(b)
+}
+
+func leaf(p Page) Leaf from p { return Leaf{page: p} }
+
+func count(l Leaf) (func() int) from l {
+	return func() int { return len(l.page.data) }
+}
+
+func ofPage(p Page) (func() int) from p { return count(leaf(p)) }
+
+func main() {
+	b := []byte("abcd")
+	r := Row{Key: b, n: 1}
+	f := size(r.Key)
+	b = []byte("other")
+	println(f(), ofLocal(b)(), ofOther(b, b)(), ofEntry(b)())
+
+	p := Page{data: []byte("abcd"), n: 1}
+	g := ofPage(p)
+	p.data = []byte("other")
+	println(g())
+}

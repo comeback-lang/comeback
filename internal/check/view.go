@@ -233,15 +233,46 @@ func (c *checker) ownedForm(view types.Type) (types.Type, bool) {
 	if sel.Kind != types.MethodSel {
 		return types.Invalid, false
 	}
-	sig := c.methodSig(sel)
-	if sig == types.Invalid || T.Count(sig) != 0 {
-		return types.Invalid, false
+	return T.OwnedForm(c.methodSig(sel))
+}
+
+// ownerWanted completes the message on a view that is given where its owned form is wanted,
+// and reports whether it is such a one: a `Row` for an `OwnedRow`, which `Own` returns.
+func (c *checker) ownerWanted(d *diag.Diagnostic, node int32, target types.Type) bool {
+	T := &c.info.Types
+	view := c.info.TypeOf[c.strip(node)]
+	if !T.IsView(view) {
+		return false
 	}
-	results := T.Results(sig)
-	if results == types.Invalid || T.Count(results) != 1 || T.HoldsBorrow(T.At(results, 0)) {
-		return types.Invalid, false
+	switch T.Under(target) {
+	case types.KindOptional:
+		target = T.Elem(T.Underlying(target))
+	case types.KindResult:
+		target = T.Value(target)
 	}
-	return T.At(results, 0), true
+	if owned, ok := c.ownedForm(view); !ok || owned != target {
+		return false
+	}
+	d.Notes = []string{"`" + c.typeName(view) + "` is a view, whose fields refer to values that live elsewhere, and " + c.a(target) + " owns what its fields hold"}
+	if c.placeWanted {
+		// A value that is made there would not be the place that is lent.
+		if c.asArgument {
+			name := c.spare("owned", "own", "kept")
+			d.Help = []string{"make " + c.a(target) + " of the view first, `" + name + " := " + c.text(node) + ".Own()`, and lend that"}
+		} else {
+			d.Notes = append(d.Notes, "the place of the value is lent here, and a value that the method `Own` makes of the view has no place yet")
+		}
+		return true
+	}
+	text := "to keep the data, call the method `Own`, which makes " + c.a(target) + " of the view"
+	switch c.tree.Node(node).Kind {
+	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeCall, syntax.NodeIndex, syntax.NodeParen:
+		end := c.span(node).End
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: ".Own()", Text: text}}
+	default:
+		d.Help = []string{text}
+	}
+	return true
 }
 
 // viewRefused reports a view where no value that borrows can stand. message says what
@@ -513,9 +544,11 @@ func (c *checker) fieldGiven(value int32, f types.Field, context string, away bo
 		return false
 	}
 	before := x
-	c.lendsWindow = true
+	outer := c.placeWanted
+	// A view that is kept refers to a place; one that is made for a call also to a value.
+	c.lendsWindow, c.placeWanted = true, !inCall
 	c.assign(&x, t, context, 0)
-	c.lendsWindow = false
+	c.lendsWindow, c.placeWanted = false, outer
 	if x.mode == modeInvalid || before.mode == modeNone {
 		return x.mode != modeInvalid
 	}
@@ -525,6 +558,12 @@ func (c *checker) fieldGiven(value int32, f types.Field, context string, away bo
 		held = held && (c.behindRaw(value) != 0 || c.rawWindow(value))
 	} else {
 		held = held && !c.info.Objects[before.root].rootless
+	}
+	if made && inCall && (c.wrapped(inner) || c.wrapped(value)) {
+		// An optional or a union that is made for the call takes the value over.
+		if c.given(before, &x, "wrapped into "+c.a(t)+" for "+the); x.mode == modeInvalid {
+			return false
+		}
 	}
 	if (made || !held) && !inCall {
 		c.fieldUnheld(value, before, f, the, made, away)
@@ -669,11 +708,164 @@ func (c *checker) viewResult(results []types.Type) int {
 		return -1
 	}
 	for i, t := range results {
-		if t != types.Invalid && c.info.Types.HoldsBorrow(t) {
+		if t != types.Invalid && c.holdsView(t) {
 			return i
 		}
 	}
 	return -1
+}
+
+// readAhead reads the declarations of what a type is made of. Whether a signature returns a
+// view, and what the view could borrow from, is part of the type of the function, so it has to
+// be known where the signature is read, also when the types are declared further on. What is
+// being read already is left as it is: see beingRead.
+func (c *checker) readAhead(t types.Type, seen map[types.Type]bool) {
+	if c.typesDone || !c.anyView || t == types.Invalid || seen[t] {
+		return
+	}
+	seen[t] = true
+	// What is being read here needs nothing of what the declarations around it hold: one that
+	// names them makes no circle (see aroundList).
+	outer := c.listFrom
+	c.listFrom = max(outer, c.depth)
+	c.resolveNamed(t)
+	c.listFrom = outer
+	T := &c.info.Types
+	switch u := T.Underlying(t); T.Kind(u) {
+	case types.KindSlice, types.KindArray, types.KindOptional:
+		c.readAhead(T.Elem(u), seen)
+	case types.KindResult:
+		c.readAhead(T.Value(u), seen)
+	case types.KindTuple:
+		for i := 0; i < T.Count(u); i++ {
+			c.readAhead(T.At(u, i), seen)
+		}
+	case types.KindStruct:
+		for i := 0; i < T.NumFields(u); i++ {
+			c.readAhead(c.info.Types.Field(u, i).Type, seen)
+		}
+	}
+}
+
+// beingRead returns what a declared type is written as, where its declaration is being read:
+// it names itself, as `type Row view struct { next func(b []byte) Row }` does. It returns 0
+// for every type that is known.
+func (c *checker) beingRead(t types.Type) int32 {
+	if c.typesDone || c.info.Types.Kind(t) != types.KindNamed {
+		return 0
+	}
+	spec := c.tree.Node(c.info.Types.Decl(t))
+	if obj := c.info.Ref[spec.A]; obj == 0 || c.info.Objects[obj].state != resolving {
+		return 0
+	}
+	return c.strip(spec.B)
+}
+
+// holdsView reports whether a value of a type may hold a view, also where the declaration of
+// the view is being read.
+func (c *checker) holdsView(t types.Type) bool {
+	T := &c.info.Types
+	for steps := 0; steps < 16; steps++ {
+		if at := c.beingRead(t); at != 0 {
+			n := c.tree.Node(at)
+			return n.Kind == syntax.NodeStructType && n.Flag&syntax.FlagView != 0
+		}
+		u := T.Underlying(t)
+		if k := T.Kind(u); k != types.KindSlice && k != types.KindArray && k != types.KindOptional {
+			break
+		}
+		t = T.Elem(u)
+	}
+	return T.HoldsBorrow(t)
+}
+
+// clausesKnown asks once more, when every type is declared, what the views borrow that the
+// signatures without a clause return. Where types name each other in a circle, a signature may
+// have been read before that could be told. A program with another mistake is not asked: what
+// is wrong with its types may be the reason.
+func (c *checker) clausesKnown() {
+	if !c.anyView || len(c.diags) > 0 {
+		return
+	}
+	T := &c.info.Types
+	for fi := range c.info.Funcs {
+		f := c.info.Funcs[fi]
+		if f.Extern || f.Lit || f.Decl == 0 || f.Waits != 0 || f.Sig == types.Invalid || !c.sound(int32(fi)) {
+			continue
+		}
+		sig := c.tree.Node(c.tree.Node(f.Decl).B)
+		if sig.Kind != syntax.NodeSignature || sig.E != 0 {
+			continue
+		}
+		results := []types.Type{}
+		for _, r := range f.Results {
+			results = append(results, c.info.Objects[r].Type)
+		}
+		sources, want := T.Sources(f.Sig), []types.Source{}
+		if c.viewResult(results) >= 0 {
+			if s := c.viewSources(f); len(s.could) == 1 {
+				want = []types.Source{{At: s.at}}
+			}
+		}
+		known := types.EqualSources(sources, want)
+		for i, r := range results {
+			known = known && (len(want) == 0 || !T.HoldsBorrow(r) || T.Lends(f.Sig, i) == 0)
+		}
+		if known {
+			continue
+		}
+		c.from(f.Decl)
+		c.notYet(sig.Span, "signatures that return a view and do not say what it borrows from, in types that are declared by each other,", []string{"end the signature with `from` and the name of the parameter that the view refers to"})
+	}
+}
+
+// viewSources is what a view that a function returns could borrow from: could has the
+// parameters, the receiver included, and at the position of the last of them in the type of
+// the function, -1 for the receiver. given has those that the function takes over, copied
+// those of a copy type, and called one that is a function.
+type viewSources struct {
+	could  []int32
+	at     int
+	given  []int32
+	copied []int32
+	called int32
+	bad    bool // the type of a parameter was reported
+}
+
+// viewSources finds the parameters that a view which a function returns could borrow from.
+func (c *checker) viewSources(f Func) viewSources {
+	T := &c.info.Types
+	s := viewSources{could: []int32{}, given: []int32{}, copied: []int32{}}
+	list := []int32{}
+	if f.Recv != 0 {
+		list = append(list, f.Recv)
+	}
+	list = append(list, f.Params...)
+	for i, p := range list {
+		o := c.info.Objects[p]
+		view, read := c.holdsView(o.Type), c.beingRead(o.Type)
+		switch {
+		case o.Type == types.Invalid:
+			s.bad = true
+			return s
+		case o.Mode == types.ModeSink && !view:
+			s.given = append(s.given, p)
+		case T.Under(o.Type) == types.KindFunc || read != 0 && c.tree.Node(read).Kind == syntax.NodeFuncType:
+			// A function that is lent is called, and nothing borrows it.
+			s.called = p
+		case view || read != 0 || !T.IsCopy(o.Type):
+			// A type that is named by a signature in its own declaration holds a function
+			// or an interface value, and is moved.
+			s.could = append(s.could, p)
+			s.at = i
+			if f.Recv != 0 {
+				s.at--
+			}
+		case !c.plainValue(o.Type) && o.Name != "" && o.Name != "_":
+			s.copied = append(s.copied, p)
+		}
+	}
+	return s
 }
 
 // viewSource finds the parameter that a view which a function returns borrows from, where its
@@ -699,41 +891,23 @@ func (c *checker) viewSource(fi int32, f Func, results []types.Type) ([]types.So
 		c.notYet(sig.Span, "views among several results of a function which can fail", []string{"declare one result: a `view struct` may have a field for each value that belongs together"})
 		return []types.Source{}, false
 	}
-	list := []int32{}
-	if f.Recv != 0 {
-		list = append(list, f.Recv)
+	found := c.viewSources(f)
+	if found.bad {
+		return []types.Source{}, false
 	}
-	list = append(list, f.Params...)
-	could, given, copied, called, index := []int32{}, []int32{}, []int32{}, int32(0), 0
-	for i, p := range list {
-		o := c.info.Objects[p]
-		switch {
-		case o.Type == types.Invalid:
-			return []types.Source{}, false // its type was reported
-		case o.Mode == types.ModeSink && !T.HoldsBorrow(o.Type):
-			given = append(given, p)
-		case T.Under(o.Type) == types.KindFunc:
-			// A function that is lent is called, and nothing borrows it.
-			called = p
-		case T.HoldsBorrow(o.Type), !T.IsCopy(o.Type):
-			could = append(could, p)
-			index = i
-			if f.Recv != 0 {
-				index--
-			}
-		case !c.plainValue(o.Type) && o.Name != "" && o.Name != "_":
-			copied = append(copied, p)
-		}
-	}
+	could, given, copied, called := found.could, found.given, found.copied, found.called
 	if len(could) == 1 {
 		c.info.Funcs[fi].Waits = 0
-		return []types.Source{{At: index}}, true
+		return []types.Source{{At: found.at}}, true
 	}
 	if asked := c.clauseAsked(f); asked != 0 {
 		c.info.Funcs[fi].Waits = asked
 		return []types.Source{}, false
 	}
 	view := c.viewIn(results[at])
+	if view == types.Invalid {
+		view = results[at] // its declaration is being read
+	}
 	name := c.signed(f)
 	result := c.span(written)
 	d := diag.Diagnostic{
@@ -1041,7 +1215,7 @@ func (c *checker) lending(sig syntax.Node, sources []types.Source, results []typ
 // is a value, which holds what it borrows.
 func (c *checker) lendingOne(result types.Type, several bool, self bool) types.Lending {
 	T := &c.info.Types
-	if result == types.Invalid || T.HoldsBorrow(result) && !(self && c.info.WindowOfViews(result)) {
+	if result == types.Invalid || c.holdsView(result) && !(self && c.info.WindowOfViews(result)) {
 		return 0
 	}
 	return T.LendingOf(result, several, self)

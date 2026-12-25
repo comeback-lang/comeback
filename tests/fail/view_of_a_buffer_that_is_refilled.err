@@ -1,0 +1,17 @@
+error[E0810]: `buf` is borrowed for writing while `req` borrows from it
+  at fail/view_of_a_buffer_that_is_refilled.cb:35:20
+   |
+28 |         got := parse(buf[:end]) or return
+   |                      ~~~~~~~~~ `req` borrows `buf` here
+  ...
+35 |             n := conn.Read(&buf[end:]) or return
+   |                             ^^^^^^^^^ `buf` is borrowed for writing here
+  ...
+38 |         println(string(req.Method), len(req.Body))
+   |                        ~~~~~~~~~~ `req` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `req` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 1 error; run `cb explain E0810` to read more about it

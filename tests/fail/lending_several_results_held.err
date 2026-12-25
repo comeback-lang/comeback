@@ -65,6 +65,7 @@ note: while a borrow is in use, what it borrows from may be read, and may not be
 note: the function that is called there is declared with a `from` clause: it returns a place of `t`, and which place is not known here, so that all of `t` stays lent from the call to the last use of what is returned
 help: use `n` for the last time before this: a borrow ends where it is last used
 help: or borrow again after the change
+help: or declare `Tree.Look` with `from t.right`: everything that it lends lies there, and the rest of `t` is then free while the result is used
 
 error[E0813]: `line` does not live as long as the borrow of it
   at fail/lending_several_results_held.cb:57:18

@@ -88,6 +88,7 @@ note: a borrow that is written through has its value to itself, from where it is
 note: `f` was made from `p`: a borrow that is made from another keeps in use what the first one borrowed
 note: the function that is called there is declared with a `from` clause: it returns a place of `b`, and which place is not known here, so that all of `b` stays lent from the call to the last use of what is returned
 help: use `f` for the last time before this, or reach the value through `f` until then
+help: or declare `box.At` with `from b.items`: everything that it lends lies there, and the rest of `b` is then free while the result is used
 
 error[E0812]: `b.nums` is changed while the result of `b.At(0)` borrows from `b` for writing
   at fail/lending_to_deferred_calls_and_literals.cb:74:2

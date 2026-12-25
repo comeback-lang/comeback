@@ -1,0 +1,72 @@
+error[E0402]: `r` is of type `Row`, but an element of `[]OwnedRow` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_wanted.cb:19:26
+   |
+19 |     t.rows = append(t.rows, r)
+   |                             ^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: to keep the data, call the method `Own`, which makes an `OwnedRow` of the view
+   |
+19 |     t.rows = append(t.rows, r.Own())
+   |                              ++++++
+
+error[E0402]: `r` is of type `Row`, but `t.last` is `OwnedRow?`
+  at fail/view_given_where_its_owner_is_wanted.cb:20:11
+   |
+20 |     t.last = r
+   |              ^ expected `OwnedRow?`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: to keep the data, call the method `Own`, which makes an `OwnedRow` of the view
+   |
+20 |     t.last = r.Own()
+   |               ++++++
+
+error[E0402]: `rows[0]` is of type `Row`, but the result of `first` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_wanted.cb:23:42
+   |
+23 | func first(rows []Row) OwnedRow { return rows[0] }
+   |                        ~~~~~~~~ the result of `first` is declared here
+   |                                          ^^^^^^^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: to keep the data, call the method `Own`, which makes an `OwnedRow` of the view
+   |
+23 | func first(rows []Row) OwnedRow { return rows[0].Own() }
+   |                                                 ++++++
+
+error[E0402]: `Row{Key: b}` is of type `Row`, but the result of `parse` is `OwnedRow ! Bad`
+  at fail/view_given_where_its_owner_is_wanted.cb:26:9
+   |
+26 |     return Row{Key: b}
+   |            ^^^^^^^^^^^ expected `OwnedRow ! Bad`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: to keep the data, call the method `Own`, which makes an `OwnedRow` of the view
+
+error[E0402]: `line` is of type `Row`, but parameter `r` of `size` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_wanted.cb:38:15
+   |
+33 | func size(r OwnedRow) int { return len(r.Key) }
+   |           ~ parameter `r` of `size` is declared here
+  ...
+38 |     println(size(line))
+   |                  ^^^^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: to keep the data, call the method `Own`, which makes an `OwnedRow` of the view
+   |
+38 |     println(size(line.Own()))
+   |                      ++++++
+
+error[E0402]: `Row{Key: b}` is of type `Row`, but variable `o` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_wanted.cb:39:19
+   |
+39 |     var o OwnedRow = Row{Key: b}
+   |           ~~~~~~~~ variable `o` is declared here
+   |                      ^^^^^^^^^^^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: to keep the data, call the method `Own`, which makes an `OwnedRow` of the view
+
+cb: found 6 errors; run `cb explain E0402` to read more about the first

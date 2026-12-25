@@ -1,0 +1,12 @@
+error[E1507]: a function literal keeps what it is given, `pg`, in `row`, which belongs to the function around it
+  at fail/view_of_a_page_kept_after_the_call.cb:48:3
+   |
+47 |         leaf := AsLeaf(pg) or return
+   |                        ~~ `pg` is borrowed here
+48 |         row = leaf.Row(c.index)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^ this may refer to `pg`
+   |
+note: what a function literal is given is lent for the length of one call: whoever calls it may free that as soon as it returns
+help: keep a value that owns its data, which the method `Own` of `Row` returns
+
+cb: found 1 error; run `cb explain E1507` to read more about it

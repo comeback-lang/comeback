@@ -1,0 +1,61 @@
+package main
+
+type Page struct {
+	Data []byte
+}
+
+type Pool struct {
+	page Page
+}
+
+// View lends the page to f for the length of the call.
+func (p Pool) View(f func(pg Page) ! error) ! error {
+	return f(p.page)
+}
+
+type Row view struct {
+	Key   []byte
+	Value []byte
+}
+
+type OwnedRow struct {
+	Key   []byte
+	Value []byte
+}
+
+func (r Row) Own() OwnedRow {
+	return OwnedRow{Key: clone(r.Key), Value: clone(r.Value)}
+}
+
+type Leaf view struct {
+	data []byte
+}
+
+func AsLeaf(pg Page) Leaf ! error from pg {
+	return Leaf{data: pg.Data[:]}
+}
+
+func (l Leaf) Row(i int) Row { return Row{Key: l.data[i : i+1], Value: l.data[i+1:]} }
+
+type Cursor struct {
+	index int
+}
+
+func (c inout Cursor) Next(pool Pool) OwnedRow? ! error {
+	var row Row?
+	pool.View(func(pg Page) ! error {
+		leaf := AsLeaf(pg) or return
+		row = leaf.Row(c.index)
+		c.index++
+		return
+	}) or return
+	r := row or { return none }
+	return r.Own()
+}
+
+func main() {
+	p := Pool{page: Page{Data: []byte("abc")}}
+	c := Cursor{}
+	r := (c.Next(p) or { return }) or { return }
+	println(string(r.Key))
+}

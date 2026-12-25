@@ -1,0 +1,28 @@
+// An optional and a union that are made for a lent field take over what they hold, as they do for
+// an argument. An interface value refers to what it is given, and leaves it where it is.
+package main
+
+type Shape interface{ Area() int }
+
+type Square struct {
+	side int
+	tags []int
+}
+
+func (s Square) Area() int { return s.side * s.side }
+
+type Drawn view struct {
+	shape Shape
+	maybe Square?
+}
+
+func area(d Drawn) int { return d.shape.Area() }
+
+func square(side int) Square { return Square{side: side, tags: []int{side}} }
+
+func main() {
+	s, t := square(3), square(4)
+	println(area(Drawn{shape: s, maybe: t}))
+	println(s.side)
+	println(t.side)
+}

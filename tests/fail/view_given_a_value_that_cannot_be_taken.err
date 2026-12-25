@@ -1,0 +1,45 @@
+error[E0701]: `p` cannot be wrapped into a `Page?` for the field `page` of `Maybe`: that would move it out of the parameter `p`, which the caller lent
+  at fail/view_given_a_value_that_cannot_be_taken.cb:37:21
+   |
+36 | func parameter(p Page) int {
+   |                ~ `p` is declared in the default mode, which borrows it from the caller
+37 |     return Maybe{page: p}.size()
+   |                        ^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `ps[0]` cannot be wrapped into a `Kind` for the field `of` of `Either`: that would move it out of the parameter `ps`, which the caller lent
+  at fail/view_given_a_value_that_cannot_be_taken.cb:41:27
+   |
+40 | func element(ps []Page) int {
+   |              ~~ `ps` is declared in the default mode, which borrows it from the caller
+41 |     return number(Either{of: ps[0]})
+   |                              ^^^^^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(ps[0])`
+
+error[E0701]: `q` cannot be wrapped into a `Page?` for the field `page` of `Maybe`: that would move it out of `p`, which `q` only borrows
+  at fail/view_given_a_value_that_cannot_be_taken.cb:46:21
+   |
+46 |     return Maybe{page: q}.size()
+   |                        ^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(q)`
+help: to take the value and leave another in its place, write `replace(&q, ...)`
+
+error[E0701]: `q` cannot be wrapped into a `Page?` for the field `page` of `Maybe`: that would move it out of the variable `q`, which the function literal captured
+  at fail/view_given_a_value_that_cannot_be_taken.cb:54:43
+   |
+54 |     count := func() int { return Maybe{page: q}.size() }
+   |                                              ^ a `Page` is moved, not copied
+   |
+note: a `Page` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to store a copy of its own, write `clone(q)`
+help: to take the value and leave another in its place, write `replace(&q, ...)`
+
+cb: found 4 errors; run `cb explain E0701` to read more about the first

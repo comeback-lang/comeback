@@ -1,0 +1,249 @@
+package main
+
+import (
+	"iter"
+	"unsafe"
+)
+
+// A tokenizer that copies nothing: each token is a view of the text it was found in, and a
+// parser over it keeps names and strings as views until it is done.
+
+type Kind enum uint8 {
+	End
+	Name
+	Number
+	Text
+	Mark
+	Keyword
+	Bad
+}
+
+type Token view struct {
+	Kind Kind
+	Text []byte
+	Line int
+}
+
+// Is reports whether a token is the mark or the keyword s.
+func (t Token) Is(s string) bool {
+	return (t.Kind == Mark || t.Kind == Keyword) && string(t.Text) == s
+}
+
+// Lexer goes through a text. It holds the text and the place it has come to, so a copy of it
+// looks ahead and the lexer itself stays where it is.
+type Lexer view struct {
+	src  []byte
+	at   int
+	line int
+}
+
+func Lex(src []byte) Lexer { return Lexer{src: src, line: 1} }
+
+func letter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' }
+
+func digit(c byte) bool { return c >= '0' && c <= '9' }
+
+func (l inout Lexer) skip() {
+	for l.at < len(l.src) {
+		c := l.src[l.at]
+		switch {
+		case c == '\n':
+			l.line++
+		case c == '#':
+			for l.at+1 < len(l.src) && l.src[l.at+1] != '\n' {
+				l.at++
+			}
+		case c != ' ' && c != '\t':
+			return
+		}
+		l.at++
+	}
+}
+
+func (l inout Lexer) while(ok func(c byte) bool) {
+	for l.at < len(l.src) && ok(l.src[l.at]) {
+		l.at++
+	}
+}
+
+// Next returns the next token, which borrows the text and not the lexer.
+func (l inout Lexer) Next() Token from l {
+	l.skip()
+	start, line := l.at, l.line
+	if start == len(l.src) {
+		return Token{Kind: End, Text: l.src[start:], Line: line}
+	}
+	kind := Mark
+	c := l.src[start]
+	switch {
+	case letter(c):
+		l.while(func(c byte) bool { return letter(c) || digit(c) })
+		kind = Name
+		switch string(l.src[start:l.at]) {
+		case "let", "print":
+			kind = Keyword
+		}
+	case digit(c):
+		l.while(digit)
+		kind = Number
+	case c == '"':
+		l.at++
+		l.while(func(c byte) bool { return c != '"' && c != '\n' })
+		if l.at == len(l.src) || l.src[l.at] != '"' {
+			return Token{Kind: Bad, Text: l.src[start:l.at], Line: line}
+		}
+		l.at++
+		return Token{Kind: Text, Text: l.src[start+1 : l.at-1], Line: line}
+	default:
+		l.at++
+	}
+	return Token{Kind: kind, Text: l.src[start:l.at], Line: line}
+}
+
+// Peek returns the token that Next is going to return.
+func (l Lexer) Peek() Token from l {
+	ahead := l
+	return ahead.Next()
+}
+
+// All goes over the tokens that are left.
+func (l Lexer) All() iter.Seq[Token] from l {
+	return func(yield func(t Token) bool) {
+		rest := l
+		for {
+			t := rest.Next()
+			if !yield(t) || t.Kind == End {
+				return
+			}
+		}
+	}
+}
+
+// Value is what an expression comes to: a number, or a piece of the text, as Kind says.
+type Value view struct {
+	Kind   Kind
+	Number int
+	Text   []byte
+}
+
+type Binding view struct {
+	Name  []byte
+	Value Value
+}
+
+type Program view struct {
+	lex  Lexer
+	vars sink []Binding
+}
+
+type syntaxError struct {
+	line int
+	what string
+}
+
+func (e syntaxError) Error() string { return "line " + digits(e.line) + ": " + e.what }
+
+func digits(n int) string {
+	if n < 10 {
+		return string(rune('0' + n))
+	}
+	return digits(n/10) + string(rune('0'+n%10))
+}
+
+func (p Program) lookup(name []byte) Value? from p {
+	for _, b := range p.vars {
+		if string(b.Name) == string(name) {
+			return b.Value
+		}
+	}
+	return none
+}
+
+func (p inout Program) want(mark string) ! syntaxError {
+	if t := p.lex.Next(); !t.Is(mark) {
+		return syntaxError{t.Line, "expected " + mark + ", found " + string(t.Text)}
+	}
+	return
+}
+
+func (p inout Program) operand() Value ! syntaxError from p {
+	t := p.lex.Next()
+	switch t.Kind {
+	case Number:
+		n := 0
+		for _, c := range t.Text {
+			n = n*10 + int(c-'0')
+		}
+		return Value{Kind: Number, Number: n}
+	case Text:
+		return Value{Kind: Text, Text: t.Text}
+	case Name:
+		return p.lookup(t.Text) or {
+			return syntaxError{t.Line, "no variable " + string(t.Text)}
+		}
+	default:
+		return syntaxError{t.Line, "expected a value, found " + string(t.Text)}
+	}
+}
+
+func (p inout Program) sum() Value ! syntaxError from p {
+	v := p.operand() or return
+	for p.lex.Peek().Is("+") {
+		p.lex.Next()
+		more := p.operand() or return
+		v.Number += more.Number
+	}
+	return v
+}
+
+func run(src []byte) ! syntaxError {
+	p := Program{lex: Lex(src)}
+	for {
+		t := p.lex.Next()
+		switch {
+		case t.Kind == End:
+			return
+		case t.Is("print"):
+			v := p.sum() or return
+			if v.Kind == Text {
+				println(string(v.Text))
+			} else {
+				println(v.Number)
+			}
+		case t.Is("let"):
+			name := p.lex.Next()
+			if name.Kind != Name {
+				return syntaxError{name.Line, "expected a name, found " + string(name.Text)}
+			}
+			p.want("=") or return
+			v := p.sum() or return
+			p.vars = append(p.vars, Binding{Name: name.Text, Value: v})
+		default:
+			return syntaxError{t.Line, "expected a statement, found " + string(t.Text)}
+		}
+	}
+}
+
+func main() {
+	src := []byte("let x = 40 + 2 # the answer\nprint x\nlet name = \"world\"\nprint name\nprint x + 8 + x\n")
+	text := uintptr(unsafe.SliceData(&src))
+	count := 0
+	for t := range Lex(src).All() {
+		// The bytes of every token lie in the text.
+		at := int(uintptr(unsafe.SliceData(&t.Text)) - text)
+		if at < 0 || at+len(t.Text) > len(src) || string(src[at:at+len(t.Text)]) != string(t.Text) {
+			println("a copy", string(t.Text))
+		}
+		count++
+		if t.Line == 3 {
+			println(uint8(t.Kind), at, string(t.Text))
+		}
+	}
+	println(count, "tokens")
+
+	for _, text := range []string{string(src), "let e = \"\"\nprint e", "let y = z", "print 1 +", "let 5", "\n\n= 3", "print \"open"} {
+		run([]byte(text)) or {
+			println(err.Error())
+		}
+	}
+}

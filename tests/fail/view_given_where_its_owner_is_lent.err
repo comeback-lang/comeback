@@ -1,0 +1,47 @@
+error[E0402]: `r` is of type `Row`, but the result of `latest` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_lent.cb:19:10
+   |
+17 | func (t Table) latest(r Row) OwnedRow from t {
+   |                              ~~~~~~~~ the result of `latest` is declared here
+18 |     if len(r.Key) > 0 {
+19 |         return r
+   |                ^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+note: the place of the value is lent here, and a value that the method `Own` makes of the view has no place yet
+
+error[E0402]: `r` is of type `Row`, but result 1 of `both` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_lent.cb:24:60
+   |
+24 | func (t Table) both(r Row) (OwnedRow, int) from t { return r, 1 }
+   |                             ~~~~~~~~ result 1 of `both` is declared here
+   |                                                            ^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+note: the place of the value is lent here, and a value that the method `Own` makes of the view has no place yet
+
+error[E0402]: `r` is of type `Row`, but parameter `o` of `change` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_lent.cb:31:10
+   |
+26 | func change(o inout OwnedRow) { o.Key = append(o.Key, 'x') }
+   |             ~ parameter `o` of `change` is declared here
+  ...
+31 |     change(&r)
+   |             ^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: make an `OwnedRow` of the view first, `owned := r.Own()`, and lend that
+
+error[E0402]: `r` is of type `Row`, but parameter `o` of `change` is `OwnedRow`
+  at fail/view_given_where_its_owner_is_lent.cb:32:9
+   |
+26 | func change(o inout OwnedRow) { o.Key = append(o.Key, 'x') }
+   |             ~ parameter `o` of `change` is declared here
+  ...
+32 |     change(r)
+   |            ^ expected `OwnedRow`, found `Row`
+   |
+note: `Row` is a view, whose fields refer to values that live elsewhere, and an `OwnedRow` owns what its fields hold
+help: make an `OwnedRow` of the view first, `owned := r.Own()`, and lend that
+
+cb: found 4 errors; run `cb explain E0402` to read more about the first

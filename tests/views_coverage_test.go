@@ -40,9 +40,9 @@ var viewRules = []bodyRule{
 		section: viewDeclared, rule: "A view is held by a variable of a function, a parameter, a result, another view, and an optional, a slice or an array of these. A struct that is no view, a map, a pointer, a package variable, an interface value, a type argument, a raw pointer and a cell could outlive what it refers to, and hold none. The message offers what the method `Own` returns, where the view has one",
 		accepts: []use{
 			{"view_optional_and_failing", "var held Part? = part(b, 2, 4)"}, {"view_moves_on_in_its_input", "type Both view struct {\n\ta Cursor\n\tb Cursor\n}"},
-			{"view_tokenizer", "kept = append(kept, t.Own())"},
+			{"view_tokenizer", "kept = append(kept, t.Own())"}, {"view_btree_scan", "row = leaf.Row(c.index).Own()"},
 		},
-		fails: []string{"view_kept_where_it_could_outlive", "view_kept_where_it_has_an_owned_form", "view_in_an_interface_value", "view_function_as_a_value", "view_of_other_package", "view_behind_a_raw_pointer", "view_as_an_error", "view_passed_to_c"},
+		fails: []string{"view_kept_where_it_could_outlive", "view_kept_where_it_has_an_owned_form", "view_given_where_its_owner_is_wanted", "view_given_where_its_owner_is_lent", "view_in_an_interface_value", "view_function_as_a_value", "view_of_other_package", "view_behind_a_raw_pointer", "view_as_an_error", "view_passed_to_c"},
 	},
 	{
 		section: viewMade, rule: "A literal and an assignment give a lent field a place with no mark, and the place stays lent. A field that borrows a slice, a map or an optional is empty where it is given nothing; one that borrows anything else always refers to a value, so a view with such a field has no zero value",
@@ -60,6 +60,14 @@ var viewRules = []bodyRule{
 			{"view_literals_made_for_a_call", "Req{lent: []Row{{Key: bytes(1)}, {Key: bytes(2)}}, own: []Row{{Key: bytes(4)}}}.size()"},
 		},
 		fails: []string{"view_given_a_value_without_a_name", "view_outlives_its_source", "view_lent_what_is_made_for_it", "view_made_while_a_result_is_computed"},
+	},
+	{
+		section: viewMade, rule: "In a view that is made for one call, what a lent field is given may be converted to the type of the field, as an argument is: an interface value refers to the value where it is, and an optional or a union takes it over. What was made is gone when the statement ends",
+		accepts: []use{
+			{"view_given_a_value_of_another_type", "println(area(Drawn{shape: s, at: 1}), Drawn{shape: s, at: 2}.Area())"}, {"view_given_a_value_of_another_type", "println(look(Loose{any: s, maybe: t, n: 3}))"},
+			{"view_given_a_value_of_another_type", "println(kind(Kinds{of: \"text\", more: 2}))"},
+		},
+		fails: []string{"view_given_a_value_moved_into_another", "view_given_a_value_that_cannot_be_taken", "view_lent_what_is_made_for_it", "view_interface_value_made_for_a_field"},
 	},
 	{
 		section: viewUsed, rule: "What a lent field refers to is read, and is not written, grown, moved or lent for writing through the view",
@@ -106,6 +114,14 @@ var viewRules = []bodyRule{
 		fails: []string{"view_source_left_open", "view_of_a_copied_parameter", "view_that_refers_to_nothing"},
 	},
 	{
+		section: viewReturned, rule: "Declarations stand in any order: a signature may return a view that is declared further on, and what the view borrows from is found as if it stood before",
+		accepts: []use{
+			{"view_declared_after_its_functions", "type Pick func(b []byte) Row"}, {"view_declared_after_its_functions", "pairs map[string]func(b []byte) Pair"},
+			{"view_declared_after_its_functions", "find(k int) Row\n\tall() iter.Seq[Row] from receiver"},
+		},
+		fails: []string{"view_source_left_open"},
+	},
+	{
 		section: viewReturned, rule: "The clause may name a field of the parameter. The view then borrows from there alone, and the rest of the value is changed while the view is used. The parameter is a struct that is no view: what a view borrows is held for the view as a whole",
 		accepts: []use{
 			{"view_from_a_field", "func (h head) list(from int) list from h.names { return list{of: h.names, from: from} }"}, {"view_from_a_field", "func (l inout lexer) next() token? from l.src {"},
@@ -138,7 +154,8 @@ var viewRules = []bodyRule{
 	{
 		section: viewReturned, rule: "A parameter that is a view lends what the view refers to, so the view may change while the result is used. `from &p` lends the view as well: the result may refer to what the view holds itself, and the view then stays as it is",
 		accepts: []use{
-			{"view_tokenizer", "first := l.next() or { return }"}, {"view_lent_itself", "func (s Scanner) token() []byte from &s { return s.saved[:s.size] }"},
+			{"view_tokenizer", "first := l.next() or { return }"}, {"view_program_parser", "v := p.operand() or return\n\tfor p.lex.Peek().Is(\"+\") {"},
+			{"view_lent_itself", "func (s Scanner) token() []byte from &s { return s.saved[:s.size] }"},
 			{"view_lent_itself", "l := s.left()\n\ts.size = 3"}, {"view_lent_itself_or_none", "func (c Cell[T]) must(i int) int ! TooFar from &c {"}, {"view_lent_itself_or_none", "w := l.taken(3) or { return }"},
 			{"view_without_a_name_lends", "k := key(rowOf(b))"}, {"view_without_a_name_lends", "h := &Seen{e: e}.hits()"}, {"view_without_a_name_lends", "return rowOf(b).rest()"},
 		},
@@ -149,6 +166,7 @@ var viewRules = []bodyRule{
 		accepts: []use{
 			{"view_with_storage_of_its_own", "r.Headers = append(r.Headers, Header{Name: r.Path[:1], Value: r.Path[1:]})"}, {"view_with_storage_of_its_own", "s.log = Loud{name: \"s2\"}"},
 			{"view_with_storage_of_its_own", "return replace(&r.Headers, []Header{})"}, {"view_parse_loop", "Headers   sink []Header"},
+			{"view_program_parser", "p.vars = append(p.vars, Binding{Name: name.Text, Value: v})"},
 		},
 		fails: []string{"view_lent_what_is_given_away"},
 	},
@@ -230,8 +248,10 @@ var viewRules = []bodyRule{
 		accepts: []use{
 			{"view_source_read_while_held", "println(string(w.text), r.Line(), len(r.data))"}, {"view_source_read_while_held", "r.data = append(r.data, '!')"},
 			{"view_given_another_borrow", "a = append(a, i)"}, {"view_parameters", "b[3] = 'X'"},
+			{"view_http_connection", "start += req.Size // the last use of req: buf is free again\n\t\tconn.Write(resp.Bytes) or return"},
+			{"view_http_connection", "copy(buf, buf[start:end])"},
 		},
-		fails: []string{"view_source_changed_while_held", "view_outlives_its_source", "view_source_of_other_package"},
+		fails: []string{"view_source_changed_while_held", "view_of_a_buffer_that_is_refilled", "view_outlives_its_source", "view_source_of_other_package"},
 	},
 	{
 		section: viewHeld, rule: "A window has a start and a length of its own, in a variable or in the block that makes it. A field that is declared as a slice takes these over and refers to the elements alone. A field that is declared with a type parameter refers to the place of its value: to the variable, which stays and is given no other window while the view is used, and which a function that returns the view does not outlive",
@@ -268,6 +288,14 @@ var viewRules = []bodyRule{
 			{"view_taken_over_behind_a_flag", "if len(b) > 1 {\n\t\tprintln(size(p)())"}, {"view_taken_over_behind_a_flag", "f := with(q, fresh(4))"}, {"view_taken_over_behind_a_flag", "return count(rows)"},
 		},
 		fails: []string{"view_sequence_source_changed", "view_sequence_from_something_else"},
+	},
+	{
+		section: viewCalled, rule: "A function value that borrows through a view, or a field of one, borrows what that refers to. Where it is the caller's, the functions around hand the function value on, and the views on the way may end",
+		accepts: []use{
+			{"view_handed_on_as_a_function_value", "func inner(p Page) (func() int) from p { return size(leaf(p)) }"}, {"view_handed_on_as_a_function_value", "func handOn(b Book) (func() int) from b.last { return ofLast(b) }"},
+			{"view_part_borrowed_by_a_function_value", "return size(r.Key[1:])"}, {"view_part_borrowed_by_a_function_value", "if b := &x.of[key] {\n\t\treturn size(b)"},
+		},
+		fails: []string{"view_part_borrowed_by_a_function_value"},
 	},
 	{
 		section: viewCalled, rule: "Under `from &l` the function value uses the view itself where it is, which stays lent with what it refers to. One that changes an `inout` view, and one that reads what the view owns, are returned so",
@@ -313,9 +341,10 @@ var viewRules = []bodyRule{
 		accepts: []use{
 			{"view_lent_to_a_function_value", "with(b, func(r Row) { n = len(r.Key) })"}, {"view_lent_to_a_function_value", "change(&r, func(x inout Row) { x.Key = x.Key[1:] })"},
 			{"view_in_a_sequence", "for r := range l.Rows { out = append(out, clone(r.Key)) }"}, {"view_in_a_sequence", "println(total2(l.Rows))"},
-			{"view_lent_to_a_deferred_function_value", "defer f(Row{Key: b})"},
+			{"view_lent_to_a_deferred_function_value", "defer f(Row{Key: b})"}, {"view_btree_scan", "out = append(out, clone(r.Key))"},
+			{"view_btree_scan", "for r := range leaf.Rows {"},
 		},
-		fails: []string{"view_kept_by_a_literal_or_a_loop", "view_lent_to_a_function_value_and_changed"},
+		fails: []string{"view_kept_by_a_literal_or_a_loop", "view_of_a_page_kept_after_the_call", "view_lent_to_a_function_value_and_changed"},
 	},
 	{
 		section: viewCalled, rule: "A function that returns a view is a value like any other, and its type says which parameter the view borrows from: by its clause, or without one where the view can borrow from one parameter alone. The view may outlive the function value. A literal returns what its parameter lends, and never what it captured",

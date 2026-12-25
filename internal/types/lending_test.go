@@ -53,8 +53,9 @@ func TestResultsThatAFunctionTypeLends(t *testing.T) {
 		{ints, read, ints, 0, false, "&[]int", false, "func(p []int) []int from p"},
 		{ints, read, ints, LendsWhole, false, "&[]int", true, "func(p []int) []int from p"},
 		// A function value that borrows is a value, and one that a type parameter stands for
-		// is a place.
-		{entry, read, call, 0, false, "func()", false, "func(p Entry) (func()) from p"},
+		// is a place. The value may have captured the address of the parameter, or of a part
+		// of it: that is the place of the argument, and not of a copy.
+		{entry, read, call, 0, false, "func()", true, "func(p Entry) (func()) from p"},
 		{entry, read, call, LendsWhole, false, "&func()", true, "func(p Entry) (func()) from p"},
 		{entry, read, T.Slice(call), 0, false, "&[]func()", true, "func(p Entry) ([]func()) from p"},
 		{call, give, call, 0, false, "func()", false, "func(p sink func()) (func()) from p"},

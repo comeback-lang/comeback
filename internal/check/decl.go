@@ -568,6 +568,7 @@ func (c *checker) resolveAll() {
 		}
 	}
 	c.declsDone = true
+	c.clausesKnown()
 	c.tellHeldBack()
 	c.allTypeParams()
 	c.checkArgsLater()
@@ -1638,6 +1639,15 @@ func (c *checker) signature(fi int32) {
 	if decl.Kind == syntax.NodeFuncLit || decl.Kind == syntax.NodeMethodSpec {
 		c.composed(f.Decl)
 	}
+	seen := map[types.Type]bool{}
+	for _, t := range resultTypes {
+		c.readAhead(t, seen)
+	}
+	if c.viewResult(resultTypes) >= 0 {
+		for _, t := range paramTypes {
+			c.readAhead(t, seen)
+		}
+	}
 	if decl.Kind == syntax.NodeMethodSpec && (sig.E != 0 || c.viewResult(resultTypes) >= 0) {
 		f.Recv = c.receiverOf(fi, decl)
 	}
@@ -2120,7 +2130,6 @@ func (c *checker) structType(node int32) types.Type {
 	first := map[string]int32{}
 	valid := true
 	view := n.Flag&syntax.FlagView != 0
-	c.anyView = c.anyView || view
 	for i := 0; i < c.tree.ListLen(n.A); i++ {
 		f := c.tree.Node(c.tree.ListAt(n.A, i))
 		embedded := f.Flag&syntax.FlagEmbedded != 0

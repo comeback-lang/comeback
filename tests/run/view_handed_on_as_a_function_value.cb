@@ -1,0 +1,119 @@
+// A function value that borrows through a view of a struct is handed on by the functions around
+// it: what it refers to is the variable of the first caller, also after the calls have ended.
+package main
+
+import "iter"
+
+type Page struct {
+	data []byte
+	n    int
+}
+
+type Leaf view struct{ page Page }
+
+func leaf(p Page) Leaf from p { return Leaf{page: p} }
+
+func size(l Leaf) (func() int) from l {
+	return func() int { return len(l.page.data) + l.page.n }
+}
+
+func inner(p Page) (func() int) from p { return size(leaf(p)) }
+
+func outer(p Page) (func() int) from p { return inner(p) }
+
+// By a method, and for one field of what the caller has.
+func (p Page) Size() (func() int) from p { return inner(p) }
+
+type Book struct {
+	pages []Page
+	last  Page
+	index map[string]int
+}
+
+func ofLast(b Book) (func() int) from b.last { return inner(b.last) }
+
+func handOn(b Book) (func() int) from b.last { return ofLast(b) }
+
+func ofPage(b Book, i int) (func() int) from b { return outer(b.pages[i]) }
+
+// A sequence.
+func (l Leaf) Bytes() iter.Seq[byte] from l {
+	return func(yield func(b byte) bool) {
+		for _, b := range l.page.data {
+			if !yield(b) {
+				return
+			}
+		}
+	}
+}
+
+func bytesOf(p Page) iter.Seq[byte] from p { return leaf(p).Bytes() }
+
+func again(p Page) iter.Seq[byte] from p { return bytesOf(p) }
+
+// With type parameters, over a struct, a map and an element of a slice.
+type Whole[T any] view struct{ of T }
+
+func whole[T any](x T) Whole[T] from x { return Whole[T]{of: x} }
+
+type Box[T any] struct {
+	xs []T
+	x  T
+}
+
+func count[T any](w Whole[Box[T]]) (func() int) from w {
+	return func() int { return len(w.of.xs) }
+}
+
+func boxed[T any](b Box[T]) (func() int) from b { return count(whole(b)) }
+
+func boxedAgain[T any](b Box[T]) (func() int) from b { return boxed(b) }
+
+func entries(w Whole[map[string]int]) (func() int) from w {
+	return func() int { return len(w.of) }
+}
+
+func indexed(m map[string]int) (func() int) from m { return entries(whole(m)) }
+
+func indexedAgain(m map[string]int) (func() int) from m { return indexed(m) }
+
+func ints(w Whole[[]int]) (func() int) from w {
+	return func() int { return len(w.of) }
+}
+
+func row(rows [][]int) (func() int) from rows { return ints(whole(rows[1])) }
+
+func rowAgain(rows [][]int) (func() int) from rows { return row(rows) }
+
+// deep writes over the part of the stack that the calls before it have used.
+func deep(n int) int {
+	a := [64]int{}
+	for i := range a {
+		a[i] = n + i
+	}
+	if n == 0 {
+		return a[3]
+	}
+	return deep(n-1) + a[5]
+}
+
+func main() {
+	p := Page{data: []byte("abcd"), n: 10}
+	f, g := outer(p), p.Size()
+	println(deep(6), f(), g())
+
+	b := Book{pages: []Page{{data: []byte("x"), n: 20}, {data: []byte("yz"), n: 30}}, last: Page{data: []byte("last"), n: 40}, index: map[string]int{"a": 1, "b": 2}}
+	h, i := handOn(b), ofPage(b, 1)
+	println(deep(6), h(), i())
+
+	s := again(p)
+	println(deep(6))
+	for c := range s {
+		println(c)
+	}
+
+	x := Box[string]{xs: []string{"a", "b", "c"}, x: "d"}
+	rows := [][]int{{}, {4, 5, 6, 7}}
+	k, l, m := boxedAgain(x), indexedAgain(b.index), rowAgain(rows)
+	println(deep(6), k(), l(), m())
+}

@@ -27,15 +27,24 @@ error[E1508]: a view cannot borrow `t`, which is the view itself
 note: a view is copied and moved as any other value is, and its storage goes with it: the borrow would go on to refer to where the view was
 help: hold the new value in a variable of its own, and leave `t` as it is while that one is used
 
-error[E1508]: a view cannot borrow `s.saved`, which is a part of the view itself
-  at fail/view_of_its_own_storage.cb:31:2
+error[E1508]: a view cannot borrow `all`, which is a part of the view itself
+  at fail/view_of_its_own_storage.cb:35:2
    |
-30 |     part := s.saved[1:3]
+35 |     all = append(all, Request{path: all[0].text})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this may refer to storage of the view
+   |
+note: a view is copied and moved as any other value is, and its storage goes with it: the borrow would go on to refer to where the view was
+help: keep the positions of the part in the view, as numbers, and slice `all` where the part is used
+
+error[E1508]: a view cannot borrow `s.saved`, which is a part of the view itself
+  at fail/view_of_its_own_storage.cb:43:2
+   |
+42 |     part := s.saved[1:3]
    |             ~~~~~~~~~~~~ `s.saved` is borrowed here
-31 |     s.token = part
+43 |     s.token = part
    |     ^^^^^^^^^^^^^^ this may refer to storage of the view
    |
 note: a view is copied and moved as any other value is, and its storage goes with it: the borrow would go on to refer to where the view was
 help: keep the positions of the part in the view, as numbers, and slice `s.saved` where the part is used
 
-cb: found 4 errors; run `cb explain E1508` to read more about the first
+cb: found 5 errors; run `cb explain E1508` to read more about the first

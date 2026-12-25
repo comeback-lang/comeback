@@ -46,7 +46,30 @@ func (c *checker) source(l loan) (lentFrom, string) {
 	case local.Kind == mir.LocalParam && (local.Ref || local.Dependent):
 		return fromParam, c.quoted(l.place, l.span)
 	}
+	if made := c.madeOf(l); made != "" {
+		return fromOwn, made
+	}
 	return fromOwn, c.quoted(l.place, l.span)
+}
+
+// madeOf names the interface value that a statement makes of a place to lend it to a field of a
+// view, where that is what a loan is of, and returns "" for every other loan.
+func (c *checker) madeOf(l loan) string {
+	if l.place.Global || len(l.place.Proj) > 0 || !l.where || !madeFor(c.p, c.f, l.place) {
+		return ""
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvAs && s.Flag && !s.Dest.Global && s.Dest.Root == l.place.Root {
+				return "" // what a type assertion found, which has messages of its own
+			}
+		}
+	}
+	made := "the `" + c.p.Types.String(c.f.Locals[l.place.Root].Type) + "` that is made"
+	if text := c.text(l.span); text != "" {
+		made += " of `" + text + "`"
+	}
+	return made
 }
 
 // shown returns the name of the function for a message, as its declaration has it: one with
@@ -55,7 +78,13 @@ func (c *checker) shown() string {
 	if isLiteral(c.f) {
 		return "a function literal"
 	}
-	name := c.p.Shown(c.f.Name, c.f)
+	return c.shownAs(c.f)
+}
+
+// shownAs returns the name of a declared function for a message of the function that is
+// checked.
+func (c *checker) shownAs(f mir.Func) string {
+	name := c.p.Shown(f.Name, c.f)
 	short, depth := "", 0
 	for i := 0; i < len(name) && (name[i] != '$' || depth > 0); i++ {
 		switch {
@@ -480,7 +509,7 @@ func (c *checker) givenElse(ls loans, x clash) {
 		c.givenInLiteral(&d, name, what, whose == fromOwn)
 		if at := l.place.Root; (whose == fromView || whose == fromParam) && !c.f.Captured(at) {
 			item = true
-			c.itemKept(&d, name, what, at)
+			c.itemKept(&d, name, what, at, c.viewOf(c.f.Locals[x.user].Type))
 		}
 	}
 	if whose == fromOwn {
@@ -544,8 +573,9 @@ func (c *checker) givenInLiteral(d *diag.Diagnostic, name string, what string, o
 
 // itemKept words the message about a view of the function around a literal in which the
 // literal keeps what it is given itself: an item of a loop, where it is the body of one. at
-// is the parameter that it is given it by, and what says what is kept of it.
-func (c *checker) itemKept(d *diag.Diagnostic, name string, what string, at int32) {
+// is the parameter that stands for the item, what says what is kept of it, and kept is the
+// view that keeps it.
+func (c *checker) itemKept(d *diag.Diagnostic, name string, what string, at int32, kept types.Type) {
 	item := c.f.Locals[at]
 	text := "`" + item.Name + "`"
 	if item.Name == "" {
@@ -568,19 +598,29 @@ func (c *checker) itemKept(d *diag.Diagnostic, name string, what string, at int3
 	if b := c.p.Types.Borrowed(view); b != types.Invalid {
 		view = c.p.Types.Elem(b)
 	}
-	owns := false
-	if c.p.Types.IsView(view) {
-		for _, m := range c.p.Types.Methods(view) {
-			owns = owns || m.Name == "Own"
-		}
-	}
-	if owns && item.Name != "" {
+	if c.hasOwn(view) && item.Name != "" {
 		d.Help = append(d.Help, "keep a value that owns its data: `"+item.Name+".Own()`")
+	} else if c.hasOwn(kept) {
+		d.Help = append(d.Help, "keep a value that owns its data, which the method `Own` of `"+c.p.Types.String(kept)+"` returns")
 	} else if c.p.Types.HoldsBorrow(view) {
 		d.Help = append(d.Help, "keep a value that owns its data: a struct that is no `view struct`, which a method of `"+c.p.Types.String(c.viewOf(view))+"` returns, `Own` by convention, with a `clone` of what the view borrows")
 	} else {
 		d.Help = append(d.Help, "keep a value that owns its data, which `clone` makes of "+what)
 	}
+}
+
+// hasOwn reports whether a type is a view with the method `Own`, which returns, by
+// convention, a value that owns what the view borrows.
+func (c *checker) hasOwn(view types.Type) bool {
+	if !c.p.Types.IsView(view) {
+		return false
+	}
+	for _, m := range c.p.Types.Methods(view) {
+		if _, ok := c.p.Types.OwnedForm(m.Sig); ok && m.Name == "Own" {
+			return true
+		}
+	}
+	return false
 }
 
 // viewOf returns the view that a type is, or that a value of the type may hold.

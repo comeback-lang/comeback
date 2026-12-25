@@ -847,9 +847,15 @@ func rulesHaveTheirCases(t *testing.T, rules []bodyRule, prefix string, what str
 			text, ok := readCase(filepath.Join("run", u.file+".cb"))
 			out := filepath.Join("run", u.file+".out")
 			if !ok {
-				// A case of several packages is a directory.
+				// A case of several packages is a directory, and any of its files may hold
+				// the use.
 				text, ok = readCase(filepath.Join("run", u.file, "main.cb"))
 				out = filepath.Join("run", u.file, "expect.out")
+				packages, _ := filepath.Glob(filepath.Join("run", u.file, "*", "*.cb"))
+				for _, file := range packages {
+					more, _ := readCase(file)
+					text += more
+				}
 			}
 			if !ok {
 				t.Errorf("%s: no run case %s", r.rule, u.file)

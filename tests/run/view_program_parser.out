@@ -1,0 +1,14 @@
+5 36 let
+1 40 name
+4 45 =
+3 48 world
+21 tokens
+42
+world
+92
+
+line 1: no variable z
+line 1: expected a value, found 
+line 1: expected a name, found 5
+line 3: expected a statement, found =
+line 1: expected a value, found "open

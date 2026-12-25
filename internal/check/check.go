@@ -1048,7 +1048,7 @@ type checker struct {
 	methodsKnown bool
 	// viewsWait holds the types that were written before every type of the program was
 	// declared, for the question whether they are made of a view (see composed), and anyView
-	// is set once the program declares one.
+	// is set where the program declares one.
 	viewsWait []viewLater
 	anyView   bool
 	// swapWith is the other argument of a `swap`, while one of the two is checked.
@@ -1119,7 +1119,8 @@ type checker struct {
 	// final, and lastReading is set where there is nothing left to wait for.
 	//
 	// listFrom counts the types that were being declared when the innermost list of type
-	// parameters that is being read was begun.
+	// parameters that is being read was begun, or the innermost type that a signature asks
+	// about (see readAhead).
 	doubt       bool
 	drafts      []int32
 	listFrom    int
@@ -1209,11 +1210,15 @@ type checker struct {
 	// whose parameters took something from the expected type.
 	// asArgument is set while the arguments of a call are held against its parameters.
 	asArgument bool
-	wantLit    int32
-	wantType   types.Type
-	wantOpen   []types.Type
-	wantFor    string
-	litFor     map[int32]string
+	// placeWanted is set where a value of the wrong type stands for a place that is lent: for
+	// a parameter that is written through, for a result with a `from` clause, or for a field
+	// of a view that is kept.
+	placeWanted bool
+	wantLit     int32
+	wantType    types.Type
+	wantOpen    []types.Type
+	wantFor     string
+	litFor      map[int32]string
 	// loopOf has, for the NodeFuncLit that the parser made of the body of a `range`
 	// loop, the loop, once it is known to range over a function.
 	loopOf map[int32]int32
@@ -1429,6 +1434,11 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	c.generics()
 	if program {
 		c.program()
+	}
+	for i := 0; i < len(c.tree.Nodes) && !c.anyView; i++ {
+		// It is known before a type is read, and a method reads the type of its receiver.
+		n := c.tree.Nodes[i]
+		c.anyView = n.Kind == syntax.NodeStructType && n.Flag&syntax.FlagView != 0
 	}
 	methods := c.collect()
 	c.collectImports()

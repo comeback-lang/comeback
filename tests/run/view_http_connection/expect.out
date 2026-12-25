@@ -1,0 +1,16 @@
+200 GET / on a.example
+closed whole
+done
+200 GET /a?b=1 on b.example asks b=1 of /a
+200 POST /c with hello
+200 GET /d
+closed pieces
+done
+closed half
+EOF
+closed bad
+httpd: malformed request
+closed worse
+httpd: malformed request
+closed large
+httpd: request larger than the receive buffer

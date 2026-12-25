@@ -1,0 +1,70 @@
+// Package bytes has what the server needs of the package of that name.
+package bytes
+
+// Index returns where sep stands in s for the first time, or -1.
+func Index(s []byte, sep []byte) int {
+	for i := 0; i+len(sep) <= len(s); i++ {
+		if string(s[i:i+len(sep)]) == string(sep) {
+			return i
+		}
+	}
+	return -1
+}
+
+func IndexByte(s []byte, c byte) int {
+	for i, b := range s {
+		if b == c {
+			return i
+		}
+	}
+	return -1
+}
+
+func LastIndexByte(s []byte, c byte) int {
+	for i := len(s) - 1; i >= 0; i-- {
+		if s[i] == c {
+			return i
+		}
+	}
+	return -1
+}
+
+func lower(b byte) byte {
+	if 'A' <= b && b <= 'Z' {
+		return b + 'a' - 'A'
+	}
+	return b
+}
+
+func EqualFold(s []byte, t []byte) bool {
+	if len(s) != len(t) {
+		return false
+	}
+	for i := range len(s) {
+		if lower(s[i]) != lower(t[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func space(b byte) bool { return b == ' ' || b == '\t' }
+
+// TrimSpace returns the part of s between the blanks around it.
+func TrimSpace(s []byte) []byte from s {
+	for len(s) > 0 && space(s[0]) {
+		s = s[1:]
+	}
+	for len(s) > 0 && space(s[len(s)-1]) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// Cut returns what stands before and after the first c in s, and whether there is one.
+func Cut(s []byte, c byte) ([]byte, []byte, bool) from s {
+	if i := IndexByte(s, c); i >= 0 {
+		return s[:i], s[i+1:], true
+	}
+	return s, s[len(s):], false
+}

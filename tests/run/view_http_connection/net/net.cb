@@ -1,0 +1,45 @@
+// Package net stands in for a connection: it is given what arrives, piece by piece.
+package net
+
+type EOF struct{}
+
+func (e EOF) Error() string { return "EOF" }
+
+type Conn struct {
+	Name   string
+	arrive [][]byte
+	next   int
+	Sent   []byte
+}
+
+func Dial(name string, pieces ...string) Conn {
+	arrive := [][]byte{}
+	for _, p := range pieces {
+		arrive = append(arrive, []byte(p))
+	}
+	return Conn{Name: name, arrive: arrive}
+}
+
+func (c inout Conn) cleanup() {
+	print(string(c.Sent))
+	println("closed", c.Name)
+}
+
+// Read fills the front of p with what has arrived.
+func (c inout Conn) Read(p inout []byte) int ! error {
+	if c.next == len(c.arrive) {
+		return EOF{}
+	}
+	n := copy(p, c.arrive[c.next])
+	if n == len(c.arrive[c.next]) {
+		c.next++
+	} else {
+		c.arrive[c.next] = clone(c.arrive[c.next][n:])
+	}
+	return n
+}
+
+func (c inout Conn) Write(p []byte) int ! error {
+	c.Sent = append(c.Sent, p...)
+	return len(p)
+}

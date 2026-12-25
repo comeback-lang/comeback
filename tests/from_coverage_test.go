@@ -126,6 +126,7 @@ var fromRules = []bodyRule{
 		section: fromInside, rule: "The parameter that the clause names stands for what the caller lent there, from the first statement to the last, since that argument alone stays lent while the result is used. A slice may move its ends, and is given no window of another parameter, of a local or of a package variable, whether it is written there or held by a local. The other parameters are free to",
 		accepts: []use{
 			{"from_parameter_moves_its_ends", "a = a[1:]"}, {"from_parameter_moves_its_ends", "a = w"}, {"from_parameter_moves_its_ends", "b = a[:]"},
+			{"from_parameter_moves_its_ends", "b = n.kids[1:]"},
 			{"from_parameter_moves_its_ends", "a, b = b, a"},
 			{"from_parameter_moves_its_ends", "a = best"}, {"from_parameter_moves_its_ends", "a = n.kids[:]"}, {"from_parameter_moves_its_ends", "a = v[1:]"},
 		},

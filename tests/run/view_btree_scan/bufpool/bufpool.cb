@@ -1,0 +1,104 @@
+// Package bufpool keeps the pages of a file in a few frames. A page is reached in a call that
+// is given to View or Update: it stays in its frame for as long as that call runs.
+package bufpool
+
+const PageSize = 256
+
+type PageID uint64
+
+// Page is the content of one page of the file.
+type Page struct {
+	Data []byte // always PageSize bytes
+}
+
+// Missing says that the file has no such page.
+type Missing struct {
+	ID PageID
+}
+
+func (m Missing) Error() string { return "bufpool: no page " + digits(uint64(m.ID)) }
+
+func digits(n uint64) string {
+	if n < 10 {
+		return string([]byte{'0' + byte(n)})
+	}
+	return digits(n/10) + digits(n%10)
+}
+
+type frame struct {
+	page  Page
+	id    PageID // zero for a frame that was never used
+	dirty bool
+}
+
+// File stands in for the file on the disk.
+type File struct {
+	blocks [][]byte
+	Reads  int
+	Writes int
+}
+
+func (f inout File) readAt(p inout []byte, id PageID) ! error {
+	if id == 0 || int(id) > len(f.blocks) {
+		return Missing{ID: id}
+	}
+	copy(p, f.blocks[int(id)-1])
+	f.Reads++
+	return
+}
+
+func (f inout File) writeAt(p []byte, id PageID) {
+	copy(f.blocks[int(id)-1], p)
+	f.Writes++
+}
+
+type Pool struct {
+	File   File
+	frames []frame
+	hand   int
+}
+
+func Open(pages int, n int) Pool {
+	blocks := [][]byte{}
+	for range pages {
+		blocks = append(blocks, make([]byte, PageSize))
+	}
+	frames := make([]frame, 0, n)
+	for range n {
+		frames = append(frames, frame{page: Page{Data: make([]byte, PageSize)}})
+	}
+	return Pool{File: File{blocks: blocks}, frames: frames}
+}
+
+// View calls f with page id. Nothing that f is given can outlive the call.
+func (p inout Pool) View(id PageID, f func(pg Page) ! error) ! error {
+	i := p.load(id) or return
+	return f(p.frames[i].page)
+}
+
+// Update is View with a page that f may change.
+func (p inout Pool) Update(id PageID, f func(pg inout Page) ! error) ! error {
+	i := p.load(id) or return
+	p.frames[i].dirty = true
+	return f(&p.frames[i].page)
+}
+
+// load brings page id into a frame and returns the index of the frame.
+func (p inout Pool) load(id PageID) int ! error {
+	for i, f := range &p.frames {
+		if f.id == id {
+			return i
+		}
+	}
+	i := p.hand
+	p.hand = (p.hand + 1) % len(p.frames)
+	f := &p.frames[i]
+	if f.dirty {
+		p.File.writeAt(f.page.Data, f.id)
+		f.dirty = false
+	}
+	f.id = 0
+	p.File.readAt(&f.page.Data, id) or return
+	f.id = id
+	return i
+}

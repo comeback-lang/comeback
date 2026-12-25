@@ -528,9 +528,9 @@ func (c *checker) returnPlace(value int32, fn int32) {
 			return
 		}
 		before := x
-		c.returning = inner
+		c.returning, c.placeWanted = inner, true
 		c.assign(&x, to, context, c.resultNode(fn, c.nth))
-		c.returning = outer
+		c.returning, c.placeWanted = outer, false
 		if x.mode == modeInvalid || before.mode == modeNone {
 			return
 		}

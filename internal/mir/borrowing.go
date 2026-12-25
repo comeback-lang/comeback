@@ -65,9 +65,19 @@ func (v *verifier) borrowing() {
 	whole := func(p Place) bool {
 		return marked(p) && len(p.Proj) == 0
 	}
+	v.where = "signature"
+	for _, param := range f.Named() {
+		// Whatever is returned may hold the address of the parameter, also a function value
+		// that captured a view of it: that has to be the address of the caller's place, and
+		// not of a copy which the call was given. Of a slice and of a function value the bits
+		// are enough, and a view is copied, or taken over, with what it borrows.
+		p := f.Locals[param]
+		if kind := T.Under(p.Type); !p.Ref && !p.Carried && kind != types.KindSlice && kind != types.KindFunc && !T.HoldsBorrow(p.Type) {
+			v.fail("the parameter that `from` names is not passed as the place that the caller has: what is returned may refer to it")
+		}
+	}
 	// The parameters that From names, where the result is a function value.
 	named, taken := []int32{}, false
-	v.where = "signature"
 	if len(f.From) > 0 && !f.LendsPlace(*T) {
 		for _, s := range f.From {
 			if s.At < 0 || s.At >= len(f.Params) || len(f.Results) != 1 {
@@ -507,7 +517,7 @@ func (v *verifier) borrowing() {
 			// What is returned borrows from places of the parameter that From names,
 			// and from nothing else.
 			for _, source := range needed[local] {
-				if v.standsBehind(source) {
+				if v.standsBehind(source, map[int32]bool{}) {
 					continue // the pass on borrows knows what a view borrows
 				}
 				if len(named) == 0 || taken || !v.standsFor(source, named, map[int32]bool{}) {
@@ -601,12 +611,48 @@ func makesOne(s Stmt, sources []int32) bool {
 	return false
 }
 
-// standsBehind reports whether a temporary stands for what a view borrows, which is no place.
-func (v *verifier) standsBehind(local int32) bool {
-	for _, block := range v.f.Blocks {
+// standsBehind reports whether a local that owns nothing may stand for something that a view
+// leads to: for what the view borrows as a whole, which is no place, for what a field of it
+// borrows, or for a part of that. Which place this is depends on what the view was given.
+func (v *verifier) standsBehind(local int32, seen map[int32]bool) bool {
+	f := v.f
+	if int(local) < 0 || int(local) >= len(f.Locals) || seen[local] {
+		return false
+	}
+	seen[local] = true
+	if l := f.Locals[local]; !l.Ref && !l.Dependent {
+		return false
+	}
+	behind := func(place Place) bool {
+		if place.Global {
+			return false
+		}
+		for _, step := range place.Proj {
+			if step.Kind == ProjLent {
+				return true
+			}
+		}
+		return v.standsBehind(place.Root, seen)
+	}
+	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
-			if s.Kind == StmtBorrow && !s.Dest.Global && s.Dest.Root == local && s.Base.Leads() {
-				return !v.p.Types.IsBorrow(PlaceType(v.p, v.f, s.Base.Holding()))
+			if s.Dest.Global || s.Dest.Root != local || len(s.Dest.Proj) > 0 {
+				continue
+			}
+			switch {
+			case s.Kind == StmtBorrow, s.Kind == StmtHeld, s.Kind == StmtAssign && (s.Rv == RvWindow || s.Rv == RvMapEntry || s.Rv == RvMapKey || s.Rv == RvMapValue):
+				if behind(s.Base) {
+					return true
+				}
+			case s.Kind == StmtAssign && s.Rv == RvUse && s.A.Reads():
+				if behind(s.A.Place) {
+					return true
+				}
+			}
+		}
+		for _, d := range block.Term.Dests {
+			if block.Term.Kind == TermFind && !d.Global && d.Root == local && behind(block.Term.A.Place) {
+				return true
 			}
 		}
 	}
@@ -912,7 +958,7 @@ func (v *verifier) standsFor(local int32, named []int32, seen map[int32]bool) bo
 			}
 			count++
 			switch {
-			case s.Kind == StmtBorrow, s.Kind == StmtHeld, s.Rv == RvWindow:
+			case s.Kind == StmtBorrow, s.Kind == StmtHeld, s.Rv == RvWindow, s.Rv == RvMapEntry, s.Rv == RvMapKey, s.Rv == RvMapValue:
 				if !from(s.Base) {
 					return false
 				}
@@ -925,8 +971,16 @@ func (v *verifier) standsFor(local int32, named []int32, seen map[int32]bool) bo
 			}
 		}
 		for _, d := range block.Term.Dests {
-			// What a call lends is said by the statement after it (StmtHeld).
-			if !d.Global && d.Root == local && !holds {
+			switch {
+			case d.Global || d.Root != local:
+			case block.Term.Kind == TermFind:
+				// The entry that was found is a part of the map.
+				count++
+				if !from(block.Term.A.Place) {
+					return false
+				}
+			case !holds:
+				// What a call lends is said by the statement after it (StmtHeld).
 				return false
 			}
 		}

@@ -1,0 +1,114 @@
+// A function value that is returned borrows what a field of a local view refers to, an entry of
+// a map, or a part of these. The view and the variables on the way may end: what is borrowed is
+// the caller's.
+package main
+
+import "iter"
+
+type Row view struct {
+	Key []byte
+	n   int
+}
+
+type Leaf view struct {
+	data []byte
+	row  Row
+}
+
+func (l Leaf) Row(i int) Row from l { return Row{Key: l.data[i:], n: i} }
+
+func rowOf(b []byte) Row from b { return Row{Key: b, n: 0} }
+
+func first(rows []Row) Row from rows { return rows[0] }
+
+func size(b []byte) (func() int) from b {
+	return func() int { return len(b) }
+}
+
+func ofLocal(b []byte) (func() int) from b {
+	r := Row{Key: b, n: 1}
+	return size(r.Key)
+}
+
+func ofCall(b []byte) (func() int) from b { return size(rowOf(b).Key) }
+
+func ofWindow(b []byte) (func() int) from b {
+	r := Row{Key: b, n: 1}
+	return size(r.Key[1:])
+}
+
+func ofEither(b []byte) (func() int) from b {
+	r := Row{Key: b[1:], n: 1}
+	if len(b) > 3 {
+		return size(b)
+	}
+	return size(r.Key)
+}
+
+func ofField(l Leaf) (func() int) from l { return size(l.row.Key) }
+
+func ofMethod(l Leaf) (func() int) from l {
+	r := l.Row(1)
+	return size(r.Key)
+}
+
+func ofRows(b []byte) (func() int) from b {
+	rows := []Row{{Key: b[2:], n: 1}, {Key: b, n: 2}}
+	held := []int{1, 2, 3}
+	println(len(held))
+	return size(first(rows).Key)
+}
+
+func keys(b []byte) iter.Seq[int] from b {
+	return func(yield func(i int) bool) {
+		for i := range b {
+			if !yield(int(b[i])) {
+				return
+			}
+		}
+	}
+}
+
+func keysOf(b []byte) iter.Seq[int] from b {
+	r := rowOf(b)
+	return keys(r.Key)
+}
+
+// Entries of maps, of the caller's and of what a view refers to.
+type Index view struct{ of map[string][]byte }
+
+func ofEntry(m map[string][]byte, key string) (func() int) from m {
+	if b := &m[key] {
+		return size(b)
+	}
+	return func() int { return -1 }
+}
+
+func ofIndex(x Index, key string) (func() int) from x {
+	if b := &x.of[key] {
+		return size(b)
+	}
+	return func() int { return -1 }
+}
+
+func ofLocalIndex(m map[string][]byte) (func() int) from m {
+	x := Index{of: m}
+	if b := &x.of["b"] {
+		return size(b[1:])
+	}
+	return func() int { return -1 }
+}
+
+func main() {
+	b := []byte("abcd")
+	println(ofLocal(b)(), ofCall(b)(), ofWindow(b)(), ofEither(b)(), ofEither(b[:3])())
+	l := Leaf{data: b, row: Row{Key: b[2:], n: 2}}
+	println(ofField(l)(), ofMethod(l)())
+	println(ofRows(b)())
+	for k := range keysOf(b) {
+		println(k)
+	}
+	m := map[string][]byte{"a": []byte("one"), "b": []byte("three")}
+	println(ofEntry(m, "a")(), ofEntry(m, "c")())
+	println(ofIndex(Index{of: m}, "b")(), ofIndex(Index{of: m}, "c")(), ofLocalIndex(m)())
+}

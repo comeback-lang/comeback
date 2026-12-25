@@ -1,0 +1,14 @@
+error[E0703]: `t.side` is used after `t` was moved
+  at fail/view_given_a_value_moved_into_another.cb:27:10
+   |
+25 |     println(area(Drawn{shape: s, maybe: t}))
+   |                                         ~ `t` is moved here, into the `Square?` that is made of it
+26 |     println(s.side)
+27 |     println(t.side)
+   |             ^^^^^^ `t` holds no value here
+   |
+note: a `Square` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `t`, move a copy of it: `clone(t)`
+help: use `t` before it is moved, or read the value afterwards from where it went
+
+cb: found 1 error; run `cb explain E0703` to read more about it

@@ -1,0 +1,41 @@
+package main
+
+type Row view struct {
+	Key []byte
+}
+
+type OwnedRow struct {
+	Key []byte
+}
+
+func (r Row) Own() OwnedRow { return OwnedRow{Key: clone(r.Key)} }
+
+type Table struct {
+	last OwnedRow?
+	rows []OwnedRow
+}
+
+func (t inout Table) add(r Row) {
+	t.rows = append(t.rows, r)
+	t.last = r
+}
+
+func first(rows []Row) OwnedRow { return rows[0] }
+
+func parse(b []byte) OwnedRow ! Bad {
+	return Row{Key: b}
+}
+
+type Bad struct{}
+
+func (b Bad) Error() string { return "bad" }
+
+func size(r OwnedRow) int { return len(r.Key) }
+
+func main() {
+	b := []byte("ab")
+	line := Row{Key: b}
+	println(size(line))
+	var o OwnedRow = Row{Key: b}
+	println(len(o.Key))
+}

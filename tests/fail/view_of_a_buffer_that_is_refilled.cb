@@ -1,0 +1,46 @@
+package main
+
+type Conn struct {
+	in []byte
+}
+
+func (c inout Conn) Read(p inout []byte) int ! error {
+	return copy(p, c.in)
+}
+
+type Request view struct {
+	Method []byte
+	Body   []byte
+}
+
+func parse(buf []byte) Request? ! error from buf {
+	if len(buf) < 4 {
+		return none
+	}
+	return Request{Method: buf[:3], Body: buf[3:]}
+}
+
+// The rest of the body is read into the buffer that the head of the request lies in.
+func serve(conn inout Conn, want int) ! error {
+	buf := make([]byte, 64)
+	end := 0
+	for {
+		got := parse(buf[:end]) or return
+		req := got or {
+			// No view of the buffer is there on this way, so it is filled.
+			end += conn.Read(&buf[end:]) or return
+			continue
+		}
+		if len(req.Body) < want {
+			n := conn.Read(&buf[end:]) or return
+			end += n
+		}
+		println(string(req.Method), len(req.Body))
+		return
+	}
+}
+
+func main() {
+	c := Conn{in: []byte("GET /")}
+	serve(&c, 9) or { return }
+}

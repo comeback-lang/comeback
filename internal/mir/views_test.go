@@ -255,6 +255,21 @@ func TestViewsHoldWhatTheyBorrow(t *testing.T) {
 		{"a part of the view, where the parameter is none", first, "a function returns a part of the view that it is lent, and has a copy of the view, or no view", func(p *Program, vt viewTypes) {
 			p.Funcs[vwOf].From = []types.Source{{At: 0, Self: true}}
 		}},
+		{"a parameter that is a copy of what the caller has", first, "the parameter that `from` names is not passed as the place that the caller has", func(p *Program, vt viewTypes) {
+			b := &p.Funcs[vwOf].Locals[0]
+			b.Ref, b.ReadOnly = false, false
+		}},
+		{"a function value that borrows from a parameter which is a copy", first, "the parameter that `from` names is not passed as the place that the caller has", func(p *Program, vt viewTypes) {
+			call := p.Types.Func([]types.Type{}, []types.Mode{}, []bool{}, false, p.Types.Tuple([]types.Type{}))
+			p.Funcs = append(p.Funcs, Func{
+				Name:    "main.size",
+				From:    []types.Source{{At: 0}},
+				Params:  []int32{0},
+				Results: []int32{1},
+				Locals:  []Local{{Kind: LocalParam, Name: "b", Type: vt.box}, {Kind: LocalResult, Type: call}},
+				Blocks:  []Block{{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}}},
+			})
+		}},
 		{"a view of what a local of the function owns", stale, "the result leads to a place that _0 did not lend", func(p *Program, vt viewTypes) {
 			p.Funcs[vwOf].Blocks[0].Stmts[2].Base = Field(LocalPlace(4), 0)
 		}},

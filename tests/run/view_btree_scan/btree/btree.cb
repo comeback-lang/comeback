@@ -1,0 +1,176 @@
+// Package btree reads the leaf pages of a tree. A row is two windows of the page that it is
+// stored in: nothing is copied to make one.
+package btree
+
+import "example.com/db/bufpool"
+
+const (
+	kindLeaf   = 1
+	headerSize = 16 // kind 1, count 2, next page 8, unused 5
+)
+
+type NotLeaf struct{}
+
+func (e NotLeaf) Error() string { return "btree: not a leaf page" }
+
+// Row is one key and its value, as windows of the page that they are stored in.
+type Row view struct {
+	Key   []byte
+	Value []byte
+}
+
+// OwnedRow is a Row that owns its bytes.
+type OwnedRow struct {
+	Key   []byte
+	Value []byte
+}
+
+func (r Row) Own() OwnedRow {
+	return OwnedRow{Key: clone(r.Key), Value: clone(r.Value)}
+}
+
+// Leaf is a leaf page seen through its header.
+type Leaf view struct {
+	data  []byte
+	count int
+	next  bufpool.PageID // zero on the last leaf
+}
+
+func u16(b []byte) int { return int(b[0]) | int(b[1])<<8 }
+
+func u64(b []byte) uint64 {
+	v := uint64(0)
+	for i := 7; i >= 0; i-- {
+		v = v<<8 | uint64(b[i])
+	}
+	return v
+}
+
+func AsLeaf(pg bufpool.Page) Leaf ! error from pg {
+	d := pg.Data[:]
+	if d[0] != kindLeaf {
+		return NotLeaf{}
+	}
+	return Leaf{data: d, count: u16(d[1:3]), next: bufpool.PageID(u64(d[3:11]))}
+}
+
+func (l Leaf) Len() int             { return l.count }
+func (l Leaf) Next() bufpool.PageID { return l.next }
+
+// Row returns row i. It borrows from the page, and not from the Leaf.
+func (l Leaf) Row(i int) Row from l {
+	at := u16(l.data[headerSize+2*i:]) // slot i holds the offset of its cell
+	klen := u16(l.data[at:])
+	vlen := u16(l.data[at+2:])
+	key := at + 4
+	return Row{Key: l.data[key : key+klen], Value: l.data[key+klen : key+klen+vlen]}
+}
+
+// Rows calls yield with each row, in the order of the keys, until yield returns false.
+func (l Leaf) Rows(yield func(r Row) bool) {
+	for i := 0; i < l.count; i++ {
+		if !yield(l.Row(i)) {
+			return
+		}
+	}
+}
+
+// Find returns the row that has the key.
+func (l Leaf) Find(key string) Row? {
+	low, high := 0, l.count
+	for low < high {
+		mid := (low + high) / 2
+		if string(l.Row(mid).Key) < key {
+			low = mid + 1
+		} else {
+			high = mid
+		}
+	}
+	if low < l.count {
+		if r := l.Row(low); string(r.Key) == key {
+			return r
+		}
+	}
+	return none
+}
+
+// Scan calls yield with every row from the leaf page first to the end of the chain of leaves.
+func Scan(pool inout bufpool.Pool, first bufpool.PageID, yield func(r Row) bool) ! error {
+	id := first
+	more := true
+	for more && id != 0 {
+		pool.View(id, func(pg bufpool.Page) ! error {
+			leaf := AsLeaf(pg) or return
+			leaf.Rows(func(r Row) bool {
+				more = yield(r)
+				return more
+			})
+			id = leaf.Next()
+			return
+		}) or return
+	}
+	return
+}
+
+// Keys collects every key. The keys outlive the pages, so each one is copied.
+func Keys(pool inout bufpool.Pool, first bufpool.PageID) [][]byte ! error {
+	var out [][]byte
+	Scan(&pool, first, func(r Row) bool {
+		out = append(out, clone(r.Key))
+		return true
+	}) or return
+	return out
+}
+
+// Cursor is given the rows one at a time. Between two calls of Next no page is held, so a row
+// that it returns owns its bytes.
+type Cursor struct {
+	Page  bufpool.PageID
+	index int
+}
+
+func (c inout Cursor) Next(pool inout bufpool.Pool) OwnedRow? ! error {
+	for c.Page != 0 {
+		var row OwnedRow?
+		pool.View(c.Page, func(pg bufpool.Page) ! error {
+			leaf := AsLeaf(pg) or return
+			if c.index < leaf.Len() {
+				row = leaf.Row(c.index).Own()
+				c.index++
+				return
+			}
+			c.Page = leaf.Next()
+			c.index = 0
+			return
+		}) or return
+		r := row or { continue } // nothing is left on that page
+		return r
+	}
+	return none
+}
+
+func put16(b inout []byte, v int) {
+	b[0], b[1] = byte(v), byte(v>>8)
+}
+
+// Fill writes a leaf page with the rows it is given, and links it to the page next.
+func Fill(pg inout bufpool.Page, rows []OwnedRow, next bufpool.PageID) {
+	d := &pg.Data[:]
+	clear(d)
+	d[0] = kindLeaf
+	put16(&d[1:], len(rows))
+	for i := range 8 {
+		d[3+i] = byte(uint64(next) >> uint(8*i))
+	}
+	end := len(d)
+	for i, r := range &rows {
+		size := 4 + len(r.Key) + len(r.Value)
+		end -= size
+		cell := &d[end : end+size]
+		put16(&cell, len(r.Key))
+		put16(&cell[2:], len(r.Value))
+		copy(cell[4:], r.Key)
+		copy(cell[4+len(r.Key):], r.Value)
+		put16(&d[headerSize+2*i:], end)
+	}
+}

@@ -692,6 +692,17 @@ func (ls *loans) makes(b int, j int) []loan {
 	return ls.alongside(ls.begins(b, j))
 }
 
+// madeFor reports whether a place is an interface value that was made of a place to lend that
+// to a field of a view: a temporary, to whose address the field refers. It borrows from the
+// place, and is a value by itself, which ends with the function that made it.
+func madeFor(p mir.Program, f mir.Func, place mir.Place) bool {
+	if place.Global || len(place.Proj) > 0 {
+		return false
+	}
+	l := f.Locals[place.Root]
+	return l.Kind == mir.LocalTemp && l.Dependent && !l.Ref && p.Types.IsDynamic(l.Type)
+}
+
 // begins is makes for the loans that the statement says itself.
 func (ls *loans) begins(b int, j int) []loan {
 	out := []loan{}
@@ -742,6 +753,9 @@ func (ls *loans) begins(b int, j int) []loan {
 			} else {
 				out = append(out, loan{kind: loanShared, place: mir.LocalPlace(view), holder: dest, span: s.Span, where: true})
 			}
+		}
+		if madeFor(ls.p, ls.f, s.Base) {
+			l.where = true // the same for the interface value that was made for a field of a view
 		}
 		if mir.WindowIn(ls.p, ls.f, s.Base, dest) >= 0 {
 			// The same for the local that has the window.

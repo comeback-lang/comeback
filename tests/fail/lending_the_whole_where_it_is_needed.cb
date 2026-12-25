@@ -1,0 +1,92 @@
+package main
+
+type reader struct {
+	buf []byte
+	alt []byte
+	n   int
+}
+
+type Row view struct {
+	Key []byte
+}
+
+// What is returned lies in either of two fields.
+func (r reader) swapped() Row from r {
+	x := Row{Key: r.buf}
+	y := Row{Key: r.alt}
+	swap(&x, &y)
+	return x
+}
+
+func (r reader) replaced() Row from r {
+	x := Row{Key: r.buf}
+	println(len(replace(&x, Row{Key: r.alt}).Key))
+	return x
+}
+
+// An interface lists this method, and names the whole of the value.
+func (r reader) get() []byte from r { return r.buf }
+
+type Getter interface {
+	get() []byte from receiver
+}
+
+func show(g Getter) { println(len(g.get())) }
+
+// This function is a value of a type that names the whole.
+func head(r reader) []byte from r { return r.buf[:1] }
+
+func apply(r reader, f func(r reader) []byte from r) { println(len(f(r))) }
+
+// These can name the field.
+func first[T any](b Box[T]) T from b { return b.items[0] }
+
+type Box[T any] struct {
+	items []T
+	n     int
+}
+
+func (b Box[T]) last() T from b { return b.items[len(b.items)-1] }
+
+type short struct{}
+
+func (s short) Error() string { return "short" }
+
+func (r reader) at(i int) byte ! error from r {
+	if i >= len(r.buf) {
+		return short{}
+	}
+	return r.buf[i]
+}
+
+func main() {
+	r := reader{buf: []byte("ab"), alt: []byte("c")}
+	a := r.swapped()
+	r.n = 1
+	println(len(a.Key))
+	b := r.replaced()
+	r.n = 2
+	println(len(b.Key))
+	c := r.get()
+	r.n = 3
+	println(len(c))
+	show(r)
+	d := head(r)
+	r.n = 4
+	println(len(d))
+	apply(r, head)
+
+	box := Box[string]{items: []string{"x"}}
+	e := &first(box)
+	box.n = 1
+	println(e)
+	f := &box.last()
+	box.n = 2
+	println(f)
+	g := func(r reader) []byte from r { return r.buf }(r)
+	r.n = 5
+	println(len(g))
+	h := &r.at(1) or { return }
+	r.n = 6
+	println(h)
+}

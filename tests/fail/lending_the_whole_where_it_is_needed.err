@@ -1,0 +1,125 @@
+error[E0810]: `r.n` is changed while `a` borrows from `r`
+  at fail/lending_the_whole_where_it_is_needed.cb:65:2
+   |
+64 |     a := r.swapped()
+   |          ~ the result of `r.swapped()` borrows `r` here
+65 |     r.n = 1
+   |     ^^^^^^^ `r.n` is changed here
+66 |     println(len(a.Key))
+   |                 ~~~~~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: use `a` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r.n` is changed while `b` borrows from `r`
+  at fail/lending_the_whole_where_it_is_needed.cb:68:2
+   |
+67 |     b := r.replaced()
+   |          ~ the result of `r.replaced()` borrows `r` here
+68 |     r.n = 2
+   |     ^^^^^^^ `r.n` is changed here
+69 |     println(len(b.Key))
+   |                 ~~~~~ `b` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `r`, and what the view refers to is not known here, so that all of `r` stays lent from the call to the last use of the view
+help: use `b` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r.n` is changed while `c` borrows from `r`
+  at fail/lending_the_whole_where_it_is_needed.cb:71:2
+   |
+70 |     c := r.get()
+   |          ~ the result of `r.get()` borrows `r` here
+71 |     r.n = 3
+   |     ^^^^^^^ `r.n` is changed here
+72 |     println(len(c))
+   |                 ~ `c` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r`, and which place is not known here, so that all of `r` stays lent from the call to the last use of what is returned
+help: use `c` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r.n` is changed while `d` borrows from `r`
+  at fail/lending_the_whole_where_it_is_needed.cb:75:2
+   |
+74 |     d := head(r)
+   |               ~ the result of `head(r)` borrows `r` here
+75 |     r.n = 4
+   |     ^^^^^^^ `r.n` is changed here
+76 |     println(len(d))
+   |                 ~ `d` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r`, and which place is not known here, so that all of `r` stays lent from the call to the last use of what is returned
+help: use `d` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `box.n` is changed while `e` borrows from `box`
+  at fail/lending_the_whole_where_it_is_needed.cb:81:2
+   |
+80 |     e := &first(box)
+   |                 ~~~ the result of `first(box)` borrows `box` here
+81 |     box.n = 1
+   |     ^^^^^^^^^ `box.n` is changed here
+82 |     println(e)
+   |             ~ `e` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `box`, and which place is not known here, so that all of `box` stays lent from the call to the last use of what is returned
+help: use `e` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or declare `first` with `from b.items`: everything that it lends lies there, and the rest of `box` is then free while the result is used
+
+error[E0810]: `box.n` is changed while `f` borrows from `box`
+  at fail/lending_the_whole_where_it_is_needed.cb:84:2
+   |
+83 |     f := &box.last()
+   |           ~~~ the result of `box.last()` borrows `box` here
+84 |     box.n = 2
+   |     ^^^^^^^^^ `box.n` is changed here
+85 |     println(f)
+   |             ~ `f` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `box`, and which place is not known here, so that all of `box` stays lent from the call to the last use of what is returned
+help: use `f` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or declare `Box.last` with `from b.items`: everything that it lends lies there, and the rest of `box` is then free while the result is used
+
+error[E0810]: `r.n` is changed while `g` borrows from `r`
+  at fail/lending_the_whole_where_it_is_needed.cb:87:2
+   |
+86 |     g := func(r reader) []byte from r { return r.buf }(r)
+   |                                                        ~ the result of the call borrows `r` here
+87 |     r.n = 5
+   |     ^^^^^^^ `r.n` is changed here
+88 |     println(len(g))
+   |                 ~ `g` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r`, and which place is not known here, so that all of `r` stays lent from the call to the last use of what is returned
+help: use `g` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or declare the function literal with `from r.buf`: everything that it lends lies there, and the rest of `r` is then free while the result is used
+
+error[E0810]: `r.n` is changed while `h` borrows from `r`
+  at fail/lending_the_whole_where_it_is_needed.cb:90:2
+   |
+89 |     h := &r.at(1) or { return }
+   |           ~ the result of `r.at(1)` borrows `r` here
+90 |     r.n = 6
+   |     ^^^^^^^ `r.n` is changed here
+91 |     println(h)
+   |             ~ `h` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there is declared with a `from` clause: it returns a place of `r`, and which place is not known here, so that all of `r` stays lent from the call to the last use of what is returned
+help: use `h` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or declare `reader.at` with `from r.buf`: everything that it lends lies there, and the rest of `r` is then free while the result is used
+
+cb: found 8 errors; run `cb explain E0810` to read more about the first

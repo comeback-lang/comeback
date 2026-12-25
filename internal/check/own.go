@@ -1367,7 +1367,9 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 	case mode == types.ModeInout && c.placesApart(*x, t):
 		// No `&` would help: the type is what is wrong.
 		told := len(c.diags)
+		c.placeWanted = true
 		c.wrongType(x.node, c.kindOf(*x), c.describe(*x), t, context, decl, false)
+		c.placeWanted = false
 		c.arrayAsSlice(told, *x, t, true, param)
 		c.heldPart(told, *x, t)
 		if x.mode != modeMapEntry {
@@ -2000,7 +2002,9 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 	default:
 		y := *x
 		y.node = inner
+		c.placeWanted = true
 		c.wrongType(inner, c.kindOf(y), c.describe(y), t, context, decl, false)
+		c.placeWanted = false
 		x.mode = modeInvalid
 		return
 	}
@@ -4180,7 +4184,9 @@ func (c *checker) rebind(l int32, r int32) bool {
 			}
 			y := x
 			y.node = c.operandOf(r)
+			c.placeWanted = true
 			c.wrongType(y.node, c.kindOf(y), c.describe(y), o.Type, "variable "+name, o.Ident, false)
+			c.placeWanted = false
 			return true
 		}
 		ro := c.sealed(x.root, r)
@@ -4604,6 +4610,16 @@ func (c *checker) notOfSource(r int32, obj int32, other int32, at int32, via int
 		Related: c.declaredWithFrom(o.Func),
 		Notes:   []string{"the `from` clause names the one parameter that the result borrows from, and the callers keep that argument lent for as long as they use the result. The argument of " + source + " is lent for the call alone: it may change or go away while the result is still used. So " + name + " may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and stands for a window of nothing else"},
 		Help:    []string{"where only this function reads the elements, declare a variable for the window: `" + c.spare("rest", "part", "window") + " := " + c.text(r) + "`", "where the result is to read them, let the caller choose what it passes as " + name},
+	}
+	for _, v := range c.info.SourceVars(f) {
+		if v != other {
+			continue
+		}
+		// The clause names it too, and each of the two for itself.
+		d.Message = name + " is given a window of " + source + ", and stands for what the caller lent as " + name
+		d.Primary.Text = "this comes from " + source
+		d.Notes = []string{"the `from` clause names " + name + " and " + source + ", each for what its own argument lends. So " + name + " may move its ends, as in `" + o.Name + " = " + o.Name + "[1:]`, and stands for a window of nothing else"}
+		d.Help[1] = "to return the elements of " + source + ", return the window of it by itself: `return " + c.text(r) + "`"
 	}
 	if c.tree.Node(c.strip(r)).Kind == syntax.NodeIdent {
 		d.Help[0] = "where only this function reads the elements, use `" + c.text(r) + "` itself, and leave " + name + " as it is"

@@ -1,0 +1,90 @@
+// What a lent field is given may be converted to the type of the field, where the view is made
+// for one call: an interface value refers to the value where it is, and an optional takes the
+// value over, as they do for an argument. What was made is gone when the statement ends.
+package main
+
+type Shape interface {
+	Area() int
+	Name() string
+}
+
+type Square struct {
+	side int
+	name string
+	tags []int
+}
+
+func (s Square) Area() int { return s.side * s.side }
+
+func (s Square) Name() string { return s.name }
+
+func (s inout Square) cleanup() { println("gone", s.name) }
+
+type Drawn view struct {
+	shape Shape
+	at    int
+}
+
+func (d Drawn) Area() int { return d.shape.Area() + d.at }
+
+func area(d Drawn) int { return d.shape.Area() + d.at }
+
+func same(d Drawn) Drawn from d { return d }
+
+func square(side int, name string) Square { return Square{side: side, name: name, tags: []int{side}} }
+
+type Loose view struct {
+	any   any
+	maybe Square?
+	n     int
+}
+
+func look(l Loose) int {
+	out := l.n
+	if s := &l.any.(Square) {
+		out += s.side
+	}
+	if s := &l.maybe {
+		out += 100 * s.side
+	}
+	return out
+}
+
+type Kinds view struct {
+	of   Kind
+	more int
+}
+
+type Kind interface { Square | []int | string }
+
+func kind(k Kinds) string {
+	switch v := &k.of.(type) {
+	case Square:
+		return v.name
+	case []int:
+		return "ints"
+	case string:
+		return v
+	}
+}
+
+func main() {
+	s := square(3, "s")
+	println(area(Drawn{shape: s, at: 1}), Drawn{shape: s, at: 2}.Area())
+	println(same(Drawn{shape: s, at: 3}).shape.Name())
+	println(area(Drawn{at: 4, shape: square(2, "made")}))
+
+	// What already has the type of the field is held where it is, by a view with a name also.
+	var held Shape = square(5, "held")
+	d := Drawn{shape: held, at: 0}
+	println(d.Area(), area(d))
+
+	println(look(Loose{any: s, maybe: none, n: 1}))
+	println(look(Loose{any: 7, maybe: square(4, "optional"), n: 2}))
+	t := square(6, "taken over")
+	println(look(Loose{any: s, maybe: t, n: 3}))
+	println(s.side, len(s.tags))
+
+	println(kind(Kinds{of: "text", more: 2}))
+	println(kind(Kinds{of: []int{1}, more: 3}), kind(Kinds{of: square(1, "member"), more: 4}))
+}

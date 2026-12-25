@@ -1,0 +1,74 @@
+package main
+
+type buffer struct {
+	bytes []byte
+	marks []int
+}
+
+type reader struct {
+	name string
+	in   buffer
+	end  int
+}
+
+type Row view struct {
+	Key []byte
+	N   int
+}
+
+// Everything that is returned lies in one field.
+func (r reader) pending(i int) []byte from r {
+	if i == 0 {
+		return r.in.bytes[:]
+	}
+	rest := r.in.bytes[i:]
+	return rest
+}
+
+func (r reader) row(i int) Row from r { return Row{Key: r.in.bytes[i:], N: r.end} }
+
+func (r reader) at(i int) byte? from r {
+	if i > r.end {
+		return none
+	}
+	return r.in.bytes[i]
+}
+
+func (r inout reader) mark(i int) int from r { return r.in.marks[i] }
+
+func (r reader) both(i int) ([]byte, []int) from r { return r.in.bytes[i:], r.in.marks[:] }
+
+// This one may return any of it.
+func (r reader) either(i int) []byte from r {
+	if i == 0 {
+		return r.pending(0)
+	}
+	return r.in.bytes[i:]
+}
+
+func main() {
+	r := reader{in: buffer{bytes: make([]byte, 4), marks: make([]int, 4)}}
+	p := r.pending(1)
+	r.end = 1
+	println(len(p))
+	w := r.row(1)
+	r.end = 2
+	println(w.N, len(w.Key))
+	b := &r.at(1) or { return }
+	r.in.marks = []int{}
+	println(b)
+	m := &r.mark(1)
+	println(r.end)
+	m++
+	d, e := r.both(1)
+	r.name = "x"
+	println(len(d), len(e))
+
+	// The field itself is changed.
+	q := r.pending(1)
+	r.in.bytes = make([]byte, 5)
+	println(len(q))
+	x := r.either(1)
+	r.end = 3
+	println(len(x))
+}

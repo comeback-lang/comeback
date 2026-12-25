@@ -1,0 +1,177 @@
+// Package httpd answers the requests of a connection. A request is parsed where it lies: every
+// part of it is a window of the buffer that it was received in.
+package httpd
+
+import (
+	"example.com/web/bytes"
+	"example.com/web/net"
+)
+
+const (
+	bufSize    = 128
+	maxHeaders = 8
+)
+
+var (
+	headEnd       = []byte("\r\n\r\n")
+	crlf          = []byte("\r\n")
+	contentLength = []byte("content-length")
+	connection    = []byte("connection")
+	closeToken    = []byte("close")
+)
+
+type BadRequest struct{}
+
+func (e BadRequest) Error() string { return "httpd: malformed request" }
+
+type TooLarge struct{}
+
+func (e TooLarge) Error() string { return "httpd: request larger than the receive buffer" }
+
+type Header view struct {
+	Name  []byte
+	Value []byte
+}
+
+// Request is one request, head and body.
+type Request view struct {
+	Method    []byte
+	Target    []byte
+	Headers   sink []Header
+	Body      []byte
+	Size      int // bytes of the buffer that this request takes
+	KeepAlive bool
+}
+
+func (r Request) Header(name []byte) []byte? from r {
+	for _, h := range r.Headers {
+		if bytes.EqualFold(h.Name, name) {
+			return h.Value
+		}
+	}
+	return none
+}
+
+func atoi(b []byte) int? {
+	if len(b) == 0 || len(b) > 9 {
+		return none
+	}
+	n := 0
+	for _, c := range b {
+		if c < '0' || c > '9' {
+			return none
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+// parse reads one whole request from the front of buf. It returns none when buf does not hold
+// all of it yet.
+func parse(buf []byte) Request? ! error from buf {
+	end := bytes.Index(buf, headEnd)
+	if end < 0 {
+		return none
+	}
+	head := buf[:end+2] // the request line and the header lines, each with its CRLF
+	eol := bytes.Index(head, crlf)
+	sp1 := bytes.IndexByte(head[:eol], ' ')
+	sp2 := bytes.LastIndexByte(head[:eol], ' ')
+	if sp1 < 0 || sp2 == sp1 {
+		return BadRequest{}
+	}
+	var req Request
+	req.Method = head[:sp1]
+	req.Target = head[sp1+1 : sp2]
+	req.KeepAlive = true
+	length := 0
+	for pos := eol + 2; pos < len(head); pos = eol + 2 {
+		eol = pos + bytes.Index(head[pos:], crlf)
+		colon := bytes.IndexByte(head[pos:eol], ':')
+		if colon < 0 || len(req.Headers) == maxHeaders {
+			return BadRequest{}
+		}
+		h := Header{Name: head[pos : pos+colon], Value: bytes.TrimSpace(head[pos+colon+1 : eol])}
+		if bytes.EqualFold(h.Name, contentLength) {
+			length = atoi(h.Value) or { return BadRequest{} }
+		}
+		if bytes.EqualFold(h.Name, connection) && bytes.EqualFold(h.Value, closeToken) {
+			req.KeepAlive = false
+		}
+		req.Headers = append(req.Headers, h)
+	}
+	req.Size = end + 4 + length
+	if len(buf) < req.Size {
+		return none // the body is not all here yet
+	}
+	req.Body = buf[end+4 : req.Size]
+	return req
+}
+
+type Response struct {
+	Bytes []byte // status line, headers and body, ready to send
+}
+
+func handle(req Request) Response {
+	out := []byte("200 ")
+	out = append(out, req.Method...)
+	out = append(out, ' ')
+	out = append(out, req.Target...)
+	if host := req.Header([]byte("host")) {
+		out = append(out, " on "...)
+		out = append(out, host...)
+	}
+	path, query, found := bytes.Cut(req.Target, '?')
+	if found {
+		out = append(out, " asks "...)
+		out = append(out, query...)
+		out = append(out, " of "...)
+		out = append(out, path...)
+	}
+	if len(req.Body) > 0 {
+		out = append(out, " with "...)
+		out = append(out, req.Body...)
+	}
+	out = append(out, '\n')
+	return Response{Bytes: out}
+}
+
+// Serve answers requests on one connection until the peer closes it or asks to stop. The
+// connection is closed when Serve returns, on every way out.
+func Serve(conn sink net.Conn) ! error {
+	buf := make([]byte, bufSize)
+	start, end := 0, 0 // buf[start:end] is read and not yet answered
+	for {
+		got := parse(buf[start:end]) or return
+		req := got or {
+			// Not a whole request yet. No view of buf is alive on this path, so buf may be
+			// written.
+			if start == end {
+				start, end = 0, 0
+			} else if start > 0 {
+				copy(buf, buf[start:end])
+				start, end = 0, end-start
+			}
+			if end == len(buf) {
+				return TooLarge{}
+			}
+			n := conn.Read(&buf[end:]) or err {
+				if _ := err.(net.EOF) {
+					if end == 0 {
+						return // the peer closed between two requests
+					}
+				}
+				return err
+			}
+			end += n
+			continue
+		}
+		resp := handle(req) // an owned value: it does not refer to buf
+		keep := req.KeepAlive
+		start += req.Size // the last use of req: buf is free again
+		conn.Write(resp.Bytes) or return
+		if !keep {
+			return
+		}
+	}
+}

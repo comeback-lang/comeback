@@ -51,7 +51,7 @@ var lendingRules = []bodyRule{
 		fails:   []string{"lending_a_string_made_of_bytes"},
 	},
 	{
-		section: lendClause, rule: "A name in the clause may lead to a field: `from r.buf`. The fields on the way are fields of structs, with no pointer, index or call between them. Inside, what is returned comes from that field; at the call that field alone stays lent. The path is a part of the type of the function",
+		section: lendClause, rule: "A name in the clause may lead to a field: `from r.buf`. The fields on the way are fields of structs, with no pointer, index or call between them. Inside, what is returned comes from that field; at the call that field alone stays lent. The path is a part of the type of the function. Where the clause names the whole and everything that is returned lies in one field, a change beside it is told with that field",
 		accepts: []use{
 			{"lending_a_field", "func (r reader) pending() []byte from r.buf { return r.buf[r.r:r.w] }"}, {"lending_a_field", "func (r inout reader) free() []byte from r.buf { return r.buf[r.w:] }"},
 			{"lending_a_field", "func (r reader) both() ([]byte, []string) from (r.buf, r.log) { return r.pending(), r.log[:] }"}, {"lending_a_field", "func pick(r reader, b []byte, own bool) []byte from (r.buf, b) {"},
@@ -59,7 +59,7 @@ var lendingRules = []bodyRule{
 			{"lending_a_field", "rest(r reader) []byte from r.buf\n}"}, {"lending_a_field", "func through(c rested, f func(r reader) []byte from r.buf) {"},
 			{"lending_a_field", "fill(&r.r, r.pending())"},
 		},
-		fails: []string{"lending_a_field_returned", "from_a_field_through_a_borrow", "lending_a_field_held", "lending_a_field_misnamed", "lending_a_field_and_a_parameter", "lending_a_field_and_interfaces", "lending_a_field_of_another_package", "from_field_written_wrong"},
+		fails: []string{"lending_a_field_returned", "from_a_field_through_a_borrow", "lending_a_field_held", "lending_the_whole_beside_a_changed_field", "lending_the_whole_where_it_is_needed", "lending_a_field_misnamed", "lending_a_field_and_a_parameter", "lending_a_field_and_interfaces", "lending_a_field_of_another_package", "from_field_written_wrong"},
 	},
 	{
 		section: lendClause, rule: "A function may lend a place or nothing, with `T?`, and a place or an error, with `T ! E`. The error is a value of its own, which the caller gets. An optional that can also fail waits for a later version",
