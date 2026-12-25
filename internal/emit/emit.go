@@ -116,6 +116,7 @@ type emitter struct {
 	span          source.Span // the statement being emitted
 	next          mir.Term    // how its block ends
 	bitsOf        []bool      // the locals that hold the bits of an unsigned number: see unsigned
+	unmade        []bool      // the strings made of bytes that are read where the bytes are: see mir.ReadInPlace
 	lines         lines       // the debug line information of the module: see lines.go
 }
 
@@ -567,6 +568,7 @@ func (e *emitter) function(at int32) string {
 	e.sealed = e.flight.bare[at]
 	e.personal = !e.sealed
 	e.bitsOf = e.unsigned(f)
+	e.unmade = mir.ReadInPlace(e.p, f)
 	e.defers = ""
 	e.enter()
 	e.addr = make([]string, len(f.Locals))

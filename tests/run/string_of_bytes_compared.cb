@@ -1,0 +1,118 @@
+package main
+
+// A string that is made of bytes to be compared, or to be looked up in a map, is read
+// where the bytes are. The program cannot tell: whatever changes the bytes before the
+// string was read for the last time finds a copy.
+
+type Name string
+
+type Loud string
+
+func (l inout Loud) cleanup() { println("bye", string(l)) }
+
+type Row struct {
+	key  []byte
+	hits int
+}
+
+func shout(b inout []byte) string {
+	b[0] = 'X'
+	return string(b)
+}
+
+func grown(b inout var []byte) string {
+	b = append(b, "and much more than there was room for"...)
+	return "ab"
+}
+
+func kind(b []byte) string {
+	switch string(b) {
+	case "":
+		return "empty"
+	case "get", "head":
+		return "read"
+	case "put":
+		return "write"
+	}
+	return "other"
+}
+
+func next(b inout []byte) string {
+	switch string(b) {
+	case "one":
+		copy(b, "two")
+		return "was one, is " + string(b)
+	case shout(&b):
+		return "was changed"
+	case "two":
+		return "was two, is " + string(b)
+	}
+	return "neither, is " + string(b)
+}
+
+func find(rows []Row, key []byte) int {
+	for i, r := range &rows {
+		if string(r.key) == string(key) {
+			return i
+		}
+	}
+	return -1
+}
+
+func first(m map[string][]int, b []byte) int {
+	v := &m[string(b)] or { return -1 }
+	return v[0]
+}
+
+func main() {
+	b := []byte("abc")
+	c := []byte("abd")
+	println(string(b) == string(c), string(b) < string(c), string(b[:2]) == string(c[:2]))
+	println(string(b[1:]) > "b", "bc" >= string(b[1:]), string(b[3:]) == "", string([]byte{}) == "")
+
+	m := map[string]int{"abc": 1, "ab": 2, "": 3}
+	println(m[string(b)] or { 0 }, m[string(c)] or { 0 }, m[string(b[:2])] or { 0 }, m[string(b[:0])] or { 0 })
+	if n := m[string(b)] {
+		println("found", n)
+	}
+	m[string(c)] = 4
+	c[2] = 'z'
+	println(len(m), m["abd"] or { 0 }, m[string(c)] or { 0 })
+	delete(m, string(b))
+	println(len(m), m[string(b)] == none)
+
+	names := map[Name]int{"abc": 7}
+	println(names[Name(b)] or { 0 }, Name(b) == "abc")
+	println(first(map[string][]int{"abc": []int{8}}, b), first(map[string][]int{}, b))
+	println(find([]Row{{key: []byte("k")}, {key: []byte("abc")}}, b))
+	println(kind([]byte("head")), kind([]byte("put")), kind([]byte{}), kind(b))
+
+	// The bytes change while the string is still to be compared.
+	d := []byte("abc")
+	println(string(d) == shout(&d), string(d))
+	d[0] = 'a'
+	println(shout(&d) == string(d), string(d))
+	e := []byte("ab")
+	println(string(e) == grown(&e), len(e))
+	one, two, other := []byte("one"), []byte("two"), []byte("six")
+	println(next(&one))
+	println(next(&two))
+	println(next(&other))
+
+	// The string goes on to live.
+	s := string(b)
+	t := string(b) + "!"
+	b[0] = 'q'
+	println(s, t, min(string(b), "z"), s == "abc")
+
+	// A string with a cleanup method is shown as it was made.
+	if Loud(b) == Loud(c) {
+		println("same")
+	}
+	n := 0
+	for string(b) != "qqq" {
+		n++
+		b[n] = 'q'
+	}
+	println(n, string(b))
+}

@@ -191,6 +191,12 @@ func (e *emitter) assign(s mir.Stmt) {
 			shares() // the result is one of the two operands
 		}
 	case mir.RvConvert:
+		if !s.Dest.Global && int(s.Dest.Root) < len(e.unmade) && e.unmade[s.Dest.Root] {
+			// The bytes are read where they are, by a string that owns nothing.
+			v := e.value(s.A)
+			set(e.pack(stringType, []string{"ptr " + e.part(sliceType, v, 0), "i64 " + e.part(sliceType, v, 1), "ptr null"}))
+			return
+		}
 		set(e.convert(s.A, dt))
 	case mir.RvMember:
 		e.member(s)
