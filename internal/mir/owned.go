@@ -103,22 +103,6 @@ func (v *verifier) shown(o Operand, where string) {
 	}
 }
 
-// lentToCall checks a function value that an argument lends: where the one that takes
-// it may call it, the receiver of a method on a function type is not what is lent,
-// since that receiver is itself only lent for reading.
-func (v *verifier) lentToCall(arg Arg, calls bool, what string) {
-	if !calls || arg.Pass != PassLend || arg.Value.Kind != OperandCopy || !Mutates(v.p, v.f, arg.Value) {
-		return
-	}
-	p := arg.Value.Place
-	if p.Global || len(p.Proj) > 0 {
-		return
-	}
-	if l := v.f.Locals[p.Root]; l.Kind == LocalParam && l.ReadOnly && !l.Ref {
-		v.fail(what + " lends _" + strconv.Itoa(int(p.Root)) + " to be called, a function that was lent for reading")
-	}
-}
-
 // expected returns how an argument goes to a parameter of a function.
 func (v *verifier) expected(param Local) PassKind {
 	switch {
@@ -188,6 +172,36 @@ func (v *verifier) ownership(index int) {
 			v.fail("a write through _" + strconv.Itoa(int(p.Root)) + ", which was not lent for writing")
 		}
 	}
+	// lentWhole checks a place that is written through as a whole: it is handed on for
+	// writing, or a statement writes to its elements or entries, as one that puts an entry
+	// in a map or copies elements into a slice does. A local that holds the bits of such a
+	// value, as a parameter that is lent for reading does, is written through there.
+	lentWhole := func(p Place) {
+		if v.isBits(p) && !writable[p.Root] {
+			v.fail("a write through _" + strconv.Itoa(int(p.Root)) + ", which was not lent for writing")
+			return
+		}
+		written(p)
+	}
+	// lentToCall checks a function value that an argument lends. Where the one that takes
+	// it may call it, the place that holds it is reached as a write reaches it, since a
+	// call may change what the function captured: a field, an element or an entry of
+	// what is only read is not lent to be called, and a package variable is not once the
+	// program is initialized. The receiver of a method on a function type is itself only
+	// lent for reading, and is not what is lent either.
+	lentToCall := func(arg Arg, calls bool, what string) {
+		if !calls || arg.Pass != PassLend || arg.Value.Kind != OperandCopy || !Mutates(v.p, f, arg.Value) {
+			return
+		}
+		p := arg.Value.Place
+		if !p.Global && len(p.Proj) == 0 {
+			if l := f.Locals[p.Root]; l.Kind == LocalParam && l.ReadOnly && !l.Ref {
+				v.fail(what + " lends _" + strconv.Itoa(int(p.Root)) + " to be called, a function that was lent for reading")
+				return
+			}
+		}
+		lentWhole(p)
+	}
 	// replaced checks a place that a statement stores a whole value in: it is not the
 	// slice a parameter is a window of. What a function literal captured is the
 	// variable itself, which the literal may give another slice.
@@ -199,13 +213,17 @@ func (v *verifier) ownership(index int) {
 			v.fail("the slice that _" + strconv.Itoa(int(p.Root)) + " is a window of is replaced or given another length")
 		}
 	}
-	// lentWhole checks a whole local that is handed on to be written through.
-	lentWhole := func(p Place) {
-		if !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Dependent && !f.Locals[p.Root].Ref && !writable[p.Root] {
-			v.fail("a write through _" + strconv.Itoa(int(p.Root)) + ", which was not lent for writing")
+	// exchanged checks a place that a statement gives another value as a whole while what
+	// it held goes on, as an exchange does, and a slice that grows or is cut short where it
+	// is: the place owns what it holds. A local that has only the bits of a value, as a
+	// window has, would hand on, or give another length to, what something else owns.
+	exchanged := func(p Place) {
+		if v.isBits(p) {
+			v.fail("what _" + strconv.Itoa(int(p.Root)) + " only borrows is exchanged or given another length")
 			return
 		}
 		written(p)
+		replaced(p)
 	}
 	// lentOn checks a whole local that a call is lent for writing. A function parameter
 	// in the default mode counts as writable, since the function around it may call
@@ -225,14 +243,15 @@ func (v *verifier) ownership(index int) {
 		for j, s := range block.Stmts {
 			v.where = "b" + strconv.Itoa(i) + " statement " + strconv.Itoa(j)
 			switch s.Kind {
-			case StmtDelete, StmtClear:
-				written(s.Base)
+			case StmtDelete:
+				lentWhole(s.Base)
+				continue
+			case StmtClear:
+				lentWhole(Filled(f, s.Base))
 				continue
 			case StmtSwap:
-				written(s.Dest)
-				written(s.Base)
-				replaced(s.Dest)
-				replaced(s.Base)
+				exchanged(s.Dest)
+				exchanged(s.Base)
 				continue
 			case StmtBorrow:
 				if s.Mut {
@@ -326,7 +345,7 @@ func (v *verifier) ownership(index int) {
 					v.passed(arg, what)
 					// A deferred call, or a function value, that is lent a function
 					// and may call it: as an argument of a call that is made here.
-					v.lentToCall(arg, !param.ReadOnly, what)
+					lentToCall(arg, !param.ReadOnly, what)
 					if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 						lentWhole(arg.Value.Place)
 					}
@@ -349,8 +368,7 @@ func (v *verifier) ownership(index int) {
 				}
 			case RvReplace:
 				v.stored(s.A, "in a place")
-				written(s.Base)
-				replaced(s.Base)
+				exchanged(s.Base)
 			case RvConvert:
 				// A slice of bytes or of code points that becomes a string is read:
 				// the string gets bytes of its own. A value that keeps what it
@@ -362,17 +380,27 @@ func (v *verifier) ownership(index int) {
 				}
 			case RvMapEntry:
 				v.stored(s.A, "as the key of a map")
-				written(s.Base)
+				lentWhole(s.Base)
+			case RvMapTake:
+				lentWhole(s.Base)
+			case RvCopy:
+				if s.A.Kind == OperandCopy {
+					lentWhole(Filled(f, s.A.Place))
+				}
 			case RvGrow, RvAppend:
 				// The slice grows where it is: it is taken over and yielded again.
 				if !s.A.Reads() || !samePlace(s.A.Place, s.Dest) {
 					v.fail("a slice grows into another place than the one that holds it")
+				} else if bits {
+					exchanged(s.Dest)
 				}
 			case RvWindow:
 				switch {
 				case s.Flag:
 					if !samePlace(s.Base, s.Dest) {
 						v.fail("a slice is made shorter into another place than the one that holds it")
+					} else if bits {
+						exchanged(s.Dest)
 					}
 				case v.moves(PlaceType(v.p, f, s.Dest)) && !bits:
 					v.fail("a window goes to a place that owns what it holds")
@@ -382,7 +410,7 @@ func (v *verifier) ownership(index int) {
 				}
 			case RvMapKey, RvMapValue, RvMapLookup:
 				if s.Mut {
-					written(s.Base)
+					lentWhole(s.Base)
 				}
 				if t := PlaceType(v.p, f, s.Dest); !bits && !s.Binds() && v.moves(t) {
 					held := t
@@ -413,7 +441,7 @@ func (v *verifier) ownership(index int) {
 					continue
 				}
 				v.passed(arg, what)
-				v.lentToCall(arg, !callee.Locals[callee.Params[k]].ReadOnly, what)
+				lentToCall(arg, !callee.Locals[callee.Params[k]].ReadOnly, what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 					if k < int(callee.Captures) {
 						// A function literal that is called where it is written is
@@ -464,7 +492,7 @@ func (v *verifier) ownership(index int) {
 					continue
 				}
 				v.passed(arg, what)
-				v.lentToCall(arg, !T.ParamReads(m.Sig, k-1), what)
+				lentToCall(arg, !T.ParamReads(m.Sig, k-1), what)
 			}
 			for _, d := range t.Dests {
 				written(d)
@@ -480,9 +508,10 @@ func (v *verifier) ownership(index int) {
 			// function is lent for reading, and is not called.
 			v.shown(t.A, "called")
 			if t.A.Kind == OperandCopy && Mutates(v.p, v.f, t.A) {
-				written(t.A.Place)
-				if p := t.A.Place; !p.Global && len(p.Proj) == 0 && f.Locals[p.Root].Kind == LocalParam && f.Locals[p.Root].ReadOnly && !f.Locals[p.Root].Ref {
+				if p := t.A.Place; v.isBits(p) && f.Locals[p.Root].Kind == LocalParam && f.Locals[p.Root].ReadOnly {
 					v.fail("a call through _" + strconv.Itoa(int(p.Root)) + ", a function that was lent for reading")
+				} else {
+					lentWhole(p)
 				}
 			}
 			for k, arg := range t.Args {
@@ -494,7 +523,7 @@ func (v *verifier) ownership(index int) {
 				v.passed(arg, what)
 				// A parameter that the type marks as only read is one of an instance,
 				// whose template calls no value of a type parameter.
-				v.lentToCall(arg, !T.ParamReads(sig, k), what)
+				lentToCall(arg, !T.ParamReads(sig, k), what)
 				if arg.Pass == PassInout && arg.Value.Kind == OperandCopy {
 					lentOn(arg.Value.Place)
 				}
@@ -510,7 +539,7 @@ func (v *verifier) ownership(index int) {
 			}
 		case TermFind:
 			if t.Mut && t.A.Kind == OperandCopy {
-				written(t.A.Place)
+				lentWhole(t.A.Place)
 			}
 		}
 	}
