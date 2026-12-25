@@ -1,0 +1,37 @@
+// What may be absent has no fields and methods that a struct could have too: it is held in a field
+// that has a name.
+package main
+
+import "arena"
+
+type Pos struct {
+	line int
+}
+
+type Box[T any] struct {
+	value T
+}
+
+type Token struct {
+	Pos?
+	text string
+}
+
+type Held struct { Box[int]? }
+
+type Node struct {
+	name string
+	arena.Ref[Node]?
+}
+
+type Named struct {
+	pos Pos?
+	ref arena.Ref[Node]?
+	Box[int]
+	xs  [4]int?
+}
+
+func main() {
+	n := Named{pos: none, Box: Box[int]{value: 1}, xs: none}
+	println(n.value)
+}

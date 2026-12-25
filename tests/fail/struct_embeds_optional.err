@@ -1,0 +1,37 @@
+error[E0101]: a struct cannot embed `Pos?`, which is an optional
+  at fail/struct_embeds_optional.cb:16:2
+   |
+16 |     Pos?
+   |     ^^^^ this value may be absent, and has no name
+   |
+note: an embedded field is the name of a type alone, whose fields and methods the struct has too: an optional has none until it is unwrapped
+help: give the field a name
+   |
+16 |     pos Pos?
+   |     +++
+
+error[E0101]: a struct cannot embed `Box[int]?`, which is an optional
+  at fail/struct_embeds_optional.cb:20:20
+   |
+20 | type Held struct { Box[int]? }
+   |                    ^^^^^^^^^ this value may be absent, and has no name
+   |
+note: an embedded field is the name of a type alone, whose fields and methods the struct has too: an optional has none until it is unwrapped
+help: give the field a name
+   |
+20 | type Held struct { box Box[int]? }
+   |                    +++
+
+error[E0101]: a struct cannot embed `arena.Ref[Node]?`, which is an optional
+  at fail/struct_embeds_optional.cb:24:2
+   |
+24 |     arena.Ref[Node]?
+   |     ^^^^^^^^^^^^^^^^ this value may be absent, and has no name
+   |
+note: an embedded field is the name of a type alone, whose fields and methods the struct has too: an optional has none until it is unwrapped
+help: give the field a name
+   |
+24 |     ref arena.Ref[Node]?
+   |     +++
+
+cb: found 3 errors; run `cb explain E0101` to read more about the first

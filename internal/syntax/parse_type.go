@@ -532,14 +532,38 @@ func (p *parser) structType(flag uint16) (int32, bool) {
 
 // embedsInstance reports whether a field that starts at the current name is an embedded
 // type with type arguments, as in `List[int]`, and not a field of an array type, as in
-// `list [4]int`: after the brackets of an instance the field ends.
+// `list [4]int`: after the brackets of an instance the field ends. A `?` that stands there
+// makes an optional of it, which field refuses.
 func (p *parser) embedsInstance() bool {
 	open := p.peek()
 	if open.Kind != LeftBracket || open.Span.Start != p.tok().Span.End || p.peekAt(2).Kind == RightBracket {
 		return false
 	}
 	k := p.afterBrackets(1).Kind
-	return k == Semicolon || k == RightBrace || k == String
+	return k == Semicolon || k == RightBrace || k == String || k == Question
+}
+
+// embeddedOptional reports a field that is an optional without a name, as in `arena.Ref[Node]?`.
+func (p *parser) embeddedOptional(typ int32) {
+	held := p.tree.Nodes[typ].A
+	if p.tree.Nodes[held].Kind == NodeInstance {
+		held = p.tree.Nodes[held].A
+	}
+	if p.tree.Nodes[held].Kind == NodeSelector {
+		held = p.tree.Nodes[held].B
+	}
+	at := p.tree.Nodes[typ].Span
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a struct cannot embed `" + p.file.Slice(at) + "`, which is an optional",
+		Primary: diag.Label{Span: at, Text: "this value may be absent, and has no name"},
+		Notes:   []string{"an embedded field is the name of a type alone, whose fields and methods the struct has too: an optional has none until it is unwrapped"},
+	}
+	if p.tree.Nodes[held].Kind == NodeIdent {
+		name := lowerFirst(p.file.Slice(p.tree.Nodes[held].Span))
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: at.Start, End: at.Start}, Replacement: name + " ", Text: "give the field a name"}}
+	}
+	p.fail(d)
 }
 
 // field parses one line of a struct type. In a `view struct` a field may be marked `sink`:
@@ -580,9 +604,13 @@ func (p *parser) field(view bool) (int32, bool) {
 		return 0, false
 	}
 	node := int32(0)
-	if k := p.peek().Kind; k == Semicolon || k == RightBrace || k == String || k == Period || p.embedsInstance() {
+	if k := p.peek().Kind; k == Semicolon || k == RightBrace || k == String || k == Period || k == Question || p.embedsInstance() {
 		typ, ok := p.parseType()
 		if !ok {
+			return 0, false
+		}
+		if p.tree.Nodes[typ].Kind == NodeOptionalType {
+			p.embeddedOptional(typ)
 			return 0, false
 		}
 		node = p.add(Node{Kind: NodeField, Flag: FlagEmbedded, Span: p.span(start), A: p.addList([]int32{}), B: typ})

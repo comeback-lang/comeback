@@ -1,0 +1,17 @@
+package main
+
+type Token struct {
+	Pos?
+}
+
+type Node struct {
+	arena.Ref[Node]?
+	name string
+}
+
+type Box struct { List[int]? }
+
+type Named struct {
+	xs [4]int?
+	List[int]
+}

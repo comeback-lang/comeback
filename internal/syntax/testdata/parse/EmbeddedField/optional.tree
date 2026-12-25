@@ -1,0 +1,53 @@
+File package=main
+  TypeDecl
+    TypeSpec
+      name: Ident Named
+      type: StructType
+        Field
+          names:
+            Ident xs
+          type: OptionalType
+            element: ArrayType
+              length: Int 4
+              element: Ident int
+        Field embedded
+          type: Instance
+            type: Ident List
+            arguments:
+              Ident int
+
+error[E0101]: a struct cannot embed `Pos?`, which is an optional
+  at EmbeddedField/optional.cb:4:2
+  |
+4 |     Pos?
+  |     ^^^^ this value may be absent, and has no name
+  |
+note: an embedded field is the name of a type alone, whose fields and methods the struct has too: an optional has none until it is unwrapped
+help: give the field a name
+  |
+4 |     pos Pos?
+  |     +++
+
+error[E0101]: a struct cannot embed `arena.Ref[Node]?`, which is an optional
+  at EmbeddedField/optional.cb:8:2
+  |
+8 |     arena.Ref[Node]?
+  |     ^^^^^^^^^^^^^^^^ this value may be absent, and has no name
+  |
+note: an embedded field is the name of a type alone, whose fields and methods the struct has too: an optional has none until it is unwrapped
+help: give the field a name
+  |
+8 |     ref arena.Ref[Node]?
+  |     +++
+
+error[E0101]: a struct cannot embed `List[int]?`, which is an optional
+  at EmbeddedField/optional.cb:12:19
+   |
+12 | type Box struct { List[int]? }
+   |                   ^^^^^^^^^^ this value may be absent, and has no name
+   |
+note: an embedded field is the name of a type alone, whose fields and methods the struct has too: an optional has none until it is unwrapped
+help: give the field a name
+   |
+12 | type Box struct { list List[int]? }
+   |                   ++++
