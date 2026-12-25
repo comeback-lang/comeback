@@ -1,0 +1,42 @@
+package main
+
+type node struct {
+	rows [][]int
+	next *node?
+}
+
+func chain(d int) node {
+	if d == 0 {
+		return node{rows: [][]int{[]int{d}}}
+	}
+	return node{rows: [][]int{[]int{d, d}}, next: new(chain(d - 1))}
+}
+
+// Whether `q` is the node that the function reads depends on the way that was taken.
+func empty(k int) {
+	list, other := chain(4), chain(4)
+	p := &list
+	for i := 0; i < k; i++ {
+		on := &p.next or { break }
+		p = &*on
+	}
+	if on := &p.next {
+		p = &*on
+	}
+	q := &list
+	if k%2 == 1 {
+		if on := &p.next {
+			q = &*on
+		}
+	}
+	read := func(rows inout var [][]int) {
+		row := &list.rows[0]
+		rows = [][]int{}
+		println(row[0], len(other.rows))
+	}
+	read(&q.rows)
+}
+
+func main() {
+	empty(0)
+}

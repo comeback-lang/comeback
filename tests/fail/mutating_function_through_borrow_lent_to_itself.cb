@@ -1,0 +1,31 @@
+package main
+
+// Walk is a function that is lent another of its kind to call.
+type Walk mutating func(Walk, int)
+
+type state struct {
+	walk Walk
+}
+
+// walker returns a function that empties its list where the count is 0, and reads the
+// list around a call of what it is lent otherwise.
+func walker() Walk {
+	rows := [][]int{[]int{41, 42, 43}}
+	return func(next Walk, n int) {
+		if n == 0 {
+			rows = [][]int{}
+			return
+		}
+		row := &rows[0]
+		next(idle, 0)
+		println(row[0])
+	}
+}
+
+func idle(next Walk, n int) {}
+
+func main() {
+	s := state{walker()}
+	w := &s.walk
+	w(w, 1)
+}

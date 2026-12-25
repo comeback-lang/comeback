@@ -1,0 +1,35 @@
+error[E0812]: `list` is borrowed for writing while `p` borrows from it for writing
+  at fail/function_called_with_place_reached_by_several_ways.cb:26:7
+   |
+18 |     p := &list
+   |          ~~~~~ `p` borrows `list` here, to write through it
+  ...
+26 |     q := &list
+   |          ^^^^^ `list` is borrowed for writing here
+27 |     if k%2 == 1 {
+28 |         if on := &p.next {
+   |            ~~~~~~~~~~~~~ `p` is used here, after that
+  ...
+37 |     read(&q.rows)
+   |          ~~~~~~~ `q` is written through here, and it was made from `p`
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `p` for the last time before this, or reach the value through `p` until then
+
+error[E0812]: `list.rows` is captured by a function literal while `q` borrows from it for writing
+  at fail/function_called_with_place_reached_by_several_ways.cb:33:11
+   |
+18 |     p := &list
+   |          ~~~~~ `p` borrows from `list.rows` here, to write through it
+  ...
+33 |         row := &list.rows[0]
+   |                 ^^^^^^^^^ `list.rows` is captured by a function literal here
+  ...
+37 |     read(&q.rows)
+   |          ~~~~~~~ `q` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: `q` was made from `p`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `q` for the last time before this, or reach the value through `q` until then
+
+cb: found 2 errors; run `cb explain E0812` to read more about the first

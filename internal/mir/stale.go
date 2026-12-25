@@ -2651,6 +2651,11 @@ func (c *staleCheck) shares(x reaches, b Place) ([]reach, bool) {
 		return []reach{}, false
 	}
 	y := reaches{reach: list, none: c.nothing(through)}
+	if d := c.wholeDep(b); d >= 0 && c.st[d].many && !c.f.Locals[b.Root].Ref {
+		// A value that reaches several places at once: a function value is held to all of
+		// them, on every way, and not to one or another of them.
+		y = reaches{reach: c.st[d].reach, many: true, parts: c.st[d].parts, none: c.st[d].none}
+	}
 	for _, p := range x.reach {
 		for _, q := range y.reach {
 			if p.deep || q.deep {
@@ -2691,7 +2696,20 @@ func (c *staleCheck) say(key string, text string) {
 // reads says of an argument that the parameter it goes to only reads it: a function
 // value that is lent there is not called, and is an argument like any other that is
 // lent for reading.
-func (c *staleCheck) alone(args []Arg, whole func(i int) bool, reads func(i int) bool) {
+//
+// called says that the first of args is the function value that is called, and no
+// argument: it is lent to be called for as long as it runs, so what it captured is
+// reached through no argument that is written, and what it writes through none at all.
+func (c *staleCheck) alone(args []Arg, called bool, whole func(i int) bool, reads func(i int) bool) {
+	name := func(i int) string {
+		switch {
+		case !called:
+			return "argument " + strconv.Itoa(i)
+		case i == 0:
+			return "the function value that is called"
+		}
+		return "argument " + strconv.Itoa(i-1)
+	}
 	for i, arg := range args {
 		if !arg.Value.Reads() {
 			continue
@@ -2706,7 +2724,9 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool, reads func(i int)
 			more = append(more, anyIndex())
 		}
 		d := c.wholeDep(arg.Value.Place)
-		byCall := calls && !gives && arg.Pass != PassInout && d >= 0 && !c.st[d].lost && !c.holds(arg.Value.Place)
+		// What a function value writes is known of the local that has the value. One that is
+		// reached through a borrow of the place that holds it is held to as that place.
+		byCall := calls && !gives && arg.Pass != PassInout && d >= 0 && !c.f.Locals[arg.Value.Place.Root].Ref && !c.st[d].lost && !c.holds(arg.Value.Place)
 		// A place of a function type that promises is such a variable too: a call
 		// through it writes nothing that the function captured.
 		variable := arg.Pass == PassInout && !arg.Value.Place.Global && d >= 0 && !c.f.Locals[arg.Value.Place.Root].Ref && (Mutates(c.p, c.f, arg.Value) || c.p.Types.CalledUnder(PlaceType(c.p, c.f, arg.Value.Place)))
@@ -2746,11 +2766,25 @@ func (c *staleCheck) alone(args []Arg, whole func(i int) bool, reads func(i int)
 				_, found = c.overlap(arg.Value.Place, more, other.Value.Place)
 			}
 			if found {
-				c.say("args", "argument "+strconv.Itoa(i)+" is given to be written or kept, and argument "+strconv.Itoa(j)+" reaches the same value")
+				c.say("args", name(i)+" is given to be written or kept, and "+name(j)+" reaches the same value")
 				return
 			}
 		}
 	}
+}
+
+// aloneIn checks what a call is given: its arguments, and the function value it goes
+// through where it names no function.
+func (c *staleCheck) aloneIn(t Term) {
+	whole := func(i int) bool { return c.wholeArg(t, i) }
+	reads := func(i int) bool { return c.readsArg(t, i) }
+	if t.Kind != TermCallValue {
+		c.alone(t.Args, false, whole, reads)
+		return
+	}
+	args := []Arg{{Value: t.A, Pass: PassLend}}
+	args = append(args, t.Args...)
+	c.alone(args, true, func(i int) bool { return i == 0 || whole(i-1) }, func(i int) bool { return i > 0 && reads(i-1) })
 }
 
 // moved marks what an operand moves out of its place. A dependent local that is
@@ -2925,7 +2959,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		}
 	case RvClosure, RvDefer:
 		// The function reaches everything it is given at once when it runs.
-		c.alone(s.Passed(), func(i int) bool { return c.wholeOf(s.Func, i) }, func(i int) bool { return c.readsOf(s.Func, i) })
+		c.alone(s.Passed(), false, func(i int) bool { return c.wholeOf(s.Func, i) }, func(i int) bool { return c.readsOf(s.Func, i) })
 		if s.Rv == RvDefer && s.Func >= 0 && int(s.Func) < len(c.names.byFunc) {
 			// A call that is held back lends what it is given until it runs.
 			for i, arg := range s.Passed() {
@@ -3085,7 +3119,7 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 			edge(to)
 		}
 	case TermCall, TermCallMethod, TermCallValue:
-		c.alone(t.Args, func(i int) bool { return c.wholeArg(t, i) }, func(i int) bool { return c.readsArg(t, i) })
+		c.aloneIn(t)
 		c.unnamed(t)
 		captures := 0
 		if t.Kind == TermCall && t.Func >= 0 && int(t.Func) < len(c.p.Funcs) {

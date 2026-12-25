@@ -1,0 +1,11 @@
+error[E0814]: `w` is lent for writing and to be called by one call
+  at fail/mutating_function_through_borrow_lent_to_itself.cb:30:2
+   |
+30 |     w(w, 1)
+   |     ^^^^^^^ `w` is lent for writing here
+   |       ~ and `w` is lent to be called here
+   |
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 1 error; run `cb explain E0814` to read more about it
