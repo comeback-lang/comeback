@@ -121,29 +121,19 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 		handler := p.add(Node{Kind: NodeReturn, Span: tok.Span, A: p.addList([]int32{})})
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
 	case tok.Kind == Break, tok.Kind == Continue:
-		p.advance()
-		if next := p.tok(); next.Kind == Ident && !p.isWord(next, "or") {
-			word, does := tok.Kind.String(), "goes on with the next turn of the innermost loop"
-			if tok.Kind == Break {
-				does = "leaves the innermost loop or `switch`"
-			}
-			rest := source.Span{Start: tok.Span.Start, End: next.Span.End}
-			p.fail(diag.Diagnostic{
-				Code:    diag.UnexpectedToken,
-				Message: "`or " + word + "` takes no label",
-				Primary: diag.Label{Span: next.Span, Text: "expected the end of the expression here"},
-				Related: []diag.Label{{Span: source.Span{Start: keyword.Span.Start, End: tok.Span.End}, Text: "`or " + word + "` " + does}},
-				Fixes:   []diag.Fix{{Span: rest, Replacement: "{ " + p.file.Slice(rest) + " }", Text: "to give a label, use a block"}},
-			})
-			return 0, false
-		}
-		// `x or break` is `x or { break }`.
+		// `x or break outer` is `x or { break outer }`.
 		kind := NodeBreak
 		if tok.Kind == Continue {
 			kind = NodeContinue
 		}
-		leave := p.add(Node{Kind: kind, Span: tok.Span})
-		handler := p.add(Node{Kind: NodeBlock, Span: tok.Span, A: p.addList([]int32{leave})})
+		p.advance()
+		label := int32(0)
+		if next := p.tok(); next.Kind == Ident && !p.isWord(next, "or") {
+			label = p.ident()
+		}
+		at := p.span(tok.Span.Start)
+		leave := p.add(Node{Kind: kind, Span: at, A: label})
+		handler := p.add(Node{Kind: NodeBlock, Span: at, A: p.addList([]int32{leave})})
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
 	case tok.Kind == LeftBrace:
 		handler := p.handlerBlock()

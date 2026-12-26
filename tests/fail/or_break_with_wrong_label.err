@@ -1,0 +1,32 @@
+error[E0210]: label `otter` is not declared in this function
+  at fail/or_break_with_wrong_label.cb:9:33
+  |
+9 |             println(find(i + j) or break otter)
+  |                                          ^^^^^ no statement has this label
+  |
+help: a label with a similar name exists
+  |
+9 |             println(find(i + j) or break outer)
+  |                                           ~
+
+error[E0211]: label `unused` is never used
+  at fail/or_break_with_wrong_label.cb:13:1
+   |
+13 | unused:
+   | ^^^^^^ no `break` or `continue` names this label
+   |
+help: remove the label
+   |
+13 | unused:
+   | -------
+
+error[E0415]: `continue` goes on with a loop, and label `choose` names a `switch`
+  at fail/or_break_with_wrong_label.cb:20:31
+   |
+17 | choose:
+   | ~~~~~~ `choose` labels a `switch`
+  ...
+20 |         println(find(1) or continue choose)
+   |                                     ^^^^^^ not the label of a loop
+
+cb: found 3 errors; run `cb explain E0210` to read more about the first

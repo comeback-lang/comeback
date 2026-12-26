@@ -409,8 +409,8 @@ func (t Tree) packageOf(root int32) int32 {
 	return 0
 }
 
-// Short reports whether a NodeOr was written `x or break` or `x or continue`: the block that
-// the parser made for it has no braces, and so the span of the statement in it.
+// Short reports whether a NodeOr was written `x or break` or `x or continue`, with a label or
+// without: the block that the parser made for it has no braces, and so the span of the statement in it.
 func (t Tree) Short(or int32) bool {
 	block := t.Nodes[t.Nodes[or].C]
 	if block.Kind != NodeBlock || t.ListLen(block.A) != 1 {

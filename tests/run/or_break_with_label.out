@@ -1,0 +1,26 @@
+turn 0
+0 0
+1 1
+2 2
+turn 1
+0 1
+1 2
+open a
+  beside a
+  closed a
+  beside b
+  closed b
+  closed a
+open b
+  beside a
+  closed a
+  beside b
+  closed b
+  closed b
+header 0 0
+header 1 0
+header 1 1
+case 0
+case 1
+case 2
+end

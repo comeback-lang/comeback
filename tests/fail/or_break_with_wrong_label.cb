@@ -1,0 +1,22 @@
+package main
+
+func find(i int) int? { return i }
+
+func main() {
+outer:
+	for i := range 3 {
+		for j := range 5 {
+			println(find(i + j) or break otter)
+		}
+		println(find(i) or continue outer)
+	}
+unused:
+	for i := range 3 {
+		println(find(i) or break)
+	}
+choose:
+	switch {
+	default:
+		println(find(1) or continue choose)
+	}
+}

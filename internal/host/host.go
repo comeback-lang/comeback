@@ -1,6 +1,6 @@
 // Package host is the only package of the compiler that talks to the operating system.
 //
-// Every use of os, os/exec and runtime lives here, so that the set of host services the
+// Every use of os, os/exec, runtime and runtime/debug lives here, so that the set of host services the
 // compiler depends on stays small and visible. Each one must exist in comeback before the
 // compiler can host itself.
 package host
@@ -12,8 +12,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 )
+
+// CollectLess has the garbage of this process collected when its memory has grown to five times
+// what was in use, and not to twice of it. A build lives for a moment, so this takes a third of its
+// processor time away, for some memory. A GOGC in the environment stands.
+func CollectLess() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(400)
+	}
+}
 
 // Args returns the command line arguments without the program name.
 func Args() []string {

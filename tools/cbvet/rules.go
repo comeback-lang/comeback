@@ -33,7 +33,7 @@ var allowedImports = map[string]bool{
 }
 
 // hostImports are allowed in internal/host only.
-var hostImports = map[string]bool{"os": true, "os/exec": true, "runtime": true}
+var hostImports = map[string]bool{"os": true, "os/exec": true, "runtime": true, "runtime/debug": true}
 
 // embedImport holds the text of files in a program, as the comeback of the standard
 // library will. Only the packages in carried import it, each of which is source in

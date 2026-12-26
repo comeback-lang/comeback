@@ -7,6 +7,7 @@ import (
 )
 
 func main() {
+	host.CollectLess()
 	res := cli.Run(host.Args())
 	host.Stdout(res.Stdout)
 	host.Stderr(res.Stderr)
