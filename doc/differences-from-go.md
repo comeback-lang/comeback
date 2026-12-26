@@ -176,6 +176,17 @@ The features themselves are described, with programs, in the pages of the
 * A panic that would leave a cleanup method is a fatal error, which nothing recovers: a
   value that could not be cleaned up is never taken for one that was. The report also shows
   the panic that was on its way when the cleanup began, if there was one.
+* A stack has a fixed size, 1 MB, and never grows. Calls that go too deep are a fatal error
+  with a trace, as in Go, and no deferred call runs. A program that needs more is built with
+  `--stack-size=8MB`, which takes a power of two from 256KB to 1GB. A frame that is too large
+  for the stack is reported before it is entered: a large array belongs in a slice or behind
+  `new`. A function of C that takes more than is left is reported too. For that the program
+  listens to the signals SIGSEGV and SIGBUS from its start. A fault that is no overflow goes to
+  the handler that a library of C had installed before, or ends the program by its signal.
+  Where the program goes on after that, the signal stays with the library: an overflow in a
+  function of C is not reported any more, and one in a function of the program still is. The
+  stack is one that the program makes, so a function of C that asks the system for the bounds
+  of the stack of its thread gets those of another one.
 * A map keeps its entries in the order they were inserted, and a loop over a map may assign,
   delete and insert.
 * Every integer operation has one defined result: arithmetic wraps, a shift by the width of

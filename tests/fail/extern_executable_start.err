@@ -3,8 +3,8 @@ error[E1106]: `__executable_start` cannot be declared with `extern`
   |
 3 | extern func __executable_start() int32
   | ~~~~~~ `extern` declares a function that is written in C
-  |             ^^^^^^^^^^^^^^^^^^ the linker gives a program a variable of this name, which cb reads
+  |             ^^^^^^^^^^^^^^^^^^ the linker marks a place in memory with this name, and no function
   |
-note: the linker marks with `__executable_start` where a program starts in memory, and the support routines of cb read it for the trace of a panic: a function under the same name cannot be linked, so no program declares one, whatever it is built for
+note: `__executable_start` is where a program starts in memory: a call of it would run what lies there, which is no function, so no program declares one, whatever it is built for
 
 cb: found 1 error; run `cb explain E1106` to read more about it

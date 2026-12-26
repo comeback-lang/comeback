@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [10000] with length 10000
+  at panic_leaves_large_frame.cb:13:39, in main.at

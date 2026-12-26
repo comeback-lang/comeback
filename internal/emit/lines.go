@@ -151,7 +151,7 @@ func (e *emitter) locate(module string) string {
 			inside, here = !strings.Contains(line, " !dbg !"), ""
 			if inside {
 				name, file, at := definedName(line), made, 0
-				if name == e.entryName()[1:] && int(e.p.Main) < len(e.p.Funcs) {
+				if (name == e.entryName()[1:] || name == "cb.main") && int(e.p.Main) < len(e.p.Funcs) {
 					// What calls the function main of the program stands beside it: a
 					// debugger shows it as the last frame.
 					file = e.mainFile()

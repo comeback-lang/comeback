@@ -27,8 +27,8 @@ import "unsafe"
 // A record says which call of the program a frame stands at. The compiler writes it, as
 // constant data: each text is named by how far from the record it lies.
 type record struct {
-	function int32 // the name of the function; in a barrier, that of the method behind it
-	file     int32 // the name of the file; in a barrier, the type with the method, as "a `File`"
+	function int32 // the name of the function; in a barrier, that of the method behind it; in markValue, why it takes stack
+	file     int32 // the name of the file; in a barrier, the type with the method, as "a `File`"; in markValue, what it does
 	line     int32
 	column   int32
 	marks    int32
@@ -43,13 +43,14 @@ const (
 	markEntry    = 16 // the entry of the program, which stops every panic
 	markStops    = 32 // the function has deferred calls that may recover the panic
 	markEmpty    = 64 // the pad of the call does nothing but go on unwinding
+	markWhole    = 128 // the record is of a function, and not of a call in it
+	markValue    = 256 // the record is of a function that frees, copies or compares a value, or deletes one from a map
 )
 
 // A frame is one line of a trace.
 type frame struct {
-	at    unsafe.Ptr[record]
-	code  uint64             // where the frame has no record: the address it stands at
-	freed unsafe.Ptr[record] // the barrier below the frame: it was freeing a value then
+	at    unsafe.Ptr[record] // null for the first frame alone, when that is of no function to show
+	freed unsafe.Ptr[record] // the barrier or the markValue below the frame: it was freeing a value then, or as that says
 }
 
 // A trace holds the frames nearest the panic and the ones farthest from it, and counts
@@ -73,6 +74,13 @@ type panicking struct {
 	barrier unsafe.Ptr[record]    // the first barrier that the search came to
 	passed  unsafe.Ptr[record]    // a barrier whose next frame is still to come
 	whole   bool                  // the frames that follow are those of the report itself
+	// For a fatal error, what tells a chain of values from calls: no frame of the functions
+	// that free, copy or compare values is shown, so what they took lies between two that are.
+	here    uint64             // where the stack stands in the frame that the search is at
+	first   uint64             // the same for the first frame that is shown, or 0
+	last    uint64             // and for the last one so far
+	most    uint64             // the most stack between two frames, where the upper one freed a value
+	freeing unsafe.Ptr[record] // what the upper one of the two did
 	frames  int
 	trace   [nearest + farthest]frame
 }
@@ -82,6 +90,7 @@ type reporting struct {
 	spare  panicking             // for a fatal error that is no panic
 	first  unsafe.Ptr[panicking] // the panic whose value is asked for its text
 	second unsafe.Ptr[panicking] // the panic that left the method Error of that value
+	asked  bool                  // whether a value is asked for its text right now
 	// onWay is the panic that frames are being left for, and under it are those that
 	// were on their way before it. A panic sets out when the search has found where it
 	// stops, and is there until it is recovered, replaced, searched for again or reported.
@@ -114,6 +123,8 @@ extern func _Unwind_GetIP(context unsafe.Pointer) uint64
 
 extern func _Unwind_GetRegionStart(context unsafe.Pointer) uint64
 
+extern func _Unwind_GetCFA(context unsafe.Pointer) uint64
+
 extern func _Unwind_SetGR(context unsafe.Pointer, register int32, value uint64)
 
 extern func _Unwind_SetIP(context unsafe.Pointer, at uint64)
@@ -140,11 +151,6 @@ extern func spareStorage() unsafe.Ptr[reporting]
 //
 //cb:support cb.alloc.place
 extern func writeRequest()
-
-// codeStart returns the address the program is loaded at.
-//
-//cb:support cb.code.start
-extern func codeStart() uint64
 
 // ---- Raising
 
@@ -327,11 +333,12 @@ func stopped(p unsafe.Ptr[panicking]) {
 				write("panic: (the method `Error` of its value panicked too)\n")
 			} else {
 				r.second = p
+				r.asked = true
 				writeValue(unsafe.Addr(&p.value))
 			}
-			writeTrace(r.second, false)
+			writeTrace(r.second, false, 0)
 			write("the text was for this panic:\n")
-			writeTrace(r.first, false)
+			writeTrace(r.first, false, 0)
 		} else {
 			reportAll(p)
 			// The method may have been called because another panic was on its way. What
@@ -353,11 +360,221 @@ func exhausted() {
 		_Unwind_RaiseException(p)
 		toErrorOutput()
 		write("fatal error: out of memory\n")
-		// The statement has no record of its own: where it is was noted before it ran.
+		// The statement has no record of its own: where it is was noted before it ran. Its
+		// line stands for the first frame, unless that has the record of a call further up.
 		writeRequest()
-		writeTrace(p, true)
+		above := 0
+		if at := frameOf(p, 0).at; at == unsafe.Null || at.marks&markWhole != 0 {
+			above = 1
+		}
+		writeTrace(p, true, above)
+		writeEarlier()
 		flushOutput()
 		_exit(2)
+	}
+}
+
+// writeEarlier writes where the panics were raised that a fatal error got in the way of: the
+// one whose value was asked for its text, or those that frames were being left for. What went
+// wrong first is the one to look at. Their values are not asked for a text any more, since
+// little memory or stack is left.
+//
+//cb:nopanic
+func writeEarlier() {
+	unsafe {
+		r := spareStorage()
+		if r.asked {
+			write("the text was for this panic:\n")
+			if r.second != unsafe.Null {
+				writeTrace(r.second, false, 0)
+				write("which left the method `Error` of the value of this one:\n")
+			}
+			writeTrace(r.first, false, 0)
+			// The list is turned around while values are asked for a text: these came later.
+			for q := r.first.older; q != unsafe.Null; q = q.older {
+				write("replaced by a panic in a deferred call:\n")
+				writeTrace(q, false, 0)
+			}
+		}
+		for q := r.onWay; q != unsafe.Null; q = q.under {
+			if r.asked && follows(q, r.first) {
+				continue // it is shown above
+			}
+			write("while this panic was on its way:\n")
+			writeTrace(q, false, 0)
+			for o := q.older; o != unsafe.Null; o = o.older {
+				write("which had replaced this one:\n")
+				writeTrace(o, false, 0)
+			}
+		}
+	}
+}
+
+// follows reports whether a panic is in the list that starts at another one, or is that one.
+//
+//cb:nopanic
+func follows(p unsafe.Ptr[panicking], first unsafe.Ptr[panicking]) bool {
+	unsafe {
+		for q := first; q != unsafe.Null; q = q.older {
+			if q == p {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// overflowed ends the program where a function was called that the stack has no room for. needs
+// is what the variables of a function take that has many, and a text says so in words; it is 0
+// for any other. taken is what the calls before it have of the stack, where needs is given.
+// number is the place of the function in the table of functions, since its frame
+// may be one with that of its caller, and then no frame says that it was called. It is -1 where
+// that is not known, and -2 where a function of C went past the end of the stack. holds is the
+// size of the stack, usable what the frames of a program may take of it, and shown the size
+// that the program was built with: the address sanitizer has larger stacks.
+func overflowed(text unsafe.Pointer, length int64, needs int64, taken int64, number int64, holds int64, usable int64, shown int64) {
+	unsafe {
+		// The first line is written before the frames are looked at: the unwinder may fault
+		// where a function of C has left the stack in disorder.
+		p := fatalStorage()
+		toErrorOutput()
+		write("fatal error: stack overflow: ")
+		if needs > 0 {
+			writeBytes(text, length)
+			if needs > usable {
+				write(", and a goroutine may use ")
+				writeSize(shown)
+			} else {
+				write(", and less is left of the ")
+				writeSize(shown)
+				write(" that a goroutine may use")
+			}
+		} else {
+			write("a goroutine may use ")
+			writeSize(shown)
+			write(" of stack")
+		}
+		write("\n")
+		flushOutput()
+		_Unwind_RaiseException(p)
+		begun, above := false, 0
+		why := unsafe.Ptr[record](unsafe.Null)
+		if number >= 0 {
+			at := functionOf(int(number))
+			if at.marks&markValue != 0 {
+				// The first frame that is shown was doing this, and what is below it was not
+				// taken by calls. The values are what filled the stack where that is most of it.
+				i := 0
+				for i < min(p.frames, nearest)-1 && frameOf(p, i).at == unsafe.Null {
+					i++
+				}
+				frameOf(p, i).freed = at
+				if int64(p.last-p.first) < usable/2 {
+					why = at
+				}
+			} else if at.marks&markHidden == 0 {
+				begun = true
+				write("  at ")
+				writePlaceOf(at)
+				write(", in ")
+				writeText(at, at.function)
+				write("\n")
+				if first := frameOf(p, 0).at; first == unsafe.Null || first == at {
+					above = 1
+				}
+			}
+		}
+		writeTrace(p, begun, above)
+		// A frame that takes a good part of the stack is what is wrong, or the few calls above
+		// it. A smaller one did not fill it alone.
+		const most = 1 << 30
+		large := needs > usable/8
+		larger := shown * 2
+		if !large {
+			larger = shown * 8
+			if larger > most && shown < most {
+				larger = most
+			}
+		}
+		// What a stack of that size would hold, which is several times as much with the address
+		// sanitizer, and no more than the most.
+		times, kept := holds/shown, holds-usable
+		for min(larger*times, most)-kept < needs+taken && larger < most {
+			larger *= 2
+		}
+		if !large {
+			// Where the trace leaves calls out, it is they that filled the stack, whatever the
+			// last of them was at. Few calls did so with their variables, or with a chain of
+			// values, which may have a cleanup method of its own at the end.
+			if why == unsafe.Null && int64(p.most) > usable/2 {
+				why = p.freeing
+			}
+			if number == -2 {
+				write("note: a function of C that is called here took more than was left")
+			} else if why != unsafe.Null {
+				write("note: ")
+				if why.marks&markValue != 0 {
+					writeText(why, why.function)
+				} else {
+					write("what a value owns is freed before the value")
+				}
+				write(", so a long chain of values takes much stack")
+			} else if p.frames <= nearest+farthest && number == -1 {
+				write("note: a long chain of values takes much stack where it is freed, copied or compared, and so does a large array in a variable")
+			} else {
+				write("note: most often a function calls itself without end")
+			}
+			if larger <= most {
+				write("; a program that needs more stack is built with ")
+				writeFlag(larger)
+			}
+		} else if larger <= most && min(larger*times, most)-kept >= needs+taken {
+			write("note: a program that needs more stack is built with ")
+			writeFlag(larger)
+		} else {
+			write("note: no stack is larger than 1 GB; keep the value on the heap, in a slice or behind `new`")
+		}
+		write("\n")
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// writeSize writes the size of a stack, which is a power of two from 256 KB on.
+//
+//cb:nopanic
+func writeSize(n int64) {
+	unsafe {
+		if n < 1<<20 {
+			writeNumber(uint64(n >> 10))
+			write(" KB")
+		} else if n < 1<<30 {
+			writeNumber(uint64(n >> 20))
+			write(" MB")
+		} else {
+			writeNumber(uint64(n >> 30))
+			write(" GB")
+		}
+	}
+}
+
+// writeFlag writes how a program is built whose stacks have n bytes.
+//
+//cb:nopanic
+func writeFlag(n int64) {
+	write("`--stack-size=")
+	unsafe {
+		if n < 1<<20 {
+			writeNumber(uint64(n >> 10))
+			write("KB`")
+		} else if n < 1<<30 {
+			writeNumber(uint64(n >> 20))
+			write("MB`")
+		} else {
+			writeNumber(uint64(n >> 30))
+			write("GB`")
+		}
 	}
 }
 
@@ -369,7 +586,8 @@ func strayed(name string, number int64, above bool) {
 		_Unwind_RaiseException(p)
 		toErrorOutput()
 		writeStrayed(name, number, above)
-		writeTrace(p, false)
+		writeTrace(p, false, 0)
+		writeEarlier()
 		flushOutput()
 		_exit(2)
 	}
@@ -410,8 +628,10 @@ func reportAll(last unsafe.Ptr[panicking]) {
 				write("replaced by a panic in a deferred call:\n")
 			}
 			r.first = p
+			r.asked = true
 			writeValue(unsafe.Addr(&p.value))
-			writeTrace(p, false)
+			r.asked = false
+			writeTrace(p, false, 0)
 		}
 		turned(first)
 	}
@@ -433,14 +653,13 @@ func turned(p unsafe.Ptr[panicking]) unsafe.Ptr[panicking] {
 	}
 }
 
-// writeTrace writes one line for each frame. begun is set when the line of the statement
-// where the trace starts is written already: it stands for the first frame then, unless
-// that has a record, which is of a call further up.
+// writeTrace writes one line for each frame from a given one on. begun is set when the line
+// that says where the trace starts is written already.
 //
 //cb:nopanic
-func writeTrace(p unsafe.Ptr[panicking], begun bool) {
+func writeTrace(p unsafe.Ptr[panicking], begun bool, from int) {
 	unsafe {
-		for i := 0; i < p.frames; i++ {
+		for i := from; i < p.frames; i++ {
 			if i == nearest && p.frames > nearest+farthest {
 				write("  (")
 				writeNumber(uint64(p.frames - nearest - farthest))
@@ -449,28 +668,35 @@ func writeTrace(p unsafe.Ptr[panicking], begun bool) {
 			}
 			f := *frameOf(p, i)
 			if f.at == unsafe.Null {
-				if i == 0 && begun {
-					continue
-				}
-				write("  called from the code at ")
-				writeHex(f.code)
-				write("\n")
 				continue
 			}
-			if i == 0 && !begun {
-				write("  at ")
+			first := !begun
+			begun = true
+			if f.at.marks&markWhole != 0 {
+				// The call has no record, so its place is not known.
+				if first {
+					write("  inside ")
+				} else {
+					write("  called from inside ")
+				}
+				writeText(f.at, f.at.function)
+				write(", which starts at ")
+				writePlaceOf(f.at)
 			} else {
-				write("  called from ")
+				if first {
+					write("  at ")
+				} else {
+					write("  called from ")
+				}
+				writePlaceOf(f.at)
+				write(", in ")
+				writeText(f.at, f.at.function)
 			}
-			writeText(f.at, f.at.file)
-			write(":")
-			writeSigned(int64(f.at.line))
-			write(":")
-			writeSigned(int64(f.at.column))
-			write(", in ")
-			writeText(f.at, f.at.function)
 			if f.freed != unsafe.Null {
-				write(" (freeing ")
+				write(" (")
+				if f.freed.marks&markValue == 0 {
+					write("freeing ")
+				}
 				writeText(f.freed, f.freed.file)
 				write(")")
 			} else if f.at.marks&markDeferred != 0 {
@@ -478,6 +704,19 @@ func writeTrace(p unsafe.Ptr[panicking], begun bool) {
 			}
 			write("\n")
 		}
+	}
+}
+
+// writePlaceOf writes the place of a record.
+//
+//cb:nopanic
+func writePlaceOf(at unsafe.Ptr[record]) {
+	unsafe {
+		writeText(at, at.file)
+		write(":")
+		writeSigned(int64(at.line))
+		write(":")
+		writeSigned(int64(at.column))
 	}
 }
 
@@ -489,22 +728,6 @@ func writeText(at unsafe.Ptr[record], offset int32) {
 	unsafe {
 		text := unsafe.Add(unsafe.Pointer(at), int(offset))
 		writeBytes(unsafe.Add(text, 4), int64(*unsafe.Ptr[int32](text)))
-	}
-}
-
-// writeHex writes a number in hexadecimal.
-//
-//cb:nopanic
-func writeHex(n uint64) {
-	write("0x")
-	left := uint(64)
-	for left > 4 && n>>(left-4) == 0 {
-		left -= 4
-	}
-	const digits = "0123456789abcdef"
-	for left > 0 {
-		left -= 4
-		unsafe { writeBytes(unsafe.Add(unsafe.StringData(digits), int(n>>left&15)), 1) }
 	}
 }
 
@@ -531,10 +754,16 @@ func personality(version int32, actions int32, class uint64, p unsafe.Ptr[panick
 		return reasonGoOn
 	}
 	unsafe {
-		code := _Unwind_GetIP(context) - 1 // in the call, and not after it
+		// In the call, and not after it. Where the program itself touched the end of the
+		// stack, through a raw pointer, its frame stands at an instruction that has not
+		// run, and its line may be that of the one before.
+		code := _Unwind_GetIP(context) - 1
 		s := siteAt(unsafe.Ptr[byte](_Unwind_GetLanguageSpecificData(context)), code, _Unwind_GetRegionStart(context))
 		if actions&searching != 0 {
-			return passing(p, s, code)
+			if p.fatal != 0 {
+				p.here = _Unwind_GetCFA(context)
+			}
+			return passing(p, s, _Unwind_GetRegionStart(context))
 		}
 		if s.pad == 0 || passes(s) {
 			return reasonGoOn
@@ -586,7 +815,7 @@ func passes(s site) bool {
 // passing notes the frame that the search is at, and says whether it stops the panic.
 //
 //cb:nopanic
-func passing(p unsafe.Ptr[panicking], s site, code uint64) int32 {
+func passing(p unsafe.Ptr[panicking], s site, start uint64) int32 {
 	unsafe {
 		if s.actions == unsafe.Null {
 			// The call has no record. That is so for a fatal error which is no panic.
@@ -595,7 +824,13 @@ func passing(p unsafe.Ptr[panicking], s site, code uint64) int32 {
 			if p.fatal == 0 {
 				p.fatal = fatalUnknown
 			}
-			note(p, unsafe.Null, (code+1)-codeStart())
+			at := described(start)
+			if at != unsafe.Null && at.marks&markHidden != 0 {
+				at = unsafe.Null
+			}
+			if at != unsafe.Null || p.frames == 0 {
+				note(p, at)
+			}
 			return reasonGoOn
 		}
 		action := s.actions
@@ -627,7 +862,7 @@ func passing(p unsafe.Ptr[panicking], s site, code uint64) int32 {
 						return reasonFound
 					}
 				case marks&markHidden == 0:
-					note(p, at, 0)
+					note(p, at)
 					if marks&markStops != 0 && p.fatal == 0 {
 						setOut(p)
 						return reasonFound
@@ -642,15 +877,54 @@ func passing(p unsafe.Ptr[panicking], s site, code uint64) int32 {
 	}
 }
 
+// described returns the record of the function that starts at an address, or null for one that
+// has none: a function that a trace can show has two numbers before its first instruction, a
+// mark that tells them from code, and the place of its record in the table of the program.
+//
+//cb:nopanic
+func described(start uint64) unsafe.Ptr[record] {
+	unsafe {
+		before := unsafe.Ptr[uint64](unsafe.Pointer(uintptr(start - 16)))
+		if *before != 0x43424c414e474653 {
+			return unsafe.Null
+		}
+		return functionOf(int(*unsafe.Add(before, 1)))
+	}
+}
+
+// functionOf returns the record at a place in the table of functions.
+//
+//cb:nopanic
+func functionOf(number int) unsafe.Ptr[record] {
+	unsafe {
+		table := functionTable()
+		return unsafe.Ptr[record](unsafe.Add(unsafe.Pointer(table), int(*unsafe.Add(table, number))))
+	}
+}
+
+// functionTable returns the table of the records of functions. Each lies as many bytes from
+// the start of the table as its entry says.
+//
+//cb:support cb.code.functions
+extern func functionTable() unsafe.Ptr[int32]
+
 // note adds a frame to the trace of a panic.
 //
 //cb:nopanic
-func note(p unsafe.Ptr[panicking], at unsafe.Ptr[record], code uint64) {
+func note(p unsafe.Ptr[panicking], at unsafe.Ptr[record]) {
 	unsafe {
 		if p.whole {
 			return
 		}
-		*frameOf(p, p.frames) = frame{at: at, code: code, freed: p.passed}
+		if p.fatal != 0 && at != unsafe.Null {
+			if p.first == 0 {
+				p.first = p.here
+			} else if p.passed != unsafe.Null && p.here-p.last > p.most {
+				p.most, p.freeing = p.here-p.last, p.passed
+			}
+			p.last = p.here
+		}
+		*frameOf(p, p.frames) = frame{at: at, freed: p.passed}
 		p.passed = unsafe.Null
 		p.frames++
 	}

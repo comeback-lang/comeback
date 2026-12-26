@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -51,6 +50,8 @@ const (
 	markEntry    = 16
 	markStops    = 32
 	markEmpty    = 64
+	markWhole    = 128
+	markValue    = 256
 )
 
 // padType is what a pad is given: the panic, and a number that nothing reads.
@@ -176,7 +177,7 @@ func (e *emitter) symbol(at int32) string {
 		e.flight.wanted[at] = true
 		e.flight.pending = append(e.flight.pending, at)
 	}
-	return llvmir.Global(e.p.Funcs[at].Name)
+	return global(e.p.Funcs[at].Name)
 }
 
 // nothing returns what a call that the emitter writes passes for the panic to a function
@@ -200,7 +201,7 @@ func (e *emitter) runtime(name string) string {
 // Roots returns the functions of the package `runtime` that the emitter may call, by their
 // symbols: a program keeps them, and the module of a program has those it needs.
 func Roots() []string {
-	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality"}
+	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality"}
 }
 
 // ---- Records

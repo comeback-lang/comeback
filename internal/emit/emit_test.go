@@ -195,12 +195,19 @@ func TestOnlyWhatIsUsed(t *testing.T) {
 	}
 }
 
+// bare reports whether a line of the IR opens the routine that enters a stack. It is written
+// in the instructions of the machine, has no frame to probe, and touches no memory that the
+// sanitizer watches.
+func bare(line string) bool {
+	return strings.HasPrefix(line, "define internal i32 @cb.stack.enter(") && strings.Contains(line, " naked ")
+}
+
 // sanitizeMarksEveryFunction: the sanitizer only watches the functions that are
 // marked for it, and the support routines are where it is needed most.
 func sanitizeMarksEveryFunction(t *testing.T, p made) int {
 	ir := p.marked
 	for _, line := range strings.Split(ir, "\n") {
-		if strings.HasPrefix(line, "define ") && !strings.HasSuffix(strings.TrimSuffix(line, " personality ptr @cb.personality {"), " sanitize_address") && !strings.HasSuffix(line, " sanitize_address {") {
+		if strings.HasPrefix(line, "define ") && !bare(line) && !strings.Contains(line, " sanitize_address ") {
 			t.Fatalf("%s: a function is not marked for the sanitizer: %s", p.path, line)
 		}
 	}
@@ -633,12 +640,70 @@ func everyPadHasOneCall(t *testing.T, p made) int {
 func everyFunctionProbesItsFrame(t *testing.T, p made) int {
 	for _, ir := range []string{p.plain, p.marked} {
 		for _, line := range strings.Split(ir, "\n") {
-			if strings.HasPrefix(line, "define ") && !strings.Contains(line, ` "probe-stack"="inline-asm"`) {
+			if strings.HasPrefix(line, "define ") && !bare(line) && !strings.Contains(line, ` "probe-stack"="inline-asm"`) {
 				t.Fatalf("%s: a function that does not probe its frame: %s", p.path, line)
 			}
 		}
 	}
 	return 1
+}
+
+// TestDeferredCallsAreKnown: a function that puts off small calls is small itself, and does not
+// ask whether the stack has room. One that puts off a deep call, or itself, does.
+func TestDeferredCallsAreKnown(t *testing.T) {
+	ir := emitText(t, "deferred.cb", `package main
+
+func bump(n inout int) {
+	n++
+}
+
+func deep(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return deep(n-1) + 1
+}
+
+func small(n inout int, twice bool) {
+	defer bump(&n)
+	if twice {
+		defer bump(&n)
+	}
+}
+
+func large(n inout int) {
+	defer bump(&n)
+	defer deep(n)
+}
+
+func itself(n int) {
+	if n > 0 {
+		defer itself(n - 1)
+	}
+}
+
+func through(f func()) {
+	defer f()
+}
+
+func main() {
+	n := 0
+	small(&n, true)
+	large(&n)
+	itself(4)
+	through(func() { println("called") })
+	println(n)
+}
+`, emit.Options{})
+	all := definitions(ir)
+	for name, asks := range map[string]bool{"main.bump": false, "main.deep": true, "main.small": false, "main.large": true, "main.itself": true, "main.through": true} {
+		if all[name] == "" {
+			t.Errorf("`%s` is not in the program", name)
+		}
+		if got := strings.Contains(all[name], "@cb.stack.over("); got != asks {
+			t.Errorf("`%s` asks for room: %v, want %v\n%s", name, got, asks, all[name])
+		}
+	}
 }
 
 // TestLargeFrameAsksFirst: a function whose variables take much room is emitted as
@@ -689,16 +754,21 @@ func main() {
 }
 `, emit.Options{})
 	for _, want := range []string{
-		"define internal void @main.big(ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
-		"define internal void @main.wide(ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(i64 -1, ",
-		"stack overflow: `main.big` needs 2147483",
-		"stack overflow: `main.wide` needs 8796093022",
-		"stack overflow: `main.fill` needs 560000 bytes of stack",
-		"stack overflow: `main.init` needs 8000",
-		"stack overflow: setting the package variables needs 560000 bytes of stack",
+		"  call void @cb.stack.room(i64 2147483",
+		"  call void @cb.stack.room(i64 8796093022",
+		"\"`main.big` needs 2147483",
+		"\"`main.wide` needs 8796093022",
+		"\"`main.fill` needs 560000 bytes of stack",
+		"\"`main.init` needs 8000",
+		"\"setting the package variables needs 560000 bytes of stack",
 	} {
 		if !strings.Contains(ir, want) {
 			t.Errorf("the IR does not hold %q", want)
+		}
+	}
+	for _, name := range []string{"main.big", "main.wide"} {
+		if body := strings.Split(definitions(ir)[name], "\n"); len(body) != 6 || !strings.HasPrefix(body[3], "  call void @cb.stack.room(") || body[4] != "  unreachable" {
+			t.Errorf("`%s` does more than to report that no stack holds it:\n%s", name, strings.Join(body, "\n"))
 		}
 	}
 	for _, line := range strings.Split(ir, "\n") {
@@ -740,14 +810,18 @@ func main() {
 `, emit.Options{})
 	for _, want := range []string{
 		"  call void @cb.stack.room(i64 8000",
-		"stack overflow: `main.big` needs 8000",
-		"  call void @cb.stack.init()",
-		"define internal void @main.big(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(",
-		"define internal void @cb.thunk.0(ptr %self, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(i64 160000, ",
-		"stack overflow: a call of `main.Table.First` through an interface needs 160000 bytes of stack",
+		"\"`main.big` needs 8000",
+		"\"a call of `main.Table.First` through an interface needs 160000 bytes of stack",
 	} {
 		if !strings.Contains(ir, want) {
 			t.Errorf("the IR does not hold %q", want)
+		}
+	}
+	all := definitions(ir)
+	for name, asks := range map[string]string{"main.big": "  call void @cb.stack.room(i64 8000", "cb.thunk.0": "  call void @cb.stack.room(i64 160000, "} {
+		body := strings.Split(all[name], "\n")
+		if len(body) < 4 || !strings.Contains(body[0], ") noinline ") || !strings.HasPrefix(body[3], asks) {
+			t.Errorf("`%s` does not ask first, in a function of its own:\n%s", name, strings.Join(body, "\n"))
 		}
 	}
 	frames := 0
@@ -763,7 +837,7 @@ func main() {
 	if frames < 3 {
 		t.Errorf("%d functions were emitted in two parts, want at least big, main and the thunk", frames)
 	}
-	if strings.Contains(ir, "define internal void @main.small(i64 %p0, ptr %r0) \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" {\nentry:\n  call void @cb.stack.room(") {
+	if strings.Contains(all["main.small"], "@cb.stack.room(") {
 		t.Error("a function with a small frame asks for room")
 	}
 	if plain := emitText(t, "plain.cb", "package main\n\nfunc main() {\n\tprintln(1)\n}\n", emit.Options{}); strings.Contains(plain, "cb.stack") {

@@ -6473,12 +6473,12 @@ around the main of comeback, so a second function of that name cannot be linked.
 module of WebAssembly starts in __main_void in the same way, and the name is kept on
 every target, so that a program that builds for one builds for the others.
 
-environ is a variable of the C library, which the support routines of cb read: a
-function declared under that name could not be linked with it. __stack_low is a variable
-too: the linker of WebAssembly gives it to every module, and cb reads it to report a
-stack that overflows. The linkers of Linux and macOS give a program __executable_start
-and _mh_execute_header, which mark where it starts in memory, and cb reads them for the
-trace of a panic. These names are kept on every target as well.
+__stack_low is a variable: the linker of WebAssembly gives it to every module, and cb
+reads it to report a stack that overflows, so a function declared under that name could
+not be linked with it. environ is a variable of the C library, and __executable_start and
+_mh_execute_header are what the linkers of Linux and macOS mark the start of a program
+with: a call of one would run what is no code. These names are kept on every target as
+well.
 
 init is no name in comeback: it marks the functions of a package that run before main,
 and nothing can call one. A C function of that name could not be called either. The

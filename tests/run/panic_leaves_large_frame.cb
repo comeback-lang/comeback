@@ -1,0 +1,55 @@
+package main
+
+// A function whose variables take much room is made of two parts. A panic leaves it as it
+// leaves every other function: its deferred calls run, what it owns is freed, and a function
+// further out may stop the panic. It may also stop one itself.
+
+type Grid [10000]int
+
+type Held struct{ name string }
+
+func (h inout Held) cleanup() { println("freed", h.name) }
+
+func at(g Grid, i int) int { return g[i] }
+
+func sum(n int) int {
+	held := Held{name: "in sum"}
+	defer println("sum returns")
+	var g Grid
+	for i := 0; i < 10; i++ {
+		g[i] = i
+	}
+	println("holds", held.name)
+	return at(g, n) + g[1]
+}
+
+func tried(n int) (got int) {
+	defer func() {
+		if r := recover(); r != none {
+			println("stopped")
+			got = -1
+		}
+	}()
+	return sum(n)
+}
+
+func itself(n int) (got int) {
+	var g Grid
+	defer func() {
+		if r := recover(); r != none {
+			println("stopped by itself")
+			got = g[1]
+		}
+	}()
+	g[1] = 7
+	return at(g, n)
+}
+
+func main() {
+	println(tried(3))
+	println(tried(10000))
+	println(itself(10001))
+	var g Grid
+	defer println("main returns")
+	println(at(g, 10002))
+}

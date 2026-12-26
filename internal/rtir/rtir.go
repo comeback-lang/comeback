@@ -29,7 +29,7 @@ type Group struct {
 // (stackGroup).
 func Groups(on target.Target) []Group {
 	groups := cGroups(on)
-	groups = append(groups, outGroup(), printGroup(), floatGroup(), mistakeGroup(), whereGroup(), allocGroup(), fatalGroup(on), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
+	groups = append(groups, outGroup(), printGroup(), floatGroup(), mistakeGroup(), whereGroup(), allocGroup(), fatalGroup(), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
 	return groups
 }
 
@@ -408,27 +408,22 @@ entry:
 }
 
 // fatalGroup has what the report of a fatal error needs of the machine: storage that is
-// there when no memory is left, and the address the program is loaded at, which the
-// linker names.
-func fatalGroup(on target.Target) Group {
-	start := "__executable_start"
-	if on.System == "darwin" {
-		start = "_mh_execute_header"
-	}
+// there when no memory is left, and the table of the functions that a trace can show.
+func fatalGroup() Group {
 	return Group{
 		Name:     "fatal",
-		Routines: []string{"cb.fatal.spare", "cb.code.start"},
+		Routines: []string{"cb.fatal.spare", "cb.code.functions"},
 		Text: `@cb.fatal.storage = internal global [` + strconv.Itoa(SpareStorage) + ` x i8] zeroinitializer, align 16
-@` + start + ` = external global i8
 
 define internal ptr @cb.fatal.spare() {
 entry:
   ret ptr @cb.fatal.storage
 }
 
-define internal i64 @cb.code.start() {
+; The table of the records that say which function a frame is of. The module has it.
+define internal ptr @cb.code.functions() {
 entry:
-  ret i64 ptrtoint (ptr @` + start + ` to i64)
+  ret ptr @cb.functions
 }
 `,
 	}

@@ -173,23 +173,22 @@ func (e *emitter) drop(s mir.Stmt) {
 	}
 }
 
-// finish ends a function the emitter wrote for a type, with the one parameter %p, out
-// of what it gathered since the state of the function under construction was set aside.
-func (e *emitter) finish(state saved, comment string, name string) {
-	e.finishWith(state, comment, name, "ptr %p")
-}
-
-// finishWith is finish for a function with other parameters.
-func (e *emitter) finishWith(state saved, comment string, name string, params string) {
+// finish ends a function the emitter wrote for a type or for a call, out of what it gathered
+// since the state of the function under construction was set aside. It has the one parameter
+// %p, unless the definition names others.
+func (e *emitter) finish(state saved, d definition) {
 	e.line("ret void")
 	e.guard("cb made a mistake: a value is freed or copied as an alternative it is not; please report it")
 	e.close()
-	lines := []string{"; " + comment, "define internal void " + name + "(" + params + ")" + e.attributes() + e.personality() + " {", "entry:"}
-	lines = append(lines, e.head...)
-	lines = append(lines, e.body...)
-	lines = append(lines, "}")
+	d.lines = []string{}
+	d.lines = append(d.lines, e.head...)
+	d.lines = append(d.lines, e.body...)
+	if len(d.params) == 0 {
+		d.params = []string{"ptr %p"}
+	}
+	text := e.define(d)
 	e.back(state)
-	e.made = append(e.made, strings.Join(lines, "\n"))
+	e.made = append(e.made, text)
 }
 
 // parts calls do for every part of a struct, a tuple, an array or a value with
@@ -261,10 +260,11 @@ func (e *emitter) dropping(t types.Type) string {
 		k = t
 	}
 	if name, ok := e.drops[k]; ok {
-		return name
+		return e.again(name, t)
 	}
 	name := "@cb.drop." + strconv.Itoa(len(e.drops))
 	e.drops[k] = name
+	says := e.frees(name, t)
 	state := e.aside()
 	e.m.Declare("void @free(ptr)")
 	if T.HasCleanup(t) {
@@ -330,7 +330,7 @@ func (e *emitter) dropping(t types.Type) string {
 			broken("a free of a value of the type " + T.String(t))
 		}
 	}
-	e.finish(state, "frees what "+article(T.String(t))+" owns", name)
+	e.finish(state, definition{comment: "; frees what " + article(T.String(t)) + " owns", name: name, needs: e.doing("freeing", t) + " needs", says: says})
 	return name
 }
 
@@ -468,7 +468,7 @@ func (e *emitter) around(node types.Type, link int, before bool, name string) st
 	if before {
 		part = "before"
 	}
-	e.finish(state, "frees what "+article(T.String(node))+" owns "+part+" its field "+T.Field(s, link).Name, name)
+	e.finish(state, definition{comment: "; frees what " + article(T.String(node)) + " owns " + part + " its field " + T.Field(s, link).Name, name: name, needs: e.doing("freeing", node) + " needs", says: e.frees(name, node)})
 	return name
 }
 
@@ -478,10 +478,11 @@ func (e *emitter) keeping(t types.Type) string {
 	T := e.p.Types
 	u := T.Stored(t)
 	if name, ok := e.keeps[u]; ok {
-		return name
+		return e.again(name, t)
 	}
 	name := "@cb.keep." + strconv.Itoa(len(e.keeps))
 	e.keeps[u] = name
+	says := e.copies(name, t)
 	state := e.aside()
 	switch T.Kind(u) {
 	case types.KindString:
@@ -492,7 +493,7 @@ func (e *emitter) keeping(t types.Type) string {
 	default:
 		broken("a copy of a value of the type " + T.String(t) + ", which is not copied")
 	}
-	e.finish(state, "takes the counts of a copy of "+article(T.String(t)), name)
+	e.finish(state, definition{comment: "; takes the counts of a copy of " + article(T.String(t)), name: name, needs: e.doing("copying", t) + " needs", says: says})
 	return name
 }
 
@@ -517,10 +518,11 @@ func (e *emitter) cloning(t types.Type) string {
 	T := e.p.Types
 	u := T.Stored(t)
 	if name, ok := e.clones[u]; ok {
-		return name
+		return e.again(name, t)
 	}
 	name := "@cb.clone." + strconv.Itoa(len(e.clones))
 	e.clones[u] = name
+	says := e.copies(name, t)
 	state := e.aside()
 	switch T.Kind(u) {
 	case types.KindSlice:
@@ -595,7 +597,7 @@ func (e *emitter) cloning(t types.Type) string {
 	default:
 		broken("a copy of a value of the type " + T.String(t))
 	}
-	e.finish(state, "makes the bytes of "+article(T.String(t))+" a copy that owns what it holds", name)
+	e.finish(state, definition{comment: "; makes the bytes of " + article(T.String(t)) + " a copy that owns what it holds", name: name, needs: e.doing("copying", t) + " needs", says: says})
 	return name
 }
 

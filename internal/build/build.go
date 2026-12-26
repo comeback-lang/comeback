@@ -352,7 +352,8 @@ func Build(opts Options) (string, bool) {
 		// Only cb check marks a library, and nothing builds one: it has no main.
 		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
 	}
-	ir := emit.Emit(program, emit.Options{Sanitize: opts.Sanitize, Target: opts.Target, Lines: traced(opts.Target)})
+	how := emit.Options{Sanitize: opts.Sanitize, Target: opts.Target, Lines: traced(opts.Target)}
+	ir := emit.Emit(program, how)
 
 	output := opts.Output
 	if output == "" {
@@ -384,7 +385,7 @@ func Build(opts Options) (string, bool) {
 	if err != nil {
 		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
 	}
-	diags = link(opts, program, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
+	diags = link(opts, program, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
 	if err := host.RemoveAll(dir); err != nil && len(diags) == 0 {
 		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
@@ -468,7 +469,8 @@ func oneStep(opts Options, both []string, linker []string, output string) []stri
 }
 
 // manifest writes the LLVM IR beside the executable to be, and the clang command that
-// builds the executable from it.
+// builds the executable from it. Nothing compares the frames that this makes with what the
+// checks of the stack leave for them: see measured.
 func manifest(opts Options, ir string, output string) []diag.Diagnostic {
 	llPath := output + ".ll"
 	if err := host.WriteFile(llPath, ir); err != nil {
@@ -488,10 +490,12 @@ func manifest(opts Options, ir string, output string) []diag.Diagnostic {
 
 // link has clang turn LLVM IR into the executable: into an object file first, unless one
 // is kept that clang made of the same IR, and the object file into the executable.
+// The program is emitted again, as how says, when clang made a frame that is larger than
+// what the checks of the stack leave for it.
 // temporary is the path of the files that go between, without an extension. A function
 // of C that the program declares and the linker does not find is reported where the
 // program declares it.
-func link(opts Options, program mir.Program, ir string, temporary string, output string) []diag.Diagnostic {
+func link(opts Options, program mir.Program, how emit.Options, ir string, temporary string, output string) []diag.Diagnostic {
 	if opts.EmitLL {
 		// A copy for the user. clang reads one of its own, which nothing else can change
 		// before it does.
@@ -508,13 +512,42 @@ func link(opts Options, program mir.Program, ir string, temporary string, output
 		return diags
 	}
 	objectPath := temporary + ".o"
-	if diags := compile(opts, clang, joined(irFlags(opts), both, []string{"-c"}), ir, temporary+".ll", objectPath, output); len(diags) > 0 {
-		return diags
+	args := joined(irFlags(opts), both, []string{"-c"})
+	if measured(opts) {
+		args = append(args, "-fstack-usage")
+	}
+	how.Frames = map[string]int64{}
+	for round, done := 1, false; !done; round++ {
+		frames, diags := compile(opts, clang, args, ir, temporary, output)
+		if len(diags) > 0 {
+			return diags
+		}
+		done = true
+		if measured(opts) {
+			larger, wrong := emit.Larger(ir, frames, how)
+			if round < mostRounds {
+				for name, size := range larger {
+					how.Frames[name] = size
+					done = false
+				}
+			}
+			if mode, _ := host.Getenv("CB_FRAMES"); done && wrong != "" && mode == "strict" {
+				return mistake([]string{"a frame does not fit what the checks of the stack leave for it: " + wrong})
+			}
+		}
+		if !done {
+			ir = emit.Emit(program, how)
+			if opts.EmitLL {
+				if err := host.WriteFile(output+".ll", ir); err != nil {
+					return fileError("cannot write `"+output+".ll`", err)
+				}
+			}
+		}
 	}
 
 	// The math library last: on some targets LLVM turns an operation on floating
 	// point numbers into a call of it.
-	args := joined(both, linker, []string{"-o", output, objectPath, "-lm"})
+	args = joined(both, linker, []string{"-o", output, objectPath, "-lm"})
 	out, err := host.Run(clang.Path, args)
 	if err != nil || out.Code != 0 {
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
@@ -536,14 +569,31 @@ func link(opts Options, program mir.Program, ir string, temporary string, output
 	return []diag.Diagnostic{}
 }
 
-// compile writes the object file that clang makes of LLVM IR with the given arguments.
+// mostRounds is how often a program is emitted and compiled at the most. The sizes only
+// grow, and as a rule they are right at the second time. A frame that has more than its
+// share after the last meets the guard below the stack at the worst, and no other memory: the
+// program is right, and only the report of its overflow may be lost. The tests of cb have the
+// build fail there, with CB_FRAMES=strict.
+const mostRounds = 4
+
+// measured reports whether the frames of a program are compared with what was counted for
+// them. The stack of WebAssembly has no limit to compare with. The address sanitizer makes
+// its frames in a way that clang reports no size for, and has room for larger ones; one that
+// takes more still is reported by the sanitizer itself, which finds the guard.
+func measured(opts Options) bool {
+	return !opts.Target.WASI && !opts.Sanitize
+}
+
+// compile writes the object file that clang makes of LLVM IR with the given arguments, and
+// returns what clang reports of the frames, when it was asked for that.
 // An object that is kept for the same IR and the same arguments is taken as it is, and
-// one that clang made without a word is kept. output is the executable to be, which a
-// message names.
-func compile(opts Options, clang toolchain.Clang, args []string, ir string, llPath string, objectPath string, output string) []diag.Diagnostic {
+// one that clang made without a word is kept. temporary is the path of the files, without
+// an extension, and output is the executable to be, which a message names.
+func compile(opts Options, clang toolchain.Clang, args []string, ir string, temporary string, output string) (string, []diag.Diagnostic) {
+	llPath, objectPath := temporary+".ll", temporary+".o"
 	kept, diags := keptObjects()
 	if len(diags) > 0 {
-		return diags
+		return "", diags
 	}
 	// With AddressSanitizer an object holds the path of the file its IR came from, which
 	// is another one in every build.
@@ -556,32 +606,40 @@ func compile(opts Options, clang toolchain.Clang, args []string, ir string, llPa
 	if key == "" {
 		kept = objects{}
 	}
-	if object, found := kept.find(key); found {
+	if whole, found := kept.find(key); found {
+		frames, object := unpacked(whole)
 		if err := host.WriteFile(objectPath, object); err != nil {
-			return fileError("cannot write `"+objectPath+"`", err)
+			return "", fileError("cannot write `"+objectPath+"`", err)
 		}
-		return []diag.Diagnostic{}
+		return frames, []diag.Diagnostic{}
 	}
 	if err := host.WriteFile(llPath, ir); err != nil {
-		return fileError("cannot write `"+llPath+"`", err)
+		return "", fileError("cannot write `"+llPath+"`", err)
 	}
 	args = joined(args, []string{"-o", objectPath, llPath})
 	out, err := host.Run(clang.Path, args)
 	if err != nil || out.Code != 0 {
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
-			return missing
+			return "", missing
 		}
-		return clangFailed(opts, clang, args, out, err, output)
+		return "", clangFailed(opts, clang, args, out, err, output)
 	}
 	if lost := dropped(out.Stderr); lost != "" {
-		return mistake([]string{"clang left the debug line information out: " + lost})
+		return "", mistake([]string{"clang left the debug line information out: " + lost})
 	}
-	if out.Stderr == "" {
+	// The sizes are a second look at what was counted: without them the program is right too.
+	// An object that came without them is not kept, or no later build would look again.
+	frames, whole := "", true
+	if measured(opts) {
+		frames, err = host.ReadFile(temporary + ".su")
+		whole = err == nil
+	}
+	if out.Stderr == "" && whole {
 		if object, err := host.ReadFile(objectPath); err == nil {
-			kept.keep(key, object, maxObjects)
+			kept.keep(key, packed(frames, object), maxObjects)
 		}
 	}
-	return []diag.Diagnostic{}
+	return frames, []diag.Diagnostic{}
 }
 
 // missingForWASI says which part of the toolchain for WebAssembly is missing, in words of

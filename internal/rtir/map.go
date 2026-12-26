@@ -522,10 +522,12 @@ absent:
 ; Removes the entry under a key, if the map has one, and frees what its key and its
 ; value own: last, and from a copy of the entry, when the map no longer has it. Freeing
 ; a value can run a cleanup method of the program, and a method that reads the map
-; must not find the entry that is being freed. Its position stays behind, empty. Its slot of the index is freed, and each slot after it, up to the next free
-; one, moves back into the gap unless that would put it before the slot its hash
-; names: a search for it starts there and would no longer reach it.
-define internal void @cb.map.delete(ptr %m, ptr %desc, ptr %key) {
+; must not find the entry that is being freed. The caller has the room for the copy, or
+; gives null where an entry owns nothing. Its position stays behind, empty. Its slot of the
+; index is freed, and each slot after it, up to the next free one, moves back into the gap
+; unless that would put it before the slot its hash names: a search for it starts there and
+; would no longer reach it.
+define internal void @cb.map.delete(ptr %m, ptr %desc, ptr %key, ptr %taken) {
 entry:
   %stored = call i64 @cb.map.hash(ptr %desc, ptr %key)
   %slot = call i64 @cb.map.find(ptr %m, ptr %desc, ptr %key, i64 %stored)
@@ -534,8 +536,12 @@ entry:
 remove:
   %stride = load i64, ptr %desc
   %found = call ptr @cb.map.at(ptr %m, i64 %stride, i64 %slot)
-  %taken = alloca i8, i64 %stride, align 16
+  %owns = icmp ne ptr %taken, null
+  br i1 %owns, label %copy, label %clear
+copy:
   call void @llvm.memcpy.p0.p0.i64(ptr %taken, ptr %found, i64 %stride, i1 false)
+  br label %clear
+clear:
   call void @llvm.memset.p0.i64(ptr %found, i8 0, i64 %stride, i1 false)
   %livep = getelementptr inbounds { ptr, ptr, i64, i64, i64, i64 }, ptr %m, i32 0, i32 3
   %live = load i64, ptr %livep
@@ -552,8 +558,8 @@ remove:
   store i64 0, ptr %freed
   br label %scan
 scan:
-  %gap = phi i64 [ %slot, %remove ], [ %gap2, %cont ]
-  %before = phi i64 [ %slot, %remove ], [ %j, %cont ]
+  %gap = phi i64 [ %slot, %clear ], [ %gap2, %cont ]
+  %before = phi i64 [ %slot, %clear ], [ %j, %cont ]
   %jbump = add i64 %before, 1
   %j = and i64 %jbump, %mask
   %jp = getelementptr inbounds i64, ptr %index, i64 %j
@@ -601,6 +607,8 @@ dead:
   br label %skip
 set:
   store i64 %f, ptr %firstp
+  br i1 %owns, label %gone2, label %done
+gone2:
   call void @cb.map.gone(ptr %desc, ptr %taken)
   br label %done
 done:

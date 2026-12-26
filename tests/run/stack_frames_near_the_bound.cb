@@ -1,0 +1,164 @@
+package main
+
+// A function whose variables take 8 KB, or 16 KB on macOS, asks whether the stack has that
+// room before it is entered. Those here take a little less or a little more, so that some
+// reach the bound only with what the frame holds beside the variables.
+
+func fill1008(n int) int {
+	var row [1008]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1009(n int) int {
+	var row [1009]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1010(n int) int {
+	var row [1010]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1011(n int) int {
+	var row [1011]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1012(n int) int {
+	var row [1012]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1013(n int) int {
+	var row [1013]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1014(n int) int {
+	var row [1014]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1015(n int) int {
+	var row [1015]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1016(n int) int {
+	var row [1016]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1017(n int) int {
+	var row [1017]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill1018(n int) int {
+	var row [1018]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2032(n int) int {
+	var row [2032]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2033(n int) int {
+	var row [2033]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2034(n int) int {
+	var row [2034]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2035(n int) int {
+	var row [2035]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2036(n int) int {
+	var row [2036]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2037(n int) int {
+	var row [2037]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2038(n int) int {
+	var row [2038]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2039(n int) int {
+	var row [2039]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2040(n int) int {
+	var row [2040]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2041(n int) int {
+	var row [2041]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func fill2042(n int) int {
+	var row [2042]int
+	row[n] = n
+	return row[n] + row[0] + len(row)
+}
+
+func main() {
+	total := 0
+	total += fill1008(3)
+	total += fill1009(3)
+	total += fill1010(3)
+	total += fill1011(3)
+	total += fill1012(3)
+	total += fill1013(3)
+	total += fill1014(3)
+	total += fill1015(3)
+	total += fill1016(3)
+	total += fill1017(3)
+	total += fill1018(3)
+	total += fill2032(3)
+	total += fill2033(3)
+	total += fill2034(3)
+	total += fill2035(3)
+	total += fill2036(3)
+	total += fill2037(3)
+	total += fill2038(3)
+	total += fill2039(3)
+	total += fill2040(3)
+	total += fill2041(3)
+	total += fill2042(3)
+	println(total)
+}

@@ -72,13 +72,12 @@ func CFunctions(on target.Target) map[string]CFunction {
 }
 
 // Reserved reports whether name is one that a program cannot declare with `extern`,
-// because the module of a program defines it, or holds it as something that is no
-// function: `main`, where the system starts the program; `__main_void`, where a module
-// of WebAssembly starts; `environ`, a variable of the C library that the routines
-// read; and `__stack_low`, a variable the linker of WebAssembly gives a module, which
-// the routines read for the low end of the stack; and `__executable_start` and
-// `_mh_execute_header`, which the linkers of Linux and macOS give a program, and from
-// which the routines count the address of an instruction. The answer is the same for every
+// because the module of a program defines it, or because it is known to be no function:
+// `main`, where the system starts the program; `__main_void`, where a module
+// of WebAssembly starts; `__stack_low`, a variable the linker of WebAssembly gives a
+// module, which the routines read for the low end of the stack; `environ`, a variable of
+// the C library; and `__executable_start` and `_mh_execute_header`, with which the linkers
+// of Linux and macOS mark where a program starts in memory. The answer is the same for every
 // target, so that a program that builds for one builds for the others. Every other
 // name the module defines holds a dot, which no name of comeback and no declaration
 // with `extern` can hold; a test reads the text of the routines and holds the list to

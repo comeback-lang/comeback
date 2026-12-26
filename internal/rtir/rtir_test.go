@@ -108,6 +108,7 @@ func groupsAreComplete(t *testing.T, all []Group) {
 		for name := range names(used, g.Text) {
 			switch {
 			case external[name], calls[name]:
+			case name == "cb.functions": // the module has it: the records of the functions of the program
 			case owner[name] == "":
 				t.Errorf("group %s uses @%s, which nothing defines or declares", g.Name, name)
 			case !within[owner[name]]:
@@ -169,6 +170,7 @@ func TestGroupsAssemble(t *testing.T) {
 	ofRuntime := map[string]string{
 		"uncomparable": "void @runtime.uncomparable({ ptr, i64, ptr }, i8)",
 		"exhausted":    "void @runtime.exhausted()",
+		"overflowed":   "void @runtime.overflowed(ptr, i64, i64, i64, i64, i64, i64, i64)",
 	}
 	module := func(groups []Group) string {
 		var b strings.Builder
@@ -194,6 +196,9 @@ func TestGroupsAssemble(t *testing.T) {
 				}
 			}
 			b.WriteString(g.Text + "\n")
+			if g.Name == "fatal" {
+				b.WriteString("@cb.functions = external global i32\n")
+			}
 		}
 		return b.String()
 	}

@@ -126,6 +126,8 @@ Flags:
 
     -o output             write the executable to this path instead
     -O                    optimize the program
+    --stack-size=8MB      give every goroutine a stack of this size instead of 1MB: a
+                          power of two from 256KB to 1GB
     --target=wasm32-wasip1
                           build a WebAssembly module for WASI instead, named as the
                           executable with .wasm added; it needs wasi-libc (see
@@ -155,6 +157,8 @@ the current directory.
 Flags:
 
     -O                    optimize the program
+    --stack-size=8MB      give every goroutine a stack of this size instead of 1MB: a
+                          power of two from 256KB to 1GB
     --sanitize=address    build with AddressSanitizer, which stops the program at the
                           first memory error and says where; for work on cb itself
     --diagnostics=json    report errors as JSON, one object a line (default: text)
@@ -213,6 +217,7 @@ func usageError(name string, problem string) Result {
 func parseRequest(name string, args []string) (request, string) {
 	req := request{}
 	isBuild, isRun := name == "build", name == "run"
+	stack := int64(0)
 	i := 1
 	for i < len(args) {
 		arg := args[i]
@@ -247,6 +252,14 @@ func parseRequest(name string, args []string) (request, string) {
 				return request{}, "unknown target " + strconv.Quote(name) + "; the one target besides this machine is wasm32-wasip1, and without --target cb builds for this machine"
 			}
 			req.opts.Target = on
+		case arg == "--stack-size":
+			return request{}, "the size is part of the flag: write --stack-size=8MB"
+		case strings.HasPrefix(arg, "--stack-size="):
+			size, problem := stackSize(strings.TrimPrefix(arg, "--stack-size="))
+			if problem != "" {
+				return request{}, problem
+			}
+			stack = size
 		case arg == "--sanitize=address":
 			req.opts.Sanitize = true
 		case strings.HasPrefix(arg, "--sanitize"):
@@ -311,8 +324,51 @@ func parseRequest(name string, args []string) (request, string) {
 	if req.opts.Sanitize && req.opts.Target.WASI {
 		return request{}, "--sanitize=address cannot build for " + req.opts.Target.Name + ": AddressSanitizer does not support WebAssembly"
 	}
+	if stack != 0 {
+		on := target.Or(req.opts.Target)
+		if on.WASI {
+			return request{}, "--stack-size has no effect for " + on.Name + ": the stack of a WebAssembly module is a part of its memory, and has 8MB"
+		}
+		on.Stack = stack
+		req.opts.Target = on
+	}
 	req.opts.Color = !req.opts.JSON && host.StderrIsTerminal()
 	return req, ""
+}
+
+// stackSize reads the size after --stack-size, and returns it in bytes or says what is
+// wrong with it.
+func stackSize(text string) (int64, string) {
+	number, unit := text, int64(0)
+	for _, u := range []struct {
+		name  string
+		bytes int64
+	}{{"KB", 1 << 10}, {"MB", 1 << 20}, {"GB", 1 << 30}} {
+		if strings.HasSuffix(text, u.name) {
+			number, unit = strings.TrimSuffix(text, u.name), u.bytes
+		}
+	}
+	n, err := strconv.ParseUint(number, 10, 31)
+	if err != nil && unit != 0 && number != "" && strings.Trim(number, "0123456789") == "" {
+		return 0, "a stack of " + text + " is too large: the largest is --stack-size=" + target.ShowSize(target.LargestStack)
+	}
+	if err != nil || unit == 0 {
+		return 0, strconv.Quote(text) + " is not a size: write a number and KB, MB or GB, as in --stack-size=8MB"
+	}
+	size := int64(n) * unit
+	switch {
+	case size < target.SmallestStack:
+		return 0, "a stack of " + text + " is too small: the smallest is --stack-size=" + target.ShowSize(target.SmallestStack)
+	case size > target.LargestStack:
+		return 0, "a stack of " + text + " is too large: the largest is --stack-size=" + target.ShowSize(target.LargestStack)
+	case size&(size-1) != 0:
+		above := int64(target.SmallestStack)
+		for above < size {
+			above *= 2
+		}
+		return 0, "the size of a stack is a power of two, which " + text + " is not: write --stack-size=" + target.ShowSize(above/2) + " or --stack-size=" + target.ShowSize(above)
+	}
+	return size, ""
 }
 
 func runBuild(args []string) Result {
@@ -337,7 +393,7 @@ func buildsSomething(arg string) bool {
 	case arg == "-O", arg == "-o", arg == "--emit-ll", arg == "--emit-mir":
 		return true
 	}
-	return arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
+	return arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
 }
 
 // checkRefuses says why cb check takes no such flag, and which command does.
@@ -346,6 +402,8 @@ func checkRefuses(arg string) string {
 	switch flag {
 	case "-O":
 		return "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"
+	case "--stack-size":
+		return "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"
 	case "--sanitize":
 		return "cb check runs no program, so it has nothing to sanitize: --sanitize=address belongs to cb build and cb run"
 	}

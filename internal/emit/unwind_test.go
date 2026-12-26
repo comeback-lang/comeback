@@ -73,12 +73,15 @@ func TestCallsThatPanicHavePads(t *testing.T) {
 		all := definitions(ir)
 		for name, text := range all {
 			head, _, _ := strings.Cut(text, "\n")
+			if bare(head) {
+				continue
+			}
 			for _, want := range []string{` uwtable `, ` "frame-pointer"="all"`} {
 				if !strings.Contains(head, want) {
 					t.Errorf("%s: `%s` has no%s: %s", on, name, want, head)
 				}
 			}
-			if strings.HasPrefix(name, "main") && !strings.Contains(name, "$") && !strings.Contains(head, " personality ptr @cb.personality {") {
+			if (strings.HasPrefix(name, "main.") || name == "cb.main") && !strings.Contains(name, "$") && !strings.Contains(head, " personality ptr @cb.personality {") {
 				t.Errorf("%s: `%s` does not name the personality: %s", on, name, head)
 			}
 			if strings.Contains(text, " invoke ") && !strings.Contains(head, " personality ") {

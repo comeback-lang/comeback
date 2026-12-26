@@ -1,0 +1,58 @@
+package main
+
+// Deleting from a map takes the entry out and frees it aside. The room for that is not in the
+// frame of the function that deletes: one that calls itself would take it in every call, and
+// here that is 3 MB in a stack of 1 MB.
+
+type Session struct {
+	name  string
+	stats [120]int
+}
+
+func walk(n int, sessions inout map[int]Session) int {
+	if n == 0 {
+		return 0
+	}
+	if n%1000 == 0 {
+		delete(sessions, n)
+	}
+	return walk(n-1, &sessions) + 1
+}
+
+// The value leaves the map, and its key is freed there.
+func take(n int, visits inout map[string]int) int {
+	if n == 0 {
+		return 0
+	}
+	if n%1000 == 0 {
+		println(delete(visits, name(n)) or { 0 })
+	}
+	return take(n-1, &visits) + 1
+}
+
+func name(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return name(n/10) + "0123456789"[n%10:n%10+1]
+}
+
+// A deletion that finds nothing takes no room for an entry, which has 2.4 MB here.
+type Table struct {
+	name string
+	rows [300000]int
+}
+
+func nothing() int {
+	tables := map[int]Table{}
+	delete(tables, 1)
+	return len(tables)
+}
+
+func main() {
+	byNumber := map[int]Session{1000: Session{name: name(1)}, 1001: Session{name: name(2)}}
+	println(walk(3000, &byNumber), len(byNumber))
+	byName := map[string]int{name(1000): 10, name(3000): 30, name(3001): 31}
+	println(take(3000, &byName), len(byName))
+	println(nothing())
+}

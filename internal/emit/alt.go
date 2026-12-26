@@ -230,7 +230,7 @@ func (e *emitter) mapLookup(s mir.Stmt, owns bool) {
 	if s.Rv == mir.RvMapTake {
 		// The value leaves the map: the entry is removed, and only its key is freed
 		// with it.
-		e.freeing(mt, "", "void "+e.rt("cb.map.delete")+"(ptr "+m+", ptr "+e.describe(mt, false)+", ptr "+key+")")
+		e.takeOut(m, mt, key, false)
 	} else if owns {
 		// A copy of what the map holds, with its own counts.
 		e.keepAt(room, elem)

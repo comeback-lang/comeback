@@ -28,7 +28,7 @@ most: a larger type is a compile error, and a larger allocation ends the program
 `out of memory`. The stack takes the first 8 MiB of memory, and memory grows to 2 GiB at
 most. A frame of 64 KiB or more that does not fit ends with the stack overflow message, as
 natively; runaway recursion in smaller frames ends in a trap of the runtime, where natively
-it ends in a signal. A function declared `extern` is one of wasi-libc, and the types of
+it is reported with a trace. `--stack-size` does not hold for this target. A function declared `extern` is one of wasi-libc, and the types of
 package `c` have the widths of that target: `c.long` and `c.size_t` take 32 bits. Nothing
 unwinds on WebAssembly yet: a panic prints its value and its position and ends the program,
 no deferred call runs, and `recover` never gets one. That, goroutines, and the page that

@@ -81,10 +81,10 @@ func TestEveryBareNameOfTheRoutinesIsReserved(t *testing.T) {
 			}
 		}
 	}
-	if found < 2 {
-		t.Errorf("the test found %d bare names in the routines, and `environ` and `__stack_low` are two", found)
+	if found == 0 {
+		t.Error("the test found no bare name in the routines, and `__stack_low` is one")
 	}
-	for _, name := range []string{"main", "__main_void", "environ", "__stack_low"} {
+	for _, name := range []string{"main", "__main_void", "environ", "__stack_low", "__executable_start", "_mh_execute_header"} {
 		if !Reserved(name) {
 			t.Errorf("`%s` is not reserved", name)
 		}

@@ -1,10 +1,10 @@
 package main
 
 // A function whose variables take much room asks, before it is entered, whether the
-// stack still has that room. Here it has: 800 KB for the array, and as much again for
+// stack still has that room. Here it has: 80 KB for the array, and as much again for
 // the copy a method gets of its receiver.
 
-type Grid [100000]int
+type Grid [10000]int
 
 func (g Grid) Sum() int {
 	total := 0

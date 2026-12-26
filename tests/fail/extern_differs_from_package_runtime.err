@@ -4,7 +4,7 @@ error[E1105]: this declaration of `exit` does not pass what cb itself passes to 
 4 | extern func exit(status int64)
   |             ^^^^^^^^^^^^^^^^^^ declared here as a function that takes (an integer of 64 bits) and returns nothing
   |
-note: every program built by cb calls `exit` in its own support routines, as a function of C that takes (an integer of 32 bits) and returns nothing; parameter 1 differs
+note: the support routines of cb call `exit`, as a function of C that takes (an integer of 32 bits) and returns nothing; parameter 1 differs
 note: a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean
 help: declare `exit` as the C library of the target does, with the types of package `c` where it names a type of C
 

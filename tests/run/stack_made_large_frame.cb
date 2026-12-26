@@ -1,0 +1,29 @@
+// A function that the compiler makes for a type may hold a large value too: the one that copies
+// a map holds a key, here of 80 KB, and the one that frees an entry a whole one. The room for it
+// is asked for as for any other function.
+package main
+
+type Key [10000]int
+
+type Row struct {
+	key  Key
+	name string
+}
+
+func filled(n int) Key {
+	var k Key
+	k[n] = n
+	return k
+}
+
+func main() {
+	m := map[Key]string{}
+	m[filled(1)] = "one"
+	m[filled(2)] = "two"
+	other := clone(m)
+	delete(m, filled(1))
+	println(len(m), len(other), other[filled(1)] or { "none" }, m[filled(2)] or { "none" })
+	rows := map[int]Row{7: Row{key: filled(3), name: "row " + "three"}}
+	delete(rows, 7)
+	println(len(rows))
+}

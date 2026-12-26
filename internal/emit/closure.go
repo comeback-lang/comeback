@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/comeback-lang/comeback/internal/llvmir"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/types"
@@ -72,7 +71,7 @@ func (e *emitter) entry(index int32, owning bool) string {
 	if known, ok := e.entries[key]; ok {
 		return known
 	}
-	name = llvmir.Global(name)
+	name = global(name)
 	e.entries[key] = name
 	state := e.aside()
 	params := []string{"ptr %env"}
@@ -116,21 +115,22 @@ func (e *emitter) entry(index int32, owning bool) string {
 	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
-	e.made = append(e.made, e.define("; calls "+f.Name+" through a function value", name, params, lines, needs(f.Name), f.Span))
+	e.made = append(e.made, e.define(definition{comment: "; calls " + f.Name + " through a function value", name: name, params: params, lines: lines, needs: needs(f.Name), span: f.Span, says: e.announced()}))
 	e.back(state)
 	return name
 }
 
 // envFree returns the name of the function that frees the environment of a function
-// value that owns what it captured: the captured values, and the allocation.
-func (e *emitter) envFree(index int32) string {
+// value of type t that owns what it captured: the captured values, and the allocation.
+func (e *emitter) envFree(index int32, t types.Type) string {
 	f := e.p.Funcs[index]
 	key := f.Name + " free"
 	if known, ok := e.entries[key]; ok {
-		return known
+		return e.again(known, t)
 	}
-	name := llvmir.Global(f.Name + "$free")
+	name := global(f.Name + "$free")
 	e.entries[key] = name
+	says := e.freesFunc(name, t)
 	state := e.aside()
 	e.m.Declare("void @free(ptr)")
 	env := e.envType(f)
@@ -145,14 +145,14 @@ func (e *emitter) envFree(index int32) string {
 		}
 	}
 	e.line("call void @free(ptr %p)")
-	e.finish(state, "frees what a function value of "+f.Name+" captured", name)
+	e.finish(state, definition{comment: "; frees what a function value of " + f.Name + " captured", name: name, needs: "freeing a function value needs", says: says})
 	return name
 }
 
 // closure emits an RvClosure.
 func (e *emitter) closure(s mir.Stmt) {
 	f := e.p.Funcs[s.Func]
-	at, _ := e.address(s.Dest)
+	at, t := e.address(s.Dest)
 	code := e.entry(s.Func, s.Flag)
 	env := "null"
 	switch {
@@ -160,7 +160,7 @@ func (e *emitter) closure(s mir.Stmt) {
 	case s.Flag:
 		ty := e.envType(f)
 		env = e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + sizeOf(ty) + ")")
-		e.line("store ptr " + e.envFree(s.Func) + ", ptr " + env)
+		e.line("store ptr " + e.envFree(s.Func, t) + ", ptr " + env)
 		for i, arg := range s.Args {
 			field := e.def("getelementptr inbounds " + ty + ", ptr " + env + ", i32 0, i32 " + strconv.Itoa(i+1))
 			if held := f.Locals[f.Params[i]]; held.Borrow != mir.BorrowNone {
@@ -278,7 +278,7 @@ func (e *emitter) recordOf(holder int32) record {
 
 // runOf returns the name of the function that runs a record of a deferred call.
 func (e *emitter) runOf(function int32) string {
-	return llvmir.Global(e.p.Funcs[function].Name + "$run")
+	return global(e.p.Funcs[function].Name + "$run")
 }
 
 // recordSize returns the bytes that the record of an RvDefer takes in the frame.
@@ -372,11 +372,12 @@ func (e *emitter) deferCall(s mir.Stmt) {
 		} else {
 			e.line("call " + call)
 		}
+		d := definition{comment: "; runs a deferred call", name: run, needs: needs(f.Name)}
 		if e.f.Stops {
-			e.finishWith(state, "runs a deferred call, which may recover the panic that is kept at %from", run, "ptr %p, ptr %from")
-		} else {
-			e.finish(state, "runs a deferred call", run)
+			d.comment += ", which may recover the panic that is kept at %from"
+			d.params = []string{"ptr %p", "ptr %from"}
 		}
+		e.finish(state, d)
 	}
 	if len(e.putOff) > 0 {
 		e.line("store i8 1, ptr " + e.recordOf(s.Dest.Root).set)
@@ -504,11 +505,29 @@ func (e *emitter) runsOne(code string, rec string, head string, unwinds func(cal
 	if e.f.Stops {
 		call = "void " + code + "(ptr " + rec + ", ptr " + e.slotOfPanic() + ")"
 	}
+	if names := e.runners(); len(names) > 0 && len(e.putOff) == 0 {
+		e.body = append(e.body, callsOneOf+strings.Join(names, ", "))
+	}
 	if !e.flight.unwinds || e.sealed || !e.deferringPanics() {
 		e.line("call " + call)
 	} else {
 		unwinds(call, head)
 	}
+}
+
+// runners returns the functions that run the records of the function being emitted, which are
+// all that its list can hold.
+func (e *emitter) runners() []string {
+	names, seen := []string{}, map[int32]bool{}
+	for _, b := range e.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && !seen[s.Func] {
+				seen[s.Func] = true
+				names = append(names, e.runOf(s.Func))
+			}
+		}
+	}
+	return names
 }
 
 // deferringPanics reports whether a panic, or the search for the frame that stops one, can

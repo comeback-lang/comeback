@@ -43,15 +43,15 @@ test:
 # every fix the compiler offers in a must-fail case is applied and the result compiled,
 # every program that the README and doc/ show is run, and the exit program of the closed
 # enums is given one more member. Then clang is asked for the widths of the types of
-# package `c` on every target. Last, the debug line information of every run case is read
-# back.
+# package `c` on every target. The debug line information of every run case is read back.
+# Last, programs that use up their stack are run, and their reports are compared.
 #
 # The cases run side by side, as many at a time as the machine has processors. A suite
 # that is still too long for one job is run in parts, by jobs side by side: `just golden
 # 2/3` runs the second part of three, and the parts of one count run every case exactly
 # once between them. sanitize, panics and wasi take a part in the same way.
 golden shard="": build
-    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds|TestStackOverflowIsReported|TestReportNamesTheValues|TestNoteOfARecursion|TestProposedStackIsEnough|TestMergedFramesAreAskedFor|TestLargeFramesInARow|TestHandlerOfCIsKept|TestFaultBelowTheStackIsReported|TestCThatUsesUpTheStack)$' -count=1 -timeout 30m -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build

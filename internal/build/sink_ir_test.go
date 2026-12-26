@@ -110,5 +110,5 @@ func attributesOf(ir string, name string) string {
 		return ""
 	}
 	rest := ir[at+len("define internal void "+name+"(ptr %p0)"):]
-	return rest[:strings.Index(rest, " {")]
+	return rest[:strings.Index(rest, " {\n")]
 }

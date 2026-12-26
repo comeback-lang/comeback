@@ -53,8 +53,8 @@ func (c *checker) externReserved(decl int32) bool {
 		d.Primary.Text = "a module of WebAssembly has a variable of this name, which cb reads"
 		d.Notes = []string{"the linker of WebAssembly gives every module the variable `__stack_low`, the low end of its stack, and the support routines of cb read it to report a stack overflow: a function under the same name cannot be linked, so no program declares one, whatever it is built for"}
 	case "__executable_start", "_mh_execute_header":
-		d.Primary.Text = "the linker gives a program a variable of this name, which cb reads"
-		d.Notes = []string{"the linker marks with `" + name + "` where a program starts in memory, and the support routines of cb read it for the trace of a panic: a function under the same name cannot be linked, so no program declares one, whatever it is built for"}
+		d.Primary.Text = "the linker marks a place in memory with this name, and no function"
+		d.Notes = []string{"`" + name + "` is where a program starts in memory: a call of it would run what lies there, which is no function, so no program declares one, whatever it is built for"}
 	case "init":
 		d.Primary.Text = "`init` is no name that code can call"
 		d.Notes = []string{"in comeback `init` names the functions of a package that run by themselves before `main`: nothing can call one, so a C function of that name could not be called either"}
@@ -65,8 +65,8 @@ func (c *checker) externReserved(decl int32) bool {
 		if !rtir.Reserved(name) {
 			return false
 		}
-		d.Primary.Text = "the C library has a variable of this name, which every program uses"
-		d.Notes = []string{"`" + name + "` is no function in C, and the support routines of cb read it as what it is: a declaration of a function under the same name cannot be linked"}
+		d.Primary.Text = "the C library has a variable of this name, and no function"
+		d.Notes = []string{"`" + name + "` is no function in C: a call of it would run what the variable holds, which is no code"}
 	}
 	c.report(d)
 	return true
@@ -472,7 +472,7 @@ func (c *checker) differsFromRuntime(fi int32, own []string, gives string, what 
 		Message: "this declaration of `" + f.Name + "` does not pass what cb itself passes to that function",
 		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "declared here as a function that " + passed(params, result)},
 		Notes: []string{
-			"every program built by cb calls `" + f.Name + "` in its own support routines, as a function of C that " + passed(own, gives) + "; " + what + " differs",
+			"the support routines of cb call `" + f.Name + "`, as a function of C that " + passed(own, gives) + "; " + what + " differs",
 			"a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean",
 		},
 	}

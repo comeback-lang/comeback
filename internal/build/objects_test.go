@@ -28,7 +28,7 @@ for arg; do
 	previous=$arg
 done
 echo $kind >> '`+record+`'
-if [ $kind = c ]; then printf %s "$CB_TEST_OBJECT" > "$output"; `+says+`; else cp "$object" "$output"; fi
+if [ $kind = c ]; then printf %s "$CB_TEST_OBJECT" > "$output"; [ -n "$CB_TEST_NO_SIZES" ] || : > "${output%.o}.su"; `+says+`; else cp "$object" "$output"; fi
 `)
 	return record
 }
@@ -89,6 +89,11 @@ func TestObjectOfTheSameIRIsReused(t *testing.T) {
 	step("turned off", program, Options{}, "cl", "two")
 	t.Setenv(CacheVariable, cache)
 	step("turned on again", program, Options{}, "l", "one")
+	t.Setenv("CB_TEST_NO_SIZES", "1")
+	three := strings.Replace(program, "(1)", "(3)", 1)
+	step("clang says nothing of the frames", three, Options{}, "cl", "two")
+	step("and is asked again", three, Options{}, "cl", "two")
+	t.Setenv("CB_TEST_NO_SIZES", "")
 
 	// A damaged file is no object, and the build that finds it writes it again.
 	kept, err := host.ListFiles(filepath.Join(cache, "objects"))

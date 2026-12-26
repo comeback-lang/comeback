@@ -711,25 +711,7 @@ func main() {
 }
 `
 
-// A frame of 7.6 MB: it fits a stack of 8 MB, unless the environment of the program
-// takes a good part of that stack first. The stack keeps 256 KiB in reserve, so about
-// 520 kB are left for the environment: far more than a usual one, and less than the
-// 600 kB the test adds. The test cannot add much more than that: macOS gives a program
-// at most 1 MiB of arguments and environment together.
-const tightFrame = `package main
-
-func big(n int) int {
-	var a [950000]int
-	a[n] = n
-	return a[n] + a[0]
-}
-
-func main() {
-	println(big(3))
-}
-`
-
-// A frame of 2 GiB, which no stack is asked to hold.
+// A frame of 2 GiB, which no stack holds.
 const twoGigabytes = `package main
 
 type Block [1 << 28]int
@@ -748,102 +730,87 @@ func main() {
 
 // TestLargeFrameIsReported: a function whose variables do not fit the stack ends the
 // program with a message that names it, not with a signal and never by reaching other
-// memory. The size of the stack is set here, so that the answer does not depend on
-// the machine: with 1 MB the frame does not fit, and with 32 MB it does.
+// memory. The stack is the program's own: neither the limit that the system sets for the
+// first thread of a program nor the environment, which lies on that stack, takes a part in
+// the answer.
 func TestLargeFrameIsReported(t *testing.T) {
 	whole(t)
 	if os.Getenv("CB_GOLDEN") == "" {
 		t.Skip("golden suite is off; run `just golden`")
 	}
 	run := runner(os.Getenv("CB_BIN"))
-	dir := t.TempDir()
-	path := filepath.Join(dir, "frame.cb")
-	if err := os.WriteFile(path, []byte(largeFrame), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// The environment of the program is a part of its stack. extra is how many
-	// variables of 100000 bytes it gets beyond the usual ones.
-	extra := 0
-	under := func(kilobytes string, program string) (string, string, int) {
-		cmd := exec.Command("sh", "-c", "ulimit -s "+kilobytes+" && exec \"$0\"", program)
-		cmd.Env = os.Environ()
-		for i := 0; i < extra; i++ {
-			cmd.Env = append(cmd.Env, "CB_TEST_FILL_"+strconv.Itoa(i)+"="+strings.Repeat("x", 100000))
-		}
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		err := cmd.Run()
-		status := 0
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			status = exit.ExitCode()
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		return stdout.String(), stderr.String(), status
-	}
-	for _, flags := range [][]string{{"build"}, {"build", "-O"}} {
-		name := strings.Join(flags, " ")
-		program := filepath.Join(dir, "frame"+strings.ReplaceAll(name, " ", ""))
-		res, err := run(append(flags, "-o", program, path))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res.Exit != 0 {
-			t.Fatalf("cb %s: status %d\n%s", name, res.Exit, res.Stderr)
-		}
-		want := "fatal error: stack overflow: `main.big` needs 8000040 bytes of stack\n  at frame.cb:3:1, in main.big\n"
-		if stdout, stderr, status := under("1024", program); stdout != "" || stderr != want || status != 2 {
-			t.Errorf("cb %s, with a stack of 1 MB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
-		}
-		if stdout, stderr, status := under("32768", program); stdout != "3\n" || stderr != "" || status != 0 {
-			t.Errorf("cb %s, with a stack of 32 MB: status %d\n stdout: %q\n stderr: %q", name, status, stdout, stderr)
-		}
-
-		// The room that is left is counted from the top of the stack, above the
-		// environment, and not from where main stands.
-		tight := filepath.Join(dir, "tight.cb")
-		if err := os.WriteFile(tight, []byte(tightFrame), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		program = filepath.Join(dir, "tight"+strings.ReplaceAll(name, " ", ""))
-		if res, err := run(append(flags, "-o", program, tight)); err != nil || res.Exit != 0 {
-			t.Fatalf("cb %s: %v, status %d\n%s", name, err, res.Exit, res.Stderr)
-		}
-		if stdout, stderr, status := under("8192", program); stdout != "3\n" || stderr != "" || status != 0 {
-			t.Errorf("cb %s, 7.6 MB on a stack of 8 MB: status %d\n stdout: %q\n stderr: %q", name, status, stdout, stderr)
-		}
-		extra = 6
-		want = "fatal error: stack overflow: `main.big` needs 7600040 bytes of stack\n  at tight.cb:3:1, in main.big\n"
-		if stdout, stderr, status := under("8192", program); stdout != "" || stderr != want || status != 2 {
-			t.Errorf("cb %s, 7.6 MB on a stack of 8 MB with an environment of 600 kB: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, status, stdout, stderr, want)
-		}
-		extra = 0
-
-		// A frame of 2 GiB is not entered, whatever the system says about the stack:
-		// with the usual 8 MB, and with the largest stack this user may ask for, which
-		// is no limit at all on Linux and 64 MB on macOS (where asking for "unlimited"
-		// is refused, so the shell asks for its hard limit).
-		two := filepath.Join(dir, "two.cb")
-		if err := os.WriteFile(two, []byte(twoGigabytes), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		program = filepath.Join(dir, "two"+strings.ReplaceAll(name, " ", ""))
-		if res, err := run(append(flags, "-o", program, two)); err != nil || res.Exit != 0 {
-			t.Fatalf("cb %s: %v, status %d\n%s", name, err, res.Exit, res.Stderr)
-		}
-		want = "fatal error: stack overflow: `main.big` needs 2147483688 bytes of stack\n  at two.cb:5:1, in main.big\n"
-		for _, limit := range []string{"8192", "$(ulimit -H -s)"} {
-			if stdout, stderr, status := under(limit, program); stdout != "before\n" || stderr != want || status != 2 {
-				t.Errorf("cb %s, 2 GiB with a stack of %s: status %d\n stdout: %q\n stderr: %q\n   want: %q", name, limit, status, stdout, stderr, want)
-			}
+	const small, note = "fatal error: stack overflow: `main.big` needs ", "note: a program that needs more stack is built with "
+	for _, test := range []struct {
+		name, source, stack string
+		stdout, stderr      string
+	}{
+		{"large", largeFrame, "", "",
+			small + "8000040 bytes of stack, and a goroutine may use 1 MB\n  at large.cb:3:1, in main.big\n  called from large.cb:10:10, in main.main\n" + note + "`--stack-size=8MB`\n"},
+		{"large", largeFrame, "4MB", "",
+			small + "8000040 bytes of stack, and a goroutine may use 4 MB\n  at large.cb:3:1, in main.big\n  called from large.cb:10:10, in main.main\n" + note + "`--stack-size=8MB`\n"},
+		{"large", largeFrame, "8MB", "3\n", ""},
+		{"two", twoGigabytes, "", "before\n",
+			small + "2147483688 bytes of stack, and a goroutine may use 1 MB\n  at two.cb:5:1, in main.big\n  called from two.cb:13:10, in main.main\nnote: no stack is larger than 1 GB; keep the value on the heap, in a slice or behind `new`\n"},
+		{"two", twoGigabytes, "1GB", "before\n",
+			small + "2147483688 bytes of stack, and a goroutine may use 1 GB\n  at two.cb:5:1, in main.big\n  called from two.cb:13:10, in main.main\nnote: no stack is larger than 1 GB; keep the value on the heap, in a slice or behind `new`\n"},
+	} {
+		for _, optimize := range []string{"", "-O"} {
+			t.Run(strings.Trim(test.name+" "+test.stack+optimize, " "), func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				path, program := filepath.Join(dir, test.name+".cb"), filepath.Join(dir, test.name)
+				if err := os.WriteFile(path, []byte(test.source), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				args := []string{"build", "-o", program}
+				if test.stack != "" {
+					args = append(args, "--stack-size="+test.stack)
+				}
+				if optimize != "" {
+					args = append(args, optimize)
+				}
+				if res, err := run(append(args, path)); err != nil || res.Exit != 0 {
+					t.Fatalf("%v, status %d\n%s", err, res.Exit, res.Stderr)
+				}
+				status := 0
+				if test.stderr != "" {
+					status = 2
+				}
+				// The smallest stack a shell gives to a program, the usual one, and the
+				// largest this user may ask for, which is no limit on Linux and 64 MB on
+				// macOS (where asking for "unlimited" is refused, so the shell asks for its
+				// hard limit); and an environment of 600 kB.
+				for _, limit := range []string{"1024", "8192", "$(ulimit -H -s)"} {
+					cmd := exec.Command("sh", "-c", "ulimit -s "+limit+" && exec \"$0\"", program)
+					cmd.Env = os.Environ()
+					for i := 0; i < 6 && limit == "8192"; i++ {
+						cmd.Env = append(cmd.Env, "CB_TEST_FILL_"+strconv.Itoa(i)+"="+strings.Repeat("x", 100000))
+					}
+					var stdout, stderr bytes.Buffer
+					cmd.Stdout, cmd.Stderr = &stdout, &stderr
+					got := 0
+					var exit *exec.ExitError
+					if err := cmd.Run(); errors.As(err, &exit) {
+						got = exit.ExitCode()
+					} else if err != nil {
+						t.Fatal(err)
+					}
+					if stdout.String() != test.stdout || stderr.String() != test.stderr || got != status {
+						t.Errorf("a limit of %s: status %d, want %d\n stdout: %q\n   want: %q\n stderr: %q\n   want: %q", limit, got, status, stdout.String(), test.stdout, stderr.String(), test.stderr)
+					}
+				}
+			})
 		}
 	}
 }
 
 // TestMain runs the tests of this package with no object files kept: every build starts
-// clang, and nothing is left in the cache of the user.
+// clang, and nothing is left in the cache of the user. A build fails where a frame does not
+// fit what the checks of the stack leave for it.
 func TestMain(m *testing.M) {
+	if err := os.Setenv("CB_FRAMES", "strict"); err != nil {
+		panic(err)
+	}
 	if err := os.Setenv("CB_CACHE", "off"); err != nil {
 		panic(err)
 	}

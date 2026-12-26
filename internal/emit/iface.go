@@ -202,7 +202,7 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	if name, ok := e.thunks[k]; ok {
 		return name
 	}
-	name := "@cb.thunk." + strconv.Itoa(len(e.thunks))
+	name := "@" + thunkPrefix + strconv.Itoa(len(e.thunks))
 	e.thunks[k] = name
 	sel := T.MethodOf(c, method, pkg)
 	if T.IsShared(c) && sel.Method.Mode != types.ModeDefault {
@@ -310,7 +310,7 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 	lines := []string{}
 	lines = append(lines, e.head...)
 	lines = append(lines, e.body...)
-	text := e.define(note, name, params, lines, "a call of `"+callee.Name+"` through an interface needs", callee.Span)
+	text := e.define(definition{comment: note, name: name, params: params, lines: lines, needs: "a call of `" + callee.Name + "` through an interface needs", span: callee.Span, says: e.announced()})
 	e.back(state)
 	e.made = append(e.made, text)
 	return name
@@ -589,7 +589,7 @@ func (e *emitter) entryPoint() string {
 	e.line("ret i32 0")
 	e.guard("cb made a mistake: the error that main returned has no value; please report it")
 	e.close()
-	lines := []string{"define i32 " + e.entryName() + "()" + e.attributes() + e.personality() + " {", "entry:"}
+	lines := []string{"define i32 " + e.entryName() + "()" + e.attributes() + e.announced() + e.personality() + " {", "entry:"}
 	lines = append(lines, e.head...)
 	lines = append(lines, roomsHere)
 	lines = append(lines, e.body...)

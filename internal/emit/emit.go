@@ -35,6 +35,9 @@ type Options struct {
 	Sanitize bool          // mark every function for AddressSanitizer
 	Target   target.Target // what the program is built for; the zero Target is the machine cb runs on
 	Lines    bool          // write debug line information: see lines.go
+	// Frames holds the sizes of frames that turned out larger than was counted for them, by
+	// the name of the function: see Larger.
+	Frames map[string]int64
 	// wrong, when set, is a layout other than the target's, which the tests give the
 	// emitter to see the checks of the program catch it.
 	wrong types.Layout
@@ -57,6 +60,7 @@ type emitter struct {
 	absent   map[types.Type]bool   // the optional types that the program has a constant `none` of
 	tys      map[types.Type]string // the LLVM type of each type asked for so far
 	drops    map[types.Type]string // the functions that free what a value of a type owns
+	deletes  map[deletion]string   // the functions that delete from a map of a type
 	keeps    map[types.Type]string // the functions that take a count for every string a value of a type holds
 	sized    []types.Type          // the types with alternatives whose room the compiler computed itself, in order
 
@@ -117,11 +121,18 @@ type emitter struct {
 	personal      bool
 	sealed        bool
 	hidden        bool
+	first         bool        // the entry of the program calls it
 	span          source.Span // the statement being emitted
 	next          mir.Term    // how its block ends
 	bitsOf        []bool      // the locals that hold the bits of an unsigned number: see unsigned
 	unmade        []bool      // the strings made of bytes that are read where the bytes are: see mir.ReadInPlace
 	lines         lines       // the debug line information of the module: see lines.go
+
+	// The records that describe the functions a trace can show, and the number of each in
+	// their table: see announced.
+	described     map[description]int
+	describedList []description
+	worked        map[string]work // what the functions do that cb made for types: see works
 }
 
 // Emit returns the LLVM IR of a program.
@@ -129,6 +140,7 @@ func Emit(p mir.Program, opts Options) string {
 	e := emitter{p: p, opts: opts, used: map[string]bool{}, eqs: map[types.Type]string{}, hashes: map[types.Type]string{}, descs: map[types.Type]string{}, absent: map[types.Type]bool{}, made: []string{}}
 	e.tys, e.sized = map[types.Type]string{}, []types.Type{}
 	e.drops, e.keeps = map[types.Type]string{}, map[types.Type]string{}
+	e.deletes, e.worked = map[deletion]string{}, map[string]work{}
 	e.keyDescs = map[types.Type]string{}
 	e.clones = map[types.Type]string{}
 	e.typeDescs, e.typeList = map[types.Type]string{}, []types.Type{}
@@ -137,6 +149,10 @@ func Emit(p mir.Program, opts Options) string {
 	e.fits, e.inlined = map[types.Type]bool{}, []types.Type{}
 	e.entries = map[string]string{}
 	e.on = target.Or(opts.Target)
+	if opts.Sanitize {
+		e.on = e.on.Watch()
+	}
+	e.described, e.describedList = map[description]int{}, []description{}
 	e.layout = e.on.Layout
 	if opts.wrong.Pointer != 0 {
 		e.layout = opts.wrong
@@ -148,7 +164,7 @@ func Emit(p mir.Program, opts Options) string {
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
 	e.begin(e.mainFile())
 	for _, g := range p.Globals {
-		e.m.Variable(llvmir.Global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
+		e.m.Variable(global(g.Name) + " = internal global " + e.ty(g.Type) + " zeroinitializer")
 	}
 	e.prepare()
 	functions := []string{}
@@ -198,6 +214,19 @@ func Emit(p mir.Program, opts Options) string {
 		finders, rooms = e.finders(), e.rooms()
 		settled = len(e.flight.pending) == 0 && len(e.typeList) == types &&
 			len(e.finderList) == seen && len(e.used) == routines && (shim != "" || !e.asked())
+		if settled && !e.on.WASI && !e.used["cb.stack.over"] {
+			// The first function that is deep brings the report of an overflow, and with it
+			// functions of the package `runtime`.
+			if asks, _ := e.deepOf(groups, functions, finders, show, shim); len(asks) > 0 || e.used["cb.stack.room"] {
+				e.rt("cb.stack.over")
+				settled = false
+			}
+		}
+	}
+	asks, leaves := map[string]bool{}, map[string]bool{}
+	if e.used["cb.stack.over"] {
+		asks, leaves = e.deepOf(groups, functions, finders, show, shim)
+		entry = e.onItsStack(entry)
 	}
 	for _, text := range finders {
 		e.made = append(e.made, text)
@@ -209,7 +238,7 @@ func Emit(p mir.Program, opts Options) string {
 		e.made = append(e.made, shim)
 	}
 	first := []string{}
-	if e.used["cb.stack.room"] {
+	if e.on.WASI && e.used["cb.stack.room"] {
 		// Where the stack ends is found before anything else runs.
 		first = append(first, "  call void @cb.stack.init()")
 	}
@@ -226,7 +255,10 @@ func Emit(p mir.Program, opts Options) string {
 		for _, d := range g.Declares {
 			e.m.Declare(d)
 		}
-		e.m.Variable(e.marked(g.Text))
+		e.m.Variable(e.asking(e.marked(g.Text), asks, leaves))
+	}
+	if len(e.describedList) > 0 && shim != "" {
+		e.m.Variable(e.descriptions())
 	}
 	for _, name := range sortedNames(e.used) {
 		if !provided[name] {
@@ -240,9 +272,9 @@ func Emit(p mir.Program, opts Options) string {
 		if shim == "" {
 			// Nothing in the module raises a panic and no call has a pad, so no frame is
 			// ever asked.
-			text = strings.ReplaceAll(text, personality+" ", " ")
+			text = plain(strings.ReplaceAll(text, personality+" ", " "))
 		}
-		e.m.Define(text)
+		e.m.Define(e.asking(text, asks, leaves))
 	}
 	for _, text := range e.made {
 		define(text)
@@ -258,12 +290,6 @@ func Emit(p mir.Program, opts Options) string {
 // frame of any size meets the guard below the stack and can never step over it into
 // other memory. Every function of a program has it, the support routines too.
 const probed = ` "probe-stack"="inline-asm"`
-
-// largeFrame is the room for variables, in bytes, from which a function asks before
-// it is entered whether the stack still has that room. A smaller frame that does not
-// fit ends at the guard below the stack; the checks at every function entry arrive
-// with the runtime.
-const largeFrame = 64 << 10
 
 // walked has the stack of a program walked through every function, whether a panic
 // comes out of it or not: each has an entry in the tables the unwinder reads, and keeps
@@ -287,7 +313,7 @@ func (e *emitter) attributes() string {
 func (e *emitter) marked(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
-		if strings.HasPrefix(line, "define ") && strings.HasSuffix(line, " {") {
+		if strings.HasPrefix(line, "define ") && strings.HasSuffix(line, " {") && !strings.Contains(line, " naked ") {
 			lines[i] = strings.TrimSuffix(line, " {") + e.attributes() + " {"
 		}
 	}
@@ -321,52 +347,96 @@ func (e *emitter) room(t types.Type) string {
 	return e.slot(e.ty(t))
 }
 
-// define returns the definition of a function whose entry block and body have been
-// gathered: lines holds everything between `entry:` and the closing brace. A function
-// whose variables take largeFrame bytes or more is emitted as two: the one under its
+// A definition is a function whose entry block and body have been gathered.
+type definition struct {
+	comment string // the lines before it, if any
+	name    string
+	params  []string
+	lines   []string    // everything between `entry:` and the closing brace
+	needs   string      // who needs the room of its frame, as a message starts: "`main.big` needs"
+	span    source.Span // where the program has it, if it does
+	says    string      // what it says of itself to a trace: see announced
+	apart   bool        // it is not merged into its callers, whose frames would get its room
+}
+
+// define returns the definition of a function. One
+// whose variables take LargeFrame bytes or more is emitted as two: the one under its
 // name asks whether the stack has that room and stops the program with a message when
 // it has not, and only then calls the one that holds the frame. The question has to be
 // asked from outside, because a function has made its frame before its first
 // instruction runs. A function whose variables take neverEntered bytes or more ends
 // the program with that message whenever it is called, and the part that would hold
-// its frame is not emitted. needs says who needs the room, as the message starts:
-// "`main.big` needs".
-func (e *emitter) define(comment string, name string, params []string, lines []string, needs string, span source.Span) string {
-	out := []string{}
-	if comment != "" {
-		out = append(out, comment)
+// its frame is not emitted.
+func (e *emitter) define(d definition) string {
+	out, name := []string{}, d.name
+	if d.comment != "" {
+		out = append(out, d.comment)
 	}
-	list := strings.Join(params, ", ")
-	if e.frame < largeFrame {
+	list := strings.Join(d.params, ", ")
+	if made := e.opts.Frames[strings.Trim(name[1:], "\"")]; made > e.frame {
+		e.frame = made
+	}
+	if e.frame < e.on.LargeFrame() {
 		inline := ""
-		if e.f.Extern != "" {
+		if e.hidden {
+			// One that cb made for a type or for a call, while it wrote another function.
+			if d.apart {
+				inline = " noinline"
+			}
+		} else if e.f.Extern != "" {
 			// The call of C stands where the program wrote it, in every build, and a
 			// function of C that is declared and never called leaves no symbol for
 			// the linker to look for.
 			inline = " alwaysinline"
+		} else if e.first {
+			// A trace ends with this function, and one that was merged into the entry of the
+			// program would be missing there.
+			inline = " noinline"
+		} else if e.f.Made {
+			inline = passing
 		}
-		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+e.personality()+e.entered()+" {", "entry:")
-		out = append(out, lines...)
+		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
+		out = append(out, d.lines...)
 		out = append(out, "}")
 		return strings.Join(out, "\n")
 	}
 	e.frames++
-	inner := "@cb.frame." + strconv.Itoa(e.frames)
-	text := "stack overflow: " + needs + " " + strconv.FormatInt(e.frame, 10) + " bytes of stack"
-	pos, size := e.position(span)
-	out = append(out, "define internal void "+name+"("+list+")"+e.attributes()+" {", "entry:")
+	inner := "@" + partPrefix + strconv.Itoa(e.frames)
+	// Neither part is merged into another function: the frame would be made too early, and the
+	// report would not show the function. The first asks for the room of both, and for nothing
+	// more. It owns nothing, so a panic passes it by: it names no personality, which would look
+	// for what to do at its call.
+	out = append(out, "define internal void "+name+"("+list+") noinline"+passing+e.attributes()+d.says+" {", "entry:")
 	if e.frame >= e.neverEntered() {
-		// The largest number there is: more than any stack has.
-		out = append(out, "  call void "+e.rt("cb.stack.room")+"(i64 -1, ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+", ptr "+pos+", i64 "+size+")")
-		out = append(out, "  unreachable", "}")
+		out = append(out, "  call void "+e.askRoom(d), "  unreachable", "}")
 		return strings.Join(out, "\n")
 	}
-	out = append(out, "  call void "+e.rt("cb.stack.room")+"(i64 "+strconv.FormatInt(e.frame, 10)+", ptr "+e.m.Constant(text)+", i64 "+strconv.Itoa(len(text))+", ptr "+pos+", i64 "+size+")")
+	out = append(out, "  call void "+e.askRoom(d))
 	out = append(out, "  call void "+inner+"("+list+")", "  ret void", "}")
-	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.attributes()+e.personality()+e.entered()+" {", "entry:")
-	out = append(out, lines...)
+	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
+	out = append(out, d.lines...)
 	out = append(out, "}")
 	return strings.Join(out, "\n")
+}
+
+// askRoom returns the call that asks whether the stack has the room that the variables of a
+// function take, and ends the program when it has not.
+func (e *emitter) askRoom(d definition) string {
+	size := strconv.FormatInt(e.frame, 10)
+	if !e.on.WASI {
+		text := d.needs + " " + size + " bytes of stack"
+		number := numberOf(d.says)
+		return e.rt("cb.stack.room") + "(i64 " + size + ", ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ", i64 " + number + ")"
+	}
+	if e.frame >= e.neverEntered() {
+		size = "-1" // the largest number there is: more than any stack has
+	}
+	text := "stack overflow: " + d.needs + " " + strconv.FormatInt(e.frame, 10) + " bytes of stack"
+	pos, n := "null", "0" // what cb made has no place in the program
+	if d.span.End > 0 {
+		pos, n = e.position(d.span)
+	}
+	return e.rt("cb.stack.room") + "(i64 " + size + ", ptr " + e.m.Constant(text) + ", i64 " + strconv.Itoa(len(text)) + ", ptr " + pos + ", i64 " + n + ")"
 }
 
 // call records that a support routine is used and returns its IR name.
@@ -386,6 +456,16 @@ func sortedNames(set map[string]bool) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// global returns the IR name of a function or a variable of the program, given its own. The
+// names that start with `cb.` are those of cb, and the path of a module may start so too: a
+// slash, which no path starts with, keeps the two apart.
+func global(name string) string {
+	if strings.HasPrefix(name, "cb.") {
+		name = "/" + name
+	}
+	return llvmir.Global(name)
 }
 
 func broken(what string) {
@@ -571,6 +651,10 @@ func (e *emitter) function(at int32) string {
 	e.pads, e.panicked, e.resumes, e.hidden = []string{}, "", false, false
 	e.sealed = e.flight.bare[at]
 	e.personal = !e.sealed
+	e.first = at == e.p.Main
+	for _, start := range e.p.Start {
+		e.first = e.first || at == start
+	}
 	e.bitsOf = e.unsigned(f)
 	e.unmade = mir.ReadInPlace(e.p, f)
 	e.defers, e.records = "", map[int32]record{}
@@ -649,7 +733,7 @@ func (e *emitter) function(at int32) string {
 	lines = append(lines, e.head...)
 	lines = append(lines, "  br label %b0")
 	lines = append(lines, e.body...)
-	return e.define("", llvmir.Global(f.Name), params, lines, needs(f.Name), f.Span)
+	return e.define(definition{name: global(f.Name), params: params, lines: lines, needs: needs(f.Name), span: f.Span, says: e.announced()})
 }
 
 // needs says who needs the room of a frame, for the message when the stack has not
@@ -715,7 +799,7 @@ func (e *emitter) address(place mir.Place) (string, types.Type) {
 	t := mir.RootType(e.p, e.f, place)
 	switch {
 	case place.Global:
-		at = llvmir.Global(e.p.Globals[place.Root].Name)
+		at = global(e.p.Globals[place.Root].Name)
 	case e.direct[place.Root] != "":
 		at = e.direct[place.Root]
 	case e.f.Locals[place.Root].Ref:

@@ -3,8 +3,8 @@ error[E1106]: `environ` cannot be declared with `extern`
   |
 3 | extern func environ()
   | ~~~~~~ `extern` declares a function that is written in C
-  |             ^^^^^^^ the C library has a variable of this name, which every program uses
+  |             ^^^^^^^ the C library has a variable of this name, and no function
   |
-note: `environ` is no function in C, and the support routines of cb read it as what it is: a declaration of a function under the same name cannot be linked
+note: `environ` is no function in C: a call of it would run what the variable holds, which is no code
 
 cb: found 1 error; run `cb explain E1106` to read more about it

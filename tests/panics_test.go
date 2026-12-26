@@ -186,8 +186,8 @@ func wrongEnd(res golden.Result, stops bool) string {
 		return "a program that panicked did not end with the status 2"
 	case !reportStart.MatchString(res.Stderr):
 		return "a program that panicked wrote no report"
-	case strings.Contains(res.Stderr, "called from the code at"):
-		return "a trace has a frame that no record names"
+	case !strings.Contains(res.Stderr, "fatal error: ") && strings.Contains(res.Stderr, "called from inside "):
+		return "the trace of a panic has a call without a record"
 	}
 	return ""
 }

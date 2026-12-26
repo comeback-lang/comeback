@@ -42,7 +42,7 @@ source_filename = "hello.cb"
 	if !strings.HasPrefix(ir, head) {
 		t.Errorf("the IR starts wrongly:\n%s", ir)
 	}
-	want := `define internal void @main.main() "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
+	want := `define internal void @main.main() noinline "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
 entry:
   br label %b0
 b0:
@@ -79,7 +79,7 @@ func TestFrontFunctions(t *testing.T) {
 	if len(diags) != 0 {
 		t.Fatalf("unexpected diagnostics: %+v", diags)
 	}
-	want := `define internal void @main.main() "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
+	want := `define internal void @main.main() noinline "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
 entry:
   br label %b0
 b0:
@@ -316,7 +316,7 @@ echo '1 error generated.' >&2
 exit 1
 `)
 	text, ok, _ := buildHello(t, Options{})
-	if ok || !strings.HasPrefix(text, "error[E0303]: clang could not build the program\nnote: the command was: "+clang+" -Wno-override-module -c -o ") {
+	if ok || !strings.HasPrefix(text, "error[E0303]: clang could not build the program\nnote: the command was: "+clang+" -Wno-override-module -c -fstack-usage -o ") {
 		t.Fatalf("got ok=%v and\n%s", ok, text)
 	}
 	for _, want := range []string{
@@ -365,12 +365,12 @@ echo 'warning: something harmless' >&2
 	}
 	// An object file first, in a directory of its own, and then the executable from it.
 	fields := strings.Fields(string(args))
-	if len(fields) != 9 || !strings.HasSuffix(fields[4], "hello.ll") {
+	if len(fields) != 10 || !strings.HasSuffix(fields[5], "hello.ll") {
 		t.Fatalf("clang was called with %q", args)
 	}
-	temporary := filepath.Dir(fields[4])
+	temporary := filepath.Dir(fields[5])
 	object := filepath.Join(temporary, "hello.o")
-	if want := "-Wno-override-module -c -o " + object + " " + fields[4] + "\n-o " + out + " " + object + " -lm\n"; string(args) != want {
+	if want := "-Wno-override-module -c -fstack-usage -o " + object + " " + fields[5] + "\n-o " + out + " " + object + " -lm\n"; string(args) != want {
 		t.Fatalf("clang was called with %q, want %q", args, want)
 	}
 	if _, err := os.Stat(temporary); err == nil {
@@ -451,7 +451,7 @@ func TestFrontInitAndPrint(t *testing.T) {
 	if len(diags) != 0 {
 		t.Fatalf("unexpected diagnostics: %+v", diags)
 	}
-	want := `define internal void @main.init.0() "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
+	want := `define internal void @main.init.0() noinline "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
 entry:
   br label %b0
 b0:
@@ -461,7 +461,7 @@ b0:
   ret void
 }
 
-define internal void @main.main() "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
+define internal void @main.main() noinline "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
 entry:
   br label %b0
 b0:
@@ -474,7 +474,7 @@ b0:
   ret void
 }
 
-define internal void @main.init.1() "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
+define internal void @main.init.1() noinline "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
 entry:
   br label %b0
 b0:

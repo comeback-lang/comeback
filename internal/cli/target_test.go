@@ -19,6 +19,7 @@ func TestTargetFlag(t *testing.T) {
 		{[]string{"build", "--target", "wasm32-wasip1", path}, "cb build: the target is part of the flag: write --target=wasm32-wasip1\n"},
 		{[]string{"run", "--target=wasm32-wasip1", path}, "cb run: cb run runs the program on this machine and takes no --target: build a module with `cb build --target=wasm32-wasip1`, and run it under a WASI runtime, such as wasmtime or Node\n"},
 		{[]string{"build", "--target=wasm32-wasip1", "--sanitize=address", path}, "cb build: --sanitize=address cannot build for wasm32-wasip1: AddressSanitizer does not support WebAssembly\n"},
+		{[]string{"build", "--target=wasm32-wasip1", "--stack-size=1MB", path}, "cb build: --stack-size has no effect for wasm32-wasip1: the stack of a WebAssembly module is a part of its memory, and has 8MB\n"},
 	} {
 		res := Run(c.args)
 		if res.Code != ExitUsage || !strings.HasPrefix(res.Stderr, c.want) {

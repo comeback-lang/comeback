@@ -1,0 +1,399 @@
+package rtir
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/comeback-lang/comeback/internal/target"
+)
+
+// The stack that a program runs on.
+//
+// On a system the program makes it: a piece of address space of a fixed size, at an address
+// that is a multiple of the size, with a guard below it that no address in it can be read or
+// written through. The bytes at its top hold the limit, the lowest address that a frame may
+// start at, so a function finds it from the stack pointer alone. Memory is taken as the
+// pages are touched, and what is never touched costs nothing.
+//
+// A function of C asks for nothing, so one that needs more than is left touches the guard. The
+// system then calls a function of the program, on a stack of its own, which reports that as
+// any other overflow. A fault at any other address ends the program as it would without this.
+//
+// WebAssembly has one stack, which the link places and sizes.
+
+// StackRecord is the size in bytes of what the top of a stack holds: the limit, and room for
+// what belongs to the stack. The first frame starts below it.
+const StackRecord = 64
+
+// PrefixType is the LLVM type of what stands before the first instruction of a function that
+// a trace can show, and PrefixMark is its first number, which tells it from code. The second
+// is the place of the function in the table `cb.functions`. It takes sixteen bytes, so that
+// the first instruction stays where processors like it.
+const (
+	PrefixType = "{ i64, i64 }"
+	PrefixMark = 0x43424c414e474653
+)
+
+// The numbers of the C library that the stack needs, for each system.
+type mapping struct {
+	flags  int // of mmap: private, of no file, and without a claim on swap space
+	advise int // of madvise: no huge pages, which would take 2 MB at the first touch; -1: there are none
+
+	// How C lays out what says which function a signal calls, and on which stack: how many
+	// bytes the first takes, where its flags are and what they say (the function is told the
+	// address of the fault, runs on the stack for signals, and is called once), where the
+	// size and the flags of that stack are, and where the address of a fault is.
+	action, flagsAt, says int
+	sizeAt, stateAt       int
+	addressAt             int
+	bus                   int // the signal for a fault that is no SIGSEGV
+}
+
+func mappingOf(on target.Target) mapping {
+	if on.System == "darwin" {
+		return mapping{flags: 0x1002, advise: -1, action: 16, flagsAt: 12, says: 0x45, sizeAt: 8, stateAt: 16, addressAt: 24, bus: 10}
+	}
+	return mapping{flags: 0x4022, advise: 15, action: 152, flagsAt: 136, says: 0x88000004 - 1<<32, sizeAt: 16, stateAt: 8, addressAt: 16, bus: 7}
+}
+
+// stackGroup has the stack of the program: what makes it and starts the program there, what
+// a function calls that is entered below the limit, and the question that a function with
+// many variables asks before it makes its frame.
+func stackGroup(on target.Target) Group {
+	if on.WASI {
+		return Group{
+			Name:     "stack",
+			Routines: []string{"cb.stack.room"},
+			Needs:    []string{"out"},
+			Declares: []string{declExit, "ptr @llvm.frameaddress.p0(i32)"},
+			Text: `@cb.stack.limit = internal global i64 0
+@cb.text.over = private unnamed_addr constant [13 x i8] c"fatal error: "
+
+` + wasiStackStart + wasiStackRoom,
+		}
+	}
+	g := Group{
+		Name:     "stack",
+		Routines: []string{"cb.stack.room", "cb.stack.over", "cb.stack.start"},
+		Needs:    []string{"out"},
+		Calls:    []string{"overflowed"},
+		Declares: []string{declExit, "ptr @llvm.frameaddress.p0(i32)", "ptr @mmap(ptr, i64, i32, i32, i32, i64)", "i32 @mprotect(ptr, i64, i32)"},
+	}
+	m := mappingOf(on)
+	advice := ""
+	if m.advise >= 0 {
+		g.Declares = append(g.Declares, "i32 @madvise(ptr, i64, i32)")
+		advice = "  %advised = call i32 @madvise(ptr %stack, i64 $size, i32 " + strconv.Itoa(m.advise) + ")\n"
+	}
+	before, after, begin := "  call void @cb.stack.listen()\n", "", stackListen
+	if on.Watched {
+		// The address sanitizer reports a fault itself.
+		before, begin = "", ""
+	} else {
+		g.Declares = append(g.Declares, "i32 @sigaltstack(ptr, ptr)", "i32 @sigaction(i32, ptr, ptr)", "i32 @raise(i32)")
+	}
+	first := "%run"
+	if on.Watched {
+		// The address sanitizer keeps the bounds of the stack a thread runs on, and is
+		// told of a change from both sides.
+		g.Declares = append(g.Declares, "void @__sanitizer_start_switch_fiber(ptr, ptr, i64)", "void @__sanitizer_finish_switch_fiber(ptr, ptr, ptr)")
+		before = "  store ptr %run, ptr @cb.stack.first\n  call void @__sanitizer_start_switch_fiber(ptr @cb.stack.fake, ptr %stack, i64 $size)\n"
+		after = "  %fake = load ptr, ptr @cb.stack.fake\n  call void @__sanitizer_finish_switch_fiber(ptr %fake, ptr null, ptr null)\n"
+		begin = watchedBegin
+		first = "@cb.stack.begin"
+	}
+	text := begin + stackEnter(on) + strings.Replace(strings.Replace(strings.Replace(strings.Replace(stackText, "$advice", advice, 1), "$before", before, 1), "$after", after, 1), "$first", first, 1)
+	refused := "fatal error: the system has no room for the stack of the program, which was built with `--stack-size=" + target.ShowSize(on.ShownStack()) + "`\nnote: `ulimit -v` and `ulimit -d` limit what the system gives to a program"
+	text = strings.ReplaceAll(text, "$notext", strings.ReplaceAll(refused, "\n", "\\0A"))
+	for _, number := range []struct {
+		name  string
+		value int64
+	}{
+		{"$nolen", int64(len(refused))},
+		{"$action", int64(m.action)},
+		{"$flagsat", int64(m.flagsAt)},
+		{"$says", int64(m.says)},
+		{"$sizeat", int64(m.sizeAt)},
+		{"$stateat", int64(m.stateAt)},
+		{"$addressat", int64(m.addressAt)},
+		{"$bus", int64(m.bus)},
+		{"$flags", int64(m.flags)},
+		{"$all", 2*on.Stack + on.Guard()},
+		{"$usable", on.Stack - on.Room() - StackRecord},
+		{"$shown", on.ShownStack()},
+		{"$forsignals", target.SmallestStack - StackRecord},
+		{"$signals", target.SmallestStack},
+		{"$ones", on.Stack - 1},
+		{"$back", StackRecord - 1},
+		{"$top", on.Stack - StackRecord},
+		{"$size", on.Stack},
+		{"$guard", on.Guard()},
+		{"$room", on.Room()},
+	} {
+		text = strings.ReplaceAll(text, number.name, strconv.FormatInt(number.value, 10))
+	}
+	g.Text = text
+	return g
+}
+
+// stackText is what is alike on every system.
+const stackText = `
+@cb.text.nostack = private unnamed_addr constant [$nolen x i8] c"$notext"
+@cb.stack.from = internal global i64 0
+@cb.stack.low = internal global i64 0
+
+; Makes a stack of which the topmost bytes can be used, as many as are given, and returns its
+; low end, or null where the system has no memory for it. The address space that is asked for
+; holds the guard and a stack at a multiple of its size, wherever it lies.
+define internal { ptr, i64 } @cb.stack.make(i64 %used) {
+entry:
+  %space = call ptr @mmap(ptr null, i64 $all, i32 0, i32 $flags, i32 -1, i64 0)
+  %from = ptrtoint ptr %space to i64
+  %refused = icmp eq i64 %from, -1
+  br i1 %refused, label %none, label %given
+given:
+  %above = add i64 %from, $guard
+  %past = add i64 %above, $ones
+  %low = and i64 %past, -$size
+  %stack = inttoptr i64 %low to ptr
+  %unused = sub i64 $size, %used
+  %first = getelementptr inbounds i8, ptr %stack, i64 %unused
+  %shut = call i32 @mprotect(ptr %first, i64 %used, i32 3)
+  %closed = icmp ne i32 %shut, 0
+  br i1 %closed, label %none, label %open
+open:
+$advice  %half = insertvalue { ptr, i64 } poison, ptr %stack, 0
+  %made = insertvalue { ptr, i64 } %half, i64 %from, 1
+  ret { ptr, i64 } %made
+none:
+  ret { ptr, i64 } { ptr null, i64 0 }
+}
+
+; Makes the stack of the program and runs a function on it.
+define internal i32 @cb.stack.start(ptr %run) {
+entry:
+  %made = call { ptr, i64 } @cb.stack.make(i64 $size)
+  %stack = extractvalue { ptr, i64 } %made, 0
+  %absent = icmp eq ptr %stack, null
+  br i1 %absent, label %none, label %open
+open:
+  %low = ptrtoint ptr %stack to i64
+  %from = extractvalue { ptr, i64 } %made, 1
+  store i64 %low, ptr @cb.stack.low
+  store i64 %from, ptr @cb.stack.from
+  %top = getelementptr inbounds i8, ptr %stack, i64 $top
+  %limit = add i64 %low, $room
+  store i64 %limit, ptr %top
+$before  %status = call i32 @cb.stack.enter(ptr %top, ptr $first)
+$after  ret i32 %status
+none:
+  call void @cb.out.error()
+  call void @cb.out.bytes(ptr @cb.text.nostack, i64 $nolen)
+  call void @cb.out.byte(i8 10)
+  call void @cb.out.flush()
+  call void @_exit(i32 2)
+  unreachable
+}
+
+; Called by a function that was entered below the limit. The report may use the room under it,
+; so the limit is taken away: whatever the report calls is let through. The number says which
+; function it was.
+define internal void @cb.stack.over(i64 %number) noinline cold noreturn {
+entry:
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %fp to i64
+  %last = or i64 %at, $ones
+  %cell = sub i64 %last, $back
+  %kept = inttoptr i64 %cell to ptr
+  store i64 0, ptr %kept
+  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 %number, i64 $size, i64 $usable, i64 $shown)
+  unreachable
+}
+
+; Called before a function with many variables is entered: need is the room they take, and msg
+; says who needs it, as does the number. The frame would start just below this one.
+define internal void @cb.stack.room(i64 %need, ptr %msg, i64 %n, i64 %number) noinline {
+entry:
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %fp to i64
+  %low = and i64 %at, -$size
+  %limit = add i64 %low, $room
+  %huge = icmp ugt i64 %need, $size
+  br i1 %huge, label %over, label %fits
+fits:
+  %end = sub i64 %at, %need
+  %bad = icmp ult i64 %end, %limit
+  br i1 %bad, label %over, label %fine
+fine:
+  ret void
+over:
+  %last = or i64 %at, $ones
+  %cell = sub i64 %last, $back
+  %kept = inttoptr i64 %cell to ptr
+  store i64 0, ptr %kept
+  %taken = sub i64 %last, %at
+  call void @runtime.overflowed(ptr %msg, i64 %n, i64 %need, i64 %taken, i64 %number, i64 $size, i64 $usable, i64 $shown)
+  unreachable
+}
+`
+
+// stackListen has the system call the program when an address is touched that cannot be. The
+// stack for signals is made as any other, of which only the top is used: its limit is 0, as
+// fresh memory is, so whatever the report calls is let through. A program for which one cannot
+// be made runs without. A library of C may have asked for the same signals before the program
+// starts, to report a crash: what it asked for is kept.
+const stackListen = `@cb.stack.signals = internal global i64 0
+@cb.stack.segv = internal global [$action x i8] zeroinitializer, align 8
+@cb.stack.bus = internal global [$action x i8] zeroinitializer, align 8
+
+define internal void @cb.stack.listen() {
+entry:
+  %made = call { ptr, i64 } @cb.stack.make(i64 $signals)
+  %stack = extractvalue { ptr, i64 } %made, 0
+  %absent = icmp eq ptr %stack, null
+  br i1 %absent, label %done, label %open
+open:
+  %where = alloca [24 x i8], align 8
+  %low = ptrtoint ptr %stack to i64
+  store i64 %low, ptr @cb.stack.signals
+  %top = add i64 %low, $size
+  %first = sub i64 %top, $signals
+  store i64 %first, ptr %where
+  %state = getelementptr inbounds i8, ptr %where, i64 $stateat
+  store i64 0, ptr %state
+  %size = getelementptr inbounds i8, ptr %where, i64 $sizeat
+  store i64 $forsignals, ptr %size
+  %set = call i32 @sigaltstack(ptr %where, ptr null)
+  %what = alloca [$action x i8], align 8
+  store [$action x i8] zeroinitializer, ptr %what
+  store ptr @cb.stack.fault, ptr %what
+  %flags = getelementptr inbounds i8, ptr %what, i64 $flagsat
+  store i32 $says, ptr %flags
+  %segv = call i32 @sigaction(i32 11, ptr %what, ptr @cb.stack.segv)
+  %bus = call i32 @sigaction(i32 $bus, ptr %what, ptr @cb.stack.bus)
+  br label %done
+done:
+  ret void
+}
+
+; Called by the system at a fault. One at an address below the stack of the program is an
+; overflow. For any other the signal does what it did before the program listened: the
+; instruction runs once more and faults again, so whoever looks at it, a handler of C or the
+; system, finds the address and the instruction. A signal that somebody sent is sent again, by
+; the program itself: the handler of C finds the program as the sender of that one. From then
+; on the signal is no longer the program's, and a function of C that goes past the end of the
+; stack ends the program by its signal. A report needs the stack that was made for it, and
+; there is none where a library of C has put another one in its place.
+define internal void @cb.stack.fault(i32 %signal, ptr %about, ptr %context) {
+entry:
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %here = ptrtoint ptr %fp to i64
+  %base = and i64 %here, -$size
+  %ours = load i64, ptr @cb.stack.signals
+  %known = icmp eq i64 %base, %ours
+  %place = getelementptr inbounds i8, ptr %about, i64 $addressat
+  %at = load i64, ptr %place
+  %from = load i64, ptr @cb.stack.from
+  %low = load i64, ptr @cb.stack.low
+  %after = icmp uge i64 %at, %from
+  %before = icmp ult i64 %at, %low
+  %within = and i1 %after, %before
+  %inside = and i1 %within, %known
+  br i1 %inside, label %over, label %other
+over:
+  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 -2, i64 $size, i64 $usable, i64 $shown)
+  unreachable
+other:
+  %first = icmp eq i32 %signal, 11
+  %old = select i1 %first, ptr @cb.stack.segv, ptr @cb.stack.bus
+  %back = call i32 @sigaction(i32 %signal, ptr %old, ptr null)
+  %codeat = getelementptr inbounds i8, ptr %about, i64 8
+  %code = load i32, ptr %codeat
+  %less = sub i32 %code, 1
+  %fault = icmp ult i32 %less, 65535 ; what was sent has 0, less, or on macOS 65537 and more
+  br i1 %fault, label %done, label %sent
+sent:
+  %raised = call i32 @raise(i32 %signal)
+  br label %done
+done:
+  ret void
+}
+
+`
+
+// watchedBegin runs first on the stack of a program that is built with the address sanitizer.
+const watchedBegin = `@cb.stack.first = internal global ptr null
+@cb.stack.fake = internal global ptr null
+@cb.stack.system = internal global ptr null
+@cb.stack.system.size = internal global i64 0
+
+define internal i32 @cb.stack.begin() {
+entry:
+  call void @__sanitizer_finish_switch_fiber(ptr null, ptr @cb.stack.system, ptr @cb.stack.system.size)
+  %run = load ptr, ptr @cb.stack.first
+  %status = call i32 %run()
+  %back = load ptr, ptr @cb.stack.system
+  %size = load i64, ptr @cb.stack.system.size
+  call void @__sanitizer_start_switch_fiber(ptr null, ptr %back, i64 %size)
+  ret i32 %status
+}
+
+`
+
+// stackEnter returns the routine that calls a function on another stack, whose top it is
+// given, and comes back with what the function returned. It is written for each processor.
+// The unwinder finds the end of the stack at it: it says that its caller is not known.
+func stackEnter(on target.Target) string {
+	code := []string{".cfi_undefined rip", "push %rbp", "mov %rsp, %rbp", "mov %rdi, %rsp", "call *%rsi", "mov %rbp, %rsp", "pop %rbp", "ret"}
+	if on.Processor == "arm64" {
+		code = []string{".cfi_undefined x30", "stp x29, x30, [sp, #-16]!", "mov x29, sp", "mov sp, x0", "blr x1", "mov sp, x29", "ldp x29, x30, [sp], #16", "ret"}
+	}
+	return "; Calls a function of no parameters on the stack whose top is given.\n" +
+		"define internal i32 @cb.stack.enter(ptr %top, ptr %run) naked noinline uwtable {\nentry:\n" +
+		"  call void asm sideeffect \"" + strings.Join(code, "\\0A") + "\", \"\"()\n" +
+		"  unreachable\n}\n"
+}
+
+// wasiStackStart finds the limit of the stack on WASI. The link places the stack first in
+// memory, below the data and the heap, sets its size, and names its low end
+// __stack_low. A frame that runs past that end wraps the stack pointer to an address
+// near 4 GiB, which the cap on memory keeps out of reach, and the module traps; the
+// reserve keeps the frames that are asked about clear of it.
+const wasiStackStart = `@__stack_low = external global i8
+
+define internal void @cb.stack.init() {
+entry:
+  %low = ptrtoint ptr @__stack_low to i64
+  %limit = add i64 %low, 262144
+  store i64 %limit, ptr @cb.stack.limit
+  ret void
+}
+`
+
+// wasiStackRoom is the question asked before a large frame is made.
+const wasiStackRoom = `; Called before a function with a large frame is entered: need is the room its
+; variables take. The frame would start just below this one.
+define internal void @cb.stack.room(i64 %need, ptr %msg, i64 %n, ptr %pos, i64 %posn) noinline {
+entry:
+  %fp = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %fp to i64
+  %limit = load i64, ptr @cb.stack.limit
+  %huge = icmp ugt i64 %need, %at
+  br i1 %huge, label %over, label %fits
+fits:
+  %low = sub i64 %at, %need
+  %bad = icmp ult i64 %low, %limit
+  br i1 %bad, label %over, label %fine
+fine:
+  ret void
+over:
+  call void @cb.out.error()
+  call void @cb.out.bytes(ptr @cb.text.over, i64 13)
+  call void @cb.out.bytes(ptr %msg, i64 %n)
+  call void @cb.out.byte(i8 10)
+  call void @cb.out.bytes(ptr %pos, i64 %posn)
+  call void @cb.out.flush()
+  call void @_exit(i32 2)
+  unreachable
+}
+`

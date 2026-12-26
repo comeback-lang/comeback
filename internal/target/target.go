@@ -5,6 +5,8 @@
 package target
 
 import (
+	"strconv"
+
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -14,13 +16,18 @@ type Target struct {
 	Name   string       // as written after --target; empty for the machine cb runs on
 	Layout types.Layout // the width of a pointer, and the most bytes a value may take
 	WASI   bool         // WebAssembly with WASI, the system interface of its modules
-	Stack  int64        // the bytes of the stack, where the link sets them; 0 where the system does
+	Stack  int64        // the bytes of a stack: the one of a WebAssembly module, and that of a goroutine elsewhere
 	Memory int64        // the most bytes of memory the program may have; 0 for no cap
 	// System and Processor name what the program runs on, in Go's words: "linux" or
 	// "darwin" and "amd64" or "arm64" for the machine cb runs on, "wasi" and "wasm32"
 	// for WebAssembly. The types of C and the way to `errno` follow from them.
 	System    string
 	Processor string
+	// Watched is set for a program that is built with the address sanitizer, whose frames
+	// are larger, and whose reports need much of a stack. Asked is the size that its stacks
+	// would have otherwise.
+	Watched bool
+	Asked   int64
 }
 
 // CType is one type of C as the C compiler of a target lays it out: a number of so
@@ -73,7 +80,73 @@ func (t Target) CWidens() bool {
 
 // Native is the machine cb runs on. Every system cb runs on has pointers of 8 bytes,
 // and a value may take up to 1 TiB.
-var Native = Target{Layout: types.Layout{Pointer: 8, Max: types.MaxSize}, System: host.OS(), Processor: host.Arch()}
+var Native = Target{Layout: types.Layout{Pointer: 8, Max: types.MaxSize}, Stack: StackSize, System: host.OS(), Processor: host.Arch()}
+
+// The sizes a stack may have: a power of two, 1 MB when the program is built without asking
+// for another one. It is address space, and memory is taken as the stack grows into it.
+const (
+	StackSize     = 1 << 20
+	SmallestStack = 256 << 10
+	LargestStack  = 1 << 30
+)
+
+// ShowSize writes the size of a stack as it stands after --stack-size: "8MB".
+func ShowSize(size int64) string {
+	switch {
+	case size >= 1<<30:
+		return strconv.FormatInt(size>>30, 10) + "GB"
+	case size >= 1<<20:
+		return strconv.FormatInt(size>>20, 10) + "MB"
+	}
+	return strconv.FormatInt(size>>10, 10) + "KB"
+}
+
+// Room returns how many bytes lie below the limit of a stack, where no function starts a
+// frame but those that are known to be small. It holds what a function takes that was entered
+// right above the limit, the functions of C, and the report of an overflow. The unwinder of
+// macOS takes 24 KB for that, and those of Linux 7.
+func (t Target) Room() int64 {
+	switch {
+	case t.Watched:
+		return 512 << 10
+	case t.System == "darwin":
+		return 64 << 10
+	}
+	return 32 << 10
+}
+
+// Guard returns how many bytes below a stack no address can be used in. A function of C that
+// was compiled without probes may step over less than its frame.
+func (t Target) Guard() int64 { return 64 << 10 }
+
+// LargeFrame returns the room for variables, in bytes, from which a function asks whether the
+// stack has it before it is entered. A smaller frame fits the room that lies below the limit.
+func (t Target) LargeFrame() int64 {
+	switch {
+	case t.WASI, t.Watched:
+		return 64 << 10
+	case t.System == "darwin":
+		return 16 << 10
+	}
+	return 8 << 10
+}
+
+// Watch returns the target for a program that is built with the address sanitizer: its stacks
+// are sixteen times as large, and no larger than the largest.
+func (t Target) Watch() Target {
+	t.Watched, t.Asked = true, t.Stack
+	t.Stack = min(t.Stack*16, LargestStack)
+	return t
+}
+
+// ShownStack returns the size of a stack as the program was built with it, which is the one
+// that a report names.
+func (t Target) ShownStack() int64 {
+	if t.Watched {
+		return t.Asked
+	}
+	return t.Stack
+}
 
 // Wasm32 is WebAssembly with addresses of 32 bits and WASI, preview 1 (ruling of
 // 2026-12-13, step 5d). A value, and one allocation, take at most 1 GiB: a size past

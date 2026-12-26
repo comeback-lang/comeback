@@ -22,7 +22,7 @@ const maxObjects = 1 << 30
 
 // objectForm starts every kept object file, before the digest of the object. It changes
 // when the form of the file or what goes into its key changes.
-const objectForm = "cb object 1 "
+const objectForm = "cb object 2 "
 
 // objects is where the object files are kept that clang made of LLVM IR, so that a build
 // that arrives at the same IR again need not run clang on it. Nothing else is kept: cb
@@ -89,6 +89,21 @@ func objectKey(clang toolchain.Clang, args []string, ir string) (string, bool) {
 // digest of the key and the object, and then the object.
 func sealed(key string, object string) string {
 	return objectForm + sha256.Sum(key+"\n"+object) + "\n" + object
+}
+
+// packed returns what is kept of a run of clang: the length of what it reports of the
+// frames, that report, and the object file. unpacked takes it apart again.
+func packed(frames string, object string) string {
+	return strconv.Itoa(len(frames)) + "\n" + frames + object
+}
+
+func unpacked(whole string) (string, string) {
+	number, rest, _ := strings.Cut(whole, "\n")
+	length, err := strconv.Atoi(number)
+	if err != nil || length < 0 || length > len(rest) {
+		length = 0
+	}
+	return rest[:length], rest[length:]
 }
 
 // find returns the object file kept under a key. A file that is not what was written

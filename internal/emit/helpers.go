@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -61,13 +62,14 @@ func (e *emitter) equality(t types.Type) string {
 		return e.rt("cb.iface.equal")
 	}
 	if name, ok := e.eqs[u]; ok {
-		return name
+		return e.again(name, t)
 	}
 	name := "@cb.eq." + strconv.Itoa(len(e.eqs))
 	e.eqs[u] = name
+	says := e.compares(name, t)
 	state := e.aside()
 	ty := e.ty(u)
-	lines := []string{"; " + T.String(t), "define internal i1 " + name + "(ptr %a, ptr %b)" + e.attributes() + " {", "entry:"}
+	lines := []string{"; " + T.String(t), "define internal i1 " + name + "(ptr %a, ptr %b)" + e.attributes() + says + " {", "entry:"}
 	switch T.Kind(u) {
 	case types.KindOptional, types.KindInterface:
 		e.equalAlternatives(u)
@@ -214,13 +216,14 @@ func (e *emitter) hashing(t types.Type) string {
 		return e.rt("cb.iface.hash")
 	}
 	if name, ok := e.hashes[u]; ok {
-		return name
+		return e.again(name, t)
 	}
 	name := "@cb.hash." + strconv.Itoa(len(e.hashes))
 	e.hashes[u] = name
+	says := e.mixes(name, t)
 	state := e.aside()
 	ty := e.ty(u)
-	lines := []string{"; " + T.String(t), "define internal i64 " + name + "(ptr %p, i64 %h)" + e.attributes() + " {", "entry:"}
+	lines := []string{"; " + T.String(t), "define internal i64 " + name + "(ptr %p, i64 %h)" + e.attributes() + says + " {", "entry:"}
 	switch T.Kind(u) {
 	case types.KindOptional, types.KindInterface:
 		e.hashAlternatives(u)
@@ -278,9 +281,73 @@ func (e *emitter) header(p mir.Place) (string, types.Type) {
 	return e.def("call ptr " + e.rt("cb.map.view") + "(ptr " + held + ")"), t
 }
 
+// takeOut emits the call that takes the entry under a key out of a map, given their addresses,
+// and frees what the entry owns. Without values the value has left it already.
+func (e *emitter) takeOut(m string, mt types.Type, key string, values bool) {
+	T := e.p.Types
+	u := T.Underlying(mt)
+	if !T.NeedsDrop(T.Key(u)) && !(values && T.NeedsDrop(T.Elem(u))) {
+		e.line("call void " + e.rt("cb.map.delete") + "(ptr " + m + ", ptr " + e.describe(mt, values) + ", ptr " + key + ", ptr null)")
+		return
+	}
+	e.freeing(mt, "", "void "+e.deleting(mt, values)+"(ptr "+m+", ptr "+key+")")
+}
+
+// A deletion is what a function that deletes from a map is written for: see takeOut.
+type deletion struct {
+	of     types.Type
+	values bool
+}
+
+// deleting returns the name of the function that takes the entry under a key out of a map of a
+// type, sets it aside, and frees what it owns. The room for an entry is in the frame of this
+// function alone, which is there for as long as the deletion takes. In the frame of the
+// function that deletes, each call of one that calls itself would take that room.
+func (e *emitter) deleting(m types.Type, values bool) string {
+	T := e.p.Types
+	u := T.Underlying(m)
+	of := deletion{of: u, values: values}
+	if name, ok := e.deletes[of]; ok {
+		return name
+	}
+	name := "@cb.delete." + strconv.Itoa(len(e.deletes))
+	e.deletes[of] = name
+	state := e.aside()
+	e.takes(e.roomOfEntry(u))
+	e.freeing(m, "", "void "+e.rt("cb.map.delete")+"(ptr %m, ptr "+e.describe(m, values)+", ptr %key, ptr "+e.slot(e.entryType(m))+")")
+	e.finish(state, definition{comment: "; takes an entry out of a `" + T.String(u) + "`", name: name, params: []string{"ptr %m", "ptr %key"}, apart: true, needs: "deleting an entry of a `" + T.String(u) + "` needs", says: e.takesOut(name, u)})
+	return name
+}
+
+// roomOfEntry returns the bytes that an entry of a map takes, or a few more: the hash, the
+// key and the value, each where its type may lie.
+func (e *emitter) roomOfEntry(m types.Type) int64 {
+	T := e.p.Types
+	const hash, padding = 8, 16
+	key, value := T.Size(T.Key(m), e.layout), T.Size(T.Elem(m), e.layout)
+	if key > math.MaxInt64-value-hash-padding {
+		return math.MaxInt64
+	}
+	return hash + padding + key + value
+}
+
+// mapDelete emits the deletion of the entry under a key, if there is one. Where an entry is
+// large it is looked for first, so that a deletion that finds nothing does not ask for its
+// room.
 func (e *emitter) mapDelete(s mir.Stmt) {
 	m, mt := e.header(s.Base)
-	e.freeing(mt, "", "void "+e.rt("cb.map.delete")+"(ptr "+m+", ptr "+e.descriptor(mt)+", ptr "+e.held(s.A)+")")
+	key := e.held(s.A)
+	if e.roomOfEntry(e.p.Types.Underlying(mt)) < e.on.LargeFrame() {
+		e.takeOut(m, mt, key, true)
+		return
+	}
+	found := e.def("call ptr " + e.rt("cb.map.lookup") + "(ptr " + m + ", ptr " + e.descriptor(mt) + ", ptr " + key + ")")
+	have, done := e.label("have"), e.label("done")
+	e.line("br i1 " + e.def("icmp ne ptr "+found+", null") + ", label %" + have + ", label %" + done)
+	e.mark(have)
+	e.takeOut(m, mt, key, true)
+	e.line("br label %" + done)
+	e.mark(done)
 }
 
 func (e *emitter) mapRvalue(s mir.Stmt, owns bool) {
