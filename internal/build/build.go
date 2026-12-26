@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/check"
+	"github.com/comeback-lang/comeback/internal/cold"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/drop"
 	"github.com/comeback-lang/comeback/internal/emit"
@@ -261,7 +262,7 @@ func Front(file source.File) (string, []diag.Diagnostic) {
 	if len(diags) > 0 {
 		return "", diags
 	}
-	return emit.Emit(program, emit.Options{}), diags
+	return emit.Emit(cold.Apart(program), emit.Options{}), diags
 }
 
 // Report returns diagnostics in the form the options ask for. The text form ends with
@@ -353,7 +354,8 @@ func Build(opts Options) (string, bool) {
 		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
 	}
 	how := emit.Options{Sanitize: opts.Sanitize, Target: opts.Target, Lines: traced(opts.Target)}
-	ir := emit.Emit(program, how)
+	apart := cold.Apart(program)
+	ir := emit.Emit(apart, how)
 
 	output := opts.Output
 	if output == "" {
@@ -385,7 +387,7 @@ func Build(opts Options) (string, bool) {
 	if err != nil {
 		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
 	}
-	diags = link(opts, program, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
+	diags = link(opts, apart, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
 	if err := host.RemoveAll(dir); err != nil && len(diags) == 0 {
 		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}

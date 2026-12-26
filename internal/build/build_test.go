@@ -99,7 +99,7 @@ b1:
   ret void
 }
 
-define internal void @"main.gr\C3\B6\C3\9Fe"() "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
+define internal void @"main.gr\C3\B6\C3\9Fe"() inlinehint "probe-stack"="inline-asm" uwtable "frame-pointer"="all" {
 entry:
   br label %b0
 b0:

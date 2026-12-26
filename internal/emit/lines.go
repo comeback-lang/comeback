@@ -88,7 +88,7 @@ func (e *emitter) enter() {
 	_, line, _ := e.p.File.Where(e.f.Span.Start)
 	name := e.shownName()
 	if e.f.Made {
-		name = e.f.Name
+		name = written(e.f)
 	}
 	e.lines.scope = e.subprogram(name, e.fileName(e.f.Span.Start), line, e.f.Made)
 	e.lines.places = map[string]string{}

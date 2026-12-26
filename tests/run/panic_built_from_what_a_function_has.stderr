@@ -1,0 +1,3 @@
+panic: find: no nobody in t, 2 names
+  at panic_built_from_what_a_function_has.cb:56:2, in main.Table.find
+  called from panic_built_from_what_a_function_has.cb:241:10, in main.main

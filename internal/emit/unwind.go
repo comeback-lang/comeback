@@ -214,7 +214,7 @@ func (e *emitter) counted(text string) string {
 
 // site returns the record of a call of the function being emitted, written at span.
 func (e *emitter) site(span source.Span, marks int) string {
-	if e.hidden || e.f.Made || e.f.Pkg == e.flight.held || forCursor(e.f.Name) {
+	if e.hidden || e.apartly || e.f.Made || e.f.Pkg == e.flight.held || forCursor(written(e.f)) {
 		return e.record("", "", 0, 0, marks|markHidden)
 	}
 	return e.placed(span, marks)
@@ -270,7 +270,7 @@ func (e *emitter) record(function string, file string, line int, column int, mar
 // shownName returns what a trace calls the function being emitted: the name the program
 // gives it.
 func (e *emitter) shownName() string {
-	name := e.f.Name
+	name := written(e.f)
 	if at := strings.LastIndex(name, ".defer"); e.f.Made && at > 0 {
 		// The function made for a `defer` statement: the statement stands in the other.
 		return name[:at]

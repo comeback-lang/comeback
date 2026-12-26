@@ -1,0 +1,2 @@
+panic: code a, line z
+  at panic_reads_what_a_raw_pointer_wrote.cb:44:3, in main.filled

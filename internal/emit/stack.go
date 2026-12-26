@@ -568,7 +568,7 @@ func (e *emitter) announced() string {
 		return ""
 	}
 	about := description{marks: markHidden}
-	if !e.hidden && !e.f.Made && e.f.Pkg != e.flight.held && !forCursor(e.f.Name) {
+	if !e.hidden && !e.f.Made && e.f.Pkg != e.flight.held && !forCursor(written(e.f)) {
 		_, line, column := e.p.File.Where(e.f.Span.Start)
 		about = description{function: e.shownName(), file: e.fileName(e.f.Span.Start), line: line, column: column, marks: markWhole}
 	}

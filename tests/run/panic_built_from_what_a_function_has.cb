@@ -1,0 +1,242 @@
+package main
+
+// The ways into a panic, each with another kind of value that the panic is made of. Every one
+// is recovered, so what the functions own is freed, once and in order.
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("  closed", f.name)
+}
+
+type Wide struct {
+	a, b, c, d, e, f int
+	name             string
+}
+
+type Table struct {
+	names []string
+	title string
+	at    map[string]int
+}
+
+type Range struct {
+	at   int
+	size int
+}
+
+func (r Range) Error() string {
+	return "index " + string(r.at+'0') + " of " + string(r.size+'0')
+}
+
+func digit(n int) string {
+	if n < 0 || n > 9 {
+		panic("no digit: " + digit(n/100) + digit(n/10%10) + digit(n%10))
+	}
+	return string(rune('0' + n))
+}
+
+// Copied values, windows and parameters.
+func pick(name string, i int, xs []int) int {
+	if i < 0 || i >= len(xs) {
+		panic("pick: " + name + " has no " + digit(i) + " of " + digit(len(xs)))
+	}
+	return xs[i]
+}
+
+// The receiver, a loop before, and nothing behind the panic.
+func (t Table) find(name string) int {
+	for i, n := range t.names {
+		if n == name {
+			return i
+		}
+	}
+	panic("find: no " + name + " in " + t.title + ", " + digit(len(t.names)) + " names")
+}
+
+func (t inout Table) add(name string, n int) {
+	if old := t.at[name] {
+		panic("add: " + name + " is " + digit(old) + " in " + t.title)
+	}
+	t.at[name] = n
+	t.names = append(t.names, name)
+}
+
+// A value that is handed over by its place, and one the function changed before.
+func wide(w Wide, n inout int) int {
+	n++
+	if n > 3 {
+		panic("wide: " + w.name + " " + digit(w.a) + digit(w.f) + " after " + digit(n))
+	}
+	return w.b
+}
+
+// What the function owns goes after what the panic is made of.
+func owner(n int) int {
+	first := File{name: "first"}
+	label := "label " + digit(n)
+	if n == 1 {
+		second := File{name: "second"}
+		panic("owner: " + label + ", " + first.name + " and " + second.name)
+	}
+	last := File{name: "last"}
+	if n == 2 {
+		panic("owner: " + label + ", " + last.name)
+	}
+	return len(label) + len(first.name)
+}
+
+// A value that is moved into the panic stays with the function until then.
+func moved(n int) int {
+	r := Range{at: n, size: 4}
+	f := File{name: "kept"}
+	if n > 4 {
+		panic(r)
+	}
+	return len(f.name)
+}
+
+// Two ways into one panic, and one that computes its text in steps.
+func steps(a int, b int) int {
+	if a == 1 || b == 1 {
+		text := "steps:"
+		if a == 1 {
+			text += " a"
+		}
+		if b == 1 {
+			text += " b"
+		}
+		panic(text + " of " + digit(a+b))
+	}
+	switch a {
+	case 2:
+		panic("steps: two " + digit(b))
+	case 3:
+		panic("steps: three " + digit(b))
+	}
+	return a + b
+}
+
+func never(what string, n int) {
+	panic("never: " + what + " " + digit(n))
+}
+
+// A function that never returns takes the place of a panic.
+func calls(n int) int {
+	if n == 0 {
+		never("called with", n)
+	}
+	return n
+}
+
+// One that stops its own panic does return.
+func shrugs(what string) {
+	defer func() {
+		if v := recover() {
+			said(v)
+		}
+	}()
+	panic("shrugs: " + what)
+}
+
+func shrugged(n int) int {
+	if n > 0 {
+		shrugs("at " + digit(n))
+	}
+	return n
+}
+
+// A deferred call runs behind the panic, and one that recovers stands in the same function.
+func deferred(n int) (out int) {
+	defer println("  deferred", n)
+	defer func() {
+		if n < 3 {
+			if v := recover() {
+				said(v)
+				out = 7
+			}
+		}
+	}()
+	if n > 0 {
+		panic("deferred: " + digit(n))
+	}
+	return 1
+}
+
+func most[T any](xs []T, n int) int {
+	if len(xs) > n {
+		panic("most: " + digit(len(xs)) + " are more than " + digit(n))
+	}
+	return len(xs)
+}
+
+func said(v any) {
+	switch x := v.(type) {
+	case string:
+		println("  panic:", x)
+	case Range:
+		println("  panic:", x.Error())
+	default:
+		println("  panic of another type")
+	}
+}
+
+func try(name string, f func() int) {
+	println(name)
+	defer func() {
+		if v := recover() {
+			said(v)
+		}
+	}()
+	println("  gives", f())
+}
+
+func main() {
+	xs := []int{4, 5, 6}
+	try("pick", func() int { return pick("xs", 1, xs) })
+	try("pick, past the end", func() int { return pick("xs", 3, xs) })
+	try("pick, a digit that is none", func() int { return pick("xs", 123, xs) })
+
+	t := Table{names: []string{"a"}, title: "t", at: map[string]int{"a": 0}}
+	try("find", func() int { return t.find("a") })
+	try("find, nothing", func() int { return t.find("z") })
+	try("add", func() int { t.add("b", 1); return len(t.names) })
+	try("add, again", func() int { t.add("b", 2); return len(t.names) })
+
+	w := Wide{1, 2, 3, 4, 5, 6, "w"}
+	n := 2
+	try("wide", func() int { return wide(w, &n) })
+	try("wide, too often", func() int { return wide(w, &n) })
+	println(n)
+
+	for i := range 3 {
+		try("owner", func() int { return owner(i) })
+	}
+	try("moved", func() int { return moved(4) })
+	try("moved, too large", func() int { return moved(5) })
+	for i := range 4 {
+		try("steps", func() int { return steps(i, 1-i%2) })
+	}
+	try("steps, neither", func() int { return steps(4, 0) })
+	try("calls", func() int { return calls(1) })
+	try("calls, never", func() int { return calls(0) })
+	try("shrugged", func() int { return shrugged(3) })
+	for i := 0; i < 5; i += 2 {
+		try("deferred", func() int { return deferred(i) })
+	}
+	try("most", func() int { return most([]string{"a"}, 1) })
+	try("most, two", func() int { return most(xs, 2) })
+
+	limit := 2
+	check := func(i int) int {
+		if i > limit {
+			panic("check: " + digit(i) + " is over " + digit(limit))
+		}
+		return i
+	}
+	try("check", func() int { return check(2) })
+	try("check, over", func() int { return check(3) })
+	println(t.find("nobody"))
+}

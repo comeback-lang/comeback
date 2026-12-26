@@ -69,9 +69,9 @@ func VerifyEach(p Program) Findings {
 		v.extern()
 		v.recovery()
 		v.holders()
-		if v.f.NoPreempt && (v.f.Extern != "" || v.f.Captures != 0 || v.f.Bound) {
+		if v.f.NoPreempt && v.f.Part == "" && (v.f.Extern != "" || v.f.Captures != 0 || v.f.Bound) {
 			// The directive stands above a declaration with a body, and marks that
-			// function and no other.
+			// function and no other, but for the parts that were made of it.
 			v.where = "signature"
 			v.fail("the mark of `//cb:nopreempt` on a function that no declaration with a body wrote")
 		}

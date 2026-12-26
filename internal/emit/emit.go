@@ -121,6 +121,7 @@ type emitter struct {
 	personal      bool
 	sealed        bool
 	hidden        bool
+	apartly       bool        // the call being emitted is that of a part of the function
 	first         bool        // the entry of the program calls it
 	span          source.Span // the statement being emitted
 	next          mir.Term    // how its block ends
@@ -392,8 +393,16 @@ func (e *emitter) define(d definition) string {
 			// A trace ends with this function, and one that was merged into the entry of the
 			// program would be missing there.
 			inline = " noinline"
+		} else if e.f.Cold {
+			// It runs once at most, and what calls it stays small.
+			inline = " noinline cold"
+			if e.f.Made {
+				inline += passing
+			}
 		} else if e.f.Made {
 			inline = passing
+		} else if e.f.Small {
+			inline = " inlinehint"
 		}
 		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
 		out = append(out, d.lines...)
@@ -733,7 +742,16 @@ func (e *emitter) function(at int32) string {
 	lines = append(lines, e.head...)
 	lines = append(lines, "  br label %b0")
 	lines = append(lines, e.body...)
-	return e.define(definition{name: global(f.Name), params: params, lines: lines, needs: needs(f.Name), span: f.Span, says: e.announced()})
+	return e.define(definition{name: global(f.Name), params: params, lines: lines, needs: needs(written(f)), span: f.Span, says: e.announced()})
+}
+
+// written returns the name of a function, and for a part of one, which the compiler made a
+// function of its own, the name of the function that the program wrote.
+func written(f mir.Func) string {
+	if f.Part != "" {
+		return f.Part
+	}
+	return f.Name
 }
 
 // needs says who needs the room of a frame, for the message when the stack has not

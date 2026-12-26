@@ -118,6 +118,24 @@ func main() {
   (calls)
   called from value.cb:8:10, in main.main
 ` + endless},
+	{name: "method", source: `type point struct{ x int }
+
+func (p point) leave(n int) {
+	next := p.leave
+	if n >= 0 {
+		next(n + p.x)
+	}
+	panic("never")
+}
+
+func main() {
+	point{x: 1}.leave(0)
+}
+`, stderr: overflow + `  at method.cb:5:1, in main.point.leave
+  called from method.cb:8:3, in main.point.leave
+  (calls)
+  called from method.cb:14:2, in main.main
+` + endless},
 	// A line is printed behind each call, so that none of them is a jump with -O, which would
 	// take no stack.
 	{name: "deferred", source: `func again(n int) {

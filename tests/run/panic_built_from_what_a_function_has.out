@@ -1,0 +1,72 @@
+pick
+  gives 5
+pick, past the end
+  panic: pick: xs has no 3 of 3
+pick, a digit that is none
+  panic: no digit: 123
+find
+  gives 0
+find, nothing
+  panic: find: no z in t, 1 names
+add
+  gives 2
+add, again
+  panic: add: b is 1 in t
+wide
+  gives 2
+wide, too often
+  panic: wide: w 16 after 4
+4
+owner
+  closed last
+  closed first
+  gives 12
+owner
+  closed second
+  closed first
+  panic: owner: label 1, first and second
+owner
+  closed last
+  closed first
+  panic: owner: label 2, last
+moved
+  closed kept
+  gives 4
+moved, too large
+  closed kept
+  panic: index 5 of 4
+steps
+  panic: steps: b of 1
+steps
+  panic: steps: a of 1
+steps
+  panic: steps: b of 3
+steps
+  panic: steps: three 0
+steps, neither
+  gives 4
+calls
+  gives 1
+calls, never
+  panic: never: called with 0
+shrugged
+  panic: shrugs: at 3
+  gives 3
+deferred
+  deferred 0
+  gives 1
+deferred
+  panic: deferred: 2
+  deferred 2
+  gives 7
+deferred
+  deferred 4
+  panic: deferred: 4
+most
+  gives 1
+most, two
+  panic: most: 3 are more than 2
+check
+  gives 2
+check, over
+  panic: check: 3 is over 2

@@ -349,6 +349,16 @@ type Func struct {
 	// captured. It is empty for a literal that is kept where it is written, and for
 	// every other function. Only messages use it.
 	Kept source.Span
+	// Cold is set for a function that does nothing but lead to a panic: it never returns, and
+	// it is run once at most, unless a panic is recovered. The emitter keeps it out of the
+	// functions that call it. Part is set with it for one that was made of a part of another
+	// function: the name of that one, which a trace shows for it. Small is set for a function
+	// that does little when nothing goes wrong: the emitter has clang put its body in the
+	// place of its calls sooner. Only the pass that runs after the last verifier sets the three
+	// (see the package cold), and nothing but the emitter reads them.
+	Cold  bool
+	Part  string
+	Small bool
 }
 
 // Flag is a drop flag: a local of type `bool` that says, while the function runs,

@@ -140,7 +140,7 @@ var unsafeRules = []rule{
 	{
 		section: rawPointers,
 		rule:    "Decision 9: `unsafe.Addr(&place)` yields the address of a place that holds a value, and lends nothing (critique, finding 5)",
-		runs:    []use{{"raw_pointers", "px := unsafe.Addr(&x)"}, {"raw_pointers", "unsafe.Addr(&pair.b)"}, {"raw_pointers", "e := unsafe.Addr(&s[2])"}},
+		runs:    []use{{"panic_reads_what_a_raw_pointer_wrote", "p := unsafe.SliceData(&w)"}, {"raw_pointers", "px := unsafe.Addr(&x)"}, {"raw_pointers", "unsafe.Addr(&pair.b)"}, {"raw_pointers", "e := unsafe.Addr(&s[2])"}},
 		fails:   []string{"addr_without_borrow", "addr_of_value", "addr_of_map_entry", "addr_of_moved", "addr_of_no_value", "unsafe_addr_of_borrow_after_move"},
 	},
 	{

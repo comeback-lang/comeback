@@ -1,0 +1,123 @@
+// A raw pointer writes a variable on the way into a panic: the text of the panic has what is
+// there then, whichever way the pointer came to have the address.
+package main
+
+import "unsafe"
+
+type Err struct {
+	code uint8
+	line uint8
+}
+
+type Out struct{ p unsafe.Ptr[int] }
+
+func (o Out) set(v int) {
+	unsafe {
+		*o.p = v
+	}
+}
+
+func out(n inout int) Out { return Out{p: unsafe.Addr(&n)} }
+
+unsafe func fill(p unsafe.Ptr[Err], code uint8) {
+	unsafe {
+		(*p).code = code
+		(*p).line = 'z'
+	}
+}
+
+func join(xs []string) string {
+	all := ""
+	for _, x := range xs {
+		all += x + ";"
+	}
+	return all
+}
+
+func filled(i int) int {
+	e := Err{'-', '-'}
+	p := unsafe.Addr(&e)
+	if i > 2 {
+		unsafe {
+			fill(p, 'a')
+		}
+		panic("code " + string(rune(e.code)) + ", line " + string(rune(e.line)))
+	}
+	return i
+}
+
+func replaced(i int) int {
+	xs := []string{"a" + join([]string{"b", "c"})}
+	p := unsafe.Addr(&xs)
+	if i > 2 {
+		unsafe {
+			*p = []string{"new", "x" + join([]string{"d"})}
+		}
+		panic("holds " + join(xs))
+	}
+	return len(xs)
+}
+
+func lent(i int) int {
+	n := 1
+	o := out(&n)
+	if i > 2 {
+		o.set(5)
+		panic("n is " + string(rune('0'+n)))
+	}
+	return n
+}
+
+func borrowed(i int) int {
+	n := 1
+	b := &n
+	o := out(&b)
+	if i > 2 {
+		o.set(6)
+		panic("n is " + string(rune('0'+n)))
+	}
+	return n
+}
+
+func captured(i int) int {
+	n := 1
+	o := Out{p: unsafe.Null}
+	func() { o = out(&n) }()
+	if i > 2 {
+		o.set(7)
+		panic("n is " + string(rune('0'+n)))
+	}
+	return n
+}
+
+func ofWindow(i int) int {
+	buf := [4]uint8{'a', 'b', 'c', 'd'}
+	w := buf[:]
+	p := unsafe.SliceData(&w)
+	if i > 2 {
+		unsafe {
+			*unsafe.Add(p, 1) = 'X'
+		}
+		panic("read " + string(buf[:]))
+	}
+	return int(buf[0])
+}
+
+func try(name string, f func(i int) int) {
+	defer func() {
+		if p := recover() {
+			println(name, p.(string) or { "something else" })
+		}
+	}()
+	println(name, f(1))
+	println(name, f(3))
+}
+
+func main() {
+	try("filled", filled)
+	try("replaced", replaced)
+	try("lent", lent)
+	try("borrowed", borrowed)
+	try("captured", captured)
+	try("of a window", ofWindow)
+}
