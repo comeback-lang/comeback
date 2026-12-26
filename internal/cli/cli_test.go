@@ -290,7 +290,7 @@ func TestBuildFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "clang -Wno-override-module -O2 -fsanitize=address -o " + out + " " + out + ".ll -lm\n"; string(command) != want {
+	if want := "clang -Wno-override-module -mllvm -disable-postra-machine-sink -O2 -fsanitize=address -o " + out + " " + out + ".ll -lm\n"; string(command) != want {
 		t.Errorf("manifest holds %q, want %q", command, want)
 	}
 	// The line of a function goes on with its debug line information, which a program

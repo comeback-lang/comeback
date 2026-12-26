@@ -59,7 +59,7 @@ func TestBuildManifestForWasm32(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "clang -Wno-override-module --target=wasm32-wasip1 --sysroot=" + sysroot + " -O2 -Wl,--stack-first -Wl,-z,stack-size=8388608 -Wl,--max-memory=2147483648 -o " + out + " " + out + ".ll -lm\n"
+	want := "clang -Wno-override-module -mllvm -disable-postra-machine-sink --target=wasm32-wasip1 --sysroot=" + sysroot + " -O2 -Wl,--stack-first -Wl,-z,stack-size=8388608 -Wl,--max-memory=2147483648 -o " + out + " " + out + ".ll -lm\n"
 	if string(command) != want {
 		t.Errorf("manifest holds\n%q, want\n%q", command, want)
 	}

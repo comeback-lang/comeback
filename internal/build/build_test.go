@@ -332,7 +332,7 @@ exit 1
 		t.Errorf("with --emit-ll the message must not suggest it:\n%s", text)
 	}
 	text, _, out := buildHello(t, Options{EmitLL: true, Optimize: true})
-	if want := "help: the LLVM IR is kept in `" + out + ".ll`; to build from it by hand, run: " + clang + " -Wno-override-module -O2 -o " + out + " " + out + ".ll -lm\n"; !strings.Contains(text, want) {
+	if want := "help: the LLVM IR is kept in `" + out + ".ll`; to build from it by hand, run: " + clang + " -Wno-override-module -mllvm -disable-postra-machine-sink -O2 -o " + out + " " + out + ".ll -lm\n"; !strings.Contains(text, want) {
 		t.Errorf("the message lacks %q:\n%s", want, text)
 	}
 
@@ -402,13 +402,13 @@ echo 'warning: something harmless' >&2
 		t.Fatal(err)
 	}
 	fields = strings.Fields(string(args))
-	if len(fields) != 13 {
+	if len(fields) != 15 {
 		t.Fatalf("clang was called with %q", args)
 	}
-	if fields[6] == out+".ll" {
+	if fields[8] == out+".ll" {
 		t.Errorf("clang reads the LLVM IR beside the executable, which another program can change before it does")
 	}
-	if want := "-Wno-override-module -O2 -fsanitize=address -c -o " + fields[5] + " " + fields[6] + "\n-O2 -fsanitize=address -o " + out + " " + fields[5] + " -lm\n"; string(args) != want {
+	if want := "-Wno-override-module -mllvm -disable-postra-machine-sink -O2 -fsanitize=address -c -o " + fields[7] + " " + fields[8] + "\n-O2 -fsanitize=address -o " + out + " " + fields[7] + " -lm\n"; string(args) != want {
 		t.Errorf("clang was called with %q, want %q", args, want)
 	}
 	marked, err := os.ReadFile(out + ".ll")

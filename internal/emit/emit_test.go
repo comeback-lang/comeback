@@ -51,6 +51,7 @@ func TestEveryRunProgram(t *testing.T) {
 		{"TypeIsCheckedAtEveryUse", typeIsCheckedAtEveryUse, 60},
 		{"EveryCallHasAPlace", everyCallHasAPlace, 100},
 		{"CallsStandWhereTheirRecordsSay", callsStandWhereTheirRecordsSay, 100},
+		{"EveryPadHasOneCall", everyPadHasOneCall, 1000},
 	}
 	paths, err := filepath.Glob("../../tests/run/*.cb")
 	if err != nil || len(paths) == 0 {
@@ -591,6 +592,39 @@ func popped(lines []string, at int) bool {
 		return left != nil && left[2] == block && strings.Contains(lines[i-3], left[1]+" = icmp eq i64 "+length[2]+", 0")
 	}
 	return false
+}
+
+// everyPadHasOneCall: a landing pad that several calls share has to choose its values by
+// the call that the panic came out of, and LLVM may give it one that is written only after
+// that call has returned. So each call has a pad of its own, which begins with the panic.
+func everyPadHasOneCall(t *testing.T, p made) int {
+	pads := 0
+	for _, ir := range []string{p.plain, p.marked, p.placed} {
+		for _, function := range strings.Split(ir, "\ndefine ")[1:] {
+			lines := strings.Split(function, "\n")
+			calls := map[string]int{}
+			for _, line := range lines {
+				if _, pad, found := strings.Cut(line, " unwind label %"); found {
+					pad, _, _ = strings.Cut(pad, ",")
+					calls[pad]++
+				}
+			}
+			for i, line := range lines {
+				if !strings.Contains(line, " = landingpad ") {
+					continue
+				}
+				pads++
+				label, found := strings.CutSuffix(lines[i-1], ":")
+				if !found {
+					t.Fatalf("%s: something stands in a landing pad before the panic: %s", p.path, lines[i-1])
+				}
+				if calls[label] != 1 {
+					t.Fatalf("%s: the landing pad %s belongs to %d calls, want 1", p.path, label, calls[label])
+				}
+			}
+		}
+	}
+	return pads
 }
 
 // everyFunctionProbesItsFrame: a frame that is larger than the guard below the

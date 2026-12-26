@@ -410,8 +410,20 @@ func dropped(said string) string {
 	return ""
 }
 
-// irFlags are the arguments for clang that only LLVM IR needs.
-var irFlags = [1]string{"-Wno-override-module"}
+// irFlags returns the arguments for clang that only LLVM IR needs.
+//
+// With -O a pass of clang is left out, "PostRA Machine Sink". The copy of a register is
+// moved by it to the block that reads the register, and in LLVM 22 and 23 a landing pad
+// passes for such a block: the panic is left in a register there by the unwinder, which
+// the pass takes for a value of the block before. The panic is then overwritten by the
+// copy, and what is freed and raised again is something else (issue 224802 of
+// llvm-project).
+func irFlags(opts Options) []string {
+	if opts.Optimize {
+		return []string{"-Wno-override-module", "-mllvm", "-disable-postra-machine-sink"}
+	}
+	return []string{"-Wno-override-module"}
+}
 
 // clangFlags returns the arguments that clang is given whatever it makes, and those for
 // the linker alone.
@@ -451,8 +463,8 @@ func joined(lists ...[]string) []string {
 
 // oneStep returns the arguments with which clang builds an executable from the LLVM IR
 // beside it, both and linker being what clangFlags returns.
-func oneStep(both []string, linker []string, output string) []string {
-	return joined(irFlags[:], both, linker, []string{"-o", output, output + ".ll", "-lm"})
+func oneStep(opts Options, both []string, linker []string, output string) []string {
+	return joined(irFlags(opts), both, linker, []string{"-o", output, output + ".ll", "-lm"})
 }
 
 // manifest writes the LLVM IR beside the executable to be, and the clang command that
@@ -466,7 +478,7 @@ func manifest(opts Options, ir string, output string) []diag.Diagnostic {
 	if len(diags) > 0 {
 		return diags
 	}
-	args := oneStep(both, linker, output)
+	args := oneStep(opts, both, linker, output)
 	name, _ := toolchain.ClangName()
 	if err := host.WriteFile(opts.Manifest, CommandLine(name, args)+"\n"); err != nil {
 		return fileError("cannot write `"+opts.Manifest+"`", err)
@@ -496,7 +508,7 @@ func link(opts Options, program mir.Program, ir string, temporary string, output
 		return diags
 	}
 	objectPath := temporary + ".o"
-	if diags := compile(opts, clang, joined(irFlags[:], both, []string{"-c"}), ir, temporary+".ll", objectPath, output); len(diags) > 0 {
+	if diags := compile(opts, clang, joined(irFlags(opts), both, []string{"-c"}), ir, temporary+".ll", objectPath, output); len(diags) > 0 {
 		return diags
 	}
 
@@ -610,7 +622,7 @@ func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Ou
 	}
 	d.Notes = append(d.Notes, "cb found nothing wrong with the program, so the cause is a defect in cb, or the installation of clang or of the system linker")
 	if both, linker, diags := clangFlags(opts); opts.EmitLL && len(diags) == 0 {
-		d.Help = append(d.Help, "the LLVM IR is kept in `"+output+".ll`; to build from it by hand, run: "+CommandLine(clang.Path, oneStep(both, linker, output)))
+		d.Help = append(d.Help, "the LLVM IR is kept in `"+output+".ll`; to build from it by hand, run: "+CommandLine(clang.Path, oneStep(opts, both, linker, output)))
 	}
 	if !opts.EmitLL {
 		d.Help = append(d.Help, "build again with `cb build --emit-ll` to keep the LLVM IR that clang was given")

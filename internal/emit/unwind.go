@@ -290,6 +290,10 @@ func (e *emitter) shownName() string {
 // invoke emits a call that a panic may come out of. into is what stands before the call,
 // for one that yields something. pad emits what happens with the panic, which is given to
 // it, and ends the block it stands in.
+//
+// The pad is reached from this call alone, so no value is chosen in it by where the panic
+// comes from: a `phi` at the start of a pad may be given by LLVM what is written only
+// after the call has returned (issue 240379 of llvm-project).
 func (e *emitter) invoke(into string, call string, record string, pad func(panicked string)) {
 	next, landing := e.label("ok"), e.label("pad")
 	e.line(into + "invoke " + call + " to label %" + next + " unwind label %" + landing)
