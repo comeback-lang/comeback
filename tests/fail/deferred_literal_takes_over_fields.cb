@@ -1,0 +1,58 @@
+package main
+
+// A field that a deferred function literal gives away is with its variable until the function
+// returns. The function does not give it away, neither alone nor with the variable, and no
+// other call borrows it then.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+func eat(b sink Buf) { println("eat", b.n) }
+
+func show(b Buf) { println("show", b.n) }
+
+type Pair struct {
+	a Buf
+	b Buf
+}
+
+func inBlock(x bool) {
+	if x {
+		p := Pair{a: Buf{1}, b: Buf{2}}
+		defer func() { eat(p.a) }()
+		show(p.b)
+	}
+}
+
+func whole(p sink Pair) {
+	defer func() { eat(p.a) }()
+	q := p
+	show(q.b)
+}
+
+func part(p sink Pair) {
+	defer func() { eat(p.a) }()
+	eat(p.b)
+	eat(p.a)
+}
+
+func lent(p sink Pair) {
+	defer func() { eat(p.a) }()
+	defer show(p.b)
+	defer show(p.a)
+}
+
+func twice(p sink Pair) {
+	defer func() { eat(p.a) }()
+	defer func() { eat(p.b) }()
+	defer func() { eat(p.a) }()
+}
+
+func main() {
+	inBlock(true)
+	whole(Pair{a: Buf{1}, b: Buf{2}})
+	part(Pair{a: Buf{1}, b: Buf{2}})
+	lent(Pair{a: Buf{1}, b: Buf{2}})
+	twice(Pair{a: Buf{1}, b: Buf{2}})
+}

@@ -159,6 +159,10 @@ The features themselves are described, with programs, in the pages of the
   in Go; so does a literal that a variable held, and an argument written with `&`. A
   method value that only reads its receiver has a copy of it in Go: here the receiver
   stays as it was where the method value was made, until the deferred call has run.
+* A deferred function literal runs once, so it may give away a variable of the function, as
+  in `defer func() { f.Close() or { log(err.Error()) } }()` for a `Close` that takes `f`
+  over. The function has the variable until it returns, and does not give it away itself.
+  Another deferred literal that names it is deferred below that one, so that it runs before.
 * `recover()` yields an `any?`, which is none when there is nothing to recover:
   `r := recover() or { return }`. It yields a panic only in the function that a `defer`
   statement names, a literal or not, and `defer recover()` is an error.

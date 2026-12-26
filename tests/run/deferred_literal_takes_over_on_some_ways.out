@@ -1,0 +1,42 @@
+lent elsewhere true
+  close 1
+  freed 1
+lent elsewhere false
+  show 1
+  freed 1
+panics before true
+  show 2
+  recovered here
+  freed 2
+panics before false
+  close 2
+  freed 2
+  recovered there
+borrowed elsewhere true
+  close 3
+  freed 3
+borrowed elsewhere false
+  show 30
+  freed 30
+above in a loop 0
+  freed 4
+above in a loop 2
+  turn 0 4
+  close 4
+  freed 4
+read in a loop 1
+  read 0 6
+  freed 6
+read in a loop 9
+  read 2 8
+  read 1 8
+  read 0 8
+  freed 8
+read in a loop, then given 0
+  close 5
+  freed 5
+read in a loop, then given 2
+  read 1 7
+  read 0 7
+  close 7
+  freed 7

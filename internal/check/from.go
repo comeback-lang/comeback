@@ -1897,6 +1897,22 @@ func (c *checker) temporaryHeld(node int32, from lender) {
 	c.report(d)
 }
 
+// carriedTaken reports a function value that borrows where a function literal that is called at
+// most once would take it over from a variable of the function around it.
+func (c *checker) carriedTaken(x operand) {
+	lenders := c.info.Objects[x.root].Lenders
+	text := "`" + c.text(x.node) + "`"
+	what := c.borrowedFrom(lenders)
+	c.report(diag.Diagnostic{
+		Code:    diag.DependentEscapes,
+		Message: text + " " + what + ", and a function literal cannot take it over",
+		Primary: diag.Label{Span: c.span(x.node), Text: "this function value " + what},
+		Related: c.lentBy(x.node, lenders),
+		Notes:   []string{"a function literal takes over a variable that it gives away; a function value that borrows stays in the one variable that holds it, through which this version of cb follows what it borrows from"},
+		Help:    []string{"use " + text + " itself in the function literal: it is called, ranged over and lent under its own name"},
+	})
+}
+
 // carriedKept reports a function value that borrows where it is stored, given away,
 // assigned, or returned from a function whose signature does not say that its result
 // borrows.

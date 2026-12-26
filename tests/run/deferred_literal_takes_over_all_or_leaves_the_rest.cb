@@ -1,0 +1,101 @@
+package main
+
+// Where a part of a variable is gone, the deferred literal that takes over all of it is not
+// reached, and what is left of the variable is freed in its turn: after the deferred calls, and
+// after the variables that were declared later.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  free", b.n) }
+
+func of(n int) Buf { return Buf{n: n} }
+
+func eat(b sink Buf) { println("  eat", b.n) }
+
+type Pair struct{ a, b Buf }
+
+func pair(n int) Pair { return Pair{a: of(n), b: of(n + 1)} }
+
+func eatp(p sink Pair) { println("  eat both", p.a.n, p.b.n) }
+
+type Nest struct {
+	x Buf
+	p Pair
+	y Buf
+}
+
+func variable(x bool) {
+	defer func() { println("  first deferred, last run") }()
+	p := pair(1)
+	later := of(9)
+	if x {
+		defer func() { eatp(p) }()
+	} else {
+		eat(p.a)
+	}
+	println("  in", later.n)
+}
+
+func parameter(p sink Pair, x bool) {
+	later := of(9)
+	if x {
+		defer func() { eatp(p) }()
+	} else {
+		eat(p.b)
+	}
+	println("  in", later.n)
+}
+
+func field(x bool) {
+	n := Nest{x: of(1), p: pair(2), y: of(4)}
+	if x {
+		defer func() { eatp(n.p) }()
+	} else {
+		eat(n.p.a)
+	}
+	println("  in", n.y.n)
+}
+
+func panics(x bool) {
+	defer func() { println("  recovered", recover() != none) }()
+	p := pair(1)
+	later := of(9)
+	if x {
+		defer func() { eatp(p) }()
+	} else {
+		eat(p.a)
+	}
+	if later.n == 9 {
+		panic("stop")
+	}
+}
+
+func early(x int) {
+	p := pair(1)
+	if x == 0 {
+		eat(p.a)
+		return
+	}
+	defer func() { eatp(p) }()
+	if x == 1 {
+		return
+	}
+	println("  on")
+}
+
+func main() {
+	for _, x := range [2]bool{true, false} {
+		println("variable", x)
+		variable(x)
+		println("parameter", x)
+		parameter(pair(5), x)
+		println("field", x)
+		field(x)
+		println("panics", x)
+		panics(x)
+	}
+	for i := range 3 {
+		println("early", i)
+		early(i)
+	}
+}

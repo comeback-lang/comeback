@@ -1636,6 +1636,11 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		given.Text = "`" + c.text(l.carrier) + "` holds " + lent + " as its receiver from here on"
 		runs = "a deferred call uses `" + c.text(l.carrier) + "` here, when the function returns"
 	}
+	if x.acc.how == accFree && !x.acc.place.Global && c.f.Locals[x.acc.place.Root].Slot {
+		// The holder of a field that a deferred literal takes over ends with the variable.
+		name, _, _ := strings.Cut(c.f.Locals[x.acc.place.Root].Name, ".")
+		what = "`" + name + "`"
+	}
 	if x.acc.how == accFree && !x.acc.place.Global && c.f.Locals[x.acc.place.Root].Dependent {
 		// One mistake, one message: a window or a borrow that a loop declares ends
 		// with every turn, which may have been said where the loop makes it again.

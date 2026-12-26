@@ -1,0 +1,44 @@
+error[E0811]: `b` is moved while `p` borrows from it
+  at fail/deferred_literal_takes_over_view.cb:23:6
+   |
+21 |     p := Part{xs: b.xs, own: Buf{xs: []int{}}}
+   |                   ~~~~ `p` borrows from `b` here
+22 |     defer func() { end(p) }()
+23 |     eat(b)
+   |         ^ `b` is moved here
+24 | }
+   | ~ `p` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `p` for the last time before `b` is moved: a borrow ends where it is last used
+
+error[E0810]: `b.xs` is changed while `p` borrows from it
+  at fail/deferred_literal_takes_over_view.cb:30:2
+   |
+28 |     p := Part{xs: b.xs, own: Buf{xs: []int{}}}
+   |                   ~~~~ `p` borrows `b.xs` here
+29 |     defer func() { end(p) }()
+30 |     b.xs = []int{}
+   |     ^^^^^^^^^^^^^^ `b.xs` is changed here
+31 | }
+   | ~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0811]: `b` is given away by a deferred function literal, and `p` still borrows it then
+  at fail/deferred_literal_takes_over_view.cb:35:16
+   |
+35 |     p := Part{xs: b.xs, own: Buf{xs: []int{}}}
+   |                   ^^^^ `p` borrows `b` here
+36 |     defer func() { eat(b) }()
+   |                        ~ a deferred function literal gives `b` away here, when the function returns
+37 |     defer func() { end(p) }()
+38 | }
+   | ~ and `p` is used here, after `b` was given away
+   |
+note: when the function returns, `b` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: name `b` itself in a deferred function literal that does this work, and write its `defer` statement below the one of the literal that gives `b` away: the last one deferred runs first
+
+cb: found 3 errors; run `cb explain E0811` to read more about the first

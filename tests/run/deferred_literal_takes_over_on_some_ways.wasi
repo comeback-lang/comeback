@@ -1,0 +1,2 @@
+panic: here
+  at deferred_literal_takes_over_on_some_ways.cb:38:3, in main.panicsBefore

@@ -207,6 +207,7 @@ func (c *checker) values() {
 	}
 	c.unpaid(facts)
 	c.rescues()
+	c.late(facts)
 }
 
 // name returns a place as the program writes it, and what is left to say when the
@@ -438,6 +439,13 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.Help = []string{"to look at what `" + goneName + "` holds and leave it there, borrow it: write `&" + goneName + "` where it is taken out"}
 	case !whole:
 		d.Help = []string{"the parts of `" + usedName + "` that were not moved can still be used by name, and `" + usedName + "` is whole again once `" + goneName + "` is given a value"}
+		if all, ok := c.wholeLate(pr.place, pr.span, usedName); ok {
+			d.Message = "`" + usedName + "` goes to a deferred function literal after a part of it, `" + goneName + "`, was moved"
+			d.Primary.Text = "this names only a part, and `" + usedName + "` goes to the literal whole: `" + goneName + "` is missing here"
+			d.Related = append(d.Related, diag.Label{Span: all, Text: "another deferred function literal names all of `" + usedName + "`"})
+			d.Notes = append(d.Notes, goesWhole)
+			d.Help = []string{"name the fields of `" + usedName + "` in the other function literal as well, in place of `" + usedName + "`"}
+		}
 	default:
 		more := c.moreOwners(pr, move, goneName, t)
 		if strings.HasPrefix(more, "`shared(") {

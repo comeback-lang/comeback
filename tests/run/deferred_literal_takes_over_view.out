@@ -1,0 +1,22 @@
+parameter true
+  body
+  end 2 7 1
+  freed 1
+parameter false
+  body
+  freed 1
+variable
+  body 3
+  sees 1
+  end 2 2 1
+  freed 1
+  freed 3
+its own
+  body 3
+  eat 2
+  freed 2
+  freed 3
+cursors
+  body 1
+  count 1 6
+  freed 2

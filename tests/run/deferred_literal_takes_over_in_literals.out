@@ -1,0 +1,41 @@
+inOnce
+  show 3
+  eat 4
+  freed 4
+  close 3
+  freed 3
+  after
+partInOnce
+  show 1
+  close 1
+  freed 1
+  show 2
+  freed 2
+nested
+  show 5
+  show 5
+  inner
+  close 5
+  freed 5
+through
+  show 6
+  close 6
+  freed 6
+  closed
+calls
+  close 3
+  freed 3
+lent
+  close 4
+  freed 4
+later
+  show 3
+  freed 3
+later
+  text
+  show 5
+  close 5
+  freed 5
+viewed
+  has 2
+  end 2

@@ -1,0 +1,89 @@
+package main
+
+// A panic leaves a function as a return does: the deferred function literal takes the
+// variable over, and what it does not take is freed in its turn.
+
+type Buf struct{ xs []int }
+
+func (b inout Buf) cleanup() { println("  freed", len(b.xs)) }
+
+func (b sink Buf) Close() { println("  close", len(b.xs)) }
+
+func eat(b sink Buf) { println("  eat", len(b.xs)) }
+
+func show(b Buf) { println("  show", len(b.xs)) }
+
+func of(n int) Buf {
+	xs := []int{}
+	for i := range n {
+		xs = append(xs, i)
+	}
+	return Buf{xs: xs}
+}
+
+func run(f once func()) { f() }
+
+func panics(n int) (r int) {
+	a := of(1)
+	b := of(n)
+	c := of(3)
+	println("panics", n)
+	defer func() {
+		if v := recover(); v != none {
+			r = -1
+		}
+		println("  recovered")
+	}()
+	if n > 10 {
+		panic("early")
+	}
+	defer func() { b.Close() }()
+	if n > 5 {
+		panic("late")
+	}
+	show(a)
+	show(c)
+	return n
+}
+
+func again() (r int) {
+	b := of(2)
+	println("again")
+	defer func() {
+		if recover() != none {
+			r = -2
+		}
+	}()
+	defer func() {
+		b.Close()
+		panic("in the deferred call")
+	}()
+	panic("first")
+}
+
+func before() {
+	a := of(1)
+	b := of(2)
+	println("before")
+	if len(a.xs) == 1 {
+		panic("before the statement")
+	}
+	defer func() { b.Close() }()
+}
+
+func tried() {
+	defer func() {
+		if recover() != none {
+			println("  stopped")
+		}
+	}()
+	before()
+}
+
+func main() {
+	println(panics(2))
+	println(panics(6))
+	println(panics(11))
+	println(again())
+	tried()
+}

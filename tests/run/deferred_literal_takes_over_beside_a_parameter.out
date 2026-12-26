@@ -1,0 +1,28 @@
+  in 2 1
+  eat 1
+  free 1
+  eat 2
+  free 2
+  in 9 3
+  eat 3
+  free 3
+  eat 9
+  free 9
+  after
+  free 4
+  in 9 3
+  eat 9
+  free 9
+  free 3
+  after
+  free 4
+  in 6
+  eat both 5 6
+  free 5
+  free 6
+  given
+  eat 7
+  free 7
+  eat 8
+  free 8
+  recovered true

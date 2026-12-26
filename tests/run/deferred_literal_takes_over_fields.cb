@@ -1,0 +1,142 @@
+package main
+
+// Where a deferred function literal gives away a field of a variable, the field alone goes to
+// it. The function goes on with the other fields, and may give those to other deferred
+// literals. A literal that names the whole variable beside one that gives a field away has the
+// variable whole, as they all do then.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+func (b sink Buf) Close() { println("  close", b.n) }
+
+func eat(b sink Buf) { println("  eat", b.n) }
+
+func show(b Buf) { println("  show", b.n) }
+
+func run(f once func()) { f() }
+
+func stops() {
+	if v := recover() {
+		println("  recovered", v.(string) or { "?" })
+	}
+}
+
+type Pair struct {
+	a Buf
+	b Buf
+}
+
+type Nest struct {
+	first  Buf
+	pair   Pair
+	last   Buf
+	number int
+}
+
+func pair() Pair { return Pair{a: Buf{1}, b: Buf{2}} }
+
+func nest() Nest { return Nest{first: Buf{1}, pair: Pair{a: Buf{2}, b: Buf{3}}, last: Buf{4}} }
+
+func each() {
+	println("each")
+	p := pair()
+	defer func() { p.a.Close() }()
+	defer func() { p.b.Close() }()
+	show(p.a)
+}
+
+func otherGivenAfter() {
+	println("other given after")
+	p := pair()
+	defer func() { p.a.Close() }()
+	eat(p.b)
+}
+
+func otherGivenBefore() {
+	println("other given before")
+	p := pair()
+	eat(p.b)
+	defer func() { p.a.Close() }()
+	p.b = Buf{5}
+}
+
+func otherLent() {
+	println("other lent")
+	p := pair()
+	b := &p.b
+	b.n = 7
+	defer show(p.b)
+	defer func() { p.a.Close() }()
+	a := &p.a
+	a.n = 6
+}
+
+func argument() {
+	println("argument")
+	p := pair()
+	defer func(b sink Buf) {
+		eat(b)
+		eat(p.b)
+	}(p.a)
+}
+
+func whole() {
+	println("whole")
+	p := pair()
+	defer func() { p.a.Close() }()
+	defer func() {
+		q := &p
+		show(q.b)
+	}()
+}
+
+func deeper(x bool) {
+	println("deeper", x)
+	n := nest()
+	if x {
+		defer func() { eat(n.pair.b) }()
+		defer func() { eat(n.first) }()
+	}
+	defer func() { n.number++; println("  number", n.number) }()
+	n.pair.b = Buf{9}
+}
+
+func inLiteral() {
+	println("in a literal")
+	n := nest()
+	run(func() {
+		defer func() { eat(n.pair.a) }()
+		defer func() { eat(n.pair.b) }()
+		eat(n.first)
+		println("  literal")
+	})
+	show(n.last)
+}
+
+func panics(x bool) {
+	println("panics", x)
+	defer stops()
+	p := pair()
+	if x {
+		panic("early")
+	}
+	defer func() { p.a.Close() }()
+	eat(p.b)
+	panic("late")
+}
+
+func main() {
+	each()
+	otherGivenAfter()
+	otherGivenBefore()
+	otherLent()
+	argument()
+	whole()
+	deeper(true)
+	deeper(false)
+	inLiteral()
+	panics(true)
+	panics(false)
+}

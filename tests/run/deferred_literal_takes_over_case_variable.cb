@@ -1,0 +1,119 @@
+package main
+
+// The variable of a case is one of the function like any other: a function literal that is
+// deferred in the case gives it away, also where the case names several types, or a union that
+// the value goes into on its way. The function returns in the case, since the variable is there
+// no longer.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+func eat(b sink Buf) { println("  eat", b.n) }
+
+type Namer interface{ Name() string }
+
+type A struct{ buf Buf }
+
+func (a A) Name() string { return "a" }
+
+type B struct{ buf Buf }
+
+func (b B) Name() string { return "b" }
+
+type C struct{ buf Buf }
+
+func (c C) Name() string { return "c" }
+
+type AB interface{ A | B }
+
+type ABC interface {
+	A | B | C
+	Name() string
+}
+
+func ofInterface(v sink Namer) {
+	println("interface")
+	switch x := v.(type) {
+	case A:
+		defer func() { eat(x.buf) }()
+		println("  in A", x.buf.n)
+		return
+	case B:
+		defer func() {
+			y := x
+			println("  had", y.buf.n)
+		}()
+		println("  in B")
+		return
+	default:
+		defer func() {
+			y := x
+			println("  had", y.Name())
+		}()
+		println("  in default")
+		return
+	}
+}
+
+func ofUnion(v sink ABC, stops bool) {
+	println("union", stops)
+	defer func() { recover() }()
+	switch x := v.(type) {
+	case AB:
+		defer func() {
+			y := x
+			switch y.(type) {
+			case A:
+				println("  held A")
+			case B:
+				println("  held B")
+			}
+		}()
+		if stops {
+			panic("stops")
+		}
+		println("  in AB")
+		return
+	case C:
+		defer func() { eat(x.buf) }()
+		println("  in C")
+		return
+	}
+}
+
+func ofSeveral(v sink ABC) {
+	switch p := v.(type) {
+	case A, B:
+		defer func() {
+			q := p
+			println("  held", q.Name())
+		}()
+		println("several")
+		return
+	case C:
+	}
+}
+
+func ofPointers(v sink any) {
+	switch p := v.(type) {
+	case *Buf:
+		defer func() { eat(*p) }()
+		println("pointer", p.n)
+		return
+	case A:
+		eat(p.buf)
+	}
+}
+
+func main() {
+	ofInterface(A{buf: Buf{1}})
+	ofInterface(B{buf: Buf{2}})
+	ofInterface(C{buf: Buf{3}})
+	ofUnion(A{buf: Buf{4}}, false)
+	ofUnion(B{buf: Buf{5}}, true)
+	ofUnion(C{buf: Buf{6}}, false)
+	ofSeveral(A{buf: Buf{7}})
+	ofPointers(new(Buf{8}))
+	ofPointers(A{buf: Buf{9}})
+}

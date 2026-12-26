@@ -1,0 +1,37 @@
+error[E0813]: `b` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_literal_takes_over_without_a_value.cb:17:18
+   |
+17 |         defer func() { b.Close() }()
+   |                        ^ a deferred call uses `b` here, and it runs when the function returns
+18 |     }
+   |     ~ `b` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `b` in the outermost block of the function, so that it lives until the function returns
+
+error[E0813]: `b` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_literal_takes_over_without_a_value.cb:25:18
+   |
+25 |         defer func() { b.Close() }()
+   |                        ^ a deferred call uses `b` here, and it runs when the function returns
+26 |     }
+   |     ~ `b` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `b` in the outermost block of the function, so that it lives until the function returns
+
+error[E0704]: `p` is used before it has a value
+  at fail/deferred_literal_takes_over_without_a_value.cb:32:8
+   |
+30 |     var p *Buf
+   |         ~ `p` is declared here without a value
+31 |     defer func() {
+32 |         q := p
+   |              ^ `p` has no value here
+   |
+note: `*Buf` has no zero value, so `p` holds nothing until it is assigned
+help: assign `p` on every way that leads here, or give it a value where it is declared
+
+cb: found 3 errors; run `cb explain E0813` to read more about the first

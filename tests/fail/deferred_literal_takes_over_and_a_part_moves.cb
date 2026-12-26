@@ -1,0 +1,176 @@
+package main
+
+type Buf struct{ id int }
+
+func (b inout Buf) cleanup() { println("free", b.id) }
+
+func (b sink Buf) Close() { println("close", b.id) }
+
+type Pair struct{ a, b Buf }
+
+type Outer struct {
+	Pair
+	z Buf
+}
+
+type D struct{ a, b []int }
+
+type E struct {
+	d D
+	z int
+}
+
+type Top struct {
+	Outer
+	t Buf
+}
+
+type Held struct {
+	q *Pair
+	z Buf
+}
+
+func eath(h sink Held) { println("eath", h.z.id) }
+
+func eatq(q sink *Pair) { println("eatq", q.a.id) }
+
+func eat(b sink Buf) { println("eat", b.id) }
+
+func eatp(p sink Pair) { println("eatp", p.a.id) }
+
+func show(b Buf) { println("show", b.id) }
+
+func eatd(d sink D) { println(len(d.a)) }
+
+func eats(d sink []int) { println(len(d)) }
+
+func pair(n int) Pair { return Pair{a: Buf{id: n}, b: Buf{id: n + 1}} }
+
+// A field that an embedded struct brings is named as the program names it.
+func embedded(x bool) {
+	o := Outer{Pair: pair(1), z: Buf{id: 3}}
+	defer func() { o.a.Close() }()
+	eat(o.a)
+}
+
+func embeddedWhole(x bool) {
+	o := Outer{Pair: pair(1), z: Buf{id: 3}}
+	defer func() { o.a.Close() }()
+	eatp(o.Pair)
+}
+
+func embeddedTaken(x bool) {
+	o := Outer{Pair: pair(1), z: Buf{id: 3}}
+	defer func() { eatp(o.Pair) }()
+	eat(o.a)
+}
+
+// The other call needs another field than the one that is given away.
+func borrowed() {
+	p := pair(1)
+	q := &p
+	defer func() { eat(p.a) }()
+	defer func() { show(q.b) }()
+}
+
+// The other literal has all of the variable, so this one has no field for itself.
+func other(x bool) {
+	p := pair(1)
+	if x {
+		eat(p.b)
+		defer func() { eat(p.a) }()
+	} else {
+		defer func() { eatp(p) }()
+	}
+	println("in")
+}
+
+// The literal needs all of the field.
+func part(x bool) {
+	e := E{d: D{a: []int{1}, b: []int{2, 3}}, z: 1}
+	defer func() { eatd(e.d) }()
+	if x {
+		eats(e.d.a)
+	}
+}
+
+func partOfVariable(x bool) {
+	d := D{a: []int{1}, b: []int{2, 3}}
+	defer func() { eatd(d) }()
+	if x {
+		eats(d.a)
+	}
+}
+
+func same(x bool) {
+	p := pair(1)
+	defer func(b sink Buf) {
+		eat(b)
+		eatp(p)
+	}(p.b)
+}
+
+// The program names what a pointer owns by itself nowhere in the statement that moves it.
+func owned() {
+	q := new(pair(1))
+	defer func() { eatq(q) }()
+	v := *q
+	show(v.a)
+}
+
+func ownedElements() {
+	r := new([]int{1, 2})
+	defer func() {
+		all := r
+		println(len(*all))
+	}()
+	s := *r
+	println(len(s))
+}
+
+func ownedByField(h sink Held) {
+	defer func() { eath(h) }()
+	eatp(*h.q)
+}
+
+// This literal needs `k.p.a` alone, and is given `k.p` whole for the sake of the other one.
+type Kept struct {
+	p Pair
+	x Buf
+}
+
+func besideOne(x bool) {
+	k := Kept{p: pair(1), x: Buf{id: 3}}
+	if x {
+		defer func() { eatp(k.p) }()
+		return
+	}
+	defer func() { eat(k.p.a) }()
+	eat(k.p.b)
+}
+
+func embeddedTwice(x bool) {
+	t := Top{Outer: Outer{Pair: pair(1), z: Buf{id: 3}}, t: Buf{id: 4}}
+	if x {
+		eat(t.b)
+		defer func() { eat(t.a) }()
+	} else {
+		defer func() { eatp(t.Pair) }()
+	}
+}
+
+func main() {
+	owned()
+	ownedElements()
+	ownedByField(Held{q: new(pair(1)), z: Buf{id: 3}})
+	besideOne(true)
+	embeddedTwice(true)
+	embedded(true)
+	embeddedWhole(true)
+	embeddedTaken(true)
+	borrowed()
+	other(true)
+	part(true)
+	partOfVariable(true)
+	same(true)
+}

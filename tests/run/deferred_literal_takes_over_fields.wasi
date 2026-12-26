@@ -1,0 +1,2 @@
+panic: early
+  at deferred_literal_takes_over_fields.cb:123:3, in main.panics

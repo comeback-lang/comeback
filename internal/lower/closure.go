@@ -40,6 +40,10 @@ type capture struct {
 	// literal borrows it, and takes over its one call.
 	given bool
 	once  bool
+	// late is set for a place of a deferred literal that one of the deferred literals of the
+	// function takes over when it runs: its number among those of the function (see
+	// takenLate), plus one. The literal is handed the holder of the place.
+	late int32
 }
 
 // capturedPlace returns the variable and the fields of a place a literal captures.
@@ -115,16 +119,7 @@ func (l *lowerer) effective(cf check.Func) []capture {
 		if covered {
 			continue
 		}
-		o := l.obj(c.obj)
-		c.typ, c.name = o.Type, o.Name
-		for _, f := range c.fields {
-			u := T.Underlying(c.typ)
-			if T.Points(u) {
-				u = T.Underlying(T.Elem(u))
-			}
-			field := T.Field(u, int(f))
-			c.typ, c.name = field.Type, c.name+"."+field.Name
-		}
+		c.typ, c.name = l.fieldsOf(c.obj, c.fields)
 		switch {
 		case c.given && l.calledOnce(c.obj):
 			c.given, c.once = false, true
@@ -134,6 +129,55 @@ func (l *lowerer) effective(cf check.Func) []capture {
 		out = append(out, c)
 	}
 	return out
+}
+
+// fieldsOf returns the type and the name of the place that a list of fields leads to from a
+// variable.
+func (l *lowerer) fieldsOf(obj int32, fields []int32) (types.Type, string) {
+	T := &l.info.Types
+	o := l.obj(obj)
+	t, name := o.Type, o.Name
+	for i, f := range fields {
+		u := T.Underlying(t)
+		if T.Points(u) {
+			u = T.Underlying(T.Elem(u))
+		}
+		field := T.Field(u, int(f))
+		if !l.promotes(t, fields[i:]) {
+			name += "." + field.Name
+		}
+		t = field.Type
+	}
+	return t, name
+}
+
+// promotes reports whether the first of some fields is an embedded one that the program can leave
+// out, since the next one that is not embedded, or the last one, is found without it.
+func (l *lowerer) promotes(t types.Type, fields []int32) bool {
+	T := &l.info.Types
+	of := t
+	for i, f := range fields {
+		u := T.Underlying(of)
+		if T.Points(u) {
+			u = T.Underlying(T.Elem(u))
+		}
+		field := T.Field(u, int(f))
+		of = field.Type
+		if field.Embedded && i+1 < len(fields) {
+			continue
+		}
+		sel := T.Lookup(t, field.Name)
+		if i == 0 || sel.Kind != types.FieldSel || len(sel.Path) != i+1 {
+			return false
+		}
+		for k, step := range sel.Path {
+			if step != fields[k] {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // initial reports whether a literal runs only while the program is initialized: it is
@@ -275,6 +319,13 @@ func (l *lowerer) capturedWith(fi int32, owning bool, span source.Span) ([]mir.A
 	for i, c := range l.lits[fi] {
 		p := path{typ: l.obj(c.obj).Type, steps: []step{}, at: l.span(c.node)}
 		switch {
+		case c.late > 0:
+			arg := l.handsOver(c)
+			if callee.Locals[callee.Params[i]].ReadOnly {
+				arg.Pass = mir.PassRef
+			}
+			out = append(out, arg)
+			continue
 		case c.holder != mir.NotHolder:
 			p.root, p.typ = mir.LocalPlace(l.held[c.obj]), c.typ
 		case l.foreign(c.obj):
@@ -960,6 +1011,9 @@ type frame struct {
 	received []int32
 	single   map[int32]int32
 	waiting  map[int32][]int32
+	// taking and mates are as in the lowerer.
+	taking []int32
+	mates  map[int32][]int32
 }
 
 // thunk writes a function of the compiler's own: parameters, results, and a body that
@@ -974,7 +1028,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 // captured: lead says how many they are. The last of them is what a clause of sig that names
 // the receiver is about.
 func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, lead int32, sig types.Type, body func(params []int32, results []int32)) int32 {
-	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.waiting}
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.waiting, l.taking, l.mates}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	f.From = []types.Source{}
 	for _, s := range l.info.Types.Sources(sig) {
@@ -1007,6 +1061,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
 	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
+	l.taking, l.mates = []int32{}, map[int32][]int32{}
 	carriers, literals, leads, parts := l.carriers, l.literals, l.leads, l.parts
 	l.carriers, l.literals, l.leads = map[int32]carried{}, map[int32]int32{}, map[int32]bool{}
 	l.parts = map[int32][]mir.Operand{}
@@ -1023,6 +1078,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
 	l.received, l.single, l.waiting = saved.received, saved.single, saved.waiting
+	l.taking, l.mates = saved.taking, saved.mates
 	l.carriers, l.literals, l.leads, l.parts = carriers, literals, leads, parts
 	return index
 }
@@ -1309,6 +1365,12 @@ func (l *lowerer) runDefers(span source.Span, results bool) {
 	}
 	for _, s := range l.filled(!results, span) {
 		l.emit(s)
+	}
+	for i, holder := range l.taking {
+		// Which of these are needed is known when the function is whole (see unwinds).
+		if holder >= 0 && (l.inScope(holder) || l.alone(holder)) {
+			l.emit(l.takes(i, span))
+		}
 	}
 	l.emit(l.running(span))
 	// A deferred call that panicked is found here, once all of them have run: the

@@ -284,8 +284,8 @@ var unsafeRules = []rule{
 	{
 		section: sinkMethods,
 		rule:    "Decision 23: a call consumes the interface value, and is allowed where the value may be moved from, by the test of a `sink` method of a struct: a whole local or a `sink` parameter, a field of one, what a pointer owns, in `defer` and in a function literal that owns the value; never through a value that is only lent, borrowed, or held by a slice, a loop or a package",
-		runs:    []use{{"sink_interface_receivers", "c.Close()"}, {"sink_interface_forms", "defer a.Shut()"}, {"sink_interface_forms", "shut := func(s sink Shutter) {"}, {"sink_interface_forms", "Closer(File{tok: Token{id: 8}, name: \"t\", data: []int{1, 2}}).Close(8)"}, {"sink_interface_places", "b.second.Close()"}, {"sink_interface_places", "p.Close()"}},
-		fails:   []string{"sink_interface_method_on_lent_value", "sink_interface_method_on_inout_parameter", "sink_interface_method_on_element", "sink_interface_method_on_loop_variable", "sink_interface_method_in_literal", "sink_interface_method_in_deferred_literal", "sink_interface_method_on_package_variable", "sink_interface_method_in_loop", "sink_interface_method_while_borrowed", "sink_union_method_on_lent_value"},
+		runs:    []use{{"sink_interface_receivers", "c.Close()"}, {"sink_interface_forms", "defer a.Shut()"}, {"sink_interface_forms", "shut := func(s sink Shutter) {"}, {"sink_interface_forms", "Closer(File{tok: Token{id: 8}, name: \"t\", data: []int{1, 2}}).Close(8)"}, {"sink_interface_places", "b.second.Close()"}, {"sink_interface_places", "p.Close()"}, {"sink_interface_method_in_deferred_literal", "defer func() { c.Close() or { println(\"failed\") } }()"}},
+		fails:   []string{"sink_interface_method_on_lent_value", "sink_interface_method_on_inout_parameter", "sink_interface_method_on_element", "sink_interface_method_on_loop_variable", "sink_interface_method_in_literal", "sink_interface_method_on_package_variable", "sink_interface_method_in_loop", "sink_interface_method_while_borrowed", "sink_union_method_on_lent_value"},
 	},
 	{
 		section: sinkMethods,

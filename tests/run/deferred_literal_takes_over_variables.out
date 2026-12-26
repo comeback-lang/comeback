@@ -1,0 +1,60 @@
+parts true
+  body
+  show 2
+  close 1
+  freed 1
+  freed 2
+parts false
+  body
+  show 2
+  freed 1
+  freed 2
+given
+  freed 7
+  freed 10
+  close 8
+  freed 8
+  end of literal
+some true
+  close 4
+  freed 4
+  left
+some false
+  left
+  freed 4
+leaves 1
+  freed 1
+leaves 2
+  close 3
+  freed 3
+leaves 3
+  freed 4
+  close 9
+  freed 9
+1 3 0
+sinks
+  show 2
+  eat 1
+  freed 1
+  freed 2
+arguments
+  freed 3
+  had 3
+  close 5
+  freed 5
+turns
+  show 0
+  freed 0
+  leaving
+  close 1
+  freed 1
+renamed
+  show 1
+  close 1
+  freed 1
+sometimes true
+  eat 6
+  freed 6
+sometimes false
+  close 6
+  freed 6

@@ -2955,11 +2955,15 @@ func (c *checker) consume(x *operand, how string) bool {
 		return true
 	}
 	ok, from := c.movable(*x)
-	if ok {
+	switch {
+	case !ok:
+		c.cannotMove(*x, how, from)
+	case c.captured(x.root) && len(c.info.Objects[x.root].Lenders) > 0:
+		c.carriedTaken(*x)
+	default:
 		c.gave(*x)
 		return true
 	}
-	c.cannotMove(*x, how, from)
 	x.mode = modeInvalid
 	return false
 }
@@ -3203,19 +3207,6 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			text = place
 		}
 	}
-	if c.captured(x.root) && c.mayCall(x.root) && !c.mayGive(x.root) && how != capturing && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
-		// A deferred function literal runs once, so it may take over a variable it
-		// captured (ruling of 2026-12-12). This version of cb does not build that
-		// yet, and says so rather than give the reason of a literal that may run
-		// twice.
-		help := []string{}
-		if how == unwrapping && T.OnlyFails(x.typ) {
-			help = append(help, "to look at the error where it is, borrow it: `&"+place+" or { ... }`")
-		}
-		help = append(help, "a deferred function literal runs once, when the function returns, and may give away a variable it captured, as `defer func() { "+place+".Close() or { ... } }()` with a `sink` receiver; until cb does so, give the value away in the body of the function, before it returns")
-		c.notYet(c.span(x.node), "deferred function literals that take over a variable they captured", help)
-		return
-	}
 	o := Object{}
 	if x.root != 0 {
 		o = c.info.Objects[x.root]
@@ -3271,6 +3262,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to take the value out, call `"+name+"` in place of `"+by+"`: it gives the value to the caller")
 	}
 	inLiteral := c.captured(x.root) && !c.mayGive(x.root)
+	if inLiteral && c.deferredInLoopBody(x.root) {
+		return // the `defer` statement is refused there already
+	}
 	if how == "returned" && !inLiteral {
 		fixes := c.placeClause(x.node, x)
 		if c.clauseAgain(fixes) {
@@ -3289,6 +3283,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Notes = append(d.Notes, "the body of a loop over a function is called by that function for every turn, so it cannot give away a variable of the function around the loop: the next turn would find nothing; this holds also where the body leaves the loop right after")
 	case inLiteral && how == capturing:
 		d.Notes = append(d.Notes, "the function literal around this one may be called more than once, so the one inside cannot take over what the one around it captured: the second call would find nothing")
+	case inLiteral && c.runsOnce(c.fn) && !c.mayCall(x.root):
+		d.Notes = append(d.Notes, "the function literal around this one may be called more than once, so this one cannot give away what that one captured: the second call would find nothing")
+	case inLiteral && o.Result && c.mayCall(x.root):
+		d.Notes = append(d.Notes, "`"+o.Name+"` is a result of the function: what it holds when the deferred calls have run is what the function returns, so a deferred function literal gives no result away")
 	case inLiteral:
 		d.Notes = append(d.Notes, "a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing")
 	}

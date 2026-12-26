@@ -266,6 +266,33 @@ func (fl *flow) leaves(o mir.Operand, here int32) {
 	})
 }
 
+// mayLeave is leaves for a place that a deferred literal takes over: it moves as a whole, or
+// not at all. Where a part of it is gone, the rest stays where it is.
+func (fl *flow) mayLeave(o mir.Operand, here int32) {
+	if !fl.owned(o.Place) {
+		return
+	}
+	at, _ := fl.facts.paths.find(o.Place)
+	never, sure := false, true
+	fl.facts.each(at, func(k int32) {
+		never = never || fl.st.bits[k]&holds == 0
+		sure = sure && fl.st.bits[k] == holds
+	})
+	if never {
+		return
+	}
+	if sure {
+		fl.leaves(o, here)
+		return
+	}
+	fl.facts.each(at, func(k int32) {
+		if fl.st.bits[k] == holds {
+			fl.st.from[k] = here
+		}
+		fl.st.bits[k] |= empty
+	})
+}
+
 // holder reports whether a place is the holder that a function fills for its deferred
 // literals.
 func (fl *flow) holder(place mir.Place) bool {
@@ -337,7 +364,11 @@ func (fl *flow) walk(edge func(to int32, st state)) {
 					fl.use(s.Args[0].Place, s.Span, howReturn, -1)
 				}
 				fl.next++
-				fl.leaves(s.Args[0], fl.next-1)
+				if s.Flag && fl.facts.f.Locals[s.Dest.Root].Slot {
+					fl.mayLeave(s.Args[0], fl.next-1)
+				} else {
+					fl.leaves(s.Args[0], fl.next-1)
+				}
 			} else {
 				for _, arg := range s.Args {
 					fl.operand(arg, s.Span)

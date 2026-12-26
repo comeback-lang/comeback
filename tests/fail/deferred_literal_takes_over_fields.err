@@ -1,0 +1,67 @@
+error[E0813]: `p` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_literal_takes_over_fields.cb:23:22
+   |
+23 |         defer func() { eat(p.a) }()
+   |                            ^^^ a deferred call uses `p.a` here, and it runs when the function returns
+24 |         show(p.b)
+25 |     }
+   |     ~ `p` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or declare `p` in the outermost block of the function, so that it lives until the function returns
+
+error[E0811]: `p.a` is moved while a deferred call still needs it
+  at fail/deferred_literal_takes_over_fields.cb:30:7
+   |
+29 |     defer func() { eat(p.a) }()
+   |                        ~~~ a deferred function literal gives `p.a` away here, and it runs when the function returns
+30 |     q := p
+   |          ^ `p` is moved here, and `p.a` with it
+31 |     show(q.b)
+32 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: only `p.a` goes to the deferred call: the other fields of `p` can be given away by name
+help: where only some ways through the function give `p.a` away, declare the field as an optional, `Buf?`: `take(&p.a)` takes the value out and leaves none, here as in the deferred call
+
+error[E0811]: `p.a` is moved while a deferred call still needs it
+  at fail/deferred_literal_takes_over_fields.cb:37:6
+   |
+35 |     defer func() { eat(p.a) }()
+   |                        ~~~ a deferred function literal gives `p.a` away here, and it runs when the function returns
+36 |     eat(p.b)
+37 |     eat(p.a)
+   |         ^^^ `p.a` is moved here
+38 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: where only some ways through the function give `p.a` away, declare the field as an optional, `Buf?`: `take(&p.a)` takes the value out and leaves none, here as in the deferred call
+
+error[E0811]: `p.a` is given away by a deferred function literal, and another deferred call borrows it
+  at fail/deferred_literal_takes_over_fields.cb:43:13
+   |
+41 |     defer func() { eat(p.a) }()
+   |                        ~~~ a deferred function literal gives `p.a` away here, when the function returns
+42 |     defer show(p.b)
+43 |     defer show(p.a)
+   |                ^^^ another deferred call uses `p.a` here, until it has run
+   |
+note: when the function returns, `p.a` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: name `p.a` itself in a deferred function literal that does this work, and write its `defer` statement below the one of the literal that gives `p.a` away: the last one deferred runs first
+
+error[E0811]: `p.a` is given away by a deferred call, and one that runs after it still needs it
+  at fail/deferred_literal_takes_over_fields.cb:47:21
+   |
+47 |     defer func() { eat(p.a) }()
+   |                        ^^^ a deferred call uses `p.a` here, and it runs after the other one
+48 |     defer func() { eat(p.b) }()
+49 |     defer func() { eat(p.a) }()
+   |                        ~~~ a deferred function literal gives `p.a` away here, and it runs first
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and a function literal that gives a variable away takes it over when it runs
+help: only one deferred call can give `p.a` away: let one function literal do the work of both
+
+cb: found 5 errors; run `cb explain E0813` to read more about the first

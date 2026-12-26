@@ -1,0 +1,70 @@
+parameters true
+  body
+  eat 2
+  freed 2
+  freed 3
+  freed 1
+parameters false
+  body
+  freed 3
+  freed 2
+  freed 1
+early 0
+  freed 2
+  freed 1
+early 1
+  freed 2
+  freed 1
+early 2
+  sees 1
+  eat 1
+  freed 1
+  freed 2
+early 3
+  sees 1
+  freed 2
+  freed 1
+early 4
+  sees 1
+  freed 2
+  freed 1
+variables true
+  body 2 3
+  eat 1
+  freed 1
+  freed 3
+  freed 2
+variables false
+  body 2 3
+  freed 3
+  freed 2
+  freed 1
+fields true
+  eat 2
+  freed 2
+  eat 3
+  freed 3
+  freed 1
+fields false
+  freed 1
+  freed 2
+  freed 3
+received true
+  literal
+  eat 2
+  freed 2
+  eat 1
+  freed 1
+  after
+received false
+  literal
+  freed 2
+  freed 1
+  after
+called once true
+  eat 8
+  freed 8
+  freed 9
+called once false
+  freed 9
+  freed 8

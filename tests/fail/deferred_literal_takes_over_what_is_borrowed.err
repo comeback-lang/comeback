@@ -1,0 +1,37 @@
+error[E0811]: `b` is given away by a deferred function literal, and another deferred call borrows it
+  at fail/deferred_literal_takes_over_what_is_borrowed.cb:17:13
+   |
+16 |     defer func() { b.Close() }()
+   |                    ~ a deferred function literal gives `b` away here, when the function returns
+17 |     defer show(b)
+   |                ^ another deferred call uses `b` here, until it has run
+   |
+note: when the function returns, `b` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: name `b` itself in a deferred function literal that does this work, and write its `defer` statement below the one of the literal that gives `b` away: the last one deferred runs first
+
+error[E0811]: `b` is given away by a deferred function literal, and `p` still borrows it then
+  at fail/deferred_literal_takes_over_what_is_borrowed.cb:22:7
+   |
+22 |     p := &b
+   |          ^^ `p` borrows `b` here
+23 |     defer func() { b.Close() }()
+   |                    ~ a deferred function literal gives `b` away here, when the function returns
+24 |     defer func() { show(p) }()
+25 | }
+   | ~ and a deferred call uses `p`, when the function returns
+   |
+note: when the function returns, `b` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: name `b` itself in a deferred function literal that does this work, and write its `defer` statement below the one of the literal that gives `b` away: the last one deferred runs first
+
+error[E0811]: `b` is given away by a deferred function literal, and another deferred call borrows it
+  at fail/deferred_literal_takes_over_what_is_borrowed.cb:29:21
+   |
+29 |     f := func() { show(b) }
+   |                        ^ another deferred call uses `b` here, until it has run
+30 |     defer func() { b.Close() }()
+   |                    ~ a deferred function literal gives `b` away here, when the function returns
+   |
+note: when the function returns, `b` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: name `b` itself in a deferred function literal that does this work, and write its `defer` statement below the one of the literal that gives `b` away: the last one deferred runs first
+
+cb: found 3 errors; run `cb explain E0811` to read more about the first

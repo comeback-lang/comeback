@@ -1,0 +1,31 @@
+interface
+  in A 1
+  eat 1
+  freed 1
+interface
+  in B
+  had 2
+  freed 2
+interface
+  in default
+  had c
+  freed 3
+union false
+  in AB
+  held A
+  freed 4
+union true
+  held B
+  freed 5
+union false
+  in C
+  eat 6
+  freed 6
+several
+  held a
+  freed 7
+pointer 8
+  eat 8
+  freed 8
+  eat 9
+  freed 9

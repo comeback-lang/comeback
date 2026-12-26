@@ -1,0 +1,146 @@
+package main
+
+// A deferred function literal runs once, when the function returns. So it may give away a
+// variable of the function, which has the variable until then: it uses it, changes it and
+// gives it other values. The deferred calls run the last one first, and those that run
+// before the one that takes the variable over see it as it is.
+
+type Buf struct{ xs []int }
+
+func (b inout Buf) cleanup() { println("  freed", len(b.xs)) }
+
+func (b sink Buf) Close() { println("  close", len(b.xs)) }
+
+func eat(b sink Buf) { println("  eat", len(b.xs)) }
+
+func show(b Buf) { println("  show", len(b.xs)) }
+
+func of(n int) Buf {
+	xs := []int{}
+	for i := range n {
+		xs = append(xs, i)
+	}
+	return Buf{xs: xs}
+}
+
+func run(f once func()) { f() }
+
+type Pair struct {
+	a Buf
+	b Buf
+}
+
+func parts(x bool) {
+	p := Pair{a: of(1), b: of(2)}
+	println("parts", x)
+	if x {
+		defer func() { p.a.Close() }()
+	}
+	defer func() { show(p.b) }()
+	println("  body")
+}
+
+func given() {
+	b := of(7)
+	println("given")
+	defer func() {
+		b.Close()
+		println("  end of literal")
+	}()
+	defer func() { b = of(8) }()
+	defer func() { b.xs = append(b.xs, 1) }()
+	b = of(9)
+}
+
+func some(x bool) {
+	b := of(4)
+	println("some", x)
+	defer func() {
+		if x {
+			b.Close()
+		}
+		println("  left")
+	}()
+}
+
+func leaves(n int) int {
+	b := of(n)
+	println("leaves", n)
+	if n == 1 {
+		return 1
+	}
+	defer func() { b.Close() }()
+	b.xs = append(b.xs, 0)
+	if n == 2 {
+		return len(b.xs)
+	}
+	b = of(9)
+	return 0
+}
+
+func sinks(a sink Buf, b sink Buf) {
+	println("sinks")
+	defer func() { eat(a) }()
+	show(b)
+}
+
+func arguments() {
+	b := of(3)
+	println("arguments")
+	defer func(n int) {
+		println("  had", n)
+		b.Close()
+	}(len(b.xs))
+	b = of(5)
+}
+
+func turns() {
+	println("turns")
+	for i := range 3 {
+		b := of(i)
+		if i == 1 {
+			defer func() { b.Close() }()
+			println("  leaving")
+			return
+		}
+		show(b)
+	}
+}
+
+func renamed() {
+	b := of(1)
+	println("renamed")
+	defer func() {
+		b := b
+		b.Close()
+	}()
+	show(b)
+}
+
+func sometimes(x bool) {
+	var b Buf? = of(6)
+	println("sometimes", x)
+	defer func() {
+		if left := take(&b) {
+			left.Close()
+		}
+	}()
+	if x {
+		eat(take(&b) or { return })
+	}
+}
+
+func main() {
+	parts(true)
+	parts(false)
+	given()
+	some(true)
+	some(false)
+	println(leaves(1), leaves(2), leaves(3))
+	sinks(of(1), of(2))
+	arguments()
+	turns()
+	renamed()
+	sometimes(true)
+	sometimes(false)
+}

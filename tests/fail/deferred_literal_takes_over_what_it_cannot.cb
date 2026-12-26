@@ -1,0 +1,34 @@
+package main
+
+// A deferred function literal gives away a variable of the function that defers it, and no
+// result. A literal that may run more than once gives nothing away, also by one that it defers.
+
+type Buf struct{ xs []int }
+
+func (b sink Buf) Close() { println("close", len(b.xs)) }
+
+func eat(b sink Buf) { println("eat", len(b.xs)) }
+
+func show(b Buf) { println("show", len(b.xs)) }
+
+func result() (r []int) {
+	r = []int{1}
+	defer func() {
+		q := r
+		println(len(q))
+	}()
+	return
+}
+
+func inKeptLiteral() {
+	b := Buf{xs: []int{1, 2, 3}}
+	f := func() {
+		defer func() { b.Close() }()
+	}
+	f()
+}
+
+func main() {
+	println(len(result()))
+	inKeptLiteral()
+}

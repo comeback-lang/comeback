@@ -1,0 +1,68 @@
+each
+  show 1
+  close 2
+  freed 2
+  close 1
+  freed 1
+other given after
+  eat 2
+  freed 2
+  close 1
+  freed 1
+other given before
+  eat 2
+  freed 2
+  close 1
+  freed 1
+  freed 5
+other lent
+  close 6
+  freed 6
+  show 7
+  freed 7
+argument
+  eat 1
+  freed 1
+  eat 2
+  freed 2
+whole
+  show 2
+  close 1
+  freed 1
+  freed 2
+deeper true
+  freed 3
+  number 1
+  eat 1
+  freed 1
+  eat 9
+  freed 9
+  freed 2
+  freed 4
+deeper false
+  freed 3
+  number 1
+  freed 1
+  freed 2
+  freed 9
+  freed 4
+in a literal
+  eat 1
+  freed 1
+  literal
+  eat 3
+  freed 3
+  eat 2
+  freed 2
+  show 4
+  freed 4
+panics true
+  recovered early
+  freed 1
+  freed 2
+panics false
+  eat 2
+  freed 2
+  close 1
+  freed 1
+  recovered late

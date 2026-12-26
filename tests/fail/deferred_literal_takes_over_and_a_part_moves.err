@@ -1,0 +1,190 @@
+error[E0811]: `o.a` is moved while a deferred call still needs it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:53:6
+   |
+52 |     defer func() { o.a.Close() }()
+   |                    ~~~ a deferred function literal gives `o.a` away here, and it runs when the function returns
+53 |     eat(o.a)
+   |         ^^^ `o.a` is moved here
+54 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: where only some ways through the function give `o.a` away, declare the field as an optional, `Buf?`: `take(&o.a)` takes the value out and leaves none, here as in the deferred call
+
+error[E0811]: `o.a` is moved while a deferred call still needs it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:59:7
+   |
+58 |     defer func() { o.a.Close() }()
+   |                    ~~~ a deferred function literal gives `o.a` away here, and it runs when the function returns
+59 |     eatp(o.Pair)
+   |          ^^^^^^ `o.Pair` is moved here, and `o.a` with it
+60 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: only `o.a` goes to the deferred call: the other fields of `o.Pair` can be given away by name
+help: where only some ways through the function give `o.a` away, declare the field as an optional, `Buf?`: `take(&o.a)` takes the value out and leaves none, here as in the deferred call
+
+error[E0811]: a part of `o.Pair` is moved while a deferred call still needs all of it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:65:6
+   |
+64 |     defer func() { eatp(o.Pair) }()
+   |                         ~~~~~~ a deferred function literal gives `o.Pair` away here, and it runs when the function returns
+65 |     eat(o.a)
+   |         ^^^ `o.a`, a part of `o.Pair`, is moved here
+66 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: declare the field as an optional, `Buf?`: `take(&o.a)` takes the value out and leaves none, which the deferred call then finds there
+
+error[E0811]: `p.a` is given away by a deferred function literal, and `q` still borrows it then
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:71:7
+   |
+71 |     q := &p
+   |          ^^ `q` borrows `p.a` here
+72 |     defer func() { eat(p.a) }()
+   |                        ~~~ a deferred function literal gives `p.a` away here, when the function returns
+73 |     defer func() { show(q.b) }()
+74 | }
+   | ~ and a deferred call uses `q`, when the function returns
+   |
+note: when the function returns, `p.a` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: name the fields of `p` that this work needs in a deferred function literal of its own, and write its `defer` statement below the one of the literal that gives `p.a` away: the last one deferred runs first
+
+error[E0703]: `p` goes to a deferred function literal after a part of it, `p.b`, was moved
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:81:22
+   |
+80 |         eat(p.b)
+   |             ~~~ `p.b` is moved here
+81 |         defer func() { eat(p.a) }()
+   |                            ^^^ this names only a part, and `p` goes to the literal whole: `p.b` is missing here
+82 |     } else {
+83 |         defer func() { eatp(p) }()
+   |                             ~ another deferred function literal names all of `p`
+   |
+note: a `Buf` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a variable that a deferred function literal gives away goes to every one that names it. A field goes by itself where they all name fields of the variable, and none the variable
+help: name the fields of `p` in the other function literal as well, in place of `p`
+
+error[E0811]: a part of `e.d` is moved while a deferred call still needs all of it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:93:8
+   |
+91 |     defer func() { eatd(e.d) }()
+   |                         ~~~ a deferred function literal gives `e.d` away here, and it runs when the function returns
+92 |     if x {
+93 |         eats(e.d.a)
+   |              ^^^^^ `e.d.a`, a part of `e.d`, is moved here
+94 |     }
+95 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: give a copy away here: `clone(e.d.a)`
+help: or declare the field as an optional, `[]int?`: `take(&e.d.a)` takes the value out and leaves none, which the deferred call then finds there
+
+error[E0811]: a part of `d` is moved while a deferred call still needs all of it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:101:8
+    |
+ 99 |     defer func() { eatd(d) }()
+    |                         ~ a deferred function literal gives `d` away here, and it runs when the function returns
+100 |     if x {
+101 |         eats(d.a)
+    |              ^^^ `d.a`, a part of `d`, is moved here
+102 |     }
+103 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: give a copy away here: `clone(d.a)`
+help: or declare the field as an optional, `[]int?`: `take(&d.a)` takes the value out and leaves none, which the deferred call then finds there
+
+error[E0811]: a part of `p` is moved while a deferred call still needs all of it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:110:4
+    |
+109 |         eatp(p)
+    |              ~ a deferred function literal gives `p` away here, and it runs when the function returns
+110 |     }(p.b)
+    |       ^^^ `p.b`, a part of `p`, is moved here, into the deferred call
+111 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: declare the field as an optional, `Buf?`: `take(&p.b)` takes the value out and leaves none, which the deferred call then finds there
+
+error[E0811]: a part of `q` is moved while a deferred call still needs all of it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:117:2
+    |
+116 |     defer func() { eatq(q) }()
+    |                         ~ a deferred function literal gives `q` away here, and it runs when the function returns
+117 |     v := *q
+    |     ^ `*q`, a part of `q`, is moved here
+118 |     show(v.a)
+119 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: give all of `q` away in one place: here, or in the deferred function literal
+
+error[E0811]: a part of `r` is moved while a deferred call still needs all of it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:127:2
+    |
+124 |         all := r
+    |                ~ a deferred function literal gives `r` away here, and it runs when the function returns
+   ...
+127 |     s := *r
+    |     ^ `*r`, a part of `r`, is moved here
+128 |     println(len(s))
+129 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: give a copy away here: `clone(*r)`
+help: or give all of `r` away in one place: here, or in the deferred function literal
+
+error[E0811]: a part of `h` is moved while a deferred call still needs all of it
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:133:2
+    |
+132 |     defer func() { eath(h) }()
+    |                         ~ a deferred function literal gives `h` away here, and it runs when the function returns
+133 |     eatp(*h.q)
+    |     ^^^^^^^^^^ `*h.q`, a part of `h`, is moved here
+134 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: give all of `h` away in one place: here, or in the deferred function literal
+
+error[E0811]: a part of `k.p` is moved, and all of `k.p` goes to a deferred function literal
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:149:6
+    |
+145 |         defer func() { eatp(k.p) }()
+    |                             ~~~ another deferred function literal names all of `k.p`
+   ...
+148 |     defer func() { eat(k.p.a) }()
+    |                        ~~~~~ this deferred function literal names a part of `k.p`, and is given `k.p` whole
+149 |     eat(k.p.b)
+    |         ^^^^^ `k.p.b`, a part of `k.p`, is moved here
+150 | }
+    | ~ the deferred call runs here
+    |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+note: a variable that a deferred function literal gives away goes to every one that names it. A field goes by itself where they all name fields of the variable, and none the variable
+help: name the fields of `k.p` in the other function literal as well, in place of `k.p`
+
+error[E0703]: `t.Outer.Pair` goes to a deferred function literal after a part of it, `t.Outer.Pair.b`, was moved
+  at fail/deferred_literal_takes_over_and_a_part_moves.cb:156:22
+    |
+155 |         eat(t.b)
+    |             ~~~ `t.Outer.Pair.b` is moved here
+156 |         defer func() { eat(t.a) }()
+    |                            ^^^ this names only a part, and `t.Outer.Pair` goes to the literal whole: `t.Outer.Pair.b` is missing here
+157 |     } else {
+158 |         defer func() { eatp(t.Pair) }()
+    |                             ~~~~~~ another deferred function literal names all of `t.Outer.Pair`
+    |
+note: a `Buf` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a variable that a deferred function literal gives away goes to every one that names it. A field goes by itself where they all name fields of the variable, and none the variable
+help: name the fields of `t.Outer.Pair` in the other function literal as well, in place of `t.Outer.Pair`
+
+cb: found 13 errors; run `cb explain E0811` to read more about the first

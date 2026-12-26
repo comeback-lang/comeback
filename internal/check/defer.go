@@ -19,6 +19,17 @@ import (
 // other, and so is what becomes of its result: a deferred call gets no exemption from
 // the rule on ignored errors.
 
+// literalCalled returns the function literal that a deferred call calls itself, or 0.
+func (c *checker) literalCalled(call int32) int32 {
+	if c.tree.Node(call).Kind != syntax.NodeCall {
+		return 0
+	}
+	if callee := c.strip(c.tree.Node(call).A); c.tree.Node(callee).Kind == syntax.NodeFuncLit {
+		return callee
+	}
+	return 0
+}
+
 // deferStmt checks `defer f(...)`. The parser has made sure that it holds a call.
 func (c *checker) deferStmt(node int32) {
 	n := c.tree.Node(node)
@@ -26,9 +37,13 @@ func (c *checker) deferStmt(node int32) {
 	inner := c.strip(n.A)
 	if c.inLoopBody() {
 		// The call would run when the function around the loop returns, which the
-		// body, a function of its own for the one that is ranged over, cannot arrange.
+		// body, a function of its own for the one that is ranged over, cannot arrange. The
+		// call is checked as it stands, with its literal as one that is deferred.
 		c.notYet(keyword, "`defer` statements in the body of a loop over a function", []string{"the call would run when the function around the loop returns; write the `defer` statement before the loop, or call the function where the body ends"})
+		before := c.deferring
+		c.deferring = c.literalCalled(inner)
 		x := c.expr(n.A)
+		c.deferring = before
 		if x.mode != modeNoValue {
 			c.discard(&x)
 		}
@@ -36,9 +51,7 @@ func (c *checker) deferStmt(node int32) {
 	}
 	first := int32(len(c.info.Funcs))
 	before := c.deferring
-	if callee := c.strip(c.tree.Node(inner).A); c.tree.Node(inner).Kind == syntax.NodeCall && c.tree.Node(callee).Kind == syntax.NodeFuncLit {
-		c.deferring = callee
-	}
+	c.deferring = c.literalCalled(inner)
 	deferred := c.deferredCall
 	c.deferredCall = inner
 	x := c.expr(n.A)

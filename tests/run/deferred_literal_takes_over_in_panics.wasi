@@ -1,0 +1,2 @@
+panic: late
+  at deferred_literal_takes_over_in_panics.cb:42:3, in main.panics

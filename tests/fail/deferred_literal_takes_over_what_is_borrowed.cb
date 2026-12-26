@@ -1,0 +1,38 @@
+package main
+
+// A variable goes to the deferred function literals that name it when the function returns, so
+// nothing else borrows it then.
+
+type Buf struct{ xs []int }
+
+func (b sink Buf) Close() { println("close", len(b.xs)) }
+
+func eat(b sink Buf) { println("eat", len(b.xs)) }
+
+func show(b Buf) { println("show", len(b.xs)) }
+
+func lent() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func() { b.Close() }()
+	defer show(b)
+}
+
+func borrowed() {
+	b := Buf{xs: []int{1, 2, 3}}
+	p := &b
+	defer func() { b.Close() }()
+	defer func() { show(p) }()
+}
+
+func inVariable() {
+	b := Buf{xs: []int{1, 2, 3}}
+	f := func() { show(b) }
+	defer func() { b.Close() }()
+	defer f()
+}
+
+func main() {
+	lent()
+	borrowed()
+	inVariable()
+}

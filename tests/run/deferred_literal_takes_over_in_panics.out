@@ -1,0 +1,30 @@
+panics 2
+  show 1
+  show 3
+  close 2
+  freed 2
+  recovered
+  freed 3
+  freed 1
+2
+panics 6
+  close 6
+  freed 6
+  recovered
+  freed 3
+  freed 1
+-1
+panics 11
+  recovered
+  freed 3
+  freed 11
+  freed 1
+-1
+again
+  close 2
+  freed 2
+-2
+before
+  freed 2
+  freed 1
+  stopped

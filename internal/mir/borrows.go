@@ -139,7 +139,7 @@ func (v *verifier) fieldOfView(p Place) bool {
 func (v *verifier) holder(local int32) {
 	l := v.f.Locals[local]
 	if !v.p.Types.IsBorrow(l.Type) {
-		if l.Dependent && !l.Ref && v.p.Types.IsCopy(l.Type) || l.Carried || l.Holder != NotHolder {
+		if l.Dependent && !l.Ref && v.p.Types.IsCopy(l.Type) || l.Carried {
 			v.fail("_" + strconv.Itoa(int(local)) + " holds a view, and is marked as a local that does not have its value")
 		}
 		if v.f.Captured(local) && !l.Ref {

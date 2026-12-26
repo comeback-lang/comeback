@@ -163,7 +163,7 @@ func (l *lowerer) back(span source.Span) {
 // the holder holds, which has to be there.
 func (l *lowerer) opened(c capture, param int32, at source.Span) path {
 	l.check(mir.PanicHeld, mir.Copy(mir.LocalPlace(param), c.typ), mir.Operand{}, at)
-	return path{root: mir.Payload(param, mir.AltPresent), typ: l.obj(c.obj).Type, steps: []step{}}
+	return path{root: mir.Payload(param, mir.AltPresent), typ: l.info.Types.Elem(c.typ), steps: []step{}}
 }
 
 // whole returns the holder that stands for a path, when that is the whole of a result
@@ -173,7 +173,7 @@ func (l *lowerer) whole(p path) (int32, bool) {
 		return 0, false
 	}
 	for i, c := range l.caps {
-		if c.obj == p.cap && c.holder != mir.NotHolder {
+		if c.obj == p.cap && len(c.fields) == 0 && c.holder != mir.NotHolder {
 			return l.f.Params[i], true
 		}
 	}

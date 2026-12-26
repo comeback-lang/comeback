@@ -1,0 +1,71 @@
+package main
+
+import "arena"
+
+// A view that owns a part of what it holds, and a list of cursors, are values that move. A
+// deferred function literal takes one over like any other, and what the view borrows stays
+// borrowed until the deferred calls have run.
+
+type Buf struct{ xs []int }
+
+func (b inout Buf) cleanup() { println("  freed", len(b.xs)) }
+
+type Part view struct {
+	xs  []int
+	own sink Buf
+}
+
+func end(p sink Part) { println("  end", len(p.xs), p.xs[0], len(p.own.xs)) }
+
+func eat(b sink Buf) { println("  eat", len(b.xs)) }
+
+func parameter(p sink Part, x bool) {
+	println("parameter", x)
+	if x {
+		defer func() { end(p) }()
+	}
+	println("  body")
+}
+
+func variable() {
+	println("variable")
+	b := Buf{xs: []int{1, 2, 3}}
+	p := Part{xs: b.xs[1:], own: Buf{xs: []int{4}}}
+	defer func() { end(p) }()
+	defer func() { println("  sees", len(p.own.xs)) }()
+	println("  body", len(b.xs))
+}
+
+func itsOwn() {
+	println("its own")
+	b := Buf{xs: []int{1, 2, 3}}
+	p := Part{xs: b.xs, own: Buf{xs: []int{4, 5}}}
+	defer func() { eat(p.own) }()
+	println("  body", p.xs[2])
+}
+
+type Node struct{ n int }
+
+type Tree struct{ nodes arena.Log[Node] }
+
+type At = arena.Cursor[Tree, Node]
+
+func count(list sink []At) { println("  count", len(list), list[0].n) }
+
+func cursors() {
+	println("cursors")
+	var t Tree
+	a := t.nodes.Push(Node{6})
+	list := []At{arena.CursorOf(t, a)}
+	defer func() { count(list) }()
+	println("  body", len(list))
+}
+
+func main() {
+	c := Buf{xs: []int{7, 8}}
+	parameter(Part{xs: c.xs, own: Buf{xs: []int{9}}}, true)
+	parameter(Part{xs: c.xs, own: Buf{xs: []int{9}}}, false)
+	variable()
+	itsOwn()
+	cursors()
+}

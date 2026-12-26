@@ -1,0 +1,31 @@
+error[E0804]: `s` borrows from `b`, and a function literal cannot take it over
+  at fail/deferred_literal_takes_over_what_borrows.cb:27:8
+   |
+12 | func (b Buf) All() iter.Seq[int] from b {
+   |                                  ~~~~~~ what `All` returns borrows from `b`
+  ...
+25 |     s := b.All()
+   |     ~ `s` holds the result of `b.All()`
+26 |     defer func() {
+27 |         t := s
+   |              ^ this function value borrows from `b`
+   |
+note: a function literal takes over a variable that it gives away; a function value that borrows stays in the one variable that holds it, through which this version of cb follows what it borrows from
+help: use `s` itself in the function literal: it is called, ranged over and lent under its own name
+
+error[E0804]: `s` borrows from `b`, and a function literal cannot take it over
+  at fail/deferred_literal_takes_over_what_borrows.cb:37:8
+   |
+12 | func (b Buf) All() iter.Seq[int] from b {
+   |                                  ~~~~~~ what `All` returns borrows from `b`
+  ...
+35 |     s := b.All()
+   |     ~ `s` holds the result of `b.All()`
+36 |     run(func() {
+37 |         t := s
+   |              ^ this function value borrows from `b`
+   |
+note: a function literal takes over a variable that it gives away; a function value that borrows stays in the one variable that holds it, through which this version of cb follows what it borrows from
+help: use `s` itself in the function literal: it is called, ranged over and lent under its own name
+
+cb: found 2 errors; run `cb explain E0804` to read more about the first

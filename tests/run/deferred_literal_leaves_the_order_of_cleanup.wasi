@@ -1,0 +1,2 @@
+panic: early
+  at deferred_literal_leaves_the_order_of_cleanup.cb:36:3, in main.early

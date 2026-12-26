@@ -179,8 +179,10 @@ const (
 // calls it at most once. The rules on moves find a second use so.
 //
 // Slot is set on a temporary that a function literal is handed a place in, which it gives
-// away: the place leaves its owner where the literal is written. Only the messages of the
-// ownership checker use it.
+// away: the place leaves its owner where the literal is written. The messages of the ownership
+// checker use it. With Holder it is the holder of a place that a deferred literal takes over,
+// which the place moves into where the function is left; drop elaboration frees what is left
+// there in the turn of the place.
 //
 // Carried is set on an owner that holds a function value which borrows: the result of
 // a call of a function with From, a function value that owns its environment and
@@ -576,7 +578,9 @@ const (
 	RvPop
 	// RvBuild is a value with alternatives: the alternative Alt, holding Args. With Flag the
 	// destination is a holder, Alt is the alternative that is there, and the one argument
-	// moves the result into it: a result that holds no value leaves the holder empty. Drop
+	// moves the result into it: a result that holds no value leaves the holder empty. Where the
+	// holder has the mark Slot, the argument is a place that a deferred literal takes over, which
+	// moves as a whole or, where it holds no value or only a part of one, not at all. Drop
 	// elaboration writes out what that comes to, so the emitter never meets the flag.
 	RvBuild
 	RvTag // which alternative the place Base holds, as an int

@@ -1,0 +1,45 @@
+error[E0811]: `b` is given away by a deferred call, and one that runs after it still needs it
+  at fail/deferred_literal_takes_over_before_another_runs.cb:16:22
+   |
+16 |     defer func() { show(b) }()
+   |                         ^ a deferred call uses `b` here, and it runs after the other one
+17 |     defer func() { b.Close() }()
+   |                    ~ a deferred function literal gives `b` away here, and it runs first
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and a function literal that gives a variable away takes it over when it runs
+help: write the `defer` statement of this call below the other one: it then runs before `b` is given away
+
+error[E0811]: `b` is given away by a deferred call, and one that runs after it still needs it
+  at fail/deferred_literal_takes_over_before_another_runs.cb:22:21
+   |
+22 |     defer func() { eat(b) }()
+   |                        ^ a deferred call uses `b` here, and it runs after the other one
+23 |     defer func() { b.Close() }()
+   |                    ~ a deferred function literal gives `b` away here, and it runs first
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and a function literal that gives a variable away takes it over when it runs
+help: only one deferred call can give `b` away: let one function literal do the work of both
+
+error[E0811]: `b` is given away by a function literal that a loop defers more than once
+  at fail/deferred_literal_takes_over_before_another_runs.cb:29:18
+   |
+29 |         defer func() { b.Close() }()
+   |         ~~~~~ a later turn of the loop comes here again, and defers another call
+   |                        ^ `b` is given away here, when the function returns
+   |
+note: every turn of the loop defers a call of its own, and they all run when the function returns: the first to run takes `b` over, and the next one would find nothing
+help: defer the function literal once, outside of the loop
+
+error[E0811]: `b` is given away by a deferred call, and one that runs after it still needs it
+  at fail/deferred_literal_takes_over_before_another_runs.cb:37:23
+   |
+37 |         defer func() { show(b) }()
+   |                             ^ a deferred call uses `b` here, and it runs after the other one
+38 |         if i == 2 {
+39 |             defer func() { b.Close() }()
+   |                            ~ a deferred function literal gives `b` away here, and it runs first
+   |
+note: the deferred calls of a function run when it returns, the last one deferred first, and a function literal that gives a variable away takes it over when it runs; in a loop, a call that a later turn defers runs before those of the turns before it
+help: defer the function literal that gives `b` away once, before the loop: it then runs last
+
+cb: found 4 errors; run `cb explain E0811` to read more about the first

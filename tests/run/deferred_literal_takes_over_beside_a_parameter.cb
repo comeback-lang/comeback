@@ -1,0 +1,70 @@
+package main
+
+// A function literal that is handed a variable, and has a parameter of its own: the deferred
+// literals in it take over both.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  free", b.n) }
+
+func of(n int) Buf { return Buf{n: n} }
+
+func eat(b sink Buf) { println("  eat", b.n) }
+
+type Pair struct{ a, b Buf }
+
+func pair(n int) Pair { return Pair{a: of(n), b: of(n + 1)} }
+
+func eatp(p sink Pair) { println("  eat both", p.a.n, p.b.n) }
+
+func run(f once func(b sink Buf)) { f(of(9)) }
+
+func twice(f once func(g once func())) { f(func() { println("  given") }) }
+
+func both() {
+	b := of(1)
+	defer func(v sink Buf) {
+		defer func() { eat(v) }()
+		defer func() { eat(b) }()
+		println("  in", v.n, b.n)
+	}(of(2))
+}
+
+func given(x bool) {
+	p := pair(3)
+	run(func(b sink Buf) {
+		defer func() { eat(b) }()
+		if x {
+			defer func() { eat(p.a) }()
+		}
+		println("  in", b.n, p.a.n)
+	})
+	println("  after")
+}
+
+func called() {
+	p := pair(5)
+	twice(func(g once func()) {
+		defer func() { g() }()
+		defer func() { eatp(p) }()
+		println("  in", p.b.n)
+	})
+}
+
+func panics() {
+	defer func() { println("  recovered", recover() != none) }()
+	b := of(7)
+	defer func(v sink Buf) {
+		defer func() { eat(v) }()
+		defer func() { eat(b) }()
+		panic("late")
+	}(of(8))
+}
+
+func main() {
+	both()
+	given(true)
+	given(false)
+	called()
+	panics()
+}

@@ -1,11 +1,15 @@
-error[E0199]: deferred function literals that take over a variable they captured are not supported yet
+error[E0701]: `err` cannot be unwrapped as a value: that would move what it holds out of the variable `err`, which the function literal captured
   at fail/error_taken_in_deferred_literal.cb:6:17
   |
 6 |     defer func() { err or { println("failed:", err.Error()) } }()
-  |                    ^^^ not supported by this version of cb
+  |                    ^^^ a `! error` is moved, not copied
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: to look at the error where it is, borrow it: `&err or { ... }`
-help: a deferred function literal runs once, when the function returns, and may give away a variable it captured, as `defer func() { err.Close() or { ... } }()` with a `sink` receiver; until cb does so, give the value away in the body of the function, before it returns
+note: a `! error` holds an interface value, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `err` is a result of the function: what it holds when the deferred calls have run is what the function returns, so a deferred function literal gives no result away
+help: to take the value and leave another in its place, write `replace(&err, ...)`
+help: to look at the value where it is, borrow it
+  |
+6 |     defer func() { &err or { println("failed:", err.Error()) } }()
+  |                    +
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E0701` to read more about it

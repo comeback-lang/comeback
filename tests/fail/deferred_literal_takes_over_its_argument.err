@@ -1,0 +1,76 @@
+error[E0811]: `b` is moved while a deferred call still needs it
+  at fail/deferred_literal_takes_over_its_argument.cb:25:4
+   |
+24 |         eat(b)
+   |             ~ a deferred function literal gives `b` away here, and it runs when the function returns
+25 |     }(b)
+   |       ^ `b` is moved here, into the deferred call
+26 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: the function literal is given `b` as an argument: use the parameter that has it, and not `b` itself, or leave the argument out
+
+error[E0811]: `b` is moved while a deferred call still needs it
+  at fail/deferred_literal_takes_over_its_argument.cb:37:4
+   |
+35 |         show(b)
+   |              ~ a deferred call uses `b` here, and it runs when the function returns
+36 |         c.Close()
+37 |     }(b)
+   |       ^ `b` is moved here, into the deferred call
+38 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a value that is moved is no longer there
+help: the function literal is given `b` as an argument: use the parameter that has it, and not `b` itself, or leave the argument out
+
+error[E0811]: `p.a` is moved while a deferred call still needs it
+  at fail/deferred_literal_takes_over_its_argument.cb:44:4
+   |
+43 |         eat(p.a)
+   |             ~~~ a deferred function literal gives `p.a` away here, and it runs when the function returns
+44 |     }(p)
+   |       ^ `p` is moved here, and `p.a` with it, into the deferred call
+45 | }
+   | ~ the deferred call runs here
+   |
+note: a deferred function literal takes over a variable that it gives away, and it does so when the function returns: until then the function uses the variable, and does not give it away itself
+help: the function literal is given `p` as an argument: use the parameter that has it, and not `p` itself, or leave the argument out
+
+error[E0811]: `f` is used up while a deferred call still needs it
+  at fail/deferred_literal_takes_over_its_argument.cb:51:4
+   |
+50 |         f()
+   |         ~ a deferred function literal calls `f` here, or gives it to be called, when the function returns
+51 |     }(f)
+   |       ^ `f` is used up here
+52 | }
+   | ~ the deferred call runs here
+   |
+note: a `once func` is called at most once, since the function may have given away what it captured
+help: use `f` in one of the two places: here, or in the deferred function literal
+
+error[E0811]: `b` is given away by a deferred function literal, and the same call borrows it
+  at fail/deferred_literal_takes_over_its_argument.cb:59:4
+   |
+58 |         eat(b)
+   |             ~ and its function literal gives `b` away here
+59 |     }(&b)
+   |       ^^ the deferred call borrows `b` here, until it has run
+   |
+note: when the function returns, `b` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: use `b` itself in the function literal, above the line that gives it away, in place of what borrows it
+
+error[E0811]: `b` is given away by a deferred function literal, and the same call borrows it
+  at fail/deferred_literal_takes_over_its_argument.cb:67:4
+   |
+66 |         eat(b)
+   |             ~ and its function literal gives `b` away here
+67 |     }(b)
+   |       ^ the deferred call borrows `b` here, until it has run
+   |
+note: when the function returns, `b` goes to the deferred function literals that name it, right before the deferred calls run, so nothing else has a borrow of it by then
+help: use `b` itself in the function literal, above the line that gives it away, in place of what borrows it
+
+cb: found 6 errors; run `cb explain E0811` to read more about the first

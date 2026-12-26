@@ -1,0 +1,2 @@
+panic: late
+  at deferred_literal_takes_over_beside_a_parameter.cb:60:3, in main.panics.func2

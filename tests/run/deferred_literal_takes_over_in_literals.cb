@@ -1,0 +1,122 @@
+package main
+
+// A function literal that was given a variable has it as its own, so a deferred literal inside
+// it may give the variable away. The same goes for what a method, a function with type
+// parameters and a `once func` parameter have.
+
+type Buf struct{ xs []int }
+
+func (b inout Buf) cleanup() { println("  freed", len(b.xs)) }
+
+func (b sink Buf) Close() { println("  close", len(b.xs)) }
+
+func eat(b sink Buf) { println("  eat", len(b.xs)) }
+
+func show(b Buf) { println("  show", len(b.xs)) }
+
+func of(n int) Buf {
+	xs := []int{}
+	for i := range n {
+		xs = append(xs, i)
+	}
+	return Buf{xs: xs}
+}
+
+func run(f once func()) { f() }
+
+type Pair struct {
+	a Buf
+	b Buf
+}
+
+type Box[T any] struct{ v T }
+
+func (b sink Box[T]) Open() T { return b.v }
+
+func (b sink Box[T]) Later(f func(v sink T)) {
+	defer func() { f(b.Open()) }()
+	println("later")
+}
+
+type Part view struct{ xs []int }
+
+func end(p sink Part) { println("  end", len(p.xs)) }
+
+func inOnce() {
+	b := of(3)
+	c := of(4)
+	println("inOnce")
+	run(func() {
+		defer func() { b.Close() }()
+		show(b)
+		eat(c)
+	})
+	println("  after")
+}
+
+func partInOnce() {
+	p := Pair{a: of(1), b: of(2)}
+	println("partInOnce")
+	run(func() {
+		defer func() { p.a.Close() }()
+		show(p.a)
+	})
+	show(p.b)
+}
+
+func nested() {
+	b := of(5)
+	println("nested")
+	defer func() {
+		defer func() { b.Close() }()
+		show(b)
+		run(func() { println("  inner") })
+	}()
+	show(b)
+}
+
+func through() {
+	b := of(6)
+	println("through")
+	defer func() {
+		run(func() { b.Close() })
+		println("  closed")
+	}()
+	show(b)
+}
+
+func calls(f sink once func()) {
+	defer func() { f() }()
+	println("calls")
+}
+
+func lent(f once func()) {
+	defer func() { f() }()
+	println("lent")
+}
+
+func viewed() {
+	xs := []int{1, 2, 3}
+	p := Part{xs: xs[1:]}
+	println("viewed")
+	defer func() { end(p) }()
+	defer func() { println("  has", len(p.xs)) }()
+}
+
+func main() {
+	inOnce()
+	partInOnce()
+	nested()
+	through()
+	b, c := of(3), of(4)
+	calls(func() { b.Close() })
+	lent(func() { c.Close() })
+	Box[Buf]{v: of(3)}.Later(func(v sink Buf) { show(v) })
+	Box[string]{v: "  text"}.Later(func(v sink string) { println(v) })
+	f := func(b sink Buf) {
+		defer func() { b.Close() }()
+		show(b)
+	}
+	f(of(5))
+	viewed()
+}

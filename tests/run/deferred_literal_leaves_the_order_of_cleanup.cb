@@ -1,0 +1,103 @@
+package main
+
+// What no deferred literal took over is freed in its turn, where a `defer` statement was not
+// reached as where it was: variables and parameters the last declared first, and the fields of
+// a struct in their order.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+func eat(b sink Buf) { println("  eat", b.n) }
+
+func run(f once func()) { f() }
+
+type Three struct {
+	a Buf
+	b Buf
+	c Buf
+}
+
+func parameters(x bool, a sink Buf, b sink Buf, c sink Buf) {
+	println("parameters", x)
+	if x {
+		defer func() { eat(b) }()
+	}
+	println("  body")
+}
+
+func early(n int, a sink Buf, b sink Buf) {
+	defer func() { recover() }()
+	println("early", n)
+	if n == 0 {
+		return
+	}
+	if n == 1 {
+		panic("early")
+	}
+	if n == 2 {
+		defer func() { eat(a) }()
+	}
+	defer func() { println("  sees", a.n) }()
+	if n == 3 {
+		panic("late")
+	}
+}
+
+func variables(x bool) {
+	println("variables", x)
+	a := Buf{1}
+	b := Buf{2}
+	if x {
+		defer func() { eat(a) }()
+	}
+	c := Buf{3}
+	println("  body", b.n, c.n)
+}
+
+func fields(x bool) {
+	println("fields", x)
+	t := Three{a: Buf{1}, b: Buf{2}, c: Buf{3}}
+	if x {
+		defer func() { eat(t.c) }()
+		defer func() { eat(t.b) }()
+	}
+}
+
+func received(x bool) {
+	println("received", x)
+	a, b := Buf{1}, Buf{2}
+	run(func() {
+		if x {
+			defer func() { eat(a) }()
+			defer func() { eat(b) }()
+		}
+		println("  literal")
+	})
+	println("  after")
+}
+
+func calledOnce(x bool, f sink once func(), b sink Buf) {
+	println("called once", x)
+	if x {
+		defer func() { f() }()
+	}
+}
+
+func main() {
+	parameters(true, Buf{1}, Buf{2}, Buf{3})
+	parameters(false, Buf{1}, Buf{2}, Buf{3})
+	for n := range 5 {
+		early(n, Buf{1}, Buf{2})
+	}
+	variables(true)
+	variables(false)
+	fields(true)
+	fields(false)
+	received(true)
+	received(false)
+	for i := range 2 {
+		a := Buf{8}
+		calledOnce(i == 0, func() { eat(a) }, Buf{9})
+	}
+}

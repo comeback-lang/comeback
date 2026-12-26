@@ -729,7 +729,7 @@ func (c *checker) unpaid(facts Facts) {
 	}
 	for _, b := range c.f.Blocks {
 		for _, fill := range b.Stmts {
-			if !fills(c.f, fill) {
+			if !fills(c.f, fill) || c.f.Locals[assigned(fill)].Slot {
 				continue
 			}
 			h := assigned(fill)
@@ -765,6 +765,10 @@ func (c *checker) lentBeside(x clash, l loan, name string, deferred bool) {
 		return
 	}
 	c.said["beside "+result.Name] = true
+	if c.f.Locals[assigned(c.f.Blocks[x.block].Stmts[x.stmt])].Slot {
+		c.besideLate(x, l, name, deferred)
+		return
+	}
 	named := "`" + result.Name + "`"
 	d := diag.Diagnostic{
 		Code:    diag.ResultLentBeside,

@@ -1,0 +1,2 @@
+panic: stops
+  at deferred_literal_takes_over_case_variable.cb:74:4, in main.ofUnion

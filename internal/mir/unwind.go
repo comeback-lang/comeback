@@ -107,6 +107,10 @@ func (v *verifier) unwinding() {
 		whole := s.Kind == StmtAssign && !s.Dest.Global && len(s.Dest.Proj) == 0 && int(s.Dest.Root) < len(f.Locals)
 		return whole && f.Locals[s.Dest.Root].Holder != NotHolder && (s.Rv == RvBuild || s.Rv == RvUse && s.A.Kind == OperandZero)
 	}
+	// clears reports whether a statement frees what no deferred literal took over.
+	clears := func(s Stmt) bool {
+		return fills(s) && s.Rv == RvUse && f.Locals[s.Dest.Root].Slot
+	}
 	// early has the blocks that a panic reaches before the deferred calls have run, which
 	// is where the holders are filled: the blocks from which one that runs them is reached.
 	early := make([]bool, len(f.Blocks))
@@ -201,7 +205,7 @@ func (v *verifier) unwinding() {
 		waits := early[i]
 		for j, s := range b.Stmts {
 			sets := s.Kind == StmtAssign && s.Rv == RvUse && s.A.Kind == OperandConst && !s.Dest.Global && len(s.Dest.Proj) == 0 && isFlag[s.Dest.Root]
-			fine := sets || s.Kind == StmtDrop || s.Kind == StmtEnd && !waits || waits && (fills(s) || hands(s))
+			fine := sets || s.Kind == StmtDrop || !waits && (s.Kind == StmtEnd || clears(s)) || waits && (fills(s) || hands(s))
 			if waits && runs(int32(i), j) {
 				fine, waits = true, false
 			}

@@ -1,0 +1,83 @@
+package main
+
+// The function has a variable that a deferred function literal gives away until it returns,
+// and does not give it away itself.
+
+type Buf struct{ xs []int }
+
+func (b sink Buf) Close() { println("close", len(b.xs)) }
+
+func eat(b sink Buf) { println("eat", len(b.xs)) }
+
+func show(b Buf) { println("show", len(b.xs)) }
+
+type Lock struct{ name string }
+
+func (l inout Lock) cleanup() { println("unlock", l.name) }
+
+func (l sink Lock) Release() { println("release", l.name) }
+
+func hold(l sink Lock) { println("hold", l.name) }
+
+func always() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func() { b.Close() }()
+	eat(b)
+}
+
+func onOneWay(x bool) {
+	l := Lock{name: "a"}
+	defer func() { l.Release() }()
+	if x {
+		hold(l)
+		return
+	}
+	println(l.name)
+}
+
+func givenAnother() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func() { b.Close() }()
+	c := b
+	b = Buf{xs: []int{1}}
+	show(c)
+}
+
+func byAnotherDeferredCall() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func() { b.Close() }()
+	defer eat(b)
+}
+
+func optional() {
+	var b Buf? = Buf{xs: []int{1, 2, 3}}
+	defer func() {
+		if c := b {
+			c.Close()
+		}
+	}()
+	if c := b {
+		eat(c)
+	}
+}
+
+func returned() Buf {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func() { b.Close() }()
+	return b
+}
+
+func called(f sink once func()) {
+	defer func() { f() }()
+	f()
+}
+
+func main() {
+	always()
+	onOneWay(true)
+	givenAnother()
+	byAnotherDeferredCall()
+	optional()
+	show(returned())
+	called(func() {})
+}

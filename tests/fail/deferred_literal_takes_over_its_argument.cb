@@ -1,0 +1,77 @@
+package main
+
+// The arguments of a deferred call are computed where the `defer` statement stands. So a call
+// that is given a variable, or a borrow of it, has a function literal that does not give the
+// same variable away.
+
+type Buf struct{ xs []int }
+
+func (b sink Buf) Close() { println("close", len(b.xs)) }
+
+func eat(b sink Buf) { println("eat", len(b.xs)) }
+
+func show(b Buf) { println("show", len(b.xs)) }
+
+type Pair struct {
+	a Buf
+	b Buf
+}
+
+func given() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func(c sink Buf) {
+		c.Close()
+		eat(b)
+	}(b)
+}
+
+func onlyRead(x bool) {
+	b := Buf{xs: []int{1, 2, 3}}
+	if x {
+		defer func() { b.Close() }()
+		return
+	}
+	defer func(c sink Buf) {
+		show(b)
+		c.Close()
+	}(b)
+}
+
+func whole(p sink Pair) {
+	defer func(q sink Pair) {
+		eat(q.b)
+		eat(p.a)
+	}(p)
+}
+
+func called(f sink once func()) {
+	defer func(g sink once func()) {
+		g()
+		f()
+	}(f)
+}
+
+func borrowed() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func(c inout Buf) {
+		c.xs = append(c.xs, 4)
+		eat(b)
+	}(&b)
+}
+
+func lent() {
+	b := Buf{xs: []int{1, 2, 3}}
+	defer func(c Buf) {
+		show(c)
+		eat(b)
+	}(b)
+}
+
+func main() {
+	given()
+	onlyRead(false)
+	whole(Pair{a: Buf{xs: []int{1}}, b: Buf{xs: []int{2}}})
+	called(func() {})
+	borrowed()
+	lent()
+}

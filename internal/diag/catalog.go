@@ -4426,6 +4426,18 @@ The same holds for a value that is assigned to itself through a borrow of it:
 
 Remove the statement where the borrow always refers to that value: it would change
 nothing.
+
+A deferred function literal runs once, when the function returns, so it may give away a
+variable of the function:
+
+    f := open(name) or return
+    defer func() { f.Close() or { println(err.Error()) } }()
+
+It takes f over when it runs. Until then the function has f and may use it, but not give
+it away itself. The deferred calls run the last one first, so the others that name f are
+function literals too, and are deferred below this one. Where the function gives the
+value away on some of its ways, let an optional hold it: take(&f) takes the value out and
+leaves none for the deferred call to find.
 `},
 	{UsedWhileLent, "a value used while a borrow that is written through holds it", `
 A borrow that the function writes through holds its value alone. From where the borrow

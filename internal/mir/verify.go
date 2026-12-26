@@ -540,6 +540,16 @@ func (v *verifier) recovery() {
 	}
 }
 
+// fieldsOnly reports whether a place is a local, or a field of one through structs only.
+func fieldsOnly(p Place) bool {
+	for _, step := range p.Proj {
+		if step.Kind != ProjField {
+			return false
+		}
+	}
+	return true
+}
+
 // holders checks the holders of results: each is an optional, with the name of the result,
 // and one that a function is handed is what a literal captured.
 func (v *verifier) holders() {
@@ -1225,7 +1235,7 @@ func (v *verifier) stmt(s Stmt) {
 		if s.Flag {
 			// A function fills its holder with a result as it leaves, if the result holds a
 			// value there. Drop elaboration writes out what that comes to.
-			if to := wholeLocal(Copy(s.Dest, dest)); to < 0 || v.f.Locals[to].Holder != HolderOpen || v.f.Locals[to].Ref || s.Alt != AltPresent || len(s.Args) != 1 || s.Args[0].Kind != OperandMove || s.Args[0].Place.Global || len(s.Args[0].Place.Proj) > 0 {
+			if to := wholeLocal(Copy(s.Dest, dest)); to < 0 || v.f.Locals[to].Holder != HolderOpen || v.f.Locals[to].Ref || s.Alt != AltPresent || len(s.Args) != 1 || s.Args[0].Kind != OperandMove || s.Args[0].Place.Global || !fieldsOnly(s.Args[0].Place) || len(s.Args[0].Place.Proj) > 0 && !v.f.Locals[to].Slot {
 				v.fail("a value that is built only if what it is built from is there, and that is no holder of a result")
 			}
 		}

@@ -1,0 +1,114 @@
+package main
+
+// A variable goes to the deferred literals only on the ways through the function that defer
+// one of them. On every other way it stays where it is, and may be borrowed until the
+// function has returned. A way through a loop counts too, where a `return` stands above the
+// `defer` statement that an earlier turn reached.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+func (b sink Buf) Close() { println("  close", b.n) }
+
+func show(b Buf) { println("  show", b.n) }
+
+func stops() {
+	if v := recover() {
+		println("  recovered", v.(string) or { "?" })
+	}
+}
+
+func lentElsewhere(x bool) {
+	println("lent elsewhere", x)
+	b := Buf{1}
+	if x {
+		defer func() { b.Close() }()
+		return
+	}
+	defer show(b)
+}
+
+func panicsBefore(x bool) {
+	println("panics before", x)
+	defer stops()
+	b := Buf{2}
+	if x {
+		defer show(b)
+		panic("here")
+	}
+	defer func() { b.Close() }()
+	panic("there")
+}
+
+func borrowedElsewhere(x bool) {
+	println("borrowed elsewhere", x)
+	b := Buf{3}
+	if !x {
+		p := &b
+		defer func() { show(p) }()
+		p.n = 30
+		return
+	}
+	defer func() { b.Close() }()
+}
+
+func aboveInLoop(stop int) {
+	println("above in a loop", stop)
+	b := Buf{4}
+	for i := range 3 {
+		if i == stop {
+			return
+		}
+		if i == 1 {
+			defer func() { b.Close() }()
+			for j := range 2 {
+				if j == 1 {
+					return
+				}
+				defer func(j int) { println("  turn", j, b.n) }(j)
+			}
+			return
+		}
+	}
+}
+
+func readInLoop(stop int) {
+	println("read in a loop", stop)
+	b := Buf{5}
+	for i := range 3 {
+		if i == stop {
+			return
+		}
+		defer func(i int) { println("  read", i, b.n) }(i)
+		b.n++
+	}
+}
+
+func readInLoopThenGiven(stop int) {
+	println("read in a loop, then given", stop)
+	b := Buf{5}
+	defer func() { b.Close() }()
+	for i := range 3 {
+		if i == stop {
+			return
+		}
+		defer func(i int) { println("  read", i, b.n) }(i)
+		b.n++
+	}
+}
+
+func main() {
+	lentElsewhere(true)
+	lentElsewhere(false)
+	panicsBefore(true)
+	panicsBefore(false)
+	borrowedElsewhere(true)
+	borrowedElsewhere(false)
+	aboveInLoop(0)
+	aboveInLoop(2)
+	readInLoop(1)
+	readInLoop(9)
+	readInLoopThenGiven(0)
+	readInLoopThenGiven(2)
+}

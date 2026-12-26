@@ -107,6 +107,13 @@ type lowerer struct {
 	// handed through holders, and held the holder of each in the function being lowered.
 	given map[int32][]int32
 	held  map[int32]int32
+	// late has the places of each function, by its index, that a deferred literal takes over
+	// when it runs. In the function being lowered taking has the holder of each, -1 until the
+	// variable is there, and mates has the holders that go with a variable, by the local of
+	// the variable.
+	late   map[int32][]takenLate
+	taking []int32
+	mates  map[int32][]int32
 	// received has, for each place that the literal being lowered captured, the variable
 	// that the place is in where the literal took it over, and -1 for every other. single has,
 	// for each parameter that is a `once func` and is only lent, the temporary that stands
@@ -216,6 +223,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.valueName = map[string]string{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
+	l.late, l.taking, l.mates = map[int32][]takenLate{}, []int32{}, map[int32][]int32{}
 	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
@@ -379,8 +387,13 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			l.prog.Funcs = append(l.prog.Funcs, mir.Func{})
 		}
 	}
-	// Which results a deferred literal is handed through a holder is found first: it says
-	// what the literal takes.
+	// Which variables a deferred literal takes over, and which results it is handed through a
+	// holder, is found first: it says what the literal takes.
+	for fi, cf := range info.Funcs {
+		if info.Compiled(int32(fi)) && info.Bodied(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
+			l.takenOver(int32(fi))
+		}
+	}
 	for fi, cf := range info.Funcs {
 		if info.Compiled(int32(fi)) && info.Bodied(int32(fi)) && !cf.Extern && len(cf.Defers) > 0 {
 			l.handed(int32(fi))
@@ -678,6 +691,10 @@ func (l *lowerer) body(fi int32) {
 	l.caps = l.lits[fi]
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	l.taking, l.mates = []int32{}, map[int32][]int32{}
+	for range l.late[fi] {
+		l.taking = append(l.taking, -1)
+	}
 	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
@@ -716,6 +733,9 @@ func (l *lowerer) body(fi int32) {
 	l.cur = l.block()
 	span := l.f.Span
 	l.open(true)
+	// These hold nothing before anything can panic: what a literal was given is unpacked with a
+	// check.
+	l.takesFirst(fi)
 	l.receive(cf)
 	for _, named := range l.info.Sources(cf) {
 		src := named.Obj
@@ -821,6 +841,7 @@ func (l *lowerer) initializer(at int32, pkg int32) {
 	l.caps = []capture{}
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	l.taking, l.mates = []int32{}, map[int32][]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -978,10 +999,14 @@ func (l *lowerer) declared(local int32) {
 	for i := len(l.scopes) - 1; i >= 0; i-- {
 		if l.scopes[i].block {
 			locals := l.scopes[i].locals
+			locals = append(locals, l.mates[local]...)
 			locals = append(locals, local)
 			l.scopes[i].locals = locals
-			return
+			break
 		}
+	}
+	for _, mate := range l.mates[local] {
+		l.vacant(mate)
 	}
 }
 
@@ -1373,8 +1398,10 @@ func (l *lowerer) variable(obj int32) mir.Place {
 	// function value owns nothing, and still ends with its block: a literal that runs
 	// later would find the next turn's value in it, or nothing.
 	local.Pinned = local.Dependent && !local.Ref && l.pins[obj]
+	mates := l.takesLater(obj, []int32{}, local.Span)
 	l.f.Locals = append(l.f.Locals, local)
 	l.locals[obj] = int32(len(l.f.Locals) - 1)
+	l.mates[l.locals[obj]] = mates
 	if !l.loose {
 		l.declared(l.locals[obj])
 	}
@@ -1393,7 +1420,7 @@ func (l *lowerer) early(obj int32) mir.Place {
 
 func (l *lowerer) adopt(obj int32) mir.Place {
 	p := l.early(obj)
-	l.keep(p.Root)
+	l.declared(p.Root)
 	return p
 }
 

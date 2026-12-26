@@ -56,8 +56,13 @@ type builder struct {
 	// flagged has those paths in order.
 	flags   map[int32]int32
 	flagged []int32
-	cur     int32   // the block statements are added to
-	st      []uint8 // the states the free being written is decided by
+	// late has, for a path that deferred function literals take over, the holder that it
+	// moves into, and alone has the holders that no statement ends, which are freed with the
+	// parameters.
+	late  map[int32]mir.Place
+	alone []int32
+	cur   int32   // the block statements are added to
+	st    []uint8 // the states the free being written is decided by
 }
 
 // maybe reports whether a path holds a value on some ways only.
@@ -66,7 +71,7 @@ func maybe(bits uint8) bool {
 }
 
 func elaborate(p mir.Program, f mir.Func) mir.Func {
-	b := builder{p: p, f: f, facts: own.Analyze(p, f), flags: map[int32]int32{}, flagged: []int32{}}
+	b := builder{p: p, f: f, facts: own.Analyze(p, f), flags: map[int32]int32{}, flagged: []int32{}, late: map[int32]mir.Place{}, alone: []int32{}}
 	b.out = mir.Func{Pkg: f.Pkg, File: f.File, Name: f.Name, Inst: f.Inst, Asked: f.Asked, Stood: f.Stood, Span: f.Span, Kept: f.Kept, Unsafe: f.Unsafe, NoPreempt: f.NoPreempt, Unwinds: f.Unwinds, NoPanic: f.NoPanic, Made: f.Made, Loop: f.Loop, Once: f.Once, Handed: []int32{}, Recovers: f.Recovers, Stops: f.Stops, Extern: f.Extern, UnsafeBlocks: f.UnsafeBlocks, Params: f.Params, Results: f.Results, Captures: f.Captures, Bound: f.Bound, From: f.From, Clause: f.Clause, Carrier: f.Carrier, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{}}
 	// Elaboration adds to the list: it gets one of its own.
 	b.out.Handed = append(b.out.Handed, f.Handed...)
@@ -79,6 +84,8 @@ func elaborate(p mir.Program, f mir.Func) mir.Func {
 			traces = append(traces, own.Trace{})
 		}
 	}
+
+	b.holders()
 
 	// First, the places that need a flag: those that hold a value on some ways only
 	// at a point where they would be freed.
@@ -95,7 +102,7 @@ func elaborate(p mir.Program, f mir.Func) mir.Func {
 				}
 			case mir.StmtAssign:
 				if s.Rv == mir.RvBuild && s.Flag {
-					b.wants(s.Args[0].Place.Root, tr.Before[j])
+					b.wants(b.source(s), tr.Before[j])
 				}
 				if b.replaces(s) && b.facts.Tracked(s.Dest) {
 					if at, exact := b.facts.Find(s.Dest); exact {
@@ -146,6 +153,9 @@ func elaborate(p mir.Program, f mir.Func) mir.Func {
 			case s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && s.Flag:
 				b.st = tr.Before[j]
 				b.hand(s)
+				if b.f.Locals[s.Dest.Root].Slot {
+					continue // it has brought the flags along
+				}
 			case b.replaces(s):
 				b.assign(s, tr.Mid[j])
 			default:
@@ -162,16 +172,12 @@ func elaborate(p mir.Program, f mir.Func) mir.Func {
 		switch t.Kind {
 		case mir.TermReturn:
 			// The parameters the function owns die with it, the last first.
-			for k := len(f.Params) - 1; k >= 0; k-- {
-				b.drop(f.Params[k], t.Span)
-			}
+			b.params(t.Span)
 		case mir.TermResume:
 			for k := len(f.Results) - 1; k >= 0; k-- {
 				b.drop(f.Results[k], t.Span)
 			}
-			for k := len(f.Params) - 1; k >= 0; k-- {
-				b.drop(f.Params[k], t.Span)
-			}
+			b.params(t.Span)
 		case mir.TermCall, mir.TermCallMethod, mir.TermCallValue, mir.TermCompare:
 			// What the terminator yields is there only where it continues, and the
 			// place for it holds nothing before.
@@ -190,6 +196,47 @@ func elaborate(p mir.Program, f mir.Func) mir.Func {
 		b.out.Blocks[b.cur].Term = t
 	}
 	return b.out
+}
+
+// holders finds the holders of the places that deferred function literals take over.
+func (b *builder) holders() {
+	ended := map[int32]bool{}
+	for i, block := range b.f.Blocks {
+		for _, s := range block.Stmts {
+			switch {
+			case s.Kind == mir.StmtEnd:
+				for _, local := range s.Locals {
+					ended[local] = true
+				}
+			case b.facts.Reached(int32(i)) && s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && s.Flag && b.f.Locals[s.Dest.Root].Slot:
+				b.late[b.source(s)] = s.Dest
+			}
+		}
+	}
+	for i, local := range b.f.Locals {
+		if local.Slot && local.Holder == mir.HolderOpen && !ended[int32(i)] {
+			b.alone = append(b.alone, int32(i))
+		}
+	}
+}
+
+// source returns the path that a statement which fills a holder moves into it.
+func (b *builder) source(s mir.Stmt) int32 {
+	at, exact := b.facts.Find(s.Args[0].Place)
+	if !exact {
+		broken("a holder that is filled from a place which never moves")
+	}
+	return at
+}
+
+// params frees what the parameters still hold, the last first.
+func (b *builder) params(span source.Span) {
+	for k := len(b.f.Params) - 1; k >= 0; k-- {
+		b.drop(b.f.Params[k], span)
+	}
+	for _, holder := range b.alone {
+		b.drop(holder, span)
+	}
 }
 
 // wants gives a flag to every path at or under a path that holds a value on some ways
@@ -337,6 +384,11 @@ func (b *builder) drop(at int32, span source.Span) {
 		return
 	}
 	t := mir.PlaceType(b.p, b.f, place)
+	if holder, ok := b.late[at]; ok && b.st[at] != own.Holds {
+		// The place has moved into its holder, on some ways at least, and no deferred
+		// literal may have taken it over: it is freed now, in its turn.
+		b.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: holder, A: mir.Zero(mir.PlaceType(b.p, b.f, holder)), Drops: true, Span: span})
+	}
 	if !b.p.Types.NeedsDrop(t) || b.st[at]&own.Holds == 0 {
 		return
 	}
@@ -358,21 +410,28 @@ func (b *builder) drop(at int32, span source.Span) {
 	}
 }
 
-// hand writes out what filling a holder comes to, where the function is left: the result
-// goes into the holder where it holds a value, and the holder is empty where it does not.
-// What is left of a result that a part was moved out of is freed: the function returns no
-// part of a value.
+// hand writes out what filling a holder comes to, where the function is left: the place that
+// it is filled from goes into the holder where it holds a whole value, and the holder is empty
+// where it does not. What is left of a result that a part was moved out of is freed: the
+// function returns no part of a value. What is left of a variable that a deferred literal takes
+// over stays with it, and is freed in its turn.
 func (b *builder) hand(s mir.Stmt) {
-	at := s.Args[0].Place.Root
+	at := b.source(s)
+	stays := b.f.Locals[s.Dest.Root].Slot
 	holder := mir.PlaceType(b.p, b.f, s.Dest)
 	s.Flag, s.Drops = false, b.p.Types.NeedsDrop(holder)
 	none := mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: s.Dest, A: mir.Zero(holder), Drops: s.Drops, Span: s.Span}
 	switch {
 	case b.gone(at):
 		b.emit(none)
-		b.drop(at, s.Span)
+		if !stays {
+			b.drop(at, s.Span)
+		}
 	case b.whole(at):
 		b.emit(s)
+		if stays {
+			b.clear(at, s.Span)
+		}
 	default:
 		less, done := b.block(), b.block()
 		for _, part := range b.unsure(at, []int32{}) {
@@ -380,11 +439,26 @@ func (b *builder) hand(s mir.Stmt) {
 			b.out.Blocks[no].Term = mir.Term{Kind: mir.TermGoto, Then: less, Span: s.Span}
 		}
 		b.emit(s)
+		if stays {
+			b.clear(at, s.Span)
+		}
 		b.out.Blocks[b.cur].Term = mir.Term{Kind: mir.TermGoto, Then: done, Span: s.Span}
 		b.cur = less
 		b.emit(none)
-		b.drop(at, s.Span)
+		if !stays {
+			b.drop(at, s.Span)
+		}
 		b.join(done, s.Span)
+	}
+}
+
+// clear clears the flags of a path and of every part of it: the value has left.
+func (b *builder) clear(at int32, span source.Span) {
+	if _, has := b.flags[at]; has {
+		b.emit(b.set(at, false, span))
+	}
+	for _, kid := range b.facts.Kids(at) {
+		b.clear(kid, span)
 	}
 }
 

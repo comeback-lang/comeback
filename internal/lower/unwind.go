@@ -144,8 +144,10 @@ func (l *lowerer) unwinds() {
 		owns = append(owns, !local.Dependent && !local.Ref && l.marked(local.Type))
 	}
 	// in has, for each block, the locals that may hold a value where it starts, one bit
-	// a local, and after those one bit that says whether a `defer` statement may have run.
-	words := locals/64 + 1
+	// a local, and after those one bit that says whether a `defer` statement may have run,
+	// and one for each place that deferred literals take over, which says whether one that
+	// was handed the holder of the place may have run.
+	words := (locals+len(l.taking))/64 + 1
 	in := [][]uint64{}
 	reached := []bool{}
 	for i := 0; i < count; i++ {
@@ -178,10 +180,20 @@ func (l *lowerer) unwinds() {
 					}
 					if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer {
 						out[locals/64] |= uint64(1) << uint(locals%64)
+						for _, arg := range s.Args {
+							if t := l.handedAt(arg); t >= 0 {
+								bit := locals + 1 + t
+								out[bit/64] |= uint64(1) << uint(bit%64)
+							}
+						}
 					}
 				case mir.StmtEnd:
 					for _, local := range s.Locals {
 						out[local/64] &^= uint64(1) << uint(local%64)
+						if t := l.holderAt(local); t >= 0 {
+							bit := locals + 1 + t
+							out[bit/64] &^= uint64(1) << uint(bit%64)
+						}
 					}
 				}
 			}
@@ -224,6 +236,21 @@ func (l *lowerer) unwinds() {
 				}
 			}
 		}
+	}
+	// due reports whether a deferred literal may wait for a place where the terminator of a
+	// block runs. Everywhere else the place stays with its variable.
+	due := func(i int, taken int) bool {
+		bit := locals + 1 + taken
+		return reached[i] && at[i][bit/64]&(uint64(1)<<uint(bit%64)) != 0
+	}
+	for i := 0; i < count && len(l.taking) > 0; i++ {
+		kept := []mir.Stmt{}
+		for _, s := range l.f.Blocks[i].Stmts {
+			if t := l.takenBy(s); t < 0 || due(i, t) {
+				kept = append(kept, s)
+			}
+		}
+		l.f.Blocks[i].Stmts = kept
 	}
 	// before reports whether a panic comes out of a block while deferred calls may be
 	// waiting to run. None is where no `defer` statement was reached yet, and they have run
@@ -280,9 +307,10 @@ func (l *lowerer) unwinds() {
 	// rest has the block that ends a local and goes on with the block of the locals
 	// below it: its key is the local and that block, 0 for none. first has the block a
 	// panic comes to when the function has deferred calls, which run before anything
-	// is ended: its key is the block of the whole list.
+	// is ended: its key is the block of the whole list, and the places that move into their
+	// holders there.
 	rest := map[string]int32{}
-	first := map[int32]int32{}
+	first := map[string]int32{}
 	last := int32(0) // the block that ends nothing, when there is one
 	// chain returns the block that a panic out of block i comes to, where the frees end
 	// in the block final when deferred calls are waiting; -1 where the panic leaves
@@ -300,7 +328,7 @@ func (l *lowerer) unwinds() {
 				continue
 			}
 			any = true
-			if kind := l.f.Locals[k].Kind; kind == mir.LocalParam || kind == mir.LocalResult || to == final && defers && isResult[int32(k)] {
+			if kind := l.f.Locals[k].Kind; kind == mir.LocalParam || kind == mir.LocalResult || to == final && defers && isResult[int32(k)] || l.alone(int32(k)) {
 				continue
 			}
 			key := strconv.Itoa(k) + " " + strconv.Itoa(int(to))
@@ -320,17 +348,28 @@ func (l *lowerer) unwinds() {
 			return -1
 		}
 		if defers {
-			start, ok := first[to]
+			key := strconv.Itoa(int(to))
+			for taken := range l.taking {
+				if due(i, taken) {
+					key += " " + strconv.Itoa(taken)
+				}
+			}
+			start, ok := first[key]
 			if !ok {
 				deferred.Span = span
 				block := mir.Block{Stmts: l.filled(true, span), Term: mir.Term{Kind: mir.TermResume, Span: span}}
+				for taken := range l.taking {
+					if due(i, taken) {
+						block.Stmts = append(block.Stmts, l.takes(taken, span))
+					}
+				}
 				block.Stmts = append(block.Stmts, deferred)
 				if to != 0 {
 					block.Term = mir.Term{Kind: mir.TermGoto, Then: to, Span: span}
 				}
 				l.f.Blocks = append(l.f.Blocks, block)
 				start = int32(len(l.f.Blocks) - 1)
-				first[to] = start
+				first[key] = start
 			}
 			to = start
 		} else if to == 0 {

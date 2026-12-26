@@ -119,11 +119,14 @@ func newName(names []string) string {
 }
 
 // mayGive reports whether the body that is being checked may give away a variable of a
-// function around it: each literal between the two is called at most once.
+// function around it: each literal between the two is called at most once. A deferred literal
+// is, and takes the variable over when the function returns, so it gives away no result: the
+// function returns what that holds then.
 func (c *checker) mayGive(obj int32) bool {
 	home := c.info.Objects[obj].Func
 	for fi := c.fn; fi >= 0 && fi != home; fi = c.info.Funcs[fi].Outer {
-		if !c.info.Funcs[fi].Once {
+		f := c.info.Funcs[fi]
+		if !f.Once && (!f.Deferred || c.info.Objects[obj].Result && f.Outer == home) {
 			return false
 		}
 	}
@@ -140,6 +143,24 @@ func (c *checker) mayCall(obj int32) bool {
 		}
 	}
 	return true
+}
+
+// runsOnce reports whether a function is a literal that is called at most once.
+func (c *checker) runsOnce(fi int32) bool {
+	return fi >= 0 && (c.info.Funcs[fi].Once || c.info.Funcs[fi].Deferred)
+}
+
+// deferredInLoopBody reports whether the body that is being checked is, or lies in, a literal
+// that is deferred in the body of a loop over a function, which gives a variable from outside
+// of the loop away.
+func (c *checker) deferredInLoopBody(obj int32) bool {
+	home := c.info.Objects[obj].Func
+	for fi := c.fn; fi >= 0 && fi != home; fi = c.info.Funcs[fi].Outer {
+		if outer := c.info.Funcs[fi].Outer; c.info.Funcs[fi].Deferred && outer >= 0 && outer != home && c.info.Funcs[outer].Loop {
+			return true
+		}
+	}
+	return false
 }
 
 // gave records that the body that is being checked gives a place away. When the place

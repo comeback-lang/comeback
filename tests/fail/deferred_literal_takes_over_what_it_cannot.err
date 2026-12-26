@@ -1,0 +1,27 @@
+error[E0701]: `r` cannot be stored in the new variable `q`: that would move it out of the variable `r`, which the function literal captured
+  at fail/deferred_literal_takes_over_what_it_cannot.cb:17:8
+   |
+17 |         q := r
+   |              ^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `r` is a result of the function: what it holds when the deferred calls have run is what the function returns, so a deferred function literal gives no result away
+help: to store a copy of its own, write `clone(r)`
+help: to take the value and leave another in its place, write `replace(&r, ...)`
+help: to look at the value where it is, borrow it
+   |
+17 |         q := &r
+   |              +
+
+error[E0701]: `b` cannot be consumed by `Close`: that would move it out of the variable `b`, which the function literal captured
+  at fail/deferred_literal_takes_over_what_it_cannot.cb:26:18
+   |
+26 |         defer func() { b.Close() }()
+   |                        ^ a `Buf` is moved, not copied
+   |
+note: a `Buf` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the function literal around this one may be called more than once, so this one cannot give away what that one captured: the second call would find nothing
+help: to store a copy of its own, write `clone(b)`
+help: to take the value and leave another in its place, write `replace(&b, ...)`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

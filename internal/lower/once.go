@@ -75,8 +75,10 @@ func (l *lowerer) unpacked(c capture, slot int32) int32 {
 	T := &l.info.Types
 	span := l.span(c.node)
 	name := mir.Local{Kind: mir.LocalVar, Name: c.name, Type: T.Elem(c.typ), Span: span}
+	mates := l.takesLater(c.obj, c.fields, span)
 	l.f.Locals = append(l.f.Locals, name)
 	own := int32(len(l.f.Locals) - 1)
+	l.mates[own] = mates
 	l.declared(own)
 	l.open(false)
 	empty := mir.LocalPlace(l.temp(c.typ, span))
@@ -85,7 +87,11 @@ func (l *lowerer) unpacked(c capture, slot int32) int32 {
 	gone, there := l.block(), l.block()
 	l.split(found.Place.Root, c.typ, []int32{gone, there}, span)
 	l.cur = gone
-	l.end(mir.Term{Kind: mir.TermPanic, A: mir.Const(constant.MakeString("a `once func` was called a second time"), types.String), Span: span})
+	says := "a `once func` was called a second time"
+	if c.late > 0 {
+		says = "a deferred function literal takes over a variable that holds nothing"
+	}
+	l.end(mir.Term{Kind: mir.TermPanic, A: mir.Const(constant.MakeString(says), types.String), Span: span})
 	l.cur = there
 	l.use(mir.LocalPlace(own), mir.Copy(mir.Payload(found.Place.Root, mir.AltPresent), name.Type), span)
 	l.close(span)
@@ -144,20 +150,17 @@ func (l *lowerer) spend(obj int32, span source.Span) {
 	l.use(mir.LocalPlace(l.temp(t, span)), call, span)
 }
 
-// waits makes the slots of the literal that a `defer` statement calls, and of those that the
-// call is lent. The call runs when the function returns, so what such a literal took over
-// stays until then: its slots belong to the function, and hold nothing until the statement
-// runs.
+// waits makes the slots of the literals that a deferred call is lent. The call runs when the
+// function returns, so what such a literal took over stays until then: its slots belong to the
+// function, and hold nothing until the statement runs. What the literal that a `defer`
+// statement calls itself takes over stays with the function (see late.go).
 func (l *lowerer) waits(node int32) {
 	call := l.tree.Node(l.strip(l.tree.Node(node).A))
 	if call.Kind != syntax.NodeCall {
 		return
 	}
-	for i := -1; i < l.tree.ListLen(call.B); i++ {
-		lit := l.strip(call.A)
-		if i >= 0 {
-			lit = l.strip(l.tree.ListAt(call.B, i))
-		}
+	for i := range l.tree.ListLen(call.B) {
+		lit := l.strip(l.tree.ListAt(call.B, i))
 		if l.tree.Node(lit).Kind != syntax.NodeFuncLit {
 			continue
 		}

@@ -1,0 +1,48 @@
+package main
+
+import "iter"
+
+// A function value that borrows stays in the variable that holds it: no function literal takes
+// it over, neither one that is deferred nor one that is given for a `once func`.
+
+type Buf struct{ xs []int }
+
+func (b inout Buf) cleanup() { println("  freed", len(b.xs)) }
+
+func (b Buf) All() iter.Seq[int] from b {
+	return func(yield func(v int) bool) {
+		for i := range b.xs {
+			if !yield(b.xs[i]) {
+				return
+			}
+		}
+	}
+}
+
+func run(f once func()) { f() }
+
+func sequence(b Buf) {
+	s := b.All()
+	defer func() {
+		t := s
+		for x := range t {
+			println(x)
+		}
+	}()
+}
+
+func sequenceOnce(b Buf) {
+	s := b.All()
+	run(func() {
+		t := s
+		for x := range t {
+			println(x)
+		}
+	})
+}
+
+func main() {
+	b := Buf{xs: []int{1}}
+	sequence(b)
+	sequenceOnce(b)
+}
