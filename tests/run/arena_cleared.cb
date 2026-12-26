@@ -1,0 +1,70 @@
+package main
+
+import "arena"
+
+// `Clear` takes every value out of an arena. A handle that was given before finds nothing from then
+// on, also when other values have been added since, where a new arena in the place of the old one
+// starts again and gives the same handles a second time.
+type Item struct{ name string }
+
+func (i inout Item) cleanup() {
+	println("  freed", i.name)
+}
+
+type empty struct{}
+
+func name(items arena.Arena[Item], h arena.Handle[Item]) string {
+	i := items.Get(h) or { return "(gone)" }
+	return i.name
+}
+
+func fill(items inout arena.Arena[Item], names []string) []arena.Handle[Item] {
+	hs := []arena.Handle[Item]{}
+	for _, n := range names {
+		hs = append(hs, items.Insert(Item{name: n}))
+	}
+	return hs
+}
+
+func show(items arena.Arena[Item]) {
+	for _, i := range items.All() {
+		println("  has", i.name)
+	}
+}
+
+func main() {
+	var items arena.Arena[Item]
+	items.Clear()
+	println("filled")
+	old := fill(&items, []string{"a", "b", "c", "d"})
+	items.Remove(old[1])
+	println("cleared", items.Len())
+	items.Clear()
+	println(items.Len(), name(items, old[0]), name(items, old[1]), items.Remove(old[3]) == none)
+
+	println("filled again, in the same slots")
+	now := fill(&items, []string{"e", "f", "g", "h", "i"})
+	show(items)
+	for i, h := range old {
+		println(" ", name(items, h), name(items, now[i]), h == now[i])
+	}
+
+	items.Clear()
+	println(items.Len())
+
+	// Values of no size have their handles too, and an arena may be cleared twice.
+	var marks arena.Arena[empty]
+	m := marks.Insert(empty{})
+	marks.Clear()
+	marks.Clear()
+	n := marks.Insert(empty{})
+	println(marks.Get(m) == none, marks.Get(n) == none, marks.Len())
+
+	// A clone is cleared by itself.
+	var words arena.Arena[string]
+	kept := words.Insert("kept")
+	twin := clone(words)
+	twin.Clear()
+	println(words.Get(kept) or { "(gone)" }, twin.Len(), twin.Get(kept) == none)
+	println("end")
+}

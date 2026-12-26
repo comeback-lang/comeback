@@ -265,14 +265,16 @@ var otherWord = map[string][]string{
 	"put":    {"Set", "Push", "Insert"},
 	"delete": {"Remove"},
 	"take":   {"Remove"},
+	"reset":  {"Clear"},
 	"size":   {"Len"},
 	"length": {"Len"},
 	"count":  {"Len"},
 }
 
 // calledOtherwise adds, to the message on a method name that a type which comes with cb does
-// not have, the method that does what the name says. It reports whether it knows one.
-func (c *checker) calledOtherwise(d *diag.Diagnostic, at int32, t types.Type, name string) bool {
+// not have, the method that does what the name says. It reports whether it knows one. value is
+// what the method is called on.
+func (c *checker) calledOtherwise(d *diag.Diagnostic, at int32, t types.Type, name string, value int32) bool {
 	if !c.comesWithCb(t) || !c.called(c.span(at)) {
 		return false
 	}
@@ -294,7 +296,65 @@ func (c *checker) calledOtherwise(d *diag.Diagnostic, at int32, t types.Type, na
 		d.Help = []string{c.staysHelp(t)}
 		return true
 	}
+	if asked == "clear" || asked == "reset" {
+		notes, help := c.clearHelp(t, value)
+		d.Notes, d.Help = append(d.Notes, notes...), help
+		return len(help) > 0
+	}
 	return false
+}
+
+// clearHelp says how a value of a type that comes with cb, which is written at node, is emptied:
+// notes on why it cannot be where it stands, and what is written. It knows nothing to say of a
+// value that no variable holds, and of one that is reached through a cursor, which only reads.
+func (c *checker) clearHelp(t types.Type, node int32) ([]string, []string) {
+	T := &c.info.Types
+	if !c.comesWithCb(t) || c.rootOf(node) == 0 {
+		return []string{}, []string{}
+	}
+	if T.Points(t) {
+		t = T.Elem(T.Underlying(t))
+	}
+	node = c.strip(node)
+	clears := len(c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
+		return sel.Method.Name == "Clear" && sel.Method.Mode == types.ModeInout && T.Count(sig) == 0
+	})) > 0
+	if !clears && len(c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
+		return sel.Method.Name == "At" && sel.Method.Mode == types.ModeInout
+	})) == 0 {
+		return []string{}, []string{}
+	}
+	by := c.sharedOn(node)
+	if by == 0 && T.IsShared(c.info.TypeOf[node]) {
+		by = node
+	}
+	if by != 0 {
+		return c.sharedNotes(by)
+	}
+	for at := node; ; at = c.strip(c.tree.Node(at).A) {
+		if _, _, cursor := c.cursorOf(c.info.TypeOf[at]); cursor {
+			return []string{}, []string{}
+		}
+		if k := c.tree.Node(at).Kind; k != syntax.NodeSelector && k != syntax.NodeIndex && k != syntax.NodeUnary {
+			break
+		}
+	}
+	lead := ""
+	if root := c.rootOf(node); c.sealed(root, node) {
+		o := c.info.Objects[root]
+		if !o.Param || o.Mode != types.ModeDefault || c.cut(node) != 0 {
+			return []string{}, []string{}
+		}
+		lead = "where `" + o.Name + "` is declared `inout`, "
+	}
+	if clears {
+		return []string{}, []string{lead + "`" + c.receiverText(node) + ".Clear()` takes every value out"}
+	}
+	text := c.text(node)
+	if T.Points(c.info.TypeOf[node]) {
+		text = "*" + c.enclose(node)
+	}
+	return []string{}, []string{lead + "a new one in its place is empty: `" + text + " = " + c.typeName(t) + "{}`"}
 }
 
 // onlyGrows reports whether t is an instance of `arena.Log`.

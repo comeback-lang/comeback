@@ -70,7 +70,7 @@ type Handle[T any] struct {
 // other. From then on each gives handles of its own: one that is given after the clone may
 // find another value in the other arena. The same holds for an arena that is given a new one
 // in its place, as in `nodes = arena.Arena[Node]{}`: it starts again, and a handle from before
-// may find a value that is added later.
+// may find a value that is added later. [Arena.Clear] empties an arena without that.
 type Arena[T any] struct {
 	slots []slot[T]
 	free  []uint32 // the slots that hold no value, and may be used again
@@ -179,6 +179,23 @@ func (a inout Arena[T]) Each(yield func(h Handle[T], v inout T) bool) {
 			if !yield(Handle[T]{slot: uint32(i), generation: s.generation}, &v) {
 				return
 			}
+		}
+	}
+}
+
+// Clear takes every value out of the arena, in the order of the slots. The handles that were
+// given find nothing from then on, also when other values have been added since, and the
+// room of the values is used for those that are added next.
+func (a inout Arena[T]) Clear() {
+	for i := 0; i < len(a.slots); i++ {
+		a.Remove(Handle[T]{slot: uint32(i), generation: a.slots[i].generation})
+	}
+	// The first slot is used first again: All then gives the values in the order in which
+	// they are added.
+	a.free = a.free[:0]
+	for i := len(a.slots) - 1; i >= 0; i-- {
+		if a.slots[i].generation != 0 {
+			a.free = append(a.free, uint32(i))
 		}
 	}
 }

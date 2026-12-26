@@ -1,0 +1,49 @@
+// `clear` is for maps and slices: an arena has a method, and a Log or a Table is emptied by a new one.
+package main
+
+import "arena"
+
+type Node struct{ name string }
+
+type Tree struct {
+	nodes arena.Log[Node]
+	marks arena.Table[Node, bool]
+}
+
+func only(nodes arena.Arena[Node]) {
+	nodes.Clear()
+}
+
+func main() {
+	var nodes arena.Arena[Node]
+	clear(nodes)
+	nodes.Reset()
+	nodes.clear()
+	t := Tree{}
+	clear(t.nodes)
+	t.nodes.Clear()
+	t.marks.Reset()
+	p := new(arena.Log[Node]{})
+	p.Clear()
+	clear(*p)
+	only(nodes)
+	held := shared(Tree{})
+	clear(held.nodes)
+	made().Clear()
+	r := t.nodes.Push(Node{name: "a"})
+	println(t.nodes.Get(r).name)
+	var s Screen
+	clear(s)
+}
+
+func made() arena.Log[int] { return arena.Log[int]{} }
+
+// A Tree that is only read is emptied nowhere.
+func (t Tree) wipe() {
+	t.nodes.Clear()
+}
+
+// What this method does is not known from its name.
+type Screen struct{ rows int }
+
+func (s inout Screen) Clear() { s.rows = 25 }

@@ -61,6 +61,18 @@ func main() {
 	// No handle was given twice, and the first one has found nothing.
 	var zero small.Handle[string]
 	println(found, len(slots), a.Len(), a.Get(zero) == none)
+	twice, more := 0, map[small.Handle[string]]bool{}
+	for range 700 {
+		for range 3 {
+			h := a.Insert("cleared")
+			if more[h] or { false } || slots[h] or { false } {
+				twice++
+			}
+			more[h] = true
+		}
+		a.Clear()
+	}
+	println(twice, len(more), a.Len())
 
 	var full small.Arena[int]
 	for i := range 256 {
@@ -79,8 +91,8 @@ func main() {
 `
 
 func TestArenaAtItsEnds(t *testing.T) {
-	small := smaller(t, "arena.cb", []change{{"uint32", "uint8", 7}, {"1<<32", "1<<8", 1}, {"4294967296", "256", 1}})
-	panicsAtItsEnd(t, small, arenaAtItsEnds, "0 1000 0 true\n256\n255\n", "arena: no more than 256 values fit")
+	small := smaller(t, "arena.cb", []change{{"uint32", "uint8", 9}, {"1<<32", "1<<8", 1}, {"4294967296", "256", 1}})
+	panicsAtItsEnd(t, small, arenaAtItsEnds, "0 1000 0 true\n0 2100 0\n256\n255\n", "arena: no more than 256 values fit")
 }
 
 const logAtItsEnds = `package main

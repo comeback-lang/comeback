@@ -1,0 +1,26 @@
+filled
+  freed b
+cleared 3
+  freed a
+  freed c
+  freed d
+0 (gone) (gone) true
+filled again, in the same slots
+  has e
+  has f
+  has g
+  has h
+  has i
+  (gone) e false
+  (gone) f false
+  (gone) g false
+  (gone) h false
+  freed e
+  freed f
+  freed g
+  freed h
+  freed i
+0
+true false 1
+kept 0 true
+end

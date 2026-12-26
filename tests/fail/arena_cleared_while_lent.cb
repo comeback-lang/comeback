@@ -1,0 +1,18 @@
+// An arena is not cleared while one of its values is in use.
+package main
+
+import "arena"
+
+type Node struct{ name string }
+
+func main() {
+	var nodes arena.Arena[Node]
+	h := nodes.Insert(Node{name: "a"})
+	n := &nodes.At(h) or { return }
+	nodes.Clear()
+	n.name = "b"
+	for _, m := range nodes.All() {
+		println(m.name)
+		nodes.Clear()
+	}
+}

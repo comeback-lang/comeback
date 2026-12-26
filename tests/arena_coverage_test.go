@@ -32,6 +32,15 @@ var arenaRules = []bodyRule{
 		fails: []string{"arena_lookup_not_unwrapped"},
 	},
 	{
+		section: arenaValues, rule: "`Clear` takes every value out, in the order of the slots, and the slots are used again from the first one on. No handle that was given before finds anything from then on",
+		accepts: []use{
+			{"arena_cleared", "println(items.Len(), name(items, old[0]), name(items, old[1]), items.Remove(old[3]) == none)"},
+			{"arena_cleared", "println(\" \", name(items, h), name(items, now[i]), h == now[i])"},
+			{"arena_cleared", "println(words.Get(kept) or { \"(gone)\" }, twin.Len(), twin.Get(kept) == none)"},
+		},
+		fails: []string{"arena_cleared_while_lent", "arena_cleared_by_other_words"},
+	},
+	{
 		section: arenaValues, rule: "A handle owns nothing: it is copied, compared, and the key of a map. Its type says the type of the value it finds, and what it is made of belongs to the package",
 		accepts: []use{
 			{"arena_handles", "seen := map[arena.Handle[Node]]int{first: 1}"}, {"arena_handles", "println(again == first, first == second)"},

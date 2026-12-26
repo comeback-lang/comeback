@@ -1,0 +1,146 @@
+error[E0410]: `Clear` changes its receiver, but the parameter `nodes` is read only
+  at fail/arena_cleared_by_other_words.cb:14:2
+    |
+ 13 | func only(nodes arena.Arena[Node]) {
+    |           ~~~~~ `nodes` is declared in the default mode, which borrows it for reading
+ 14 |     nodes.Clear()
+    |     ^^^^^ this would change what the caller lent
+  at cb:arena/arena.cb:189:15
+    |
+189 | func (a inout Arena[T]) Clear() {
+    |               ~~~~~~~~ `Clear` takes its receiver by `inout`
+    |
+note: an `arena.Arena[Node]` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `nodes inout arena.Arena[Node]`; the caller then passes it with `&`
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `nodes` is of type `arena.Arena[Node]`
+  at fail/arena_cleared_by_other_words.cb:19:8
+   |
+19 |     clear(nodes)
+   |           ^^^^^ neither a map nor a slice
+   |
+help: `nodes.Clear()` takes every value out
+
+error[E0219]: `arena.Arena[Node]` has no field or method `Reset`
+  at fail/arena_cleared_by_other_words.cb:20:8
+   |
+20 |     nodes.Reset()
+   |           ^^^^^ nothing in `arena.Arena[Node]` has this name
+  at cb:arena/arena.cb:74:6
+   |
+74 | type Arena[T any] struct {
+   |      ~~~~~ `arena.Arena[Node]` is declared here
+   |
+help: that is what `Clear` does here
+   |
+20 |     nodes.Clear()
+   |           ~~~~~
+
+error[E0219]: `arena.Arena[Node]` has no field or method `clear`
+  at fail/arena_cleared_by_other_words.cb:21:8
+   |
+21 |     nodes.clear()
+   |           ^^^^^ nothing in `arena.Arena[Node]` has this name
+  at cb:arena/arena.cb:74:6
+   |
+74 | type Arena[T any] struct {
+   |      ~~~~~ `arena.Arena[Node]` is declared here
+   |
+help: a field or method with a similar name exists
+   |
+21 |     nodes.Clear()
+   |           ~
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `t.nodes` is of type `arena.Log[Node]`
+  at fail/arena_cleared_by_other_words.cb:23:8
+   |
+23 |     clear(t.nodes)
+   |           ^^^^^^^ neither a map nor a slice
+   |
+help: a new one in its place is empty: `t.nodes = arena.Log[Node]{}`
+
+error[E0219]: `arena.Log[Node]` has no field or method `Clear`
+  at fail/arena_cleared_by_other_words.cb:24:10
+    |
+ 24 |     t.nodes.Clear()
+    |             ^^^^^ nothing in `arena.Log[Node]` has this name
+  at cb:arena/log.cb:106:6
+    |
+106 | type Log[T any] struct {
+    |      ~~~ `arena.Log[Node]` is declared here
+    |
+help: a new one in its place is empty: `t.nodes = arena.Log[Node]{}`
+
+error[E0219]: `arena.Table[Node, bool]` has no field or method `Reset`
+  at fail/arena_cleared_by_other_words.cb:25:10
+    |
+ 25 |     t.marks.Reset()
+    |             ^^^^^ nothing in `arena.Table[Node, bool]` has this name
+  at cb:arena/log.cb:268:6
+    |
+268 | type Table[T any, V any] struct {
+    |      ~~~~~ `arena.Table[Node, bool]` is declared here
+    |
+help: a new one in its place is empty: `t.marks = arena.Table[Node, bool]{}`
+
+error[E0219]: `arena.Log[Node]` has no field or method `Clear`
+  at fail/arena_cleared_by_other_words.cb:27:4
+    |
+ 27 |     p.Clear()
+    |       ^^^^^ nothing in `arena.Log[Node]` has this name
+  at cb:arena/log.cb:106:6
+    |
+106 | type Log[T any] struct {
+    |      ~~~ `arena.Log[Node]` is declared here
+    |
+help: a new one in its place is empty: `*p = arena.Log[Node]{}`
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `*p` is of type `arena.Log[Node]`
+  at fail/arena_cleared_by_other_words.cb:28:8
+   |
+28 |     clear(*p)
+   |           ^^ neither a map nor a slice
+   |
+help: a new one in its place is empty: `*p = arena.Log[Node]{}`
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `held.nodes` is of type `arena.Log[Node]`
+  at fail/arena_cleared_by_other_words.cb:31:8
+   |
+31 |     clear(held.nodes)
+   |           ^^^^^^^^^^ neither a map nor a slice
+   |
+note: a `shared Tree` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to give the value what it is to hold, change it before it is shared: keep it in a variable of its own, `value := Tree{}`, and share that when it is complete
+help: to change a copy of your own, make it first: `mine := clone(*held)`; change that, and store it as the new value, `held = shared(mine)`: the other owners keep the value that they have
+
+error[E0219]: `arena.Log[int]` has no field or method `Clear`
+  at fail/arena_cleared_by_other_words.cb:32:9
+    |
+ 32 |     made().Clear()
+    |            ^^^^^ nothing in `arena.Log[int]` has this name
+  at cb:arena/log.cb:106:6
+    |
+106 | type Log[T any] struct {
+    |      ~~~ `arena.Log[int]` is declared here
+    |
+note: none of its fields is exported
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `s` is of type `Screen`
+  at fail/arena_cleared_by_other_words.cb:36:8
+   |
+36 |     clear(s)
+   |           ^ neither a map nor a slice
+
+error[E0219]: `arena.Log[Node]` has no field or method `Clear`
+  at fail/arena_cleared_by_other_words.cb:43:10
+    |
+ 43 |     t.nodes.Clear()
+    |             ^^^^^ nothing in `arena.Log[Node]` has this name
+  at cb:arena/log.cb:106:6
+    |
+106 | type Log[T any] struct {
+    |      ~~~ `arena.Log[Node]` is declared here
+    |
+help: where `t` is declared `inout`, a new one in its place is empty: `t.nodes = arena.Log[Node]{}`
+
+cb: found 13 errors; run `cb explain E0410` to read more about the first

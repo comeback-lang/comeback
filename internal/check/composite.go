@@ -418,7 +418,7 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// `(*n).Text()` or `n.Txt()`, where a cursor has a method `Text`.
 	case literal == "" && c.notOfCursor(&d, node, name):
 		// `n.Ref()`, which a function of package `arena` does.
-	case literal == "" && c.calledOtherwise(&d, at, t, name):
+	case literal == "" && c.calledOtherwise(&d, at, t, name, c.tree.Node(node).A):
 		// `nodes.Add(n)` on an `arena.Log`, where `At` is the closest name.
 	case found && literal == "" && T.LookupFrom(t, similar, c.at).Kind == types.MethodSel && !c.called(c.span(at)):
 		// `r.index` for a method `Index`: what is read is what the method returns. A method

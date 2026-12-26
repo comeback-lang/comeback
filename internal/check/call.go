@@ -1132,7 +1132,8 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		}
 		cleared := x.typ
 		if k := T.Under(x.typ); k != types.KindMap && k != types.KindSlice {
-			return c.badShape(arg(0), cleared, "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", []string{}, []string{}, "`clear`", "~[]int")
+			notes, help := c.clearHelp(x.typ, arg(0))
+			return c.badShape(arg(0), cleared, "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", notes, help, "`clear`", "~[]int")
 		}
 		if !c.writable(x, "`clear` writes to `"+c.text(arg(0))+"`") {
 			return invalid()
