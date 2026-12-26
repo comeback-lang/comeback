@@ -887,13 +887,17 @@ module.exports = grammar({
     // A conversion to a type that is a name, or a parenthesized type, reads as a call.
     // A function type in parentheses is no operand, so (func() int)(f) is read here;
     // where both readings stand, as for (T)(x), the call wins by its dynamic precedence.
+    // So does shared (v), which is the builtin. x[0]?(v) is written as a conversion to an
+    // optional type is, and the compiler explains what it is.
     type_conversion_expression: $ => prec(PREC.primary, seq(
       field('type', choice(
         $.array_type,
         $.slice_type,
         $.map_type,
         $.optional_type,
+        prec.dynamic(-1, alias($.optional_index, $.optional_type)),
         $.interface_type,
+        prec.dynamic(-1, $.shared_type),
         prec.dynamic(-1, $.parenthesized_type),
       )),
       '(',
@@ -901,6 +905,8 @@ module.exports = grammar({
       optional(','),
       ')',
     )),
+
+    optional_index: $ => seq($.index_expression, '?'),
 
     // FunctionLit = "func" Signature Block .
     func_literal: $ => seq('func', ...signature($), field('body', $.block)),

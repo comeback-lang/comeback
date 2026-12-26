@@ -303,3 +303,51 @@ func main() {
                   (parameter_list)
                   (type_identifier))))
             (identifier)))))))
+
+==============================================
+Conversion: shared types and optional elements
+==============================================
+
+package main
+
+func main() {
+	a := shared Loud(n)
+	b := shared (n)
+	c := steps[0]?(n)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (shared_type
+              (type_identifier))
+            (identifier))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (identifier)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (type_conversion_expression
+            (optional_type
+              (index_expression
+                (identifier)
+                (int_literal)))
+            (identifier)))))))
