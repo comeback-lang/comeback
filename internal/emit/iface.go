@@ -582,9 +582,20 @@ func (e *emitter) entryPoint() string {
 		e.mark("failed")
 		function, self := e.method(e.payload(result, rt), slot)
 		text := e.slot(stringType)
+		if starts {
+			e.line("call void " + e.runtime("asks") + "(i64 " + strconv.Itoa(forError) + ")")
+		}
 		run("void " + function + "(ptr " + self + ", ptr " + text + ")")
+		if starts {
+			e.line("call void " + e.runtime("answered") + "()")
+		}
 		v := e.def("load " + stringType + ", ptr " + text)
-		e.line("call void " + e.rt("cb.exit.error") + "(ptr " + e.part(stringType, v, 0) + ", i64 " + e.part(stringType, v, 1) + ")")
+		e.line("call void " + e.rt("cb.error.main") + "(ptr " + e.part(stringType, v, 0) + ", i64 " + e.part(stringType, v, 1) + ")")
+		if starts {
+			e.line("call void " + e.runtime("quit") + "(i32 1)")
+		} else {
+			e.line("call void " + e.rt("cb.error.exit") + "()")
+		}
 		e.line("unreachable")
 		e.mark("fine")
 	}
@@ -622,7 +633,8 @@ func (e *emitter) goroutineEntry() string {
 func (e *emitter) fromNothing() {
 	e.f = mir.Func{}
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
-	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = []string{}, "", false, false, false, true
+	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden, e.noting = []string{}, "", false, false, false, true, false
+	e.unwatched = true
 }
 
 // reported emits a call at the start of a stack, which stops every panic that comes out of it.

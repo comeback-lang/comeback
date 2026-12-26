@@ -22,14 +22,18 @@ type Group struct {
 	Calls    []string // the functions of the package `runtime` it calls, by their names there
 	Declares []string // the functions of the C library and of LLVM it calls
 	Text     string   // the definitions, in LLVM IR
+	// Unwatched is set where the thread sanitizer is to see nothing of what the routines do, unless
+	// it watches everything: see target.Races.
+	Unwatched bool
 }
 
 // Groups returns every group for a target, in the order they are emitted. Some differ
 // between targets: the calls of the C library (cGroups), the start of the stack
-// (stackGroup), and what goroutines need (routineGroup and goGroup).
+// (stackGroup), and what goroutines need (routineGroup and goGroup). Some differ where the
+// program runs on several threads: the output, and where a request for memory is noted.
 func Groups(on target.Target) []Group {
 	groups := cGroups(on)
-	groups = append(groups, outGroup(), printGroup(), floatGroup(), mistakeGroup(), whereGroup(), allocGroup(), fatalGroup(), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
+	groups = append(groups, outGroup(on), printGroup(), floatGroup(), mistakeGroup(on), whereGroup(), allocGroup(on), fatalGroup(), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
 	if !on.WASI {
 		groups = append(groups, routineGroup(on), goGroup(on))
 	}
@@ -139,7 +143,10 @@ const (
 
 // outGroup writes to standard output. What a statement prints is gathered and written
 // when the statement is done, so that one `println` is one write.
-func outGroup() Group {
+func outGroup(on target.Target) Group {
+	if on.Threads {
+		return sharedOutGroup(on)
+	}
 	return Group{
 		Name:     "out",
 		Routines: []string{"cb.out.flush", "cb.out.bytes", "cb.out.byte", "cb.out.error", "cb.out.normal"},
@@ -234,6 +241,170 @@ entry:
 	}
 }
 
+// lockSize is the room in bytes for a lock of the C library. The largest one is that of macOS,
+// with 64.
+const lockSize = 64
+
+// sharedOutGroup is outGroup for a program that runs on several threads. A statement that prints
+// takes the lock before its first value and gives it back when all is written, so no line is mixed
+// with another one. The goroutine that ends the program with a report gathers that apart: the
+// others go on while it is written, since the report may call a method that waits for one of them.
+func sharedOutGroup(on target.Target) Group {
+	lock := "[" + strconv.Itoa(lockSize) + " x i8] zeroinitializer"
+	if on.System == "darwin" {
+		lock = "{ i64, [" + strconv.Itoa(lockSize-8) + " x i8] } { i64 " + strconv.Itoa(0x32aaaba7) + ", [" + strconv.Itoa(lockSize-8) + " x i8] zeroinitializer }"
+	}
+	return Group{
+		Name:     "out",
+		Routines: []string{"cb.out.flush", "cb.out.bytes", "cb.out.byte", "cb.out.error", "cb.out.normal", "cb.out.take", "cb.out.give"},
+		Needs:    []string{"c.write", "routine"},
+		Declares: []string{declMemcpy, "i32 @pthread_mutex_lock(ptr)", "i32 @pthread_mutex_unlock(ptr)"},
+		Text:     strings.ReplaceAll(sharedOut, "$lock", lock),
+
+		Unwatched: true,
+	}
+}
+
+const sharedOut = `@cb.out.buf = internal global [4096 x i8] zeroinitializer
+@cb.out.len = internal global i64 0
+@cb.out.lock = internal global $lock, align 16
+@cb.out.report.buf = internal global [4096 x i8] zeroinitializer
+@cb.out.report.len = internal global i64 0
+@cb.out.reporter = internal global ptr null
+
+; Whether the goroutine that runs is the one that writes a report now.
+define internal i1 @cb.out.reports() {
+entry:
+  %self = call ptr @cb.go.self()
+  %who = load atomic ptr, ptr @cb.out.reporter acquire, align 8
+  %same = icmp eq ptr %self, %who
+  ret i1 %same
+}
+
+; Has the others that print wait until this statement is done.
+define internal void @cb.out.take() {
+entry:
+  %mine = call i1 @cb.out.reports()
+  br i1 %mine, label %out, label %lock
+lock:
+  call void @cb.go.hush(i8 1)
+  %taken = call i32 @pthread_mutex_lock(ptr @cb.out.lock)
+  br label %out
+out:
+  ret void
+}
+
+; Writes what the statement has gathered, and lets the others print.
+define internal void @cb.out.give() {
+entry:
+  call void @cb.out.flush()
+  %mine = call i1 @cb.out.reports()
+  br i1 %mine, label %out, label %unlock
+unlock:
+  %given = call i32 @pthread_mutex_unlock(ptr @cb.out.lock)
+  call void @cb.go.hush(i8 0)
+  br label %out
+out:
+  ret void
+}
+
+; Writes n bytes to an output, however many calls of write that takes. An error ends it: there is
+; nowhere to report it.
+define internal void @cb.out.write(i32 %fd, ptr %p, i64 %n) {
+entry:
+  br label %loop
+loop:
+  %done = phi i64 [ 0, %entry ], [ %next, %sent ]
+  %more = icmp slt i64 %done, %n
+  br i1 %more, label %send, label %out
+send:
+  %at = getelementptr inbounds i8, ptr %p, i64 %done
+  %left = sub i64 %n, %done
+  %w = call i64 @cb.c.write(i32 %fd, ptr %at, i64 %left)
+  %ok = icmp sgt i64 %w, 0
+  br i1 %ok, label %sent, label %out
+sent:
+  %next = add i64 %done, %w
+  br label %loop
+out:
+  ret void
+}
+
+; Writes what has been gathered.
+define internal void @cb.out.flush() {
+entry:
+  %mine = call i1 @cb.out.reports()
+  %buf = select i1 %mine, ptr @cb.out.report.buf, ptr @cb.out.buf
+  %count = select i1 %mine, ptr @cb.out.report.len, ptr @cb.out.len
+  %fd = select i1 %mine, i32 2, i32 1
+  %n = load i64, ptr %count
+  call void @cb.out.write(i32 %fd, ptr %buf, i64 %n)
+  store i64 0, ptr %count
+  ret void
+}
+
+; Adds n bytes to what has been gathered.
+define internal void @cb.out.bytes(ptr %p, i64 %n) {
+entry:
+  %mine = call i1 @cb.out.reports()
+  %buf = select i1 %mine, ptr @cb.out.report.buf, ptr @cb.out.buf
+  %count = select i1 %mine, ptr @cb.out.report.len, ptr @cb.out.len
+  %fd = select i1 %mine, i32 2, i32 1
+  %len = load i64, ptr %count
+  %end = add i64 %len, %n
+  %fits = icmp ule i64 %end, 4096
+  br i1 %fits, label %copy, label %spill
+copy:
+  %at = getelementptr inbounds i8, ptr %buf, i64 %len
+  call void @llvm.memcpy.p0.p0.i64(ptr %at, ptr %p, i64 %n, i1 false)
+  store i64 %end, ptr %count
+  ret void
+spill:
+  call void @cb.out.write(i32 %fd, ptr %buf, i64 %len)
+  store i64 0, ptr %count
+  %small = icmp ule i64 %n, 4096
+  br i1 %small, label %again, label %direct
+again:
+  call void @llvm.memcpy.p0.p0.i64(ptr %buf, ptr %p, i64 %n, i1 false)
+  store i64 %n, ptr %count
+  ret void
+direct:
+  call void @cb.out.write(i32 %fd, ptr %p, i64 %n)
+  ret void
+}
+
+; Has what this goroutine writes from here on go to standard error, as a part of its report.
+define internal void @cb.out.error() {
+entry:
+  %self = call ptr @cb.go.self()
+  store atomic ptr %self, ptr @cb.out.reporter release, align 8
+  call void @cb.out.flush()
+  ret void
+}
+
+; Writes what the report has gathered, and has what follows go to standard output again.
+define internal void @cb.out.normal() {
+entry:
+  %mine = call i1 @cb.out.reports()
+  br i1 %mine, label %back, label %out
+back:
+  call void @cb.out.flush()
+  store atomic ptr null, ptr @cb.out.reporter release, align 8
+  br label %out
+out:
+  ret void
+}
+
+; Adds one byte to what has been gathered.
+define internal void @cb.out.byte(i8 %c) {
+entry:
+  %slot = alloca i8
+  store i8 %c, ptr %slot
+  call void @cb.out.bytes(ptr %slot, i64 1)
+  ret void
+}
+`
+
 // printGroup formats the values `print` and `println` take, except floats.
 func printGroup() Group {
 	return Group{
@@ -318,17 +489,25 @@ entry:
 
 // mistakeGroup ends the program with a message on standard error and the exit status 2: a
 // check that only a mistake of the compiler can fail has failed. Nothing is unwound.
-func mistakeGroup() Group {
+//
+// Where the program has several threads, it is ended by one goroutine: any other that would do so
+// too stands still.
+func mistakeGroup(on target.Target) Group {
+	calls, alone := []string{}, ""
+	if on.Threads {
+		calls, alone = []string{"alone"}, "  call void @runtime.alone()\n"
+	}
 	return Group{
 		Name:     "mistake",
 		Routines: []string{"cb.mistake"},
 		Needs:    []string{"out"},
+		Calls:    calls,
 		Declares: []string{declExit},
 		Text: `@cb.text.fatal = private unnamed_addr constant [13 x i8] c"fatal error: "
 
 define internal void @cb.mistake(ptr %msg, i64 %n) noreturn {
 entry:
-  call void @cb.out.error()
+` + alone + `  call void @cb.out.error()
   call void @cb.out.bytes(ptr @cb.text.fatal, i64 13)
   call void @cb.out.bytes(ptr %msg, i64 %n)
   call void @cb.out.byte(i8 10)
@@ -450,7 +629,9 @@ func injectGroup() Group {
 
 define internal i1 @cb.inject.turn() {
 entry:
-  %left = load i64, ptr @cb.inject.left
+  br label %look
+look:
+  %left = load atomic i64, ptr @cb.inject.left monotonic, align 8
   %new = icmp eq i64 %left, -1
   br i1 %new, label %ask, label %count
 ask:
@@ -472,15 +653,18 @@ digit:
   %i1 = add i64 %i, 1
   br label %given
 never:
-  store i64 0, ptr @cb.inject.left
+  store atomic i64 0, ptr @cb.inject.left monotonic, align 8
   ret i1 false
 count:
-  %now = phi i64 [ %left, %entry ], [ %n, %given ]
+  %now = phi i64 [ %left, %look ], [ %n, %given ]
   %over = icmp eq i64 %now, 0
   br i1 %over, label %done, label %step
 step:
   %rest = sub i64 %now, 1
-  store i64 %rest, ptr @cb.inject.left
+  %pair = cmpxchg ptr @cb.inject.left, i64 %left, i64 %rest monotonic monotonic
+  %taken = extractvalue { i64, i1 } %pair, 1
+  br i1 %taken, label %mine, label %look
+mine:
   %turn = icmp eq i64 %rest, 0
   ret i1 %turn
 done:
@@ -491,25 +675,39 @@ done:
 }
 
 // allocGroup gets memory. What is freed goes straight back to the C library.
-func allocGroup() Group {
-	return Group{
-		Name:     "alloc",
-		Routines: []string{"cb.alloc", "cb.alloc.place"},
-		Needs:    []string{"out", "c.calloc"},
-		Calls:    []string{"exhausted"},
-		Declares: []string{},
-		Text: `; Where in the program the statement is that asks for memory now: the text of its
-; position, for the message when there is none. The program sets it before a call of
-; a routine that may ask.
-@cb.alloc.at = internal global ptr null
+//
+// Where in the program the statement is that asks for memory now is noted before a call of a
+// routine that may ask, for the message when there is none: the text of its position. A program
+// that runs on several threads notes it in the record of the goroutine.
+func allocGroup(on target.Target) Group {
+	needs, place := []string{"out", "c.calloc"}, `@cb.alloc.at = internal global ptr null
 @cb.alloc.at.n = internal global i64 0
 
-; Writes the text.
+; Writes where the statement is that asked for memory last.
 define internal void @cb.alloc.place() {
 entry:
   %pos = load ptr, ptr @cb.alloc.at
   %posn = load i64, ptr @cb.alloc.at.n
-  call void @cb.out.bytes(ptr %pos, i64 %posn)
+`
+	if on.Threads {
+		needs = append(needs, "routine")
+		place = `; Writes where the statement is that asked for memory last.
+define internal void @cb.alloc.place() {
+entry:
+  %self = call ptr @cb.go.self()
+  %at = getelementptr inbounds i8, ptr %self, i64 ` + strconv.Itoa(StackAsks) + `
+  %pos = load ptr, ptr %at
+  %atn = getelementptr inbounds i8, ptr %self, i64 ` + strconv.Itoa(StackAsks+8) + `
+  %posn = load i64, ptr %atn
+`
+	}
+	return Group{
+		Name:     "alloc",
+		Routines: []string{"cb.alloc", "cb.alloc.place"},
+		Needs:    needs,
+		Calls:    []string{"exhausted"},
+		Declares: []string{},
+		Text: place + `  call void @cb.out.bytes(ptr %pos, i64 %posn)
   ret void
 }
 

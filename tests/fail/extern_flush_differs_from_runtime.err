@@ -1,0 +1,11 @@
+error[E1105]: this declaration of `fflush` does not pass what cb itself passes to that function
+  at fail/extern_flush_differs_from_runtime.cb:9:13
+  |
+9 | extern func fflush(stream unsafe.Pointer, how c.int) c.int
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here as a function that takes (a pointer, an integer of 32 bits) and returns an integer of 32 bits
+  |
+note: the support routines of cb call `fflush`, as a function of C that takes (a pointer) and returns an integer of 32 bits; the number of parameters differs
+note: a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean
+help: declare `fflush` as the C library of the target does, with the types of package `c` where it names a type of C
+
+cb: found 1 error; run `cb explain E1105` to read more about it

@@ -1,0 +1,7 @@
+package main
+
+// `stdout` is a variable of the C library, which the routines of a program with goroutines name.
+extern func stdout()
+
+func main() {
+}

@@ -1,0 +1,19 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// The C library gathers what it writes for a file or a pipe, and writes it when the program ends by
+// `exit`. It is written also where `main` returns an error.
+extern func puts(text unsafe.Pointer) c.int
+
+type Failed struct{ why string }
+
+func (f Failed) Error() string { return "failed: " + f.why }
+
+func main() (! error) {
+	unsafe { puts(unsafe.StringData("a line of C\x00")) }
+	return Failed{why: "the end"}
+}

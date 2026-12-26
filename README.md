@@ -211,6 +211,11 @@ on Linux, `~/Library/Caches` on macOS), take 1 GiB at most, and can be deleted a
 The environment variable `CB_CACHE` names another folder for them by its full path, one in
 which nobody else can write, and `CB_CACHE=off` keeps none.
 
+A program with goroutines runs them on as many threads as it may use processors. Set the
+environment variable `CB_PROCS` to run it on another number of threads. With `CB_SEED=n`, one
+thread runs them in an order that the number `n` decides, the same in every run, so a mistake that
+shows only in some orders can be looked for and repeated.
+
 ## Building
 
 Requirements:
@@ -229,6 +234,8 @@ just check        # formatting, static checks, unit tests and the golden suite
 just compat       # the programs that are also Go programs must print the same in Go
 just sanitize     # the golden programs again, under AddressSanitizer and its leak checker
 just panics       # every check of those programs made to fail in turn, under the same checker
+just race         # the programs with goroutines on several threads, under ThreadSanitizer as well
+just stress 60    # the same programs again and again for so many seconds, without a sanitizer
 just wasi         # the programs that must run, built for WebAssembly and run under Node
 just editors      # the grammars and the VS Code extension (see doc/editors.md)
 just proof        # the model of the ownership rules in Lean, and its proofs

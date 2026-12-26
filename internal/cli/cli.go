@@ -140,6 +140,9 @@ Flags:
                           command that builds it into this file
     --sanitize=address    build with AddressSanitizer, which stops the program at the
                           first memory error and says where; for work on cb itself
+    --sanitize=thread     build with ThreadSanitizer, which stops the program where two
+                          goroutines use the same memory at once and one of them writes;
+                          only what is reached through unsafe code or C can do that
     --diagnostics=json    report errors as JSON, one object a line (default: text)
 
 The object files that clang makes are kept in the user's cache directory, and one is
@@ -161,7 +164,14 @@ Flags:
                           power of two from 256KB to 1GB
     --sanitize=address    build with AddressSanitizer, which stops the program at the
                           first memory error and says where; for work on cb itself
+    --sanitize=thread     build with ThreadSanitizer, which stops the program where two
+                          goroutines use the same memory at once and one of them writes;
+                          only what is reached through unsafe code or C can do that
     --diagnostics=json    report errors as JSON, one object a line (default: text)
+
+A program with goroutines runs them on as many threads as it may use processors. The
+environment variable CB_PROCS sets another number of threads. With CB_SEED=n one thread
+runs them, in an order that the number n decides and that is the same in every run.
 `
 
 const checkUsage = `usage: cb check [flags] [package]
@@ -262,8 +272,13 @@ func parseRequest(name string, args []string) (request, string) {
 			stack = size
 		case arg == "--sanitize=address":
 			req.opts.Sanitize = true
+		case arg == "--sanitize=thread":
+			req.opts.Races = target.ProgramRaces
+		case arg == "--sanitize=runtime":
+			// For the tests of cb, and not in the help: see target.AllRaces.
+			req.opts.Races = target.AllRaces
 		case strings.HasPrefix(arg, "--sanitize"):
-			return request{}, "the only sanitizer is address: write --sanitize=address"
+			return request{}, "the sanitizers are address and thread: write --sanitize=address or --sanitize=thread"
 		case arg == "--panic-in-turn":
 			// For the tests of cb, and not in the help: see build.Options.
 			req.opts.Turns = true
@@ -323,6 +338,12 @@ func parseRequest(name string, args []string) (request, string) {
 	}
 	if req.opts.Sanitize && req.opts.Target.WASI {
 		return request{}, "--sanitize=address cannot build for " + req.opts.Target.Name + ": AddressSanitizer does not support WebAssembly"
+	}
+	if req.opts.Races != target.NoRaces && req.opts.Target.WASI {
+		return request{}, "--sanitize=thread cannot build for " + req.opts.Target.Name + ": ThreadSanitizer does not support WebAssembly"
+	}
+	if req.opts.Races != target.NoRaces && req.opts.Sanitize {
+		return request{}, "a program is built with one sanitizer: --sanitize=address and --sanitize=thread each keep notes of the same memory, so build it twice"
 	}
 	if stack != 0 {
 		on := target.Or(req.opts.Target)
@@ -405,7 +426,7 @@ func checkRefuses(arg string) string {
 	case "--stack-size":
 		return "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"
 	case "--sanitize":
-		return "cb check runs no program, so it has nothing to sanitize: --sanitize=address belongs to cb build and cb run"
+		return "cb check runs no program, so it has nothing to sanitize: --sanitize belongs to cb build and cb run"
 	}
 	return "cb check writes no file: " + flag + " belongs to cb build"
 }

@@ -30,6 +30,10 @@ const (
 	StackLimit  = 64
 )
 
+// StackAsks is where in the record a program with several threads notes which statement asks for
+// memory: the address of the text of its position, and its length.
+const StackAsks = 200
+
 // PrefixType is the LLVM type of what stands before the first instruction of a function that
 // a trace can show, and PrefixMark is its first number, which tells it from code. The second
 // is the place of the function in the table `cb.functions`. It takes sixteen bytes, so that
@@ -46,8 +50,8 @@ type mapping struct {
 
 	// How C lays out what says which function a signal calls, and on which stack: how many
 	// bytes the first takes, where its flags are and what they say (the function is told the
-	// address of the fault, runs on the stack for signals, and is called once), where the
-	// size and the flags of that stack are, and where the address of a fault is.
+	// address of the fault, and runs on the stack for signals), where the size and the flags of
+	// that stack are, and where the address of a fault is.
 	action, flagsAt, says int
 	sizeAt, stateAt       int
 	addressAt             int
@@ -56,9 +60,9 @@ type mapping struct {
 
 func mappingOf(on target.Target) mapping {
 	if on.System == "darwin" {
-		return mapping{flags: 0x1002, advise: -1, action: 16, flagsAt: 12, says: 0x45, sizeAt: 8, stateAt: 16, addressAt: 24, bus: 10}
+		return mapping{flags: 0x1002, advise: -1, action: 16, flagsAt: 12, says: 0x41, sizeAt: 8, stateAt: 16, addressAt: 24, bus: 10}
 	}
-	return mapping{flags: 0x4022, advise: 15, action: 152, flagsAt: 136, says: 0x88000004 - 1<<32, sizeAt: 16, stateAt: 8, addressAt: 16, bus: 7}
+	return mapping{flags: 0x4022, advise: 15, action: 152, flagsAt: 136, says: 0x08000004, sizeAt: 16, stateAt: 8, addressAt: 16, bus: 7}
 }
 
 // stackGroup has the stack of the program: what makes it and starts the program there, what
@@ -83,6 +87,8 @@ func stackGroup(on target.Target) Group {
 		Needs:    []string{"out"},
 		Calls:    []string{"overflowed"},
 		Declares: []string{declExit, "ptr @llvm.frameaddress.p0(i32)", "ptr @mmap(ptr, i64, i32, i32, i32, i64)", "i32 @mprotect(ptr, i64, i32)"},
+
+		Unwatched: true,
 	}
 	m := mappingOf(on)
 	advice := ""
@@ -92,22 +98,26 @@ func stackGroup(on target.Target) Group {
 	}
 	before, after, begin := "  call void @cb.stack.listen()\n", "", stackListen
 	if on.Watched {
-		// The address sanitizer reports a fault itself.
-		before, begin = "", ""
+		// A sanitizer reports a fault itself.
+		before, begin = "", unheard
 	} else {
 		g.Declares = append(g.Declares, "i32 @sigaltstack(ptr, ptr)", "i32 @sigaction(i32, ptr, ptr)", "i32 @raise(i32)")
 	}
 	first := "%run"
-	if on.Watched {
+	if on.Addresses() {
 		// The address sanitizer keeps the bounds of the stack a thread runs on, and is
 		// told of a change from both sides.
 		g.Declares = append(g.Declares, "void @__sanitizer_start_switch_fiber(ptr, ptr, i64)", "void @__sanitizer_finish_switch_fiber(ptr, ptr, ptr)")
 		before = "  store ptr %run, ptr @cb.stack.first\n  call void @__sanitizer_start_switch_fiber(ptr @cb.stack.fake, ptr %stack, i64 $size)\n"
 		after = "  %fake = load ptr, ptr @cb.stack.fake\n  call void @__sanitizer_finish_switch_fiber(ptr %fake, ptr null, ptr null)\n"
-		begin = watchedBegin
+		begin = unheard + watchedBegin
 		first = "@cb.stack.begin"
 	}
-	text := begin + stackEnter(on) + strings.Replace(strings.Replace(strings.Replace(strings.Replace(stackText, "$advice", advice, 1), "$before", before, 1), "$after", after, 1), "$first", first, 1)
+	known := knownStack
+	if on.Threads {
+		known = knownStacks
+	}
+	text := strings.Replace(begin, "$known", known, 1) + stackEnter(on) + strings.Replace(strings.Replace(strings.Replace(strings.Replace(stackText, "$advice", advice, 1), "$before", before, 1), "$after", after, 1), "$first", first, 1)
 	refused := "fatal error: the system has no room for the stack of the program, which was built with `--stack-size=" + target.ShowSize(on.ShownStack()) + "`\nnote: `ulimit -v` and `ulimit -d` limit what the system gives to a program"
 	text = strings.ReplaceAll(text, "$notext", strings.ReplaceAll(refused, "\n", "\\0A"))
 	for _, number := range []struct {
@@ -259,8 +269,22 @@ const stackListen = `@cb.stack.signals = internal global i64 0
 define internal void @cb.stack.region(ptr %low, i64 %size) {
 entry:
   %at = ptrtoint ptr %low to i64
-  store i64 %at, ptr @cb.stack.region.low
-  store i64 %size, ptr @cb.stack.region.size
+  store atomic i64 %at, ptr @cb.stack.region.low monotonic, align 8
+  store atomic i64 %size, ptr @cb.stack.region.size monotonic, align 8
+  ret void
+}
+
+; Has the system call the program at a fault of this thread on the stack whose usable bytes start at
+; an address.
+define internal void @cb.stack.aside(i64 %first, i64 %size) {
+entry:
+  %where = alloca [24 x i8], align 8
+  store i64 %first, ptr %where
+  %state = getelementptr inbounds i8, ptr %where, i64 $stateat
+  store i64 0, ptr %state
+  %sizeat = getelementptr inbounds i8, ptr %where, i64 $sizeat
+  store i64 %size, ptr %sizeat
+  %set = call i32 @sigaltstack(ptr %where, ptr null)
   ret void
 }
 
@@ -271,17 +295,11 @@ entry:
   %absent = icmp eq ptr %stack, null
   br i1 %absent, label %done, label %open
 open:
-  %where = alloca [24 x i8], align 8
   %low = ptrtoint ptr %stack to i64
   store i64 %low, ptr @cb.stack.signals
   %top = add i64 %low, $size
   %first = sub i64 %top, $signals
-  store i64 %first, ptr %where
-  %state = getelementptr inbounds i8, ptr %where, i64 $stateat
-  store i64 0, ptr %state
-  %size = getelementptr inbounds i8, ptr %where, i64 $sizeat
-  store i64 $forsignals, ptr %size
-  %set = call i32 @sigaltstack(ptr %where, ptr null)
+  call void @cb.stack.aside(i64 %first, i64 $forsignals)
   %what = alloca [$action x i8], align 8
   store [$action x i8] zeroinitializer, ptr %what
   store ptr @cb.stack.fault, ptr %what
@@ -303,15 +321,16 @@ done:
 ; the program itself: the handler of C finds the program as the sender of that one. From then
 ; on the signal is no longer the program's, and a function of C that goes past the end of the
 ; stack ends the program by its signal. A report needs the stack that was made for it, and
-; there is none where a library of C has put another one in its place.
+; there is none where a library of C has put another one in its place. The function stays the one
+; that is called while it runs, since another thread may fault meanwhile. A fault of its own ends
+; the program, for the signal is held back on this thread.
 define internal void @cb.stack.fault(i32 %signal, ptr %about, ptr %context) {
 entry:
   %fp = call ptr @llvm.frameaddress.p0(i32 0)
   %here = ptrtoint ptr %fp to i64
   %base = and i64 %here, -$size
   %ours = load i64, ptr @cb.stack.signals
-  %known = icmp eq i64 %base, %ours
-  %place = getelementptr inbounds i8, ptr %about, i64 $addressat
+$known  %place = getelementptr inbounds i8, ptr %about, i64 $addressat
   %at = load i64, ptr %place
   %from = load i64, ptr @cb.stack.from
   %low = load i64, ptr @cb.stack.low
@@ -319,8 +338,8 @@ entry:
   %after = icmp uge i64 %at, %from
   %before = icmp ult i64 %at, %least
   %within = and i1 %after, %before
-  %others = load i64, ptr @cb.stack.region.low
-  %many = load i64, ptr @cb.stack.region.size
+  %others = load atomic i64, ptr @cb.stack.region.low monotonic, align 8
+  %many = load atomic i64, ptr @cb.stack.region.size monotonic, align 8
   %past = sub i64 %at, %others
   %among = icmp ult i64 %past, %many
   %above = and i64 %at, $ones
@@ -354,16 +373,43 @@ done:
 
 `
 
+// knownStack asks whether a fault is handled on the stack that the program has made for that.
+const knownStack = `  %known = icmp eq i64 %base, %ours
+`
+
+// knownStacks asks the same in a program with several threads. The stacks of the others are among
+// those of the goroutines. Their limit is 0, and that of a goroutine never is but while it reports
+// an overflow.
+const knownStacks = `  %main = icmp eq i64 %base, %ours
+  %region = load atomic i64, ptr @cb.stack.region.low monotonic, align 8
+  %extent = load atomic i64, ptr @cb.stack.region.size monotonic, align 8
+  %off = sub i64 %base, %region
+  %in = icmp ult i64 %off, %extent
+  br i1 %in, label %ask, label %asked
+ask:
+  %limitat = add i64 %base, $cell
+  %limitp = inttoptr i64 %limitat to ptr
+  %limit = load i64, ptr %limitp
+  %free = icmp eq i64 %limit, 0
+  br label %asked
+asked:
+  %thread = phi i1 [ false, %entry ], [ %free, %ask ]
+  %known = or i1 %main, %thread
+`
+
+// unheard is for a program that is not called at a fault.
+const unheard = `define internal void @cb.stack.region(ptr %low, i64 %size) {
+entry:
+  ret void
+}
+
+`
+
 // watchedBegin runs first on the stack of a program that is built with the address sanitizer.
 const watchedBegin = `@cb.stack.first = internal global ptr null
 @cb.stack.fake = internal global ptr null
 @cb.stack.system = internal global ptr null
 @cb.stack.system.size = internal global i64 0
-
-define internal void @cb.stack.region(ptr %low, i64 %size) {
-entry:
-  ret void
-}
 
 define internal i32 @cb.stack.begin() {
 entry:

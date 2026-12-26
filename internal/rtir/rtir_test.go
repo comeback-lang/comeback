@@ -20,6 +20,32 @@ var (
 	used     = regexp.MustCompile(`@([A-Za-z0-9_.]+)`)
 )
 
+// forms returns every form that the support routines have: for this machine and for WebAssembly,
+// and here with threads and without, plain and with each of the sanitizers.
+func forms() []target.Target {
+	all := []target.Target{target.Native, target.Wasm32}
+	for _, on := range []target.Target{target.Native, target.Native.Watch(target.NoRaces), target.Native.Watch(target.ProgramRaces), target.Native.Watch(target.AllRaces)} {
+		if on.Watched {
+			all = append(all, on)
+		}
+		on.Threads = true
+		all = append(all, on)
+	}
+	return all
+}
+
+// named says which form of the routines is looked at.
+func named(on target.Target) string {
+	text := on.Shown()
+	if on.Threads {
+		text += " with threads"
+	}
+	if on.Watched {
+		text += []string{", address sanitizer", ", races of the program", ", all races"}[on.Races]
+	}
+	return text
+}
+
 func names(re *regexp.Regexp, text string) map[string]bool {
 	set := map[string]bool{}
 	for _, m := range re.FindAllStringSubmatch(text, -1) {
@@ -47,8 +73,8 @@ func reach(all []Group, name string, seen map[string]bool) {
 // defines the routines it lists, and everything its text names is defined by the
 // group, by a group it needs, or declared.
 func TestGroupsAreComplete(t *testing.T) {
-	for _, on := range []target.Target{target.Native, target.Wasm32} {
-		groupsAreComplete(t, Groups(on))
+	for _, on := range forms() {
+		t.Run(named(on), func(t *testing.T) { groupsAreComplete(t, Groups(on)) })
 	}
 }
 
@@ -148,13 +174,60 @@ func TestSelectFollowsNeeds(t *testing.T) {
 // language defines: none of them may tell LLVM that an operation cannot overflow.
 func TestRoutinesNeverUseUndefinedArithmetic(t *testing.T) {
 	flag := regexp.MustCompile(`\b(nsw|nuw|exact)\b`)
-	for _, g := range append(Groups(target.Native), Groups(target.Wasm32)...) {
-		for i, line := range strings.Split(g.Text, "\n") {
-			if code, _, _ := strings.Cut(line, ";"); flag.MatchString(code) {
-				t.Errorf("group %s, line %d: %s", g.Name, i+1, strings.TrimSpace(line))
+	for _, on := range forms() {
+		for _, g := range Groups(on) {
+			for i, line := range strings.Split(g.Text, "\n") {
+				if code, _, _ := strings.Cut(line, ";"); flag.MatchString(code) {
+					t.Errorf("%s: group %s, line %d: %s", named(on), g.Name, i+1, strings.TrimSpace(line))
+				}
 			}
 		}
 	}
+}
+
+// ofRuntime declares the functions of the package `runtime` that a group may call. A program brings
+// them.
+var ofRuntime = map[string]string{
+	"uncomparable": "void @runtime.uncomparable({ ptr, i64, ptr }, i8)",
+	"exhausted":    "void @runtime.exhausted()",
+	"leave":        "void @runtime.leave(i32)",
+	"alone":        "void @runtime.alone()",
+	"overflowed":   "void @runtime.overflowed(ptr, i64, i64, i64, i64, i64, i64, i64, ptr)",
+}
+
+// module returns the text of a module with some groups of the routines and nothing else.
+func module(t *testing.T, groups []Group) string {
+	var b strings.Builder
+	seen := map[string]bool{}
+	for _, g := range groups {
+		for _, d := range g.Declares {
+			if !seen[d] {
+				seen[d] = true
+				b.WriteString("declare " + d + "\n")
+			}
+		}
+	}
+	for _, g := range groups {
+		for _, name := range g.Calls {
+			// A function of the package `runtime`, which the program brings.
+			d, known := ofRuntime[name]
+			if !known {
+				t.Fatalf("the group %s calls `runtime.%s`, whose declaration this test does not know", g.Name, name)
+			}
+			if !seen[d] {
+				seen[d] = true
+				b.WriteString("declare " + d + "\n")
+			}
+		}
+		b.WriteString(g.Text + "\n")
+		if g.Name == "fatal" {
+			b.WriteString("@cb.functions = external global i32\n")
+		}
+		if g.Name == "go" {
+			b.WriteString("declare void @cb.go.enter()\n")
+		}
+	}
+	return b.String()
 }
 
 // TestGroupsAssemble has clang read every group, alone with what it needs and all
@@ -168,64 +241,22 @@ func TestGroupsAssemble(t *testing.T) {
 	if _, err := exec.LookPath(clang); err != nil {
 		t.Skip("no clang on this machine")
 	}
-	ofRuntime := map[string]string{
-		"uncomparable": "void @runtime.uncomparable({ ptr, i64, ptr }, i8)",
-		"exhausted":    "void @runtime.exhausted()",
-		"overflowed":   "void @runtime.overflowed(ptr, i64, i64, i64, i64, i64, i64, i64, ptr)",
-	}
-	module := func(groups []Group) string {
-		var b strings.Builder
-		seen := map[string]bool{}
-		for _, g := range groups {
-			for _, d := range g.Declares {
-				if !seen[d] {
-					seen[d] = true
-					b.WriteString("declare " + d + "\n")
-				}
-			}
-		}
-		for _, g := range groups {
-			for _, name := range g.Calls {
-				// A function of the package `runtime`, which the program brings.
-				d, known := ofRuntime[name]
-				if !known {
-					t.Fatalf("the group %s calls `runtime.%s`, whose declaration this test does not know", g.Name, name)
-				}
-				if !seen[d] {
-					seen[d] = true
-					b.WriteString("declare " + d + "\n")
-				}
-			}
-			b.WriteString(g.Text + "\n")
-			if g.Name == "fatal" {
-				b.WriteString("@cb.functions = external global i32\n")
-			}
-			if g.Name == "go" {
-				b.WriteString("declare void @cb.go.enter()\n")
-			}
-		}
-		return b.String()
-	}
 	assemble := func(name string, text string, flags []string) {
-		dir := t.TempDir()
-		path := filepath.Join(dir, name+".ll")
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		args := append([]string{"-Wno-override-module", "-c", "-o", filepath.Join(dir, name+".o"), path}, flags...)
-		out, err := exec.Command(clang, args...).CombinedOutput()
-		if err != nil {
+		if out, err := reads(t, clang, text, flags); err != nil {
 			t.Errorf("clang does not accept %s: %v\n%s", name, err, out)
 		}
 	}
 	// Reading IR for wasm32 needs only clang, not the WASI sysroot.
-	for _, on := range []target.Target{target.Native, target.Wasm32} {
+	for _, on := range forms() {
 		flags := []string{}
 		if on.Name != "" {
 			flags = append(flags, "--target="+on.Name)
 		}
 		all := Groups(on)
-		assemble("all", module(all), flags)
+		assemble(named(on), module(t, all), flags)
+		if on.Threads || on.Watched {
+			continue // the groups that differ are few, and need most of the others
+		}
 		for _, g := range all {
 			within := map[string]bool{}
 			reach(all, g.Name, within)
@@ -235,9 +266,56 @@ func TestGroupsAssemble(t *testing.T) {
 					subset = append(subset, other)
 				}
 			}
-			assemble(g.Name, module(subset), flags)
+			assemble(g.Name, module(t, subset), flags)
 		}
 	}
+}
+
+// TestGroupsAssembleForOtherSystems has clang read the routines for the other systems that cb runs
+// on. That needs nothing of those systems, only a clang that knows their processors.
+func TestGroupsAssembleForOtherSystems(t *testing.T) {
+	clang := os.Getenv("CB_CLANG")
+	if clang == "" {
+		clang = "clang"
+	}
+	if _, err := exec.LookPath(clang); err != nil {
+		t.Skip("no clang on this machine")
+	}
+	for _, other := range []struct{ system, processor, triple string }{
+		{"linux", "amd64", "x86_64-linux-gnu"},
+		{"linux", "arm64", "aarch64-linux-gnu"},
+		{"darwin", "amd64", "x86_64-apple-macosx14"},
+		{"darwin", "arm64", "arm64-apple-macosx14"},
+	} {
+		t.Run(other.system+"/"+other.processor, func(t *testing.T) {
+			t.Parallel()
+			flags := []string{"--target=" + other.triple}
+			if out, err := reads(t, clang, "define void @f() {\n  ret void\n}\n", flags); err != nil {
+				t.Skipf("this clang does not know the processor: %s", out)
+			}
+			for _, on := range forms() {
+				if on.WASI {
+					continue
+				}
+				on.System, on.Processor = other.system, other.processor
+				if out, err := reads(t, clang, module(t, Groups(on)), flags); err != nil {
+					t.Errorf("clang does not accept the routines for %s: %v\n%s", named(on), err, out)
+				}
+			}
+		})
+	}
+}
+
+// reads has clang make an object file of LLVM IR.
+func reads(t *testing.T, clang string, text string, flags []string) (string, error) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "p.ll")
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := append([]string{"-Wno-override-module", "-c", "-o", filepath.Join(dir, "p.o"), path}, flags...)
+	out, err := exec.Command(clang, args...).CombinedOutput()
+	return string(out), err
 }
 
 // TestAllocating: the routines that may ask for memory are found from what the

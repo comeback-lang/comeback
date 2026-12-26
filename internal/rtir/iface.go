@@ -227,25 +227,32 @@ mix:
 	}
 }
 
-// exitGroup ends a program whose main returned an error: the text of the error on
-// standard error, and the exit status 1.
+// exitGroup is for a program whose main returned an error: the text of the error on standard
+// error, and the exit status 1. What C has gathered for its files is written, as at every other end
+// of the program that is no fatal error.
 func exitGroup() Group {
 	return Group{
 		Name:     "exit",
-		Routines: []string{"cb.exit.error"},
+		Routines: []string{"cb.error.main", "cb.error.exit"},
 		Needs:    []string{"out"},
-		Declares: []string{declExit},
+		Declares: []string{"void @exit(i32) noreturn"},
 		Text: `@cb.text.error = private unnamed_addr constant [7 x i8] c"error: "
 
 ; Writes what standard output still holds, then the error on standard error.
-define internal void @cb.exit.error(ptr %text, i64 %n) noreturn {
+define internal void @cb.error.main(ptr %text, i64 %n) {
 entry:
   call void @cb.out.error()
   call void @cb.out.bytes(ptr @cb.text.error, i64 7)
   call void @cb.out.bytes(ptr %text, i64 %n)
   call void @cb.out.byte(i8 10)
   call void @cb.out.flush()
-  call void @_exit(i32 1)
+  ret void
+}
+
+; Ends a program that has started no goroutine.
+define internal void @cb.error.exit() noreturn {
+entry:
+  call void @exit(i32 1)
   unreachable
 }
 `,

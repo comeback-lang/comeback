@@ -33,6 +33,7 @@ import (
 // Options says how to emit.
 type Options struct {
 	Sanitize bool          // mark every function for AddressSanitizer
+	Races    target.Races  // mark functions for ThreadSanitizer, and which
 	Target   target.Target // what the program is built for; the zero Target is the machine cb runs on
 	Lines    bool          // write debug line information: see lines.go
 	// Frames holds the sizes of frames that turned out larger than was counted for them, by
@@ -121,11 +122,13 @@ type emitter struct {
 	personal      bool
 	sealed        bool
 	hidden        bool
+	unwatched     bool        // the thread sanitizer watches it only where it watches everything
 	apartly       bool        // the call being emitted is that of a part of the function
 	first         bool        // the entry of the program calls it
 	span          source.Span // the statement being emitted
 	next          mir.Term    // how its block ends
 	bitsOf        []bool      // the locals that hold the bits of an unsigned number: see unsigned
+	noting        bool        // the function has the addresses that noted returns
 	unmade        []bool      // the strings made of bytes that are read where the bytes are: see mir.ReadInPlace
 	lines         lines       // the debug line information of the module: see lines.go
 
@@ -150,9 +153,10 @@ func Emit(p mir.Program, opts Options) string {
 	e.fits, e.inlined = map[types.Type]bool{}, []types.Type{}
 	e.entries = map[string]string{}
 	e.on = target.Or(opts.Target)
-	if opts.Sanitize {
-		e.on = e.on.Watch()
+	if opts.Sanitize || opts.Races != target.NoRaces {
+		e.on = e.on.Watch(opts.Races)
 	}
+	e.on.Threads = StartsGoroutines(p)
 	e.described, e.describedList = map[description]int{}, []description{}
 	e.layout = e.on.Layout
 	if opts.wrong.Pointer != 0 {
@@ -260,6 +264,7 @@ func Emit(p mir.Program, opts Options) string {
 		for _, d := range g.Declares {
 			e.m.Declare(d)
 		}
+		e.unwatched = g.Unwatched
 		e.m.Variable(e.asking(e.marked(g.Text), asks, leaves))
 	}
 	if len(e.describedList) > 0 && shim != "" {
@@ -291,6 +296,11 @@ func Emit(p mir.Program, opts Options) string {
 		define(first)
 	}
 	define(strings.Replace(entry, roomsHere+"\n", strings.Join(before, "\n"), 1))
+	if e.on.Races != target.NoRaces {
+		// The sanitizer asks for this before the program starts. A program ends at the first report,
+		// as it does with the address sanitizer.
+		e.m.Variable("@cb.races.how = private unnamed_addr constant [16 x i8] c\"halt_on_error=1\\00\"\n\ndefine ptr @__tsan_default_options() {\nentry:\n  ret ptr @cb.races.how\n}\n")
+	}
 	return e.locate(e.m.Text())
 }
 
@@ -312,6 +322,15 @@ func (e *emitter) attributes() string {
 	}
 	if e.opts.Sanitize {
 		text += " sanitize_address"
+	}
+	switch {
+	case e.on.Races == target.NoRaces:
+	case e.on.Races == target.ProgramRaces && e.unwatched:
+		// Without this the atomic operations are watched all the same, and those of the scheduler
+		// would put every goroutine in an order.
+		text += " disable_sanitizer_instrumentation"
+	default:
+		text += " sanitize_thread"
 	}
 	return text
 }
@@ -664,8 +683,8 @@ func (e *emitter) function(at int32) string {
 	f := e.p.Funcs[at]
 	e.f = f
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
-	e.pads, e.panicked, e.resumes, e.hidden = []string{}, "", false, false
-	e.sealed = e.flight.bare[at]
+	e.pads, e.panicked, e.resumes, e.hidden, e.noting = []string{}, "", false, false, false
+	e.sealed, e.unwatched = e.flight.bare[at], f.Pkg == e.flight.held
 	e.personal = !e.sealed
 	e.first = at == e.p.Main
 	for _, start := range e.p.Start {
@@ -730,8 +749,9 @@ func (e *emitter) function(at int32) string {
 			e.stmt(s)
 			if e.asks && f.Pkg != e.flight.held {
 				pos, size := e.position(s.Span)
-				before = append(before, "  store ptr "+pos+", ptr @cb.alloc.at")
-				before = append(before, "  store i64 "+size+", ptr @cb.alloc.at.n")
+				at, length := e.noted()
+				before = append(before, "  store ptr "+pos+", ptr "+at)
+				before = append(before, "  store i64 "+size+", ptr "+length)
 			}
 			before = append(before, e.body...)
 			e.body = before

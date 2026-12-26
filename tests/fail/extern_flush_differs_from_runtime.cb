@@ -1,0 +1,15 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// Only a program with a `go` statement calls it by itself, but the message is the same in all.
+extern func fflush(stream unsafe.Pointer, how c.int) c.int
+
+func main() {
+	unsafe {
+		fflush(unsafe.Null, 0)
+	}
+}

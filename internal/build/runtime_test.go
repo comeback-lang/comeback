@@ -211,24 +211,28 @@ func TestRecordsOfGoroutines(t *testing.T) {
 		if size := T.Size(structs["scheduler"], on.Layout); size == 0 || size > rtir.ScheduleStorage {
 			t.Errorf("%s/%s: the `scheduler` takes %d bytes, and the storage has %d", on.System, on.Processor, size, rtir.ScheduleStorage)
 		}
-		for i, name := range []string{"sp", "fake"} {
-			if f := T.Field(T.Underlying(structs["routine"]), i); f.Name != name {
-				t.Errorf("the switch uses `%s` of a `routine` as its field %d, which is `%s`", name, i, f.Name)
+		// The routines and the emitter find these fields by where they stand.
+		for _, field := range []struct {
+			record, name string
+			at           int64
+		}{
+			{"routine", "sp", 0},
+			{"routine", "kept", 8},
+			{"routine", "limit", rtir.StackRecord - rtir.StackLimit},
+			{"routine", "asks", rtir.StackAsks},
+			{"routine", "asksN", rtir.StackAsks + 8},
+			{"worker", "home", 0},
+			{"worker", "faults", 8},
+		} {
+			form, at := T.Underlying(structs[field.record]), int64(-1)
+			for i := 0; i < T.NumFields(form); i++ {
+				if T.Field(form, i).Name == field.name {
+					at = T.Offset(form, i, on.Layout)
+				}
 			}
-		}
-		found := false
-		form := T.Underlying(structs["routine"])
-		for i := 0; i < T.NumFields(form); i++ {
-			if T.Field(form, i).Name != "limit" {
-				continue
+			if at != field.at {
+				t.Errorf("%s/%s: `%s` stands at %d of a `%s`, and is looked for at %d", on.System, on.Processor, field.name, at, field.record, field.at)
 			}
-			found = true
-			if at := T.Offset(form, i, on.Layout); at != rtir.StackRecord-rtir.StackLimit {
-				t.Errorf("%s/%s: the limit is at %d of a `routine`, and every function looks for it at %d", on.System, on.Processor, at, rtir.StackRecord-rtir.StackLimit)
-			}
-		}
-		if !found {
-			t.Error("a `routine` has no limit")
 		}
 	}
 }

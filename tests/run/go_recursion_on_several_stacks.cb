@@ -1,6 +1,9 @@
 package main
 
-import "runtime"
+import (
+	"runtime"
+	"unsafe"
+)
 
 // Recursions that stop on their way down and up again, on stacks that lie side by side.
 
@@ -21,13 +24,18 @@ func down(n int, name string) int {
 }
 
 func main() {
+	ended := 0
+	at := unsafe.Addr(&ended)
 	for i := range 4 {
 		go func() {
 			println("goroutine", i, down(1000+i, "x"))
+			unsafe { unsafe.AtomicAdd(at, 1) }
 		}()
 	}
 	println("main", down(1200, "y"))
-	for range 10 {
-		runtime.Yield()
+	unsafe {
+		for unsafe.AtomicLoad(at) < 4 {
+			runtime.Yield()
+		}
 	}
 }

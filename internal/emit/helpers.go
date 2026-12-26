@@ -25,18 +25,23 @@ type saved struct {
 	personal bool
 	sealed   bool
 	hidden   bool
+	noting   bool
+
+	unwatched bool
 }
 
 func (e *emitter) aside() saved {
-	s := saved{head: e.head, body: e.body, n: e.n, guarded: e.guarded, frame: e.frame, pads: e.pads, panicked: e.panicked, resumes: e.resumes, personal: e.personal, sealed: e.sealed, hidden: e.hidden}
+	s := saved{head: e.head, body: e.body, n: e.n, guarded: e.guarded, frame: e.frame, pads: e.pads, panicked: e.panicked, resumes: e.resumes, personal: e.personal, sealed: e.sealed, hidden: e.hidden, noting: e.noting, unwatched: e.unwatched}
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
-	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = []string{}, "", false, false, false, true
+	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden, e.noting = []string{}, "", false, false, false, true, false
+	e.unwatched = false
 	return s
 }
 
 func (e *emitter) back(s saved) {
 	e.head, e.body, e.n, e.guarded, e.frame = s.head, s.body, s.n, s.guarded, s.frame
-	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = s.pads, s.panicked, s.resumes, s.personal, s.sealed, s.hidden
+	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden, e.noting = s.pads, s.panicked, s.resumes, s.personal, s.sealed, s.hidden, s.noting
+	e.unwatched = s.unwatched
 }
 
 // equalAt returns the i1 that says whether the values of a type at two addresses are

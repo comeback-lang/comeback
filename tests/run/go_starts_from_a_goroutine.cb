@@ -11,7 +11,7 @@ func spread(depth int, ended unsafe.Ptr[int]) {
 		go spread(depth-1, ended)
 		go spread(depth-1, ended)
 	}
-	unsafe { *ended += 1 }
+	unsafe { unsafe.AtomicAdd(ended, 1) }
 }
 
 func main() {
@@ -19,7 +19,7 @@ func main() {
 	unsafe {
 		at := unsafe.Addr(&n)
 		go spread(10, at)
-		for *at < 1<<11-1 {
+		for unsafe.AtomicLoad(at) < 1<<11-1 {
 			runtime.Yield()
 		}
 		println(*at)

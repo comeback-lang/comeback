@@ -23,12 +23,33 @@ type Target struct {
 	// for WebAssembly. The types of C and the way to `errno` follow from them.
 	System    string
 	Processor string
-	// Watched is set for a program that is built with the address sanitizer, whose frames
-	// are larger, and whose reports need much of a stack. Asked is the size that its stacks
-	// would have otherwise.
+	// Watched is set for a program that is built with a sanitizer, whose frames are larger, and
+	// whose reports need much of a stack. Asked is the size that its stacks would have otherwise.
 	Watched bool
 	Asked   int64
+	// Races says what the thread sanitizer watches. It watches nothing in a program that is built
+	// without a sanitizer, or with the one for addresses.
+	Races Races
+	// Threads is set for a program that starts goroutines, whose code runs on several threads
+	// at once.
+	Threads bool
 }
+
+// Races says what of a program the thread sanitizer watches. It reports two threads, or two
+// goroutines, that use the same memory at once, where one of them writes and nothing says that one
+// comes before the other.
+type Races int
+
+const (
+	NoRaces Races = iota
+	// ProgramRaces watches the program and not what runs its goroutines, which announces only the
+	// order that the language gives them. Else two goroutines that run one after the other on the
+	// same thread would count as ordered, and their race be hidden.
+	ProgramRaces
+	// AllRaces watches everything, for work on the package `runtime`. That a goroutine gives its
+	// turn to another one orders what came before and after.
+	AllRaces
+)
 
 // CType is one type of C as the C compiler of a target lays it out: a number of so
 // many bits, an integer with or without a sign, or a floating point number.
@@ -107,6 +128,8 @@ func ShowSize(size int64) string {
 // macOS takes 24 KB for that, and those of Linux 7.
 func (t Target) Room() int64 {
 	switch {
+	case t.Races != NoRaces:
+		return 128 << 10
 	case t.Watched:
 		return 512 << 10
 	case t.System == "darwin":
@@ -131,11 +154,20 @@ func (t Target) LargeFrame() int64 {
 	return 8 << 10
 }
 
-// Watch returns the target for a program that is built with the address sanitizer: its stacks
-// are sixteen times as large, and no larger than the largest.
-func (t Target) Watch() Target {
-	t.Watched, t.Asked = true, t.Stack
-	t.Stack = min(t.Stack*16, LargestStack)
+// Addresses reports whether a program is built with the address sanitizer.
+func (t Target) Addresses() bool { return t.Watched && t.Races == NoRaces }
+
+// Watch returns the target for a program that is built with the address sanitizer, or with the one
+// for threads, which watches what is given: its stacks are sixteen times as large, and no larger
+// than the largest. The one for threads makes the frames hardly larger, and has room for 65536
+// calls on a stack, so its stacks are only twice as large, and 1 MB at least.
+func (t Target) Watch(races Races) Target {
+	t.Watched, t.Asked, t.Races = true, t.Stack, races
+	size := t.Stack * 16
+	if races != NoRaces {
+		size = max(t.Stack*2, 1<<20)
+	}
+	t.Stack = min(size, LargestStack)
 	return t
 }
 

@@ -96,8 +96,8 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 		{[]string{"build", "--diagnostics=xml", "a.cb"}, `unknown diagnostics format "xml"; the formats are text and json`},
 		{[]string{"build", "--diagnostics", "json", "a.cb"}, "write --diagnostics=json or --diagnostics=text"},
 		{[]string{"build", "-o", "a.cb", "a.cb"}, "the output would overwrite the source file a.cb"},
-		{[]string{"build", "--sanitize=thread", "a.cb"}, "the only sanitizer is address: write --sanitize=address"},
-		{[]string{"run", "--sanitize", "a.cb"}, "the only sanitizer is address"},
+		{[]string{"build", "--sanitize=memory", "a.cb"}, "the sanitizers are address and thread: write --sanitize=address or --sanitize=thread"},
+		{[]string{"run", "--sanitize", "a.cb"}, "the sanitizers are address and thread"},
 		{[]string{"run", "--emit-mir", "a.cb"}, "unknown flag --emit-mir"},
 		{[]string{"build", "-O2", "a.cb"}, "unknown flag -O2"},
 		{[]string{"build", "--stack-size", "8MB", "a.cb"}, "the size is part of the flag: write --stack-size=8MB"},
@@ -114,7 +114,7 @@ func TestBuildAndRunUsageErrors(t *testing.T) {
 		{[]string{"run", "--stack-size=1000KB", "a.cb"}, "write --stack-size=512KB or --stack-size=1MB"},
 		{[]string{"check", "--stack-size=8MB", "a.cb"}, "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"},
 		{[]string{"check", "-O", "a.cb"}, "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"},
-		{[]string{"check", "--sanitize=address", "a.cb"}, "cb check runs no program, so it has nothing to sanitize: --sanitize=address belongs to cb build and cb run"},
+		{[]string{"check", "--sanitize=address", "a.cb"}, "cb check runs no program, so it has nothing to sanitize: --sanitize belongs to cb build and cb run"},
 		{[]string{"check", "-o", "x", "a.cb"}, "cb check writes no file: -o belongs to cb build"},
 		{[]string{"check", "--emit-ll", "a.cb"}, "cb check writes no file: --emit-ll belongs to cb build"},
 		{[]string{"check", "--emit-mir", "a.cb"}, "cb check writes no file: --emit-mir belongs to cb build"},
@@ -288,6 +288,26 @@ func TestBuildManifest(t *testing.T) {
 	}
 }
 
+// TestThreadsAreLinked: a program that starts goroutines is linked with the functions for threads,
+// which some C libraries for Linux keep in a library of their own.
+func TestThreadsAreLinked(t *testing.T) {
+	path := writeProgram(t, "package main\n\nfunc main() {\n\tgo println(1)\n}\n")
+	dir := filepath.Dir(path)
+	out, manifest := filepath.Join(dir, "prog"), filepath.Join(dir, "commands.txt")
+	t.Setenv("CB_CLANG", "")
+	res := Run([]string{"build", "--manifest=" + manifest, "-o", out, path})
+	if res.Code != ExitOK || res.Stderr != "" {
+		t.Fatalf("got code %d, stderr %q", res.Code, res.Stderr)
+	}
+	command, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Contains(string(command), " -pthread "), runtime.GOOS == "linux"; got != want {
+		t.Errorf("manifest holds %q", command)
+	}
+}
+
 // TestBuildFlags checks that the flags of this milestone reach the build: -O and the
 // sanitizer change the clang command and the IR, and --emit-mir writes the MIR.
 func TestBuildFlags(t *testing.T) {
@@ -321,13 +341,27 @@ func TestBuildFlags(t *testing.T) {
 		t.Errorf("--emit-mir wrote: %v\n%s", err, middle)
 	}
 
+	// The thread sanitizer takes the place of the other one.
+	res = Run([]string{"build", "--sanitize=thread", "--manifest=" + manifest, "-o", out, path})
+	if res.Code != ExitOK {
+		t.Fatalf("got code %d, stderr %q", res.Code, res.Stderr)
+	}
+	command, _ = os.ReadFile(manifest)
+	if want := "clang -Wno-override-module -fsanitize=thread -o " + out + " " + out + ".ll -lm\n"; string(command) != want {
+		t.Errorf("manifest holds %q, want %q", command, want)
+	}
+	ir, _ = os.ReadFile(out + ".ll")
+	if text := string(ir); !strings.Contains(text, "define internal void @main.double(i64 %p0, ptr %r0) inlinehint \"probe-stack\"=\"inline-asm\" uwtable \"frame-pointer\"=\"all\" sanitize_thread ") || strings.Contains(text, "sanitize_address") {
+		t.Errorf("the LLVM IR is not marked for the thread sanitizer:\n%s", ir)
+	}
+
 	// Without the flags nothing of them shows.
 	res = Run([]string{"build", "--manifest", manifest, "-o", out, path})
 	if res.Code != ExitOK {
 		t.Fatalf("got code %d, stderr %q", res.Code, res.Stderr)
 	}
 	ir, _ = os.ReadFile(out + ".ll")
-	if strings.Contains(string(ir), "sanitize_address") {
+	if strings.Contains(string(ir), "sanitize_") {
 		t.Errorf("a build without --sanitize is marked for the sanitizer")
 	}
 }

@@ -1,0 +1,78 @@
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// Each goroutine gives its turn away many times, so it goes on on one thread after the other. What
+// it owns goes with it, and what several of them share is freed once, by whichever is the last.
+
+type Doc struct {
+	name  string
+	lines []string
+	seen  map[string]int
+	gone  unsafe.Ptr[Counts]
+}
+
+func (d inout Doc) cleanup() {
+	unsafe { unsafe.AtomicAdd(unsafe.Addr(&d.gone.gone), 1) }
+}
+
+type Counts struct {
+	ended int
+	gone  int
+	sum   int
+}
+
+type Table struct {
+	names []string
+	total int
+}
+
+func (d inout Doc) work(turns int) {
+	for i := range turns {
+		line := d.name + ":" + string('a'+rune(i%26))
+		d.lines = append(d.lines, line)
+		d.seen[line]++
+		runtime.Yield()
+	}
+}
+
+func sum[T any](xs []T, of func(T) int) int {
+	n := 0
+	for _, x := range &xs {
+		n += of(x)
+		runtime.Yield()
+	}
+	return n
+}
+
+func main() {
+	counts := Counts{}
+	at := unsafe.Addr(&counts)
+	table := shared(Table{names: []string{"x", "y", "z"}, total: 3})
+	label := "doc" + string('A'+rune(len(table.names)))
+	for i := range 40 {
+		d := Doc{name: label, lines: []string{}, seen: map[string]int{}, gone: at}
+		go func(turns int) {
+			d.work(turns)
+			mine := table
+			n := sum(d.lines, func(s string) int { return len(s) })
+			n += sum(mine.names, func(s string) int { return len(s) + mine.total })
+			if len(d.seen) != min(turns, 26) || d.lines[0] != "docD:a" {
+				panic("a value of another goroutine")
+			}
+			unsafe {
+				unsafe.AtomicAdd(unsafe.Addr(&at.sum), n)
+				unsafe.AtomicAdd(unsafe.Addr(&at.ended), 1)
+			}
+		}(10 + i)
+	}
+	unsafe {
+		for unsafe.AtomicLoad(unsafe.Addr(&at.ended)) < 40 || unsafe.AtomicLoad(unsafe.Addr(&at.gone)) < 40 {
+			runtime.Yield()
+		}
+	}
+	println(counts.ended, counts.gone, counts.sum, table.total, label)
+}

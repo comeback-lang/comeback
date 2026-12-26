@@ -80,6 +80,17 @@ sanitize shard="": build
 panics shard="": build
     CB_SHARD="{{shard}}" CB_PANICS=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^TestPanicsInTurn$' -count=1 -timeout 30m -v
 
+# The programs with goroutines on several threads, and in orders that a seed decides: built
+# plainly, with AddressSanitizer, and with ThreadSanitizer, which watches the program in one
+# build and its runtime as well in another. Needs both sanitizer runtimes of clang.
+race shard="": build
+    CB_SHARD="{{shard}}" CB_THREADS=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestRacesAreFound|TestNumberOfThreads)$' -count=1 -timeout 30m -v
+
+# The same programs without the sanitizers, again and again for a number of seconds, on 1 to 16
+# threads and with a new seed each time.
+stress seconds="60": build
+    CB_THREADS=1 CB_STRESS="{{seconds}}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads)$' -count=1 -timeout 60m -v
+
 # Every run case built for wasm32-wasip1 and run under Node's WASI, without and with -O,
 # against the expected files of the native run; then the limits of the target and the
 # layout of its module. Needs wasi-libc, lld and clang's compiler runtime for wasm32,

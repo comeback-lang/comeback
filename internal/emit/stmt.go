@@ -366,7 +366,7 @@ func (e *emitter) assign(s mir.Stmt) {
 		// is taken to be aligned for its type, as every read through the pointer is.
 		elem := T.Elem(e.under(s.A.Type))
 		et, at := e.ty(elem), e.value(s.A)
-		align := ", align " + strconv.FormatInt(T.Align(elem, e.layout), 10)
+		align := ", align " + strconv.FormatInt(T.Align(elem, e.on.Layout), 10)
 		values := []string{}
 		for _, arg := range s.Args {
 			values = append(values, et+" "+e.value(arg))
@@ -399,10 +399,12 @@ func (e *emitter) assign(s mir.Stmt) {
 		e.extern(s)
 	case mir.RvErrno:
 		// The C library of each target keeps the number where a function of its own
-		// says, for the thread that asks.
+		// says, for the thread that asks. Nobody else ever writes it, yet to the thread
+		// sanitizer the thread itself has, when it was started, and a goroutine that runs
+		// on it now has not waited for that.
 		where := rtir.ErrnoFunction(e.on)
 		e.m.Declare(where)
-		set(e.def("load i32, ptr " + e.def("call "+where)))
+		set(e.def("load i32, ptr " + e.def("call "+where) + ", !nosanitize !{}"))
 	default:
 		broken("an rvalue without an emitter")
 	}
@@ -781,18 +783,40 @@ func (e *emitter) printed(v string, t types.Type) {
 
 func (e *emitter) print(s mir.Stmt) {
 	T := e.p.Types
+	values := []string{}
+	if e.on.Threads {
+		// The values are read before the output is taken, for the thread sanitizer looks away
+		// from there on.
+		for _, arg := range s.Args {
+			if T.IsString(e.under(arg.Type)) {
+				values = append(values, e.text(arg))
+			} else {
+				values = append(values, e.value(arg))
+			}
+		}
+		e.line("call void " + e.rt("cb.out.take") + "()")
+	}
 	for i, arg := range s.Args {
 		if i > 0 && s.Flag {
 			e.line("call void " + e.rt("cb.print.space") + "()")
 		}
-		if T.IsString(e.under(arg.Type)) {
+		switch text := T.IsString(e.under(arg.Type)); {
+		case text && e.on.Threads:
+			e.line("call void " + e.rt("cb.print.string") + "(" + values[i] + ")")
+		case text:
 			e.line("call void " + e.rt("cb.print.string") + "(" + e.text(arg) + ")")
-			continue
+		case e.on.Threads:
+			e.printed(values[i], arg.Type)
+		default:
+			e.printed(e.value(arg), arg.Type)
 		}
-		e.printed(e.value(arg), arg.Type)
 	}
 	if s.Flag {
 		e.line("call void " + e.rt("cb.print.line") + "()")
+	}
+	if e.on.Threads {
+		e.line("call void " + e.rt("cb.out.give") + "()")
+		return
 	}
 	e.line("call void " + e.rt("cb.out.flush") + "()")
 }

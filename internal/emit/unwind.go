@@ -54,6 +54,13 @@ const (
 	markValue    = 256
 )
 
+// What the package `runtime` is told that a method `Error` is called for at the end of the
+// program. The file unwind.cb has the same numbers.
+const (
+	forPanic = 1
+	forError = 2
+)
+
 // padType is what a pad is given: the panic, and a number that nothing reads.
 const padType = "{ ptr, i32 }"
 
@@ -133,6 +140,17 @@ func (e *emitter) prepare() {
 	}
 }
 
+// StartsGoroutines reports whether a program has a `go` statement: it then keeps the function of the
+// package `runtime` that the statement calls.
+func StartsGoroutines(p mir.Program) bool {
+	for _, f := range p.Funcs {
+		if p.Packages[f.Pkg].Held && f.Name == p.Packages[f.Pkg].Prefix+".start" {
+			return true
+		}
+	}
+	return false
+}
+
 // ownsNothing holds a function that a panic passes unseen to own nothing where one
 // leaves it: nothing would free it. What it holds of a copy type are strings, and those are
 // the texts of the program and of the package, which no one counts or frees; a function of the
@@ -201,7 +219,7 @@ func (e *emitter) runtime(name string) string {
 // Roots returns the functions of the package `runtime` that the emitter may call, by their
 // symbols: a program keeps them, and the module of a program has those it needs.
 func Roots() []string {
-	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter"}
+	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter", "runtime.leave", "runtime.alone", "runtime.asks", "runtime.answered", "runtime.quit"}
 }
 
 // ---- Records
@@ -563,8 +581,25 @@ func (e *emitter) raising(call string, record string, span source.Span, to int32
 func (e *emitter) requests(span source.Span) {
 	pos, size := e.position(span)
 	e.rt("cb.alloc")
-	e.line("store ptr " + pos + ", ptr @cb.alloc.at")
-	e.line("store i64 " + size + ", ptr @cb.alloc.at.n")
+	at, length := e.noted()
+	e.line("store ptr " + pos + ", ptr " + at)
+	e.line("store i64 " + size + ", ptr " + length)
+}
+
+// noted returns the two addresses where a function notes which statement asks for memory: those
+// of the address and of the length of a text. Where several threads run the program, they are in
+// the record of the goroutine, which stays where it is while the function runs.
+func (e *emitter) noted() (at string, length string) {
+	if !e.on.Threads {
+		return "@cb.alloc.at", "@cb.alloc.at.n"
+	}
+	if !e.noting {
+		e.noting = true
+		e.head = append(e.head, "  %cb.self = call ptr "+e.rt("cb.go.self")+"()"+e.located())
+		e.head = append(e.head, "  %cb.asks = getelementptr inbounds i8, ptr %cb.self, i64 "+strconv.Itoa(rtir.StackAsks))
+		e.head = append(e.head, "  %cb.asks.n = getelementptr inbounds i8, ptr %cb.self, i64 "+strconv.Itoa(rtir.StackAsks+8))
+	}
+	return "%cb.asks", "%cb.asks.n"
 }
 
 // where notes where in the program the statement is that may panic now, on a target where
@@ -724,6 +759,9 @@ func (e *emitter) show() string {
 		// What the method itself writes goes where the output of the program goes.
 		e.line("call void " + e.rt("cb.out.normal") + "()")
 		call := "void " + e.thunk(t, "Error", -1, false) + "(ptr " + value + ", ptr " + text + ")"
+		if e.flight.unwinds {
+			e.line("call void " + e.runtime("asks") + "(i64 " + strconv.Itoa(forPanic) + ")")
+		}
 		if e.flight.unwinds && e.flight.panics.Crosses[method] {
 			e.invoke("", call, e.record(e.p.Funcs[method].Name, T.String(t), 0, 0, markReport|markHidden), func(string) {
 				e.mistaken("a panic came out of the method `Error` of a value that a panic holds")
@@ -734,6 +772,9 @@ func (e *emitter) show() string {
 				e.line("call void " + e.rt("cb.panic.asks") + "(ptr " + e.m.Constant(name) + ", i64 " + strconv.Itoa(len(name)) + ")")
 			}
 			e.line("call " + call)
+		}
+		if e.flight.unwinds {
+			e.line("call void " + e.runtime("answered") + "()")
 		}
 		e.line("call void " + e.rt("cb.out.error") + "()")
 		prefix()

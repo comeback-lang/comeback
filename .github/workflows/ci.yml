@@ -123,6 +123,11 @@ jobs:
           else
             echo "::warning::this clang has no AddressSanitizer runtime; the sanitizer suites did not run"
           fi
+          if "$CB_CLANG" -fsanitize=thread -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"; then
+            just race ${{ matrix.part }}
+          else
+            echo "::warning::this clang has no ThreadSanitizer runtime; the suite of threads did not run"
+          fi
 
       - name: Install the WASI toolchain
         if: matrix.suite == 'wasi'

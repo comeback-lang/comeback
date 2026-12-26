@@ -90,7 +90,9 @@ type reporting struct {
 	spare  panicking             // for a fatal error that is no panic
 	first  unsafe.Ptr[panicking] // the panic whose value is asked for its text
 	second unsafe.Ptr[panicking] // the panic that left the method Error of that value
-	asked  bool                  // whether a value is asked for its text right now
+	asked  int                   // how far a method is that the end of the program calls: see textAsked
+	asker  unsafe.Ptr[routine]   // the goroutine that calls it
+	what   int                   // what it is called for: see forPanic
 	hit    unsafe.Ptr[routine]   // the goroutine that the report is about, where it runs on the stack for signals
 }
 
@@ -100,6 +102,22 @@ const (
 	fatalReport  = 2 // it left the method Error of a value, which the report called
 	fatalUnknown = 3 // it came out of a call that the compiler took for one it cannot leave
 	fatalOther   = 4 // it is no panic: no memory is left, or an enum has no such member
+)
+
+// What has become of a method that the goroutine calls which ends the program, where it calls none
+// now. Such a method is code of the program, and may wait for others. This one word decides who may
+// go on with the end: see aside.
+const (
+	textAsked  = 1 // the method runs
+	textFailed = 2 // it does not return: a panic left it, or a fatal error ended it
+	textLeft   = 3 // the goroutine that called it was relieved of the end of the program
+)
+
+// What the method is called for. The compiler knows the first two numbers.
+const (
+	forPanic   = 1 // the text of a panic
+	forError   = 2 // the text of the error that `main` returned
+	forCleanup = 3 // the cleanup methods of what a panic held, once it is reported
 )
 
 // What the unwinder and personality say to each other.
@@ -157,7 +175,7 @@ extern func writeRequest()
 func raise(value sink any) {
 	p := panicOf(value)
 	unsafe {
-		arrived(p)
+		unsafe.AtomicAdd(unsafe.Addr(&goroutines().panics), 1)
 		_Unwind_RaiseException(p)
 		if p.fatal == 0 {
 			p.fatal = fatalUnknown
@@ -201,11 +219,10 @@ func setOut(p unsafe.Ptr[panicking]) {
 		g := self()
 		p.under = g.onWay
 		g.onWay = p
-		goroutines().panics++
 	}
 }
 
-// arrived notes that a panic is on its way no longer, if it was.
+// arrived notes that no frame is left for a panic any more, if any was.
 //
 //cb:nopanic
 func arrived(p unsafe.Ptr[panicking]) {
@@ -213,17 +230,24 @@ func arrived(p unsafe.Ptr[panicking]) {
 		g := self()
 		if g.onWay == p {
 			g.onWay = p.under
-			goroutines().panics--
 			return
 		}
 		for q := g.onWay; q != unsafe.Null; q = q.under {
 			if q.under == p {
 				q.under = p.under
-				goroutines().panics--
 				return
 			}
 		}
 	}
+}
+
+// finished notes that nothing comes of a panic any more. Until then, from where it was raised, `main`
+// waits for it before it ends the program, also while it is searched for again.
+//
+//cb:nopanic
+func finished(p unsafe.Ptr[panicking]) {
+	arrived(p)
+	unsafe { unsafe.AtomicAdd(unsafe.Addr(&goroutines().panics), -1) }
 }
 
 // replaced makes a panic that came out of a deferred call the one that travels on, in
@@ -240,7 +264,7 @@ func replaced(old unsafe.Ptr[panicking], next unsafe.Ptr[panicking]) {
 		}
 		first.older = old
 		if old != unsafe.Null {
-			arrived(old)
+			finished(old)
 		}
 	}
 }
@@ -265,7 +289,7 @@ func recovered(from unsafe.Pointer) any? {
 			return none
 		}
 		*at = unsafe.Null
-		arrived(p)
+		finished(p)
 		value := unsafe.Read(unsafe.Addr(&p.value))
 		older := p.older
 		free(p)
@@ -291,12 +315,15 @@ func letGo(p unsafe.Ptr[panicking]) {
 // function of the goroutine has run its deferred calls and freed what it owned.
 func unrecovered(p unsafe.Ptr[panicking]) {
 	unsafe {
-		arrived(p)
-		alone()
+		alone() // before the panic is over, for `main` would end the program then
+		textEnds()
+		finished(p)
 		toErrorOutput()
 		reportAll(p)
 		toOutput()
+		asks(forCleanup)
 		letGo(p)
+		answered()
 		quit(2)
 	}
 }
@@ -310,6 +337,7 @@ func end(value sink any) {}
 //cb:nopanic
 func stopped(p unsafe.Ptr[panicking]) {
 	alone()
+	textEnds()
 	unsafe {
 		toErrorOutput()
 		r := spareStorage()
@@ -336,7 +364,6 @@ func stopped(p unsafe.Ptr[panicking]) {
 				write("panic: (the method `Error` of its value panicked too)\n")
 			} else {
 				r.second = p
-				r.asked = true
 				writeValue(unsafe.Addr(&p.value))
 			}
 			writeTrace(r.second, false, 0)
@@ -386,7 +413,8 @@ func exhausted() {
 func writeEarlier() {
 	unsafe {
 		r := spareStorage()
-		if r.asked {
+		failed := r.asked == textFailed && r.what == forPanic
+		if failed {
 			write("the text was for this panic:\n")
 			if r.second != unsafe.Null {
 				writeTrace(r.second, false, 0)
@@ -404,7 +432,7 @@ func writeEarlier() {
 			g = self()
 		}
 		for q := g.onWay; q != unsafe.Null; q = q.under {
-			if r.asked && follows(q, r.first) {
+			if failed && follows(q, r.first) {
 				continue // it is shown above
 			}
 			write("while this panic was on its way:\n")
@@ -413,6 +441,22 @@ func writeEarlier() {
 				write("which had replaced this one:\n")
 				writeTrace(o, false, 0)
 			}
+		}
+		if r.asked != textLeft {
+			return
+		}
+		switch r.what {
+		case forPanic:
+			write("the program was about to end by this panic, and the method `Error` of its value did not return in time:\n")
+			if r.second != unsafe.Null {
+				writeTrace(r.second, false, 0)
+				write("the text was for this panic:\n")
+			}
+			writeTrace(r.first, false, 0)
+		case forError:
+			write("the program was about to end with the error that `main` returned, and its method `Error` did not return in time\n")
+		default:
+			write("the program was about to end by the panic above, and a cleanup method of what it held did not return in time\n")
 		}
 	}
 }
@@ -442,7 +486,10 @@ func follows(p unsafe.Ptr[panicking], first unsafe.Ptr[panicking]) bool {
 // whose stack a function of C went past, and null where the function runs on the stack it is about.
 func overflowed(text unsafe.Pointer, length int64, needs int64, taken int64, number int64, holds int64, usable int64, shown int64, hit unsafe.Ptr[routine]) {
 	unsafe {
-		spareStorage().hit = hit
+		if hit != unsafe.Null {
+			aside(hit)
+			spareStorage().hit = hit
+		}
 		// The first line is written before the frames are looked at: the unwinder may fault
 		// where a function of C has left the stack in disorder.
 		p := fatalStorage()
@@ -609,10 +656,8 @@ func strayed(name string, number int64, above bool) {
 //cb:nopanic
 func fatalStorage() unsafe.Ptr[panicking] {
 	unsafe {
-		if spareStorage().hit == unsafe.Null {
-			// Else this runs on the stack for signals, which nobody can leave.
-			alone()
-		}
+		alone()
+		textEnds()
 		p := unsafe.Addr(&spareStorage().spare)
 		if p.fatal != 0 {
 			toErrorOutput()
@@ -641,12 +686,52 @@ func reportAll(last unsafe.Ptr[panicking]) {
 				write("replaced by a panic in a deferred call:\n")
 			}
 			r.first = p
-			r.asked = true
 			writeValue(unsafe.Addr(&p.value))
-			r.asked = false
 			writeTrace(p, false, 0)
 		}
 		turned(first)
+	}
+}
+
+// asks is called by the goroutine that ends the program, right before it calls a method of the
+// program. The compiler calls it too, for the method `Error`.
+//
+//cb:nopanic
+func asks(what int) {
+	unsafe {
+		r := spareStorage()
+		r.asker, r.what = self(), what
+		unsafe.AtomicStore(unsafe.Addr(&r.asked), textAsked)
+	}
+}
+
+// answered is called right after the method has returned. Where that took so long that another
+// goroutine ends the program by now, this one goes no further.
+//
+//cb:nopanic
+func answered() {
+	unsafe {
+		if !unsafe.AtomicCompareAndSwap(unsafe.Addr(&spareStorage().asked), textAsked, 0) {
+			for {
+				giveTurn(still)
+			}
+		}
+	}
+}
+
+// textEnds is called where a report starts. Where that is about what went wrong in the method that
+// the end of the program had called, the method does not return.
+//
+//cb:nopanic
+func textEnds() {
+	unsafe {
+		r := spareStorage()
+		asked := unsafe.Addr(&r.asked)
+		if !unsafe.AtomicCompareAndSwap(asked, textAsked, textFailed) && unsafe.AtomicLoad(asked) == textLeft {
+			for r.asker == self() {
+				giveTurn(still)
+			}
+		}
 	}
 }
 

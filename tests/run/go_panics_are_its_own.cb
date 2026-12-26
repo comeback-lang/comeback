@@ -1,6 +1,9 @@
 package main
 
-import "runtime"
+import (
+	"runtime"
+	"unsafe"
+)
 
 type Noisy struct {
 	name string
@@ -40,17 +43,25 @@ func risky(n Noisy, twice bool) (told string) {
 	panic(n.text())
 }
 
+func try(name string, twice bool) {
+	n := Noisy{name: name}
+	println(risky(n, twice))
+}
+
 func main() {
+	ended := 0
+	at := unsafe.Addr(&ended)
 	for i, name := range []string{"a", "b", "c", "d"} {
 		go func() {
-			n := Noisy{name: name}
-			println(risky(n, i%2 == 1))
+			try(name, i%2 == 1)
+			unsafe { unsafe.AtomicAdd(at, 1) }
 		}()
 	}
-	m := Noisy{name: "main"}
-	println(risky(m, true))
-	for range 20 {
-		runtime.Yield()
+	try("main", true)
+	unsafe {
+		for unsafe.AtomicLoad(at) < 4 {
+			runtime.Yield()
+		}
 	}
 	println("end")
 }

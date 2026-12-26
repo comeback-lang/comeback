@@ -13,7 +13,7 @@ import (
 // declarations it is read from: every declaration of a group that names a function of
 // C is in the table with its parameters, and no function of LLVM is.
 func TestCFunctionsListWhatTheGroupsDeclare(t *testing.T) {
-	for _, on := range []target.Target{target.Native, target.Wasm32} {
+	for _, on := range forms() {
 		table := CFunctions(on)
 		for _, g := range Groups(on) {
 			for _, d := range g.Declares {
@@ -35,7 +35,7 @@ func TestCFunctionsListWhatTheGroupsDeclare(t *testing.T) {
 			names = append(names, name)
 		}
 		sort.Strings(names)
-		t.Logf("%s: %s", on.Shown(), strings.Join(names, " "))
+		t.Logf("%s: %s", named(on), strings.Join(names, " "))
 	}
 	write := CFunctions(target.Native)["write"]
 	if write.Result != "i64" || strings.Join(write.Params, " ") != "i32 ptr i64" || write.Variadic {
@@ -48,6 +48,11 @@ func TestCFunctionsListWhatTheGroupsDeclare(t *testing.T) {
 	printed := CFunctions(target.Native)["snprintf"]
 	if !printed.Variadic || len(printed.Params) != 3 {
 		t.Errorf("snprintf: %+v", printed)
+	}
+	alone, shared := target.Native, target.Native
+	alone.Threads, shared.Threads = false, true
+	if a, b := CFunctions(alone), CFunctions(shared); len(a) != len(b) || a["fflush"].Text == "" || a["pthread_create"].Text == "" {
+		t.Errorf("a program that starts no goroutine knows %d functions of C, and one that does %d", len(a), len(b))
 	}
 	if exit := CFunctions(target.Native)["_exit"]; exit.Result != "void" || len(exit.Params) != 1 || !strings.HasSuffix(exit.Text, "noreturn") {
 		t.Errorf("_exit: %+v", exit)
@@ -65,7 +70,7 @@ func TestEveryBareNameOfTheRoutinesIsReserved(t *testing.T) {
 	global := regexp.MustCompile(`(?m)^@([A-Za-z_$][A-Za-z0-9_$.]*) = `)
 	defined := regexp.MustCompile(`(?m)^define [^@\n]*@([A-Za-z_$][A-Za-z0-9_$.]*)\(`)
 	found := 0
-	for _, on := range []target.Target{target.Native, target.Wasm32} {
+	for _, on := range forms() {
 		for _, g := range Groups(on) {
 			names := [][]string{}
 			names = append(names, global.FindAllStringSubmatch(g.Text, -1)...)
@@ -84,7 +89,7 @@ func TestEveryBareNameOfTheRoutinesIsReserved(t *testing.T) {
 	if found == 0 {
 		t.Error("the test found no bare name in the routines, and `__stack_low` is one")
 	}
-	for _, name := range []string{"main", "__main_void", "environ", "__stack_low", "__executable_start", "_mh_execute_header"} {
+	for _, name := range []string{"main", "__main_void", "environ", "stdin", "stdout", "stderr", "__stdoutp", "__stack_low", "__executable_start", "_mh_execute_header"} {
 		if !Reserved(name) {
 			t.Errorf("`%s` is not reserved", name)
 		}

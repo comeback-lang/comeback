@@ -7,6 +7,7 @@ const (
 	goOwns  = "Goroutines: what the goroutine owns"
 	goCall  = "Goroutines: the call of the statement"
 	goRuns  = "Goroutines: when they run, and how the program ends"
+	goWhere = "Goroutines: the threads they run on"
 )
 
 // runtimeRules has a row for each rule on goroutines, and on what they wait for.
@@ -75,6 +76,11 @@ var runtimeRules = []bodyRule{
 		section: goRuns, rule: "Goroutines take turns: one runs until it calls `runtime.Yield`, ends, or starts so many others that they run first. Each has a stack of its own, with what it had there when it goes on",
 		accepts:     []use{{"go_runs_thousands", "go worker(i, 6, at)"}, {"go_recursion_on_several_stacks", "below := down(n-1, name)"}, {"go_starts_from_a_goroutine", "go spread(depth-1, ended)"}, {"go_yield_with_nobody_there", "runtime.Yield()"}},
 		onlyAccepts: "no program can tell the scheduler what to do",
+	},
+	{
+		section: goWhere, rule: "Goroutines run on as many threads as the program may use processors, and one may go on on another thread each time that it gave its turn away. What it owns stays its own, and a shared value is freed once, by whichever of its owners is the last",
+		accepts:     []use{{"go_on_many_threads", "go func(turns int) {"}, {"go_on_many_threads", "mine := table"}, {"go_reads_the_error_of_c", "if c.Errno() != 9 {"}},
+		onlyAccepts: "no program can tell on which thread it runs, and TestThreads runs each of these on several",
 	},
 	{
 		section: goRuns, rule: "A goroutine that is started while the program is initialized runs once `main` does",

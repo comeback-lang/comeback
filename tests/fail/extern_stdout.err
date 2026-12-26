@@ -1,0 +1,10 @@
+error[E1106]: `stdout` cannot be declared with `extern`
+  at fail/extern_stdout.cb:4:13
+  |
+4 | extern func stdout()
+  | ~~~~~~ `extern` declares a function that is written in C
+  |             ^^^^^^ the C library has a variable of this name, and no function
+  |
+note: `stdout` is no function in C: a call of it would run what the variable holds, which is no code
+
+cb: found 1 error; run `cb explain E1106` to read more about it

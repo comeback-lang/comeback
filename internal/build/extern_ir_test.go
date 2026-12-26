@@ -207,6 +207,9 @@ func main() {
 		if got := lines(ir, "call ptr "+where); len(got) != 1 {
 			t.Errorf("%s: want one call of %s, got %q", name, where, got)
 		}
+		if got := lines(ir, "load i32, ptr ", "!nosanitize !{}"); len(got) != 1 {
+			t.Errorf("%s: want one read of the number, which no sanitizer looks at, got %q", name, got)
+		}
 		for _, other := range []string{"@__errno_location()", "@__error()"} {
 			if other != where && strings.Contains(ir, other) {
 				t.Errorf("%s: the module names %s, which is another system's", name, other)

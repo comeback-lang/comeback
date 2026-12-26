@@ -35,9 +35,12 @@ func ErrnoFunction(on target.Target) string {
 // without the program naming them, by name. A module holds one declaration of a
 // function: a program that declares one of these with `extern` gets this declaration,
 // and its own must pass the same values. The functions of LLVM itself, whose names
-// start with `llvm.`, are no names of C and are left out.
+// start with `llvm.`, are no names of C and are left out. What only a program that starts
+// goroutines declares is among them, also for one that starts none: a declaration that is
+// right does not become wrong with the first `go` statement.
 func CFunctions(on target.Target) map[string]CFunction {
 	on = target.Or(on)
+	on.Threads = !on.WASI
 	texts := []string{}
 	for _, g := range Groups(on) {
 		texts = append(texts, g.Declares...)
@@ -75,8 +78,9 @@ func CFunctions(on target.Target) map[string]CFunction {
 // because the module of a program defines it, or because it is known to be no function:
 // `main`, where the system starts the program; `__main_void`, where a module
 // of WebAssembly starts; `__stack_low`, a variable the linker of WebAssembly gives a
-// module, which the routines read for the low end of the stack; `environ`, a variable of
-// the C library; and `__executable_start` and `_mh_execute_header`, with which the linkers
+// module, which the routines read for the low end of the stack; `environ`, `stdin`, `stdout`
+// and `stderr`, variables of the C library, with `__stdoutp`, the name of the third on
+// macOS; and `__executable_start` and `_mh_execute_header`, with which the linkers
 // of Linux and macOS mark where a program starts in memory. The answer is the same for every
 // target, so that a program that builds for one builds for the others. Every other
 // name the module defines holds a dot, which no name of comeback and no declaration
@@ -84,7 +88,7 @@ func CFunctions(on target.Target) map[string]CFunction {
 // it.
 func Reserved(name string) bool {
 	switch name {
-	case "main", "__main_void", "environ", "__stack_low", "__executable_start", "_mh_execute_header":
+	case "main", "__main_void", "environ", "stdin", "stdout", "stderr", "__stdoutp", "__stack_low", "__executable_start", "_mh_execute_header":
 		return true
 	}
 	return false

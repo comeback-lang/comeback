@@ -1,0 +1,40 @@
+// The number of the last error of C belongs to the thread that a goroutine runs on. It is read right
+// after the call that failed, on whatever thread that was.
+package main
+
+import (
+	"c"
+	"runtime"
+	"unsafe"
+)
+
+extern func close(file c.int) c.int
+
+type Count struct{ n unsafe.Cell[int64] }
+
+func (f Count) add(by int64) { unsafe { unsafe.AtomicAdd(unsafe.CellData(&f.n), by) } }
+
+func (f Count) get() int64 { unsafe { return unsafe.AtomicLoad(unsafe.CellData(&f.n)) } }
+
+func main() {
+	wrong, done := shared(Count{}), shared(Count{})
+	const goroutines, rounds = 16, 50
+	for range goroutines {
+		go func() {
+			for range rounds {
+				unsafe {
+					close(-1)
+				}
+				if c.Errno() != 9 {
+					wrong.add(1)
+				}
+				runtime.Yield()
+			}
+			done.add(1)
+		}()
+	}
+	for done.get() < goroutines {
+		runtime.Yield()
+	}
+	println("wrong", wrong.get())
+}

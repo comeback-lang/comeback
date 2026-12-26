@@ -17,28 +17,31 @@ func hashGroup() Group {
 		Needs:    []string{"c.getentropy"},
 		Declares: []string{declFshl},
 		Text: `@cb.hash.seed.value = internal global i64 0
-@cb.hash.seed.known = internal global i8 0
 
-; The number of this run, asked of the system once. A system that gives none leaves a
-; fixed number, which costs the protection and nothing else.
+; The number of this run, which is asked of the system when the first map needs it, and is 0
+; until then. Where several threads ask at once, the first answer that arrives stands for all. A
+; system that gives none leaves a fixed number, which costs the protection and nothing else.
 define internal i64 @cb.hash.seed() {
 entry:
-  %known = load i8, ptr @cb.hash.seed.known
-  %have = icmp ne i8 %known, 0
+  %room = alloca i64
+  %known = load atomic i64, ptr @cb.hash.seed.value monotonic, align 8
+  %have = icmp ne i64 %known, 0
   br i1 %have, label %done, label %ask
 ask:
-  %r = call i32 @cb.c.getentropy(ptr @cb.hash.seed.value, i64 8)
-  %ok = icmp eq i32 %r, 0
-  br i1 %ok, label %set, label %fixed
-fixed:
-  store i64 7046029254386353131, ptr @cb.hash.seed.value
-  br label %set
-set:
-  store i8 1, ptr @cb.hash.seed.known
-  br label %done
+  store i64 0, ptr %room
+  %r = call i32 @cb.c.getentropy(ptr %room, i64 8)
+  %given = icmp eq i32 %r, 0
+  %drawn = load i64, ptr %room
+  %some = icmp ne i64 %drawn, 0
+  %ok = and i1 %given, %some
+  %mine = select i1 %ok, i64 %drawn, i64 7046029254386353131
+  %put = cmpxchg ptr @cb.hash.seed.value, i64 0, i64 %mine monotonic monotonic
+  %other = extractvalue { i64, i1 } %put, 0
+  %first = extractvalue { i64, i1 } %put, 1
+  %agreed = select i1 %first, i64 %mine, i64 %other
+  ret i64 %agreed
 done:
-  %seed = load i64, ptr @cb.hash.seed.value
-  ret i64 %seed
+  ret i64 %known
 }
 
 ; Mixes 64 bits into a hash so far: every bit of either changes about half the bits
@@ -104,9 +107,8 @@ entry:
   %nan = fcmp uno double %v, %v
   br i1 %nan, label %odd, label %number
 odd:
-  %n = load i64, ptr @cb.hash.nan.count
+  %n = atomicrmw add ptr @cb.hash.nan.count, i64 1 monotonic
   %n2 = add i64 %n, 1
-  store i64 %n2, ptr @cb.hash.nan.count
   %r1 = call i64 @cb.hash.word(i64 %n2, i64 %h)
   ret i64 %r1
 number:

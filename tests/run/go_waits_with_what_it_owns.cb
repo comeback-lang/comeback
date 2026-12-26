@@ -21,7 +21,7 @@ func hold(n int, started unsafe.Ptr[int]) {
 	h := new(Holder{parts: [4]int{}, next: none})
 	fill(&*h, n)
 	names := map[string]int{"n": n}
-	unsafe { *started += 1 }
+	unsafe { unsafe.AtomicAdd(started, 1) }
 	for {
 		runtime.Yield()
 		if h.parts[n%4] != names["n"] or { -1 } {
@@ -37,7 +37,7 @@ func main() {
 		for i := range 50 {
 			go hold(i, at)
 		}
-		for *at < 50 {
+		for unsafe.AtomicLoad(at) < 50 {
 			runtime.Yield()
 		}
 	}

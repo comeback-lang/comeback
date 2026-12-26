@@ -46,6 +46,7 @@ func TestEveryRunProgram(t *testing.T) {
 		{"IRKeepsToDefinedBehavior", irKeepsToDefinedBehavior, 100},
 		{"EmitIsDeterministic", emitIsDeterministic, 100},
 		{"SanitizeMarksEveryFunction", sanitizeMarksEveryFunction, 100},
+		{"RacesAreWatchedInTheProgram", racesAreWatchedInTheProgram, 10},
 		{"SecondCheckIsAtEveryUse", secondCheckIsAtEveryUse, 100},
 		{"EveryFunctionProbesItsFrame", everyFunctionProbesItsFrame, 100},
 		{"TagIsCheckedAtEveryUse", tagIsCheckedAtEveryUse, 100},
@@ -222,6 +223,47 @@ func sanitizeMarksEveryFunction(t *testing.T, p made) int {
 	}
 	if plain := p.plain; strings.Contains(plain, "sanitize_address") {
 		t.Fatalf("%s: a build without the sanitizer is marked for it", p.path)
+	}
+	return 1
+}
+
+// racesAreWatchedInTheProgram: where the thread sanitizer watches a program and not what runs its
+// goroutines, each function says which of the two it belongs to. Without a word the sanitizer
+// watches the atomic operations of a function all the same, and those of the scheduler would put
+// all goroutines in an order. And nothing belongs to a thread in any program: a goroutine goes on
+// on another one than it began on.
+func racesAreWatchedInTheProgram(t *testing.T, p made) int {
+	for _, ir := range []string{p.plain, p.marked} {
+		if strings.Contains(ir, "thread_local") {
+			t.Fatalf("%s: a variable belongs to a thread", p.path)
+		}
+		if strings.Contains(ir, "sanitize_thread") || strings.Contains(ir, "disable_sanitizer_instrumentation") {
+			t.Fatalf("%s: a build without the thread sanitizer is marked for it", p.path)
+		}
+	}
+	if !emit.StartsGoroutines(p.mir) {
+		return 0
+	}
+	const watched, not = " sanitize_thread ", " disable_sanitizer_instrumentation "
+	for _, races := range []target.Races{target.ProgramRaces, target.AllRaces} {
+		for _, line := range strings.Split(emit.Emit(p.mir, emit.Options{Races: races}), "\n") {
+			if !strings.HasPrefix(line, "define ") || bare(line) || strings.HasPrefix(line, "define ptr @__tsan_default_options(") {
+				continue
+			}
+			want, other := watched, not
+			if races == target.ProgramRaces && strings.Contains(line, "@runtime.") {
+				want, other = not, watched
+			}
+			if races == target.ProgramRaces && !strings.Contains(line, "@runtime.") && !strings.Contains(line, "@main.") {
+				if strings.Contains(line, watched) == strings.Contains(line, not) {
+					t.Fatalf("%s: nothing says whether a routine is watched: %s", p.path, line)
+				}
+				continue
+			}
+			if !strings.Contains(line, want) || strings.Contains(line, other) {
+				t.Fatalf("%s: a function is not marked with%sfor the thread sanitizer: %s", p.path, want, line)
+			}
+		}
 	}
 	return 1
 }

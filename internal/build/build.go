@@ -28,14 +28,15 @@ const Extension = ".cb"
 
 // Options says what to build and how to report.
 type Options struct {
-	Source   string   // what to build: the directory of a package, or a source file
-	More     []string // the other files of the package, when files are named
-	Output   string   // the executable to write; empty means the default, see DefaultOutput
-	EmitLL   bool     // keep the generated LLVM IR beside the executable
-	EmitMIR  bool     // write the MIR beside the executable
-	Manifest string   // if set, do not run clang: write its command line to this file
-	Optimize bool     // have clang optimize the program
-	Sanitize bool     // build with AddressSanitizer, which finds memory errors as the program runs
+	Source   string       // what to build: the directory of a package, or a source file
+	More     []string     // the other files of the package, when files are named
+	Output   string       // the executable to write; empty means the default, see DefaultOutput
+	EmitLL   bool         // keep the generated LLVM IR beside the executable
+	EmitMIR  bool         // write the MIR beside the executable
+	Manifest string       // if set, do not run clang: write its command line to this file
+	Optimize bool         // have clang optimize the program
+	Sanitize bool         // build with AddressSanitizer, which finds memory errors as the program runs
+	Races    target.Races // build with ThreadSanitizer, which finds races between goroutines
 	// Turns builds a program for the tests of cb: every function and every check asks
 	// whether its turn to panic has come, which the environment says as CB_PANIC_AT.
 	Turns bool
@@ -358,8 +359,10 @@ func Build(opts Options) (string, bool) {
 		// Only cb check marks a library, and nothing builds one: it has no main.
 		return Report(file, mistake([]string{"a library reached the emitter, which needs a function main"}), opts), false
 	}
-	how := emit.Options{Sanitize: opts.Sanitize, Target: opts.Target, Lines: traced(opts.Target)}
+	how := emit.Options{Sanitize: opts.Sanitize, Races: opts.Races, Target: opts.Target, Lines: traced(opts.Target)}
 	apart := cold.Apart(program)
+	opts.Target = target.Or(opts.Target)
+	opts.Target.Threads = emit.StartsGoroutines(apart)
 	ir := emit.Emit(apart, how)
 
 	output := opts.Output
@@ -449,6 +452,13 @@ func clangFlags(opts Options) (both []string, linker []string, diags []diag.Diag
 	}
 	if opts.Sanitize {
 		both = append(both, "-fsanitize=address")
+	}
+	if opts.Races != target.NoRaces {
+		both = append(both, "-fsanitize=thread")
+	}
+	if opts.Target.Threads && opts.Target.System == "linux" {
+		// Before glibc 2.34 the functions for threads were in a library of their own.
+		linker = append(linker, "-pthread")
 	}
 	if opts.Target.WASI {
 		// The stack first in memory, with the size it has on other systems, and
@@ -585,10 +595,10 @@ const mostRounds = 4
 
 // measured reports whether the frames of a program are compared with what was counted for
 // them. The stack of WebAssembly has no limit to compare with. The address sanitizer makes
-// its frames in a way that clang reports no size for, and has room for larger ones; one that
-// takes more still is reported by the sanitizer itself, which finds the guard.
+// its frames in a way that clang reports no size for. With any sanitizer there is room for larger
+// ones; one that takes more still is reported by the sanitizer itself, which finds the guard.
 func measured(opts Options) bool {
-	return !opts.Target.WASI && !opts.Sanitize
+	return !opts.Target.WASI && !opts.Sanitize && opts.Races == target.NoRaces
 }
 
 // compile writes the object file that clang makes of LLVM IR with the given arguments, and

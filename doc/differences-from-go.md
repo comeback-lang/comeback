@@ -80,8 +80,15 @@ The features themselves are described, with programs, in the pages of the
   error. What both sides read is made with `shared(...)`. `go s.loop()` gives `s` away, `go
   fill(&buf)` is an error, and so is `go save(p)` where `save` may return an error that
   nobody would see: `go func() { save(p) or { ... } }()` deals with it.
+* The number of threads that run goroutines is set with `CB_PROCS` in the environment, where Go has
+  `GOMAXPROCS`. In a container that is given less processor time, it is less by itself.
 * A goroutine that is started in an `init` function runs once `main` has started, so that it
   never sees a package variable that is still being set.
+* What the C library has gathered for standard output, from `printf` say, is written when the
+  program ends: when `main` returns, with an error or without, and after a panic. Only a fatal
+  error, such as a stack overflow, ends the program at once. A program that has started
+  goroutines writes the other streams of C itself, with `fflush`, and the functions registered
+  with `atexit` are not run: another goroutine may still use what they would free.
 * Two instances of one type are not converted into each other where a type argument alone
   tells them apart. For `type ID[T any] struct{ n int }`, `ID[Symbol](node)` is an error
   for a `node` of type `ID[Node]`: the program makes the other value, `ID[Symbol]{n: node.n}`.

@@ -50,6 +50,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -266,6 +267,23 @@ func CheckRunWith(c Case, run Runner, flags []string) []string {
 		return []string{"running cb: " + err.Error()}
 	}
 	return compareRun(c, res)
+}
+
+// CheckInAnyOrder returns every way in which a run of the program of a case missed its
+// expectations, where goroutines run on several threads: the lines of the output come in any order.
+func CheckInAnyOrder(c Case, res Result) []string {
+	want, problems := expected(c)
+	if len(problems) > 0 {
+		return problems
+	}
+	want.Stdout, res.Stdout = sortedLines(want.Stdout), sortedLines(res.Stdout)
+	return want.missed(res)
+}
+
+func sortedLines(text string) string {
+	lines := strings.SplitAfter(text, "\n")
+	slices.Sort(lines)
+	return strings.Join(lines, "")
 }
 
 // CheckRunWASI builds a run case for wasm32-wasip1 with the flags given, into the module

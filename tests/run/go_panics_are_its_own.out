@@ -8,7 +8,7 @@ cleanup of c
 second panic of main, inside
 second panic of b, inside
 second panic of d, inside
+cleanup of main
 cleanup of b
 cleanup of d
 end
-cleanup of main

@@ -9,9 +9,9 @@ import (
 // the stacks of those that have ended serve the next.
 
 type totals struct {
-	ended int
-	sum   int
-	half  float64
+	ended  int
+	sum    int
+	halves int
 }
 
 func worker(id int, rounds int, into unsafe.Ptr[totals]) {
@@ -34,9 +34,17 @@ func worker(id int, rounds int, into unsafe.Ptr[totals]) {
 		panic("a register of another goroutine")
 	}
 	unsafe {
-		into.ended++
-		into.sum += len(xs)
-		into.half += x
+		unsafe.AtomicAdd(unsafe.Addr(&into.sum), len(xs))
+		unsafe.AtomicAdd(unsafe.Addr(&into.halves), int(2*x))
+		unsafe.AtomicAdd(unsafe.Addr(&into.ended), 1)
+	}
+}
+
+func wait(on unsafe.Ptr[totals], n int) {
+	unsafe {
+		for unsafe.AtomicLoad(unsafe.Addr(&on.ended)) < n {
+			runtime.Yield()
+		}
 	}
 }
 
@@ -47,16 +55,12 @@ func main() {
 		for i := range 1500 {
 			go worker(i, 6, at)
 		}
-		for at.ended < 1500 {
-			runtime.Yield()
-		}
-		println(at.ended, at.sum, at.half)
+		wait(at, 1500)
+		println(at.ended, at.sum, at.halves)
 		for i := range 2000 {
 			go worker(i%10, 1, at)
 		}
-		for at.ended < 3500 {
-			runtime.Yield()
-		}
+		wait(at, 3500)
 		println(at.ended, at.sum)
 	}
 }

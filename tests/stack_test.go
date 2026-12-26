@@ -452,7 +452,7 @@ type worker struct {
 }
 
 func (w worker) down(n int) int {
-	if n%50 == 0 {
+	if n < 1000 && n%50 == 0 {
 		runtime.Yield()
 	}
 	return w.down(n+1) + 1
@@ -1190,7 +1190,7 @@ func TestRoomForStacks(t *testing.T) {
 		stdout, report, note      string
 	}{
 		{"a limit on addresses", "1MB", "1500000", "1000", "the first\n1000 values\n", none, "note: the system gave no more: `ulimit -v` and `ulimit -d` limit what a program can have\n"},
-		{"the largest stacks", "1GB", "unlimited", "1", "the first\n1 values\n", none + "4097 goroutines that have not ended\n", "note: a program can have 4096 goroutines beside the first with stacks of this size, and more with a smaller `--stack-size`\n"},
+		{"the largest stacks", "1GB", "unlimited", "1", "the first\n1 values\n", none + "4162 goroutines that have not ended\n", "note: a program is sure of room for 4096 goroutines beside the first with stacks of this size, and for more with a smaller `--stack-size`\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -1204,6 +1204,8 @@ func TestRoomForStacks(t *testing.T) {
 				t.Fatalf("%v, status %d\n%s", err, res.Exit, res.Stderr)
 			}
 			cmd := exec.Command("sh", "-c", "ulimit -v "+test.limit+" && exec \"$0\"", program)
+			// There is room for what each thread keeps besides, which a program of one thread has most of.
+			cmd.Env = append(os.Environ(), "CB_PROCS=1")
 			var stdout, stderr strings.Builder
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			err := cmd.Run()
