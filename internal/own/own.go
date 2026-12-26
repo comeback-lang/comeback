@@ -69,7 +69,7 @@ func followed(p mir.Program, skip []bool) []diag.Diagnostic {
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, again: again[i]}
+		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, told: map[string]int{}, again: again[i]}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -171,6 +171,9 @@ type checker struct {
 	// said has the mistakes that were reported: one message for a value that is used
 	// several times after one move.
 	said map[string]bool
+	// told has where in diags the message on a variable stands that ends before a deferred
+	// call has run: the variable may end at several places, and the message is one.
+	told map[string]int
 	// again is set for a function literal that is held as a value: it may run more
 	// than once, and what it captured is the same on every run.
 	again bool

@@ -8,7 +8,7 @@ error[E0813]: `f` does not live until the function returns, where a deferred cal
    |     ~ `f` is freed here, where its scope ends
    |
 note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
-help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns
 help: or declare `f` in the outermost block of the function, so that it lives until the function returns
 
 error[E0812]: `ys` is given another value while `f` borrows from it for writing

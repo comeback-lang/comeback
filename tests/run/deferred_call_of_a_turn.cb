@@ -1,0 +1,80 @@
+package main
+
+// The ways out for a deferred call that uses a variable of a loop: the value goes to a deferred
+// function literal, the call has a `clone`, or a function does what one turn does.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func (f inout File) Flush() { println("flushed", f.name) }
+
+type Book struct{ names []string }
+
+func (b Book) Count() { println(len(b.names)) }
+
+func fill(b inout Book) {
+	b.names = append(b.names, "x")
+	println("filled", len(b.names))
+}
+
+func takenOver(n int) {
+	for i := 0; i < n; i++ {
+		f := File{name: "a" + string(rune('0' + i))}
+		defer func(f sink File) { f.Flush() }(f)
+		if i == 1 {
+			return
+		}
+	}
+}
+
+func filled(n int) {
+	for i := 0; i < n; i++ {
+		b := Book{names: []string{"b"}}
+		defer func(b sink Book) { fill(&b) }(b)
+		if i == 0 {
+			continue
+		}
+		println("turn", i)
+	}
+}
+
+func cloned(n int) {
+	for i := 0; i < n; i++ {
+		b := Book{names: []string{"c", "c"}}
+		defer clone(b).Count()
+		fill(&b)
+	}
+}
+
+func called(n int) {
+	for i := 0; i < n; i++ {
+		f := func() { println("called", n) }
+		defer func(f sink func()) { f() }(f)
+		g := func() { println("called itself", n) }
+		defer g()
+		if i == 0 {
+			continue
+		}
+	}
+}
+
+func turn(i int) {
+	f := File{name: "t" + string(rune('0' + i))}
+	defer f.Flush()
+	println("turn", f.name)
+}
+
+func inFunction(n int) {
+	for i := 0; i < n; i++ {
+		turn(i)
+	}
+}
+
+func main() {
+	takenOver(3)
+	filled(2)
+	cloned(2)
+	called(2)
+	inFunction(2)
+}

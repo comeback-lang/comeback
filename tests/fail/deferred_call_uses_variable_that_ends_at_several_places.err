@@ -1,0 +1,79 @@
+error[E0813]: `f` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_uses_variable_that_ends_at_several_places.cb:24:14
+   |
+24 |         defer show(f)
+   |                    ^ `f` is lent to a deferred call here, until the function returns
+  ...
+34 |     }
+   |     ~ `f` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: defer a function literal that takes the value over, as in `defer func(f sink File) { ... }(f)`: the value then belongs to the call, which frees it when it has run
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `f` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_uses_variable_that_ends_at_several_places.cb:41:9
+   |
+41 |         defer f.Flush()
+   |               ^ a deferred call uses `f` here, and it runs when the function returns
+  ...
+45 |     }
+   |     ~ `f` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: defer a function literal that takes the value over, as in `defer func(f sink File) { ... }(f)`: the value then belongs to the call, which frees it when it has run
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `b` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_uses_variable_that_ends_at_several_places.cb:51:9
+   |
+51 |         defer b.Count()
+   |               ^ `b` is lent to a deferred call here, until the function returns
+  ...
+55 |     }
+   |     ~ `b` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `b` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_uses_variable_that_ends_at_several_places.cb:61:14
+   |
+61 |         defer fill(&b)
+   |                    ^^ a deferred call uses `b` here, and it runs when the function returns
+  ...
+65 |     }
+   |     ~ `b` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: defer a function literal that takes the value over, as in `defer func(b sink Book) { ... }(b)`: the value then belongs to the call, which frees it when it has run
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `b` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_uses_variable_that_ends_at_several_places.cb:71:24
+   |
+71 |         defer func() { fill(&b) }()
+   |                              ^ a deferred call uses `b` here, and it runs when the function returns
+  ...
+75 |     }
+   |     ~ `b` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `b` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_call_uses_variable_that_ends_at_several_places.cb:81:9
+   |
+81 |         defer b.Count()
+   |               ^ `b` is lent to a deferred call here, until the function returns
+  ...
+86 |     }
+   |     ~ `b` is freed here, where its scope ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
+help: give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here
+help: or declare `b` in the outermost block of the function, so that it lives until the function returns
+
+cb: found 6 errors; run `cb explain E0813` to read more about the first

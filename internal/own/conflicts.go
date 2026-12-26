@@ -994,6 +994,7 @@ const (
 	deferOwned  = "or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`"
 	deferCopied = "or give the deferred call a value of its own: a copy, or a `clone`"
 	deferCloned = "give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here"
+	deferWhole  = "defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns"
 )
 
 // ownedForm rewrites the ways out that a view does not have: a copy of one borrows what it
@@ -1005,7 +1006,7 @@ func (c *checker) ownedForm(x clash, l loan, help []string) []string {
 		out := []string{}
 		for _, h := range help {
 			if h == deferCloned {
-				h = "defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns"
+				h = deferWhole
 			}
 			out = append(out, h)
 		}
@@ -1671,6 +1672,21 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 	switch {
 	case x.acc.how == accFree:
 		c.said["gone "+strconv.Itoa(int(x.acc.span.Start))] = true
+		// A `continue`, a `break`, a `return` and the end of the block all end the variable.
+		// That is one mistake, and the last of these places is shown.
+		key := "deferred " + strconv.Itoa(int(l.span.Start)) + " " + strconv.Itoa(int(x.acc.place.Root))
+		turn := c.comesRound(x.block)
+		_, named := c.variable(x.acc.place)
+		if at, told := c.told[key]; told {
+			if x.acc.span.Start > c.diags[at].Related[0].Span.Start {
+				c.diags[at].Related[0].Span = x.acc.span
+			}
+			if named && turn {
+				c.diags[at].Help = c.deferGone(l, what, method, true)
+			}
+			return
+		}
+		c.told[key] = len(c.diags)
 		d.Code = diag.BorrowOutlives
 		d.Message = what + " does not live until the function returns, where a deferred call uses it"
 		d.Primary = given
@@ -1680,16 +1696,14 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 			d.Related[0].Text = what + " ends here, with the block that declares it"
 			d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable ends where the block that declares it ends, and a variable that a loop declares at the end of every turn"}
 		}
-		d.Help = []string{"to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call", "or declare " + what + " in the outermost block of the function, so that it lives until the function returns"}
-		if _, named := c.variable(x.acc.place); !named {
+		d.Help = c.deferGone(l, what, method, turn)
+		if !named {
 			// A value the statement made, which no variable holds, lent to be changed.
 			d.Message = "a value that no variable holds does not live until the function returns, where a deferred call uses it"
 			d.Primary.Text = "the deferred call is lent a value that no variable holds here, and it runs when the function returns"
 			d.Related[0].Text = "the value is freed here, where its statement ends"
 			d.Notes = []string{"a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends"}
 			d.Help = []string{"give the value a name in the outermost block of the function, and defer the call with that variable"}
-		} else if method {
-			d.Help = []string{"declare " + what + " in the outermost block of the function, so that it lives until the function returns"}
 		}
 	case x.acc.how == accMove:
 		d.Code = diag.MovedWhileBorrowed
@@ -1835,6 +1849,40 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 		d.Related = append(d.Related, diag.Label{Span: x.use, Text: runs})
 	}
 	c.diags = append(c.diags, d)
+}
+
+// deferGone returns the ways out for a variable that ends before a deferred call that uses
+// it has run. turn is set where a turn of a loop declares the variable.
+func (c *checker) deferGone(l loan, what string, method bool, turn bool) []string {
+	T, help := c.p.Types, []string{}
+	t := mir.PlaceType(c.p, c.f, l.place)
+	name := strings.Trim(what, "`")
+	switch {
+	case method:
+		// The function value holds its receiver, and no other can be given to the call.
+	case c.f.Locals[l.place.Root].Carried && l.literal:
+		help = append(help, "make the function value in the deferred function literal: it is then made where it is used, when the function returns")
+	case c.f.Locals[l.place.Root].Carried:
+		// It borrows, and has no clone and cannot be given away.
+		help = append(help, deferWhole)
+	case l.literal || l.carrier.End > l.carrier.Start || c.f.Locals[l.place.Root].Dependent:
+		// A function literal names the variable, the deferred one or one that a variable
+		// holds, or the variable is a window.
+		help = append(help, "to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call")
+	case l.kind == loanShared && T.Cloneable(t):
+		help = append(help, deferCloned)
+	case len(l.place.Proj) == 0:
+		help = append(help, "defer a function literal that takes the value over, as in `defer func("+name+" sink "+T.String(t)+") { ... }("+name+")`: the value then belongs to the call, which frees it when it has run")
+	}
+	out := "declare " + what + " in the outermost block of the function, so that it lives until the function returns"
+	if turn {
+		out = "put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn"
+	}
+	if len(help) > 0 {
+		out = "or " + out
+	}
+	help = append(help, out)
+	return help
 }
 
 // placedOnce reports whether one statement of the function gives a borrow its place:

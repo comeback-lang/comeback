@@ -4614,6 +4614,16 @@ stands, and belongs to the call.
         defer func(n int) { println(n) }(i)
     }
 
+A call that changes the value, or that uses one with a cleanup method, takes it over:
+
+    for name := range 3 {
+        f := open(name)
+        defer func(f sink File) { f.Flush() }(f)
+    }
+
+Where the call does not have to wait for the function, put what one turn does into a
+function of its own. What that one defers runs when it returns, at the end of the turn.
+
 The same holds for a borrow that a loop makes in every turn, as r in
 for _, r := range &rows: a deferred call that is lent r would hold it after the turn
 ended. Do in the loop what does not have to wait, or defer one call outside the loop

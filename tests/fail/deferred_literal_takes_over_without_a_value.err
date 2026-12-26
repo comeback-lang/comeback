@@ -20,7 +20,7 @@ error[E0813]: `b` does not live until the function returns, where a deferred cal
    |
 note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
 help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
-help: or declare `b` in the outermost block of the function, so that it lives until the function returns
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
 
 error[E0704]: `p` is used before it has a value
   at fail/deferred_literal_takes_over_without_a_value.cb:32:8

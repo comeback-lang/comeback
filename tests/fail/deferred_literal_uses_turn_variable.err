@@ -8,6 +8,6 @@ error[E0813]: `xs` does not live until the function returns, where a deferred ca
   |
 note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends, and a variable that a loop declares at the end of every turn
 help: to use the value it has now, pass it to the deferred function as an argument: an argument is computed where the `defer` statement stands, and a copy, a `clone` or a value that is given away belongs to the call
-help: or declare `xs` in the outermost block of the function, so that it lives until the function returns
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
 
 cb: found 1 error; run `cb explain E0813` to read more about it
