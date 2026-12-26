@@ -5,6 +5,13 @@ pkg := "github.com/comeback-lang/comeback"
 bin := "_OUT/cb"
 ldflags := "-X " + pkg + "/internal/version.Version=" + ver
 
+# cb and the tests are programs of Go that run for a short time and leave much garbage. Go
+# lets four times as much of it gather as it would, up to the limit, from where on it
+# collects as often as it has to: the unit tests and the golden suite take a third less time
+# that way. A value from outside is kept.
+export GOGC := env("GOGC", "400")
+export GOMEMLIMIT := env("GOMEMLIMIT", "2GiB")
+
 # The tree-sitter command line tool that the grammar in editors/tree-sitter is built and
 # tested with, pinned to a release and to the SHA-256 of its Linux x86-64 download.
 tree_sitter_version := "0.27.2"

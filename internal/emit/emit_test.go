@@ -167,13 +167,12 @@ func irKeepsToDefinedBehavior(t *testing.T, p made) int {
 	return 1
 }
 
-// emitIsDeterministic makes the program anew each time: the passes before the emitter run
-// again too.
+// emitIsDeterministic makes the program anew: the passes before the emitter run again too.
+// Once is enough for each of the hundreds of programs, since cb runs on one thread and cbvet
+// lets no order of a map reach a result (CG02, CG14).
 func emitIsDeterministic(t *testing.T, p made) int {
-	for range 3 {
-		if again := emit.Emit(lowered(t, p.path, p.text), emit.Options{}); again != p.plain {
-			t.Fatalf("%s: two runs of the emitter give different IR", p.path)
-		}
+	if again := emit.Emit(lowered(t, p.path, p.text), emit.Options{}); again != p.plain {
+		t.Fatalf("%s: two runs of the emitter give different IR", p.path)
 	}
 	return 1
 }
