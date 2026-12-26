@@ -1,0 +1,45 @@
+error[E0439]: the package variable `plain` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_of_interface_type_never_cleaned_up.cb:17:19
+   |
+ 5 | func (f inout File) cleanup() { println("closed", f.name) }
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+17 | var plain Named = File{name: "a"}
+   |                   ^^^^^^^^^^^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `converted` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_of_interface_type_never_cleaned_up.cb:18:23
+   |
+ 5 | func (f inout File) cleanup() { println("closed", f.name) }
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+18 | var converted = Named(File{name: "b"})
+   |                       ^^^^^^^^^^^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `optional` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_of_interface_type_never_cleaned_up.cb:19:23
+   |
+ 5 | func (f inout File) cleanup() { println("closed", f.name) }
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+19 | var optional Named? = File{name: "c"}
+   |                       ^^^^^^^^^^^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `both` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_of_interface_type_never_cleaned_up.cb:20:25
+   |
+ 5 | func (f inout File) cleanup() { println("closed", f.name) }
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+20 | var both = Named?(Named(File{name: "d"}))
+   |                         ^^^^^^^^^^^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+cb: found 4 errors; run `cb explain E0439` to read more about the first

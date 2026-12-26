@@ -23,7 +23,16 @@ func inside(m inout map[string]Part) {
 	}
 }
 
+// The entry is not unwrapped, which would not help.
+func plain(m inout map[string]Part) {
+	unsafe {
+		n := unsafe.Addr(&m["a"].n)
+		println(*n)
+	}
+}
+
 func main() {
+	plain(&map[string]Part{})
 	grows(&map[string]int{"a": 1})
 	inside(&map[string]Part{})
 }

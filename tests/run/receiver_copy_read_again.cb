@@ -1,0 +1,155 @@
+package main
+
+import "unsafe"
+
+// A method with a plain receiver whose copy is read by what runs after the write, wherever it is
+// written: a loop's condition, a deferred literal, a function that is given a way out.
+
+type Reader interface {
+	Read(n inout int)
+}
+
+type Count struct{ n unsafe.Cell[int] }
+
+func (c Count) add(by int) {
+	unsafe {
+		*unsafe.CellData(&c.n) += by
+	}
+}
+
+func (c Count) get() int {
+	unsafe {
+		return *unsafe.CellData(&c.n)
+	}
+}
+
+type Logger struct{ log func(n inout int) }
+
+func (l Logger) show(n inout int) {
+	l.log(&n)
+}
+
+type Out struct{ to Logger }
+
+func send(n inout int, o Out) {
+	o.to.show(&n)
+}
+
+type Timer struct {
+	left  int
+	stage int
+	limit int?
+}
+
+func (t inout Timer) step() {
+	t.left--
+}
+
+func (t inout Timer) enter(stage int) {
+	t.stage = stage
+}
+
+// The condition is asked again after each step.
+func (t Timer) Ticks() {
+	for ; t.left > 0; t.step() {
+		println("tick")
+	}
+	for ; t.stage > 0; t.stage-- {
+		println("stage", t.stage)
+	}
+}
+
+// The literal reads the copy when the method ends.
+func (t Timer) Run() {
+	defer func() {
+		if recover() != none {
+			println("failed at stage", t.stage)
+		}
+	}()
+	t.enter(1)
+	panic("no")
+}
+
+func (t Timer) RunOn() {
+	defer func() { println("left at stage", t.stage) }()
+	t.stage = 2
+}
+
+// What is called is known only to the running program.
+func (t Timer) Visit(f func(n inout int)) {
+	f(&t.left)
+	f(&t.stage)
+}
+
+func (t Timer) Fill(r Reader) {
+	r.Read(&t.left)
+}
+
+// The functions are given a way out, in the receiver, in an argument and deep in one.
+func (t Timer) Log(l Logger, o Out) {
+	l.show(&t.left)
+	send(&t.stage, o)
+}
+
+// A raw pointer reads what is written after it was made.
+func (t Timer) Raw() {
+	p := unsafe.Addr(&t.left)
+	t.step()
+	unsafe {
+		println("raw", *p)
+	}
+}
+
+// Whether the limit is there is read, and nothing else of it.
+func (t Timer) Limited(limit int?) {
+	t.limit = limit
+	n := &t.limit or {
+		println("no limit")
+		return
+	}
+	n = 0
+	println("a limit")
+}
+
+type Conn struct {
+	hits  shared Count
+	tries int
+}
+
+func (c inout Conn) send() {
+	c.tries++
+	c.hits.add(1)
+}
+
+// The copy counts in what it shares with the value of the caller.
+func (c Conn) Ping() {
+	c.send()
+}
+
+type Tens struct{ calls shared Count }
+
+func (t Tens) Read(n inout int) {
+	n += 10
+	t.calls.add(n)
+}
+
+func main() {
+	t := Timer{left: 2, stage: 1}
+	t.Ticks()
+	t.Run()
+	t.RunOn()
+	total := 0
+	t.Visit(func(n inout int) { total += n })
+	println("total", total)
+	calls := shared(Count{})
+	t.Fill(Tens{calls: calls})
+	println("calls", calls.get())
+	t.Log(Logger{log: func(n inout int) { println("log", n) }}, Out{to: Logger{log: func(n inout int) { println("out", n) }}})
+	t.Raw()
+	t.Limited(none)
+	t.Limited(3)
+	c := Conn{hits: shared(Count{})}
+	c.Ping()
+	c.Ping()
+	println("hits", c.hits.get(), c.tries)
+}

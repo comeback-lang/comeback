@@ -1220,6 +1220,41 @@ func (t Table) MayHoldString(x Type) bool {
 	})
 }
 
+// LeadsOut reports whether a function that is lent a value of a type for reading may change
+// something through it, or reach something that lies outside of it: a function value, a shared
+// value, a raw pointer or a cell lies in it or behind it, or its type does not say what does.
+func (t Table) LeadsOut(x Type) bool {
+	return t.leadsOut(x, map[Type]bool{})
+}
+
+func (t Table) leadsOut(x Type, seen map[Type]bool) bool {
+	if x == Invalid {
+		return true
+	}
+	return t.leadsTo(x, seen, func(at Type) bool {
+		switch t.Under(at) {
+		case KindFunc, KindShared, KindRaw:
+			return true
+		case KindParam:
+			set, known := t.StandsFor(at)
+			for _, each := range set {
+				if t.leadsOut(each, seen) {
+					return true
+				}
+			}
+			return !known
+		case KindInterface:
+			for i := 0; i < t.NumMembers(at); i++ {
+				if t.leadsOut(t.Member(at, i), seen) {
+					return true
+				}
+			}
+			return t.NumMembers(at) == 0
+		}
+		return t.IsCell(at)
+	})
+}
+
 // HoldsBytes reports whether a slice of bytes lies in a value of a type, or behind it.
 func (t Table) HoldsBytes(x Type) bool {
 	return t.leadsTo(x, map[Type]bool{}, func(at Type) bool {

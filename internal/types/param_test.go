@@ -490,6 +490,7 @@ func TestParamCycles(t *testing.T) {
 		T.Cloneable(p)
 		T.HoldsRaw(p)
 		T.HoldsCell(p)
+		T.LeadsOut(p)
 		T.HoldsDynamic(p)
 		T.ZeroCleans(p)
 		// A slice keeps its values elsewhere, so the variable itself holds no cleanup

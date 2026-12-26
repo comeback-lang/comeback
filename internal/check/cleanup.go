@@ -410,42 +410,56 @@ func (c *checker) ofCopy(obj int32) bool {
 // call that the place is lent to for writing, or 0.
 func (c *checker) receiverWritten(node int32, call int32) {
 	if c.recvWrite != 0 {
+		if c.recvCall == 0 && call != 0 {
+			// The call may read what was written before it, so it is the call that is reported.
+			c.recvWrite, c.recvCall = node, call
+		}
 		return
 	}
-	c.recvWrite, c.recvCall, c.recvAfter = node, call, c.stmtEnd
-	// A write in a loop, or in a function literal, may run before a read that stands
-	// above it.
-	c.recvAgain = c.fn >= 0 && c.info.Funcs[c.fn].Lit
-	for _, t := range c.targets {
-		c.recvAgain = c.recvAgain || t.loop
+	c.recvWrite, c.recvCall, c.recvFrom = node, call, c.stmtEnd
+	switch {
+	case c.fn >= 0 && c.info.Funcs[c.fn].Lit:
+		// A function literal may run before a read that stands above it.
+		c.recvFrom = 0
+	case c.loopFrom != 0:
+		// A loop runs its condition again, and what its body holds above the write.
+		c.recvFrom = c.loopFrom
 	}
 }
 
 // receiverLentTo records a call whose results nobody uses as a write to the copy a method has
 // of its receiver, where that is all it is lent for writing. What a call is given besides that
 // leads out of the method, as a function value or a second place does, may be what the call is
-// made for: then it reads the copy.
+// made for: then it reads the copy. So may a function that only the running program knows.
 func (c *checker) receiverLentTo(call int32) {
 	if c.copyRecv == 0 {
 		return
 	}
+	T := &c.info.Types
 	n := c.tree.Node(call)
 	places := []int32{}
-	if fun := c.strip(n.A); c.tree.Node(fun).Kind == syntax.NodeSelector && c.info.Calls[call].Kind == CallMethod {
+	switch c.info.Calls[call].Kind {
+	case CallFunc, CallBuiltin:
+	case CallMethod:
+		on := c.tree.Node(c.strip(n.A)).A
 		if f := c.info.Funcs[c.info.Calls[call].Func]; f.Recv != 0 && c.info.Objects[f.Recv].Mode == types.ModeInout {
-			places = append(places, c.tree.Node(fun).A)
+			places = append(places, on)
+		} else if T.LeadsOut(c.info.TypeOf[c.strip(on)]) {
+			return
 		}
+	default:
+		return
 	}
 	for i := 0; i < c.tree.ListLen(n.B); i++ {
 		arg := c.tree.ListAt(n.B, i)
 		if c.isBorrow(arg) {
 			places = append(places, c.operandOf(arg))
-		} else if c.leadsOut(c.info.TypeOf[arg]) {
+		} else if T.LeadsOut(c.info.TypeOf[c.strip(arg)]) {
 			return
 		}
 	}
 	for _, place := range places {
-		if !c.ofCopy(c.rootOf(place)) {
+		if !c.ofCopy(c.rootOf(place)) || T.LeadsOut(c.info.TypeOf[c.strip(place)]) {
 			return
 		}
 	}
@@ -453,16 +467,6 @@ func (c *checker) receiverLentTo(call int32) {
 		c.spareRead(place)
 		c.receiverWritten(place, call)
 	}
-}
-
-// leadsOut reports whether a function that is given a value of a type can change something
-// through it that outlives the call.
-func (c *checker) leadsOut(t types.Type) bool {
-	T := &c.info.Types
-	if t == types.Invalid {
-		return true
-	}
-	return T.Under(t) == types.KindFunc || T.Under(t) == types.KindInterface || T.IsShared(t) || T.IsRaw(t) || T.HoldsCell(t)
 }
 
 // spareRead takes the name that a place begins with from those that are read: the place is
@@ -474,7 +478,7 @@ func (c *checker) spareRead(place int32) {
 		case n.Kind == syntax.NodeIdent:
 			c.recvSpared = append(c.recvSpared, place)
 			return
-		case n.Kind == syntax.NodeSelector, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeUnary, n.Kind == syntax.NodeOr:
+		case n.Kind == syntax.NodeSelector, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeUnary:
 			place = n.A
 		default:
 			return
@@ -486,11 +490,11 @@ func (c *checker) spareRead(place int32) {
 // its own copy of the receiver and never reads what it wrote, so the method changes
 // nothing.
 func (c *checker) copyChanged(fi int32) {
-	if c.copyRecv == 0 || c.recvWrite == 0 {
+	if c.copyRecv == 0 || c.recvWrite == 0 || c.recvKept {
 		return
 	}
 	for _, node := range c.recvReads {
-		if (c.recvAgain || c.span(node).Start >= c.recvAfter) && !oneOf(c.recvSpared, node) {
+		if c.span(node).Start >= c.recvFrom && !oneOf(c.recvSpared, node) {
 			return
 		}
 	}
@@ -590,9 +594,13 @@ func (c *checker) neverCleaned(obj int32, value int32) bool {
 	}
 	found := c.cleaned(o.Type, false, map[types.Type]bool{}, []types.Type{})
 	at := c.span(o.Ident)
-	if len(found) == 0 && value != 0 && c.info.Types.Under(o.Type) == types.KindInterface {
-		found = c.cleaned(c.info.TypeOf[c.strip(value)], false, map[types.Type]bool{}, []types.Type{})
-		at = c.span(value)
+	if T := &c.info.Types; len(found) == 0 && value != 0 && (T.Under(o.Type) == types.KindInterface || T.Kind(T.Underlying(o.Type)) == types.KindOptional && T.Under(T.Elem(T.Underlying(o.Type))) == types.KindInterface) {
+		held := c.strip(value)
+		for c.tree.Node(held).Kind == syntax.NodeCall && c.info.Calls[held].Kind == CallConversion && c.tree.ListLen(c.tree.Node(held).B) == 1 {
+			held = c.strip(c.tree.ListAt(c.tree.Node(held).B, 0))
+		}
+		found = c.cleaned(c.info.TypeOf[held], false, map[types.Type]bool{}, []types.Type{})
+		at = c.span(held)
 	}
 	if len(found) == 0 {
 		return false

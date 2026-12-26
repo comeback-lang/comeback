@@ -1,0 +1,63 @@
+error[E0437]: method `Send` lends its own copy of the receiver `r` for writing, and what is written is lost
+  at fail/receiver_copy_lent_after_change.cb:21:2
+   |
+19 | func (r Report) Send() {
+   |       ~ `r` is declared in the default mode: the method gets a copy of the caller's `Report`
+20 |     r.seq = 4
+21 |     r.flush()
+   |     ^ `r.flush` may change this, which is the copy and gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method, and the value the method was called on stays as it was
+help: if only a copy is meant to change, say so with a variable of its own: `own := r`
+help: to change the caller's value, declare the receiver `inout`
+   |
+19 | func (r inout Report) Send() {
+   |         +++++
+
+error[E0437]: method `Clear` changes its own copy of the receiver `r`, and nothing else
+  at fail/receiver_copy_lent_after_change.cb:28:3
+   |
+25 | func (r Report) Clear() {
+   |       ~ `r` is declared in the default mode: the method gets a copy of the caller's `Report`
+  ...
+28 |         r.sent[i] = false
+   |         ^^^^^^^^^ this changes the copy, which is gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed
+help: to change the caller's value, declare the receiver `inout`
+   |
+25 | func (r inout Report) Clear() {
+   |         +++++
+
+error[E0437]: method `Reset` changes its own copy of the receiver `r`, and nothing else
+  at fail/receiver_copy_lent_after_change.cb:35:3
+   |
+33 | func (r Report) Reset() {
+   |       ~ `r` is declared in the default mode: the method gets a copy of the caller's `Report`
+34 |     for i := 0; i < len(r.sent); i++ {
+35 |         r.sent[i] = true
+   |         ^^^^^^^^^ this changes the copy, which is gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed
+help: to change the caller's value, declare the receiver `inout`
+   |
+33 | func (r inout Report) Reset() {
+   |         +++++
+
+error[E0437]: method `Later` lends its own copy of the receiver `r` for writing, and what is written is lost
+  at fail/receiver_copy_lent_after_change.cb:41:9
+   |
+39 | func (r Report) Later() {
+   |       ~ `r` is declared in the default mode: the method gets a copy of the caller's `Report`
+40 |     if at := &r.at {
+41 |         bump(&at)
+   |               ^^ `bump` may change this, which is part of the copy and gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method, and the value the method was called on stays as it was
+help: if only a copy is meant to change, say so with a variable of its own: `own := r`
+help: to change the caller's value, declare the receiver `inout`
+   |
+39 | func (r inout Report) Later() {
+   |         +++++
+
+cb: found 4 errors; run `cb explain E0437` to read more about the first

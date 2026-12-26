@@ -4,7 +4,7 @@ error[E0803]: `unsafe.Addr` takes the address of a place, and an entry of a map 
 13 |         p := unsafe.Addr(&m["a"] or { return })
    |                           ^^^^^^ a map moves its entries when it grows
    |
-help: copy the entry into a variable, and take the address of that
+help: store what the pointer shall point to in a variable of its own, and take the address of that
 
 error[E0803]: `unsafe.Addr` takes the address of a place, and an entry of a map has none that lasts
   at fail/addr_of_map_entry_behind_or.cb:21:25
@@ -12,6 +12,14 @@ error[E0803]: `unsafe.Addr` takes the address of a place, and an entry of a map 
 21 |         size := unsafe.Addr(&(m["a"] or { return }).sizes[1])
    |                               ^^^^^^ a map moves its entries when it grows
    |
-help: copy the entry into a variable, and take the address of that
+help: store what the pointer shall point to in a variable of its own, and take the address of that
 
-cb: found 2 errors; run `cb explain E0803` to read more about the first
+error[E0803]: `unsafe.Addr` takes the address of a place, and an entry of a map has none that lasts
+  at fail/addr_of_map_entry_behind_or.cb:29:21
+   |
+29 |         n := unsafe.Addr(&m["a"].n)
+   |                           ^^^^^^ a map moves its entries when it grows
+   |
+help: store what the pointer shall point to in a variable of its own, and take the address of that
+
+cb: found 3 errors; run `cb explain E0803` to read more about the first

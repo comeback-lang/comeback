@@ -1,0 +1,51 @@
+package main
+
+type Report struct {
+	seq  int
+	sent [3]bool
+	at   int?
+}
+
+func (r inout Report) flush() {
+	println("report", r.seq)
+	r.sent[0] = true
+}
+
+func bump(n inout int) {
+	n++
+}
+
+// The call reads what was assigned before it: the call is what is reported, and not the assignment.
+func (r Report) Send() {
+	r.seq = 4
+	r.flush()
+}
+
+// What is read once, before the loop, is not read after the change.
+func (r Report) Clear() {
+	println("clearing", r.seq)
+	for i := range r.sent {
+		r.sent[i] = false
+	}
+}
+
+// The length of an array is part of its type, and nothing is read for it.
+func (r Report) Reset() {
+	for i := 0; i < len(r.sent); i++ {
+		r.sent[i] = true
+	}
+}
+
+func (r Report) Later() {
+	if at := &r.at {
+		bump(&at)
+	}
+}
+
+func main() {
+	r := Report{seq: 1}
+	r.Send()
+	r.Clear()
+	r.Reset()
+	r.Later()
+}

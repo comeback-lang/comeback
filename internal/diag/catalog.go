@@ -1974,7 +1974,8 @@ Compare explicitly:
 `},
 	{MisplacedBranch, "a break, continue or fallthrough that stands where it cannot be used", `
 break leaves a loop or a switch, and continue goes on with the next round of a loop;
-both must be inside one. With a label they must be inside the statement the label names.
+both must be inside one. With a label they must be inside the statement the label names,
+and the label stands on the line above that loop or switch.
 fallthrough must be the last statement of a case that has another case after it.
 
 Example of the mistake:
@@ -2380,11 +2381,28 @@ declares its receiver inout:
 The call does not change: c.Add() lends c for writing, as Go takes the address for a
 pointer receiver.
 
+The same is said of a method that lends its copy, or a part of it, to a call which may
+change it and yields nothing:
+
+    func (c Counter) Twice() {
+        c.step()    // step declares its receiver inout
+        c.step()
+    }
+
 A method that changes its copy and then uses it is not a mistake, and is accepted:
 
     func (c Counter) Next() Counter {
         c.n++
         return c
+    }
+
+So is a call that is given a way out of the method, such as a function value, a shared value
+or a second variable to change, since it may be made for what it does there. Where a call is
+made for something else, a variable says that only a copy is meant to change:
+
+    func (c Counter) Try() {
+        own := c
+        own.step()
     }
 `},
 	{TooLargeForTarget, "a type too large for the target the program is built for", `
@@ -2430,7 +2448,13 @@ Example of the mistake:
     }
 
 The same holds for a type that has such a value somewhere in it: a slice, a map, a pointer
-or a shared value of Logs, or a struct with a field that is one.
+or a shared value of Logs, or a struct with a field that is one. A variable of an interface
+type is asked for the value it is declared with.
+
+Some values stay allowed. What a cell holds may be taken out while the program runs, a raw
+pointer owns nothing, and what is given to the blank name _ is cleaned up at once. What an
+interface value got from a call, or holds in an element, is not known here, and is not
+reported.
 
 Keep the value in a variable of main, and lend it to the functions that use it. It is then
 cleaned up when main returns:

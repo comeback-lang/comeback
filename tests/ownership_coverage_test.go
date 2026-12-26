@@ -485,7 +485,7 @@ var ownershipRules = []rule{
 			{"what_or_finds_read_in_place", "(c.held.(Leaf) or { return -4 }).name"}, {"what_or_finds_read_in_place", "return (t.left or { return none }).Find(key)"},
 			{"what_or_finds_read_in_place", "len(m[\"a\"] or { return -1 })"},
 		},
-		fails: []string{"what_or_finds_only_read", "what_or_finds_changed_meanwhile", "what_or_finds_taken_out", "mutating_func_called_through_window"},
+		fails: []string{"what_or_finds_only_read", "what_or_finds_changed_meanwhile", "what_or_finds_taken_out", "or_read_in_place_helps", "mutating_func_called_through_window"},
 	},
 	{
 		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is. Without the conversion a place of the one type is not lent as the other, and the message offers it where the value is of a move type",

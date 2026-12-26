@@ -1,0 +1,35 @@
+package main
+
+// A comparison reads its operands, so what an `or` finds is compared where it is.
+
+type Conf struct {
+	held (any)?
+	name string
+}
+
+type Box struct {
+	conf Conf?
+	what any
+}
+
+func same(c Conf, b Box) {
+	if (c.held or { return }) == b.what {
+		println(c.name, "holds what the box holds")
+	}
+	if 5 != (c.held or { return }) {
+		println(c.name, "holds no 5")
+	}
+	if ((b.conf or { return }).held or { return }) == (c.held or { return }) {
+		println(c.name, "and the box agree")
+	}
+}
+
+func main() {
+	c := Conf{held: 5, name: "a"}
+	b := Box{conf: Conf{held: "x" + "y", name: "inner"}, what: 5}
+	same(c, b)
+	d := Conf{held: "xy", name: "d"}
+	same(d, b)
+	same(Conf{name: "empty"}, b)
+	println((c.held or { return }) == 5)
+}

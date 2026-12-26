@@ -1,0 +1,89 @@
+error[E0701]: `(c.held or { return })` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/or_read_in_place_helps.cb:19:14
+   |
+18 | func kinds(c Conf) {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+19 |     switch v := (c.held or { return }).(type) {
+   |                 ^^^^^^^^^^^^^^^^^^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+19 |     switch v := &(c.held or { return }).(type) {
+   |                 +
+
+error[E0701]: `(c.kept or { return })` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/or_read_in_place_helps.cb:23:10
+   |
+18 | func kinds(c Conf) {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+  ...
+23 |     if v := (c.kept or { return }).([]int) {
+   |             ^^^^^^^^^^^^^^^^^^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+23 |     if v := &(c.kept or { return }).([]int) {
+   |             +
+
+error[E0701]: `(c.m["a"] or { return })` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/or_read_in_place_helps.cb:26:7
+   |
+18 | func kinds(c Conf) {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+  ...
+26 |     x := (c.m["a"] or { return }).([]int) or { return }
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+26 |     x := &(c.m["a"] or { return }).([]int) or { return }
+   |          +
+
+error[E0508]: this `or` block must leave: what `c.leaf` holds is read where it is
+  at fail/or_read_in_place_helps.cb:31:27
+   |
+31 |     println(look(c.leaf or { println("no") }))
+   |                  ~~~~~~ what `c.leaf` holds stays here, and is only read
+   |                              ^^^^^^^^^^^^^ the block ends after this, without leaving
+   |
+help: leave the block with `return`, `break`, `continue` or `panic`
+help: or, to go on with another value where `c.leaf` has none, test for it: `if v := &c.leaf { ... } else { ... }`
+
+error[E0508]: this `or` block must leave: what `c.leaf` holds is read where it is
+  at fail/or_read_in_place_helps.cb:32:27
+   |
+32 |     println(len((c.leaf or { }).name))
+   |                  ~~~~~~ what `c.leaf` holds stays here, and is only read
+   |                              ^ the block ends after this, without leaving
+   |
+help: leave the block with `return`, `break`, `continue` or `panic`
+help: or, to go on with another value where `c.leaf` has none, test for it: `if v := &c.leaf { ... } else { ... }`
+
+error[E0805]: `xs` owns its elements, and `xs[:1]` is a window
+  at fail/or_read_in_place_helps.cb:37:7
+   |
+36 |     xs := shared([]int{1, 2, 3})
+   |     ~~ `xs` is declared as an owner
+37 |     xs = xs[:1]
+   |          ^^^^^^ this refers to elements that something else owns
+   |
+note: a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does
+help: to look at the elements without a copy, declare a new variable for the window
+help: to keep the elements, copy them into a slice of their own
+   |
+37 |     xs = shared(clone(xs[:1]))
+   |          +++++++++++++      ++
+
+error[E0701]: `copy` would duplicate the elements of `c.rows or { return }`, and a `[]int` is moved, not copied
+  at fail/or_read_in_place_helps.cb:42:20
+   |
+42 |     println(copy(out, c.rows or { return }))
+   |                       ^^^^^^^^^^^^^^^^^^^^ each of these elements has one owner
+   |
+note: a slice is a move type: `copy` copies elements as they are, and two slices would then own what one element holds
+help: copy the elements one by one, each as a value of its own: `for i := 0; i < len(c.rows or { return }); i++ { out[i] = clone((c.rows or { return })[i]) }`
+
+cb: found 7 errors; run `cb explain E0701` to read more about the first

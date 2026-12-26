@@ -1,0 +1,2 @@
+panic: no
+  at receiver_copy_read_again.cb:70:2, in main.Timer.Run

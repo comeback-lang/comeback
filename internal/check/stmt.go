@@ -49,6 +49,13 @@ func (c *checker) header(node int32) {
 	c.statement(node)
 }
 
+// repeats records that a loop runs again from a part of it on, unless a loop around it does.
+func (c *checker) repeats(part int32) {
+	if c.loopFrom == 0 {
+		c.loopFrom = c.span(part).Start
+	}
+}
+
 func (c *checker) statement(node int32) {
 	n := c.tree.Node(node)
 	label := c.pending
@@ -187,12 +194,19 @@ func (c *checker) statement(node int32) {
 			x := c.expr(n.B)
 			c.condition(&x, "for")
 		}
+		again := c.loopFrom
+		for _, part := range [3]int32{n.B, n.C, n.D} {
+			if part != 0 {
+				c.repeats(part)
+			}
+		}
 		if n.C != 0 {
 			c.header(n.C)
 		}
 		c.targets = append(c.targets, target{node: node, label: label, loop: true, fn: c.fn})
 		c.stmt(n.D)
 		c.leaveTarget()
+		c.loopFrom = again
 		c.closeScope()
 	case syntax.NodeRange:
 		c.rangeStmt(node, label)
@@ -1730,10 +1744,10 @@ func (c *checker) exprStmt(node int32) {
 		c.expect(n.A, useDropped)
 		x := c.expr(n.A)
 		c.appendStmt = 0
-		if x.mode != modeInvalid {
+		call := c.info.Calls[inner]
+		if x.mode != modeInvalid && (call.Kind != CallBuiltin || acts(call.Builtin)) {
 			c.receiverLentTo(inner)
 		}
-		call := c.info.Calls[inner]
 		switch {
 		case x.mode == modeInvalid || x.mode == modeNoValue:
 		case call.Kind == CallConversion || call.Kind == CallToEnum:
@@ -2099,9 +2113,15 @@ func (c *checker) rangeStmt(node int32, label string) {
 		}
 		c.ranging = append(c.ranging, r)
 	}
+	if !named(1) && T.Under(x.typ) == types.KindArray && c.ofCopy(x.root) {
+		c.spareRead(over) // only its length is asked for, which its type says
+	}
+	again := c.loopFrom
+	c.repeats(n.C)
 	c.targets = append(c.targets, target{node: node, label: label, loop: true, fn: c.fn})
 	c.stmt(n.C)
 	c.leaveTarget()
+	c.loopFrom = again
 	kept := []ranged{}
 	for i := 0; i < held; i++ {
 		kept = append(kept, c.ranging[i])
@@ -2574,7 +2594,7 @@ func (c *checker) collectLabels(node int32) {
 			}
 		}
 		if !twice {
-			c.labels = append(c.labels, label{name: name, ident: n.A})
+			c.labels = append(c.labels, label{name: name, ident: n.A, on: n.B})
 		}
 	}
 	if n.Kind == syntax.NodeFuncLit {
@@ -2667,6 +2687,23 @@ func (c *checker) branch(node int32) {
 			return
 		}
 		leave(c.targets[i])
+		return
+	}
+	switch c.tree.Node(l.on).Kind {
+	case syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
+	default:
+		d := diag.Diagnostic{
+			Code:    diag.MisplacedBranch,
+			Message: "label `" + name + "` stands before a statement that is no loop and no `switch`",
+			Primary: diag.Label{Span: c.span(n.A), Text: "not the label of something that `break` can leave"},
+			Related: []diag.Label{{Span: c.span(l.ident), Text: "`" + name + "` is declared here"}},
+			Help:    []string{"write the label on the line above the loop or the `switch` that is meant"},
+		}
+		if word == "continue" {
+			d.Primary.Text = "not the label of a loop"
+			d.Help = []string{"write the label on the line above the loop that is meant"}
+		}
+		c.report(d)
 		return
 	}
 	c.report(diag.Diagnostic{

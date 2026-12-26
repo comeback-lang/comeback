@@ -1,0 +1,50 @@
+package main
+
+type Leaf struct {
+	name string
+	data []int
+}
+
+type Conf struct {
+	held (any)?
+	kept (any)?
+	leaf Leaf?
+	m    map[string]any
+	rows [][]int?
+}
+
+func look(l Leaf) int { return len(l.data) }
+
+func kinds(c Conf) {
+	switch v := (c.held or { return }).(type) {
+	case []int:
+		println(len(v))
+	}
+	if v := (c.kept or { return }).([]int) {
+		println(len(v))
+	}
+	x := (c.m["a"] or { return }).([]int) or { return }
+	println(len(x))
+}
+
+func leaves(c Conf) {
+	println(look(c.leaf or { println("no") }))
+	println(len((c.leaf or { }).name))
+}
+
+func shown() {
+	xs := shared([]int{1, 2, 3})
+	xs = xs[:1]
+	println(xs[0])
+}
+
+func copied(c Conf, out inout [][]int) {
+	println(copy(out, c.rows or { return }))
+}
+
+func main() {
+	kinds(Conf{held: []int{1}})
+	leaves(Conf{})
+	shown()
+	copied(Conf{}, &[][]int{})
+}

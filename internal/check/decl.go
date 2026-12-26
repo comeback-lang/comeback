@@ -2399,8 +2399,8 @@ func (c *checker) bodies() {
 		}
 		c.targets = []target{}
 		c.labels = []label{}
-		c.copyRecv, c.recvWrite, c.recvCall, c.recvAfter, c.recvAgain = c.copyReceiver(fi), 0, 0, 0, false
-		c.recvReads, c.recvSpared = []int32{}, []int32{}
+		c.copyRecv, c.recvWrite, c.recvCall, c.recvFrom, c.recvKept = c.copyReceiver(fi), 0, 0, 0, false
+		c.recvReads, c.recvSpared, c.loopFrom = []int32{}, []int32{}, 0
 		c.collectLabels(decl.C)
 		c.stmtList(c.tree.Node(decl.C).A)
 		c.ends(fi)

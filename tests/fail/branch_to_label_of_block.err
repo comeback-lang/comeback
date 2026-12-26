@@ -1,0 +1,23 @@
+error[E0415]: label `work` stands before a statement that is no loop and no `switch`
+  at fail/branch_to_label_of_block.cb:11:29
+   |
+ 8 | work:
+   | ~~~~ `work` is declared here
+  ...
+11 |             x := next(i) or continue work
+   |                                      ^^^^ not the label of a loop
+   |
+help: write the label on the line above the loop that is meant
+
+error[E0415]: label `work` stands before a statement that is no loop and no `switch`
+  at fail/branch_to_label_of_block.cb:14:11
+   |
+ 8 | work:
+   | ~~~~ `work` is declared here
+  ...
+14 |                 break work
+   |                       ^^^^ not the label of something that `break` can leave
+   |
+help: write the label on the line above the loop or the `switch` that is meant
+
+cb: found 2 errors; run `cb explain E0415` to read more about the first

@@ -302,3 +302,41 @@ func TestWhereAStringMayLie(t *testing.T) {
 		}
 	}
 }
+
+// TestWhatLeadsOut pins through which types a function that is lent a value may change something
+// that lies outside of it, however deep that lies, and what a type parameter says of it.
+func TestWhatLeadsOut(t *testing.T) {
+	c := newConstraints()
+	T := &c.T
+	field := func(of Type) Field { return Field{Name: "f", Type: of} }
+	call := T.Func([]Type{}, []Mode{}, []bool{}, false, T.Tuple([]Type{}))
+	ring := T.NewNamed("Ring", 0)
+	T.SetUnderlying(ring, T.Struct([]Field{{Name: "n", Type: Int}, {Name: "next", Type: T.Pointer(ring)}}))
+	open := T.Interface([]IMethod{}, []Type{})
+	for _, r := range []struct {
+		typ  Type
+		does bool
+	}{
+		{Int, false},
+		{String, false},
+		{T.Slice(T.Struct([]Field{field(T.Map(String, Int))})), false},
+		{ring, false},
+		{call, true},
+		{T.Shared(Int), true},
+		{T.Raw(Int), true},
+		{T.Cell(Int), true},
+		{open, true},
+		{T.Slice(call), true},
+		{T.Struct([]Field{field(Int), field(T.Optional(T.Raw(Int)))}), true},
+		{T.Map(String, T.Pointer(T.Struct([]Field{field(T.Cell(Int))}))), true},
+		{T.Interface([]IMethod{}, []Type{Int, String}), false},
+		{T.Interface([]IMethod{}, []Type{Int, T.Struct([]Field{field(open)})}), true},
+		{c.param("N", c.number), false},
+		{c.param("C", c.copyable), true},
+		{Invalid, true},
+	} {
+		if got := T.LeadsOut(r.typ); got != r.does {
+			t.Errorf("%s: it leads out: %v, and should be %v", T.String(r.typ), got, r.does)
+		}
+	}
+}

@@ -1109,6 +1109,8 @@ func (l *lowerer) switchStmt(node int32) {
 	// of the type gets past its cases. One that does was made in `unsafe` and is no
 	// member: the program ends there with a fatal error, and the mistake does not
 	// spread.
+	// A case may hold a `break` in the block of an `or`, which leaves the switch.
+	l.jumps[node] = jump{exit: exit, next: -1, depth: len(l.scopes)}
 	trap := tagged && l.info.Types.IsEnum(tagType)
 	for i := 0; i < count; i++ {
 		if l.tree.Node(l.tree.ListAt(n.C, i)).Flag&syntax.FlagDefault != 0 {
@@ -1159,7 +1161,6 @@ func (l *lowerer) switchStmt(node int32) {
 	}
 	l.jump(fallback, span)
 	outer, falls := l.through, l.falls
-	l.jumps[node] = jump{exit: exit, next: -1, depth: len(l.scopes)}
 	for i := 0; i < count; i++ {
 		c := l.tree.Node(l.tree.ListAt(n.C, i))
 		l.through = -1

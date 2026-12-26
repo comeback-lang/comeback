@@ -3531,7 +3531,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			borrow = "v := &" + at + " or { ... }"
 		}
 		d.Help = append(d.Help, "to look at the value where it is, "+first+"borrow from that: `"+borrow+"`")
-	} else if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && x.node == c.bare(x.node) {
+	} else if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && (x.node == c.bare(x.node) || how == unwrapping && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeOr) {
 		// A new variable can borrow the value where it is, and so can a form that
 		// unwraps it.
 		at := c.span(x.node).Start
@@ -4162,7 +4162,8 @@ func (c *checker) variable(ident int32, t types.Type, kind local, from int32, ro
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
 		c.standsFor(obj, from)
-		if from != 0 && c.ofCopy(root) {
+		if from != 0 && c.ofCopy(root) && c.isBorrow(from) && c.info.TypeOf[c.strip(c.operandOf(from))] == t {
+			// A borrow of what an optional holds reads whether the value is there.
 			c.spareRead(from)
 		}
 	}
@@ -4482,6 +4483,9 @@ func (c *checker) kindMismatch(l int32, obj int32, x operand, value int32, what 
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared as an owner"}}
 		d.Notes = []string{"a variable holds a value it owns, or a window, for its whole life: an owner frees its elements when it dies, and a window never does"}
 		if copied, ok := c.cloneText(value, x.typ, c.tree.Text(value)); ok && c.clonesElems(x.typ) {
+			if c.info.Types.IsShared(o.Type) && !strings.HasPrefix(copied, "shared(") {
+				copied = "shared(" + copied + ")"
+			}
 			d.Fixes = []diag.Fix{{Span: c.span(value), Replacement: copied, Text: "to keep the elements, copy them into a slice of their own"}}
 		}
 		d.Help = []string{"to look at the elements without a copy, declare a new variable for the window"}

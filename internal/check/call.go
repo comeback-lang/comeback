@@ -1196,6 +1196,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				return operand{mode: modeValue, typ: types.Int}
 			}
 		case types.KindArray:
+			if c.ofCopy(x.root) {
+				c.spareRead(arg(0)) // the type says how long it is, and nothing is read
+			}
 			if c.pure(arg(0)) && !c.has(arg(0), c.leaves) {
 				return operand{mode: modeConst, typ: types.Int, val: constant.MakeInt(constant.FromInt64(T.Len(T.Underlying(x.typ))))}
 			}

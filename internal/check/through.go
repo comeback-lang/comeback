@@ -86,6 +86,9 @@ func (c *checker) indexed(node int32) string {
 	if n := c.tree.Node(c.strip(node)); n.Kind == syntax.NodeUnary && n.Op == syntax.Mul {
 		return "(*" + c.enclose(n.A) + ")"
 	}
+	if c.tree.Node(node).Kind == syntax.NodeOr {
+		return "(" + c.text(node) + ")"
+	}
 	return c.text(node)
 }
 

@@ -1789,6 +1789,15 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 		d.Message = "this `or` block must leave: what `" + c.text(n.A) + "` lends is used where it is"
 		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on without it, test for it: `if v := " + c.text(n.A) + " { ... } else { ... }`"}
 	}
+	if c.lookedInto[node] {
+		// Nothing is taken out, so the block has no value to put in its place.
+		d.Message = "this `or` block must leave: what `" + c.text(n.A) + "` holds is read where it is"
+		d.Primary.Text = "the block ends after this, without leaving"
+		d.Related = []diag.Label{{Span: c.span(n.A), Text: "what `" + c.text(n.A) + "` holds stays here, and is only read"}}
+		d.Help = []string{"leave the block with `return`, `break`, `continue` or `panic`", "or, to go on with another value where `" + c.text(n.A) + "` has none, test for it: `if v := &" + c.text(n.A) + " { ... } else { ... }`"}
+		c.report(d)
+		return
+	}
 	if x.amp {
 		// Under `&` the block has no value to give: the borrow refers to a place.
 		d.Message = "under `&`, this `or` block must leave"

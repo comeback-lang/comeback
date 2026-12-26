@@ -166,8 +166,11 @@ func (c *checker) exprNode(node int32) operand {
 			// comparison says that it always is.
 			c.onceArg = c.strip(n.A)
 		}
+		if n.Op == syntax.Equal || n.Op == syntax.NotEqual {
+			c.onlyLooks(n.A) // a comparison reads its operands
+		}
 		x := c.expr(n.A)
-		c.onceArg = 0
+		c.onceArg, c.partRead = 0, 0
 		if nilAt != 0 && x.mode == modeInvalid && len(c.diags) == before+1 && c.diags[before].Code == diag.LentNotOpened {
 			return x // the message on the call names `nil` too
 		}
@@ -177,8 +180,11 @@ func (c *checker) exprNode(node int32) operand {
 		if asks := n.Op == syntax.Equal || n.Op == syntax.NotEqual; asks && (c.isNil(c.strip(n.A)) || c.namesNone(c.strip(n.A))) {
 			c.onceArg = c.strip(n.B)
 		}
+		if n.Op == syntax.Equal || n.Op == syntax.NotEqual {
+			c.onlyLooks(n.B)
+		}
 		y := c.expr(n.B)
-		c.askedOf, c.opens, c.onceArg = 0, 0, 0
+		c.askedOf, c.opens, c.onceArg, c.partRead = 0, 0, 0, 0
 		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && (x.mode == modeNone || y.mode == modeNone) {
 			return c.compareNone(node, x, y)
 		}
@@ -301,6 +307,8 @@ func (c *checker) ident(node int32) operand {
 		}
 		if node != c.skipUse && c.ofCopy(obj) {
 			c.recvReads = append(c.recvReads, node)
+			// A function literal reads when it is called, wherever it is written.
+			c.recvKept = c.recvKept || c.fn >= 0 && c.info.Funcs[c.fn].Lit && c.info.Objects[obj].Func != c.fn
 		}
 		if o.Type == types.Invalid {
 			return invalid()

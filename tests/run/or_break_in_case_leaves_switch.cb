@@ -1,0 +1,45 @@
+package main
+
+// The value of a case may be missing, and the block of its `or` leaves the switch, or goes on with
+// the loop around it.
+
+func half(n int) int? {
+	if n%2 != 0 {
+		return none
+	}
+	return n / 2
+}
+
+func name(n int, of int) string {
+	what := "none"
+	switch of {
+	case half(n) or { break }:
+		what = "half"
+	case half(n+2) or break:
+		what = "half of the next"
+	default:
+		what = "other"
+	}
+	return what
+}
+
+func main() {
+	println(name(4, 2), name(4, 3), name(4, 7), name(3, 1))
+	for i := range 5 {
+		switch i {
+		case half(i) or continue:
+			println(i, "is its own half")
+		default:
+			println(i, "is even")
+		}
+	}
+outer:
+	for i := range 5 {
+		switch {
+		case (half(i+2) or break outer) > 1:
+			println("more than one")
+		default:
+			println("one or less")
+		}
+	}
+}

@@ -1,0 +1,18 @@
+package main
+
+func next(i int) int? {
+	return i
+}
+
+func main() {
+work:
+	{
+		for i := range 4 {
+			x := next(i) or continue work
+			println(x)
+			if x == 2 {
+				break work
+			}
+		}
+	}
+}

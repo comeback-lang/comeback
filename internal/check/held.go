@@ -228,13 +228,15 @@ func (c *checker) addressed(arg int32, name string) operand {
 			Code:    diag.NotBorrowable,
 			Message: "`" + name + "` takes the address of a place, and an entry of a map has none that lasts",
 			Primary: diag.Label{Span: c.span(entry), Text: "a map moves its entries when it grows"},
-			Help:    []string{"copy the entry into a variable, and take the address of that"},
+			Help:    []string{"store what the pointer shall point to in a variable of its own, and take the address of that"},
 		})
 		return invalid()
 	}
 	if x.mode == modeInvalid {
 		return invalid()
 	}
+	// What is read through the pointer, nobody sees.
+	c.recvKept = c.recvKept || c.ofCopy(x.root)
 	switch {
 	case x.dropped || (x.root == 0 && c.behindRaw(inner) == 0):
 		c.report(diag.Diagnostic{
@@ -256,7 +258,11 @@ func (c *checker) entryIn(place int32) int32 {
 		place = c.strip(place)
 		switch n := c.tree.Node(place); n.Kind {
 		case syntax.NodeSelector:
-			if sel := c.info.Sel[place]; sel == 0 || !c.liesWithin(c.info.TypeOf[c.strip(n.A)], c.info.Selections[sel].Path) {
+			of := c.info.TypeOf[c.strip(n.A)]
+			if sel := c.info.Sel[place]; sel != 0 && !c.liesWithin(of, c.info.Selections[sel].Path) {
+				return 0
+			} else if sel == 0 && (of == types.Invalid || !c.wraps(of) || T.Points(T.Elem(T.Underlying(of)))) {
+				// The field of an entry that is not unwrapped was reported, and it has no selection.
 				return 0
 			}
 			place = n.A
@@ -281,7 +287,7 @@ func (c *checker) entryIn(place int32) int32 {
 // entry of a map may be absent.
 func (c *checker) onlyAbsent(told int, entry int32) bool {
 	for i := told; i < len(c.diags); i++ {
-		if d := c.diags[i]; d.Code != diag.NotBorrowable || d.Primary.Span.End < c.span(entry).End {
+		if d := c.diags[i]; d.Code != diag.NotBorrowable && d.Code != diag.MayBeAbsent || d.Primary.Span.End < c.span(entry).End {
 			return false
 		}
 	}

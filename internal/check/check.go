@@ -761,6 +761,7 @@ type target struct {
 type label struct {
 	name  string
 	ident int32
+	on    int32 // the statement it stands before
 	used  bool
 }
 
@@ -866,18 +867,22 @@ type checker struct {
 	deferring  int32
 	appendStmt int32
 	// copyRecv is the receiver of the method that is being checked, when the method
-	// has a copy of the caller's value. recvWrite is the first write to it, recvCall
-	// the call that writes, where one does, and recvAfter where the statement ends;
-	// recvAgain says that the write may run more than once. recvReads are the names of the
-	// copy, and of borrows of it, that are read, and recvSpared those among them that only
-	// say what is written.
+	// has a copy of the caller's value. recvWrite is the first write to it, and recvFrom
+	// the position in the file from which what is read may be read after it; recvCall is
+	// the call that the copy is lent to for writing, where one writes. recvReads are the
+	// names of the copy, and of borrows of it, that are read, and recvSpared those among
+	// them that only say what is written. recvKept is set once something else than those
+	// names may read the copy at any time.
 	copyRecv   int32
 	recvWrite  int32
 	recvCall   int32
-	recvAfter  int
-	recvAgain  bool
+	recvFrom   int
+	recvKept   bool
 	recvReads  []int32
 	recvSpared []int32
+	// loopFrom is where the outermost loop around the statement being checked begins to run
+	// again, in the function that holds the statement, or 0 outside of a loop.
+	loopFrom int
 	// stmtEnd is where the statement that is being checked ends.
 	stmtEnd int
 	// ranging lists the slices and maps that the `range` loops around the statement
