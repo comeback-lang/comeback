@@ -1,0 +1,221 @@
+package main
+
+// A `return` in the body of a loop over a function leaves a function that can fail and has a
+// deferred call. Where a panic comes once the body has returned, from the function that is ranged
+// over or from the deferred call, nobody gets what the `return` gave: each value is freed once,
+// after the deferred calls.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+type Err struct{ b Buf }
+
+func (e Err) Error() string { return "err" }
+
+type Few struct{ code int }
+
+func (e Few) Error() string { return "few" }
+
+// quiet calls the loop's body three times and stops where it is told to.
+func quiet(yield func(v int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+// loud panics once the body has returned.
+func loud(yield func(v int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			panic("loud")
+		}
+	}
+}
+
+func done(n int) { println("  done", n) }
+
+// one returns a value of a move type out of the body.
+func one(x int) Buf ! Few {
+	defer done(1)
+	for v := range quiet {
+		if v == x {
+			return Buf{v}
+		}
+	}
+	return Few{x}
+}
+
+func two(x int) (Buf, int, []Buf) ! Few {
+	defer done(2)
+	for v := range quiet {
+		if v == x {
+			return Buf{v}, v, []Buf{Buf{v + 10}, Buf{v + 20}}
+		}
+	}
+	return Few{x}
+}
+
+func moved(x int) Buf ! Err {
+	defer done(3)
+	for v := range quiet {
+		if v == x {
+			return Err{Buf{v + 100}}
+		}
+	}
+	return Buf{x}
+}
+
+func nested(x int) []Buf ! Few {
+	defer done(4)
+	for v := range quiet {
+		for w := range quiet {
+			if v+w == x {
+				return []Buf{Buf{v}, Buf{w}}
+			}
+		}
+	}
+	return Few{x}
+}
+
+func breaks(x int) Buf ! Few {
+	defer done(5)
+	for v := range loud {
+		if v == x {
+			return Buf{v}
+		}
+	}
+	return Few{x}
+}
+
+func breaksTwo(x int) (Buf, int, []Buf) ! Few {
+	defer done(6)
+	for v := range loud {
+		if v == x {
+			return Buf{v}, v, []Buf{Buf{v + 10}, Buf{v + 20}}
+		}
+	}
+	return Few{x}
+}
+
+func breaksMoved(x int) Buf ! Err {
+	defer done(7)
+	for v := range loud {
+		if v == x {
+			return Err{Buf{v + 100}}
+		}
+	}
+	return Buf{x}
+}
+
+func named(x int) (b Buf) ! Few {
+	b = Buf{-1}
+	defer func() { _ = recover() }()
+	for v := range loud {
+		if v == x {
+			return Buf{v + 50}
+		}
+	}
+	return Few{x}
+}
+
+func plain(x int) Buf {
+	defer done(8)
+	for v := range loud {
+		if v == x {
+			return Buf{v}
+		}
+	}
+	return Buf{x}
+}
+
+// beside has a variable of its own, which is freed before what the `return` gave.
+func beside(x int) Buf ! Few {
+	own := Buf{200}
+	defer done(9)
+	for v := range loud {
+		if v == x {
+			return Buf{own.n + v}
+		}
+	}
+	return Few{own.n}
+}
+
+func deferPanics(x int) Buf ! Few {
+	defer func() { panic("in the deferred call") }()
+	for v := range quiet {
+		if v == x {
+			return Buf{v}
+		}
+	}
+	return Few{x}
+}
+
+func try(name string, f func()) {
+	defer func() {
+		if recover() != none {
+			println("  stopped", name)
+		}
+	}()
+	println(name)
+	f()
+}
+
+func main() {
+	try("one", func() {
+		b := one(1) or { return }
+		println("  got", b.n)
+	})
+	try("one none", func() {
+		b := one(7) or {
+			println("  few", err.code)
+			return
+		}
+		println("  got", b.n)
+	})
+	try("two", func() {
+		b, n, bs := two(1) or { return }
+		println("  got", b.n, n, len(bs))
+	})
+	try("moved", func() {
+		b := moved(1) or {
+			println("  err", err.b.n)
+			return
+		}
+		println("  got", b.n)
+	})
+	try("nested", func() {
+		b := nested(3) or { return }
+		println("  got", b[0].n, b[1].n)
+	})
+	try("breaks", func() {
+		b := breaks(1) or { return }
+		println("  got", b.n)
+	})
+	try("breaksTwo", func() {
+		b, n, bs := breaksTwo(1) or { return }
+		println("  got", b.n, n, len(bs))
+	})
+	try("breaksMoved", func() {
+		b := breaksMoved(1) or { return }
+		println("  got", b.n)
+	})
+	try("named", func() {
+		b := named(1) or { return }
+		println("  got", b.n)
+	})
+	try("plain", func() {
+		b := plain(1)
+		println("  got", b.n)
+	})
+	try("beside", func() {
+		b := beside(1) or { return }
+		println("  got", b.n)
+	})
+	try("deferPanics", func() {
+		b := deferPanics(1) or { return }
+		println("  got", b.n)
+	})
+}

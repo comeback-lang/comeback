@@ -23,7 +23,7 @@ var rangeFuncRules = []bodyRule{
 	},
 	{
 		section: rangeFuncs, rule: "`break`, `continue` and `return` in the body mean what they mean in every loop: they reach the loops around the loop, also by a label, and a `return` returns from the function around the loop with its values, its error, or its results as they stand",
-		accepts:     []use{{"rangefunc_as_in_go", "continue outer"}, {"rangefunc_as_in_go", "break loop"}, {"rangefunc_as_in_go", "return a + b, \"found\""}, {"rangefunc_results_and_type_parameters", "n += parse(w) or return"}, {"rangefunc_results_and_type_parameters", "return 7, clone(w)"}, {"rangefunc_return_kept_when_panic_follows", "return i * 10, \"returned\""}, {"rangefunc_return_kept_owned_values", "return Failed{why: \"the body returned an error\"}"}, {"rangefunc_return_seen_by_deferred_calls", "println(\"deferred reads\", n, s)"}, {"rangefunc_return_kept_result_set_on_some_ways", "return Guard{name: \"returned and lost to the panic\"}"}},
+		accepts:     []use{{"rangefunc_as_in_go", "continue outer"}, {"rangefunc_as_in_go", "break loop"}, {"rangefunc_as_in_go", "return a + b, \"found\""}, {"rangefunc_results_and_type_parameters", "n += parse(w) or return"}, {"rangefunc_results_and_type_parameters", "return 7, clone(w)"}, {"rangefunc_return_kept_when_panic_follows", "return i * 10, \"returned\""}, {"rangefunc_return_kept_owned_values", "return Failed{why: \"the body returned an error\"}"}, {"rangefunc_return_from_failing_function", "return Buf{v}, v, []Buf{Buf{v + 10}, Buf{v + 20}}"}, {"rangefunc_return_seen_by_deferred_calls", "println(\"deferred reads\", n, s)"}, {"rangefunc_return_kept_result_set_on_some_ways", "return Guard{name: \"returned and lost to the panic\"}"}},
 		onlyAccepts: "they are the statements of every loop, and each is refused where every loop refuses it; Go is the oracle of the cases `rangefunc_as_in_go`, `rangefunc_return_kept_when_panic_follows` and `rangefunc_return_seen_by_deferred_calls`",
 	},
 	{
@@ -69,7 +69,7 @@ var rangeFuncRules = []bodyRule{
 	},
 	{
 		section: rangeFuncs, rule: "What the function that is ranged over holds is freed, and its deferred calls run, when the loop is left: by its end, by `break`, by a `return` in the body or by a panic in the body",
-		accepts:     []use{{"rangefunc_through_other_functions", "defer println(\"  deferred in the sequence\")"}, {"rangefunc_through_other_functions", "panic(\"in the body\")"}},
+		accepts:     []use{{"rangefunc_through_other_functions", "defer println(\"  deferred in the sequence\")"}, {"rangefunc_through_other_functions", "panic(\"in the body\")"}, {"rangefunc_return_from_failing_function", "return Err{Buf{v + 100}}"}},
 		onlyAccepts: "freeing is not written by the program, so no program can get it wrong: the run case prints each cleanup, and the sanitizer suite runs it with its leak checker",
 	},
 	{

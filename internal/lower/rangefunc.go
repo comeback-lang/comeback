@@ -256,8 +256,10 @@ func (l *lowerer) takeOver(start int32, failing func() int32, givens []int32, sp
 func (l *lowerer) takers() []int32 {
 	T := &l.info.Types
 	out := []int32{}
-	if l.info.Lends(l.self(l.fn)) {
-		return out // it has no result with a name, and recovers from nothing: nobody sees its result
+	if cf := l.self(l.fn); l.info.Lends(cf) || cf.Fails && !l.f.Stops && !l.namesResults(cf) {
+		// It has no result with a name, and recovers from nothing: nobody sees its result, and
+		// what the body handed over ends with the variables that hold it.
+		return out
 	}
 	for _, ret := range l.self(l.fn).Rets {
 		t := mir.Holds(*T, l.f.Locals[l.unseen(ret).Root].Type, mir.AltPresent)

@@ -1,0 +1,2 @@
+panic: loud
+  at rangefunc_return_from_failing_function.cb:33:4, in main.loud

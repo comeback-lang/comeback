@@ -1,0 +1,52 @@
+one
+  done 1
+  got 1
+  freed 1
+one none
+  done 1
+  few 7
+two
+  done 2
+  got 1 1 2
+  freed 11
+  freed 21
+  freed 1
+moved
+  done 3
+  err 101
+  freed 101
+nested
+  done 4
+  got 1 2
+  freed 1
+  freed 2
+breaks
+  done 5
+  freed 1
+  stopped breaks
+breaksTwo
+  done 6
+  freed 1
+  freed 11
+  freed 21
+  stopped breaksTwo
+breaksMoved
+  done 7
+  freed 101
+  stopped breaksMoved
+named
+  freed -1
+  got 51
+  freed 51
+plain
+  done 8
+  freed 1
+  stopped plain
+beside
+  done 9
+  freed 200
+  freed 201
+  stopped beside
+deferPanics
+  freed 1
+  stopped deferPanics
