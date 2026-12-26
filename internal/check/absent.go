@@ -2105,12 +2105,12 @@ func (c *checker) loopOnResult(decl syntax.Node, x operand) {
 	if T.Under(T.Value(x.typ)) == types.KindOptional {
 		d.Help = []string{
 			"say in the header what an error does, and the loop runs on the optional that is left: `for " + left + " := " + c.text(value) + " or return { ... }`",
-			"or, to end the loop at an error and discard it in writing: `for " + left + " := " + c.text(value) + " or { break } { ... }`",
+			"or, to end the loop at an error and discard it in writing: `for " + left + " := " + c.text(value) + " or break { ... }`",
 		}
 	} else {
 		d.Help = []string{
 			"write the loop without a header, and say in its body what an error does: `for { " + left + " := " + c.text(value) + " or return; ... }`",
-			"or, to end the loop at an error and discard it in writing: `for { " + left + " := " + c.text(value) + " or { break }; ... }`",
+			"or, to end the loop at an error and discard it in writing: `for { " + left + " := " + c.text(value) + " or break; ... }`",
 		}
 	}
 	c.report(d)

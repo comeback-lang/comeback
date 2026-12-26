@@ -1,0 +1,219 @@
+// `or break` and `or continue`: the loop is left, or goes on, where a value is missing.
+package main
+
+type Broken struct {
+	at int
+}
+
+func (b Broken) Error() string {
+	return "broken"
+}
+
+// Torn is an error of a move type.
+type Torn struct {
+	parts []int
+}
+
+func (t Torn) Error() string {
+	return "torn"
+}
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("  closed", f.name)
+}
+
+type Node struct {
+	value int
+	next  *Node?
+}
+
+type Slot int?
+
+func find(xs []int, i int) int? {
+	if i >= len(xs) || xs[i] < 0 {
+		return none
+	}
+	return xs[i]
+}
+
+func read(i int) int ! Broken {
+	if i%3 == 2 {
+		return Broken{i}
+	}
+	return i * 10
+}
+
+func check(i int) ! Torn {
+	if i == 3 {
+		return Torn{[]int{i}}
+	}
+}
+
+func open(i int) File? {
+	if i == 2 {
+		return none
+	}
+	return File{string('a' + rune(i))}
+}
+
+func deep(i int) int? ! Broken {
+	switch i {
+	case 0:
+		return Broken{0}
+	case 1:
+		return none
+	}
+	return i
+}
+
+func optionals() {
+	xs := []int{4, -1, 5, 6}
+	total := 0
+	for i := 0; ; i++ {
+		if i < len(xs) {
+			total += find(xs, i) or continue
+			continue
+		}
+		find(xs, i) or break
+		println("not reached")
+	}
+	println("total", total)
+}
+
+func results() {
+	for i := range 9 {
+		println("read", read(i) or continue)
+	}
+	for i := range 9 {
+		check(i) or break
+		println("checked", i)
+	}
+}
+
+// Both are handled one after the other: the error, then the absence.
+func both() {
+	for _, i := range []int{3, 0, 2, 1, 4} {
+		v := deep(i) or continue or { -1 }
+		println("deep", i, v)
+		w := deep(i) or { none } or break
+		println("deep again", w)
+	}
+}
+
+// What the turn owns ends with it.
+func owners() {
+	for i := range 4 {
+		first := File{"first"}
+		second := open(i) or break
+		println("open", first.name, second.name)
+	}
+	for i := range 4 {
+		f := open(i) or continue
+		println("again", f.name)
+	}
+}
+
+func borrowed(list Node) int {
+	total := list.value
+	cur := &list.next
+	for {
+		node := &cur or break
+		total += node.value
+		cur = &node.next
+	}
+	return total
+}
+
+// Under `&` nothing is taken out: the place is looked at.
+func looked(slots inout []Slot) int {
+	there := 0
+	for i := range slots {
+		&slots[i] or continue
+		v := &slots[i] or break
+		v++
+		there++
+	}
+	return there
+}
+
+func headers() {
+	for i := 0; ; i++ {
+		if v := read(i) or continue; v > 20 {
+			println("large", v)
+		}
+		if (read(i) or break) == 40 {
+			println("forty")
+			switch read(i + 1) or break {
+			case 0:
+				println("not reached")
+			}
+			println("not reached")
+		}
+	}
+	for range 2 {
+		for v := find([]int{7}, 0) or continue; v < 9; v++ {
+			println("header", v)
+		}
+	}
+}
+
+// In a `switch`, `or break` leaves the `switch`, as `break` does.
+func switched() {
+	for i := range 3 {
+		switch {
+		case i < 3:
+			v := read(i) or break
+			println("case", v)
+		}
+		println("after the switch", i)
+	}
+}
+
+func each(n int, yield func(i int) bool) {
+	for i := range n {
+		if !yield(i) {
+			println("each ends at", i)
+			return
+		}
+	}
+}
+
+func overFunction() {
+	for i := range func(yield func(i int) bool) { each(6, yield) } {
+		v := find([]int{1, -1, 3}, i) or continue
+		w := read(i) or break
+		println("over", v, w)
+	}
+}
+
+func firstOf[T any](xs []T, test func(x T) int?) int {
+	found := -1
+	for i := range xs {
+		found = test(xs[i]) or continue
+		break
+	}
+	return found
+}
+
+func main() {
+	optionals()
+	results()
+	both()
+	owners()
+	println(borrowed(Node{1, new(Node{2, new(Node{3, none})})}))
+	slots := []Slot{1, none, 3}
+	println(looked(&slots), slots[0] or { 0 }, slots[2] or { 0 })
+	headers()
+	switched()
+	overFunction()
+	println(firstOf([]int{-1, 5, 6}, func(x int) int? {
+		if x < 0 {
+			return none
+		}
+		return x
+	}))
+}

@@ -374,7 +374,7 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 Expression = UnaryExpr | Expression binary_op Expression .
 UnaryExpr  = OrExpr | unary_op UnaryExpr .
 OrExpr     = PrimaryExpr { "or" OrHandler } .
-OrHandler  = "return" | [ identifier ] Block .
+OrHandler  = "return" | "break" | "continue" | [ identifier ] Block .
 
 binary_op = "||" | "&&" | rel_op | add_op | mul_op .
 rel_op    = "==" | "!=" | "<" | "<=" | ">" | ">=" .

@@ -1,0 +1,21 @@
+error[E0415]: `break` is not inside a loop or a `switch`
+  at fail/or_break_outside_loop.cb:12:18
+   |
+12 |     v := find(3) or break
+   |                     ^^^^^ there is nothing here to leave
+   |
+help: to leave the function, write `return`
+
+error[E0415]: `continue` is not inside a loop
+  at fail/or_break_outside_loop.cb:15:23
+   |
+15 |             println(find(n) or continue)
+   |                                ^^^^^^^^ there is no loop here to go on with
+
+error[E0415]: `continue` is not inside a loop
+  at fail/or_break_outside_loop.cb:21:22
+   |
+21 |         println(find(v) or continue)
+   |                            ^^^^^^^^ there is no loop here to go on with
+
+cb: found 3 errors; run `cb explain E0415` to read more about the first

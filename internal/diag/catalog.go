@@ -2531,7 +2531,7 @@ optional, and in the body of a loop without a header when it is not.
     }
 
     for {
-        n := read(file) or { break }
+        n := read(file) or break
         println(n)
     }
 

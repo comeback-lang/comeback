@@ -1,0 +1,34 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        body: Block
+          Assign :=
+            left:
+              Ident n
+            right:
+              Or
+                operand: Or short
+                  operand: Call
+                    function: Ident deep
+                  handler: Block
+                    Break
+                handler: Block
+                  ExprStmt
+                    Int 0
+          ExprStmt
+            Call
+              function: Ident println
+              arguments:
+                Ident n
+                Or short
+                  operand: Or
+                    operand: Call
+                      function: Ident deep
+                    handler: Block
+                      ExprStmt
+                        Ident none
+                  handler: Block
+                    Continue

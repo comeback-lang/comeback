@@ -1,0 +1,87 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        body: Block
+          If
+            init: Assign :=
+              left:
+                Ident n
+              right:
+                Or short
+                  operand: Call
+                    function: Ident next
+                  handler: Block
+                    Break
+            condition: Binary >
+              Ident n
+              Int 1
+            then: Block
+              Continue
+          If
+            condition: Or short
+              operand: Call
+                function: Ident ready
+              handler: Block
+                Continue
+            then: Block
+              ExprStmt
+                Call
+                  function: Ident println
+                  arguments:
+                    Binary +
+                      Unary -
+                        Or short
+                          operand: Call
+                            function: Ident next
+                          handler: Block
+                            Break
+                      Int 1
+                    Selector
+                      operand: Call
+                        function: Ident first
+                        arguments:
+                          Or short
+                            operand: Call
+                              function: Ident next
+                            handler: Block
+                              Continue
+                      name: Ident size
+          For loop
+            body: If loop
+              condition: Assign :=
+                left:
+                  Ident v
+                right:
+                  Or short
+                    operand: Call
+                      function: Ident maybe
+                    handler: Block
+                      Break
+              then: Block
+                ExprStmt
+                  Call
+                    function: Ident println
+                    arguments:
+                      Ident v
+              else: Block
+                Break
+          Switch
+            tag: Or short
+              operand: Call
+                function: Ident next
+              handler: Block
+                Continue
+            cases:
+              Case
+                values:
+                  Int 1
+                body:
+                  ExprStmt
+                    Or short
+                      operand: Call
+                        function: Ident flush
+                      handler: Block
+                        Break

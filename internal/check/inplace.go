@@ -116,7 +116,13 @@ func (c *checker) whyTaken(or int32, t types.Type) []string {
 	case !c.leavesAhead(n.C):
 		return []string{"the block of this `or` gives a value to use instead, and that is in no place: so " + held + " is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`"}
 	case T.Under(t) == types.KindResult && !T.IsCopy(T.Err(t)):
-		return []string{"this `or` " + pick(c.tree.Node(n.C).Kind == syntax.NodeReturn, "passes the error on", "gives the error to its block") + ", and " + c.a(T.Err(t)) + " is moved: so the whole result is taken out. In `v := &" + c.text(n.A) + " or { ... }` the block borrows the error, and " + held + " stays where it is"}
+		does := "gives the error to its block"
+		if c.tree.Node(n.C).Kind == syntax.NodeReturn {
+			does = "passes the error on"
+		} else if c.tree.Short(or) {
+			does = "ends the life of the error"
+		}
+		return []string{"this `or` " + does + ", and " + c.a(T.Err(t)) + " is moved: so the whole result is taken out. In `v := &" + c.text(n.A) + " or { ... }` the block borrows the error, and " + held + " stays where it is"}
 	}
 	return []string{}
 }

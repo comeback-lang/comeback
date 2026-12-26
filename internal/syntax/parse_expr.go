@@ -68,7 +68,7 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 
 // UnaryExpr = OrExpr | unary_op UnaryExpr .
 // OrExpr    = PrimaryExpr { "or" OrHandler } .
-// OrHandler = "return" | [ identifier ] Block .
+// OrHandler = "return" | "break" | "continue" | [ identifier ] Block .
 //
 // `or` handles the primary expression on its left and binds tighter than every
 // operator, the prefix operators included: in `-count(k) or { 0 }` the `-` negates
@@ -120,6 +120,31 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 		}
 		handler := p.add(Node{Kind: NodeReturn, Span: tok.Span, A: p.addList([]int32{})})
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
+	case tok.Kind == Break, tok.Kind == Continue:
+		p.advance()
+		if next := p.tok(); next.Kind == Ident && !p.isWord(next, "or") {
+			word, does := tok.Kind.String(), "goes on with the next turn of the innermost loop"
+			if tok.Kind == Break {
+				does = "leaves the innermost loop or `switch`"
+			}
+			rest := source.Span{Start: tok.Span.Start, End: next.Span.End}
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "`or " + word + "` takes no label",
+				Primary: diag.Label{Span: next.Span, Text: "expected the end of the expression here"},
+				Related: []diag.Label{{Span: source.Span{Start: keyword.Span.Start, End: tok.Span.End}, Text: "`or " + word + "` " + does}},
+				Fixes:   []diag.Fix{{Span: rest, Replacement: "{ " + p.file.Slice(rest) + " }", Text: "to give a label, use a block"}},
+			})
+			return 0, false
+		}
+		// `x or break` is `x or { break }`.
+		kind := NodeBreak
+		if tok.Kind == Continue {
+			kind = NodeContinue
+		}
+		leave := p.add(Node{Kind: kind, Span: tok.Span})
+		handler := p.add(Node{Kind: NodeBlock, Span: tok.Span, A: p.addList([]int32{leave})})
+		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
 	case tok.Kind == LeftBrace:
 		handler := p.handlerBlock()
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
@@ -128,8 +153,8 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 		handler := p.handlerBlock()
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, B: name, C: handler}), true
 	}
-	d := p.expected("`return` or a block after `or`", "what to do when the value is missing goes here")
-	d.Related = []diag.Label{{Span: keyword.Span, Text: "`or` is followed by `return`, by `{ ... }`, or by a name for the error and `{ ... }`"}}
+	d := p.expected("`return`, `break`, `continue` or a block after `or`", "what to do when the value is missing goes here")
+	d.Related = []diag.Label{{Span: keyword.Span, Text: "`or` is followed by `return`, `break` or `continue`, by `{ ... }`, or by a name for the error and `{ ... }`"}}
 	switch tok.Kind {
 	case Ident, Int, Float, Rune, String:
 		end, whole := p.operandEnd()
@@ -144,8 +169,6 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 		default:
 			d.Help = []string{"a fallback value goes in braces, as in `or { 0 }`"}
 		}
-	case Break, Continue:
-		d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: "{ " + tok.Kind.String() + " }", Text: "put the `" + tok.Kind.String() + "` in a block"}}
 	default:
 		if p.startsExpression(tok) {
 			d.Help = []string{"a fallback value goes in braces, as in `or { 0 }`"}

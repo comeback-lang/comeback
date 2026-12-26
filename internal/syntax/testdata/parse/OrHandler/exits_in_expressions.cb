@@ -1,0 +1,19 @@
+package main
+
+func main() {
+	for {
+		if n := next() or break; n > 1 {
+			continue
+		}
+		if ready() or continue {
+			println(-next() or break + 1, first(next() or continue).size)
+		}
+		for v := maybe() or break {
+			println(v)
+		}
+		switch next() or continue {
+		case 1:
+			flush() or break
+		}
+	}
+}

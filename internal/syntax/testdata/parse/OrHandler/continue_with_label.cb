@@ -1,0 +1,10 @@
+package main
+
+func main() {
+outer:
+	for {
+		for {
+			println(double(next() or continue outer))
+		}
+	}
+}

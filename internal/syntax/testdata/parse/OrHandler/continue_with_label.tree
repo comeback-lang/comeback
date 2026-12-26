@@ -1,0 +1,24 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Labeled
+        label: Ident outer
+        statement: For
+          body: Block
+            For
+              body: Block
+                Bad
+
+error[E0101]: `or continue` takes no label
+  at OrHandler/continue_with_label.cb:7:38
+  |
+7 |             println(double(next() or continue outer))
+  |                                   ~~~~~~~~~~~ `or continue` goes on with the next turn of the innermost loop
+  |                                               ^^^^^ expected the end of the expression here
+  |
+help: to give a label, use a block
+  |
+7 |             println(double(next() or { continue outer }))
+  |                                      +                +

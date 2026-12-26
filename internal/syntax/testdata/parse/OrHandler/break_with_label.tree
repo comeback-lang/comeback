@@ -1,0 +1,29 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Labeled
+        label: Ident outer
+        statement: For
+          body: Block
+            For
+              body: Block
+                Bad
+                ExprStmt
+                  Call
+                    function: Ident println
+                    arguments:
+                      Ident n
+
+error[E0101]: `or break` takes no label
+  at OrHandler/break_with_label.cb:7:25
+  |
+7 |             n := next() or break outer
+  |                         ~~~~~~~~ `or break` leaves the innermost loop or `switch`
+  |                                  ^^^^^ expected the end of the expression here
+  |
+help: to give a label, use a block
+  |
+7 |             n := next() or { break outer }
+  |                            +             +

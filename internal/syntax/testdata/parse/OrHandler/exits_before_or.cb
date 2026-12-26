@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	for {
+		n := deep() or break or { 0 }
+		println(n, deep() or { none } or continue)
+	}
+}

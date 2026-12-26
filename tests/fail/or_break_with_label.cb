@@ -1,0 +1,19 @@
+// A loop further out is named by a statement in a block.
+package main
+
+func find(i int) int? {
+	if i > 2 {
+		return none
+	}
+	return i
+}
+
+func main() {
+outer:
+	for i := range 3 {
+		for j := range 5 {
+			a := find(j) or continue outer
+			println(a, find(i + j) or break outer)
+		}
+	}
+}

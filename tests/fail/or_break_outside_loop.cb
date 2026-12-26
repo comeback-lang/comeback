@@ -1,0 +1,23 @@
+// `or break` and `or continue` need a loop, as `break` and `continue` do.
+package main
+
+func find(i int) int? {
+	if i > 2 {
+		return none
+	}
+	return i
+}
+
+func main() {
+	v := find(3) or break
+	for i := range 3 {
+		show := func(n int) {
+			println(find(n) or continue)
+		}
+		show(i)
+	}
+	switch v {
+	case 1:
+		println(find(v) or continue)
+	}
+}

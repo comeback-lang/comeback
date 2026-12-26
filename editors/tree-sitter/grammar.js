@@ -744,12 +744,14 @@ module.exports = grammar({
     },
 
     // OrExpr = PrimaryExpr { "or" OrHandler } .
-    // OrHandler = "return" | [ identifier ] Block .
+    // OrHandler = "return" | "break" | "continue" | [ identifier ] Block .
     or_expression: $ => seq(
       field('operand', choice($._primary_expression, $.or_expression)),
       'or',
       choice(
         'return',
+        'break',
+        'continue',
         seq(optional(field('name', name($))), field('handler', $.block)),
       ),
     ),

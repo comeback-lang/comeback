@@ -253,7 +253,8 @@
           }
         },
         {
-          "match": "\\b(break|continue)\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)\\b",
+          "comment": "The label of a break or a continue. The or of x or break or { ... } is none.",
+          "match": "\\b(break|continue)\\s+(?!or\\s+(?:\\{|(?:return|break|continue)\\b|[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*\\{))([\\p{L}_][\\p{L}\\p{Nd}_]*)\\b",
           "captures": {
             "1": {
               "name": "keyword.control.comeback"
@@ -293,8 +294,8 @@
     "or": {
       "patterns": [
         {
-          "comment": "or after an operand, before return, a block, or a name and a block. After a keyword that starts an operand, as in if or {, or is a name.",
-          "match": "(?:(?<=[\\p{L}\\p{Nd}_])(?<!\\breturn|\\brange|\\bcase|\\bswitch|\\bdefer|\\bgo|\\bif|\\bfor|\\belse|\\bvar|\\bconst|\\btype|\\bfunc|\\bpackage|\\bimport|\\bor)\\s+|(?<=[)\\]}\\\"'`])\\s*)(or)\\b(?=\\s*(?:/\\*.*?\\*/\\s*)*(?:\\{|return\\b|[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*(?:/\\*.*?\\*/\\s*)*\\{))",
+          "comment": "or after an operand, before return, break, continue, a block, or a name and a block. After a keyword that starts an operand, as in if or {, or is a name.",
+          "match": "(?:(?<=[\\p{L}\\p{Nd}_])(?<!\\breturn|\\brange|\\bcase|\\bswitch|\\bdefer|\\bgo|\\bif|\\bfor|\\belse|\\bvar|\\bconst|\\btype|\\bfunc|\\bpackage|\\bimport|\\bor)\\s+|(?<=[)\\]}\\\"'`])\\s*)(or)\\b(?=\\s*(?:/\\*.*?\\*/\\s*)*(?:\\{|(?:return|break|continue)\\b|[\\p{L}_][\\p{L}\\p{Nd}_]*\\s*(?:/\\*.*?\\*/\\s*)*\\{))",
           "captures": {
             "1": {
               "name": "keyword.control.absence.comeback"

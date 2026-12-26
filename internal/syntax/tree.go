@@ -106,7 +106,11 @@ const (
 	NodeSlice
 	NodeCompositeLit // A is 0 for an element whose type is left out
 	NodeKeyValue
-	NodeOr         // `x or return`, `x or { ... }`, `x or e { ... }`; the handler is a NodeReturn or a NodeBlock
+	// NodeOr is `x or return`, `x or { ... }` or `x or e { ... }`. The handler is a
+	// NodeReturn or a NodeBlock. `x or break` and `x or continue` are `x or { break }` and
+	// `x or { continue }`: the parser makes the block, which has the span of the keyword
+	// (see Short).
+	NodeOr
 	NodeTypeAssert // `x.(T)`; the type is absent for the `x.(type)` of a type switch
 	NodeFuncLit    // a function literal
 
@@ -404,6 +408,16 @@ func (t Tree) packageOf(root int32) int32 {
 	return 0
 }
 
+// Short reports whether a NodeOr was written `x or break` or `x or continue`: the block that
+// the parser made for it has no braces, and so the span of the statement in it.
+func (t Tree) Short(or int32) bool {
+	block := t.Nodes[t.Nodes[or].C]
+	if block.Kind != NodeBlock || t.ListLen(block.A) != 1 {
+		return false
+	}
+	return t.Nodes[t.ListAt(block.A, 0)].Span == block.Span
+}
+
 func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) {
 	n := t.Nodes[index]
 	b.WriteString(strings.Repeat("  ", depth))
@@ -425,6 +439,10 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 	case NodeRange:
 		if n.Op != EOF {
 			b.WriteString(" " + n.Op.String())
+		}
+	case NodeOr:
+		if t.Short(index) {
+			b.WriteString(" short")
 		}
 	}
 	for _, flag := range []struct {

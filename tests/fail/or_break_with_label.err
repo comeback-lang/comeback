@@ -1,0 +1,25 @@
+error[E0101]: `or continue` takes no label
+  at fail/or_break_with_label.cb:15:29
+   |
+15 |             a := find(j) or continue outer
+   |                          ~~~~~~~~~~~ `or continue` goes on with the next turn of the innermost loop
+   |                                      ^^^^^ expected the end of the expression here
+   |
+help: to give a label, use a block
+   |
+15 |             a := find(j) or { continue outer }
+   |                             +                +
+
+error[E0101]: `or break` takes no label
+  at fail/or_break_with_label.cb:16:36
+   |
+16 |             println(a, find(i + j) or break outer)
+   |                                    ~~~~~~~~ `or break` leaves the innermost loop or `switch`
+   |                                             ^^^^^ expected the end of the expression here
+   |
+help: to give a label, use a block
+   |
+16 |             println(a, find(i + j) or { break outer })
+   |                                       +             +
+
+cb: found 2 errors; run `cb explain E0101` to read more about the first

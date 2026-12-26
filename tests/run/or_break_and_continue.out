@@ -1,0 +1,45 @@
+total 15
+read 0
+read 10
+read 30
+read 40
+read 60
+read 70
+checked 0
+checked 1
+checked 2
+deep 3 3
+deep again 3
+deep 2 2
+deep again 2
+deep 1 -1
+open first a
+  closed a
+  closed first
+open first b
+  closed b
+  closed first
+  closed first
+again a
+  closed a
+again b
+  closed b
+again d
+  closed d
+6
+2 2 4
+large 30
+large 40
+forty
+header 7
+header 8
+header 7
+header 8
+case 0
+after the switch 0
+case 10
+after the switch 1
+after the switch 2
+over 1 0
+each ends at 2
+5
