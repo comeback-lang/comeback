@@ -116,8 +116,9 @@ The features themselves are described, with programs, in the pages of the
   copied, is a shared value: `cfg := shared(Config{...})` has the type `shared Config`, a
   copy of it is one more owner, and the last owner frees the value. Fields and methods are
   reached through it as through a pointer, and a function that takes a `Config` in the
-  default mode takes it as it is. No owner changes the value, so nobody needs a lock to read
-  it: to change it, a copy is changed and shared, `mine := clone(*cfg)`, `cfg = shared(mine)`.
+  default mode takes it as it is. So do `len`, a loop, and what `append` and `copy` read. No
+  owner changes the value, so nobody needs a lock to read it: to change it, a copy is changed
+  and shared, `mine := clone(*cfg)`, `cfg = shared(mine)`.
   An owning pointer, `*Config`, has one owner, who may change the value.
 * Values that refer to each other, as in a graph, a list that is linked both ways or a tree
   whose nodes know their parent, are kept in an arena, since they would own each other. The

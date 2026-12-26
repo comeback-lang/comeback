@@ -1,0 +1,223 @@
+// `len`, `cap`, a loop, and what `copy` and `append` read are given what a shared value leads to,
+// as a parameter is that only reads. The `*` may stand there, and says the same.
+package main
+
+type Loud struct{ name string }
+
+func (l inout Loud) cleanup() { println("freed", l.name) }
+
+type Names []string
+
+type Hosts shared []string
+
+type Config struct {
+	hosts  shared []string
+	limits map[string]shared []int
+}
+
+func numbers() shared []int { return shared([]int{4, 5}) }
+
+func some(k int) ((shared []int)?) {
+	if k == 0 {
+		return none
+	}
+	return shared([]int{k, k + 1})
+}
+
+// summed loops over what an `or` found, copied and lent.
+func summed(k int) int {
+	n := 0
+	for _, x := range some(k) or { return -1 } {
+		n += x
+	}
+	for _, x := range &(some(k) or { return -1 }) {
+		n += x
+	}
+	return n
+}
+
+func louds() shared []Loud { return shared([]Loud{Loud{name: "a"}, Loud{name: "b"}}) }
+
+func measure(xs shared []int, s shared string, m shared map[string]int, a shared [3]int, n shared Names, h Hosts) {
+	println(len(xs), cap(xs), len(s), len(m), len(a), cap(a), len(n), len(h), len(numbers()))
+	println(len(*xs) == len(xs))
+}
+
+func walk(xs shared []int, s shared string, m shared map[string]int, a shared [3]int, n shared int) {
+	sum := 0
+	for i, x := range xs {
+		sum += i * x
+	}
+	for i := range a {
+		sum += (*a)[i]
+	}
+	for k, v := range m {
+		println(k, v)
+	}
+	for i, r := range s {
+		println(i, r)
+	}
+	for i := range n {
+		sum += i
+	}
+	for range xs {
+		sum++
+	}
+	for _, x := range numbers() {
+		sum += x
+	}
+	println(sum)
+}
+
+// The elements are lent where they are, and the last owner frees them.
+func lent(xs shared []Loud) {
+	for i, l := range &xs {
+		println(i, l.name)
+	}
+	for _, l := range &louds() {
+		println("lent", l.name)
+		break
+	}
+	println("after the loop")
+}
+
+func pairs(m shared map[string]Names) {
+	for k, v := range &m {
+		println(k, len(v))
+	}
+}
+
+func fields(c Config) {
+	for _, h := range c.hosts {
+		println(h, len(c.hosts))
+	}
+	if l := c.limits["a"] {
+		println(len(l))
+	}
+	println(len(c.limits["b"] or { numbers() }))
+}
+
+func added(xs shared []int, b shared []byte, s shared string) {
+	all := append([]int{1}, xs...)
+	all = append(all, numbers()...)
+	println(len(all), copy(all, xs), all[0], all[1], all[2])
+	text := append([]byte{}, b...)
+	text = append(text, s...)
+	println(string(text), copy(text, s), string(text))
+}
+
+func count[T any](xs shared []T, f func(x T) bool) int {
+	n := 0
+	for _, x := range &xs {
+		if f(x) {
+			n++
+		}
+	}
+	return n*10 + len(xs)
+}
+
+func joined[S ~[]byte | ~string](to sink []byte, s shared S) []byte {
+	println(len(s))
+	to = append(to, s...)
+	return to
+}
+
+func upTo(n int) shared (func(yield func(i int) bool)) {
+	return shared(func(yield func(i int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	})
+}
+
+type Refused struct{}
+
+func (r Refused) Error() string { return "refused" }
+
+func table(ok bool) shared [][]int ! error {
+	if !ok {
+		return Refused{}
+	}
+	return shared([][]int{[]int{1}, []int{2, 3}})
+}
+
+type Table shared [][]int
+
+// What an `or` or a conversion gives is read the same way.
+func handled(ok bool, t Table) {
+	tables := map[string]shared [][]int{"t": shared([][]int{[]int{4}})}
+	for _, row := range &(tables["u"] or { shared([][]int{[]int{5, 6}}) }) {
+		println(len(row), row[0])
+	}
+	for _, row := range &(tables["t"] or { panic("no table") }) {
+		println(len(row), row[0])
+	}
+	for _, row := range &(shared [][]int)(t) {
+		println(len(row), row[0])
+	}
+	for _, row := range &(table(ok) or { println(err.Error()); return }) {
+		println(len(row), row[0])
+	}
+}
+
+// The block of the `or` has a loop with `&` of its own.
+func loopsInside(o (shared [][]int)?, other [][]int) {
+	for _, row := range &(o or {
+		for _, r := range &other {
+			println("other", len(r))
+		}
+		return
+	}) {
+		println("row", len(row))
+	}
+}
+
+// One `*` before what leads to a shared value is enough.
+func twice(x shared shared []int, p *shared []int) {
+	println(len(*x), len(*p), cap(*x))
+	for i := range *p {
+		println(i)
+	}
+	println(len(append([]int{}, *x...)))
+}
+
+// A loop over a function that is shared calls it.
+func calls() {
+	each := upTo(3)
+	for i := range each {
+		println("turn", i)
+	}
+	for i := range upTo(9) {
+		if i == 1 {
+			break
+		}
+		println("turn", i)
+	}
+}
+
+func main() {
+	xs := shared([]int{1, 2, 3})
+	m := shared(map[string]int{"a": 1, "b": 2})
+	measure(xs, shared("four"), m, shared([3]int{7, 8, 9}), shared(Names{"x"}), Hosts(shared([]string{"h", "i"})))
+	walk(xs, shared("hé"), m, shared([3]int{7, 8, 9}), shared(4))
+	lent(louds())
+	pairs(shared(map[string]Names{"n": Names{"x", "y"}}))
+	fields(Config{hosts: shared([]string{"one", "two"}), limits: map[string]shared []int{"a": xs}})
+	added(xs, shared([]byte{'h', 'e'}), shared("llo"))
+	println(count(xs, func(x int) bool { return x > 1 }))
+	println(string(joined(joined([]byte{}, shared("ab")), shared([]byte{'c'}))))
+	calls()
+	handled(true, Table(shared([][]int{[]int{7}})))
+	handled(false, Table(shared([][]int{})))
+	loopsInside(shared([][]int{[]int{7, 8}}), [][]int{})
+	loopsInside(none, [][]int{[]int{1}, []int{2, 3}})
+	twice(shared(shared([]int{1, 2})), new(shared([]int{3})))
+	other := xs
+	for _, x := range other {
+		xs = shared([]int{x})
+	}
+	println(len(xs), len(other))
+	println(summed(0), summed(3), len(some(4) or { return }))
+}

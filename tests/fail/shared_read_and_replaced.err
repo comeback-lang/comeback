@@ -1,0 +1,145 @@
+error[E0809]: `xs` cannot be assigned inside a loop that ranges over it
+  at fail/shared_read_and_replaced.cb:9:3
+  |
+8 |     for _, x := range xs {
+  |                       ~~ the loop holds `xs` until it ends
+9 |         xs = shared([]int{x})
+  |         ^^ the slice that the loop is walking is reached through this
+  |
+note: a `range` loop holds the slice it ranges over while it runs, and `xs` is the owner that it is reached through: were `xs` given another value, this one could end
+help: let the loop have an owner of its own: `own := xs` before the loop, and `range own`; the copy costs a count, and what is shared is not copied
+
+error[E0809]: `c.hosts` cannot be assigned inside a loop that ranges over it
+  at fail/shared_read_and_replaced.cb:12:3
+   |
+11 |     for _, h := range c.hosts {
+   |                       ~~~~~~~ the loop holds `c.hosts` until it ends
+12 |         c.hosts = shared([]string{h})
+   |         ^^^^^^^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `c.hosts` is the owner that it is reached through: were `c.hosts` given another value, this one could end
+help: let the loop have an owner of its own: `hosts := c.hosts` before the loop, and `range hosts`; the copy costs a count, and what is shared is not copied
+
+error[E0431]: this loop would copy each element of `rows`, and a `Row` is never copied silently
+  at fail/shared_read_and_replaced.cb:17:9
+   |
+17 |     for _, r := range rows {
+   |            ^ `r` would be a copy of an element
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and a copy has to be asked for
+help: to use the indices alone, loop over them: `for i := range rows`
+help: to use each element in place, borrow them
+   |
+17 |     for _, r := range &rows {
+   |                       +
+
+error[E0701]: `append` would duplicate the elements of `rows`, and a `Row` is moved, not copied
+  at fail/shared_read_and_replaced.cb:20:20
+   |
+20 |     all = append(all, rows...)
+   |                       ^^^^ each of these elements has one owner
+   |
+note: a `Row` holds a slice, which makes it a move type: `append` copies elements as they are, and two slices would then own what one element holds
+help: add the elements one by one, each as a value of its own: `for i := 0; i < len(rows); i++ { all = append(all, clone((*rows)[i])) }`
+
+error[E0701]: `copy` would duplicate the elements of `rows`, and a `Row` is moved, not copied
+  at fail/shared_read_and_replaced.cb:21:20
+   |
+21 |     println(copy(all, rows))
+   |                       ^^^^ each of these elements has one owner
+   |
+note: a `Row` holds a slice, which makes it a move type: `copy` copies elements as they are, and two slices would then own what one element holds
+help: copy the elements one by one, each as a value of its own: `for i := 0; i < len(rows); i++ { all[i] = clone((*rows)[i]) }`
+
+error[E0410]: `x` is assigned, but `x` is a borrow that cannot be written through
+  at fail/shared_read_and_replaced.cb:26:3
+   |
+25 |     for _, x := range &xs {
+   |                        ~~ `x` refers to a part of what `xs` shares
+26 |         x = 3
+   |         ^ this would change what `x` only reads
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to make `x` borrow another place from here on, lend it that place: `x = &...`. Without `&` an assignment writes to the place that `x` borrows
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0422]: `append` adds to a slice, and `xs` is of type `shared []int`
+  at fail/shared_read_and_replaced.cb:28:14
+   |
+28 |     xs = append(xs, 1)
+   |                 ^^ not a slice
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0422]: `copy` writes into a slice, and `xs` is of type `shared []int`
+  at fail/shared_read_and_replaced.cb:29:15
+   |
+29 |     println(copy(xs, xs))
+   |                  ^^ not a slice
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `xs` is of type `shared []int`
+  at fail/shared_read_and_replaced.cb:30:8
+   |
+30 |     clear(xs)
+   |           ^^ neither a map nor a slice
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0422]: `delete` removes an entry from a map, and `m` is of type `shared map[string]int`
+  at fail/shared_read_and_replaced.cb:31:9
+   |
+31 |     delete(m, "a")
+   |            ^ not a map
+   |
+note: a `shared map[string]int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*m)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0422]: `xs...` cannot be added to a `[]int`: it is of type `shared []string`
+  at fail/shared_read_and_replaced.cb:35:25
+   |
+35 |     all := append([]int{}, xs...)
+   |                            ^^ the elements must be `int`
+
+error[E0422]: `cap` cannot be applied to `m`, which is of type `shared map[string]int`
+  at fail/shared_read_and_replaced.cb:36:14
+   |
+36 |     println(cap(m), len(p), len(all))
+   |                 ^ this has no capacity
+   |
+note: arrays and slices have a capacity
+
+error[E0422]: `len` cannot be applied to `p`, which is of type `*[]int`
+  at fail/shared_read_and_replaced.cb:36:22
+   |
+36 |     println(cap(m), len(p), len(all))
+   |                         ^ this has no length
+   |
+note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that the pointer owns
+   |
+36 |     println(cap(m), len(*p), len(all))
+   |                         +
+
+error[E0421]: `p` is of type `*[]int`, which a loop cannot range over
+  at fail/shared_read_and_replaced.cb:37:20
+   |
+37 |     for _, x := range p {
+   |                       ^ not a number, a string, an array, a slice, a map or a function
+   |
+note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that the pointer owns
+   |
+37 |     for _, x := range *p {
+   |                       +
+
+cb: found 14 errors; run `cb explain E0809` to read more about the first

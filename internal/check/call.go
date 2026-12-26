@@ -1001,13 +1001,15 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		x := c.argument(arg(0))
 		c.single(&x)
 		c.defaultType(&x)
+		c.readStarred(n.B, 0, &x, func(elem types.Type) bool { return c.counts(elem, b == BuiltinCap) })
 		if x.mode == modeInvalid {
 			return invalid()
 		}
 		measured, lacking := x.typ, ""
-		if T.Under(x.typ) == types.KindParam {
+		if T.Under(c.leading(x.typ)) == types.KindParam {
 			// Types that are built differently, each with a length of its own.
-			has, which := c.lengthy(x.typ, b == BuiltinCap)
+			measured = c.leading(x.typ)
+			has, which := c.lengthy(measured, b == BuiltinCap)
 			if has {
 				return operand{mode: modeValue, typ: types.Int}
 			}
@@ -1043,7 +1045,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				[]string{"keep the count in a variable beside the pointer, as C does"})
 		}
 		if lacking != "" {
-			return c.badShapeFor(arg(0), measured, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, []string{}, "`"+name+"`", "", lacking)
+			return c.badShapeFor(arg(0), measured, "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks, []string{has}, c.sharedMembers(measured, b == BuiltinCap), "`"+name+"`", "", lacking)
 		}
 		help := []string{}
 		if b == BuiltinLen {
@@ -1060,6 +1062,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		src := c.argument(arg(1))
 		c.single(&src)
 		c.defaultType(&src)
+		if T.Under(dst.typ) == types.KindSlice {
+			c.readStarred(n.B, 1, &src, func(elem types.Type) bool { return c.addsTo(T.Elem(dst.typ), elem) })
+		}
 		if dst.mode == modeInvalid || src.mode == modeInvalid {
 			return invalid()
 		}
@@ -1073,8 +1078,8 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		elem := T.Elem(dst.typ)
 		switch {
 		case T.Under(src.typ) == types.KindSlice && T.Elem(src.typ) == elem:
-			d, s := c.text(arg(0)), c.text(arg(1))
-			if c.duplicated(arg(1), elem, "copy", "copy the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+"[i] = clone("+s+"[i]) }`", "exchange them one by one: `swap(&"+d+"[i], &"+s+"[i])`") {
+			d, s, e := c.text(arg(0)), c.text(arg(1)), c.indexed(arg(1))
+			if c.duplicated(arg(1), elem, "copy", "copy the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+"[i] = clone("+e+"[i]) }`", c.takingOut(arg(1), elem, "exchange them one by one: `swap(&"+d+"[i], &"+s+"[i])`")) {
 				return invalid()
 			}
 		case T.Under(src.typ) == types.KindString && T.IsByte(elem):
@@ -1662,14 +1667,15 @@ func (c *checker) appendCall(node int32) operand {
 		y := c.argument(last)
 		c.single(&y)
 		c.defaultType(&y)
+		c.readStarred(n.B, count-1, &y, func(added types.Type) bool { return c.addsTo(elem, added) })
 		if y.mode == modeInvalid {
 			return invalid()
 		}
 		added := y.typ
 		switch {
 		case T.Under(y.typ) == types.KindSlice && T.Elem(y.typ) == elem:
-			d, s := c.text(first), c.text(last)
-			if c.duplicated(last, elem, "append", "add the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+" = append("+d+", clone("+s+"[i])) }`", "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it") {
+			d, s, e := c.text(first), c.text(last), c.indexed(c.tree.ListAt(n.B, count-1))
+			if c.duplicated(last, elem, "append", "add the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+" = append("+d+", clone("+e+"[i])) }`", c.takingOut(c.tree.ListAt(n.B, count-1), elem, "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it")) {
 				return invalid()
 			}
 		case T.Under(y.typ) == types.KindString && T.IsByte(elem):
@@ -1691,6 +1697,20 @@ func (c *checker) appendCall(node int32) operand {
 		})
 	}
 	return operand{mode: modeValue, typ: s.typ}
+}
+
+// takingOut returns the help for elements of the slice at src that are to go into another slice and
+// cannot be cloned: other, but for a slice that is shared or only read, which nothing is taken
+// out of.
+func (c *checker) takingOut(src int32, elem types.Type, other string) string {
+	why := "that is shared"
+	if c.sharedOn(src) == 0 {
+		if !c.sealed(c.rootOf(src), src) {
+			return other
+		}
+		why = "that is only read, as `" + c.text(src) + "` is here"
+	}
+	return "nothing is taken out of a slice " + why + ": to have the elements in both slices, let each of them be a shared value itself, `shared " + c.typeName(elem) + "`, whose copies lead to one value"
 }
 
 // duplicated reports elements of a move type that `copy` or `append(a, b...)` would

@@ -5,6 +5,6 @@ error[E0701]: `append` would duplicate the elements of `more`, and a `Shape` is 
   |                       ^^^^ each of these elements has one owner
   |
 note: an interface value owns what it holds, so `Shape` is a move type: `append` copies elements as they are, and two slices would then own what one element holds
-help: move the elements one by one: `replace` takes each out of a slice that can be written, in exchange for another value of its type, and `append` adds it
+help: nothing is taken out of a slice that is only read, as `more` is here: to have the elements in both slices, let each of them be a shared value itself, `shared Shape`, whose copies lead to one value
 
 cb: found 1 error; run `cb explain E0701` to read more about it

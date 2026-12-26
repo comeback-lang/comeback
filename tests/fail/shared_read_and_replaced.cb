@@ -1,0 +1,42 @@
+package main
+
+type Row struct{ cells []int }
+
+type Config struct{ hosts shared []string }
+
+func replaced(xs inout shared []int, c inout Config) {
+	for _, x := range xs {
+		xs = shared([]int{x})
+	}
+	for _, h := range c.hosts {
+		c.hosts = shared([]string{h})
+	}
+}
+
+func moved(rows shared []Row, all inout var []Row) {
+	for _, r := range rows {
+		println(len(r.cells))
+	}
+	all = append(all, rows...)
+	println(copy(all, rows))
+}
+
+func written(xs shared []int, m shared map[string]int) {
+	for _, x := range &xs {
+		x = 3
+	}
+	xs = append(xs, 1)
+	println(copy(xs, xs))
+	clear(xs)
+	delete(m, "a")
+}
+
+func others(xs shared []string, p *[]int, m shared map[string]int) {
+	all := append([]int{}, xs...)
+	println(cap(m), len(p), len(all))
+	for _, x := range p {
+		println(x)
+	}
+}
+
+func main() {}

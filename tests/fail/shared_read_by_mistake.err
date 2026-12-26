@@ -1,0 +1,218 @@
+error[E0502]: a loop cannot range over `t["a"]`, which may be absent
+  at fail/shared_read_by_mistake.cb:8:20
+  |
+8 |     for _, x := range t["a"] {
+  |                       ^^^^^^ this is a `shared []int?`: a `shared []int`, or nothing
+  |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `t["a"] or { ... }` gives a value to use in its place, and `if v := t["a"] { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+8 |     for _, x := range t["a"] or return {
+  |                              +++++++++
+
+error[E0502]: a loop cannot range over `o`, which may be absent
+  at fail/shared_read_by_mistake.cb:11:20
+   |
+ 7 | func absent(t map[string]shared []int, o (shared []int)?) {
+   |                                        ~ `o` is declared here, as a `shared []int?`
+  ...
+11 |     for _, x := range o {
+   |                       ^ this is a `shared []int?`: a `shared []int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `o or { ... }` gives a value to use in its place, and `if v := o { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+11 |     for _, x := range o or return {
+   |                         +++++++++
+
+error[E0502]: a loop cannot range over `numbers()`, which may hold an error
+  at fail/shared_read_by_mistake.cb:14:20
+   |
+ 5 | func numbers() shared []int ! error { return shared([]int{1}) }
+   |      ~~~~~~~ `numbers` is declared to return `shared []int ! error`
+  ...
+14 |     for _, x := range numbers() {
+   |                       ^^^^^^^^^ this is a `shared []int ! error`: a `shared []int`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `numbers() or { ... }` gives a value to use in its place, and `if v := numbers() { ... }` runs only when the value is there
+
+error[E0422]: `len` cannot be applied to `x`, which is of type `S`
+  at fail/shared_read_by_mistake.cb:20:13
+   |
+19 | func members[S ~shared []byte | ~shared string](x S) int {
+   |              ~ `S` is declared here, with the constraint `~shared []byte | ~shared string`
+20 |     return len(x)
+   |                ^ this has no length
+   |
+note: strings, arrays, slices and maps have a length
+note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
+help: let `S` stand for what is shared, `S ~[]byte | ~string`, and declare the value as `shared S`
+
+error[E0422]: `cap` cannot be applied to `x`, which is of type `S`
+  at fail/shared_read_by_mistake.cb:24:13
+   |
+23 | func capacities[S ~shared []byte | ~shared [4]int](x S, y shared S) int {
+   |                 ~ `S` is declared here, with the constraint `~shared []byte | ~shared [4]int`
+24 |     return cap(x) + cap(y)
+   |                ^ this has no capacity
+   |
+note: arrays and slices have a capacity
+note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
+help: let `S` stand for what is shared, `S ~[]byte | ~[4]int`, and declare the value as `shared S`
+
+error[E0422]: `cap` cannot be applied to `y`, which is of type `shared S`
+  at fail/shared_read_by_mistake.cb:24:22
+   |
+23 | func capacities[S ~shared []byte | ~shared [4]int](x S, y shared S) int {
+   |                 ~ `S` is declared here, with the constraint `~shared []byte | ~shared [4]int`
+24 |     return cap(x) + cap(y)
+   |                         ^ this has no capacity
+   |
+note: arrays and slices have a capacity
+note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
+help: let `S` stand for what is shared, `S ~[]byte | ~[4]int`, and declare the value as `shared S`
+
+error[E0422]: `len` cannot be applied to `x`, which is of type `S`
+  at fail/shared_read_by_mistake.cb:28:13
+   |
+27 | func some[S ~shared []byte | ~int](x S) int {
+   |           ~ `S` is declared here, with the constraint `~shared []byte | ~int`
+28 |     return len(x)
+   |                ^ this has no length
+   |
+note: strings, arrays, slices and maps have a length
+note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
+
+error[E0421]: `x` is of type `shared T`, which a loop cannot range over
+  at fail/shared_read_by_mistake.cb:32:12
+   |
+31 | func unknown[T any](x shared T) int {
+   |              ~ `T` is declared here, with the constraint `any`
+32 |     for range x {
+   |               ^ not a number, a string, an array, a slice, a map or a function
+   |
+note: `T` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `T` may stand for: a loop over a value is allowed when all of them have one underlying type, and that type allows it
+help: give `T` a constraint that says how its types are built, such as `~[]int`
+
+error[E0422]: `len` cannot be applied to `x`, which is of type `shared T`
+  at fail/shared_read_by_mistake.cb:34:13
+   |
+31 | func unknown[T any](x shared T) int {
+   |              ~ `T` is declared here, with the constraint `any`
+  ...
+34 |     return len(x)
+   |                ^ this has no length
+   |
+note: strings, arrays, slices and maps have a length
+note: `T` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `T` may stand for: `len` is allowed when all of them have one underlying type, and that type allows it
+help: give `T` a constraint that says how its types are built, such as `~[]int`
+
+error[E0422]: `len` cannot be applied to `x`, which is of type `shared shared []int`
+  at fail/shared_read_by_mistake.cb:38:14
+   |
+38 |     println(len(x), cap(p))
+   |                 ^ this has no length
+   |
+note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that is shared
+   |
+38 |     println(len(*x), cap(p))
+   |                 +
+
+error[E0422]: `cap` cannot be applied to `p`, which is of type `*shared []int`
+  at fail/shared_read_by_mistake.cb:38:22
+   |
+38 |     println(len(x), cap(p))
+   |                         ^ this has no capacity
+   |
+note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that the pointer owns
+   |
+38 |     println(len(x), cap(*p))
+   |                         +
+
+error[E0421]: `r` is of type `*shared []int`, which a loop cannot range over
+  at fail/shared_read_by_mistake.cb:39:12
+   |
+39 |     for range r {
+   |               ^ not a number, a string, an array, a slice, a map or a function
+   |
+note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that the pointer owns
+   |
+39 |     for range *r {
+   |               +
+
+error[E0422]: `p...` cannot be added to a `[]int`: it is of type `*shared []int`
+  at fail/shared_read_by_mistake.cb:41:30
+   |
+41 |     println(len(append([]int{}, p...)))
+   |                                 ^ the elements must be `int`
+   |
+note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that the pointer owns
+   |
+41 |     println(len(append([]int{}, *p...)))
+   |                                 +
+
+error[E0701]: `copy` would duplicate the elements of `xs`, and an `any` is moved, not copied
+  at fail/shared_read_by_mistake.cb:45:20
+   |
+45 |     println(copy(all, xs))
+   |                       ^^ each of these elements has one owner
+   |
+note: an interface value owns what it holds, so `any` is a move type: `copy` copies elements as they are, and two slices would then own what one element holds
+help: nothing is taken out of a slice that is shared: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
+
+error[E0701]: `append` would duplicate the elements of `r.cells`, and an `any` is moved, not copied
+  at fail/shared_read_by_mistake.cb:46:20
+   |
+46 |     all = append(all, r.cells...)
+   |                       ^^^^^^^ each of these elements has one owner
+   |
+note: an interface value owns what it holds, so `any` is a move type: `append` copies elements as they are, and two slices would then own what one element holds
+help: nothing is taken out of a slice that is shared: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
+
+error[E0701]: `copy` would duplicate the elements of `cells`, and an `any` is moved, not copied
+  at fail/shared_read_by_mistake.cb:51:21
+   |
+51 |         println(copy(all, cells))
+   |                           ^^^^^ each of these elements has one owner
+   |
+note: an interface value owns what it holds, so `any` is a move type: `copy` copies elements as they are, and two slices would then own what one element holds
+help: nothing is taken out of a slice that is only read, as `cells` is here: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
+
+error[E0701]: `append` would duplicate the elements of `own`, and an `any` is moved, not copied
+  at fail/shared_read_by_mistake.cb:53:20
+   |
+53 |     all = append(all, own...)
+   |                       ^^^ each of these elements has one owner
+   |
+note: an interface value owns what it holds, so `any` is a move type: `append` copies elements as they are, and two slices would then own what one element holds
+help: nothing is taken out of a slice that is only read, as `own` is here: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
+
+error[E0422]: `copy` writes into a slice, and `m` is of type `shared map[string]int`
+  at fail/shared_read_by_mistake.cb:57:15
+   |
+57 |     println(copy(m, []int{1}))
+   |                  ^ not a slice
+
+error[E0422]: `delete` removes an entry from a map, and `xs` is of type `shared []int`
+  at fail/shared_read_by_mistake.cb:58:9
+   |
+58 |     delete(xs, 1)
+   |            ^^ not a map
+
+error[E0422]: `append` adds to a slice, and `m` is of type `shared map[string]int`
+  at fail/shared_read_by_mistake.cb:59:13
+   |
+59 |     m = append(m, 1)
+   |                ^ not a slice
+
+cb: found 20 errors; run `cb explain E0502` to read more about the first

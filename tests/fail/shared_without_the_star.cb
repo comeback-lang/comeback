@@ -1,31 +1,14 @@
 package main
 
-type Table struct {
-	rows []int
-}
-
 type Point struct {
 	x, y int
-}
-
-func each(xs shared []int, m shared map[string]int, t shared Table) int {
-	n := 0
-	for _, x := range xs {
-		n += x
-	}
-	for _, v := range m {
-		n += v
-	}
-	return n + len(m) + cap(xs) + len(t.rows)
 }
 
 func main() {
 	xs := shared([]int{1, 2, 3})
 	part := xs[1:]
-	all := append([]int{}, xs...)
-	n := copy(all, xs)
 	add := shared(func(x int) int { return x + 1 })
-	println(len(part), n, add(1))
+	println(len(part), add(1))
 	count := shared(4)
 	println(count + 1, count)
 	text := shared([]byte{'a', 'b'})

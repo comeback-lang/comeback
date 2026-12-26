@@ -1,0 +1,69 @@
+error[E0809]: `hosts` cannot be lent for writing inside a loop that ranges over it
+  at fail/shared_named_as_it_is_written.cb:14:7
+   |
+13 |     for i := range hosts {
+   |     ~~~~~~~~~~~~~~~~~~~~~~ the loop holds `hosts` until it ends
+14 |         set(&hosts)
+   |             ^^^^^^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `hosts` is the owner that it is reached through: were `hosts` given another value, this one could end
+help: let the loop have an owner of its own: `own := hosts` before the loop, and `range own`; the copy costs a count, and what is shared is not copied
+
+error[E0809]: `hosts` cannot be lent for writing inside a loop that ranges over `*hosts`
+  at fail/shared_named_as_it_is_written.cb:18:7
+   |
+17 |     for i := range *hosts {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~ the loop holds `*hosts` until it ends
+18 |         set(&hosts)
+   |             ^^^^^^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `hosts` is the owner that it is reached through: were `hosts` given another value, this one could end
+help: let the loop have an owner of its own: `own := hosts` before the loop, and `range own`; the copy costs a count, and what is shared is not copied
+
+error[E0809]: `hosts` cannot be borrowed for writing inside a loop that ranges over it
+  at fail/shared_named_as_it_is_written.cb:25:22
+   |
+24 |     for i := range hosts {
+   |     ~~~~~~~~~~~~~~~~~~~~~~ the loop holds `hosts` until it ends
+25 |         change := func() { hosts = shared([]string{"other"}) }
+   |                            ^^^^^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `hosts` is the owner that it is reached through: were `hosts` given another value, this one could end
+help: let the loop have an owner of its own: `own := hosts` before the loop, and `range own`; the copy costs a count, and what is shared is not copied
+
+error[E0809]: `c.hosts` cannot be lent for writing inside a loop that ranges over it
+  at fail/shared_named_as_it_is_written.cb:33:7
+   |
+32 |     for i := range c.hosts {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~ the loop holds `c.hosts` until it ends
+33 |         set(&c.hosts)
+   |             ^^^^^^^^ the slice that the loop is walking is reached through this
+   |
+note: a `range` loop holds the slice it ranges over while it runs, and `c.hosts` is the owner that it is reached through: were `c.hosts` given another value, this one could end
+help: let the loop have an owner of its own: `hosts := c.hosts` before the loop, and `range hosts`; the copy costs a count, and what is shared is not copied
+
+error[E0703]: `c.hosts` is used after `c` was moved
+  at fail/shared_named_as_it_is_written.cb:40:10
+   |
+39 |     keep(c)
+   |          ~ `c` is moved here
+40 |     println(len(c.hosts))
+   |             ^^^^^^^^^^^^ `c` holds no value here
+   |
+note: a `Config` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `c`, move a copy of it: `clone(c)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `c` with its caller
+
+error[E0703]: `*c.hosts` is used after `c` was moved
+  at fail/shared_named_as_it_is_written.cb:45:10
+   |
+44 |     keep(c)
+   |          ~ `c` is moved here
+45 |     println(len(*c.hosts))
+   |             ^^^^^^^^^^^^^ `c` holds no value here
+   |
+note: a `Config` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `c`, move a copy of it: `clone(c)`
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `c` with its caller
+
+cb: found 6 errors; run `cb explain E0809` to read more about the first

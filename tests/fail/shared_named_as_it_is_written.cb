@@ -1,0 +1,48 @@
+package main
+
+type Config struct {
+	hosts  shared []string
+	limits []int
+}
+
+func set(hosts inout shared []string) { hosts = shared([]string{"other"}) }
+
+func keep(c sink Config) { println(len(c.limits)) }
+
+func lent(hosts sink shared []string) {
+	for i := range hosts {
+		set(&hosts)
+		println(i)
+	}
+	for i := range *hosts {
+		set(&hosts)
+		println(i)
+	}
+}
+
+func captured(hosts sink shared []string) {
+	for i := range hosts {
+		change := func() { hosts = shared([]string{"other"}) }
+		change()
+		println(i)
+	}
+}
+
+func field(c inout Config) {
+	for i := range c.hosts {
+		set(&c.hosts)
+		println(i)
+	}
+}
+
+func moved(c sink Config) {
+	keep(c)
+	println(len(c.hosts))
+}
+
+func starred(c sink Config) {
+	keep(c)
+	println(len(*c.hosts))
+}
+
+func main() {}

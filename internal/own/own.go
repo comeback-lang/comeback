@@ -285,6 +285,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	gone := facts.paths.place(pr.at)
 	goneName, goneHeld, ok := c.name(gone)
 	usedName, _, _ := c.name(pr.place)
+	usedName = c.asWritten(usedName, pr.place, pr.span)
 	if !ok && !gone.Global && len(gone.Proj) == 0 {
 		// The owner of a function value that borrows has no name: the variable that
 		// the program wrote is its carrier.

@@ -536,6 +536,9 @@ func (c *checker) lengthy(t types.Type, capacity bool) (bool, string) {
 		case types.KindString, types.KindMap:
 			has = !capacity
 		}
+		if !has && T.IsShared(each) && c.counts(c.leading(each), capacity) {
+			return false, "`" + c.typeName(t) + "` may stand for " + c.a(each) + ", and a value of a type parameter is not read through a shared value: the function is checked once, for every type `" + c.typeName(t) + "` may stand for"
+		}
 		if !has {
 			return false, "`" + c.typeName(t) + "` may stand for " + c.a(each) + ", which has no " + lacks + ": the function is checked once, for every type `" + c.typeName(t) + "` may stand for"
 		}

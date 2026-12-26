@@ -7,7 +7,7 @@ error[E0809]: `s` cannot be lent for writing inside a loop that ranges over `*s.
    |         ^ the slice that the loop is walking is reached through this
    |
 note: a `range` loop holds the slice it ranges over while it runs, and `s.names` is the owner that it is reached through: were `s.names` given another value, this one could end
-help: let the loop have an owner of its own: `names := s.names` before the loop, and `range *names`; the copy costs a count, and what is shared is not copied
+help: let the loop have an owner of its own: `names := s.names` before the loop, and `range names`; the copy costs a count, and what is shared is not copied
 
 error[E0812]: `s.cfg` is lent for reading while the body of the loop changes it
   at fail/shared_held_by_a_loop.cb:23:20

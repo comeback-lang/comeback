@@ -1,0 +1,62 @@
+package main
+
+type Row struct{ cells []any }
+
+func numbers() shared []int ! error { return shared([]int{1}) }
+
+func absent(t map[string]shared []int, o (shared []int)?) {
+	for _, x := range t["a"] {
+		println(x)
+	}
+	for _, x := range o {
+		println(x)
+	}
+	for _, x := range numbers() {
+		println(x)
+	}
+}
+
+func members[S ~shared []byte | ~shared string](x S) int {
+	return len(x)
+}
+
+func capacities[S ~shared []byte | ~shared [4]int](x S, y shared S) int {
+	return cap(x) + cap(y)
+}
+
+func some[S ~shared []byte | ~int](x S) int {
+	return len(x)
+}
+
+func unknown[T any](x shared T) int {
+	for range x {
+	}
+	return len(x)
+}
+
+func twice(x shared shared []int, p *shared []int, r *shared []int) {
+	println(len(x), cap(p))
+	for range r {
+	}
+	println(len(append([]int{}, p...)))
+}
+
+func taken(xs shared []any, r shared Row, all inout var []any) {
+	println(copy(all, xs))
+	all = append(all, r.cells...)
+}
+
+func row(xs shared [][]any, own []any, all inout var []any) {
+	for _, cells := range &xs {
+		println(copy(all, cells))
+	}
+	all = append(all, own...)
+}
+
+func shapes(xs shared []int, m shared map[string]int) {
+	println(copy(m, []int{1}))
+	delete(xs, 1)
+	m = append(m, 1)
+}
+
+func main() {}

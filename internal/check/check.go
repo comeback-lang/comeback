@@ -899,6 +899,9 @@ type checker struct {
 	// typesAhead has the types that were read before the expression they stand in is
 	// checked (see ahead): what is wrong with one is told once.
 	typesAhead map[int32]types.Type
+	// loopFor is the operand of the `&` that a loop has: where it is a shared value, the loop
+	// goes over what that leads to, and nothing of the operand itself is borrowed.
+	loopFor int32
 	// returned is the value of a `return` that is being checked, or 0, and returnedWith is the
 	// list of all the values of that statement.
 	returned     int32

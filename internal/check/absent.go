@@ -921,6 +921,7 @@ func (c *checker) holdsMany(t types.Type) bool {
 	if t == types.Invalid {
 		return false
 	}
+	t = c.leading(t)
 	switch T.Under(t) {
 	case types.KindArray, types.KindSlice, types.KindMap:
 		return true
@@ -1200,6 +1201,9 @@ func (c *checker) orExpr(node int32) operand {
 	// What a variable, a part of one, an entry or a raw pointer leads to stays there when
 	// it is copied. What a call made is in no variable, and a type assertion says of itself
 	// where it looked.
+	if amp && c.loopFor == node && c.leadsLoop(x) {
+		amp = false
+	}
 	stays := lent || (x.mode == modeVar || x.mode == modeMapEntry || x.place) && (x.root != 0 || x.lent != 0 || c.rootOf(n.A) != 0 || c.behindRaw(n.A) != 0)
 	if at := c.strip(n.A); c.tree.Node(at).Kind == syntax.NodeTypeAssert {
 		stays = c.copiedPlace[at]

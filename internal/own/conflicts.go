@@ -185,6 +185,17 @@ func (c *checker) text(span source.Span) string {
 	return text
 }
 
+// asWritten returns the name of a place that stands at a span without the `*` in front, where the
+// program left that out: a loop and the builtins that only read are given what a shared value
+// leads to by its name alone.
+func (c *checker) asWritten(name string, place mir.Place, span source.Span) string {
+	n := len(place.Proj)
+	if n == 0 || place.Proj[n-1].Kind != mir.ProjShared || strings.Contains(c.p.File.Slice(span), name) {
+		return name
+	}
+	return strings.TrimPrefix(name, "*")
+}
+
 // variable returns the name of a place for a message about borrows: the variable and
 // the fields that lead to the part in question. An element is named by its slice, and
 // what a pointer owns by the pointer, since a borrow of one holds the other. ok is
@@ -463,7 +474,7 @@ func (c *checker) breaks(ls loans, x clash) {
 	}
 	if l.kind == loanHold {
 		if name, ok := c.part(l.place); ok {
-			lent = "`" + name + "`" // also behind a pointer or a shared value: `s.cfg.hosts`
+			lent = "`" + c.asWritten(name, l.place, l.span) + "`" // also behind a pointer or a shared value: `s.cfg.hosts`
 		}
 		c.heldByLoop(x, l, what, lent)
 		return
@@ -2079,13 +2090,15 @@ func (c *checker) heldByLoop(x clash, l loan, what string, lent string) {
 		d.Notes = []string{"a `range` loop holds the slice it ranges over while it runs: the body of the loop may assign elements, and may not grow, shorten or replace the slice"}
 		d.Help = []string{"a loop that counts, `for i := 0; i < len(" + strings.Trim(lent, "`") + "); i++`, holds nothing: its body may change " + lent + " freely"}
 	}
-	if owner, name, through, ok := c.ownerOf(l.place); ok {
+	owner, name, through, shared := c.ownerOf(l.place)
+	if shared {
+		through = c.asWritten(through, l.place, l.span)
 		// The loop reads what is shared: any owner keeps it, and nobody changes it.
 		d.Primary.Text = "the " + kind + " that the loop is walking is reached through this"
 		d.Notes = []string{"a `range` loop holds the " + kind + " it ranges over while it runs, and `" + owner + "` is the owner that it is reached through: were `" + owner + "` given another value, this one could end"}
 		d.Help = []string{"let the loop have an owner of its own: `" + name + " := " + owner + "` before the loop, and `range " + through + "`; the copy costs a count, and what is shared is not copied"}
 	}
-	if x.acc.captured && x.acc.loop && x.acc.how == accBorrowMut && what == lent {
+	if x.acc.captured && x.acc.loop && x.acc.how == accBorrowMut && what == lent && !shared {
 		// The body of a loop over a function, inside the loop that walks the place:
 		// nobody wrote a borrow, and what the body does may be what the loop allows.
 		d.Message = what + " cannot be changed by the body of a loop over a function inside a loop that ranges over it"

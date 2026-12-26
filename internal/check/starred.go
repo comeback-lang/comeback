@@ -10,12 +10,13 @@ import (
 )
 
 // This file offers the `*` that a program leaves out. Fields and methods are reached through a
-// shared value and through a pointer by themselves; a loop, `len`, an operator, a call and
-// a conversion need the value, and `*` names it.
+// shared value and through a pointer by themselves; an index, an operator, a call and a
+// conversion need the value, and `*` names it. A loop and the builtins that only read are given
+// what a shared value leads to (through.go), and need the `*` for a pointer.
 
 // starNote says where the `*` is left out and where it is not.
 func starNote(shared bool) string {
-	return "fields and methods are reached through a " + pick(shared, "shared value", "pointer") + " by themselves; everything else is done with the value it leads to, which `*` names"
+	return pick(shared, "fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value", "fields and methods are reached through a pointer") + " by themselves; everything else is done with the value it leads to, which `*` names"
 }
 
 // starWanted offers, in the message d on the value at node, the value that it leads to, where
@@ -92,17 +93,15 @@ func (c *checker) rangedOver(elem types.Type) bool {
 func (c *checker) starShape(d *diag.Diagnostic, node int32, t types.Type, op string, such string) bool {
 	switch op {
 	case "`len`":
-		return c.starWanted(d, node, t, false, func(elem types.Type) bool {
-			return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice, types.KindMap)
-		})
+		return c.starWanted(d, node, t, false, func(elem types.Type) bool { return c.counts(c.leading(elem), false) })
 	case "`cap`":
-		return c.starWanted(d, node, t, false, func(elem types.Type) bool { return c.oneKind(elem, types.KindArray, types.KindSlice) })
+		return c.starWanted(d, node, t, false, func(elem types.Type) bool { return c.counts(c.leading(elem), true) })
 	case "`make`":
 		return c.starWanted(d, node, t, false, func(elem types.Type) bool { return c.info.Types.IsInteger(elem) })
-	case "`append`", "`copy`":
+	case "`append`", "`copy`", "`clear`", "`delete`":
 		// With the `*` the write would be refused.
-		T := &c.info.Types
-		if t == types.Invalid || !T.IsShared(t) || T.Under(T.Elem(T.Underlying(t))) != types.KindSlice {
+		kinds := map[string][]types.Kind{"`append`": {types.KindSlice}, "`copy`": {types.KindSlice}, "`clear`": {types.KindSlice, types.KindMap}, "`delete`": {types.KindMap}}
+		if t == types.Invalid || !c.info.Types.IsShared(t) || !c.oneKind(c.leading(t), kinds[op]...) {
 			return false
 		}
 		d.Notes, d.Help = c.sharedNotes(node)
@@ -110,6 +109,7 @@ func (c *checker) starShape(d *diag.Diagnostic, node int32, t types.Type, op str
 	case "`append` with `...`", "`copy` from":
 		return c.starWanted(d, node, t, false, func(elem types.Type) bool {
 			T := &c.info.Types
+			elem = c.leading(elem)
 			return T.Under(elem) == types.KindSlice && "~[]"+c.typeName(T.Elem(elem)) == such || T.Under(elem) == types.KindString && (such == "~[]byte" || such == "~[]uint8")
 		})
 	}

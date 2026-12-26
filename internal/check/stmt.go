@@ -1831,7 +1831,17 @@ func (c *checker) rangeStmt(node int32, label string) {
 		if inner := c.strip(over); c.tree.Node(inner).Kind == syntax.NodeOr {
 			c.ampHolds = inner
 		}
+		around := c.loopFor // of a loop with this one in its operand, in the block of an `or`
+		c.loopFor = c.strip(over)
 		x = c.borrowed(n.B)
+		c.loopFor = around
+		if !x.dropped && c.opensFor(x, c.rangedOver) {
+			lent := x
+			lent.amp, lent.node = false, over
+			over = c.starOf(over, lent)
+			c.tree.Nodes[c.strip(n.B)].A = over
+			x = c.borrowed(n.B)
+		}
 		c.ampHolds = 0
 		if x.dropped {
 			borrowing = false
@@ -1843,6 +1853,14 @@ func (c *checker) rangeStmt(node int32, label string) {
 		lendable := c.lendable
 		c.lendable = c.strip(n.B)
 		x = c.expr(n.B)
+		if c.opensFor(x, c.rangedOver) {
+			over = c.starOf(n.B, x)
+			c.tree.Nodes[node].B = over
+			c.tree.Nodes[n.D].A = over // the loop as a call, for a loop over a function
+			n = c.tree.Node(node)
+			c.expect(over, useCalled)
+			x = c.expr(over)
+		}
 		c.useNode, c.lendable = 0, lendable
 		if c.overFunc(x) {
 			c.rangeFunc(node, label, x)
@@ -1915,8 +1933,9 @@ func (c *checker) rangeStmt(node int32, label string) {
 				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice, a map or a function"},
 				Help:    c.loopHelp(x.typ, over),
 			}
-			if borrowing || !c.starWanted(&d, over, x.typ, false, c.rangedOver) {
-				c.shapeless(&d, ranged, "a loop over a value", "~[]int", "")
+			leads := func(elem types.Type) bool { return c.rangedOver(c.leading(elem)) }
+			if borrowing || !c.starWanted(&d, over, x.typ, false, leads) {
+				c.shapeless(&d, c.leading(ranged), "a loop over a value", "~[]int", "")
 			}
 			c.report(d)
 		}
@@ -2164,7 +2183,7 @@ func (c *checker) heldByLoop(node int32, x operand) bool {
 			Notes:   []string{"a `range` loop holds the " + what + " it ranges over while it runs: " + may},
 			Help:    []string{way},
 		}
-		if len(written) < len(held) {
+		if len(written) < len(held) && c.text(node) != c.text(r.over) {
 			d.Message = "`" + c.text(node) + "` cannot be assigned inside a loop that ranges over `" + c.text(r.over) + "`"
 			d.Primary.Text = "the " + what + " that the loop is walking is part of this"
 		}

@@ -84,7 +84,7 @@ var sharedRules = []bodyRule{
 		fails:   []string{"shared_values_compared"},
 	},
 	{
-		section: sharedRead, rule: "Fields and methods are reached through a shared value as through a pointer. `*c` is the value: it is what is indexed, ranged over, measured, called, compared and computed with",
+		section: sharedRead, rule: "Fields and methods are reached through a shared value as through a pointer. `*c` is the value: it is what is indexed, called, compared and computed with",
 		accepts: []use{
 			{"shared_read_where_it_is", "println(c.name, c.in.at.x, c.in.tags[1]"}, {"shared_read_where_it_is", "if row := &c.table[\"a\"] {"},
 			{"shared_read_where_it_is", "for i, tag := range c.in.tags {"}, {"shared_read_where_it_is", "q := *a"},
@@ -92,6 +92,16 @@ var sharedRules = []bodyRule{
 			{"shared_not_held_by_a_name", "println(area(tool(5).square), show(tool(6).square), area(*tool(7).where))"},
 		},
 		fails: []string{"shared_type_with_methods", "shared_without_the_star"},
+	},
+	{
+		section: sharedRead, rule: "`len`, `cap`, a loop, and what `copy` and `append` read are given what a shared value leads to, as a parameter is that only reads. The loop needs the owner until it ends. Nothing is written through it",
+		accepts: []use{
+			{"shared_read_without_the_star", "println(len(xs), cap(xs), len(s), len(m)"}, {"shared_read_without_the_star", "for _, x := range numbers() {"},
+			{"shared_read_without_the_star", "for i, l := range &xs {"}, {"shared_read_without_the_star", "for i := range each {"},
+			{"shared_read_without_the_star", "all = append(all, numbers()...)"}, {"shared_read_without_the_star", "copy(text, s)"},
+			{"shared_read_without_the_star", "for _, x := range other {"},
+		},
+		fails: []string{"shared_read_and_replaced", "shared_read_by_mistake", "shared_named_as_it_is_written"},
 	},
 	{
 		section: sharedRead, rule: "A borrow of what is shared borrows the variable that holds the shared value, which stays the owner for as long as the borrow is in use",

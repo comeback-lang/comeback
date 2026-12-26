@@ -506,6 +506,10 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 	}
 	x := c.expr(n.A)
 	c.ampFor, c.opens = 0, 0
+	if c.loopFor == inner && c.opensFor(x, c.rangedOver) {
+		c.setType(node, x.typ)
+		return x
+	}
 	if kind == syntax.NodeOr && x.mode == modeVar && T.IsNothing(x.typ) {
 		place := c.text(c.tree.Node(inner).A)
 		c.report(diag.Diagnostic{
