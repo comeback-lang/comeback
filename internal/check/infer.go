@@ -327,6 +327,20 @@ func (c *checker) infer(node int32, gfi int32, given []types.Type, args []operan
 		check.blame = append(check.blame, at)
 		check.worked = append(check.worked, said[k] >= 0)
 	}
+	asked := []types.Type{}
+	for k := range params {
+		t := types.Invalid
+		if said[k] >= 0 && !tuple && nparams > 0 {
+			t = c.info.Objects[g.Params[min(said[k], nparams-1)]].Type
+			if variadic && said[k] >= nparams-1 && !spread && t != types.Invalid {
+				t = T.Elem(t)
+			}
+		}
+		asked = append(asked, t)
+	}
+	if c.onceBound(d, check.blame, bound, asked) {
+		return failed
+	}
 	if !c.declsDone || c.unsettled > 0 {
 		c.infersLater = append(c.infersLater, check)
 	} else if !c.checkInferred(check) {
@@ -552,6 +566,15 @@ func (c *checker) instanceFor(x *operand, want types.Type, open []types.Type, wh
 		check.blame = append(check.blame, x.node)
 		check.worked = append(check.worked, true)
 		check.consts = append(check.consts, false)
+	}
+	asked := []types.Type{}
+	for range d.params {
+		asked = append(asked, w)
+	}
+	if c.onceBound(d, check.blame, bound, asked) {
+		x.mode = modeInvalid
+		c.info.TypeOf[x.node] = types.Invalid
+		return false
 	}
 	if !c.declsDone || c.unsettled > 0 {
 		c.infersLater = append(c.infersLater, check)
@@ -1217,12 +1240,12 @@ func (c *checker) sameForm(want types.Type, have types.Type, params []types.Type
 }
 
 // sameMarks reports whether two function types, want asked for and have given, say the
-// same of `mutating`, of a result that borrows and of each parameter that is `inout
+// same of `mutating` and `once`, of a result that borrows and of each parameter that is `inout
 // var` or only read. With step, want may ask its callers for more than have, as Widens
 // allows.
 func (c *checker) sameMarks(want types.Type, have types.Type, step bool) bool {
 	T := &c.info.Types
-	if T.IsMutating(want) != T.IsMutating(have) && !(step && T.IsMutating(want)) {
+	if T.IsMutating(want) != T.IsMutating(have) && !(step && T.IsMutating(want)) || T.IsOnce(want) != T.IsOnce(have) && !(step && T.IsOnce(want)) {
 		return false
 	}
 	if !T.SameSources(want, have) || T.Count(want) != T.Count(have) {

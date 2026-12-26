@@ -1,0 +1,65 @@
+error[E0701]: `f` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the parameter `f`, which the caller lent
+  at fail/once_literal_gives_what_it_cannot.cb:34:19
+   |
+33 | func lent(f File, g inout File) {
+   |           ~ `f` is declared in the default mode, which borrows it from the caller
+34 |     run(func() { eat(f) })
+   |                      ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `g` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the parameter `g`, which the caller lent for writing
+  at fail/once_literal_gives_what_it_cannot.cb:35:19
+   |
+33 | func lent(f File, g inout File) {
+   |                   ~ `g` is declared in the mode `inout`, which borrows it from the caller
+34 |     run(func() { eat(f) })
+35 |     run(func() { eat(g) })
+   |                      ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `top` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the package variable `top`
+  at fail/once_literal_gives_what_it_cannot.cb:39:19
+   |
+39 |     run(func() { eat(top) })
+   |                      ^^^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+
+error[E0701]: `xs[0]` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the slice `xs`
+  at fail/once_literal_gives_what_it_cannot.cb:41:19
+   |
+40 |     xs := []File{File{name: "x"}}
+   |     ~~ `xs` is declared here
+41 |     run(func() { eat(xs[0]) })
+   |                      ^^^^^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&xs[0], ...)`
+
+error[E0701]: `c.buf` cannot be passed to parameter `xs` of `ints`, which is `sink`: that would move it out of `c`, whose type `Conn` has a cleanup method
+  at fail/once_literal_gives_what_it_cannot.cb:43:20
+   |
+42 |     c := Conn{buf: []int{1}}
+   |     ~ `c` is declared here
+43 |     run(func() { ints(c.buf) })
+   |                       ^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone(c.buf)`
+help: to take the value and leave another in its place, write `replace(&c.buf, ...)`
+
+error[E0701]: `b` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of `f`, which `b` only borrows
+  at fail/once_literal_gives_what_it_cannot.cb:46:19
+   |
+46 |     run(func() { eat(b) })
+   |                      ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&b, ...)`
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

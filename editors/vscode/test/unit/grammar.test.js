@@ -1,7 +1,7 @@
 // Tests of the TextMate grammar on the words that are keywords only in some places: enum,
 // a keyword where it starts a closed enum, unsafe, a keyword before a block and before
-// func, and mutating, a keyword before the func of a function type; each is a name
-// everywhere else. The corpus test in tests/editors_test.go,
+// func, and mutating and once, keywords before the func of a function type; each is a
+// name everywhere else. The corpus test in tests/editors_test.go,
 // whose oracle is the compiler, holds the grammar to the cases its programs contain;
 // these add the ones no program of the corpus can, such as enum after a from clause,
 // which is not compiled yet, and the ones it happens not to hold.
@@ -186,6 +186,44 @@ test('mutating is a name everywhere else', () => {
   assert.equal(scopes.length, 11);
   for (const scope of scopes) {
     assert.ok(!scope.startsWith('keyword.') && !scope.startsWith('storage.'), `mutating as a name has the scope ${scope}`);
+  }
+});
+
+test('once is a keyword before the func of a function type, and a name everywhere else', () => {
+  const marked = [
+    'package main',
+    'type Doer interface {',
+    '\tinout Do(f once func(n int))',
+    '}',
+    'func run(f once func()) {}',
+    'func keep(f sink once func()) {}',
+    'func named(once func(int)) {}',
+    'func set(dst inout var once func()) {}',
+    'func lines(',
+    '\tonce func(),',
+    '\tonce func(int), // the last one',
+    ') {}',
+  ].join('\n');
+  assert.deepEqual(wordScopes(marked, 'once'), new Array(7).fill(ownership));
+  const names = [
+    'package main',
+    'type once struct {',
+    '\tonce int',
+    '}',
+    'type Task struct {',
+    '\tonce func() int',
+    '}',
+    'func count(once once, more once) int {',
+    '\tonce := func(n int) int { return n }',
+    '\treturn once(1) + more.once',
+    '}',
+    'var once func() = one',
+    'func called(once mutating func()) {}',
+  ].join('\n');
+  const scopes = wordScopes(names, 'once');
+  assert.equal(scopes.length, 11);
+  for (const scope of scopes) {
+    assert.ok(!scope.startsWith('keyword.') && !scope.startsWith('storage.'), `once as a name has the scope ${scope}`);
   }
 });
 

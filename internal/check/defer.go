@@ -48,12 +48,9 @@ func (c *checker) deferStmt(node int32) {
 		names = call.Func
 	}
 	if callee := c.strip(c.tree.Node(inner).A); c.tree.Node(callee).Kind == syntax.NodeFuncLit && int(first) < len(c.info.Funcs) && c.info.Funcs[first].Decl == callee {
-		// A literal that is deferred runs once, when the function returns.
-		lit := c.info.Funcs[first]
-		lit.Deferred = true
-		c.info.Funcs[first] = lit
 		names = first
 	}
+	c.takesTurns(inner, first)
 	if c.fn >= 0 {
 		f := c.info.Funcs[c.fn]
 		f.Defers = append(f.Defers, node)

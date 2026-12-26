@@ -1,0 +1,30 @@
+package main
+
+type Task once func()
+
+type Box struct {
+	f once func()
+}
+
+var top once func() = main
+
+func result() once func() {
+	return main
+}
+
+func inout1(f inout once func()) {
+}
+
+func several(fs ...once func()) {
+}
+
+func optional(f (once func())?) {
+}
+
+func main() {
+	var f once func() = main
+	fs := []once func(){main}
+	m := make(map[string]once func())
+	g := func() (once func()) { return main }
+	println(len(fs), len(m))
+}

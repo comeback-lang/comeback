@@ -171,6 +171,17 @@ const (
 // writing. The environment then holds the place as the function around the literal
 // has it, and never frees it (see the emitter).
 //
+// Once is set on a temporary that stands for the one call of a parameter in the default
+// mode whose type is a `once func`, or of such a parameter that a literal captured: the
+// local of the parameter, plus one. The function that is lent the function value does not
+// own it, so it could not move it. It owns this temporary, which has a move type of no size,
+// and gives it away where it calls the parameter, or gives it to another function that
+// calls it at most once. The rules on moves find a second use so.
+//
+// Slot is set on a temporary that a function literal is handed a place in, which it gives
+// away: the place leaves its owner where the literal is written. Only the messages of the
+// ownership checker use it.
+//
 // Carried is set on an owner that holds a function value which borrows: the result of
 // a call of a function with From, a function value that owns its environment and
 // borrows a place in it, the parameter that an adapter takes over, and the result of a
@@ -192,6 +203,8 @@ type Local struct {
 	Given     string
 	Borrow    uint8
 	Carried   bool
+	Once      int32
+	Slot      bool
 	Span      source.Span
 }
 
@@ -304,6 +317,9 @@ type Func struct {
 	// is: the function that is ranged over calls it for every turn. A message about
 	// what it captured speaks of the body of the loop, not of a function literal.
 	Loop bool
+	// Once is set for a function literal that is given for a parameter whose type is a
+	// `once func`: it runs at most once. Only messages use it.
+	Once bool
 	// Handed has the locals in which the body of a loop over a function hands the
 	// values of a `return` to this function, which returns them, and the locals this
 	// function takes them over in where a panic leaves the loop (see the verifier's

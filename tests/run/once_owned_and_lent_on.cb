@@ -1,0 +1,85 @@
+// A `once func` that a function took over with `sink` may be lent on, which uses it up: what the
+// literal took over is freed when that call is over, or where the parameter ends when nothing
+// was done with it.
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+func skip(f once func()) {
+	println("skipped")
+}
+
+type Runner interface {
+	Run(f once func())
+}
+
+type Direct struct{}
+
+func (d Direct) Run(f once func()) {
+	f()
+}
+
+func lent(f sink once func()) {
+	run(f)
+	println("lent")
+}
+
+func never(f sink once func()) {
+	skip(f)
+	println("never")
+}
+
+func oneWay(yes bool, f sink once func()) {
+	if yes {
+		run(f)
+		println("ran")
+		return
+	}
+	println("left")
+}
+
+func later(f sink once func()) {
+	defer run(f)
+	println("before")
+}
+
+func through(r Runner, f sink once func()) {
+	r.Run(f)
+}
+
+func inside(f sink once func()) {
+	run(func() { run(f) })
+	println("inside")
+}
+
+func value(f sink once func()) {
+	g := run
+	g(f)
+}
+
+func main() {
+	a, b, c, d := File{name: "a"}, File{name: "b"}, File{name: "c"}, File{name: "d"}
+	e, f, g, h := File{name: "e"}, File{name: "f"}, File{name: "g"}, File{name: "h"}
+	lent(func() { eat(a) })
+	never(func() { eat(b) })
+	oneWay(true, func() { eat(c) })
+	oneWay(false, func() { eat(d) })
+	later(func() { eat(e) })
+	through(Direct{}, func() { eat(f) })
+	inside(func() { eat(g) })
+	value(func() { eat(h) })
+}

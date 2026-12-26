@@ -1,0 +1,43 @@
+package main
+
+func run(f once func()) {
+	f()
+}
+
+func keep(f sink once func()) {
+	f()
+}
+
+func givenTwice(f sink once func()) {
+	run(f)
+	run(f)
+}
+
+func givenThenCalled(f sink once func()) {
+	run(f)
+	f()
+}
+
+func givenThenKept(f sink once func()) {
+	run(f)
+	keep(f)
+}
+
+func givenInTurns(f sink once func()) {
+	for range 2 {
+		run(f)
+	}
+}
+
+func givenThenDeferred(f sink once func()) {
+	run(f)
+	defer run(f)
+}
+
+func main() {
+	givenTwice(main)
+	givenThenCalled(main)
+	givenThenKept(main)
+	givenInTurns(main)
+	givenThenDeferred(main)
+}

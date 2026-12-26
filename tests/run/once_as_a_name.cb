@@ -1,0 +1,55 @@
+// The word is one of the language only in front of `func` in a type. Everywhere else it is a name.
+package main
+
+type once struct {
+	once int
+}
+
+func count(once once, more once) int {
+	return once.once + more.once
+}
+
+type Task struct {
+	once func(int) int
+	more (once)
+}
+
+func twice(once (func(int) int), f once func(int) int) int {
+	return once(1) + f(2)
+}
+
+func list(once ...func() int) int {
+	n := 0
+	for i := range once {
+		n += once[i]()
+	}
+	return n
+}
+
+// In front of another such word it is a name as well.
+func called(once mutating func()) {
+	once()
+}
+
+func changed(mutating once func()) {
+	mutating()
+}
+
+func both() (once mutating func()) {
+	once = func() { println("both") }
+	return
+}
+
+func main() {
+	called(func() { println("called") })
+	changed(func() { println("changed") })
+	var again mutating func() = both()
+	again()
+	o := once{once: 3}
+	println(count(o, o))
+	once := func(n int) int { return n * 10 }
+	println(once(4), twice(once, once))
+	t := Task{once: once, more: o}
+	println(t.once(5), t.more.once)
+	println(list(func() int { return 1 }, func() int { return 2 }))
+}

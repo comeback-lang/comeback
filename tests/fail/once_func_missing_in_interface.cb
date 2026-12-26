@@ -1,0 +1,23 @@
+package main
+
+type Doer interface {
+	inout Do(f once func())
+}
+
+type Twice struct {
+	n int
+}
+
+func (t inout Twice) Do(f func()) {
+	f()
+	f()
+}
+
+func run(d inout Doer) {
+	d.Do(main)
+}
+
+func main() {
+	t := Twice{}
+	run(&t)
+}

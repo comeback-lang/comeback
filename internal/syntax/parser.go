@@ -45,7 +45,7 @@ type parser struct {
 
 // contextual lists the words comeback adds to Go's keywords. They are keywords only where
 // the grammar expects them; the lexer returns them as identifiers.
-var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking", "enum", "unsafe", "mutating"}
+var contextual = []string{"inout", "sink", "view", "from", "shared", "or", "extern", "blocking", "enum", "unsafe", "mutating", "once"}
 
 // Parse builds the syntax tree of a build from its tokens: one file, or the files of a
 // program one after the other, each ended by its EOF token. The parser never looks
@@ -152,7 +152,13 @@ func (p *parser) separator(open Token, list string, item string, closer Kind) bo
 	closing := "`" + closer.String() + "`"
 	d := p.expected("`,` or "+closing, "the "+list+" is still open here")
 	d.Related = []diag.Label{{Span: open.Span, Text: "the " + list + " starts here"}}
+	help := ""
+	if item == "parameter" {
+		help = p.wordAstray()
+	}
 	switch {
+	case help != "":
+		d.Help = []string{help}
 	case lineEnd(tok) && p.peek().Kind == closer:
 		d.Notes = []string{"a line that ends with a value ends the statement, so the " + closing + " on the next line comes too late"}
 		d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: ",", Text: "add a comma after the last " + item}}
@@ -170,6 +176,31 @@ func (p *parser) separator(open Token, list string, item string, closer Kind) bo
 	}
 	p.fail(d)
 	return false
+}
+
+// wordAstray returns what to write where a list of parameters breaks off at a `once` or a
+// `mutating` that does not stand in front of `func`, or "" where it breaks off elsewhere.
+func (p *parser) wordAstray() string {
+	if p.pos < 2 {
+		return ""
+	}
+	tok, last, before := p.tok(), p.toks[p.pos-1], p.toks[p.pos-2]
+	switch {
+	case p.funcWord(last) != 0 && p.isMode(tok):
+		// `f once sink func()`
+		word, mode := p.file.Slice(last.Span), p.file.Slice(tok.Span)
+		return "the mode comes first, as in `f " + mode + " " + word + " func()`"
+	case p.funcWord(last) != 0 && (tok.Kind == Ident && !p.nameWithType() || tok.Kind == LeftParen):
+		// `f once Callback`, `f once (func())`. In `a once b int` a type that is declared
+		// under the name stands between two parameters, and what is missing is a comma.
+		word := p.file.Slice(last.Span)
+		return "`" + word + "` stands only in front of `func`: write the type of the function out, as in `f " + word + " func()`"
+	case p.funcWord(before) != 0 && last.Kind == Ident && tok.Kind == Func:
+		// `once f func()`
+		word := p.file.Slice(before.Span)
+		return "`" + word + "` stands in front of `func`, after the name, as in `" + p.file.Slice(last.Span) + " " + word + " func()`"
+	}
+	return ""
 }
 
 // abandon is called when a line ends inside a bracket that was opened on that same

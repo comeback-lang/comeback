@@ -805,6 +805,11 @@ func genericNamed() map[string]bool {
 			named[name] = true
 		}
 	}
+	for _, r := range onceRules {
+		for _, name := range r.fails {
+			named[name] = true
+		}
+	}
 	return named
 }
 

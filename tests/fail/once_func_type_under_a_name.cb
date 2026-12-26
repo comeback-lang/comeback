@@ -1,0 +1,27 @@
+package main
+
+type Hook func(f once func())
+
+type Doer interface {
+	Do(f func())
+}
+
+type Direct struct{}
+
+func (d Direct) Do(f once func()) {
+	f()
+}
+
+func other(f func()) {
+	f()
+	f()
+}
+
+func main() {
+	var h Hook = other
+	h(main)
+	g := Hook(other)
+	g(main)
+	var d Doer = Direct{}
+	d.Do(main)
+}

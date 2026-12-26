@@ -169,7 +169,7 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 		return true
 	case KindFunc:
 		if n.mutating || m.mutating {
-			if !loose && n.mutating != m.mutating {
+			if !loose && (n.mutating != m.mutating || n.once != m.once) {
 				return false
 			}
 			a, b := x, y

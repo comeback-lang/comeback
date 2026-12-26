@@ -271,8 +271,8 @@ func (p *parser) primary(what string) (int32, bool) {
 	node := int32(0)
 	switch tok.Kind {
 	case Ident:
-		if p.isWord(tok, "mutating") && p.peek().Kind == Func {
-			typ, ok := p.mutatingType()
+		if p.startsMarkedFunc() {
+			typ, ok := p.markedFuncType()
 			if !ok {
 				return 0, false
 			}
@@ -464,29 +464,87 @@ func (p *parser) primary(what string) (int32, bool) {
 	}
 }
 
-// mutatingType parses `mutating func(...)` where an operand is expected, as in the
-// conversion `(mutating func() int)(f)`. The word belongs to a type: whether a function
-// literal changes what it captured is read from its body, so a literal with the word is
-// an error.
-func (p *parser) mutatingType() (int32, bool) {
-	word := p.tok()
+// funcWord returns the flag of a word that stands before `func` in a type, FlagMutating or
+// FlagOnce, and 0 for every other token.
+func (p *parser) funcWord(tok Token) uint16 {
+	switch {
+	case p.isWord(tok, "mutating"):
+		return FlagMutating
+	case p.isWord(tok, "once"):
+		return FlagOnce
+	}
+	return 0
+}
+
+// startsMarkedFunc reports whether a function type with a word before `func` starts here, or
+// one with both words, which markedFunc reports.
+func (p *parser) startsMarkedFunc() bool {
+	if p.funcWord(p.tok()) == 0 {
+		return false
+	}
+	return p.peek().Kind == Func || p.pos+2 < len(p.toks) && p.funcWord(p.peek()) != 0 && p.toks[p.pos+2].Kind == Func
+}
+
+// markedFunc reads the word before `func` and returns its flag. The words are keywords only
+// there. The answer is false for two of them, which it reports.
+func (p *parser) markedFunc() (uint16, bool) {
+	word, flag := p.tok(), p.funcWord(p.tok())
 	p.mark(ClassOwnership)
 	p.advance()
+	second, other := p.tok(), p.funcWord(p.tok())
+	if other == 0 {
+		return flag, true
+	}
+	p.mark(ClassOwnership)
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a function type is written with one word before `func`, and this one has two",
+		Primary: diag.Label{Span: source.Span{Start: word.Span.Start, End: second.Span.End}, Text: "both `" + p.file.Slice(word.Span) + "` and `" + p.file.Slice(second.Span) + "` stand here"},
+	}
+	switch {
+	case flag == other:
+		d.Primary.Text = "`" + p.file.Slice(word.Span) + "` stands here twice"
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: second.Span.Start}, Replacement: "", Text: "remove one of the two"}}
+	case flag == FlagMutating:
+		d.Notes = []string{"a `once func` is called at most once, so it may change what it captured, and give it away as well: `mutating` has nothing to add"}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: second.Span.Start}, Replacement: "", Text: "remove `mutating`"}}
+	default:
+		d.Notes = []string{"a `once func` is called at most once, so it may change what it captured, and give it away as well: `mutating` has nothing to add"}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: word.Span.End, End: second.Span.End}, Replacement: "", Text: "remove `mutating`"}}
+	}
+	p.fail(d)
+	return 0, false
+}
+
+// markedFuncType parses `mutating func(...)` and `once func(...)` where an operand is
+// expected, as in the conversion `(mutating func() int)(f)`. The word belongs to a type:
+// what a function literal does with what it captured is read from its body, so a literal
+// with the word is an error.
+func (p *parser) markedFuncType() (int32, bool) {
+	word := p.tok()
+	flag, ok := p.markedFunc()
+	if !ok {
+		return 0, false
+	}
 	node, ok := p.funcLit()
 	if !ok {
 		return 0, false
 	}
 	if p.tree.Nodes[node].Kind == NodeFuncLit {
+		note := "whether a function literal may change what it captured is read from its body: one that assigns a variable of the function around it, or lends one for writing, is a `mutating func`, and every other one is a `func`"
+		if flag == FlagOnce {
+			note = "the parameter that a function literal is given for says whether it is called at most once: for one declared `once func(...)` the literal may give away what it captured"
+		}
 		p.fail(diag.Diagnostic{
 			Code:    diag.UnexpectedToken,
-			Message: "a function literal is not written with `mutating`",
+			Message: "a function literal is not written with `" + p.file.Slice(word.Span) + "`",
 			Primary: diag.Label{Span: word.Span, Text: "the word belongs to a function type"},
-			Notes:   []string{"whether a function literal may change what it captured is read from its body: one that assigns a variable of the function around it, or lends one for writing, is a `mutating func`, and every other one is a `func`"},
+			Notes:   []string{note},
 			Fixes:   []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: p.tree.Nodes[node].Span.Start}, Replacement: "", Text: "remove the word"}},
 		})
 		return 0, false
 	}
-	p.tree.Nodes[node].Flag |= FlagMutating
+	p.tree.Nodes[node].Flag |= flag
 	p.tree.Nodes[node].Span.Start = word.Span.Start
 	return node, true
 }

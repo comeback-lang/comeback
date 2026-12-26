@@ -1,0 +1,37 @@
+error[E0402]: `other` is of type `func(mutating func())`, but variable `h` is `Hook`
+  at fail/once_func_type_under_a_name.cb:21:15
+   |
+21 |     var h Hook = other
+   |           ~~~~ variable `h` is declared here
+   |                  ^^^^^ expected `Hook`, found `func(mutating func())`
+   |
+note: `once` is a part of the type: a function that takes a `once func` calls it at most once, so it can be given a literal that gives away what it captured. One that takes a function without the word may call it any number of times
+help: if the function calls what it is given at most once, write the word where the type of its parameter is declared, as in `f once func()`
+
+error[E0408]: `other`, which is of type `func(mutating func())`, cannot be converted to `Hook`
+  at fail/once_func_type_under_a_name.cb:23:7
+   |
+23 |     g := Hook(other)
+   |          ^^^^^^^^^^^ no conversion from `func(mutating func())` to `Hook`
+   |
+note: conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way
+note: `once` is a part of the type: a function that takes a `once func` calls it at most once, so it can be given a literal that gives away what it captured. One that takes a function without the word may call it any number of times
+help: if the function calls what it is given at most once, write the word where the type of its parameter is declared, as in `f once func()`
+
+error[E0606]: `Direct` does not implement `Doer`: it has the method `Do` with another signature
+  at fail/once_func_type_under_a_name.cb:25:15
+   |
+ 6 |     Do(f func())
+   |     ~~~~~~~~~~~~ the interface asks for `Do(mutating func())`
+  ...
+11 | func (d Direct) Do(f once func()) {
+   |                 ~~~~~~~~~~~~~~~~~ `Direct` has `Do(once func())`
+  ...
+25 |     var d Doer = Direct{}
+   |           ~~~~ variable `d` is declared here
+   |                  ^^^^^^^^ this is of type `Direct`, and variable `d` is a `Doer`
+   |
+note: the method takes a `once func`, which it calls at most once, and the interface lists one that takes any function: who calls the method through the interface would not know that a call may use up what the function captured
+help: leave `once` out of the method, or write it in the interface as well
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

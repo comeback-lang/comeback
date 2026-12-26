@@ -41,5 +41,6 @@ note: a `Page` holds a slice, which makes it a move type: each value has one own
 note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
 help: to store a copy of its own, write `clone(q)`
 help: to take the value and leave another in its place, write `replace(&q, ...)`
+help: a literal that is written as the argument for a parameter declared `once func` may give away what it captured
 
 cb: found 4 errors; run `cb explain E0701` to read more about the first

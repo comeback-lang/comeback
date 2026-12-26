@@ -78,6 +78,7 @@ func VerifyEach(p Program) Findings {
 		v.function()
 		if len(v.problems) == before {
 			// Only a function that is well formed can be followed along its paths.
+			v.once()
 			v.fresh()
 			v.alive()
 			v.ownership(i)
@@ -170,8 +171,11 @@ func (v *verifier) kind(t types.Type) types.Kind {
 // where to is a `mutating func` and from is not: whoever calls through to has the place
 // to itself, which a function that changes nothing it captured can always be given, and
 // the other way round a function that may change what it captured would be called
-// through a place that others read. The test is written here and not taken from the
-// checker, which decides the same thing: one mistake in either is found by the other.
+// through a place that others read. And so it is where to is a `once func` and from is
+// not: whoever has a value of to calls it at most once, and a function that may give away
+// what it captured is never called through a value that promises less. The test is written
+// here and not taken from the checker, which decides the same thing: one mistake in either
+// is found by the other.
 func (v *verifier) asksMore(from types.Type, to types.Type) bool {
 	T := v.p.Types
 	a, b := T.Underlying(from), T.Underlying(to)
@@ -187,10 +191,10 @@ func (v *verifier) asksMore(from types.Type, to types.Type) bool {
 	if T.Count(a) != T.Count(b) || T.Variadic(a) != T.Variadic(b) || T.Results(a) != T.Results(b) {
 		return false
 	}
-	if T.IsMutating(a) && !T.IsMutating(b) {
+	if T.IsMutating(a) && !T.IsMutating(b) || T.IsOnce(a) && !T.IsOnce(b) {
 		return false
 	}
-	more := !T.IsMutating(a) && T.IsMutating(b)
+	more := !T.IsMutating(a) && T.IsMutating(b) || !T.IsOnce(a) && T.IsOnce(b)
 	for i := 0; i < T.Count(a); i++ {
 		if T.At(a, i) != T.At(b, i) || T.ParamMode(a, i) != T.ParamMode(b, i) {
 			return false
@@ -1428,6 +1432,13 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 		// lends a function that others reach.
 		if T.ParamReads(sig, i) && !param.ReadOnly {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " may call the function it is lent, and " + v.name(dest) + " lends it for reading only")
+		}
+	}
+	for _, o := range s.Args {
+		// The first call empties the place that the literal was handed something in, so a
+		// second one must never come.
+		if (o.Kind == OperandCopy || o.Kind == OperandMove) && !o.Place.Global && v.f.Locals[o.Place.Root].Slot && !T.IsOnce(dest) {
+			v.fail("a function value of " + callee.Name + ", which gives away what it captured, as a " + v.name(dest))
 		}
 	}
 	v.clause(callee, sig, int(callee.Captures), dest)

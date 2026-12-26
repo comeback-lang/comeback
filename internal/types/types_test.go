@@ -79,6 +79,9 @@ func TestStrings(t *testing.T) {
 		{tab.Func([]Type{Int, tab.Slice(String)}, []Mode{}, []bool{}, true, none), "func(int, ...string)"},
 		{tab.Func([]Type{}, []Mode{}, []bool{}, false, tab.Tuple([]Type{Int})), "func() int"},
 		{tab.Func([]Type{String}, []Mode{}, []bool{}, false, tab.Tuple([]Type{Int, Bool})), "func(string) (int, bool)"},
+		{tab.Mutating(tab.Func([]Type{String}, []Mode{}, []bool{}, false, none)), "mutating func(string)"},
+		{tab.Once(tab.Func([]Type{String}, []Mode{}, []bool{}, false, none)), "once func(string)"},
+		{tab.Optional(tab.Once(tab.Func([]Type{}, []Mode{}, []bool{}, false, none))), "(once func())?"},
 	}
 	for _, c := range cases {
 		if got := tab.String(c.typ); got != c.want {

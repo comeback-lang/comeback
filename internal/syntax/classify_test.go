@@ -138,6 +138,39 @@ func TestClassifyEnum(t *testing.T) {
 	}
 }
 
+// `mutating` and `once` are keywords in front of `func` in a type, where they are the
+// mark of the type, and names everywhere else.
+func TestClassifyWordsBeforeFunc(t *testing.T) {
+	for _, word := range []string{"mutating", "once"} {
+		for _, c := range []struct{ text, want string }{
+			{"package c\n\nfunc run(f @ func()) {\n\tf()\n}\n", "keyword.ownership"},
+			{"package c\n\nfunc run(@ func()) {\n}\n", "keyword.ownership"},
+			{"package c\n\nfunc run(f sink @ func()) {\n\tf()\n}\n", "keyword.ownership"},
+			{"package c\n\nfunc run(@ int) int {\n\t@ := @ + 1\n\treturn @\n}\n", "name, name, name, name"},
+			{"package c\n\ntype @ int\n\nfunc run(f @, g func()) @ {\n\treturn f\n}\n", "name, name, name"},
+			{"package c\n\ntype T struct {\n\t@ func()\n}\n", "name"},
+			{"package c\n\nfunc run(@ @ func()) {\n}\n", "name, keyword.ownership"},
+			{"package c\n\nfunc run() (@ @ func()) {\n\treturn\n}\n", "name, keyword.ownership"},
+		} {
+			text := strings.ReplaceAll(c.text, "@", word)
+			file := source.New("c.cb", text)
+			toks, diags := Classify(file)
+			if len(diags) != 0 {
+				t.Errorf("%q was not accepted: %s", text, diags[0].Message)
+			}
+			got := []string{}
+			for _, tok := range toks[2:] {
+				if file.Slice(tok.Span) == word {
+					got = append(got, tok.Class.String())
+				}
+			}
+			if strings.Join(got, ", ") != c.want {
+				t.Errorf("%q: got %v, want %s", text, got, c.want)
+			}
+		}
+	}
+}
+
 // The words the parser reads as keywords only when they are written where they are not
 // supported yet still get their class, beside the message.
 func TestClassifyUnsupported(t *testing.T) {
@@ -166,7 +199,7 @@ func TestClassLists(t *testing.T) {
 	if words := KeywordList(); len(words) != 25 || words[0] != "break" || words[24] != "var" {
 		t.Errorf("keywords: %v", words)
 	}
-	if words := ContextualList(); strings.Join(words, " ") != "inout sink view from shared or extern blocking enum unsafe mutating" {
+	if words := ContextualList(); strings.Join(words, " ") != "inout sink view from shared or extern blocking enum unsafe mutating once" {
 		t.Errorf("contextual keywords: %v", words)
 	}
 	if ops := OperatorList(); len(ops) != len(operators) || ops[0] != "<<=" {

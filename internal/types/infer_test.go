@@ -22,6 +22,7 @@ func TestUnify(t *testing.T) {
 	hook := T.NewNamed("Hook", 0)
 	T.SetUnderlying(hook, plain)
 	stepped := T.Optional(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))))
+	asked := T.Once(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})))
 	cases := []struct {
 		name  string
 		x, y  Type
@@ -46,6 +47,11 @@ func TestUnify(t *testing.T) {
 		{"a function whose mode differs", T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})), inout, true, false, Invalid, Invalid},
 		{"a `mutating func` against a function that promises", T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))), plain, true, true, Int, String},
 		{"the same, compared as written", T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))), plain, false, false, Invalid, Invalid},
+		{"a `once func` against a function that promises", asked, plain, true, true, Int, String},
+		{"a `once func` against a `mutating func`", asked, T.Mutating(plain), true, true, Int, String},
+		{"a `once func` against a `once func`, compared as written", asked, T.Once(plain), false, true, Int, String},
+		{"a `once func` against a `mutating func`, compared as written", asked, T.Mutating(plain), false, false, Invalid, Invalid},
+		{"a `once func` in a slice against a `mutating func`", T.Slice(asked), T.Slice(T.Mutating(plain)), true, false, Invalid, Invalid},
 		{"an optional of a `mutating func` against an optional of a function that promises", T.Optional(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})))), T.Optional(plain), true, true, Int, String},
 		{"the same, compared as written", T.Optional(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q})))), T.Optional(plain), false, false, Invalid, Invalid},
 		{"the same, two optionals deep", T.Optional(T.Optional(T.Mutating(T.Func([]Type{P}, []Mode{ModeDefault}, []bool{false}, false, T.Tuple([]Type{Q}))))), T.Optional(T.Optional(plain)), true, false, Invalid, Invalid},

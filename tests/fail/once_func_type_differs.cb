@@ -1,0 +1,24 @@
+package main
+
+func take(g func(f once func())) {
+	g(main)
+}
+
+func give(g func(f func())) {
+	g(main)
+}
+
+func calls(f once func()) {
+	f()
+}
+
+func twice(f func()) {
+	f()
+	f()
+}
+
+func main() {
+	take(twice)
+	give(calls)
+	take(func(f func()) { f() })
+}

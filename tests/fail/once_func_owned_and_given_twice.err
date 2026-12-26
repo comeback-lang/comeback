@@ -1,0 +1,54 @@
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_owned_and_given_twice.cb:13:6
+   |
+12 |     run(f)
+   |         ~ `f` is given here to a function that calls it
+13 |     run(f)
+   |         ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_owned_and_given_twice.cb:18:2
+   |
+17 |     run(f)
+   |         ~ `f` is given here to a function that calls it
+18 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_owned_and_given_twice.cb:23:7
+   |
+22 |     run(f)
+   |         ~ `f` is given here to a function that calls it
+23 |     keep(f)
+   |          ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called again in a later turn of the loop, and a `once func` is called at most once
+  at fail/once_func_owned_and_given_twice.cb:28:7
+   |
+28 |         run(f)
+   |             ^ a later turn of the loop comes here again, and would call `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: call `f` outside the loop, or leave the loop right after the call
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_owned_and_given_twice.cb:34:12
+   |
+33 |     run(f)
+   |         ~ `f` is given here to a function that calls it
+34 |     defer run(f)
+   |               ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+cb: found 5 errors; run `cb explain E0703` to read more about the first

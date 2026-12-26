@@ -119,7 +119,7 @@ interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
 // ---- Source files
 //
 // Besides the keywords above, comeback has contextual keywords: inout, sink, view, from,
-// shared, or, extern, blocking, enum, unsafe and mutating. The lexer returns them as
+// shared, or, extern, blocking, enum, unsafe, mutating and once. The lexer returns them as
 // identifiers, and they are keywords only where a production below names them.
 //
 // A directive is a line comment that starts with //cb: and no space, on a line of its
@@ -255,6 +255,13 @@ MapType   = "map" "[" PlainType "]" CoreType .
 // keyword only where func follows it, so in (mutating func()) it is the mark of the
 // type and not the name of a parameter. A function literal is not written with it.
 //
+// once func(...) is the type of a function that is called at most once, and once is a
+// keyword only where func follows it, too. This version of the compiler accepts the type
+// for a parameter in the default mode or with sink, and nowhere else. A function literal is
+// not written with either word, and a type has one of the two: in (once mutating func())
+// the first word is the name of the parameter, and in (f once mutating func()) the second
+// is an error.
+//
 // shared T is a value that several owners share and that none of them changes; the word
 // binds like the star, so shared Config? is an optional of a shared Config. It is a
 // keyword only where a type is expected and one follows it. In the parameters of a
@@ -266,7 +273,7 @@ MapType   = "map" "[" PlainType "]" CoreType .
 
 PointerType  = "*" CoreType .
 SharedType   = "shared" CoreType .
-FunctionType = [ "mutating" ] "func" Signature .
+FunctionType = [ "mutating" | "once" ] "func" Signature .
 
 // An interface lists methods, or the member types of a closed union, or both. The mode
 // before the name of a method is the mode of its receiver.

@@ -67,7 +67,7 @@ func maybe(bits uint8) bool {
 
 func elaborate(p mir.Program, f mir.Func) mir.Func {
 	b := builder{p: p, f: f, facts: own.Analyze(p, f), flags: map[int32]int32{}, flagged: []int32{}}
-	b.out = mir.Func{Pkg: f.Pkg, File: f.File, Name: f.Name, Inst: f.Inst, Asked: f.Asked, Stood: f.Stood, Span: f.Span, Kept: f.Kept, Unsafe: f.Unsafe, NoPreempt: f.NoPreempt, Unwinds: f.Unwinds, NoPanic: f.NoPanic, Made: f.Made, Loop: f.Loop, Handed: []int32{}, Recovers: f.Recovers, Stops: f.Stops, Extern: f.Extern, UnsafeBlocks: f.UnsafeBlocks, Params: f.Params, Results: f.Results, Captures: f.Captures, Bound: f.Bound, From: f.From, Clause: f.Clause, Carrier: f.Carrier, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{}}
+	b.out = mir.Func{Pkg: f.Pkg, File: f.File, Name: f.Name, Inst: f.Inst, Asked: f.Asked, Stood: f.Stood, Span: f.Span, Kept: f.Kept, Unsafe: f.Unsafe, NoPreempt: f.NoPreempt, Unwinds: f.Unwinds, NoPanic: f.NoPanic, Made: f.Made, Loop: f.Loop, Once: f.Once, Handed: []int32{}, Recovers: f.Recovers, Stops: f.Stops, Extern: f.Extern, UnsafeBlocks: f.UnsafeBlocks, Params: f.Params, Results: f.Results, Captures: f.Captures, Bound: f.Bound, From: f.From, Clause: f.Clause, Carrier: f.Carrier, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{}}
 	// Elaboration adds to the list: it gets one of its own.
 	b.out.Handed = append(b.out.Handed, f.Handed...)
 	b.out.Locals = append(b.out.Locals, f.Locals...)

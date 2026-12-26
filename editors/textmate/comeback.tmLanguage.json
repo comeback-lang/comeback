@@ -568,8 +568,17 @@
           }
         },
         {
-          "comment": "The type of a function that may change what it captured: next mutating func() int, each func(f mutating func(int)). The word is a keyword only before func on the same line; everywhere else it is a name. After a dot it is a field, but not after the three dots of a variadic parameter: steps ...mutating func() int.",
-          "match": "(?:(?<![\\p{L}\\p{Nd}_.])|(?<=\\.\\.\\.))(mutating)(?=\\s+(?:/\\*.*?\\*/\\s*)*func\\b)",
+          "comment": "A field of a struct, or a variable, with the name mutating or once and a function type: once func() int, var once func() = f. The word starts the line or stands behind var, but not behind inout var, which a parameter has. An entry of a list that is written over several lines starts its line too, and is a type: it ends with a comma.",
+          "match": "(?:^\\s*|(?<=\\bvar )(?<!\\binout var ))(mutating|once)(?=\\s+(?:/\\*.*?\\*/\\s*)*func\\b(?!.*,\\s*(?://.*)?$))",
+          "captures": {
+            "1": {
+              "name": "variable.other.comeback"
+            }
+          }
+        },
+        {
+          "comment": "The type of a function that may change what it captured, and of one that is called at most once: next mutating func() int, each func(f mutating func(int)), run func(f once func()). Each word is a keyword only before func on the same line; everywhere else it is a name. After a dot it is a field, but not after the three dots of a variadic parameter: steps ...mutating func() int.",
+          "match": "(?:(?<![\\p{L}\\p{Nd}_.])|(?<=\\.\\.\\.))(mutating|once)(?=\\s+(?:/\\*.*?\\*/\\s*)*func\\b)",
           "captures": {
             "1": {
               "name": "storage.modifier.ownership.comeback"

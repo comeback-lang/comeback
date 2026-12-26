@@ -1,0 +1,11 @@
+error[E0201]: undefined name `once`
+  at fail/once_without_func.cb:3:12
+  |
+3 | func run(f once) {
+  |            ^^^^ no type with this name is declared
+  |
+note: `once` is a word of the language only in front of `func`: `f once func()` is a parameter that the function calls at most once
+help: check the spelling, or declare a type with this name
+help: or, for a parameter, write the whole type of the function after the word, as in `f once func(n int) string`
+
+cb: found 1 error; run `cb explain E0201` to read more about it

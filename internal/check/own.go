@@ -2846,7 +2846,7 @@ func (c *checker) movable(x operand) (bool, string) {
 	if o.undecided && o.consumedAt == 0 && c.tree.Node(inner).Kind == syntax.NodeIdent {
 		c.info.Objects[x.root].consumedAt = x.node
 	}
-	if c.captured(x.root) {
+	if c.captured(x.root) && !c.mayGive(x.root) {
 		if c.inLoopBody() {
 			return false, "the variable " + name + ", which the body of the loop borrows from the function around it"
 		}
@@ -2956,6 +2956,7 @@ func (c *checker) consume(x *operand, how string) bool {
 	}
 	ok, from := c.movable(*x)
 	if ok {
+		c.gave(*x)
 		return true
 	}
 	c.cannotMove(*x, how, from)
@@ -3202,7 +3203,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			text = place
 		}
 	}
-	if c.deferring != 0 && c.fn >= 0 && c.info.Funcs[c.fn].Decl == c.deferring && c.captured(x.root) && how != capturing && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
+	if c.captured(x.root) && c.mayCall(x.root) && !c.mayGive(x.root) && how != capturing && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
 		// A deferred function literal runs once, so it may take over a variable it
 		// captured (ruling of 2026-12-12). This version of cb does not build that
 		// yet, and says so rather than give the reason of a literal that may run
@@ -3232,7 +3233,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
 	}
 	lent := o.Param && o.Mode != types.ModeSink && o.Func != -1
-	if lent && (how == capturing || !c.captured(x.root)) {
+	if lent && (how == capturing || !c.captured(x.root) || c.mayGive(x.root)) {
 		// Inside a literal that captured the parameter, the literal is what stands
 		// in the way, and not the mode of the parameter.
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the " + pick(o.Mode == types.ModeInout, "mode `inout`", "default mode") + ", which borrows it from the caller"}}
@@ -3269,7 +3270,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	if name, by := c.takenOutBy(x.root); name != "" {
 		help = append(help, "to take the value out, call `"+name+"` in place of `"+by+"`: it gives the value to the caller")
 	}
-	inLiteral := c.captured(x.root)
+	inLiteral := c.captured(x.root) && !c.mayGive(x.root)
 	if how == "returned" && !inLiteral {
 		fixes := c.placeClause(x.node, x)
 		if c.clauseAgain(fixes) {
@@ -3418,6 +3419,19 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		view, help = help, view
 	}
 	help = append(help, view...)
+	if fn := c.fn; inLiteral {
+		// Where nothing but the literal is in the way, one that is called at most once
+		// could give the value away.
+		c.fn = o.Func
+		could := c.givesAway(x)
+		c.fn = fn
+		if could {
+			first := c.onceWanted()
+			first = append(first, help...)
+			first = append(first, c.onceInstead()...)
+			help = first
+		}
+	}
 	d.Help = help
 	if strings.HasPrefix(from, rawStorage) {
 		// Storage behind a raw pointer gives its value up through `unsafe.Read`.

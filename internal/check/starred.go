@@ -246,7 +246,7 @@ func (c *checker) sharedMeant(list int32, what string) int32 {
 		}
 		name := c.tree.Name(p.B)
 		written += name + " " + each + ", "
-		if _, known := later(name); unknown == 0 && !known && name != "init" && name != "nil" && c.lookup(name) == 0 && !c.byDot(name) {
+		if unknown == 0 && c.namesNothing(name) {
 			unknown = p.B
 		}
 	}
@@ -267,10 +267,14 @@ func (c *checker) sharedMeant(list int32, what string) int32 {
 	return of.A
 }
 
-// nameMeant returns the name that is written at an entry of a list which sharedMeant reported.
+// nameMeant returns the name that is written at an entry of a list which sharedMeant or
+// markMeant reported.
 func (c *checker) nameMeant(node int32) string {
-	if c.tree.Node(node).Kind == syntax.NodeSharedType {
+	switch c.tree.Node(node).Kind {
+	case syntax.NodeSharedType:
 		return "shared"
+	case syntax.NodeFuncType:
+		return c.funcMark(node)
 	}
 	return c.tree.Name(node)
 }

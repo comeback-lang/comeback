@@ -1,0 +1,13 @@
+package main
+
+type once struct {
+	n int
+}
+
+func sum(a once b once) int {
+	return a.n + b.n
+}
+
+func main() {
+	println(sum(once{1}, once{2}))
+}

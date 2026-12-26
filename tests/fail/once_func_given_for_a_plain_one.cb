@@ -1,0 +1,32 @@
+package main
+
+func each(f func()) {
+	f()
+	f()
+}
+
+func kept(f sink func()) {
+	f()
+}
+
+func apply[F func()](f F) {
+	f()
+}
+
+func give(f once func()) {
+	each(f)
+}
+
+func giveOwned(f sink once func()) {
+	kept(f)
+}
+
+func giveGeneric(f once func()) {
+	apply(f)
+}
+
+func main() {
+	give(main)
+	giveOwned(main)
+	giveGeneric(main)
+}

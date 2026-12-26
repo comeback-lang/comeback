@@ -68,10 +68,21 @@ func (c *checker) nilStored(node int32, target types.Type, context string, decl 
 			d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 		}
 		if !c.partOfCb(decl) {
-			d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(T.Optional(target)) + "`, whose absent value is written `none`"}
+			may, but := c.absentForm(target)
+			d.Help = []string{"if " + context + " may be absent, declare it as `" + may + "`, whose absent value is written `none`" + but}
 		}
 	}
 	c.diags[i] = d
+}
+
+// absentForm returns the type of what may be absent and is otherwise of the type t, as a message
+// offers it, and what there is to add. A `once func` is always there, so the word goes.
+func (c *checker) absentForm(t types.Type) (string, string) {
+	T := &c.info.Types
+	if T.IsOnce(t) {
+		return c.typeName(T.Optional(c.withoutOnce(t))), ": what is given for it then gives away nothing that it captured"
+	}
+	return c.typeName(T.Optional(t)), ""
 }
 
 // nilCompared completes the message on a `nil` that x is compared with, by `==` where equal is
@@ -96,6 +107,9 @@ func (c *checker) nilCompared(node int32, x operand, at int32, equal bool) {
 		c.nullPointer(&d)
 	default:
 		d.Notes = []string{"`" + text + "` is " + c.a(x.typ) + ", which is always there, so there is nothing to ask"}
+		if d.Help = []string{"leave the comparison out"}; T.IsOnce(x.typ) {
+			break
+		}
 		d.Help = []string{"leave the comparison out; what may be absent is declared with an optional type, `" + c.typeName(T.Optional(x.typ)) + "`, and compared with `none`"}
 	}
 	c.diags[i] = d

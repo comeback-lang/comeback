@@ -42,7 +42,7 @@ know them falls back to the standard name:
 
 | Capture | What |
 |---|---|
-| `@keyword.modifier.ownership` | the modes `inout` and `sink`, `mutating` before the `func` of a function type, and `shared`, `view` and `from` |
+| `@keyword.modifier.ownership` | the modes `inout` and `sink`, `mutating` and `once` before the `func` of a function type, and `shared`, `view` and `from` |
 | `@operator.borrow` | the borrow `&`, before an operand or in a type switch |
 | `@function.builtin.ownership` | the builtin `clone` |
 | `@keyword.exception.absence` | `or` |

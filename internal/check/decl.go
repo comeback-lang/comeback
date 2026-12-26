@@ -241,7 +241,7 @@ func (c *checker) collectMethod(fi int32) {
 			Message: "a method cannot be declared on `" + c.text(base) + "`",
 			Primary: diag.Label{Span: c.span(base), Text: "the receiver must be a type declared with a name"},
 			Notes:   []string{"a method belongs to a type that the same package declares with `type`"},
-			Help:    []string{"declare a type for it, as in `type List " + c.text(base) + "`, and use that as the receiver"},
+			Help:    []string{"declare a type for it, as in `type List " + unmarked(c.text(base)) + "`, and use that as the receiver"},
 		})
 		return
 	}
@@ -1458,16 +1458,33 @@ func (c *checker) signature(fi int32) {
 	variadic := false
 	count := c.tree.ListLen(sig.A)
 	each := c.sharedMeant(sig.A, "parameter")
+	eachMark, markType := int32(0), types.Invalid
+	if each == 0 {
+		if eachMark = c.markMeant(sig.A, "parameter"); eachMark != 0 {
+			c.onceAt = eachMark
+			markType = c.info.Types.Mutating(c.withoutOnce(c.sigType(eachMark, f.Abstract)))
+			c.onceAt = 0
+		}
+	}
 	for i := 0; i < count; i++ {
 		group := c.tree.ListAt(sig.A, i)
 		g := c.tree.Node(group)
 		meant := c.nameAsType(sig.A, i, 0, "parameter")
 		t := types.Invalid
+		if g.Flag&(syntax.FlagInout|syntax.FlagVariadic) == 0 {
+			c.onceAt = c.strip(g.B)
+		}
+		if g.Flag&syntax.FlagVariadic != 0 {
+			c.onceIn = group
+		}
 		if each != 0 {
 			meant, t = g.B, c.sigType(each, f.Abstract)
+		} else if eachMark != 0 {
+			meant, t = g.B, markType
 		} else if meant == 0 {
 			t = c.sigType(g.B, f.Abstract)
 		}
+		c.onceAt, c.onceIn = 0, 0
 		mode := types.ModeDefault
 		switch {
 		case g.Flag&syntax.FlagInout != 0:
@@ -1576,7 +1593,7 @@ func (c *checker) signature(fi int32) {
 				o.Name = c.tree.Name(o.Ident)
 				c.info.TypeOf[o.Ident] = o.Type
 				c.paramGroup[o.Ident] = group
-			} else if _, known := c.markNoName[fi]; !known && c.tree.Node(c.strip(g.B)).Kind == syntax.NodeFuncType && c.tree.Node(c.strip(g.B)).Flag&syntax.FlagMutating != 0 {
+			} else if _, known := c.markNoName[fi]; !known && c.tree.Node(c.strip(g.B)).Kind == syntax.NodeFuncType && c.tree.Node(c.strip(g.B)).Flag&(syntax.FlagMutating|syntax.FlagOnce) != 0 {
 				c.markNoName[fi] = c.strip(g.B)
 			}
 			if names > 0 {
@@ -1591,6 +1608,14 @@ func (c *checker) signature(fi int32) {
 	}
 	resultTypes := []types.Type{}
 	each = c.sharedMeant(sig.B, "result")
+	eachMark, markType = 0, types.Invalid
+	if each == 0 {
+		if eachMark = c.markMeant(sig.B, "result"); eachMark != 0 {
+			c.onceAt = eachMark
+			markType = c.withoutOnce(c.sigType(eachMark, f.Abstract))
+			c.onceAt = 0
+		}
+	}
 	for i := 0; i < c.tree.ListLen(sig.B); i++ {
 		group := c.tree.ListAt(sig.B, i)
 		g := c.tree.Node(group)
@@ -1598,8 +1623,12 @@ func (c *checker) signature(fi int32) {
 		t := types.Invalid
 		if each != 0 {
 			meant, t = g.B, c.sigType(each, f.Abstract)
+		} else if eachMark != 0 {
+			meant, t = g.B, markType
 		} else if meant == 0 {
+			c.onceIn = group
 			t = c.sigType(g.B, f.Abstract)
+			c.onceIn = 0
 		}
 		if g.Flag&syntax.FlagVariadic != 0 {
 			c.report(diag.Diagnostic{
@@ -1622,6 +1651,10 @@ func (c *checker) signature(fi int32) {
 				// type `! E` starts as success.
 			} else if meant != 0 {
 				o.Ident, o.Name = meant, c.nameMeant(meant)
+			} else if of := c.strip(g.B); c.tree.Node(of).Kind == syntax.NodeFuncType && c.tree.Node(of).Flag&syntax.FlagOnce != 0 && !c.namedOnce(f.Params) && !c.namedOnce(f.Results) {
+				// `func f() (once func() int)`: refused as a type, and most likely a result
+				// with that name, which the body then knows.
+				o.Ident, o.Name = of, "once"
 			}
 			f.Results = append(f.Results, c.add(o))
 			resultTypes = append(resultTypes, t)

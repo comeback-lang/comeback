@@ -1,0 +1,42 @@
+error[E0701]: `f` cannot be given to `each`, which does not promise to call it at most once
+  at fail/once_func_given_for_a_plain_one.cb:17:7
+   |
+ 3 | func each(f func()) {
+   |           ~ `f` is a `func()`
+  ...
+16 | func give(f once func()) {
+   |           ~ `f` is a `once func()`
+17 |     each(f)
+   |          ^ this is a `once func()`
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured: a second call would find nothing
+help: if `each` calls `f` at most once, declare the parameter `f once func()`
+
+error[E0701]: `f` cannot be given to `kept`, which does not promise to call it at most once
+  at fail/once_func_given_for_a_plain_one.cb:21:7
+   |
+ 8 | func kept(f sink func()) {
+   |           ~ `f` is a `func()`
+  ...
+20 | func giveOwned(f sink once func()) {
+   |                ~ `f` is a `once func()`
+21 |     kept(f)
+   |          ^ this is a `once func()`
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured: a second call would find nothing
+help: if `kept` calls `f` at most once, declare the parameter `f sink once func()`
+
+error[E0701]: `f` cannot be given to `apply`, which does not promise to call it at most once
+  at fail/once_func_given_for_a_plain_one.cb:25:8
+   |
+12 | func apply[F func()](f F) {
+   |                      ~ `f` is an `F`
+  ...
+24 | func giveGeneric(f once func()) {
+   |                  ~ `f` is a `once func()`
+25 |     apply(f)
+   |           ^ this is a `once func()`
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured: a second call would find nothing
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

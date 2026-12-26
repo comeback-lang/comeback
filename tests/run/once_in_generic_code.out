@@ -1,0 +1,22 @@
+took an int
+took a string
+took a slice
+took a file
+closed f
+took an int
+took a file
+closed g
+skipped
+skipped
+closed h
+took an int
+before an int
+took an int
+before a file
+took a file
+closed i
+took a field
+took a field
+closed j
+one
+two

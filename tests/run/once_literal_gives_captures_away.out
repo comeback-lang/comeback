@@ -1,0 +1,49 @@
+ate called
+closed called
+skipped
+closed not called
+ate perhaps
+closed perhaps
+closed perhaps not
+ints 1
+t
+2 t
+ints 2
+ints 3
+ate of e
+closed of e
+e 0
+closed way
+turn 0
+ate way
+closed way
+turn 1
+kept way
+closed way
+turn 2
+ints 4
+1
+closed first
+ate second
+closed second
+closed third
+again
+ate deep
+closed deep
+one level up
+two levels up with it
+with it
+in a box held
+closed held
+no box
+closed with it
+ate in an optional
+closed in an optional
+ate taken
+closed taken
+true
+ate behind a pointer
+closed behind a pointer
+ints 1
+2
+end

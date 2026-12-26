@@ -1,0 +1,32 @@
+package main
+
+func run(f once func()) {
+	if f != nil {
+		f()
+	}
+}
+
+func skip(f once func()) {
+	if f == none {
+		return
+	}
+	f()
+}
+
+func other(f once func()) {
+	if none != f {
+		f()
+	}
+}
+
+func last(f once func()) {
+	if nil == f {
+		return
+	}
+	f()
+}
+
+func main() {
+	run(nil)
+	skip(none)
+}

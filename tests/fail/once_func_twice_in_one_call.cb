@@ -1,0 +1,54 @@
+package main
+
+type Runner struct {
+	n int
+}
+
+func (r inout Runner) Both(f once func(), g once func()) {
+	f()
+	g()
+	r.n++
+}
+
+func two(f once func(), g once func()) {
+	f()
+	g()
+}
+
+func run(f once func(n int) int, n int) int {
+	return f(n)
+}
+
+func twice(f once func()) {
+	two(f, f)
+}
+
+func inside(f once func()) {
+	two(f, func() { f() })
+}
+
+func nested(f once func(n int) int) int {
+	return run(f, run(f, 1))
+}
+
+func method(r inout Runner, f once func()) {
+	r.Both(f, f)
+}
+
+func deferred(f once func()) {
+	defer two(f, f)
+}
+
+func owned(f sink once func()) {
+	two(f, f)
+}
+
+func main() {
+	twice(func() { println("one") })
+	inside(func() { println("two") })
+	println(nested(func(n int) int { return n }))
+	r := Runner{}
+	method(&r, func() { println("three") })
+	deferred(func() { println("four") })
+	owned(func() { println("five") })
+}

@@ -107,6 +107,15 @@ type lowerer struct {
 	// handed through holders, and held the holder of each in the function being lowered.
 	given map[int32][]int32
 	held  map[int32]int32
+	// received has, for each place that the literal being lowered captured, the variable
+	// that the place is in where the literal took it over, and -1 for every other. single has,
+	// for each parameter that is a `once func` and is only lent, the temporary that stands
+	// for its one call (see once.go).
+	received []int32
+	single   map[int32]int32
+	// waiting has the slots of each literal that a deferred call is lent, one for each
+	// place that it captured, and -1 for a place that it does not take over.
+	waiting map[int32][]int32
 	// carriers has, for each local of the function being lowered that is a carrier,
 	// the owner that it borrows and what that owner borrows from (see carry).
 	carriers map[int32]carried
@@ -207,6 +216,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.valueName = map[string]string{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
+	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -491,7 +501,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Kept = l.tree.Node(cf.EscapesAt).Span
 	}
 	f.Unsafe = cf.Unsafe
-	f.Loop = cf.Loop
+	f.Loop, f.Once = cf.Loop, cf.Once
 	f.NoPreempt, f.NoPanic = cf.NoPreempt, cf.NoPanic
 	f.UnsafeBlocks = l.blocksAt(f.Span)
 	// What a literal captures comes first: each is a place of the function around it,
@@ -509,7 +519,11 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		// The function value that an adapter takes over stays one that borrows where
 		// a literal captures it.
 		taken := len(c.fields) == 0 && c.holder == mir.NotHolder && l.obj(c.obj).Param && len(l.obj(c.obj).Lenders) > 0
-		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: c.name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Span: l.tree.Node(c.node).Span})
+		name := c.name
+		if c.given {
+			name = "" // the variable that the literal has of it is named so
+		}
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Name: name, Type: c.typ, Ref: true, Holder: c.holder, Borrow: borrow, Carried: taken, Span: l.tree.Node(c.node).Span})
 		f.Params = append(f.Params, int32(len(f.Locals)-1))
 	}
 	f.Captures = int32(len(caps))
@@ -664,6 +678,7 @@ func (l *lowerer) body(fi int32) {
 	l.caps = l.lits[fi]
 	l.holders, l.order, l.loops, l.defers = map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -701,6 +716,7 @@ func (l *lowerer) body(fi int32) {
 	l.cur = l.block()
 	span := l.f.Span
 	l.open(true)
+	l.receive(cf)
 	for _, named := range l.info.Sources(cf) {
 		src := named.Obj
 		if !l.obj(src).Cut || l.passTo(cf, src) != mir.PassRef || l.info.Types.Under(l.obj(src).Type) != types.KindSlice {
@@ -722,6 +738,7 @@ func (l *lowerer) body(fi int32) {
 		l.holders[node] = holder
 		l.order = append(l.order, holder)
 		l.use(mir.LocalPlace(holder), mir.Int(0), l.span(node))
+		l.waits(node)
 	}
 	for _, r := range declared {
 		// A result with a name starts at its zero value, as a variable does, and one of

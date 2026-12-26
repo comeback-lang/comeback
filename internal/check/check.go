@@ -326,6 +326,15 @@ type Func struct {
 	// Escapes is set for a literal that is stored, returned or given away, which owns
 	// what it captured, and EscapesAt is where that happens.
 	Captures []Capture
+	// Once is set for a literal that is given for a parameter declared `once func`. It is
+	// called at most once, so its body may give away what it captured: Gives has the places
+	// that it gives away, as the body names them.
+	Once  bool
+	Gives []int32
+	// GivenFor is, for a literal that is an argument, the parameter that it is given for.
+	GivenFor int32
+	// Held is set for a literal that a variable is declared with.
+	Held bool
 	// Mutates is set for a function literal whose body writes through a variable it
 	// took from a function around it: it has a `mutating func` type.
 	Mutates bool
@@ -995,6 +1004,19 @@ type checker struct {
 	// it: the messages about a parameter of a function type read there how its type
 	// was written.
 	paramGroup map[int32]int32
+	// onceAt is the node of a function type that is written as the type of a parameter,
+	// while that type is read: the one place where `once func` may stand. onceIn is the entry of
+	// a list where it may not, which the message then speaks of. onceArg is the
+	// argument that is being read for a parameter of such a type, and argFor the parameter
+	// that the argument litArg is given for.
+	onceAt  int32
+	onceIn  int32
+	onceArg int32
+	// Where the call goes through a function value, no parameter that was declared stands for
+	// it, and argThrough is the node of that value.
+	litArg     int32
+	argFor     int32
+	argThrough int32
 	// markNoName holds, for a function, the type of its first parameter that is
 	// written `mutating func` and has no name.
 	markNoName map[int32]int32
@@ -2113,10 +2135,14 @@ func (c *checker) undefinedAs(ident int32, typed bool) {
 		c.report(d)
 		return
 	}
-	if at, known := c.markNoName[c.fn]; known && name == "mutating" {
+	if at, known := c.markNoName[c.fn]; known && name == c.funcMark(at) {
 		// `func f(mutating func())`: the word is the mark of the type there.
-		d.Related = []diag.Label{{Span: c.span(at), Text: "`mutating` belongs to the type here, and the parameter has no name"}}
-		d.Notes = []string{"in front of `func` in a type, `mutating` says that the function may change what it captured: `(mutating func())` is one parameter without a name, of the type `mutating func()`"}
+		says := "may change what it captured"
+		if name == "once" {
+			says = "is called at most once"
+		}
+		d.Related = []diag.Label{{Span: c.span(at), Text: "`" + name + "` belongs to the type here, and the parameter has no name"}}
+		d.Notes = []string{"in front of `func` in a type, `" + name + "` says that the function " + says + ": `(" + name + " func())` is one parameter without a name, of the type `" + name + " func()`"}
 		d.Help = []string{"give the parameter a name, as in `f " + c.text(at) + "`, and call it by that name"}
 		c.report(d)
 		return
@@ -2179,6 +2205,10 @@ func (c *checker) undefinedAs(ident int32, typed bool) {
 			if typed {
 				d.Primary.Text = "no type with this name is declared"
 				d.Help = []string{"check the spelling, or declare a type with this name"}
+				if name == "once" {
+					d.Notes = []string{"`once` is a word of the language only in front of `func`: `f once func()` is a parameter that the function calls at most once"}
+					d.Help = append(d.Help, "or, for a parameter, write the whole type of the function after the word, as in `f once func(n int) string`")
+				}
 				if len(name) <= 2 && name[0] >= 'A' && name[0] <= 'Z' {
 					// The name of a type parameter, most likely, where none is declared.
 					d.Notes = []string{"a type parameter is a name of the function or the type that declares it, in brackets after its name, as in `func first[" + name + " any](xs []" + name + ") " + name + "`: outside that declaration the name does not exist"}

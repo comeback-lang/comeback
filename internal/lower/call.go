@@ -382,6 +382,9 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 			t, pass := l.obj(obj).Type, l.passTo(callee, obj)
 			if looks(pass) || pass == mir.PassInout {
 				p := l.lent(l.tree.ListAt(n.B, i), pass, t)
+				if T.IsOnce(t) {
+					p = l.lentOnce(l.tree.ListAt(n.B, i), p)
+				}
 				if l.after(n.B, i) {
 					// A slice parameter declared `inout` without `var` is lent a
 					// window, also where the argument is written `&st`.

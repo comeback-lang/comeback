@@ -1,0 +1,27 @@
+package main
+
+type Callback func()
+
+func named(f once Callback) {
+	f()
+}
+
+func enclosed(f once (func())) {
+	f()
+}
+
+func mode(f once sink func()) {
+	f()
+}
+
+func first(once f func()) {
+	f()
+}
+
+func doubled(f once once func()) {
+	f()
+}
+
+func main() {
+	named(main)
+}

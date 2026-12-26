@@ -34,6 +34,12 @@ type capture struct {
 	// lent is set for a place that a literal which owns its environment borrows: a
 	// place of the parameter that the `from` clause of the function around it names.
 	lent bool
+	// given is set for a place that the literal takes over where it is written, since its
+	// body gives it away: typ is then the optional that the place is handed over in. once is
+	// set in its stead for a parameter in the default mode that is a `once func`: the
+	// literal borrows it, and takes over its one call.
+	given bool
+	once  bool
 }
 
 // capturedPlace returns the variable and the fields of a place a literal captures.
@@ -85,7 +91,15 @@ func (l *lowerer) effective(cf check.Func) []capture {
 			continue
 		}
 		obj, fields := l.capturedPlace(c.Node)
-		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent})
+		all = append(all, capture{obj: obj, fields: fields, node: c.Node, lent: c.Lent, given: c.Given})
+	}
+	for _, c := range all {
+		// A place is taken over with every place that it lies in.
+		for j, other := range all {
+			if c.given && other.obj == c.obj && startsWith(c.fields, other.fields) {
+				all[j].given = true
+			}
+		}
 	}
 	out := []capture{}
 	for i, c := range all {
@@ -110,6 +124,12 @@ func (l *lowerer) effective(cf check.Func) []capture {
 			}
 			field := T.Field(u, int(f))
 			c.typ, c.name = field.Type, c.name+"."+field.Name
+		}
+		switch {
+		case c.given && l.calledOnce(c.obj):
+			c.given, c.once = false, true
+		case c.given:
+			c.typ = T.Optional(c.typ)
 		}
 		out = append(out, c)
 	}
@@ -210,6 +230,10 @@ func (l *lowerer) resolve(p path) path {
 	if l.caps[found].holder != mir.NotHolder {
 		out = l.opened(l.caps[found], l.f.Params[found], p.at)
 	}
+	if l.caps[found].given {
+		at := l.received[found]
+		out = path{root: mir.LocalPlace(at), typ: l.f.Locals[at].Type, steps: []step{}}
+	}
 	for i := rest; i < len(p.steps); i++ {
 		out.steps = append(out.steps, p.steps[i])
 	}
@@ -268,7 +292,21 @@ func (l *lowerer) capturedWith(fi int32, owning bool, span source.Span) ([]mir.A
 			v.Span = span
 		}
 		arg := mir.Arg{Value: v, Pass: mir.PassInout}
+		if c.once {
+			l.spend(c.obj, v.Span)
+		}
 		switch {
+		case c.given:
+			// The place leaves the function here, in the slot that the literal is handed.
+			v.Type = T.Elem(c.typ)
+			slot := mir.LocalPlace(l.slot(fi, i, c.typ, span))
+			l.build(slot, mir.AltPresent, []mir.Operand{v}, span)
+			arg.Value = mir.Copy(slot, c.typ)
+			if owning {
+				if arg.Pass = mir.PassCopy; !T.IsCopy(c.typ) {
+					arg.Value, arg.Pass = l.give(arg.Value), mir.PassMove
+				}
+			}
 		case owning && c.lent:
 			// Borrowed where it is. A temporary stands for the place, for the
 			// function value and for its carrier.
@@ -862,6 +900,22 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 	at := mir.Place{}
 	t := l.typeOf(fn)
 	rest := []pending{}
+	if l.info.Types.IsOnce(t) && l.tree.Node(fn).Kind == syntax.NodeIdent {
+		// The call uses the function up: one that is only lent with the call that stands for
+		// it, and one that the function owns by moving it to where it is called.
+		obj := l.info.Ref[fn]
+		from := l.pathFor(fn, true)
+		rest = l.arguments(node, callee)
+		at, _ = l.commit(from)
+		return l.yielding(node, callee, rest, false, func(args []mir.Arg, dests []mir.Place) mir.Term {
+			if l.calledOnce(obj) {
+				l.spend(obj, l.span(fn))
+			} else {
+				at = l.usedUp(at, t, l.span(fn))
+			}
+			return mir.Term{Kind: mir.TermCallValue, A: mir.Copy(at, t), Args: args, Dests: dests, Span: span}
+		}, span)
+	}
 	if l.placeUnder(fn) || l.staysUnder(fn) {
 		// Also a place seen through a conversion between names for one type, as
 		// `Fn(h.f)(1)`: the function is called where it is, as the checker held it.
@@ -902,6 +956,10 @@ type frame struct {
 	loops   int
 	defers  int
 	held    map[int32]int32
+	// received, single and waiting are as in the lowerer.
+	received []int32
+	single   map[int32]int32
+	waiting  map[int32][]int32
 }
 
 // thunk writes a function of the compiler's own: parameters, results, and a body that
@@ -916,7 +974,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 // captured: lead says how many they are. The last of them is what a clause of sig that names
 // the receiver is about.
 func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, lead int32, sig types.Type, body func(params []int32, results []int32)) int32 {
-	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held}
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.waiting}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	f.From = []types.Source{}
 	for _, s := range l.info.Types.Sources(sig) {
@@ -948,6 +1006,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.loose, l.writes, l.unused = false, false, 0
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
+	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
 	carriers, literals, leads, parts := l.carriers, l.literals, l.leads, l.parts
 	l.carriers, l.literals, l.leads = map[int32]carried{}, map[int32]int32{}, map[int32]bool{}
 	l.parts = map[int32][]mir.Operand{}
@@ -963,6 +1022,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused = saved.scopes, saved.falls, saved.gone, saved.loose, saved.writes, saved.unused
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
+	l.received, l.single, l.waiting = saved.received, saved.single, saved.waiting
 	l.carriers, l.literals, l.leads, l.parts = carriers, literals, leads, parts
 	return index
 }

@@ -1,0 +1,43 @@
+package main
+
+type Mutex struct{}
+
+func (m Mutex) Lock(f once func()) {
+	f()
+}
+
+func run(f once func()) {
+	f()
+}
+
+func unknown(f once func()) {
+	run2(f)
+}
+
+func noMethod(m Mutex, f once func()) {
+	m.Loc(f)
+}
+
+func tooMany(f once func()) {
+	run(f, f)
+}
+
+func noFunction(n int, f once func()) {
+	n(f)
+}
+
+func literal() {
+	xs := []int{1}
+	missing(func() {
+		ys := xs
+		println(len(ys))
+	})
+}
+
+func main() {
+	unknown(main)
+	noMethod(Mutex{}, main)
+	tooMany(main)
+	noFunction(1, main)
+	literal()
+}

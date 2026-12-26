@@ -1,0 +1,94 @@
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/once_literal_took_it_over.cb:32:10
+   |
+31 |     run(func() { eat(f) })
+   |                      ~ `f` is given away here, by a function literal that takes it over
+32 |     println(f.name)
+   |             ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `pair` is used after a part of it, `pair.a`, was moved
+  at fail/once_literal_took_it_over.cb:39:11
+   |
+37 |     run(func() { eat(pair.a) })
+   |                      ~~~~~~ `pair.a` is given away here, by a function literal that takes it over
+38 |     println(pair.b.name)
+39 |     other := pair
+   |              ^^^^ `pair` is not whole here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: the parts of `pair` that were not moved can still be used by name, and `pair` is whole again once `pair.a` is given a value
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/once_literal_took_it_over.cb:45:42
+   |
+45 |     two(func() { eat(f) }, func() { println(f.name) })
+   |                      ~ `f` is given away here, by a function literal that takes it over
+   |                                             ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `f` is used after it was moved
+  at fail/once_literal_took_it_over.cb:50:26
+   |
+50 |     with(func() { eat(f) }, f)
+   |                       ~ `f` is given away here, by a function literal that takes it over
+   |                             ^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `f` is used after it was moved in an earlier turn of the loop
+  at fail/once_literal_took_it_over.cb:56:20
+   |
+56 |         run(func() { eat(f) })
+   |                          ^ `f` is moved here, and a later turn of the loop comes here again
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: give `f` a new value before the turn ends, or move it once, outside the loop
+
+error[E0811]: `f` is moved while `g` borrows from it
+  at fail/once_literal_took_it_over.cb:63:19
+   |
+62 |     g := &f
+   |          ~~ `g` borrows `f` here
+63 |     run(func() { eat(f) })
+   |                      ^ `f` is moved here
+64 |     println(g.name)
+   |             ~~~~~~ `g` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `g` for the last time before `f` is moved: a borrow ends where it is last used
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/once_literal_took_it_over.cb:71:11
+   |
+70 |         eat(f)
+   |             ~ `f` is moved here
+71 |         println(f.name)
+   |                 ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `f` with its caller
+
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/once_literal_took_it_over.cb:78:10
+   |
+77 |     defer run(func() { eat(f) })
+   |                            ~ `f` is given away here, by a function literal that takes it over
+78 |     println(f.name)
+   |             ^^^^^^ `f` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+cb: found 8 errors; run `cb explain E0703` to read more about the first

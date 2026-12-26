@@ -122,12 +122,14 @@
 
 ; ---- Keywords
 
-; Ownership: the modes of a parameter or a receiver, the mark of a function type that
-; may change what it captured, a shared type, a view struct and the from clause.
+; Ownership: the modes of a parameter or a receiver, the marks of a function type (one that
+; may change what it captured, one that is called at most once), a shared type, a view
+; struct and the from clause.
 [
   "inout"
   "sink"
   "mutating"
+  "once"
   "shared"
   "view"
   "from"

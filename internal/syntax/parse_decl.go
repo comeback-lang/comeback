@@ -58,8 +58,8 @@ func (p *parser) modeFirst(at int, words int) bool {
 	if !p.isMode(first) || name.Kind != Ident || p.isMode(name) || !p.startsType(after) && after.Kind != Ellipsis {
 		return false
 	}
-	if after.Kind == Func && p.isWord(name, "mutating") {
-		return false // the type `mutating func(...)`
+	if after.Kind == Func && p.funcWord(name) != 0 {
+		return false // the type `mutating func(...)` or `once func(...)`
 	}
 	if after.Kind == LeftBracket {
 		// `Box[int]` alone is a type with its type arguments, as in parameters.
@@ -96,7 +96,7 @@ func (p *parser) sharedFirst() bool {
 		return false
 	}
 	word, name, after := p.toks[p.pos], p.toks[p.pos+1], p.toks[p.pos+2]
-	if !p.isWord(word, "shared") || name.Kind != Ident || p.isWord(name, "shared") || p.isMode(name) || !p.startsType(after) || after.Kind == Func && p.isWord(name, "mutating") {
+	if !p.isWord(word, "shared") || name.Kind != Ident || p.isWord(name, "shared") || p.isMode(name) || !p.startsType(after) || after.Kind == Func && p.funcWord(name) != 0 {
 		return false
 	}
 	if after.Kind == LeftBracket {
@@ -458,6 +458,22 @@ func (p *parser) startsTypeParameters() bool {
 		return p.toks[inner+1].Kind == Or && p.typeTermIn(inner+2, end)
 	}
 	return false
+}
+
+// nameWithType reports whether an entry of a list of parameters that has a name and a type
+// starts at the current token.
+func (p *parser) nameWithType() bool {
+	if p.tok().Kind != Ident || !p.startsType(p.peek()) && p.peek().Kind != Ellipsis {
+		return false
+	}
+	if p.peek().Kind != LeftBracket {
+		return true
+	}
+	// `Box[int]` alone is a type with its type arguments; `xs []int` and `a [4]int` are a
+	// name and its type. What tells them apart is what follows the brackets: the element
+	// type of a slice or an array.
+	end := p.closing(p.pos + 1)
+	return end < 0 || end+1 >= len(p.toks) || p.startsType(p.toks[end+1])
 }
 
 // closing returns the index of the token that closes the bracket at token i, or -1
@@ -1538,18 +1554,10 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		if what == "parameter" && (p.modeFirst(p.pos, 1) || p.sharedFirst() || p.sharedMode()) {
 			return []int32{}, false
 		}
-		// `mutating func(...)` is a type: the word in front of `func` is no name.
-		marked := p.isWord(p.tok(), "mutating") && p.peek().Kind == Func
-		named := p.tok().Kind == Ident && !marked && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis)
-		if named && p.peek().Kind == LeftBracket {
-			// `Box[int]` alone is a type with its type arguments; `xs []int` and
-			// `a [4]int` are a name and its type. What tells them apart is what
-			// follows the brackets: the element type of a slice or an array.
-			if end := p.closing(p.pos + 1); end >= 0 && end+1 < len(p.toks) && !p.startsType(p.toks[end+1]) {
-				named = false
-			}
-		}
-		if named {
+		// `mutating func(...)` and `once func(...)` are types: the word in front of `func`
+		// is no name. In front of another such word it is one, as in `once mutating func()`.
+		marked := p.startsMarkedFunc() && p.peek().Kind == Func
+		if !marked && p.nameWithType() {
 			e.name = p.ident()
 			if p.isMode(p.tok()) && (p.startsType(p.peek()) || p.peek().Kind == Ellipsis || p.peek().Kind == Var) {
 				if what == "result" {
@@ -1712,6 +1720,33 @@ func (p *parser) modeWithoutName(entries []paramEntry) bool {
 	return true
 }
 
+// MarkOf takes the text of a function type with a word before `func` apart: the word, and the
+// type from `func` on. The blanks and comments between the two are left out.
+func MarkOf(text string) (word string, plain string) {
+	end := strings.IndexAny(text, " \t\r\n/")
+	if end < 0 {
+		return text, ""
+	}
+	word, plain = text[:end], text[end:]
+	for {
+		plain = strings.TrimLeft(plain, " \t\r\n")
+		until := ""
+		switch {
+		case strings.HasPrefix(plain, "/*"):
+			until = "*/"
+		case strings.HasPrefix(plain, "//"):
+			until = "\n"
+		default:
+			return word, plain
+		}
+		at := strings.Index(plain[2:], until)
+		if at < 0 {
+			return word, ""
+		}
+		plain = plain[2+at+len(until):]
+	}
+}
+
 // mixedParameters reports a list where some parameters have names and others do not.
 // The list is already parsed, so the message is added whatever the token at hand is.
 func (p *parser) mixedParameters(what string, bare int32, named int32) {
@@ -1726,6 +1761,17 @@ func (p *parser) mixedParameters(what string, bare int32, named int32) {
 		Primary: diag.Label{Span: p.tree.Nodes[bare].Span, Text: "this is a name without a type, or a type without a name"},
 		Related: []diag.Label{{Span: p.tree.Nodes[named].Span, Text: "this " + what + " has a name"}},
 		Help:    []string{"give every " + what + " a name and a type, as in `(a int, b string)`, or only types, as in `(int, string)`"},
+	}
+	if n := p.tree.Nodes[bare]; n.Kind == NodeFuncType && n.Flag&(FlagMutating|FlagOnce) != 0 {
+		// `(a int, once func() int)`: a name in Go, and the mark of the type here.
+		word, plain := MarkOf(p.file.Slice(n.Span))
+		text := word + " " + plain
+		d.Primary.Text = "this is a type alone: `" + word + "` belongs to it"
+		d.Notes = []string{"in front of `func`, `" + word + "` is a word of the language, so `" + text + "` is a type, and this " + what + " has no name"}
+		d.Help = []string{"give the " + what + " another name, as in `f " + plain + "`"}
+		if word == "once" && what == "parameter" {
+			d.Help = append(d.Help, "with the word, as in `f "+text+"`, it is a function that is called at most once")
+		}
 	}
 	if n := p.tree.Nodes[bare]; n.Kind == NodeResultType && n.A != 0 && p.tree.Nodes[n.A].Kind == NodeIdent {
 		// `e ! E` is one type, a value of type `e` or an error. The other reading, a

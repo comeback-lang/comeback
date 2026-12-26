@@ -1,0 +1,33 @@
+error[E0101]: a parameter list cannot mix parameters that have names with parameters that have none
+  at fail/once_named_parameter_of_go.cb:3:19
+  |
+3 | func count(n int, once func() int) int {
+  |            ~ this parameter has a name
+  |                   ^^^^^^^^^^^^^^^ this is a type alone: `once` belongs to it
+  |
+note: in front of `func`, `once` is a word of the language, so `once func() int` is a type, and this parameter has no name
+help: give the parameter another name, as in `f func() int`
+help: with the word, as in `f once func() int`, it is a function that is called at most once
+
+error[E0101]: a parameter list cannot mix parameters that have names with parameters that have none
+  at fail/once_named_parameter_of_go.cb:7:20
+  |
+7 | func spaced(n int, once    func() int) int {
+  |             ~ this parameter has a name
+  |                    ^^^^^^^^^^^^^^^^^^ this is a type alone: `once` belongs to it
+  |
+note: in front of `func`, `once` is a word of the language, so `once func() int` is a type, and this parameter has no name
+help: give the parameter another name, as in `f func() int`
+help: with the word, as in `f once func() int`, it is a function that is called at most once
+
+error[E0101]: a result list cannot mix results that have names with results that have none
+  at fail/once_named_parameter_of_go.cb:11:14
+   |
+11 | func pair() (once func() int, n int) {
+   |              ^^^^^^^^^^^^^^^ this is a type alone: `once` belongs to it
+   |                               ~ this result has a name
+   |
+note: in front of `func`, `once` is a word of the language, so `once func() int` is a type, and this result has no name
+help: give the result another name, as in `f func() int`
+
+cb: found 3 errors; run `cb explain E0101` to read more about the first

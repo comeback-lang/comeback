@@ -161,15 +161,24 @@ func (c *checker) exprNode(node int32) operand {
 			c.ask(n.A, askNil, nilAt)
 		}
 		before := len(c.diags)
+		if asks := n.Op == syntax.Equal || n.Op == syntax.NotEqual; asks && (c.isNil(c.strip(n.B)) || c.namesNone(c.strip(n.B))) {
+			// A `once func` that is asked whether it is there: the message on the
+			// comparison says that it always is.
+			c.onceArg = c.strip(n.A)
+		}
 		x := c.expr(n.A)
+		c.onceArg = 0
 		if nilAt != 0 && x.mode == modeInvalid && len(c.diags) == before+1 && c.diags[before].Code == diag.LentNotOpened {
 			return x // the message on the call names `nil` too
 		}
 		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && c.namesNone(c.strip(n.A)) {
 			c.opens = c.strip(n.B)
 		}
+		if asks := n.Op == syntax.Equal || n.Op == syntax.NotEqual; asks && (c.isNil(c.strip(n.A)) || c.namesNone(c.strip(n.A))) {
+			c.onceArg = c.strip(n.B)
+		}
 		y := c.expr(n.B)
-		c.askedOf, c.opens = 0, 0
+		c.askedOf, c.opens, c.onceArg = 0, 0, 0
 		if (n.Op == syntax.Equal || n.Op == syntax.NotEqual) && (x.mode == modeNone || y.mode == modeNone) {
 			return c.compareNone(node, x, y)
 		}
@@ -294,6 +303,10 @@ func (c *checker) ident(node int32) operand {
 			c.receiverRead(node)
 		}
 		if o.Type == types.Invalid {
+			return invalid()
+		}
+		if c.info.Types.IsOnce(o.Type) && c.usedAs(node) != useCalled && c.onceArg != node {
+			c.onceKept(node, obj)
 			return invalid()
 		}
 		x := operand{mode: modeVar, typ: o.Type, root: obj, window: o.Window, ro: o.Window && o.ReadOnly, reach: reachWhole}
@@ -1153,7 +1166,7 @@ func (c *checker) markUnsaid(decl int32) bool {
 	}
 	g := c.tree.Node(group)
 	t := c.tree.Node(c.strip(g.B))
-	return g.Flag&(syntax.FlagInout|syntax.FlagSink|syntax.FlagVariadic) == 0 && t.Kind == syntax.NodeFuncType && t.Flag&syntax.FlagMutating == 0
+	return g.Flag&(syntax.FlagInout|syntax.FlagSink|syntax.FlagVariadic) == 0 && t.Kind == syntax.NodeFuncType && t.Flag&(syntax.FlagMutating|syntax.FlagOnce) == 0
 }
 
 // heldMarkUnsaid reports whether decl is the name of a parameter in the default mode
@@ -1171,7 +1184,7 @@ func (c *checker) heldMarkUnsaid(decl int32) bool {
 		return false
 	}
 	in := c.tree.Node(c.strip(t.A))
-	return in.Kind == syntax.NodeFuncType && in.Flag&syntax.FlagMutating == 0
+	return in.Kind == syntax.NodeFuncType && in.Flag&(syntax.FlagMutating|syntax.FlagOnce) == 0
 }
 
 // namedAsWritten returns the type of the parameter decl as the program writes it, where it
@@ -2992,6 +3005,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			Message: "`" + c.text(arg) + "`, which is " + c.describe(x) + ", cannot be converted to `" + c.typeName(target) + "`",
 			Primary: diag.Label{Span: n.Span, Text: "no conversion from " + c.kindOf(x) + " to `" + c.typeName(target) + "`"},
 			Notes:   []string{"conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way"},
+			Help:    []string{},
 		}
 		if in := (diag.Diagnostic{}); c.constantInUnion(&in, arg, target, bare) {
 			// A number written where a union that lists closed enums is asked for.
@@ -3018,6 +3032,9 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			}
 			c.report(d)
 			return invalid()
+		}
+		if T.Under(x.typ) == types.KindFunc && T.Under(target) == types.KindFunc {
+			c.onceApart(&d, c.typeName(T.Underlying(x.typ)), c.typeName(T.Underlying(target)))
 		}
 		if name, a, b := c.toldApart(T.Underlying(x.typ), T.Underlying(target)); name != "" {
 			// Built the same way to the eye: a name that is not exported is one

@@ -1,0 +1,36 @@
+package main
+
+func each(f func()) {
+	f()
+	f()
+}
+
+func turns(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func inLiteral(f once func()) {
+	each(func() { f() })
+}
+
+func inHeldLiteral(f once func()) {
+	g := func() { f() }
+	g()
+}
+
+func inLoop(f once func()) {
+	for i := range turns {
+		println(i)
+		f()
+	}
+}
+
+func main() {
+	inLiteral(main)
+	inHeldLiteral(main)
+	inLoop(main)
+}

@@ -102,14 +102,15 @@ func (p *parser) coreType() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
 	node := int32(0)
-	// `mutating func(...)`: the type of a function that may change what it captured.
-	// The word is a keyword only here, in front of `func` in a type.
-	mutating := uint16(0)
-	if p.isWord(tok, "mutating") && p.peek().Kind == Func {
-		p.mark(ClassOwnership)
-		p.advance()
-		tok = p.tok()
-		mutating = FlagMutating
+	// `mutating func(...)` and `once func(...)`: the types of a function that may change what
+	// it captured, and of one that is called at most once.
+	marked := uint16(0)
+	if p.startsMarkedFunc() {
+		flag, ok := p.markedFunc()
+		if !ok {
+			return 0, false
+		}
+		tok, marked = p.tok(), flag
 	}
 	switch tok.Kind {
 	case Ident:
@@ -287,7 +288,7 @@ func (p *parser) coreType() (int32, bool) {
 			return 0, false
 		}
 		p.withoutBody(signature)
-		node = p.add(Node{Kind: NodeFuncType, Flag: mutating, Span: p.span(start), B: signature})
+		node = p.add(Node{Kind: NodeFuncType, Flag: marked, Span: p.span(start), B: signature})
 	case Interface:
 		i, ok := p.interfaceType()
 		if !ok {

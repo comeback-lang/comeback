@@ -237,9 +237,10 @@ type info struct {
 	mcount   int32  // how many of them
 	results  Type   // Func: a tuple
 	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
-	mutating bool   // Func: the type is written `mutating func`
+	mutating bool   // Func: the type is written `mutating func` or `once func`
+	once     bool   // Func: the type is written `once func`
 	reads    int32  // Func: where its marks of parameters that are only read start in Table.reads, plus one
-	plain    Type   // Func: for a `mutating func` type, the same type without the word
+	plain    Type   // Func: for a `mutating func` or `once func` type, the same type without the word
 	clause   int32  // Func: what its `from` clause says, by its place in Table.clauses, plus one; 0 for a type without one
 	owning   Type   // Func: for a type with a clause, the same type without it
 	writes   bool   // Borrow: what is borrowed may be written
@@ -705,6 +706,34 @@ func (t *Table) Mutating(x Type) Type {
 	return t.add(n, "mutating "+id(x))
 }
 
+// Once returns the type `once func(...)` of a function type: that of a function which is
+// called at most once. A call uses a value of the type up, so the function may give away
+// what it captured, and it may change that as a `mutating func` may: Mutating and
+// IsMutating take it for one.
+func (t *Table) Once(x Type) Type {
+	n := t.types[x]
+	if n.kind != KindFunc || n.once {
+		return x
+	}
+	if n.mutating {
+		x = n.plain
+	}
+	n.mutating, n.once, n.plain = true, true, x
+	return t.add(n, "once "+id(x))
+}
+
+// marked returns the function type x, which has no word, with the word that n is written
+// with.
+func (t *Table) marked(n info, x Type) Type {
+	switch {
+	case n.once:
+		return t.Once(x)
+	case n.mutating:
+		return t.Mutating(x)
+	}
+	return x
+}
+
 // Owning returns a function type without the mark of Borrowing: the type itself when it
 // has none. For any other type it returns the type.
 func (t Table) Owning(x Type) Type {
@@ -732,7 +761,7 @@ func (t *Table) Reading(x Type, reads []bool) Type {
 		return x
 	}
 	if n.mutating {
-		return t.Mutating(t.Reading(n.plain, reads))
+		return t.marked(n, t.Reading(n.plain, reads))
 	}
 	var key strings.Builder
 	key.WriteString("reads ")
@@ -854,11 +883,18 @@ func (t Table) holdsReading(x Type, depth int) bool {
 	return false
 }
 
-// IsMutating reports whether a type is a function type written `mutating func`, or a
-// declared type over one.
+// IsMutating reports whether a type is a function type written `mutating func` or
+// `once func`, or a declared type over one.
 func (t Table) IsMutating(x Type) bool {
 	n := t.types[t.Underlying(x)]
 	return n.kind == KindFunc && n.mutating
+}
+
+// IsOnce reports whether a type is a function type written `once func`, or a declared type
+// over one.
+func (t Table) IsOnce(x Type) bool {
+	n := t.types[t.Underlying(x)]
+	return n.kind == KindFunc && n.once
 }
 
 // HoldsMutating reports whether a type is a `mutating func` type or an optional of one:
@@ -921,7 +957,7 @@ func (t Table) heldFunc(x Type, optional bool, compared bool) (form Type, inside
 	return form, inside
 }
 
-// Promising returns a function type without the word `mutating`: the type itself when
+// Promising returns a function type without the word `mutating` or `once`: the type itself when
 // it has none. For any other type it returns the type.
 func (t Table) Promising(x Type) Type {
 	if n := t.types[x]; n.kind == KindFunc && n.mutating {
@@ -1919,7 +1955,10 @@ func (t Table) signature(x Type, brief bool, listed bool) string {
 		}
 	}
 	text := "func(" + strings.Join(parts, ", ") + ")"
-	if n.mutating {
+	switch {
+	case n.once:
+		text = "once " + text
+	case n.mutating:
 		text = "mutating " + text
 	}
 	switch t.Count(n.results) {
@@ -2568,9 +2607,10 @@ func (t Table) Forgets(v Type, target Type) bool {
 // function that takes `inout` never grows what it is lent. And target is a
 // `mutating func` where v is not: who holds a value of target calls it with the place
 // to itself, which is more than a function that changes nothing it captured needs.
-// The other way round is never true: a function that may grow its parameter cannot be
-// called by one who may lend a window, and a function that may change what it captured
-// cannot be called through a place that others read.
+// So is a `once func` where v is not: who holds it calls it at most once. The other way
+// round is never true: a function that may grow its parameter cannot be called by one who
+// may lend a window, a function that may change what it captured cannot be called through
+// a place that others read, and one that may give away what it captured not twice.
 func (t Table) Widens(v Type, target Type) bool {
 	if t.types[v].kind == KindParam || t.types[target].kind == KindParam {
 		// A value takes no step into or out of a type parameter: it has that type.
@@ -2590,7 +2630,7 @@ func (t Table) Widens(v Type, target Type) bool {
 	if a == b || t.Kind(a) != KindFunc || t.Kind(b) != KindFunc {
 		return false
 	}
-	if t.types[a].mutating && !t.types[b].mutating {
+	if t.types[a].mutating && !t.types[b].mutating || t.types[a].once && !t.types[b].once {
 		return false
 	}
 	if !t.SameLending(a, b) {
@@ -2636,7 +2676,7 @@ func (t Table) SameButWhole(a Type, b Type) bool {
 	if a == b {
 		return a != Invalid
 	}
-	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating || !t.SameLending(a, b) {
+	if t.Kind(a) != KindFunc || t.Kind(b) != KindFunc || t.types[a].mutating != t.types[b].mutating || t.types[a].once != t.types[b].once || !t.SameLending(a, b) {
 		return false
 	}
 	if t.Count(a) != t.Count(b) || t.Variadic(a) != t.Variadic(b) || t.Results(a) != t.Results(b) {

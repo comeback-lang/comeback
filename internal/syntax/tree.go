@@ -51,7 +51,7 @@ const (
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 	NodePointerType   // `*T`
 	NodeSharedType    // `shared T`
-	NodeFuncType      // `func` and a signature; Flag: FlagMutating for `mutating func`
+	NodeFuncType      // `func` and a signature; Flag: FlagMutating for `mutating func`, FlagOnce for `once func`
 	NodeInstance      // a type name with type arguments, as in `unsafe.Ptr[int]`; in an expression, an operand with a list in brackets that is no index, as in `Pair[string, int]`
 	NodeTypeParam     // names that share one constraint, in the list of type parameters of a declaration
 	NodeTilde         // `~T`, a term of a constraint: every type whose underlying type is T
@@ -138,6 +138,7 @@ const (
 	// FlagView is set for a `view struct`, and for a name in a `from` clause that is written
 	// with `&`: the result then borrows the parameter itself, also where that is a view.
 	FlagView
+	FlagOnce // a function type written `once func`
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
@@ -434,7 +435,7 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
 		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
 		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"}, {FlagMutating, "mutating"}, {FlagLoop, "loop"},
-		{FlagView, "view"},
+		{FlagView, "view"}, {FlagOnce, "once"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

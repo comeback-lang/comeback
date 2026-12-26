@@ -1,0 +1,183 @@
+// A parameter that is a `once func` is called, or given to a function that calls it: also from a
+// literal that is called once itself, by a deferred call, through a method and an interface.
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+type Mutex[T any] struct {
+	v T
+}
+
+func (m inout Mutex[T]) Lock(f once func(v inout T)) {
+	f(&m.v)
+}
+
+func With[T, R any](m inout Mutex[T], f once func(v inout T) R) R {
+	return f(&m.v)
+}
+
+type Doer interface {
+	inout Do(f once func(n int))
+}
+
+type Door struct {
+	n int
+}
+
+func (d inout Door) Do(f once func(n int)) {
+	d.n++
+	f(d.n)
+}
+
+func through(d inout Doer, f once func(n int)) {
+	d.Do(f)
+}
+
+func on(f once func()) {
+	run(f)
+}
+
+func inside(f once func()) {
+	run(func() {
+		println("inside")
+		f()
+	})
+}
+
+func either(first bool, f once func()) {
+	if first {
+		f()
+		return
+	}
+	println("the other way")
+	f()
+}
+
+func owned(f sink once func()) {
+	f()
+}
+
+func ownedOn(f sink once func()) {
+	owned(f)
+}
+
+func ownedLent(f sink once func()) {
+	run(f)
+}
+
+func ownedNot(f sink once func()) {
+	println("not called")
+}
+
+func number(f once func(n int) []int) int {
+	return len(f(4))
+}
+
+func fails(f once func() (File ! error)) ! error {
+	x := f() or return
+	println("got", x.name)
+	return
+}
+
+func turns(yield once func(int) bool) {
+	yield(7)
+}
+
+func hold(g func(f once func())) {
+	g(func() { println("a literal for a literal") })
+	x := File{name: "through a literal"}
+	g(func() { eat(x) })
+}
+
+func (f File) Show() {
+	println("show", f.name)
+}
+
+func plain() {
+	println("plain")
+}
+
+func locked() {
+	m := Mutex[map[string]File]{v: make(map[string]File)}
+	f := File{name: "in the map"}
+	m.Lock(func(v inout map[string]File) { v["k"] = f })
+	println(With(&m, func(v inout map[string]File) int { return len(v) }))
+	out := With(&m, func(v inout map[string]File) File? { return delete(v, "k") })
+	if o := out {
+		println("out", o.name)
+	}
+}
+
+func values() ! error {
+	xs := []int{1, 2, 3}
+	println(number(func(n int) []int {
+		xs = append(xs, n)
+		return xs
+	}))
+	f := File{name: "result"}
+	fails(func() (File ! error) { return f }) or return
+	return
+}
+
+func others() {
+	n := 0
+	run(func() { n++ })
+	inc := func() { n++ }
+	run(inc)
+	inc()
+	run(plain)
+	f := File{name: "method"}
+	run(f.Show)
+	println(n)
+	for x := range turns {
+		println("turn", x)
+	}
+}
+
+func main() {
+	a := File{name: "a"}
+	on(func() { eat(a) })
+	b := File{name: "b"}
+	inside(func() { eat(b) })
+	for i := range 2 {
+		c := File{name: "c"}
+		either(i == 0, func() { eat(c) })
+	}
+	d := File{name: "d"}
+	owned(func() { eat(d) })
+	e := File{name: "e"}
+	ownedOn(func() { eat(e) })
+	f := File{name: "f"}
+	ownedLent(func() { eat(f) })
+	g := File{name: "g"}
+	ownedNot(func() { eat(g) })
+	door := Door{}
+	h := File{name: "h"}
+	door.Do(func(n int) {
+		println("through door", n)
+		eat(h)
+	})
+	i := File{name: "i"}
+	through(&door, func(n int) {
+		println("through door", n)
+		eat(i)
+	})
+	locked()
+	values() or { println("failed") }
+	hold(func(f once func()) { f() })
+	others()
+}

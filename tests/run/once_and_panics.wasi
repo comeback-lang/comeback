@@ -1,0 +1,2 @@
+panic: stop
+  at once_and_panics.cb:30:3, in main.panics

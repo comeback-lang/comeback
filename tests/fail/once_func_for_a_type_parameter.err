@@ -1,0 +1,94 @@
+error[E0199]: `T` cannot stand for `once func()`, which is supported only as the type of a parameter
+  at fail/once_func_for_a_type_parameter.cb:47:11
+   |
+15 | func box[T any](h func(_ sink T), v sink T) Box[T] {
+   |          ~ `T` is declared here
+  ...
+47 |     b := box(runs, main)
+   |              ^^^^ with this, `T` would be `once func()`
+   |
+note: a value of a type parameter can be kept, and a function that is kept can be called again; a `once func` is called at most once
+help: give a function literal of the type `func(_ sink func())`, and call the function in it: every function can be given for a `once func`
+
+error[E0199]: `T` cannot stand for `once func()`, which is supported only as the type of a parameter
+  at fail/once_func_for_a_type_parameter.cb:48:14
+   |
+19 | func list[F func(_ sink T), T any](f F, v sink T) []T {
+   |                             ~ `T` is declared here
+  ...
+48 |     println(len(list(runs, main)))
+   |                 ^^^^ with this, `T` would be `once func()`
+   |
+note: a value of a type parameter can be kept, and a function that is kept can be called again; a `once func` is called at most once
+help: write `func()` in its place, and hand that on: every function can be given for a `once func`
+
+error[E0199]: `T` cannot stand for `once func()`, which is supported only as the type of a parameter
+  at fail/once_func_for_a_type_parameter.cb:49:8
+   |
+23 | func twice[T any](h func(T), v T) {
+   |            ~ `T` is declared here
+  ...
+49 |     twice(reads, main)
+   |           ^^^^^ with this, `T` would be `once func()`
+   |
+note: a value of a type parameter can be kept, and a function that is kept can be called again; a `once func` is called at most once
+help: give a function literal of the type `func(func())`, and call the function in it: every function can be given for a `once func`
+
+error[E0199]: `T` cannot stand for `once func()`, which is supported only as the type of a parameter
+  at fail/once_func_for_a_type_parameter.cb:50:13
+   |
+28 | func same[T any](x sink T) T {
+   |           ~ `T` is declared here
+  ...
+50 |     r := apply(same)
+   |                ^^^^ with this, `T` would be `once func()`
+   |
+note: a value of a type parameter can be kept, and a function that is kept can be called again; a `once func` is called at most once
+help: give a function literal of the type `func(_ sink once func())`, and call the function in it: every function can be given for a `once func`
+
+error[E0199]: `T` cannot stand for `once func()`, which is supported only as the type of a parameter
+  at fail/once_func_for_a_type_parameter.cb:51:8
+   |
+36 | func maybe[T any](h func(T, int)?, v T) {
+   |            ~ `T` is declared here
+  ...
+51 |     maybe(counts, main)
+   |           ^^^^^^ with this, `T` would be `once func()`
+   |
+note: a value of a type parameter can be kept, and a function that is kept can be called again; a `once func` is called at most once
+help: give a function literal of the type `func(func(), int)`, and call the function in it: every function can be given for a `once func`
+
+error[E0199]: `T` cannot stand for `once func()`, which is supported only as the type of a parameter
+  at fail/once_func_for_a_type_parameter.cb:52:6
+   |
+39 | func all[T any](hs []func(T), v T) {
+   |          ~ `T` is declared here
+  ...
+52 |     all([]func(once func()){reads}, main)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ with this, `T` would be `once func()`
+   |
+note: a value of a type parameter can be kept, and a function that is kept can be called again; a `once func` is called at most once
+help: write `func()` in its place, and hand that on: every function can be given for a `once func`
+
+error[E0199]: `once func` is supported only as the type of a parameter
+  at fail/once_func_for_a_type_parameter.cb:53:33
+   |
+53 |     var h func(_ sink once func()) once func() = same
+   |                                    ^^^^ not supported by this version of cb here
+   |
+note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
+help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
+
+error[E1406]: `same` is no value without its type arguments
+  at fail/once_func_for_a_type_parameter.cb:53:47
+   |
+28 | func same[T any](x sink T) T {
+   |      ~~~~ `same` is declared with 1 type parameter here
+  ...
+53 |     var h func(_ sink once func()) once func() = same
+   |                                                  ^^^^ a function with type parameters, used as a value
+   |
+note: a function with type parameters stands for one function for each list of type arguments, so the value has to say which one it is; cb works the type arguments out only where the function is called, or where a function type that says them is expected of it, as for a parameter or a variable that is declared with its type
+help: write the type arguments in brackets: `same[T]`, with a type for `T`
+
+cb: found 8 errors; run `cb explain E0199` to read more about the first

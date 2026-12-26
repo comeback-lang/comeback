@@ -1,0 +1,61 @@
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_twice_in_one_call.cb:23:9
+   |
+23 |     two(f, f)
+   |         ~ `f` is given here to a function that calls it
+   |            ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_twice_in_one_call.cb:27:18
+   |
+27 |     two(f, func() { f() })
+   |         ~ `f` is given here to a function that calls it
+   |                     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_twice_in_one_call.cb:31:20
+   |
+31 |     return run(f, run(f, 1))
+   |                ~ `f` is given here to a function that calls it
+   |                       ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_twice_in_one_call.cb:35:12
+   |
+35 |     r.Both(f, f)
+   |            ~ `f` is given here to a function that calls it
+   |               ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_twice_in_one_call.cb:39:15
+   |
+39 |     defer two(f, f)
+   |               ~ `f` is given here to a function that calls it
+   |                  ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_twice_in_one_call.cb:43:9
+   |
+43 |     two(f, f)
+   |         ~ `f` is given here to a function that calls it
+   |            ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+cb: found 6 errors; run `cb explain E0703` to read more about the first

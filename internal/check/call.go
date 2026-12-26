@@ -32,7 +32,10 @@ func (c *checker) rest(list int32, from int) {
 			c.borrowed(arg)
 			continue
 		}
+		// It may take a `once func` as well.
+		c.onceArg = c.strip(c.tree.ListAt(list, i))
 		x := c.argument(c.tree.ListAt(list, i))
+		c.onceArg = 0
 		if x.mode == modeType {
 			// What is called is unknown, and it may take a type, as `new(int)` does.
 			continue
@@ -297,6 +300,18 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 					said := c.saidSoFar(fi, written, args, n.Flag&syntax.FlagVariadic != 0, p.Type)
 					open = said == types.Invalid || T.Under(said) == types.KindFunc
 				}
+				if i < len(f.Params) && p.Mode != types.ModeInout && p.Type != types.Invalid && !(variadic && i >= nparams-1) {
+					c.litArg, c.argFor, c.argThrough = c.strip(arg), f.Params[i], 0
+					if callee := c.strip(n.A); c.info.Calls[node].Kind == CallValue && f.Decl != callee {
+						c.argFor, c.argThrough = 0, callee
+					}
+					if T.IsOnce(p.Type) {
+						c.onceArg = c.strip(arg)
+					}
+				}
+				if i >= nparams && !variadic {
+					c.onceArg = c.strip(arg) // one too many, which is reported for all of them
+				}
 				if p.Mode == types.ModeDefault && p.Type != types.Invalid && (T.Under(p.Type) == types.KindFunc || open) && !(variadic && i >= nparams-1) {
 					before := len(c.diags)
 					c.expect(arg, useLent)
@@ -324,7 +339,10 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 					if open {
 					} else if x.mode != modeInvalid && !p.NoCall && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
 						x.mode = modeInvalid
+					} else if x.mode != modeInvalid && !c.usesUp(arg, x, "given to `"+name+"`") {
+						x.mode = modeInvalid
 					}
+					c.onceArg, c.litArg = 0, 0
 					args = append(args, x)
 					continue
 				}
@@ -338,7 +356,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				c.forNode, c.forType = c.strip(arg), c.info.Objects[f.Params[min(i, nparams-1)]].Type
 			}
 			x := c.argument(arg)
-			c.useNode, c.forNode = 0, 0
+			c.useNode, c.forNode, c.onceArg, c.litArg = 0, 0, 0, 0
 			if x.parts != 0 && nargs == 1 && n.Flag&syntax.FlagVariadic == 0 && c.takesParts(f, T.Count(x.typ), variadic) {
 				n.B, _ = c.partsFor(x, T.Count(x.typ), 0, 0)
 				c.tree.Nodes[node] = n

@@ -1,0 +1,21 @@
+// A literal that owns what it captured holds a copy of a number and changes that. Where the literal
+// around it is called at most once, there is one such copy.
+package main
+
+func run(f once func()) {
+	f()
+}
+
+func keep(f sink once func()) {
+	f()
+}
+
+func main() {
+	n := 1
+	run(func() {
+		keep(func() {
+			n += 2
+			println(n)
+		})
+	})
+}

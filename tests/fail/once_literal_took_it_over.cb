@@ -1,0 +1,90 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+func two(f once func(), g once func()) {
+	f()
+	g()
+}
+
+func with(f once func(), x File) {
+	f()
+	println(x.name)
+}
+
+func after() {
+	f := File{name: "f"}
+	run(func() { eat(f) })
+	println(f.name)
+}
+
+func part() {
+	pair := struct{ a, b File }{a: File{name: "a"}, b: File{name: "b"}}
+	run(func() { eat(pair.a) })
+	println(pair.b.name)
+	other := pair
+	println(other.b.name)
+}
+
+func besides() {
+	f := File{name: "f"}
+	two(func() { eat(f) }, func() { println(f.name) })
+}
+
+func sameCall() {
+	f := File{name: "f"}
+	with(func() { eat(f) }, f)
+}
+
+func inTurns() {
+	f := File{name: "f"}
+	for range 2 {
+		run(func() { eat(f) })
+	}
+}
+
+func borrowed() {
+	f := File{name: "f"}
+	g := &f
+	run(func() { eat(f) })
+	println(g.name)
+}
+
+func inItself() {
+	f := File{name: "f"}
+	run(func() {
+		eat(f)
+		println(f.name)
+	})
+}
+
+func beforeDeferred() {
+	f := File{name: "f"}
+	defer run(func() { eat(f) })
+	println(f.name)
+}
+
+func main() {
+	after()
+	part()
+	besides()
+	sameCall()
+	inTurns()
+	borrowed()
+	inItself()
+	beforeDeferred()
+}

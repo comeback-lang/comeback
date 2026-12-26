@@ -1,0 +1,8 @@
+package main
+
+func (f once func()) Twice() {
+	f()
+}
+
+func main() {
+}

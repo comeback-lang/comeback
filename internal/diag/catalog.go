@@ -3268,6 +3268,20 @@ literal, a captured variable is never moved from: the literal may be called twic
 the second call would find nothing. There, replace and take are the way to take a value
 out, and pop is the one for the last element of a slice.
 
+A literal that is given for a parameter declared once func is the exception. The parameter
+promises that the function is called at most once, so the literal may give away what it
+captured:
+
+    func (b inout Store) Update(f once func(pages inout map[string][]byte)) {
+        f(&b.pages)
+    }
+
+    s.Update(func(pages inout map[string][]byte) { pages[name] = page })
+
+The literal takes page over where it is written. In Update the parameter f can be called,
+or given for another parameter that is declared once func, and nothing else: it cannot be
+stored, and a function literal that may run more than once cannot call it.
+
 A type with a cleanup method is a move type also when it is a number or a string, and
 three forms that would make a second value with the contents of the first are this error:
 min and max of such values, which yield one of their arguments as it is; part of a
@@ -3388,6 +3402,20 @@ function value dies. Left in reader, it would be closed when reader returns, and
 literal would go on with the number of a file that is closed. So f cannot be used after
 the literal is made. A literal that is only called, or deferred, borrows f and leaves
 it where it is.
+
+A literal that is given for a parameter declared once func takes over, where it is written,
+what its body gives away, whether it is called or not.
+
+A call of a parameter declared once func uses it up, since the function may have given
+away what it captured. A second call is this error, and so is a call in a loop:
+
+    func run(f once func()) {
+        f()
+        f()
+    }
+
+Call it in one place, or declare the parameter without once: a literal that is given for
+it then gives nothing away.
 `},
 	{UsedBeforeValue, "a variable or a result is used before it has a value", `
 Most types have a zero value, and a variable of such a type that is declared without a
@@ -4551,6 +4579,25 @@ The same holds for a borrow that a loop makes in every turn, as r in
 for _, r := range &rows: a deferred call that is lent r would hold it after the turn
 ended. Do in the loop what does not have to wait, or defer one call outside the loop
 that goes through the values again.
+
+And it holds for a function literal that a deferred call in a loop is lent, where the
+literal gives away what it captured. What it took over waits for the call in one place
+of the function, which the next turn would need:
+
+    func run(f once func()) { f() }
+
+    for name := range 3 {
+        f := open(name)
+        defer run(func() { send(f) })
+    }
+
+Give the value to a deferred literal as an argument. Each deferred call then owns the
+one of its turn:
+
+    for name := range 3 {
+        f := open(name)
+        defer func(f sink File) { run(func() { send(f) }) }(f)
+    }
 
 A value that no variable holds lives until its statement ends. A deferred call owns
 such a value when it is given the whole of it, as in defer show(load()) and

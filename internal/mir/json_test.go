@@ -165,7 +165,9 @@ func typeKinds() map[string]*shape {
 // it. A program leaves out its source text and the names it hides, which only messages
 // use, and adds the format and the version of the form. A function leaves out what only
 // the messages about it use: the instance it is, where the program asked for that
-// instance, and whether it is the body of a loop over a function.
+// instance, whether it is the body of a loop over a function, and whether it is a literal
+// that is called at most once. A local leaves out which `once func` it is the one call of:
+// it is a value that is moved, and the rules on moves need to know no more.
 func TestJSONWritesEveryField(t *testing.T) {
 	structs := []struct {
 		v     any
@@ -178,8 +180,8 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "handed", "from", "fromSelf", "clause", "carrier"}, nil},
-		{Local{}, localShape, []string{"borrow", "carried"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "handed", "from", "fromSelf", "clause", "carrier"}, nil},
+		{Local{}, localShape, []string{"borrow", "carried", "once", "slot"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},
 		{Stmt{}, stmtShape, nil, nil},
@@ -446,6 +448,7 @@ func TestJSONWritesTheMarksOfAFunctionType(t *testing.T) {
 	}{
 		{"a function that promises", plain, `"mutating":false,"borrows":0}`},
 		{"a function that may change what it captured", marked, `"mutating":true,"borrows":0}`},
+		{"a function that is called at most once, which may too", table.Once(plain), `"mutating":true,"borrows":0}`},
 		{"a parameter that is lent to be called", taking, `"whole":false,"reads":false},`},
 		{"a parameter that is lent for reading only", table.Reading(taking, []bool{true, false}), `"whole":false,"reads":true},`},
 		{"a result that borrows from the receiver", table.Borrowing(first, types.From(-1, 0)), `"mutating":false,"borrows":1}`},

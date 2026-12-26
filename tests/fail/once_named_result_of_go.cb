@@ -1,0 +1,18 @@
+package main
+
+func one() int {
+	return 1
+}
+
+func made() (once func() int) {
+	once = one
+	return
+}
+
+func both(once int) (once func() int, once func() int) {
+	return one, one
+}
+
+func main() {
+	println(made()())
+}

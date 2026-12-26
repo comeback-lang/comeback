@@ -181,5 +181,20 @@ func marked(f func(mutating)) mutating { return f }
 var table = []mutating func(){}
 //            ^ keyword.modifier.ownership
 
+// once is one as well.
+func once(once int, f once func(int)) int { return once }
+//   ^ function
+//        ^ variable.parameter
+//                    ^ keyword.modifier.ownership
+
+func taken(f sink once func()) once { return 3 }
+//                ^ keyword.modifier.ownership
+//                             ^ type
+
+// In front of another such word it is the name of the parameter.
+func named(once mutating func()) {}
+//         ^ variable.parameter
+//              ^ keyword.modifier.ownership
+
 // cb:nopreempt with a space after the slashes is a comment like any other.
 // <- comment

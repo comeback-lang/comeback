@@ -1,0 +1,29 @@
+package main
+
+func each(e func()) {
+	e()
+	e()
+}
+
+func other(o func()) {
+	o()
+}
+
+type Hooks struct {
+	start func(f func())
+}
+
+func give(f once func()) {
+	g, h := each, other
+	g(main)
+	h(f)
+}
+
+func giveField(s Hooks, f once func()) {
+	s.start(f)
+}
+
+func main() {
+	give(main)
+	giveField(Hooks{start: other}, main)
+}

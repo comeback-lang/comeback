@@ -1,0 +1,58 @@
+// What a literal took over is freed once where a panic leaves the literal, the function that called
+// it, or a deferred call.
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+func stop() {
+	recover()
+}
+
+func panics(n int) {
+	defer stop()
+	f := File{name: "f"}
+	defer run(func() { eat(f) })
+	if n == 0 {
+		panic("stop")
+	}
+	g := File{name: "g"}
+	defer run(func() {
+		eat(g)
+		panic("stop")
+	})
+	println("end")
+}
+
+func safe(f once func()) {
+	defer stop()
+	f()
+	println("not reached")
+}
+
+func main() {
+	panics(0)
+	panics(1)
+	e, f := File{name: "e"}, File{name: "f"}
+	safe(func() {
+		eat(e)
+		if f.name != "" {
+			panic("before f")
+		}
+		eat(f)
+	})
+	println("main")
+}

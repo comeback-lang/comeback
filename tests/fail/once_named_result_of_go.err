@@ -1,0 +1,32 @@
+error[E0199]: `once func` is supported only as the type of a parameter
+  at fail/once_named_result_of_go.cb:7:14
+  |
+7 | func made() (once func() int) {
+  |              ^^^^ not supported by this version of cb here
+  |
+note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
+note: in front of `func`, `once` is a word of the language, so `once func() int` is a type here, and the result has no name
+help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
+help: for a result with a name, take another one, as in `f func() int`
+
+error[E0199]: `once func` is supported only as the type of a parameter
+  at fail/once_named_result_of_go.cb:12:22
+   |
+12 | func both(once int) (once func() int, once func() int) {
+   |                      ^^^^ not supported by this version of cb here
+   |
+note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
+note: in front of `func`, `once` is a word of the language, so `once func() int` is a type here, and the result has no name
+help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
+help: for a result with a name, take another one, as in `f func() int`
+
+error[E0199]: `once func` is supported only as the type of a parameter
+  at fail/once_named_result_of_go.cb:12:39
+   |
+12 | func both(once int) (once func() int, once func() int) {
+   |                                       ^^^^ not supported by this version of cb here
+   |
+note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
+help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
+
+cb: found 3 errors; run `cb explain E0199` to read more about the first

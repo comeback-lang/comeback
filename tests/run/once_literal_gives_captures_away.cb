@@ -1,0 +1,156 @@
+// A function literal that is given for a `once func` gives away what it captured: a variable, a
+// field, what an optional holds. What it took over is freed once, whether it is called or not.
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+type Pair struct {
+	left  []int
+	right []int
+	tag   string
+}
+
+type Emb struct {
+	Pair
+	file File
+}
+
+type Box struct {
+	f func()
+}
+
+func ints(xs sink []int) {
+	println("ints", len(xs))
+}
+
+func skip(f once func()) {
+	println("skipped")
+}
+
+func maybe(yes bool, f once func()) {
+	if yes {
+		f()
+	}
+}
+
+func parts() {
+	p := Pair{left: []int{1}, right: []int{1, 2}, tag: "t"}
+	run(func() {
+		ints(p.left)
+		println(p.tag)
+	})
+	println(len(p.right), p.tag)
+	ints(p.right)
+	e := Emb{Pair: Pair{left: []int{1, 2, 3}, right: []int{}, tag: "e"}, file: File{name: "of e"}}
+	run(func() {
+		ints(e.left)
+		eat((e.file))
+	})
+	println(e.tag, len(e.right))
+}
+
+func ways() {
+	for n := range 3 {
+		f := File{name: "way"}
+		run(func() {
+			if n == 0 {
+				return
+			}
+			if n == 1 {
+				eat(f)
+				return
+			}
+			println("kept", f.name)
+		})
+		println("turn", n)
+	}
+}
+
+func again() {
+	xs := []int{1, 2, 3}
+	run(func() {
+		xs = append(xs, 4)
+		ints(xs)
+	})
+	xs = []int{5}
+	println(len(xs))
+	f := File{name: "first"}
+	run(func() {
+		f = File{name: "second"}
+		eat(f)
+		f = File{name: "third"}
+	})
+	println("again")
+}
+
+func inner() {
+	f, g := File{name: "deep"}, File{name: "with it"}
+	run(func() {
+		run(func() {
+			run(func() { eat(f) })
+			println("one level up")
+		})
+		println("two levels up", g.name)
+	})
+	println(g.name)
+	h := File{name: "held"}
+	run(func() {
+		b := Box{f: func() { println("in a box", h.name) }}
+		b.f()
+	})
+	println("no box")
+}
+
+func optional() {
+	var o (File)? = File{name: "in an optional"}
+	run(func() {
+		x := o or { return }
+		eat(x)
+	})
+	var p (File)? = File{name: "taken"}
+	run(func() {
+		x := take(&p) or { return }
+		eat(x)
+	})
+	println(p == none)
+}
+
+func pointer() {
+	p := new(File{name: "behind a pointer"})
+	run(func() { eat(*p) })
+	q := new(Pair{left: []int{1}, right: []int{2}, tag: "q"})
+	run(func() { ints(replace(&q.left, []int{1, 2})) })
+	println(len(q.left))
+}
+
+func main() {
+	f := File{name: "called"}
+	run(func() { eat(f) })
+	g := File{name: "not called"}
+	skip(func() { eat(g) })
+	h := File{name: "perhaps"}
+	maybe(true, func() { eat(h) })
+	i := File{name: "perhaps not"}
+	maybe(false, func() { eat(i) })
+	parts()
+	ways()
+	again()
+	inner()
+	optional()
+	pointer()
+	println("end")
+}

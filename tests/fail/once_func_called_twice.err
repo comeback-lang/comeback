@@ -1,0 +1,118 @@
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:9:2
+  |
+8 |     f()
+  |     ~ `f` is called here
+9 |     f()
+  |     ^ this calls `f` again
+  |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:14:2
+   |
+13 |     run(f)
+   |         ~ `f` is given here to a function that calls it
+14 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:19:6
+   |
+18 |     run(f)
+   |         ~ `f` is given here to a function that calls it
+19 |     run(f)
+   |         ^ the function that `f` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` may be called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:26:2
+   |
+24 |         f()
+   |         ~ `f` is called here
+25 |     }
+26 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+note: the first call is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: return after the first call, or call `f` in one place that every way leads to
+
+error[E0703]: `f` is called again in a later turn of the loop, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:31:3
+   |
+31 |         f()
+   |         ^ a later turn of the loop comes here again, and would call `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: call `f` outside the loop, or leave the loop right after the call
+
+error[E0703]: `f` is called again in a later turn of the loop, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:38:8
+   |
+38 |             run(f)
+   |                 ^ a later turn of the loop comes here again, and would call `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: call `f` outside the loop, or leave the loop right after the call
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:46:2
+   |
+45 |     f()
+   |     ~ `f` is called here
+46 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:51:2
+   |
+50 |     defer f()
+   |           ~ `f` is called here
+51 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:56:2
+   |
+55 |     run(func() { f() })
+   |                  ~ `f` is called here
+56 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:62:3
+   |
+61 |         f()
+   |         ~ `f` is called here
+62 |         f()
+   |         ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is called again in a later turn of the loop, and a `once func` is called at most once
+  at fail/once_func_called_twice.cb:68:18
+   |
+68 |         defer func() { f() }()
+   |                        ^ a later turn of the loop comes here again, and would call `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: call `f` outside the loop, or leave the loop right after the call
+
+cb: found 11 errors; run `cb explain E0703` to read more about the first

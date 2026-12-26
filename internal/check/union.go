@@ -772,6 +772,7 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		} else if f.Found.Kind == types.MethodSel && f.Found.Method.Func >= 0 {
 			if !c.namedShared(&l.notes, c.tree.Node(c.info.Funcs[f.Found.Method.Func].Decl).B) {
 				c.sharedListed(&l.notes, f.Have, f.Asked.Sig)
+				c.onceListed(&l, f.Asked.Name, f.Have, f.Asked.Sig)
 			}
 		}
 		if at := T.WholeLost(f.Have, f.Asked.Sig); at >= 0 {

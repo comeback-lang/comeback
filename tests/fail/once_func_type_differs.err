@@ -1,0 +1,37 @@
+error[E0402]: `twice` is of type `func(mutating func())`, but parameter `g` of `take` is `func(once func())`
+  at fail/once_func_type_differs.cb:21:7
+   |
+ 3 | func take(g func(f once func())) {
+   |           ~ parameter `g` of `take` is declared here
+  ...
+21 |     take(twice)
+   |          ^^^^^ expected `func(once func())`, found `func(mutating func())`
+   |
+note: `once` is a part of the type: a function that takes a `once func` calls it at most once, so it can be given a literal that gives away what it captured. One that takes a function without the word may call it any number of times
+help: if the function calls what it is given at most once, write the word where the type of its parameter is declared, as in `f once func()`
+
+error[E0402]: `calls` is of type `func(once func())`, but parameter `g` of `give` is `func(mutating func())`
+  at fail/once_func_type_differs.cb:22:7
+   |
+ 7 | func give(g func(f func())) {
+   |           ~ parameter `g` of `give` is declared here
+  ...
+22 |     give(calls)
+   |          ^^^^^ expected `func(mutating func())`, found `func(once func())`
+   |
+note: `once` is a part of the type: a function that takes a `once func` calls it at most once, so it can be given a literal that gives away what it captured. One that takes a function without the word may call it any number of times
+help: give a function literal that has the type asked for, and that hands on what it is given: any function can be given for a `once func`
+
+error[E0402]: `func(f func()) { f() }` is of type `func(mutating func())`, but parameter `g` of `take` is `func(once func())`
+  at fail/once_func_type_differs.cb:23:7
+   |
+ 3 | func take(g func(f once func())) {
+   |           ~ parameter `g` of `take` is declared here
+  ...
+23 |     take(func(f func()) { f() })
+   |          ^^^^^^^^^^^^^^^^^^^^^^ expected `func(once func())`, found `func(mutating func())`
+   |
+note: `once` is a part of the type: a function that takes a `once func` calls it at most once, so it can be given a literal that gives away what it captured. One that takes a function without the word may call it any number of times
+help: if the function calls what it is given at most once, write the word where the type of its parameter is declared, as in `f once func()`
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

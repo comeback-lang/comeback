@@ -1,0 +1,45 @@
+error[E0701]: `f` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the variable `f`, which the function literal captured
+  at fail/once_literal_for_a_plain_func.cb:29:20
+   |
+29 |     call(func() { eat(f) })
+   |                       ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: if `call` calls `f` at most once, declare the parameter `f once func()`: a literal that is given for it may give away what it captured
+help: to take the value and leave another in its place, write `replace(&f, ...)`
+
+error[E0701]: `g` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the variable `g`, which the function literal captured
+  at fail/once_literal_for_a_plain_func.cb:31:20
+   |
+31 |     kept(func() { eat(g) })
+   |                       ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: if `kept` calls `f` at most once, declare the parameter `f sink once func()`: a literal that is given for it may give away what it captured
+help: to take the value and leave another in its place, write `replace(&g, ...)`
+
+error[E0701]: `h` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the variable `h`, which the function literal captured
+  at fail/once_literal_for_a_plain_func.cb:33:23
+   |
+33 |     held := func() { eat(h) }
+   |                          ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to take the value and leave another in its place, write `replace(&h, ...)`
+help: a literal that is written as the argument for a parameter declared `once func` may give away what it captured
+
+error[E0701]: `i` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the variable `i`, which the function literal captured
+  at fail/once_literal_for_a_plain_func.cb:37:21
+   |
+37 |         call(func() { eat(i) })
+   |                           ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: if `call` calls `f` at most once, declare the parameter `f once func()`: a literal that is given for it may give away what it captured
+help: to take the value and leave another in its place, write `replace(&i, ...)`
+
+cb: found 4 errors; run `cb explain E0701` to read more about the first

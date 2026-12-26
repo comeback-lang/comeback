@@ -1,0 +1,51 @@
+error[E0201]: undefined name `run2`
+  at fail/once_func_in_a_refused_call.cb:14:2
+   |
+14 |     run2(f)
+   |     ^^^^ nothing with this name is declared
+   |
+help: a function with a similar name exists
+   |
+14 |     run2(f)
+   |        -
+
+error[E0219]: `Mutex` has no field or method `Loc`
+  at fail/once_func_in_a_refused_call.cb:18:4
+   |
+ 3 | type Mutex struct{}
+   |      ~~~~~ `Mutex` is declared here
+  ...
+18 |     m.Loc(f)
+   |       ^^^ nothing in `Mutex` has this name
+   |
+help: a field or method with a similar name exists
+   |
+18 |     m.Lock(f)
+   |          +
+
+error[E0206]: `run` takes 1 argument, but 2 were given
+  at fail/once_func_in_a_refused_call.cb:22:9
+   |
+ 9 | func run(f once func()) {
+   |         ~~~~~~~~~~~~~~~ `run` declares 1 parameter
+  ...
+22 |     run(f, f)
+   |            ^ unexpected argument
+
+error[E0207]: `n` is of type `int` and cannot be called
+  at fail/once_func_in_a_refused_call.cb:26:2
+   |
+26 |     n(f)
+   |     ^ this is not a function
+   |
+note: only functions can be called
+
+error[E0201]: undefined name `missing`
+  at fail/once_func_in_a_refused_call.cb:31:2
+   |
+31 |     missing(func() {
+   |     ^^^^^^^ nothing with this name is declared
+   |
+help: check the spelling, or declare a function with this name
+
+cb: found 5 errors; run `cb explain E0201` to read more about the first

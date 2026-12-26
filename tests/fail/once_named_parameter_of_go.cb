@@ -1,0 +1,17 @@
+package main
+
+func count(n int, once func() int) int {
+	return n + once()
+}
+
+func spaced(n int, once	func() int) int {
+	return n + once()
+}
+
+func pair() (once func() int, n int) {
+	return
+}
+
+func main() {
+	println(count(1, func() int { return 1 }))
+}

@@ -1,0 +1,27 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+func main() {
+	for i := range 3 {
+		f := File{name: "f"}
+		defer run(func() {
+			println(i)
+			eat(f)
+		})
+	}
+}

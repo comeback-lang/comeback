@@ -1,0 +1,13 @@
+error[E0101]: a function literal is not written with `once`
+  at fail/once_before_a_literal.cb:8:6
+  |
+8 |     run(once func() { println("hi") })
+  |         ^^^^ the word belongs to a function type
+  |
+note: the parameter that a function literal is given for says whether it is called at most once: for one declared `once func(...)` the literal may give away what it captured
+help: remove the word
+  |
+8 |     run(once func() { println("hi") })
+  |         ----
+
+cb: found 1 error; run `cb explain E0101` to read more about it

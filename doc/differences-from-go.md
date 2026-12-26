@@ -38,6 +38,16 @@ The features themselves are described, with programs, in the pages of the
   it. A function parameter takes both: `func each(xs []int, visit func(int))` is given
   any literal, as in Go. Go's `func (f HandlerFunc) Serve(code int) { f(code) }` is
   written as it is.
+* A parameter can promise that the function it is given is called at most once:
+  `func run(f once func())`. The body calls `f`, or passes it to a function that
+  promises the same, and does nothing else with it, and a second call is an error. The
+  literal that is given for such a parameter may in return give away what it captured,
+  as in `run(func() { send(page) })` where `send` takes the page over. The page is moved
+  where the literal is written, so it cannot be used afterwards, and it is freed when
+  the literal is never called. A literal given for any other parameter gives away
+  nothing that it captured. The type is written for a parameter only. In front of `func`
+  the word belongs to the type: the parameter of `func f(once func())` has no name, so a
+  parameter that is called `once` in Go is given another one where it takes a function.
 * There is no garbage collector and no pointer that shares. `b := a` moves a slice or a
   map, and `a` cannot be used afterwards; `&x` borrows, for as long as the borrow is used,
   and while it is, what it borrows from cannot be changed, moved or freed. `&` lends a

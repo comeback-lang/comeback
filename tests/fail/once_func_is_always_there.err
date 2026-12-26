@@ -1,0 +1,57 @@
+error[E0201]: undefined name `nil`
+  at fail/once_func_is_always_there.cb:4:10
+  |
+4 |     if f != nil {
+  |             ^^^ comeback has no `nil`
+  |
+note: `f` is a `once func()`, which is always there, so there is nothing to ask
+help: leave the comparison out
+
+error[E0503]: `f` is always there: it is of type `once func()`
+  at fail/once_func_is_always_there.cb:10:10
+   |
+10 |     if f == none {
+   |        ~ this is `once func()`
+   |             ^^^^ only an optional, written `T?`, can be compared with `none`
+
+error[E0503]: `f` is always there: it is of type `once func()`
+  at fail/once_func_is_always_there.cb:17:5
+   |
+17 |     if none != f {
+   |        ^^^^ only an optional, written `T?`, can be compared with `none`
+   |                ~ this is `once func()`
+
+error[E0201]: undefined name `nil`
+  at fail/once_func_is_always_there.cb:23:5
+   |
+23 |     if nil == f {
+   |        ^^^ comeback has no `nil`
+   |
+note: `f` is a `once func()`, which is always there, so there is nothing to ask
+help: leave the comparison out
+
+error[E0201]: undefined name `nil`
+  at fail/once_func_is_always_there.cb:30:6
+   |
+ 3 | func run(f once func()) {
+   |          ~ parameter `f` of `run` is declared here
+  ...
+30 |     run(nil)
+   |         ^^^ comeback has no `nil`
+   |
+note: a `once func()` is always there: a value that may be absent has an optional type, written `T?`, and the compiler checks every use of it
+help: if parameter `f` of `run` may be absent, declare it as `(func())?`, whose absent value is written `none`: what is given for it then gives away nothing that it captured
+
+error[E0501]: `none` cannot be stored in parameter `f` of `skip`, which is `once func()`
+  at fail/once_func_is_always_there.cb:31:7
+   |
+ 9 | func skip(f once func()) {
+   |           ~ parameter `f` of `skip` is declared here
+  ...
+31 |     skip(none)
+   |          ^^^^ a `once func()` is always there
+   |
+note: `none` is the absent value of an optional type, written `T?`
+help: if parameter `f` of `skip` may be absent, declare it as `(func())?`: what is given for it then gives away nothing that it captured
+
+cb: found 6 errors; run `cb explain E0201` to read more about the first

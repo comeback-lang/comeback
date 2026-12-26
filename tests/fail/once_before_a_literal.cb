@@ -1,0 +1,9 @@
+package main
+
+func run(f once func()) {
+	f()
+}
+
+func main() {
+	run(once func() { println("hi") })
+}

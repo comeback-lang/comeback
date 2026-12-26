@@ -8,5 +8,6 @@ note: a slice is a move type: each value has one owner, and only a whole local v
 note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
 help: to store a copy of its own, write `clone(xs)`
 help: to take the value and leave another in its place, write `replace(&xs, ...)`
+help: a literal that is written as the argument for a parameter declared `once func` may give away what it captured
 
 cb: found 1 error; run `cb explain E0701` to read more about it

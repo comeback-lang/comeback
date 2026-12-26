@@ -1,0 +1,102 @@
+// Deferred calls and `once func`: a deferred call of the parameter uses it up, also in a deferred
+// literal, and what a literal took over for a deferred call waits for it until the function returns.
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+func skip(f once func()) {
+}
+
+func keep(f sink once func()) {
+	f()
+}
+
+func later(f once func()) {
+	defer f()
+	println("later")
+}
+
+func laterOn(f once func()) {
+	defer run(f)
+	println("later on")
+}
+
+func laterIn(f once func()) {
+	defer func() { f() }()
+	println("later in a literal")
+}
+
+func laterOwned(f sink once func(), way int) {
+	if way == 0 {
+		return
+	}
+	defer func() {
+		if way == 1 {
+			run(func() { f() })
+		}
+	}()
+	println("owned", way)
+}
+
+func lent() {
+	f := File{name: "lent"}
+	g := File{name: "read"}
+	defer run(func() {
+		eat(f)
+		println("read when it runs:", g.name)
+	})
+	g.name = "changed"
+	f = File{name: "another"}
+	println("body", f.name)
+}
+
+func block(n int) {
+	if n > 0 {
+		f := File{name: "of a block"}
+		defer run(func() { eat(f) })
+		println("block")
+	}
+	g := File{name: "never called"}
+	defer skip(func() { eat(g) })
+	println("body")
+}
+
+func turns() {
+	for i := range 2 {
+		f := File{name: "of a turn"}
+		defer keep(func() { eat(f) })
+		println("turn", i)
+	}
+}
+
+func main() {
+	a := File{name: "a"}
+	later(func() { eat(a) })
+	b := File{name: "b"}
+	laterOn(func() { eat(b) })
+	c := File{name: "c"}
+	laterIn(func() { eat(c) })
+	for way := range 3 {
+		d := File{name: "d"}
+		laterOwned(func() { eat(d) }, way)
+	}
+	lent()
+	block(0)
+	block(1)
+	turns()
+	println("main")
+}

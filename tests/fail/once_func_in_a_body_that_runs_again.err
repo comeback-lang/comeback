@@ -1,0 +1,38 @@
+error[E0701]: `f` cannot be called in this function literal: it is called at most once, and the literal may run more than once
+  at fail/once_func_in_a_body_that_runs_again.cb:17:16
+   |
+16 | func inLiteral(f once func()) {
+   |                ~ `f` is a `once func()`
+17 |     each(func() { f() })
+   |                   ^ a second run of the literal would call `f` again
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+help: call `f` in the body of the function that has it as a parameter
+help: to call it later, or more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+help: if `each` calls `f` at most once, declare the parameter `f once func()`: a literal that is given for it may give away what it captured
+
+error[E0701]: `f` cannot be called in this function literal: it is called at most once, and the literal may run more than once
+  at fail/once_func_in_a_body_that_runs_again.cb:21:16
+   |
+20 | func inHeldLiteral(f once func()) {
+   |                    ~ `f` is a `once func()`
+21 |     g := func() { f() }
+   |                   ^ a second run of the literal would call `f` again
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+help: call `f` in the body of the function that has it as a parameter
+help: to call it later, or more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+error[E0701]: `f` cannot be called in the body of this loop: it is called at most once, and the body runs for every turn
+  at fail/once_func_in_a_body_that_runs_again.cb:28:3
+   |
+25 | func inLoop(f once func()) {
+   |             ~ `f` is a `once func()`
+  ...
+28 |         f()
+   |         ^ the next turn would call `f` again
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+help: call `f` before the loop or after it
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

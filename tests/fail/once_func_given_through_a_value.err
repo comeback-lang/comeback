@@ -1,0 +1,26 @@
+error[E0701]: `f` cannot be given to `h`, which does not promise to call it at most once
+  at fail/once_func_given_through_a_value.cb:19:4
+   |
+16 | func give(f once func()) {
+   |           ~ `f` is a `once func()`
+  ...
+19 |     h(f)
+   |     ~ `h` is a `func(mutating func())`
+   |       ^ this is a `once func()`
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured: a second call would find nothing
+help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+error[E0701]: `f` cannot be given to `s.start`, which does not promise to call it at most once
+  at fail/once_func_given_through_a_value.cb:23:10
+   |
+22 | func giveField(s Hooks, f once func()) {
+   |                         ~ `f` is a `once func()`
+23 |     s.start(f)
+   |     ~~~~~~~ `s.start` is a `func(mutating func())`
+   |             ^ this is a `once func()`
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured: a second call would find nothing
+help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

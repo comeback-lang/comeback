@@ -426,7 +426,7 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 		return t.Tuple(elems)
 	case KindFunc:
 		if n.mutating {
-			return t.Mutating(t.remake(n.plain, params, args, plainly))
+			return t.marked(n, t.remake(n.plain, params, args, plainly))
 		}
 		elems, modes, wholes, reads := []Type{}, []Mode{}, []bool{}, []bool{}
 		for i := 0; i < int(n.count); i++ {

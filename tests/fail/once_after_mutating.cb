@@ -1,0 +1,9 @@
+package main
+
+func run(f mutating once func()) {
+	f()
+}
+
+func main() {
+	run(main)
+}

@@ -1,0 +1,37 @@
+package main
+
+type Box struct {
+	f func()
+}
+
+func stored(f once func()) {
+	g := f
+	g()
+}
+
+func inField(f once func()) {
+	b := Box{f: f}
+	b.f()
+}
+
+func borrowed(f once func()) {
+	g := &f
+	g()
+}
+
+func boxed(f once func()) {
+	var v any = f
+	_ = v
+}
+
+func returned(f sink once func()) (func()) {
+	return f
+}
+
+func main() {
+	stored(main)
+	inField(main)
+	borrowed(main)
+	boxed(main)
+	returned(main)()
+}

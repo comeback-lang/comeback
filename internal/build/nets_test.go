@@ -190,6 +190,29 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 	}
 }
 
+// TestOnceFuncHasTwoNets takes the programs that call a `once func`, or lend it on, where
+// its one call may be gone, and those that use what a literal took over: the ownership
+// checker says so in the words of the program, and the passes that follow drop elaboration
+// find it too. The parameter does not own what it was lent, which is never moved, so both
+// follow the temporary that stands for its one call.
+func TestOnceFuncHasTwoNets(t *testing.T) {
+	for _, name := range []string{"once_func_called_twice", "once_literal_took_it_over"} {
+		program := lowered(t, name)
+		found := own.Check(program)
+		if len(found) == 0 {
+			t.Errorf("%s: the ownership checker accepts the program", name)
+		} else if found[0].Code != diag.UsedAfterMove {
+			t.Errorf("%s: the ownership checker says %s, want %s", name, found[0].Code, diag.UsedAfterMove)
+		}
+		after := drop.Elaborate(lowered(t, name))
+		problems := mir.Verify(after)
+		problems = append(problems, mir.VerifyFrees(after)...)
+		if len(problems) == 0 {
+			t.Errorf("%s: without the ownership checker, no pass on MIR rejects the program", name)
+		}
+	}
+}
+
 // TestBorrowsOnTwoWaysHaveTwoNets takes programs in which borrows are given places on
 // two ways through a function, and a write does reach what another borrow refers to.
 // The passes that follow drop elaboration keep the ways through a function apart, and

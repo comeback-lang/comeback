@@ -11,6 +11,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	on "github.com/comeback-lang/comeback/internal/target"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // lowerFile lowers the program of one file, which must be correct, with the package
@@ -100,6 +101,105 @@ func main() {
 	}
 	if seen != 2 {
 		t.Fatalf("found %d methods named Fire, and expected 2", seen)
+	}
+}
+
+// TestOnceLiteralEmptiesItsSlot pins what makes it safe that a function literal gives away
+// what it captured, whatever the rules on moves let through: the literal takes the value out
+// of its slot and leaves nothing there, and a second call, which finds nothing, panics. A
+// literal that reads the same variable has no slot and is lent it.
+func TestOnceLiteralEmptiesItsSlot(t *testing.T) {
+	src := `package main
+
+type File struct {
+	n int
+}
+
+func (f inout File) cleanup() {
+	println(f.n)
+}
+
+func eat(f sink File) {
+}
+
+func run(f once func()) {
+	f()
+}
+
+func gives() {
+	f := File{1}
+	run(func() { eat(f) })
+}
+
+func reads() {
+	f := File{2}
+	run(func() { println(f.n) })
+}
+
+func waits(yes bool) {
+	f := File{3}
+	if yes {
+		defer run(func() { eat(f) })
+	}
+	println("last")
+}
+
+func main() {
+	gives()
+	reads()
+	waits(true)
+}
+`
+	path := filepath.Join(t.TempDir(), "once.cb")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := lowerFile(t, path)
+	taken := map[string]bool{"main.gives.func1": true, "main.reads.func1": false, "main.waits.func1": true}
+	seen := 0
+	for _, f := range p.Funcs {
+		want, ok := taken[f.Name]
+		if !ok {
+			continue
+		}
+		seen++
+		emptied, panics := false, false
+		for _, b := range f.Blocks {
+			for _, s := range b.Stmts {
+				if s.Rv == mir.RvReplace && s.Base.Root == f.Params[0] && len(s.Base.Proj) == 0 {
+					emptied = true
+				}
+			}
+			if b.Term.Kind == mir.TermPanic {
+				panics = true
+			}
+		}
+		slot := p.Types.Kind(f.Locals[f.Params[0]].Type) == types.KindOptional
+		if slot != want || emptied != want || panics != want {
+			t.Errorf("%s: has a slot %v, empties it %v, panics at a second call %v, want %v for each", f.Name, slot, emptied, panics, want)
+		}
+		if !f.Once {
+			t.Errorf("%s: not marked as a function that is called at most once", f.Name)
+		}
+	}
+	if seen != len(taken) {
+		t.Fatalf("found %d of %d literals", seen, len(taken))
+	}
+	// The slot of a literal that a deferred call is lent is made where the function starts,
+	// on every way to where it returns, and holds nothing until the statement runs.
+	for _, f := range p.Funcs {
+		if f.Name != "main.waits" {
+			continue
+		}
+		made := false
+		for _, s := range f.Blocks[0].Stmts {
+			if s.Rv == mir.RvBuild && f.Locals[s.Dest.Root].Slot && s.Alt == mir.AltAbsent {
+				made = true
+			}
+		}
+		if !made {
+			t.Error("main.waits: the slot of the deferred literal is not made where the function starts")
+		}
 	}
 }
 

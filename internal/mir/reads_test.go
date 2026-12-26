@@ -119,7 +119,8 @@ func TestFunctionValueOfTypeThatOnlyReads(t *testing.T) {
 func TestReadingMarkWidens(t *testing.T) {
 	table := types.New()
 	none := table.Tuple([]types.Type{})
-	step := table.Mutating(table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, none))
+	plain := table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, none)
+	step := table.Mutating(plain)
 	written := table.Func([]types.Type{step}, []types.Mode{types.ModeDefault}, []bool{false}, false, none)
 	marked := table.Reading(written, []bool{true})
 	cases := []struct {
@@ -137,6 +138,12 @@ func TestReadingMarkWidens(t *testing.T) {
 		{"only reads, at two depths", table.Optional(marked), table.Optional(table.Optional(written)), false},
 		{"only reads, as a `mutating func` that may call", marked, table.Mutating(written), true},
 		{"may call, as a `mutating func` that only reads", written, table.Mutating(marked), false},
+		{"a function that promises, as a `once func`", plain, table.Once(plain), true},
+		{"a `mutating func`, as a `once func`", step, table.Once(plain), true},
+		{"a `once func`, as a `mutating func`", table.Once(plain), step, false},
+		{"a `once func`, as a function that promises", table.Once(plain), plain, false},
+		{"only reads, as a `once func` that may call", marked, table.Once(written), true},
+		{"may call, as a `once func` that only reads", written, table.Once(marked), false},
 	}
 	v := verifier{p: Program{Types: table}}
 	for _, c := range cases {

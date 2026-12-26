@@ -32,6 +32,9 @@ type Capture struct {
 	// around the literal names, in a literal which that function returns: the literal
 	// owns everything else it captured, and borrows this.
 	Lent bool
+	// Given is set for a place that the literal gives away. The literal takes it over where
+	// it is written: see Func.Once.
+	Given bool
 }
 
 // How the function value that is about to be checked is used.
@@ -209,6 +212,12 @@ func (c *checker) through(sel types.Selection, on types.Type) types.Selection {
 
 // funcType resolves `func(...) ...` written as a type.
 func (c *checker) funcType(node int32) types.Type {
+	once := c.tree.Node(node).Flag&syntax.FlagOnce != 0
+	stands, where := c.onceAt == node, c.onceIn
+	if where != 0 && c.strip(c.tree.Node(where).B) != node {
+		where = 0
+	}
+	c.onceAt, c.onceIn = 0, 0
 	fi := int32(len(c.info.Funcs))
 	obj := c.add(Object{Kind: ObjFunc, Func: fi})
 	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Abstract: true, Value: true, Outer: -1, Pkg: c.at, File: c.file})
@@ -218,6 +227,13 @@ func (c *checker) funcType(node int32) types.Type {
 	}
 	sig := c.info.Funcs[fi].Sig
 	c.signatureOf(sig, fi)
+	if once && !stands {
+		c.onceElsewhere(node, where)
+		return types.Invalid
+	}
+	if once {
+		return c.info.Types.Once(sig)
+	}
 	if c.tree.Node(node).Flag&syntax.FlagMutating != 0 {
 		return c.info.Types.Mutating(sig)
 	}
@@ -302,7 +318,12 @@ func (c *checker) funcLit(node int32) operand {
 	if c.wantLit == node+1 {
 		wanted = c.wantType
 	}
-	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Pkg: c.at, File: c.file})
+	given := int32(0)
+	if c.litArg == node {
+		given = c.argFor
+	}
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Once: c.onceArg == node, Held: use == useHeld, Deferred: c.deferring == node, Gives: []int32{}, GivenFor: given, Pkg: c.at, File: c.file})
+	c.onceArg, c.litArg = 0, 0
 	c.signature(fi)
 	if c.wantLit == node+1 {
 		c.shapeLit(fi, c.fromLit(fi, c.wantType, c.wantOpen), c.wantFor)
@@ -339,6 +360,9 @@ func (c *checker) funcLit(node int32) operand {
 	if c.info.Funcs[fi].Mutates {
 		sig = c.info.Types.Mutating(sig)
 	}
+	if len(c.info.Funcs[fi].Gives) > 0 {
+		sig = c.info.Types.Once(sig)
+	}
 	switch use {
 	case useStored, useGiven:
 		c.escape(fi, node)
@@ -373,6 +397,9 @@ func (c *checker) onlyTheWord(d *diag.Diagnostic, node int32, target types.Type)
 		return
 	}
 	a, b := c.typeName(found), c.typeName(target)
+	if T := &c.info.Types; c.onceApart(d, c.typeName(T.Underlying(found)), c.typeName(T.Underlying(target))) {
+		return
+	}
 	if a == b || strings.ReplaceAll(a, "mutating ", "") != strings.ReplaceAll(b, "mutating ", "") {
 		return
 	}
@@ -620,7 +647,7 @@ func (c *checker) saidPlain(param int32) bool {
 		node = c.strip(n.A)
 	}
 	n := c.tree.Node(node)
-	return n.Kind == syntax.NodeFuncType && n.Flag&syntax.FlagMutating == 0
+	return n.Kind == syntax.NodeFuncType && n.Flag&(syntax.FlagMutating|syntax.FlagOnce) == 0
 }
 
 // sameButWord reports whether the type have, of a parameter in the default mode, is
@@ -641,6 +668,19 @@ func (c *checker) captures(fi int32) {
 	seen := map[string]bool{}
 	c.capturesIn(c.info.Funcs[fi].Decl, fi, &list, seen)
 	f := c.info.Funcs[fi]
+	for _, node := range f.Gives {
+		at, found := c.capturedFor(node, fi), false
+		for i := range list {
+			if c.placeKey(list[i].Node) == c.placeKey(at) {
+				list[i].Given, found = true, true
+			}
+		}
+		if obj := c.capturePath(at, fi); !found && obj != 0 {
+			// A literal inside this one takes the place whole, of which the program names
+			// only a part.
+			list = append(list, Capture{Obj: obj, Node: at, Type: c.info.TypeOf[at], Given: true})
+		}
+	}
 	f.Captures = list
 	c.info.Funcs[fi] = f
 }
@@ -835,6 +875,8 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 				c.partUsed = cap.Part
 				c.cannotMove(x, capturing, from)
 				c.escapesAt, c.partUsed = 0, 0
+			} else {
+				c.gave(x)
 			}
 		}
 	}
@@ -1225,7 +1267,7 @@ func (c *checker) callValue(node int32, f operand) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	}
-	if !c.alone(n.A, f, "called") {
+	if !c.alone(n.A, f, "called") || !c.usesUp(n.A, f, "called") {
 		c.rest(n.B, 0)
 		return invalid()
 	}

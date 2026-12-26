@@ -5,10 +5,10 @@ language with Go's syntax, whose compiler explains every mistake it finds.
 
 ## What it does
 
-* Highlights `.cb` files, with the ownership words (`inout`, `sink`, `mutating`, `shared`,
-  `view`, `from`, the borrow `&`, `clone`) and the words of absence (`or`, the `?` of an optional
-  type, the `!` of a result type) in classes of their own, so that a theme can show them
-  apart.
+* Highlights `.cb` files, with the ownership words (`inout`, `sink`, `mutating`, `once`,
+  `shared`, `view`, `from`, the borrow `&`, `clone`) and the words of absence (`or`, the `?` of an
+  optional type, the `!` of a result type) in classes of their own, so that a theme can show
+  them apart.
 * Comments, brackets, closing pairs and indentation as in Go.
 * Checks the package of a `.cb` file when you open it and when you save it, with
   `cb check`, the compiler's own checks: every diagnostic of `cb build`, the ownership

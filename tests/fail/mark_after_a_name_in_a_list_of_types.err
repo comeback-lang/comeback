@@ -1,0 +1,43 @@
+error[E0201]: undefined type `a`
+  at fail/mark_after_a_name_in_a_list_of_types.cb:3:12
+  |
+3 | func count(a, once func() int) int {
+  |            ^ this is read as a type, and nothing with this name is declared
+  |               ~~~~~~~~~~~~~~~ this is a type: `once` belongs to it
+  |
+note: in front of `func`, `once` is a word of the language and no name, so no entry of this list has a name with a type behind it: it is a list of types
+help: for names, give each its type, and the last parameter another name, as in `(a func() int, f func() int)`
+help: with the word, as in `f once func() int`, it is a function that is called at most once
+
+error[E0201]: undefined type `f`
+  at fail/mark_after_a_name_in_a_list_of_types.cb:7:11
+  |
+7 | func each(f, g, mutating func(n int)) {
+  |           ^ this is read as a type, and nothing with this name is declared
+  |                 ~~~~~~~~~~~~~~~~~~~~ this is a type: `mutating` belongs to it
+  |
+note: in front of `func`, `mutating` is a word of the language and no name, so no entry of this list has a name with a type behind it: it is a list of types
+help: for names, give each its type, and the last parameter another name, as in `(f func(n int), g func(n int), h func(n int))`
+
+error[E0201]: undefined type `a`
+  at fail/mark_after_a_name_in_a_list_of_types.cb:13:14
+   |
+13 | func pair() (a, once func() int) {
+   |              ^ this is read as a type, and nothing with this name is declared
+   |                 ~~~~~~~~~~~~~~~ this is a type: `once` belongs to it
+   |
+note: in front of `func`, `once` is a word of the language and no name, so no entry of this list has a name with a type behind it: it is a list of types
+help: for names, give each its type, and the last result another name, as in `(a func() int, f func() int)`
+
+error[E0201]: undefined type `a`
+  at fail/mark_after_a_name_in_a_list_of_types.cb:17:16
+   |
+17 | type Both func(a, once func())
+   |                ^ this is read as a type, and nothing with this name is declared
+   |                   ~~~~~~~~~~~ this is a type: `once` belongs to it
+   |
+note: in front of `func`, `once` is a word of the language and no name, so no entry of this list has a name with a type behind it: it is a list of types
+help: for names, give each its type, and the last parameter another name, as in `(a func(), f func())`
+help: with the word, as in `f once func()`, it is a function that is called at most once
+
+cb: found 4 errors; run `cb explain E0201` to read more about the first

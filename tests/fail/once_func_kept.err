@@ -1,0 +1,56 @@
+error[E0701]: `f` can only be called, or given for a parameter that is declared `once func`
+  at fail/once_func_kept.cb:8:7
+  |
+7 | func stored(f once func()) {
+  |             ~ `f` is a `once func()`
+8 |     g := f
+  |          ^ neither happens to it here
+  |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured. A second name for it, or a place that keeps it, could call it again
+help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+error[E0701]: `f` can only be called, or given for a parameter that is declared `once func`
+  at fail/once_func_kept.cb:13:14
+   |
+12 | func inField(f once func()) {
+   |              ~ `f` is a `once func()`
+13 |     b := Box{f: f}
+   |                 ^ neither happens to it here
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured. A second name for it, or a place that keeps it, could call it again
+help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+error[E0701]: `f` can only be called, or given for a parameter that is declared `once func`
+  at fail/once_func_kept.cb:18:8
+   |
+17 | func borrowed(f once func()) {
+   |               ~ `f` is a `once func()`
+18 |     g := &f
+   |           ^ neither happens to it here
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured. A second name for it, or a place that keeps it, could call it again
+help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+error[E0701]: `f` can only be called, or given for a parameter that is declared `once func`
+  at fail/once_func_kept.cb:23:14
+   |
+22 | func boxed(f once func()) {
+   |            ~ `f` is a `once func()`
+23 |     var v any = f
+   |                 ^ neither happens to it here
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured. A second name for it, or a place that keeps it, could call it again
+help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+error[E0701]: `f` can only be called, or given for a parameter that is declared `once func`
+  at fail/once_func_kept.cb:28:9
+   |
+27 | func returned(f sink once func()) (func()) {
+   |               ~ `f` is a `once func()`
+28 |     return f
+   |            ^ neither happens to it here
+   |
+note: a `once func` is called at most once, so the function that is given for it may give away what it captured. A second name for it, or a place that keeps it, could call it again
+help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

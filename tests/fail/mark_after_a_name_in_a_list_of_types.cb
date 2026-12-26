@@ -1,0 +1,24 @@
+package main
+
+func count(a, once func() int) int {
+	return a() + once() + once()
+}
+
+func each(f, g, mutating func(n int)) {
+	f(1)
+	g(2)
+	mutating(3)
+}
+
+func pair() (a, once func() int) {
+	return
+}
+
+type Both func(a, once func())
+
+func main() {
+	println(count(func() int { return 1 }, func() int { return 2 }))
+	each(func(n int) {}, func(n int) {}, func(n int) {})
+	a, b := pair()
+	println(a(), b())
+}

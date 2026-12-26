@@ -398,3 +398,110 @@ func main() {
                 (parameter_list)
                 (type_identifier)))
             (identifier)))))))
+
+======================
+FunctionType: once
+======================
+
+package main
+
+type Doer interface {
+	inout Do(f once func(n int))
+}
+
+func With[T, R any](m inout Mutex[T], f once func(v inout T) R) R { return f(&m.v) }
+
+func keep(f sink once func()) {}
+
+func named(once func(int)) {}
+
+func word(once int, more once) once { return once }
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (interface_type
+        (method_elem
+          (mode)
+          (field_identifier)
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (function_type
+                (parameter_list
+                  (parameter_declaration
+                    (identifier)
+                    (type_identifier))))))))))
+  (function_declaration
+    (identifier)
+    (type_parameter_list
+      (type_parameter_declaration
+        (type_identifier)
+        (type_identifier)
+        (type_constraint
+          (type_identifier))))
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier))))
+      (parameter_declaration
+        (identifier)
+        (function_type
+          (parameter_list
+            (parameter_declaration
+              (identifier)
+              (mode)
+              (type_identifier)))
+          (type_identifier))))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (call_expression
+            (identifier)
+            (argument_list
+              (unary_expression
+                (selector_expression
+                  (identifier)
+                  (field_identifier)))))))))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (mode)
+        (function_type
+          (parameter_list))))
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (function_type
+          (parameter_list
+            (parameter_declaration
+              (type_identifier))))))
+    (block))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (type_identifier))
+      (parameter_declaration
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (return_statement
+        (expression_list
+          (identifier))))))

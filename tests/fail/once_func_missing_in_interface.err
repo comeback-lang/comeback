@@ -1,0 +1,19 @@
+error[E0606]: `Twice` does not implement `Doer`: it has the method `Do` with another signature
+  at fail/once_func_missing_in_interface.cb:22:7
+   |
+ 4 |     inout Do(f once func())
+   |     ~~~~~~~~~~~~~~~~~~~~~~~ the interface asks for `inout Do(once func())`
+  ...
+11 | func (t inout Twice) Do(f func()) {
+   |                      ~~~~~~~~~~~~ `Twice` has `Do(mutating func())`
+  ...
+16 | func run(d inout Doer) {
+   |          ~ parameter `d` of `run` is declared here
+  ...
+22 |     run(&t)
+   |          ^ this is of type `Twice`, and parameter `d` of `run` is a `Doer`
+   |
+note: the interface promises that `Do` calls what it is given at most once, and this method does not
+help: if the method calls it at most once, write the word there as well, as in `f once func()`
+
+cb: found 1 error; run `cb explain E0606` to read more about it

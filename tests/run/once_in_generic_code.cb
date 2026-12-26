@@ -1,0 +1,87 @@
+// A literal for a `once func` gives away a value of a type parameter, for types that are moved
+// and types that are copied, also where the function owns the literal. A type parameter does not
+// stand for a `once func`: a literal without the word hands on what it is given.
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func run(f once func()) {
+	f()
+}
+
+func keep(f sink once func()) {
+	f()
+}
+
+func skip(f sink once func()) {
+	println("skipped")
+}
+
+func take[T any](x sink T, say string) {
+	println("took", say)
+}
+
+type Box[T any] struct {
+	v T
+}
+
+func (b sink Box[T]) give() {
+	keep(func() { take(b.v, "a field") })
+}
+
+func give[T any](x sink T, say string) {
+	keep(func() { take(x, say) })
+}
+
+func lend[T any](x sink T, say string) {
+	run(func() { take(x, say) })
+}
+
+func leave[T any](x sink T, say string) {
+	skip(func() { take(x, say) })
+}
+
+func maybe[T any](x sink T?, say string) {
+	keep(func() {
+		v := x or { return }
+		take(v, say)
+	})
+}
+
+func later[T any](x sink T, say string) {
+	defer keep(func() { take(x, say) })
+	println("before", say)
+}
+
+func each[T any](g func(_ sink T), a sink T, b sink T) {
+	g(a)
+	g(b)
+}
+
+func main() {
+	give(1, "an int")
+	give("s", "a string")
+	give([]int{1}, "a slice")
+	give(File{name: "f"}, "a file")
+	lend(1, "an int")
+	lend(File{name: "g"}, "a file")
+	leave(1, "an int")
+	leave(File{name: "h"}, "a file")
+	maybe(1, "an int")
+	maybe[File](none, "nothing")
+	later(1, "an int")
+	later(File{name: "i"}, "a file")
+	Box[int]{v: 1}.give()
+	Box[File]{v: File{name: "j"}}.give()
+	each(func(f sink func()) { keep(f) }, func() { println("one") }, func() { println("two") })
+}

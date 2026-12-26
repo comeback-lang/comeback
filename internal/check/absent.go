@@ -479,7 +479,8 @@ func (c *checker) noneNotOptional(x operand, target types.Type, context string, 
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 		if !c.partOfCb(decl) {
-			d.Help = []string{"if " + context + " may be absent, declare it as `" + c.typeName(c.info.Types.Optional(target)) + "`"}
+			may, but := c.absentForm(target)
+			d.Help = []string{"if " + context + " may be absent, declare it as `" + may + "`" + but}
 		}
 	}
 	if c.returning != 0 && c.returning == c.strip(x.node) && c.fn >= 0 {
@@ -726,7 +727,7 @@ func (c *checker) ownFirst(x operand) []string {
 	if from := c.rootOf(c.madeFrom(root)); from != 0 && o.Borrow && !o.Param && c.givenPlace(o.Name) == 0 {
 		root, o = from, c.info.Objects[from]
 	}
-	if o.Param && o.Mode == types.ModeDefault && o.Func >= 0 && !c.info.Funcs[o.Func].Lit && !c.captured(root) {
+	if o.Param && o.Mode == types.ModeDefault && o.Func >= 0 && !c.info.Funcs[o.Func].Lit && (!c.captured(root) || c.mayGive(root)) {
 		return []string{c.modeHelp(root, types.ModeSink)}
 	}
 	_, from := c.movable(x)

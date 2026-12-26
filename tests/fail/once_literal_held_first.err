@@ -1,0 +1,24 @@
+error[E0701]: `f` cannot be called in this function literal: it is called at most once, and the literal may run more than once
+  at fail/once_literal_held_first.cb:20:18
+   |
+19 | func store(f once func()) (mutating func()) {
+   |            ~ `f` is a `once func()`
+20 |     return func() { f() }
+   |                     ^ a second run of the literal would call `f` again
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+help: call `f` in the body of the function that has it as a parameter
+help: to call it later, or more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+
+error[E0701]: `f` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the variable `f`, which the function literal captured
+  at fail/once_literal_held_first.cb:25:20
+   |
+25 |     g := func() { eat(f) }
+   |                       ^ a `File` is moved, not copied
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to take the value and leave another in its place, write `replace(&f, ...)`
+help: a literal that is written as the argument for a parameter declared `once func` may give away what it captured
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

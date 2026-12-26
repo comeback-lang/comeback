@@ -1,0 +1,85 @@
+package main
+
+func run(f once func()) {
+	f()
+}
+
+func straight(f once func()) {
+	f()
+	f()
+}
+
+func givenThenCalled(f once func()) {
+	run(f)
+	f()
+}
+
+func givenTwice(f once func()) {
+	run(f)
+	run(f)
+}
+
+func onOneWay(yes bool, f once func()) {
+	if yes {
+		f()
+	}
+	f()
+}
+
+func inTurns(f once func()) {
+	for range 2 {
+		f()
+	}
+}
+
+func afterTurns(f once func(), n int) {
+	for i := range n {
+		if i > 0 {
+			run(f)
+		}
+		println(i)
+	}
+}
+
+func owned(f sink once func()) {
+	f()
+	f()
+}
+
+func deferred(f once func()) {
+	defer f()
+	f()
+}
+
+func inLiteral(f once func()) {
+	run(func() { f() })
+	f()
+}
+
+func inBody(f once func()) {
+	run(func() {
+		f()
+		f()
+	})
+}
+
+func inDeferredTurns(f once func()) {
+	for range 2 {
+		defer func() { f() }()
+	}
+}
+
+func main() {
+	hi := func() { println("hi") }
+	straight(hi)
+	givenThenCalled(hi)
+	givenTwice(hi)
+	onOneWay(true, hi)
+	inTurns(hi)
+	afterTurns(hi, 2)
+	owned(func() { println("hi") })
+	deferred(hi)
+	inLiteral(hi)
+	inBody(hi)
+	inDeferredTurns(hi)
+}

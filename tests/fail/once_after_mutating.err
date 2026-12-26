@@ -1,0 +1,13 @@
+error[E0101]: a function type is written with one word before `func`, and this one has two
+  at fail/once_after_mutating.cb:3:12
+  |
+3 | func run(f mutating once func()) {
+  |            ^^^^^^^^^^^^^ both `mutating` and `once` stand here
+  |
+note: a `once func` is called at most once, so it may change what it captured, and give it away as well: `mutating` has nothing to add
+help: remove `mutating`
+  |
+3 | func run(f mutating once func()) {
+  |            --------
+
+cb: found 1 error; run `cb explain E0101` to read more about it

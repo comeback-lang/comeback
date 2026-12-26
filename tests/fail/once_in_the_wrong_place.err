@@ -1,0 +1,48 @@
+error[E0101]: expected `,` or `)`, found identifier `Callback`
+  at fail/once_in_the_wrong_place.cb:5:19
+  |
+5 | func named(f once Callback) {
+  |           ~ the parameter list starts here
+  |                   ^^^^^^^^ the parameter list is still open here
+  |
+help: `once` stands only in front of `func`: write the type of the function out, as in `f once func()`
+
+error[E0101]: expected `,` or `)`, found `(`
+  at fail/once_in_the_wrong_place.cb:9:22
+  |
+9 | func enclosed(f once (func())) {
+  |              ~ the parameter list starts here
+  |                      ^ the parameter list is still open here
+  |
+help: `once` stands only in front of `func`: write the type of the function out, as in `f once func()`
+
+error[E0101]: expected `,` or `)`, found identifier `sink`
+  at fail/once_in_the_wrong_place.cb:13:18
+   |
+13 | func mode(f once sink func()) {
+   |          ~ the parameter list starts here
+   |                  ^^^^ the parameter list is still open here
+   |
+help: the mode comes first, as in `f sink once func()`
+
+error[E0101]: expected `,` or `)`, found keyword `func`
+  at fail/once_in_the_wrong_place.cb:17:19
+   |
+17 | func first(once f func()) {
+   |           ~ the parameter list starts here
+   |                   ^^^^ the parameter list is still open here
+   |
+help: `once` stands in front of `func`, after the name, as in `f once func()`
+
+error[E0101]: a function type is written with one word before `func`, and this one has two
+  at fail/once_in_the_wrong_place.cb:21:16
+   |
+21 | func doubled(f once once func()) {
+   |                ^^^^^^^^^ `once` stands here twice
+   |
+help: remove one of the two
+   |
+21 | func doubled(f once once func()) {
+   |                ----
+
+cb: found 5 errors; run `cb explain E0101` to read more about the first

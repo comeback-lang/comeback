@@ -163,6 +163,9 @@ func article(name string) string {
 	if len(name) > 7 && name[:7] == "unsafe." {
 		return "an `" + name + "`" // "un" as in "under", not as in "unit"
 	}
+	if len(name) > 5 && name[:5] == "once " {
+		return "a `" + name + "`" // read as "wonce"
+	}
 	switch name[0] {
 	case 'a', 'e', 'i', 'o', 'A', 'E', 'I', 'O':
 		return "an `" + name + "`"

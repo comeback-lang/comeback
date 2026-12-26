@@ -176,13 +176,14 @@ type checker struct {
 	again bool
 }
 
-// runAgain finds the functions that a statement makes a function value of.
+// runAgain finds the functions that a statement makes a function value of, but for the
+// literals that are called at most once.
 func runAgain(p mir.Program) []bool {
 	out := make([]bool, len(p.Funcs))
 	for _, f := range p.Funcs {
 		for _, block := range f.Blocks {
 			for _, s := range block.Stmts {
-				if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Func >= 0 && int(s.Func) < len(out) {
+				if s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Func >= 0 && int(s.Func) < len(out) && !p.Funcs[s.Func].Once {
 					out[s.Func] = true
 				}
 			}
@@ -321,6 +322,10 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	// an operand of it, which was worked out first: `replace(&x, x)`.
 	after := move.span.Start > pr.span.Start && move.span.End > pr.span.End
 	again := pr.here == pr.from || (after && c.around(move.block))
+	if local.Once != 0 || T.IsOnce(t) && len(gone.Proj) == 0 {
+		c.calledTwice(pr, move, "`"+goneName+"`", again, maybe)
+		return
+	}
 	// Without a loop, the move is an operand of the statement that uses the place: it
 	// is written later and done sooner.
 	inside := after && !again
@@ -354,6 +359,14 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		// which the program does not show.
 		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && (s.Rv == mir.RvBuild || s.Rv == mir.RvInterface) {
 			label.Text = "`" + goneName + "` is moved here, into the `" + T.String(mir.PlaceType(c.p, c.f, s.Dest)) + "` that is made of it"
+		}
+	}
+	slot := false
+	if move.stmt >= 0 {
+		// A function literal that is called at most once takes over what its body gives away.
+		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && !s.Dest.Global && c.f.Locals[s.Dest.Root].Slot {
+			slot = true
+			label.Text = "`" + goneName + "` is given away here, by a function literal that takes it over"
 		}
 	}
 	taken := false
@@ -398,6 +411,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.HelpAt = move.span // what keeps the value is written where it is moved
 	}
 	d.Notes = []string{T.WhyMoves(t) + ": each value has one owner, and a value that is moved is no longer where it was"}
+	if slot {
+		d.Notes = append(d.Notes, "a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not")
+	}
 	if taken && T.HasCleanup(t) {
 		d.Notes = append(d.Notes, "a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called")
 	}
@@ -458,6 +474,52 @@ func (c *checker) noValue(facts Facts, pr problem) {
 				d.Help = append(d.Help, "or let the constraint say what the function needs: with `"+name+" copyable` "+T.A(p)+" is copied, and with `"+name+" cloneable` a second value is made by `clone("+goneName+")`")
 			}
 		}
+	}
+	c.diags = append(c.diags, d)
+}
+
+// calledTwice reports a second use of a parameter whose type is a `once func`: a call of
+// it, or an argument for another such parameter. move is the first use. again says that the
+// way from the one to the other goes around a loop, and maybe that the first is on some of
+// the ways that lead to the second.
+func (c *checker) calledTwice(pr problem, move site, name string, again bool, maybe bool) {
+	calls := func(span source.Span) bool {
+		text := strings.TrimLeft(c.p.File.Text[span.End:], " \t)")
+		return strings.HasPrefix(text, "(")
+	}
+	d := diag.Diagnostic{
+		Code:    diag.UsedAfterMove,
+		Message: name + " is called a second time, and a `once func` is called at most once",
+		Primary: diag.Label{Span: pr.span, Text: "this calls " + name + " again"},
+		Notes:   []string{"a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing"},
+	}
+	if maybe {
+		d.Message = name + " may be called a second time, and a `once func` is called at most once"
+	}
+	if !calls(pr.span) {
+		d.Primary.Text = "the function that " + name + " is given to here calls it again"
+	}
+	if pr.here == pr.from {
+		d.Message = name + " is called again in a later turn of the loop, and a `once func` is called at most once"
+		d.Primary.Text = "a later turn of the loop comes here again, and would call " + name + " again"
+		d.Help = []string{"call " + name + " outside the loop, or leave the loop right after the call"}
+		c.diags = append(c.diags, d)
+		return
+	}
+	first := name + " is called here"
+	if !calls(move.span) {
+		first = name + " is given here to a function that calls it"
+	}
+	d.Related = []diag.Label{{Span: move.span, Text: first}}
+	switch {
+	case again:
+		d.Message = name + " is called again after an earlier turn of the loop, and a `once func` is called at most once"
+		d.Help = []string{"call " + name + " outside the loop, or leave the loop right after the call"}
+	case maybe:
+		d.Notes = append(d.Notes, "the first call is on one of the ways that lead here, and one is enough: the compiler follows every way through the function")
+		d.Help = []string{"return after the first call, or call " + name + " in one place that every way leads to"}
+	default:
+		d.Help = []string{"remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured"}
 	}
 	c.diags = append(c.diags, d)
 }

@@ -1,0 +1,54 @@
+package main
+
+type Box[T any] struct {
+	v T
+}
+
+func runs(f sink once func()) {
+	f()
+}
+
+func reads(f once func()) {
+	f()
+}
+
+func box[T any](h func(_ sink T), v sink T) Box[T] {
+	return Box[T]{v: v}
+}
+
+func list[F func(_ sink T), T any](f F, v sink T) []T {
+	return []T{v}
+}
+
+func twice[T any](h func(T), v T) {
+	h(v)
+	h(v)
+}
+
+func same[T any](x sink T) T {
+	return x
+}
+
+func apply[R any](f func(_ sink once func()) R) R {
+	return f(main)
+}
+
+func maybe[T any](h func(T, int)?, v T) {
+}
+
+func all[T any](hs []func(T), v T) {
+}
+
+func counts(f once func(), n int) {
+	f()
+}
+
+func main() {
+	b := box(runs, main)
+	println(len(list(runs, main)))
+	twice(reads, main)
+	r := apply(same)
+	maybe(counts, main)
+	all([]func(once func()){reads}, main)
+	var h func(_ sink once func()) once func() = same
+}
