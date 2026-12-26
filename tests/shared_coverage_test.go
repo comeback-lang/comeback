@@ -143,7 +143,7 @@ var sharedRules = []bodyRule{
 	{
 		section: sharedNever, rule: "What is shared is never assigned, never lent for writing, and no method that changes or consumes its receiver is called on it. `clone(*c)` is a value of one's own, which is changed and shared again",
 		accepts: []use{{"shared_read_where_it_is", "mine := clone(c.in)"}, {"shared_config_and_tree", "return shared(Node{key: n.key, left: with(n.left, key), right: n.right})"}},
-		fails:   []string{"shared_value_written", "shared_entry_written", "shared_written_in_a_loop", "shared_slice_grown"},
+		fails:   []string{"shared_value_written", "shared_entry_written", "shared_written_in_a_loop", "shared_slice_grown", "raw_pointer_in_shared_value"},
 	},
 	{
 		section: sharedNever, rule: "What is shared is never moved out: it is copied where its type is copied, borrowed, or cloned",

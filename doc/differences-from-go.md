@@ -56,7 +56,9 @@ The features themselves are described, with programs, in the pages of the
   for a method that changes its receiver. An `or` copies as well, so
   `(o or { return }).Warm()` is an error: what an optional `o` holds is changed through
   `v := &o or { return }`. On the way to a place under `&` an `or` whose block leaves
-  unwraps in place: `inc(&(o or { return }).x)` changes what `o` holds.
+  unwraps in place: `inc(&(o or { return }).x)` changes what `o` holds. What is only read is
+  looked at where it is, without the `&`: `println((c.base or { return }).name)` moves nothing
+  out of `c`, and neither does `look(c.base or { return })`.
 * `for _, b := range &xs` lends the loop each element where it is, and `range xs` copies
   each one. A loop also holds a value that no variable does, until it is left:
   `range &(load(name) or return)` lends the elements of what the call returned.
@@ -127,8 +129,9 @@ The features themselves are described, with programs, in the pages of the
   copied, is a shared value: `cfg := shared(Config{...})` has the type `shared Config`, a
   copy of it is one more owner, and the last owner frees the value. Fields and methods are
   reached through it as through a pointer, and a function that takes a `Config` in the
-  default mode takes it as it is. So do `len`, a loop, and what `append` and `copy` read. No
-  owner changes the value, so nobody needs a lock to read it: to change it, a copy is changed
+  default mode takes it as it is. So do `len`, a loop, and what `append` and `copy` read. An
+  element, a window and an entry are read in the same way: `rows[i]`, `rows[a:b]`, `table[k]`.
+  No owner changes the value, so nobody needs a lock to read it: to change it, a copy is changed
   and shared, `mine := clone(*cfg)`, `cfg = shared(mine)`. Where Go compares two pointers,
   `same(a, b)` says whether two shared values lead to one value; `*a == *b` compares the values.
   An owning pointer, `*Config`, has one owner, who may change the value.
@@ -160,7 +163,9 @@ The features themselves are described, with programs, in the pages of the
   cursor: `func (n NodeAt) Depth() int`, with `type NodeAt = arena.Cursor[File, Node]`.
 * `for v := next() { ... }` runs while an optional holds a value, beside `if v := opt`.
 * A package variable is written while the program starts, by its own value and by `init`
-  functions, and is read only from the moment `main` runs.
+  functions, and is read only from the moment `main` runs. Nothing would clean it up when the
+  program ends, so one whose type has a cleanup method is an error: such a value belongs to a
+  function.
 * A program can be several packages. A file `cb.mod` at its root names the module
   (`cb mod init example.com/app` writes it), a package is every `.cb` file of one
   directory, and its import path is the module path followed by the directory. A name

@@ -106,7 +106,8 @@ func (c *checker) sharedCall(node int32) operand {
 
 // sharedOn finds, in a place, the shared value that it is reached through: the `cfg` of
 // `cfg.table[0]` and of `&*cfg`. What lies behind it is read by all its owners and written
-// by none. It returns 0 for a place that no shared value leads to.
+// by none. It returns 0 for a place that no shared value leads to, and in a package that comes
+// with cb for what a raw pointer in the shared value leads to: a lock is such a pointer.
 func (c *checker) sharedOn(node int32) int32 {
 	T := &c.info.Types
 	for node = c.bare(node); node != 0; {
@@ -116,8 +117,12 @@ func (c *checker) sharedOn(node int32) int32 {
 			if c.lentAt(node) != 0 {
 				return 0 // what a field of a view borrows, which is read only in itself
 			}
-			if T.IsShared(c.info.TypeOf[c.strip(n.A)]) {
+			from := c.info.TypeOf[c.strip(n.A)]
+			if T.IsShared(from) {
 				return c.strip(n.A)
+			}
+			if T.Under(from) == types.KindRaw && c.at >= 0 && c.info.Packages[c.at].Held {
+				return 0
 			}
 			node = c.bare(n.A)
 		case n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeOr, n.Kind == syntax.NodeTypeAssert,
@@ -126,6 +131,24 @@ func (c *checker) sharedOn(node int32) int32 {
 		default:
 			return 0
 		}
+	}
+	return 0
+}
+
+// rawPast finds, in a place that the shared value at by leads to, the raw pointer that the place
+// lies behind: the `by.to` of `(*by.to).n`. It returns 0 where there is none.
+func (c *checker) rawPast(node int32, by int32) int32 {
+	for node = c.bare(node); node != 0 && node != by; {
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeSelector, syntax.NodeUnary, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeOr, syntax.NodeTypeAssert:
+		default:
+			return 0
+		}
+		if (n.Kind == syntax.NodeSelector || n.Kind == syntax.NodeUnary && n.Op == syntax.Mul) && c.info.Types.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindRaw {
+			return c.strip(n.A)
+		}
+		node = c.bare(n.A)
 	}
 	return 0
 }
@@ -563,7 +586,8 @@ func (c *checker) madeIn(node int32, ident int32, builtin Builtin) int32 {
 // sharedWritten reports a write to a place that the shared value at by leads to.
 func (c *checker) sharedWritten(node int32, by int32, action string) {
 	c.sharedTold(by)
-	if key := strconv.Itoa(int(c.fn)) + " " + strconv.Itoa(int(c.rootOf(by))) + " " + c.text(by); strings.HasSuffix(action, " is assigned") {
+	raw := c.rawPast(node, by)
+	if key := strconv.Itoa(int(c.fn)) + " " + strconv.Itoa(int(c.rootOf(by))) + " " + c.text(by) + pick(raw != 0, " raw", ""); strings.HasSuffix(action, " is assigned") {
 		if c.sharedSaid[key] {
 			return // the next line of the same run: `c.name = "a"; c.port = 80`
 		}
@@ -576,6 +600,13 @@ func (c *checker) sharedWritten(node int32, by int32, action string) {
 		Related: []diag.Label{{Span: c.span(by), Text: "this is " + c.a(c.info.TypeOf[by])}},
 	}
 	d.Notes, d.Help = c.sharedNotes(by)
+	if raw != 0 {
+		p := c.spare("p", "at")
+		d.Message = action + ", but it is reached through `" + c.text(by) + "`, and nothing is written through a shared value"
+		d.Primary.Text = "every owner of the value holds the raw pointer that leads here"
+		d.Notes = []string{"what a raw pointer leads to is no part of the value, and nobody but the program knows who else reads it at the same time"}
+		d.Help = []string{"where nobody else does, copy the pointer first, `" + p + " := " + c.text(raw) + "`, and write through `" + p + "`"}
+	}
 	c.report(d)
 }
 

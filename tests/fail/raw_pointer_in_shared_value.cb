@@ -1,0 +1,39 @@
+// What a raw pointer in a shared value leads to is no part of the value, and is written
+// through a copy of the pointer.
+package main
+
+import "unsafe"
+
+type Pair struct {
+	n  int
+	xs [2]int
+}
+
+type Link struct {
+	to   unsafe.Ptr[int]
+	pair unsafe.Ptr[Pair]
+	n    int
+}
+
+func add(n inout int) { n++ }
+
+func through(by shared Link, all shared []Link) {
+	unsafe {
+		*by.to = 4
+		*all[0].to += 1
+		(*by.pair).xs[1] = 2
+		add(&(*by.pair).n)
+	}
+	by.n = 1
+}
+
+func main() {
+	n, pair := 1, Pair{}
+	unsafe {
+		l := Link{to: unsafe.Addr(&n), pair: unsafe.Addr(&pair)}
+		through(shared(l), shared([]Link{l}))
+		p := l.to
+		*p = 5
+	}
+	println(n)
+}

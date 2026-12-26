@@ -3,6 +3,11 @@ package check
 import (
 	"strings"
 	"testing"
+
+	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/syntax"
+	machine "github.com/comeback-lang/comeback/internal/target"
 )
 
 const sharedHead = `package main
@@ -114,5 +119,71 @@ func TestFixesThatShare(t *testing.T) {
 		if tree, _, left := checkText(t, text); len(left) > 0 {
 			t.Errorf("%s\n\tthe fix is refused: %s", c.body, summary(tree, left))
 		}
+	}
+}
+
+// TestRawPointerInSharedValue writes through a raw pointer that a shared value holds. A package
+// that comes with cb may: a lock is such a pointer. Any other program is told to copy the
+// pointer first.
+func TestRawPointerInSharedValue(t *testing.T) {
+	const text = `package box
+
+import "unsafe"
+
+type Pair struct {
+	n  int
+	xs [2]int
+}
+
+type Link struct {
+	to   unsafe.Ptr[int]
+	pair unsafe.Ptr[Pair]
+	n    int
+}
+
+func add(n inout int) { n++ }
+
+func Through(by shared Link, all shared []Link) {
+	unsafe {
+		*by.to = 4
+		*all[0].to += 1
+		(*by.pair).xs[1] = 2
+		add(&(*by.pair).n)
+		add(&*by.to)
+	}
+}
+`
+	const more = `
+func Itself(by shared Link) { by.n = 1 }
+`
+	check := func(text string, held bool) (syntax.Tree, []diag.Diagnostic) {
+		file := source.New("box.cb", text)
+		toks, wrong := syntax.Lex(file)
+		tree, found := syntax.Parse(file, toks)
+		if len(wrong)+len(found) != 0 {
+			t.Fatalf("the test program does not parse: %s", append(wrong, found...)[0].Message)
+		}
+		packages := []Package{{Path: "box", Name: "box", Files: []int{0}, Held: held}, {Path: "unsafe", Name: "unsafe", Files: []int{}, Builtin: true}}
+		imports := []Import{{At: strings.Index(text, `"unsafe"`), Package: 1}}
+		tree, _, diags := CheckPackage(tree, packages, imports, 0, machine.Native)
+		return tree, diags
+	}
+	for _, c := range []struct {
+		text string
+		held bool
+		want string
+	}{
+		{text, true, ""},
+		{text + more, true, "E1509@28:31"},
+		{text, false, "E1509@20:3; E1509@21:3; E1509@23:7; E1509@24:7"},
+	} {
+		if tree, diags := check(c.text, c.held); summary(tree, diags) != c.want {
+			t.Errorf("held by cb: %v\n\tgot  %s\n\twant %s", c.held, summary(tree, diags), c.want)
+		}
+	}
+	_, diags := check(text, false)
+	const help = "copy the pointer first, `p := by.to`, and write through `p`"
+	if len(diags) == 0 || len(diags[0].Help) != 1 || !strings.HasSuffix(diags[0].Help[0], help) {
+		t.Errorf("the message does not say how the pointer is written through: %v", diags)
 	}
 }
