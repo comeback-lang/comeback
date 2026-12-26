@@ -1,19 +1,26 @@
-error[E0701]: `append` would duplicate the elements of `rows`, and a `[]int` is moved, not copied
-  at fail/append_spread_into_new_slice.cb:10:27
-   |
-10 |     all := append([][]int{}, rows...)
-   |                              ^^^^ each of these elements has one owner
-   |
-note: a slice is a move type: `append` copies elements as they are, and two slices would then own what one element holds
-help: declare `out := [][]int{}` first, and add the elements one by one, each as a value of its own: `for i := 0; i < len(rows); i++ { out = append(out, clone(rows[i])) }`
+error[E0701]: `rows` cannot be added to another slice: that would move it out of the parameter `rows`, which the caller lent
+  at fail/append_spread_into_new_slice.cb:9:27
+  |
+8 | func added(rows [][]int) int {
+  |            ~~~~ `rows` is declared in the default mode, which borrows it from the caller
+9 |     all := append([][]int{}, rows...)
+  |                              ^^^^ a `[][]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to store a copy of its own, write `clone(rows)`
+help: to take the caller's value over, declare the parameter `sink`
 
-error[E0701]: `append` would duplicate the elements of `rows`, and a `[]int` is moved, not copied
-  at fail/append_spread_into_new_slice.cb:11:26
+error[E0701]: the elements of `rows[1:]` cannot be moved: it is a window, which owns none of them
+  at fail/append_spread_into_new_slice.cb:10:26
    |
-11 |     more := append(start(), rows...)
-   |                             ^^^^ each of these elements has one owner
+10 |     more := append(start(), rows[1:]...)
+   |                             ^^^^^^^^ the value that owns these elements keeps them
    |
-note: a slice is a move type: `append` copies elements as they are, and two slices would then own what one element holds
-help: declare `out := start()` first, and add the elements one by one, each as a value of its own: `for i := 0; i < len(rows); i++ { out = append(out, clone(rows[i])) }`
+note: a slice is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: add copies of the elements
+   |
+10 |     more := append(start(), clone(rows[1:])...)
+   |                             ++++++        +
 
 cb: found 2 errors; run `cb explain E0701` to read more about the first

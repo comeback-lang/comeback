@@ -416,6 +416,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		d.HelpAt = move.span // what keeps the value is written where it is moved
 	}
 	d.Notes = []string{T.WhyMoves(t) + ": each value has one owner, and a value that is moved is no longer where it was"}
+	if c.spread(move) {
+		d.Notes = append(d.Notes, "`append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied")
+	}
 	if slot {
 		d.Notes = append(d.Notes, "a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not")
 	}
@@ -534,6 +537,26 @@ func (c *checker) calledTwice(pr problem, move site, name string, again bool, ma
 		d.Help = []string{"remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured"}
 	}
 	c.diags = append(c.diags, d)
+}
+
+// spread reports whether a move gives a slice to an `append` with `...`: into the temporary
+// that holds it until the slice grows.
+func (c *checker) spread(move site) bool {
+	if move.stmt < 0 {
+		return false
+	}
+	temp := assigned(c.f.Blocks[move.block].Stmts[move.stmt])
+	if temp < 0 || c.f.Locals[temp].Kind != mir.LocalTemp {
+		return false
+	}
+	for _, b := range c.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvAppend && s.B.Kind == mir.OperandMove && whole(s.B) == temp {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // givenTo reports whether a move gives a value to the call of a method that an

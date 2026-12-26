@@ -1,0 +1,87 @@
+error[E0703]: `more` is used after it was moved
+  at fail/append_spread_used_afterwards.cb:7:24
+  |
+6 |     all = append(all, more...)
+  |                       ~~~~ `more` is moved here
+7 |     println(len(all), len(more))
+  |                           ^^^^ `more` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to keep `more`, move a copy of it: `clone(more)`
+help: use `more` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `more` is used after it was moved in an earlier turn of the loop
+  at fail/append_spread_used_afterwards.cb:13:21
+   |
+13 |         all = append(all, more...)
+   |                           ^^^^ `more` is moved here, and a later turn of the loop comes here again
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: give `more` a new value before the turn ends, or move it once, outside the loop
+
+error[E0811]: `more` is moved while `w` borrows from it
+  at fail/append_spread_used_afterwards.cb:21:20
+   |
+20 |     w := more[1:]
+   |          ~~~~~~~~ `w` borrows `more` here
+21 |     all = append(all, more...)
+   |                       ^^^^ `more` is moved here
+22 |     println(len(all), len(w))
+   |                           ~ `w` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `w` for the last time before `more` is moved: a borrow ends where it is last used
+
+error[E0811]: `more` is moved while `r` borrows from it
+  at fail/append_spread_used_afterwards.cb:28:20
+   |
+27 |     r := &more[0]
+   |          ~~~~~~~~ `r` borrows `more` here
+28 |     all = append(all, more...)
+   |                       ^^^^ `more` is moved here
+29 |     println(len(all), len(r))
+   |                           ~ `r` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `r` for the last time before `more` is moved: a borrow ends where it is last used
+
+error[E0703]: `t` is used after it was moved
+  at fail/append_spread_used_afterwards.cb:37:2
+   |
+37 |     t[0].kids = append(t[0].kids, t...)
+   |     ^^^^ `t` holds no value here
+   |                                   ~ `t` is moved here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+note: the move is written after the use and is done before it: every operand of a statement is worked out before the statement uses any of them
+help: to keep `t`, move a copy of it: `clone(t)`
+help: use `t` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `more` is used after it was moved
+  at fail/append_spread_used_afterwards.cb:43:39
+   |
+43 |     a, b = append(a, more...), append(b, more...)
+   |                      ~~~~ `more` is moved here
+   |                                          ^^^^ `more` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to keep `more`, move a copy of it: `clone(more)`
+help: use `more` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `b` is used after it was moved
+  at fail/append_spread_used_afterwards.cb:49:22
+   |
+48 |     a = append(a, b...)
+   |                   ~ `b` is moved here
+49 |     return len(a) + len(b)
+   |                         ^ `b` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: use `b` before it is moved, or read the value afterwards from where it went
+
+cb: found 7 errors; run `cb explain E0703` to read more about the first

@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [2] with length 2
+  at append_moves_elements_and_panics.cb:32:7, in main.outside

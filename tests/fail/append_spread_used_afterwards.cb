@@ -1,0 +1,52 @@
+// The slice that gave its elements away is gone, with every borrow of it.
+package main
+
+func used() {
+	all, more := [][]int{{1}}, [][]int{{2}}
+	all = append(all, more...)
+	println(len(all), len(more))
+}
+
+func looped(more sink [][]int) {
+	all := [][]int{}
+	for range 3 {
+		all = append(all, more...)
+	}
+	println(len(all))
+}
+
+func windowed(more sink [][]int) {
+	all := [][]int{}
+	w := more[1:]
+	all = append(all, more...)
+	println(len(all), len(w))
+}
+
+func row(more sink [][]int) {
+	all := [][]int{}
+	r := &more[0]
+	all = append(all, more...)
+	println(len(all), len(r))
+}
+
+type Tree struct {
+	kids []Tree
+}
+
+func whole(t sink []Tree) {
+	t[0].kids = append(t[0].kids, t...)
+	println(len(t))
+}
+
+func two(more sink [][]int) {
+	a, b := [][]int{}, [][]int{}
+	a, b = append(a, more...), append(b, more...)
+	println(len(a), len(b))
+}
+
+func genericAgain[T any](a sink []T, b sink []T) int {
+	a = append(a, b...)
+	return len(a) + len(b)
+}
+
+func main() {}

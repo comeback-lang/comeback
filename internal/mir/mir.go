@@ -564,7 +564,7 @@ const (
 	RvMakeMap                     // a new, empty map
 	RvWindow                      // Base[A:B], Base being a slice, an array or a string; Flag keeps the capacity (a truncation in place)
 	RvGrow                        // the slice A made B elements longer, with room for them
-	RvAppend                      // the slice A with the elements of B, a slice or a string, added
+	RvAppend                      // the slice A with the elements of B, a slice or a string, added; a B that is moved gives its elements away, and its storage is freed
 	RvCopy                        // copies elements from B to the slice A; the count that was copied
 	// RvMapEntry is the entry of the map Base under the key A, created at zero when
 	// absent; the destination is a Ref local. With Flag the value of the entry is

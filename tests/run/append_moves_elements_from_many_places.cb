@@ -1,0 +1,106 @@
+// The slice that `append` takes over stands where a single value could be given away: a field of
+// a local variable, what a pointer owns, a value that an `or` unwraps, a variable that a deferred
+// literal takes along.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+type Bag []Res
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+type Rows [][]int
+
+type Holder struct {
+	rows [][]int
+	res  []Res
+}
+
+func deferred(more sink []Res) {
+	defer func() {
+		all := []Res{Res{name: "first"}}
+		all = append(all, more...)
+		println("deferred", len(all))
+	}()
+	println("body")
+}
+
+func parts(h sink Holder) int {
+	all := []Res{}
+	all = append(all, h.res...)
+	rows := Rows{}
+	rows = append(rows, h.rows...)
+	return len(all) + len(rows)
+}
+
+func maybe(give bool) (([][]int)?) {
+	if give {
+		return [][]int{{1}, {2}}
+	}
+	return none
+}
+
+func opened(give bool) int {
+	all := [][]int{{0}}
+	all = append(all, (maybe(give) or { [][]int{{9}} })...)
+	return len(all)
+}
+
+func early(give bool) int {
+	all := [][]int{{0}}
+	all = append(all, (maybe(give) or { return -1 })...)
+	return len(all)
+}
+
+func pointer(p sink *[][]int) int {
+	all := [][]int{{0}}
+	all = append(all, *p...)
+	return len(all)
+}
+
+func out(b sink Bag) []Res {
+	all := []Res{}
+	all = append(all, []Res(b)...)
+	return all
+}
+
+type Line view struct {
+	key  []byte
+	tags sink []int
+}
+
+func views() int {
+	a, b := []byte("first"), []byte("second")
+	rows := []Line{Line{key: a, tags: []int{1}}}
+	more := []Line{Line{key: b, tags: []int{2, 3}}, Line{key: a[1:], tags: []int{}}}
+	rows = append(rows, more...)
+	return len(rows[1].key) + len(rows[1].tags) + len(rows[2].key)
+}
+
+func main() {
+	println(views())
+	deferred([]Res{Res{name: "a"}, Res{name: "b"}})
+	println(parts(Holder{rows: [][]int{{1}}, res: []Res{Res{name: "c"}}}))
+	println(opened(true), opened(false), early(true), early(false))
+	println(pointer(new([][]int{{1}, {2}})))
+	println(len(out(Bag([]Res{Res{name: "d"}}))))
+	xs, ys := [][]int{{1}}, [][]int{{2}, {3}}
+	xs, ys = append(xs, ys...), [][]int{}
+	println(len(xs), len(ys))
+	var ps []*int
+	qs := []*int{new(1), new(2)}
+	ps = append(ps, qs...)
+	println(len(ps), *ps[1])
+	fs := []func() int{func() int { return 7 }}
+	var gs []func() int
+	gs = append(gs, fs...)
+	println(gs[0]())
+	es := [](error?){none}
+	var hs [](error?)
+	hs = append(hs, es...)
+	println(len(hs))
+}

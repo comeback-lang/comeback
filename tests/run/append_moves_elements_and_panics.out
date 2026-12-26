@@ -1,0 +1,31 @@
+grown 2
+free a
+free b
+free c
+free d
+2
+recovered
+free c
+free d
+free a
+free b
+-1
+grown 4 0
+free e
+free f
+free g
+free h
+4
+recovered
+free g
+free h
+free e
+free f
+-1
+grown 4
+recovered
+free i
+free j
+free k
+free l
+-1

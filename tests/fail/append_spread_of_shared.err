@@ -1,0 +1,34 @@
+error[E0701]: the elements of `c` cannot be moved: `c` is shared
+  at fail/append_spread_of_shared.cb:11:20
+   |
+11 |     all = append(all, c...)
+   |                       ^ every owner of `c` reads these elements
+   |
+note: a slice is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: add copies of the elements
+   |
+11 |     all = append(all, clone(*c)...)
+   |                       +++++++ +
+
+error[E0701]: the elements of `*c` cannot be moved: `c` is shared
+  at fail/append_spread_of_shared.cb:12:20
+   |
+12 |     all = append(all, *c...)
+   |                       ^^ every owner of `c` reads these elements
+   |
+note: a slice is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: add copies of the elements
+   |
+12 |     all = append(all, clone(*c)...)
+   |                       ++++++  +
+
+error[E0701]: the elements of `held` cannot be moved: `held` is shared
+  at fail/append_spread_of_shared.cb:16:20
+   |
+16 |     all = append(all, held...)
+   |                       ^^^^ every owner of `held` reads these elements
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: nothing is taken out of a slice that is shared: to have the elements in both slices, let each of them be a shared value itself, `shared Res`, whose copies lead to one value
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

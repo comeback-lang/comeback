@@ -1,0 +1,19 @@
+// What is shared stays where every owner reads it, also where the program leaves the `*` out.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {}
+
+func shares(all inout var [][]int, c shared [][]int) {
+	all = append(all, c...)
+	all = append(all, *c...)
+}
+
+func sharesRes(all inout var []Res, held shared []Res) {
+	all = append(all, held...)
+}
+
+func main() {}

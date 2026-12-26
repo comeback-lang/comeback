@@ -3233,6 +3233,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		Primary: diag.Label{Span: c.span(x.node), Text: c.a(x.typ) + " is moved, not copied"},
 		Notes:   []string{c.moves(x.typ) + ": each value has one owner, and only a whole local variable or a `sink` parameter can give its value away"},
 	}
+	if strings.HasPrefix(how, spreading) {
+		d.Notes = append(d.Notes, "`append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied")
+	}
 	if o.Ident != 0 && c.tree.Node(c.bare(x.node)).Kind != syntax.NodeIdent {
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
 	}

@@ -1,10 +1,13 @@
-error[E0701]: `append` would duplicate the elements of `more`, and a `Shape` is moved, not copied
+error[E0701]: `more` cannot be added to `all`: that would move it out of the parameter `more`, which the caller lent
   at fail/append_spread_of_move_type.cb:8:20
   |
+7 | func join(all sink []Shape, more []Shape) []Shape {
+  |                             ~~~~ `more` is declared in the default mode, which borrows it from the caller
 8 |     all = append(all, more...)
-  |                       ^^^^ each of these elements has one owner
+  |                       ^^^^ a `[]Shape` is moved, not copied
   |
-note: an interface value owns what it holds, so `Shape` is a move type: `append` copies elements as they are, and two slices would then own what one element holds
-help: nothing is taken out of a slice that is only read, as `more` is here: to have the elements in both slices, let each of them be a shared value itself, `shared Shape`, whose copies lead to one value
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to take the caller's value over, declare the parameter `sink`
 
 cb: found 1 error; run `cb explain E0701` to read more about it

@@ -1,0 +1,13 @@
+error[E0701]: `b` cannot be added to `a`: that would move it out of the parameter `b`, which the caller lent
+  at fail/append_spread_in_generic_function.cb:5:16
+  |
+4 | func generic[T any](a sink []T, b []T) []T {
+  |                                 ~ `b` is declared in the default mode, which borrows it from the caller
+5 |     a = append(a, b...)
+  |                   ^ a `[]T` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 1 error; run `cb explain E0701` to read more about it

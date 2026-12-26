@@ -1,0 +1,26 @@
+package main
+
+func itself(all inout var [][]int) {
+	all = append(all, all...)
+}
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {}
+
+func ofResources(held inout var []Res) {
+	held = append(held, held...)
+}
+
+// Rows has a cleanup method, so it is not cloned, and its elements are.
+type Rows [][]int
+
+func (r inout Rows) cleanup() {}
+
+func ofRows(rows inout var Rows) {
+	rows = append(rows, rows...)
+}
+
+func main() {}

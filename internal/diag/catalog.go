@@ -3243,6 +3243,13 @@ may be empty, so the call yields an optional:
 
     last := pop(&boxes) or { return }
 
+append with ... adds every element of a slice to another. It copies elements of a copy
+type, and only reads the slice they are in. It moves elements of a move type, all of them
+at once, so that slice is given away as a whole. A part of a slice, as more[1:], owns no
+elements, and has none to give. To keep the slice, add copies of the elements:
+
+    all = append(all, clone(more)...)
+
 A function that keeps what it is given declares the parameter sink, and its caller gives
 the value away:
 

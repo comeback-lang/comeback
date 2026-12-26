@@ -1,0 +1,9 @@
+// A value of a type parameter counts as moved, so the slice is given over.
+package main
+
+func generic[T any](a sink []T, b []T) []T {
+	a = append(a, b...)
+	return a
+}
+
+func main() {}

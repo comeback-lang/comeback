@@ -166,9 +166,30 @@ var ownershipRules = []rule{
 		fails: []string{"moved_in_loop", "moved_at_end_of_loop_body", "moved_in_nested_loop", "moved_then_loop_condition"},
 	},
 	{
-		section: unwraps, rule: "`copy` and `append(a, b...)` need elements of a copy type; Go's builtins that write take no `&`, and `copy` and `swap` may be given two parts of one slice",
+		section: unwraps, rule: "`copy` needs elements of a copy type; Go's builtins that write take no `&`, and `copy` and `swap` may be given two parts of one slice",
 		runs:  []use{{"frees", "n := copy(names[1:], names)"}, {"borrows_live", "swap(&nums[1], &nums[1])"}, {"callbacks", "swap(&xs[store], &xs[last])"}},
-		fails: []string{"copy_of_move_type", "append_spread_of_move_type", "append_spread_into_new_slice", "append_source_grown_by_same_assignment", "swap_same_place"},
+		fails: []string{"copy_of_move_type", "append_source_grown_by_same_assignment", "swap_same_place"},
+	},
+	{
+		section: unwraps, rule: "`append(a, b...)` copies elements of a copy type and only reads `b`; elements of a move type are moved, and `b` is given over with them",
+		runs: []use{
+			{"append_moves_elements", "all = append(all, more...)"},
+			{"append_moves_elements", "all = append(all, clone(more)...)"},
+			{"append_moves_elements", "rs = append(rs, made(\"c\", \"d\", \"e\")...)"},
+			{"append_moves_elements", "a = append(a, b...)"},
+			{"append_moves_elements", "t.kids = append(t.kids, u.kids...)"},
+			{"append_moves_elements", "m[key] = append(m[key], more...)"},
+			{"append_moves_elements_from_many_places", "all = append(all, (maybe(give) or { return -1 })...)"},
+			{"append_moves_elements_from_many_places", "all = append(all, *p...)"},
+			{"append_moves_elements_from_many_places", "all = append(all, []Res(b)...)"},
+			{"append_moves_elements_from_many_places", "rows = append(rows, more...)"},
+			{"append_moves_elements_and_panics", "rows[i] = append(rows[i], more...)"},
+		},
+		fails: []string{
+			"append_spread_of_move_type", "append_spread_into_new_slice", "append_spread_of_window", "append_spread_of_itself", "append_spread_of_shared",
+			"append_spread_out_of_places", "append_spread_out_of_cleanup_type", "append_spread_in_generic_function", "append_spread_used_afterwards",
+			"append_spread_keeps_borrows",
+		},
 	},
 	{
 		section: unwraps, rule: "`swap` accepts two places that are written alike and differ only in their indices: they are one place or do not overlap; an element and a part of an element are rejected",

@@ -1,0 +1,26 @@
+// A value whose type has a cleanup method keeps its elements: the method must find them.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {}
+
+type Bag []Res
+
+func (b inout Bag) cleanup() {}
+
+type Rows [][]int
+
+func (r inout Rows) cleanup() {}
+
+func cleaned(all inout var [][]int, r sink Rows) {
+	all = append(all, r...)
+}
+
+func cleanedRes(all inout var []Res, b sink Bag) {
+	all = append(all, b...)
+}
+
+func main() {}

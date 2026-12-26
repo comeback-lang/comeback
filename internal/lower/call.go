@@ -1439,8 +1439,14 @@ func (l *lowerer) appendArgs(t types.Type, node int32) ([]mir.Operand, bool) {
 	n := l.tree.Node(node)
 	values := []mir.Operand{}
 	if n.Flag&syntax.FlagVariadic != 0 {
-		// The elements of the slice are copied: the slice itself is only read.
-		values = append(values, l.read(l.value(l.tree.ListAt(n.B, 1), types.Invalid), n.Span))
+		more := l.value(l.tree.ListAt(n.B, 1), types.Invalid)
+		if T.IsCopy(T.Elem(T.Underlying(t))) {
+			// The elements are copied: the slice itself is only read.
+			values = append(values, l.read(more, n.Span))
+		} else {
+			// The elements are moved, and the slice is given over with them.
+			values = append(values, l.give(l.fix(more, n.Span)))
+		}
 		return values, true
 	}
 	elem := T.Elem(T.Underlying(t))

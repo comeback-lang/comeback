@@ -1,0 +1,31 @@
+error[E0810]: `b` is changed while `rows` borrows from it
+  at fail/append_spread_keeps_borrows.cb:14:2
+   |
+12 |     more := []Row{Row{key: b, tags: []int{2, 3}}}
+   |                            ~ `more` borrows `b` here
+13 |     rows = append(rows, more...)
+14 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+15 |     println(len(rows))
+   |                 ~~~~ `rows` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `rows` was made from `more`: a borrow that is made from another keeps in use what the first one borrowed
+help: use `rows` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `b` is changed while `p` borrows from it
+  at fail/append_spread_keeps_borrows.cb:27:2
+   |
+26 |     p.rows = append(p.rows, []Row{Row{key: b, tags: []int{1}}}...)
+   |                                            ~ `p` borrows `b` here
+27 |     b[0] = 'x'
+   |     ^^^^^^^^^^ `b` is changed here
+28 |     println(len(p.rows))
+   |                 ~~~~~~ `p` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `p` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

@@ -96,6 +96,25 @@ func (v *verifier) stored(o Operand, where string) {
 	v.fail("a value of the move type " + v.name(o.Type) + " is copied, not moved, where it is stored " + where)
 }
 
+// added checks the slice o whose elements go to the end of a slice of the type to: elements
+// of a move type are moved, so their slice is given over with them, and any others are
+// copied, so it is only read.
+func (v *verifier) added(o Operand, to types.Type) {
+	T := v.p.Types
+	if T.Under(to) != types.KindSlice || !v.moves(T.Elem(T.Underlying(to))) {
+		v.shown(o, "read to be added to a slice")
+		return
+	}
+	if o.Kind != OperandMove {
+		v.fail("elements of the move type " + v.name(T.Elem(T.Underlying(to))) + " are added to a slice, and the slice they come from keeps them")
+		return
+	}
+	v.taken(o)
+	if T.HasCleanup(PlaceType(v.p, v.f, o.Place)) {
+		v.fail("elements are taken out of a value of the type " + v.name(o.Type) + ", which is cleaned up as a whole")
+	}
+}
+
 // shown checks an operand whose value is lent or only read: it stays where it is.
 func (v *verifier) shown(o Operand, where string) {
 	if o.Kind == OperandMove {
@@ -380,6 +399,9 @@ func (v *verifier) ownership(index int) {
 					v.fail("a slice grows into another place than the one that holds it")
 				} else if bits {
 					exchanged(s.Dest)
+				}
+				if s.Rv == RvAppend {
+					v.added(s.B, PlaceType(v.p, f, s.Dest))
 				}
 			case RvWindow:
 				switch {

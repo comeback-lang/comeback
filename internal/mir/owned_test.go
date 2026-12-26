@@ -240,6 +240,16 @@ func TestOwnershipRules(t *testing.T) {
 			"a slice is made shorter into another place than the one that holds it"},
 		{"a slice that grows into another place", put(stmtSpare, Stmt{Kind: StmtAssign, Rv: RvGrow, Dest: LocalPlace(ownB), A: Copy(LocalPlace(ownA), ot.ints), B: Int(1)}),
 			"a slice grows into another place than the one that holds it"},
+		{"elements of a move type added to a slice, and kept where they are", put(stmtSpare, Stmt{Kind: StmtAssign, Rv: RvAppend, Dest: LocalPlace(ownGrid), A: Copy(LocalPlace(ownGrid), ot.grid), B: Copy(LocalPlace(ownGrid), ot.grid)}),
+			"elements of the move type []int are added to a slice, and the slice they come from keeps them"},
+		{"elements of a copy type added to a slice, and their slice given over", put(stmtSpare, Stmt{Kind: StmtAssign, Rv: RvAppend, Dest: LocalPlace(ownA), A: Copy(LocalPlace(ownA), ot.ints), B: Move(LocalPlace(ownB), ot.ints)}),
+			"a value is moved where it is only read to be added to a slice"},
+		{"elements added to a slice and taken from a window", func(p *Program) {
+			f := &p.Funcs[1]
+			f.Locals = append(f.Locals, Local{Kind: LocalTemp, Type: ot.grid, Dependent: true})
+			window := LocalPlace(int32(len(f.Locals) - 1))
+			f.Blocks[0].Stmts[stmtSpare] = Stmt{Kind: StmtAssign, Rv: RvAppend, Dest: LocalPlace(ownGrid), A: Copy(LocalPlace(ownGrid), ot.grid), B: Move(window, ot.grid)}
+		}, "which only borrows it"},
 
 		// A value that is only lent stays lent.
 		{"a move out of a package variable", put(stmtStore, use(items, Move(Field(GlobalPlace(1), 0), ot.ints))),

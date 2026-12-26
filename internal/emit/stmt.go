@@ -231,6 +231,15 @@ func (e *emitter) assign(s mir.Stmt) {
 		v := e.value(s.A)
 		length := e.part(sliceType, v, 1)
 		e.spare(v, elem, false)
+		if s.B.Kind == mir.OperandMove {
+			// The elements are moved: the slice they come from is left with its storage.
+			from := e.value(s.B)
+			data := e.part(sliceType, from, 0)
+			set(e.def("call " + sliceType + " " + e.rt("cb.slice.append") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + length + ", i64 " + e.part(sliceType, v, 2) + ", ptr " + data + ", i64 " + e.part(sliceType, from, 1) + ", i64 " + e.size(elem) + ")"))
+			e.m.Declare("void @free(ptr)")
+			e.line("call void @free(ptr " + data + ")")
+			return
+		}
 		if !e.shared(elem) {
 			more := e.text(s.B)
 			set(e.def("call " + sliceType + " " + e.rt("cb.slice.append") + "(ptr " + e.part(sliceType, v, 0) + ", i64 " + length + ", i64 " + e.part(sliceType, v, 2) + ", " + more + ", i64 " + e.size(elem) + ")"))

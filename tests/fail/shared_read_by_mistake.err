@@ -170,13 +170,13 @@ error[E0701]: `copy` would duplicate the elements of `xs`, and an `any` is moved
 note: an interface value owns what it holds, so `any` is a move type: `copy` copies elements as they are, and two slices would then own what one element holds
 help: nothing is taken out of a slice that is shared: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
 
-error[E0701]: `append` would duplicate the elements of `r.cells`, and an `any` is moved, not copied
+error[E0701]: the elements of `r.cells` cannot be moved: `r` is shared
   at fail/shared_read_by_mistake.cb:46:20
    |
 46 |     all = append(all, r.cells...)
-   |                       ^^^^^^^ each of these elements has one owner
+   |                       ^^^^^^^ every owner of `r` reads these elements
    |
-note: an interface value owns what it holds, so `any` is a move type: `append` copies elements as they are, and two slices would then own what one element holds
+note: an interface value owns what it holds, so `any` is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
 help: nothing is taken out of a slice that is shared: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
 
 error[E0701]: `copy` would duplicate the elements of `cells`, and an `any` is moved, not copied
@@ -188,14 +188,18 @@ error[E0701]: `copy` would duplicate the elements of `cells`, and an `any` is mo
 note: an interface value owns what it holds, so `any` is a move type: `copy` copies elements as they are, and two slices would then own what one element holds
 help: nothing is taken out of a slice that is only read, as `cells` is here: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
 
-error[E0701]: `append` would duplicate the elements of `own`, and an `any` is moved, not copied
+error[E0701]: `own` cannot be added to `all`: that would move it out of the parameter `own`, which the caller lent
   at fail/shared_read_by_mistake.cb:53:20
    |
+49 | func row(xs shared [][]any, own []any, all inout var []any) {
+   |                             ~~~ `own` is declared in the default mode, which borrows it from the caller
+  ...
 53 |     all = append(all, own...)
-   |                       ^^^ each of these elements has one owner
+   |                       ^^^ a `[]any` is moved, not copied
    |
-note: an interface value owns what it holds, so `any` is a move type: `append` copies elements as they are, and two slices would then own what one element holds
-help: nothing is taken out of a slice that is only read, as `own` is here: to have the elements in both slices, let each of them be a shared value itself, `shared any`, whose copies lead to one value
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to take the caller's value over, declare the parameter `sink`
 
 error[E0422]: `copy` writes into a slice, and `m` is of type `shared map[string]int`
   at fail/shared_read_by_mistake.cb:57:15

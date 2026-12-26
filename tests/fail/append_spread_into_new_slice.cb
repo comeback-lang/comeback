@@ -1,13 +1,16 @@
 package main
 
-// The slice that `append` grows may be one that nothing holds: a loop that adds the elements
-// one by one needs a variable for it.
+// The slice that `append` grows may be one that nothing holds: the slice whose elements are added
+// is given over all the same.
 
 func start() [][]int { return [][]int{} }
 
-func main() {
-	rows := [][]int{{1}, {2, 3}}
+func added(rows [][]int) int {
 	all := append([][]int{}, rows...)
-	more := append(start(), rows...)
-	println(len(all), len(more), len(rows))
+	more := append(start(), rows[1:]...)
+	return len(all) + len(more)
+}
+
+func main() {
+	println(added([][]int{{1}, {2, 3}}))
 }

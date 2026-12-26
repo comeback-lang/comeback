@@ -1,0 +1,74 @@
+// A panic on the way to an `append` that takes a slice over finds the slice in one place: its
+// elements are cleaned up once, whether the slice had left its variable or not.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() { println("free", r.name) }
+
+func two(a string, b string) []Res {
+	return []Res{Res{name: a}, Res{name: b}}
+}
+
+func at(i int) int {
+	if i > 1 {
+		panic("no place")
+	}
+	return i
+}
+
+// The place that grows is found after the slice was taken over.
+func outside(i int) (n int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+			n = -1
+		}
+	}()
+	rows := [][]Res{two("a", "b"), []Res{}}
+	more := two("c", "d")
+	rows[i] = append(rows[i], more...)
+	println("grown", len(rows[i]))
+	return len(rows[i])
+}
+
+// A later value of the same assignment panics, and the slice was taken over by then.
+func later(i int) (n int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+			n = -1
+		}
+	}()
+	all := two("e", "f")
+	more := two("g", "h")
+	place := 0
+	all, place = append(all, more...), at(i)
+	println("grown", len(all), place)
+	return len(all)
+}
+
+// The elements are in their new place when the function panics.
+func afterwards() (n int) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+			n = -1
+		}
+	}()
+	all := two("i", "j")
+	all = append(all, two("k", "l")...)
+	all = append(all, []Res{}...)
+	println("grown", len(all))
+	return len(all) / at(2)
+}
+
+func main() {
+	println(outside(1))
+	println(outside(2))
+	println(later(0))
+	println(later(2))
+	println(afterwards())
+}

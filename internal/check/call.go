@@ -1798,14 +1798,7 @@ func (c *checker) appendCall(node int32) operand {
 		added := y.typ
 		switch {
 		case T.Under(y.typ) == types.KindSlice && T.Elem(y.typ) == elem:
-			d, s, e := c.text(first), c.text(last), c.indexed(c.tree.ListAt(n.B, count-1))
-			lead := ""
-			if k := c.tree.Node(c.strip(first)).Kind; k != syntax.NodeIdent && k != syntax.NodeSelector && k != syntax.NodeIndex && k != syntax.NodeUnary {
-				// `append([][]int{}, xs...)`: a slice that nothing holds cannot grow by a loop.
-				name := c.spare("out", "all", "added")
-				lead, d = "declare `"+name+" := "+d+"` first, and ", name
-			}
-			if c.duplicated(last, elem, "append", lead+"add the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+" = append("+d+", clone("+e+"[i])) }`", c.takingOut(c.tree.ListAt(n.B, count-1), elem, "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it")) {
+			if !c.givesElements(first, c.tree.ListAt(n.B, count-1), y, elem) {
 				return invalid()
 			}
 		case T.Under(y.typ) == types.KindString && T.IsByte(elem):
@@ -1829,6 +1822,94 @@ func (c *checker) appendCall(node int32) operand {
 	return operand{mode: modeValue, typ: s.typ}
 }
 
+// spreading is how a slice is given away that `append` with `...` takes the elements of.
+const spreading = "added to "
+
+// givesElements checks the slice at from, read as x, whose elements `append(to, from...)` adds.
+// Elements of a copy type are copied, and the slice is only read. Elements of a move type are
+// moved, all of them at once, so the slice is given over as a single element is: it has to own
+// them, and to stand where it can be left without a value. The result is false where something
+// was reported.
+func (c *checker) givesElements(to int32, from int32, x operand, elem types.Type) bool {
+	T := &c.info.Types
+	if elem == types.Invalid || T.IsCopy(elem) {
+		return true
+	}
+	text, taker, how := c.text(from), c.text(to), ""
+	switch c.tree.Node(c.strip(to)).Kind {
+	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeIndex, syntax.NodeUnary:
+		how = spreading + "`" + taker + "`"
+	default:
+		// `append([][]int{}, xs...)`: nothing holds the slice that grows.
+		how, taker = spreading+"another slice", ""
+	}
+	// A parameter that is a slice of the caller is a window too, and is told as what it is.
+	param := x.window && x.root != 0 && c.info.Objects[x.root].Param && c.tree.Node(c.bare(from)).Kind == syntax.NodeIdent
+	d := diag.Diagnostic{
+		Code:    diag.MovedOutOfPlace,
+		Primary: diag.Label{Span: c.span(from), Text: "each of these elements has one owner"},
+		Notes:   []string{c.moves(elem) + ": `append` with `...` moves the elements, and takes over the slice that owns them"},
+	}
+	by, itself, stands := c.sharedOn(from), taker != "" && c.samePlace(to, from), false
+	switch {
+	case itself:
+		d.Message = "the elements of `" + text + "` cannot be added to it a second time"
+	case by != 0:
+		d.Message = "the elements of `" + text + "` cannot be moved: `" + c.text(by) + "` is shared"
+		d.Primary.Text = "every owner of `" + c.text(by) + "` reads these elements"
+	case x.window && !param:
+		d.Message = "the elements of `" + text + "` cannot be moved: it is a window, which owns none of them"
+		d.Primary.Text = "the value that owns these elements keeps them"
+		if inner := c.bare(from); c.stands(inner) {
+			// It borrows the whole slice: every other message calls it that.
+			stands = true
+			o := c.info.Objects[c.info.Ref[inner]]
+			d.Message = "the elements of `" + text + "` cannot be moved: it is a borrow, which owns none of them"
+			d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` borrows a slice that another place owns"}}
+		}
+	case c.mayBeCleaned(x.typ):
+		d.Message = "the elements of `" + text + "` cannot be moved out of it: `" + c.typeName(x.typ) + "` has a cleanup method"
+		d.Notes = append(d.Notes, "the cleanup method runs when the owner of the value dies, and it must find every element in place")
+	case param:
+		x.mode, x.reach = modeVar, reachWhole
+		_, out := c.movable(x)
+		c.cannotMove(x, how, out)
+		return false
+	default:
+		before := x
+		c.given(before, &x, how)
+		return x.mode != modeInvalid
+	}
+	whole := text
+	if n := c.tree.Node(c.strip(from)); n.Kind == syntax.NodeUnary && n.Op == syntax.Mul {
+		whole = "*" + c.enclose(n.A) // also where the program leaves the `*` out
+	}
+	switch copied, ok := c.cloneText(from, x.typ, whole); {
+	case ok && c.cloneable(elem):
+		d.Fixes = []diag.Fix{{Span: c.span(from), Replacement: copied, Text: "add copies of the elements"}}
+	case c.cloneable(elem) && itself:
+		// The slice grows while the loop runs: its length is taken before.
+		d.Help = []string{"add the elements one by one, each as a value of its own, up to the length that the slice has before: `n := len(" + text + ")`, and then `for i := 0; i < n; i++ { " + taker + " = append(" + taker + ", clone(" + c.indexed(from) + "[i])) }`"}
+	case itself:
+		d.Help = []string{"`" + text + "` has each of these elements already: for a slice to have one value twice, let each element be a shared value, `shared " + c.typeName(elem) + "`, whose copies lead to one value"}
+	case stands && !c.sealed(c.rootOf(from), from):
+		d.Help = []string{"to move all of them, and leave the place that `" + text + "` borrows with an empty slice, take the slice out of there: `replace(&" + text + ", " + c.typeName(x.typ) + "{})...`"}
+	case c.cloneable(elem) && taker != "":
+		d.Help = []string{"add the elements one by one, each as a value of its own: `for i := 0; i < len(" + text + "); i++ { " + taker + " = append(" + taker + ", clone(" + c.indexed(from) + "[i])) }`"}
+	case c.cloneable(elem):
+		d.Help = []string{"add the elements one by one, each as a value of its own, with `clone`"}
+	default:
+		moving := "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it"
+		if T.Under(elem) != types.KindOptional {
+			// `take` leaves `none` behind, which only an optional element can hold.
+			moving = "move the elements one by one: `replace` takes each out of a slice that can be written, in exchange for another value of its type, and `append` adds it"
+		}
+		d.Help = []string{c.takingOut(from, elem, moving)}
+	}
+	c.report(d)
+	return false
+}
+
 // takingOut returns the help for elements of the slice at src that are to go into another slice and
 // cannot be cloned: other, but for a slice that is shared or only read, which nothing is taken
 // out of.
@@ -1843,10 +1924,10 @@ func (c *checker) takingOut(src int32, elem types.Type, other string) string {
 	return "nothing is taken out of a slice " + why + ": to have the elements in both slices, let each of them be a shared value itself, `shared " + c.typeName(elem) + "`, whose copies lead to one value"
 }
 
-// duplicated reports elements of a move type that `copy` or `append(a, b...)` would
-// duplicate bit by bit: two slices would then own what one element holds. src is the
-// slice the elements come from, and the two helps say what to write for elements that
-// `clone` copies and for those it does not.
+// duplicated reports elements of a move type that `copy` would duplicate bit by bit: two
+// slices would then own what one element holds. src is the slice the elements come from,
+// and the two helps say what to write for elements that `clone` copies and for those it
+// does not.
 func (c *checker) duplicated(src int32, elem types.Type, name string, cloning string, moving string) bool {
 	T := &c.info.Types
 	if elem == types.Invalid || T.IsCopy(elem) {

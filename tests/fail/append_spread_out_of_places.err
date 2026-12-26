@@ -1,0 +1,75 @@
+error[E0701]: `more` cannot be added to `all`: that would move it out of the parameter `more`, which the caller lent for writing
+  at fail/append_spread_out_of_places.cb:18:20
+   |
+17 | func written(all inout var [][]int, more inout [][]int) {
+   |                                     ~~~~ `more` is declared in the mode `inout`, which borrows it from the caller
+18 |     all = append(all, more...)
+   |                       ^^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to store a copy of its own, write `clone(more)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `deep[0]` cannot be added to `all`: that would move it out of the parameter `deep`, which the caller lent for writing
+  at fail/append_spread_out_of_places.cb:22:20
+   |
+21 | func element(all inout var [][]int, deep inout [][][]int) {
+   |                                     ~~~~ `deep` is declared in the mode `inout`, which borrows it from the caller
+22 |     all = append(all, deep[0]...)
+   |                       ^^^^^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to store a copy of its own, write `clone(deep[0])`
+help: to take the value and leave another in its place, write `replace(&deep[0], ...)`
+
+error[E0701]: `h.rows` cannot be added to `all`: that would move it out of the parameter `h`, which the caller lent for writing
+  at fail/append_spread_out_of_places.cb:26:20
+   |
+25 | func field(all inout var [][]int, h inout Holder) {
+   |                                   ~ `h` is declared in the mode `inout`, which borrows it from the caller
+26 |     all = append(all, h.rows...)
+   |                       ^^^^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to store a copy of its own, write `clone(h.rows)`
+help: to take the value and leave another in its place, write `replace(&h.rows, ...)`
+
+error[E0701]: `h.res` cannot be added to `all`: that would move it out of the parameter `h`, which the caller lent for writing
+  at fail/append_spread_out_of_places.cb:30:20
+   |
+29 | func fieldRes(all inout var []Res, h inout Holder) {
+   |                                    ~ `h` is declared in the mode `inout`, which borrows it from the caller
+30 |     all = append(all, h.res...)
+   |                       ^^^^^ a `[]Res` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to take the value and leave another in its place, write `replace(&h.res, ...)`
+
+error[E0701]: `table` cannot be added to `all`: that would move it out of the package variable `table`
+  at fail/append_spread_out_of_places.cb:34:20
+   |
+34 |     all = append(all, table...)
+   |                       ^^^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to store a copy of its own, write `clone(table)`
+
+error[E0701]: `more` cannot be added to `all`: that would move it out of the parameter `more`, which the caller lent
+  at fail/append_spread_out_of_places.cb:38:20
+   |
+37 | func variadic(all inout var [][]int, more ...[]int) {
+   |                                      ~~~~ `more` is declared in the default mode, which borrows it from the caller
+38 |     all = append(all, more...)
+   |                       ^^^^ a `[][]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: `append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied
+help: to store a copy of its own, write `clone(more)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

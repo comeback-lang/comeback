@@ -1,0 +1,31 @@
+// Views that own a part of what they hold are moved, and go on to borrow what they did.
+package main
+
+type Row view struct {
+	key  []byte
+	tags sink []int
+}
+
+func late() {
+	a, b := []byte("first"), []byte("second")
+	rows := []Row{Row{key: a, tags: []int{1}}}
+	more := []Row{Row{key: b, tags: []int{2, 3}}}
+	rows = append(rows, more...)
+	b[0] = 'x'
+	println(len(rows))
+}
+
+type Page view struct {
+	src  []byte
+	rows sink []Row
+}
+
+func field() {
+	a, b := []byte("first"), []byte("second")
+	p := Page{src: a, rows: []Row{}}
+	p.rows = append(p.rows, []Row{Row{key: b, tags: []int{1}}}...)
+	b[0] = 'x'
+	println(len(p.rows))
+}
+
+func main() {}

@@ -1,0 +1,21 @@
+error[E0701]: the elements of `r` cannot be moved out of it: `Rows` has a cleanup method
+  at fail/append_spread_out_of_cleanup_type.cb:19:20
+   |
+19 |     all = append(all, r...)
+   |                       ^ each of these elements has one owner
+   |
+note: a slice is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+note: the cleanup method runs when the owner of the value dies, and it must find every element in place
+help: add the elements one by one, each as a value of its own: `for i := 0; i < len(r); i++ { all = append(all, clone(r[i])) }`
+
+error[E0701]: the elements of `b` cannot be moved out of it: `Bag` has a cleanup method
+  at fail/append_spread_out_of_cleanup_type.cb:23:20
+   |
+23 |     all = append(all, b...)
+   |                       ^ each of these elements has one owner
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+note: the cleanup method runs when the owner of the value dies, and it must find every element in place
+help: move the elements one by one: `replace` takes each out of a slice that can be written, in exchange for another value of its type, and `append` adds it
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

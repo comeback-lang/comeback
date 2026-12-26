@@ -209,4 +209,7 @@ The features themselves are described, with programs, in the pages of the
   `a() + b()*c()` the three calls are made in the order `a`, `b`, `c`.
 * `s[a:b]` is a window with no spare capacity, and `p = append(p, v)` must name the same
   place on both sides.
+* `append(all, more...)` copies the elements of `more` where a value of their type is copied,
+  and moves them where it is moved: `more` is then given away, as `v` is in `append(all, v)`.
+  `append(all, clone(more)...)` keeps it.
 * A variable that is only ever written counts as unused.

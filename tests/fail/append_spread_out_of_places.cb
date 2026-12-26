@@ -1,0 +1,41 @@
+// The slice whose elements are moved has to leave its place, as any value that is moved does.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {}
+
+type Holder struct {
+	rows [][]int
+	res  []Res
+}
+
+var table [][]int
+
+func written(all inout var [][]int, more inout [][]int) {
+	all = append(all, more...)
+}
+
+func element(all inout var [][]int, deep inout [][][]int) {
+	all = append(all, deep[0]...)
+}
+
+func field(all inout var [][]int, h inout Holder) {
+	all = append(all, h.rows...)
+}
+
+func fieldRes(all inout var []Res, h inout Holder) {
+	all = append(all, h.res...)
+}
+
+func global(all inout var [][]int) {
+	all = append(all, table...)
+}
+
+func variadic(all inout var [][]int, more ...[]int) {
+	all = append(all, more...)
+}
+
+func main() {}

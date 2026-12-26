@@ -1,0 +1,38 @@
+// A window owns no elements, so `append` can move none out of it.
+package main
+
+type Res struct {
+	name string
+}
+
+func (r inout Res) cleanup() {}
+
+func window(all inout var [][]int, more sink [][]int) {
+	all = append(all, more[1:]...)
+}
+
+func windowKept(all inout var []Res, more sink []Res) {
+	w := more[1:]
+	all = append(all, w...)
+}
+
+func genericWindow[T any](a sink []T, b sink []T) []T {
+	a = append(a, b[1:]...)
+	return a
+}
+
+type Rack struct {
+	rows []Res
+}
+
+// A borrow of the whole slice owns none of them either: the slice is taken out of its place.
+func borrowKept(all inout var []Res, r inout Rack) {
+	v := &r.rows
+	all = append(all, v...)
+}
+
+func ofArray(all inout var []Res, four sink [4]Res) {
+	all = append(all, four[:]...)
+}
+
+func main() {}

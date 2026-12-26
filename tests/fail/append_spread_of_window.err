@@ -1,0 +1,51 @@
+error[E0701]: the elements of `more[1:]` cannot be moved: it is a window, which owns none of them
+  at fail/append_spread_of_window.cb:11:20
+   |
+11 |     all = append(all, more[1:]...)
+   |                       ^^^^^^^^ the value that owns these elements keeps them
+   |
+note: a slice is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: add copies of the elements
+   |
+11 |     all = append(all, clone(more[1:])...)
+   |                       ++++++        +
+
+error[E0701]: the elements of `w` cannot be moved: it is a window, which owns none of them
+  at fail/append_spread_of_window.cb:16:20
+   |
+16 |     all = append(all, w...)
+   |                       ^ the value that owns these elements keeps them
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: nothing is taken out of a slice that is only read, as `w` is here: to have the elements in both slices, let each of them be a shared value itself, `shared Res`, whose copies lead to one value
+
+error[E0701]: the elements of `b[1:]` cannot be moved: it is a window, which owns none of them
+  at fail/append_spread_of_window.cb:20:16
+   |
+20 |     a = append(a, b[1:]...)
+   |                   ^^^^^ the value that owns these elements keeps them
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: `append` with `...` moves the elements, and takes over the slice that owns them
+help: move the elements one by one: `replace` takes each out of a slice that can be written, in exchange for another value of its type, and `append` adds it
+
+error[E0701]: the elements of `v` cannot be moved: it is a borrow, which owns none of them
+  at fail/append_spread_of_window.cb:31:20
+   |
+30 |     v := &r.rows
+   |     ~ `v` borrows a slice that another place owns
+31 |     all = append(all, v...)
+   |                       ^ the value that owns these elements keeps them
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: to move all of them, and leave the place that `v` borrows with an empty slice, take the slice out of there: `replace(&v, []Res{})...`
+
+error[E0701]: the elements of `four[:]` cannot be moved: it is a window, which owns none of them
+  at fail/append_spread_of_window.cb:35:20
+   |
+35 |     all = append(all, four[:]...)
+   |                       ^^^^^^^ the value that owns these elements keeps them
+   |
+note: a `Res` is a type with a cleanup method, and a type with a cleanup method is a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: move the elements one by one: `replace` takes each out of a slice that can be written, in exchange for another value of its type, and `append` adds it
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

@@ -33,14 +33,17 @@ help: to use each element in place, borrow them
 17 |     for _, r := range &rows {
    |                       +
 
-error[E0701]: `append` would duplicate the elements of `rows`, and a `Row` is moved, not copied
+error[E0701]: the elements of `rows` cannot be moved: `rows` is shared
   at fail/shared_read_and_replaced.cb:20:20
    |
 20 |     all = append(all, rows...)
-   |                       ^^^^ each of these elements has one owner
+   |                       ^^^^ every owner of `rows` reads these elements
    |
-note: a `Row` holds a slice, which makes it a move type: `append` copies elements as they are, and two slices would then own what one element holds
-help: add the elements one by one, each as a value of its own: `for i := 0; i < len(rows); i++ { all = append(all, clone((*rows)[i])) }`
+note: a `Row` holds a slice, which makes it a move type: `append` with `...` moves the elements, and takes over the slice that owns them
+help: add copies of the elements
+   |
+20 |     all = append(all, clone(*rows)...)
+   |                       +++++++    +
 
 error[E0701]: `copy` would duplicate the elements of `rows`, and a `Row` is moved, not copied
   at fail/shared_read_and_replaced.cb:21:20
