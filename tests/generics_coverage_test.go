@@ -535,6 +535,14 @@ var typeRules = []bodyRule{
 		fails:   []string{"gentype_instances_are_different_types"},
 	},
 	{
+		section: gentypes, rule: "Two instances that a type argument alone tells apart, since no part of the type names it, are not converted into each other, through a declared type and one optional deep either; the program makes the other value",
+		accepts: []use{
+			{"instances_told_apart_made_by_hand", "arena.RefFrom[Symbol](r.Index())"}, {"instances_told_apart_made_by_hand", "ID[Symbol]{n: id.n}"},
+			{"instances_told_apart_made_by_hand", "Length[Symbol](int(feet))"}, {"instances_told_apart_made_by_hand", "Known[Node](id).n"},
+		},
+		fails: []string{"instances_told_apart_are_not_converted"},
+	},
+	{
 		section: gentypes, rule: "A type with type parameters is written with all of its type arguments, as a type and in a literal",
 		accepts: []use{{"gentype_arguments_in_expression", "p := Pair[string, int]{\"a\", 1}"}, {"gentype_list", "q := Pair[List[int], bool]{a: l, b: true}"}},
 		fails:   []string{"gentype_without_type_arguments", "type_arguments_wrong_count"},

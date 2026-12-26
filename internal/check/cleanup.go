@@ -606,8 +606,13 @@ func (c *checker) foreignType(t types.Type) (int32, types.Type) {
 }
 
 // notOurs says, in a message that would offer a conversion between two types, that only
-// another package writes it. It reports whether that is so.
+// another package writes it, or that nobody does. It reports whether that is so.
 func (c *checker) notOurs(d *diag.Diagnostic, from types.Type, to types.Type) bool {
+	if found, told := c.toldByName(from, to); told {
+		d.Notes = append(d.Notes, c.toldNote(found))
+		d.Help = c.madeInstead(found, from, to, 0)
+		return true
+	}
 	pkg, kept := c.keptBy(from, to)
 	if pkg < 0 {
 		return false

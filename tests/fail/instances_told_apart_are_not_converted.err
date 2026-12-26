@@ -1,0 +1,232 @@
+error[E0408]: `r`, which is an `arena.Ref[A]`, cannot be converted to `arena.Ref[B]`
+  at fail/instances_told_apart_are_not_converted.cb:53:9
+   |
+53 |     return arena.Ref[B](r)
+   |            ^^^^^^^^^^^^^^^ an `arena.Ref[A]` does not become an `arena.Ref[B]` by a conversion
+   |
+note: nothing in an `arena.Ref[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `arena.Ref[B]` is what is meant, make one: `arena.RefFrom[B](r.Index())`
+
+error[E0408]: `r`, which is an `R`, cannot be converted to `ID[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:57:9
+   |
+21 | type ID[T any] struct {
+   |         ~ `T` is declared here, with the constraint `any`
+  ...
+57 |     return ID[Symbol](r)
+   |            ^^^^^^^^^^^^^ an `ID[Node]` does not become an `ID[Symbol]` by a conversion
+   |
+note: nothing in an `ID[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `ID[Symbol]` is what is meant, make one from its fields, with a literal: `ID[Symbol]{...}`
+
+error[E0408]: `r`, which is an `arena.Ref[Node]`, cannot be converted to `arena.Ref[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:61:6
+   |
+61 |     _ = arena.Ref[Symbol](r)
+   |         ^^^^^^^^^^^^^^^^^^^^ an `arena.Ref[Node]` does not become an `arena.Ref[Symbol]` by a conversion
+   |
+note: nothing in an `arena.Ref[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `arena.Ref[Symbol]` is what is meant, make one: `arena.RefFrom[Symbol](r.Index())`
+
+error[E0408]: `r`, which is an `arena.Ref[Node]`, cannot be converted to `SymbolRef`
+  at fail/instances_told_apart_are_not_converted.cb:62:6
+   |
+62 |     _ = SymbolRef(r)
+   |         ^^^^^^^^^^^^ an `arena.Ref[Node]` does not become an `arena.Ref[Symbol]` by a conversion
+   |
+note: nothing in an `arena.Ref[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `SymbolRef` is what is meant, make one: `SymbolRef(arena.RefFrom[Symbol](r.Index()))`
+
+error[E0408]: `named`, which is a `NodeRef`, cannot be converted to `arena.Ref[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:64:6
+   |
+64 |     _ = arena.Ref[Symbol](named)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ an `arena.Ref[Node]` does not become an `arena.Ref[Symbol]` by a conversion
+   |
+note: nothing in an `arena.Ref[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `arena.Ref[Symbol]` is what is meant, `arena.RefFrom[Symbol]` makes one from a `uint32`
+
+error[E0408]: `maybe`, which is an `arena.Ref[Node]?`, cannot be converted to `arena.Ref[Symbol]?`
+  at fail/instances_told_apart_are_not_converted.cb:66:6
+   |
+66 |     _ = MaybeSymbol(maybe)
+   |         ^^^^^^^^^^^^^^^^^^ an `arena.Ref[Node]` does not become an `arena.Ref[Symbol]` by a conversion
+   |
+note: nothing in an `arena.Ref[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `arena.Ref[Symbol]` is what is meant, `arena.RefFrom[Symbol]` makes one from a `uint32`
+
+error[E0408]: `arena.Handle[Node]{}`, which is an `arena.Handle[Node]`, cannot be converted to `arena.Handle[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:67:6
+   |
+67 |     _ = arena.Handle[Symbol](arena.Handle[Node]{})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ an `arena.Handle[Node]` does not become an `arena.Handle[Symbol]` by a conversion
+   |
+note: nothing in an `arena.Handle[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `arena.Handle[Symbol]` is what is meant, use what package `arena` exports to make one
+
+error[E0408]: `id`, which is an `ID[Node]`, cannot be converted to `ID[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:83:6
+   |
+21 | type ID[T any] struct {
+   |         ~ `T` is declared here, with the constraint `any`
+  ...
+83 |     _ = ID[Symbol](id)
+   |         ^^^^^^^^^^^^^^ an `ID[Node]` does not become an `ID[Symbol]` by a conversion
+   |
+note: nothing in an `ID[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `ID[Symbol]` is what is meant, make one from the fields: `ID[Symbol]{n: id.n}`
+
+error[E0408]: `id`, which is an `ID[Node]`, cannot be converted to `Known[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:84:6
+   |
+21 | type ID[T any] struct {
+   |         ~ `T` is declared here, with the constraint `any`
+  ...
+84 |     _ = Known[Symbol](id)
+   |         ^^^^^^^^^^^^^^^^^ an `ID[Node]` does not become an `ID[Symbol]` by a conversion
+   |
+note: nothing in an `ID[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Known[Symbol]` is what is meant, make one from the fields: `Known[Symbol]{n: id.n}`
+
+error[E0408]: `feet`, which is a `Length[Node]`, cannot be converted to `Length[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:86:6
+   |
+27 | type Length[U any] int
+   |             ~ `U` is declared here, with the constraint `any`
+  ...
+86 |     _ = Length[Symbol](feet)
+   |         ^^^^^^^^^^^^^^^^^^^^ a `Length[Node]` does not become a `Length[Symbol]` by a conversion
+   |
+note: nothing in a `Length[U]` is made of its `U`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Length[Symbol]` is what is meant, say that nothing but its `int` is taken over: `Length[Symbol](int(feet))`
+
+error[E0408]: `page`, which is a `Page[Node]`, cannot be converted to `Page[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:88:6
+   |
+29 | type Page[T any] struct {
+   |           ~ `T` is declared here, with the constraint `any`
+  ...
+88 |     _ = Page[Symbol](page)
+   |         ^^^^^^^^^^^^^^^^^^ a `Page[Node]` does not become a `Page[Symbol]` by a conversion
+   |
+note: nothing in a `Page[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Page[Symbol]` is what is meant, make one from its fields, with a literal: `Page[Symbol]{...}`
+
+error[E0408]: `pair`, which is a `Pair[int, Node]`, cannot be converted to `Pair[int, Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:90:6
+   |
+33 | type Pair[A any, B any] struct {
+   |                  ~ `B` is declared here, with the constraint `any`
+  ...
+90 |     _ = Pair[int, Symbol](pair)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^ a `Pair[int, Node]` does not become a `Pair[int, Symbol]` by a conversion
+   |
+note: nothing in a `Pair[A, B]` is made of its `B`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Pair[int, Symbol]` is what is meant, make one from the fields: `Pair[int, Symbol]{first: pair.first}`
+
+error[E0402]: `id` is of type `ID[Node]`, but parameter `id` of `show` is `ID[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:91:7
+   |
+70 | func show(id ID[Symbol]) {
+   |           ~~ parameter `id` of `show` is declared here
+  ...
+91 |     show(id)
+   |          ^^ expected `ID[Symbol]`, found `ID[Node]`
+   |
+note: nothing in an `ID[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `ID[Symbol]` is what is meant, make one from the fields: `ID[Symbol]{n: id.n}`
+
+error[E0402]: `named` is of type `NodeRef`, but parameter `r` of `showRef` is `arena.Ref[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:92:10
+   |
+74 | func showRef(r arena.Ref[Symbol]) {
+   |              ~ parameter `r` of `showRef` is declared here
+  ...
+92 |     showRef(named)
+   |             ^^^^^ expected `arena.Ref[Symbol]`, found `NodeRef`
+   |
+note: nothing in an `arena.Ref[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `arena.Ref[Symbol]` is what is meant, `arena.RefFrom[Symbol]` makes one from a `uint32`
+
+error[E0402]: `&other` lends an `ID[Node]`, but parameter `id` of `count` is `ID[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:94:8
+   |
+78 | func count(id inout ID[Symbol]) {
+   |            ~~ parameter `id` of `count` is declared here
+  ...
+94 |     count(&other)
+   |           ^^^^^^ `other` is an `ID[Node]`, and it is lent as the place it is
+   |
+note: nothing in an `ID[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where an `ID[Symbol]` is what is meant, make one from its fields, with a literal: `ID[Symbol]{...}`
+
+error[E0408]: `tag`, which is a `Tag[Node]`, cannot be converted to `Tag[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:96:6
+   |
+41 | type Tag[T any] struct {
+   |          ~ `T` is declared here, with the constraint `any`
+  ...
+96 |     _ = Tag[Symbol](tag)
+   |         ^^^^^^^^^^^^^^^^ a `Tag[Node]` does not become a `Tag[Symbol]` by a conversion
+   |
+note: nothing in a `Tag[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Tag[Symbol]` is what is meant, make one from the fields: `Tag[Symbol]{n: tag.n}`
+
+error[E0408]: `Seen[Node]{}`, which is a `Seen[Node]`, cannot be converted to `Seen[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:97:6
+   |
+45 | type Seen[T any] struct{}
+   |           ~ `T` is declared here, with the constraint `any`
+  ...
+97 |     _ = Seen[Symbol](Seen[Node]{})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Seen[Node]` does not become a `Seen[Symbol]` by a conversion
+   |
+note: nothing in a `Seen[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Seen[Symbol]` is what is meant, make one with a literal: `Seen[Symbol]{}`
+
+error[E0402]: `id` is of type `ID[Node]`, but parameter `k` of `known` is `Known[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:98:8
+    |
+ 98 |     known(id)
+    |           ^^ expected `Known[Symbol]`, found `ID[Node]`
+   ...
+105 | func known(k Known[Symbol]) {
+    |            ~ parameter `k` of `known` is declared here
+    |
+note: nothing in an `ID[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Known[Symbol]` is what is meant, make one from the fields: `Known[Symbol]{n: id.n}`
+
+error[E0402]: `both()` is of type `ID[Node]`, but parameter `k` of `known` is `Known[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:99:8
+    |
+ 99 |     known(both())
+    |           ^^^^^^ expected `Known[Symbol]`, found `ID[Node]`
+   ...
+105 | func known(k Known[Symbol]) {
+    |            ~ parameter `k` of `known` is declared here
+    |
+note: nothing in an `ID[T]` is made of its `T`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Known[Symbol]` is what is meant, make one from its fields, with a literal: `Known[Symbol]{...}`
+
+error[E0401]: `feet + miles` mixes two types: `Length[Node]` and `Length[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:101:11
+    |
+101 |     _ = feet + miles
+    |         ~~~~ this is `Length[Node]`
+    |              ^ `+` needs both sides to be of one type
+    |                ~~~~~ this is `Length[Symbol]`
+    |
+note: nothing in a `Length[U]` is made of its `U`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Length[Symbol]` is what is meant, say that nothing but its `int` is taken over: `Length[Symbol](int(feet))`
+
+error[E0401]: the arguments of `min` are of two types: `Length[Node]` and `Length[Symbol]`
+  at fail/instances_told_apart_are_not_converted.cb:102:16
+    |
+102 |     _ = min(feet, miles)
+    |             ~~~~ this is `Length[Node]`
+    |                   ^^^^^ this is `Length[Symbol]`
+    |
+note: nothing in a `Length[U]` is made of its `U`, so what a value of it belongs to is told by its type alone. A conversion would leave the value as it is and have it stand for something else
+help: where a `Length[Symbol]` is what is meant, say that nothing but its `int` is taken over: `Length[Symbol](int(feet))`
+
+cb: found 21 errors; run `cb explain E0408` to read more about the first

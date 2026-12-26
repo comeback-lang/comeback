@@ -66,6 +66,9 @@ The features themselves are described, with programs, in the pages of the
   program that Go would run differently for that reason is an error, not a surprise: a
   variable used again after a literal changed its copy, a kept literal that copies an
   `inout` parameter, a kept method value of a method that changes its receiver.
+* Two instances of one type are not converted into each other where a type argument alone
+  tells them apart. For `type ID[T any] struct{ n int }`, `ID[Symbol](node)` is an error
+  for a `node` of type `ID[Node]`: the program makes the other value, `ID[Symbol]{n: node.n}`.
 * Generics are written as in Go, and a body over a type parameter is checked once, for
   every type its constraint admits. A value of a type parameter over `any` is therefore
   moved and never copied, and it has no zero value. Three constraints say more:

@@ -1252,14 +1252,16 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			}
 			before, y := acc, x
 			if !c.unify(&acc, &y, false, true) {
-				c.report(diag.Diagnostic{
+				d := diag.Diagnostic{
 					Code:    diag.MismatchedTypes,
 					Message: "the arguments of `" + name + "` are of two types: " + c.kindOf(before) + " and " + c.kindOf(x),
 					Primary: diag.Label{Span: c.span(x.node), Text: "this is " + c.kindOf(x)},
 					Related: []diag.Label{{Span: c.span(before.node), Text: "this is " + c.kindOf(before)}},
 					Notes:   []string{"`" + name + "` returns one of its arguments, so they must all be of one type"},
 					Fixes:   c.conversionFix(before, x),
-				})
+				}
+				c.toldBeside(&d, before, x)
+				c.report(d)
 				return invalid()
 			}
 			if acc.mode == modeInvalid || y.mode == modeInvalid {

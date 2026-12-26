@@ -1,0 +1,118 @@
+// No part of these types names the type parameter, so what a value belongs to is told by its type
+// alone. No conversion takes one instance for another, and no message offers one.
+package main
+
+import "arena"
+
+type Node struct {
+	kind int
+}
+
+type Symbol struct {
+	name string
+}
+
+type NodeRef arena.Ref[Node]
+
+type SymbolRef arena.Ref[Symbol]
+
+type MaybeSymbol = arena.Ref[Symbol]?
+
+type ID[T any] struct {
+	n int
+}
+
+type Known[T any] ID[T]
+
+type Length[U any] int
+
+type Page[T any] struct {
+	bytes []byte
+}
+
+type Pair[A any, B any] struct {
+	first A
+}
+
+type Named interface {
+	named() string
+}
+
+type Tag[T any] struct {
+	n int
+}
+
+type Seen[T any] struct{}
+
+// Functions and methods of the types: which of them belong together is not known, so none is shown.
+func tagFor[T Named](n int) Tag[T] { return Tag[T]{n: n} }
+
+func (t Tag[T]) hash() int { return t.n * 31 }
+
+func ofAnother[A any, B any](r arena.Ref[A]) arena.Ref[B] {
+	return arena.Ref[B](r)
+}
+
+func ofSome[R ID[Node] | ID[int]](r R) ID[Symbol] {
+	return ID[Symbol](r)
+}
+
+func refs(r arena.Ref[Node]) {
+	_ = arena.Ref[Symbol](r)
+	_ = SymbolRef(r)
+	named := NodeRef(r)
+	_ = arena.Ref[Symbol](named)
+	var maybe arena.Ref[Node]? = r
+	_ = MaybeSymbol(maybe)
+	_ = arena.Handle[Symbol](arena.Handle[Node]{})
+}
+
+func show(id ID[Symbol]) {
+	println(id.n)
+}
+
+func showRef(r arena.Ref[Symbol]) {
+	println(r.Index())
+}
+
+func count(id inout ID[Symbol]) {
+	id.n++
+}
+
+func own(id ID[Node], named NodeRef) {
+	_ = ID[Symbol](id)
+	_ = Known[Symbol](id)
+	feet := Length[Node](3)
+	_ = Length[Symbol](feet)
+	page := Page[Node]{bytes: []byte{1}}
+	_ = Page[Symbol](page)
+	pair := Pair[int, Node]{first: 1}
+	_ = Pair[int, Symbol](pair)
+	show(id)
+	showRef(named)
+	other := ID[Node]{n: id.n}
+	count(&other)
+	tag := Tag[Node]{n: 1}
+	_ = Tag[Symbol](tag)
+	_ = Seen[Symbol](Seen[Node]{})
+	known(id)
+	known(both())
+	miles := Length[Symbol](3)
+	_ = feet + miles
+	_ = min(feet, miles)
+}
+
+func known(k Known[Symbol]) {
+	println(k.n)
+}
+
+func both() ID[Node] {
+	return ID[Node]{n: 1}
+}
+
+func main() {
+	r := arena.RefFrom[Node](3)
+	refs(r)
+	own(ID[Node]{n: 1}, NodeRef(r))
+	println(ofAnother[Node, Symbol](r).Index(), ofSome(ID[int]{n: 1}).n)
+}

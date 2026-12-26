@@ -1,0 +1,82 @@
+error[E0204]: `Node` has a field `kind` already, which a `Place` has too
+  at fail/arena_cursor_names_of_a_declared_type.cb:39:16
+   |
+25 |     kind int
+   |     ~~~~ the field is declared here
+  ...
+39 | func (p Place) kind() int { return 1 }
+   |                ^^^^ a method of a type over a cursor needs a name that the value does not use
+   |
+note: a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at, so `n.kind` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has a method `Title` already, which a `Place` has too
+  at fail/arena_cursor_names_of_a_declared_type.cb:41:16
+   |
+29 | func (n Node) Title() string { return "t" }
+   |               ~~~~~ the method is declared here
+  ...
+41 | func (p Place) Title() string { return "x" }
+   |                ^^^^^ a method of a type over a cursor needs a name that the value does not use
+   |
+note: a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at, so `n.Title` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has a method `Level` already, which a `Place` has too
+  at fail/arena_cursor_names_of_a_declared_type.cb:43:16
+   |
+11 | func (i Inner) Level() int { return i.depth }
+   |                ~~~~~ the method is declared here
+  ...
+43 | func (p Place) Level() string { return "x" }
+   |                ^^^^^ a method of a type over a cursor needs a name that the value does not use
+   |
+note: a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at, so `n.Level` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has the name `side` more than once already, through what it embeds
+  at fail/arena_cursor_names_of_a_declared_type.cb:45:16
+   |
+45 | func (p Place) side() int { return 1 }
+   |                ^^^^ a method of a type over a cursor needs a name that the value does not use
+   |
+note: a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at, and for the value `side` is ambiguous
+help: give the method another name
+
+error[E0204]: `Node` has a field `next` already, which an `Again` has too
+  at fail/arena_cursor_names_of_a_declared_type.cb:49:16
+   |
+26 |     next arena.Ref[Node]?
+   |     ~~~~ the field is declared here
+  ...
+49 | func (a Again) next() int { return 1 }
+   |                ^^^^ a method of a type over a cursor needs a name that the value does not use
+   |
+note: a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at, so `n.next` would mean two things
+help: give the method another name
+
+error[E0204]: `Item[K]` has a field `key` already, which an `ItemAt[K]` has too
+  at fail/arena_cursor_names_of_a_declared_type.cb:61:20
+   |
+52 |     key K
+   |     ~~~ the field is declared here
+  ...
+61 | func (i ItemAt[K]) key() int { return 1 }
+   |                    ^^^ a method of a type over a cursor needs a name that the value does not use
+   |
+note: a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at, so `n.key` would mean two things
+help: give the method another name
+
+error[E0204]: `Node` has a field `depth` already, which a `SharedAt` has too
+  at fail/arena_cursor_names_of_a_declared_type.cb:71:19
+   |
+ 8 |     depth int
+   |     ~~~~~ the field is declared here
+  ...
+71 | func (s SharedAt) depth() int { return 1 }
+   |                   ^^^^^ a method of a type over a cursor needs a name that the value does not use
+   |
+note: a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at, so `n.depth` would mean two things
+help: give the method another name
+
+cb: found 7 errors; run `cb explain E0204` to read more about the first

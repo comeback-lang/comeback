@@ -486,6 +486,16 @@ Example of the mistake:
     func greet() { }
 
 Remove one of the two, or give it a different name.
+
+A cursor has the fields and the methods of the value that it is at, and so has a type that
+is declared over one. A method of such a type needs a name that the value does not use:
+
+    type At arena.Cursor[File, Node]
+
+    func (a At) kind() int { return 1 }
+
+Where Node has a field kind, a.kind would mean two things, so the method is given another
+name.
 `},
 	{UnusedValue, "a value that is computed and then thrown away", `
 A statement that is only an expression must do something. A literal or a name by itself
@@ -1576,6 +1586,12 @@ convert to and from a string as its bytes, on every target and whatever sign the
 gives a char. A slice of another type of package c does not convert, on any target: the
 number under c.long is the target's to choose, and a conversion that looked at it would
 accept a program for one target and refuse it for the next. Convert the elements.
+
+Two instances of one type do not convert where a type argument alone tells them apart. No
+field of type ID[T any] struct { n int } is made of T, so an ID[Node] and an ID[Symbol] are
+built alike, and which of the two a value is stands in its type. A conversion would change
+nothing in the value and have it name a Symbol that has nothing to do with the Node. Where
+that is what is meant, make the other value: ID[Symbol]{n: id.n}.
 
 Two optionals convert where what they hold is only seen under another type, at any depth,
 and none is given for none: Nums?(a) for an a Ints?, Gate??(h) for an h Hook??. Where the

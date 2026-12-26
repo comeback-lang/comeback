@@ -90,7 +90,7 @@ var arenaRules = []bodyRule{
 		accepts: []use{
 			{"arena_log_tree", "names := map[NodeRef]string{root: \"the root\"}"}, {"arena_log_tree", "root == arena.RefFrom[Node](4)"},
 		},
-		fails: []string{"arena_ref_of_another_type"},
+		fails: []string{"arena_ref_of_another_type", "instances_told_apart_are_not_converted"},
 	},
 	{
 		section: arenaLogs, rule: "A Ref always names a value and has no zero value, so each place that would start as one is given its Ref. A `Ref[T]?` may be none, and takes 4 bytes as a Ref does: the index 0 is a value there and not none",
@@ -206,13 +206,13 @@ var arenaRules = []bodyRule{
 		fails: []string{"arena_cursor_method_receivers", "arena_cursor_method_of_an_import", "arena_cursor_method_calls", "arena_cursor_method_of_a_type_of_its_own", "arena_cursor_method_changes_the_graph"},
 	},
 	{
-		section: arenaPlaces, rule: "A method of a cursor has a name that the value does not use, it is found from every package and hidden as any other name is, and no other package declares one",
+		section: arenaPlaces, rule: "A method of a cursor, or of a type that is declared over one, has a name that the value does not use; one of a cursor is found from every package and hidden as any other name is, and no other package declares one",
 		accepts: []use{
 			{"arena_cursor_methods_of_another_package", "println(n.Path(), n.Depth(), n.Text(), deepest(n, 1))"}, {"arena_cursor_methods_of_another_package", "first.Path()"},
 			{"arena_cursor_method_panics", "func (n arena.Cursor[File, Node]) Second() int { return n.First() }"},
 			{"arena_cursor_methods_written_out", "func (e EdgeAt) ref() arena.Ref[ControlFlowNode] { return (*e).to }"}, {"arena_cursor_methods_named_alike", "arena.CursorOf(f, s).Text(), arena.CursorOf(f, w).Text()"},
 		},
-		fails: []string{"arena_cursor_method_names", "arena_cursor_method_of_another_package"},
+		fails: []string{"arena_cursor_method_names", "arena_cursor_names_of_a_declared_type", "arena_cursor_method_of_another_package"},
 	},
 	{
 		section: arenaPlaces, rule: "A cursor borrows its graph and not the Ref, so a function that returns one is lent the graph",

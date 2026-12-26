@@ -1114,7 +1114,6 @@ func (c *checker) wrappedHelp(r *diag.Diagnostic, n syntax.Node, d genericDecl, 
 		// The optional is not given for what the parameter's optional holds by
 		// itself: a conversion has to say so too.
 		in := T.Elem(T.Underlying(known))
-		pkg, _ := c.keptBy(have, in)
 		// An argument written with `&` has a mistake of its own: the conversion is
 		// shown around the place, and not around a borrow.
 		shown := c.text(where)
@@ -1122,7 +1121,7 @@ func (c *checker) wrappedHelp(r *diag.Diagnostic, n syntax.Node, d genericDecl, 
 			shown = c.text(c.operandOf(where))
 		}
 		switch {
-		case !T.ConvertibleTo(have, in) || pkg >= 0:
+		case !T.ConvertibleTo(have, in) || c.notWritten(have, in):
 			r.Help = []string{"write the type arguments in brackets, `" + c.text(callee) + "[" + list + "](...)`, with a value that is given for `" + c.typeName(in) + "`: `" + c.typeName(have) + "` is not one"}
 		case !alone:
 			// One result of a call that gives several: there is no one expression
@@ -1278,8 +1277,12 @@ func (c *checker) formHelp(r *diag.Diagnostic, p Object, params []types.Type, wa
 	known := T.Subst(want, params, bound)
 	if known != types.Invalid && !T.Mentions(known) && T.ConvertibleTo(have, known) {
 		pkg, _ := c.keptBy(have, known)
+		found, told := c.toldByName(have, known)
 		inner := c.operandOf(where)
 		switch {
+		case told:
+			r.Notes = append(r.Notes, c.toldNote(found))
+			r.Help = c.madeInstead(found, have, known, 0)
 		case pkg >= 0:
 			r.Help = []string{"use what package `" + c.info.Packages[pkg].Path + "` exports to make " + c.a(known)}
 		case lent && c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent:

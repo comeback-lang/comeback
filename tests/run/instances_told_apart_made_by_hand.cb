@@ -1,0 +1,62 @@
+// A value of one instance becomes one of another where the program makes it: from its fields, from
+// its number, or with a function of the package. A conversion that keeps the type argument is one
+// as before.
+package main
+
+import "arena"
+
+type Node struct {
+	kind int
+}
+
+type Symbol struct {
+	name string
+}
+
+type NodeRef arena.Ref[Node]
+
+type MaybeNode = arena.Ref[Node]?
+
+type MaybeNamed = NodeRef?
+
+type ID[T any] struct {
+	n int
+}
+
+type Known[T any] ID[T]
+
+type Length[U any] int
+
+type Pair[A any, B any] struct {
+	first  A
+	second B
+}
+
+func (id ID[T]) next() ID[T] {
+	return ID[T]{n: id.n + 1}
+}
+
+func known[T any](id ID[T]) Known[T] {
+	return Known[T](id)
+}
+
+func main() {
+	symbols := arena.Log[Symbol]{}
+	symbols.Push(Symbol{name: "a"})
+	symbols.Push(Symbol{name: "b"})
+	r := arena.RefFrom[Node](1)
+	println(symbols.Get(arena.RefFrom[Symbol](r.Index())).name)
+	named := NodeRef(r)
+	println(arena.Ref[Node](named).Index())
+	var maybe arena.Ref[Node]? = r
+	again := MaybeNode(MaybeNamed(maybe))
+	println((again or { return }).Index())
+
+	id := ID[Node]{n: 1}.next()
+	other := ID[Symbol]{n: id.n}
+	println(other.n, ID[Symbol](known(other)).n, Known[Node](id).n)
+	feet := Length[Node](3)
+	println(Length[Symbol](int(feet)) + 1)
+	p := Pair[int, Node]{first: 1, second: Node{kind: 2}}
+	println(Pair[int, Node](p).second.kind)
+}

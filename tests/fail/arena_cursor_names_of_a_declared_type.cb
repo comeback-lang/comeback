@@ -1,0 +1,77 @@
+// A type that is declared over a cursor reads as the cursor does, so its methods need names that the
+// value does not use, as those of the cursor do.
+package main
+
+import "arena"
+
+type Inner struct {
+	depth int
+}
+
+func (i Inner) Level() int { return i.depth }
+
+type Left struct {
+	side int
+}
+
+type Right struct {
+	side int
+}
+
+type Node struct {
+	Inner
+	Left
+	Right
+	kind int
+	next arena.Ref[Node]?
+}
+
+func (n Node) Title() string { return "t" }
+
+type File struct {
+	nodes arena.Log[Node]
+}
+
+type Place arena.Cursor[File, Node]
+
+type Again Place
+
+func (p Place) kind() int { return 1 }
+
+func (p Place) Title() string { return "x" }
+
+func (p Place) Level() string { return "x" }
+
+func (p Place) side() int { return 1 }
+
+func (p Place) graph() int { return 1 }
+
+func (a Again) next() int { return 1 }
+
+type Item[K any] struct {
+	key K
+}
+
+type Items[K any] struct {
+	all arena.Log[Item[K]]
+}
+
+type ItemAt[K any] arena.Cursor[Items[K], Item[K]]
+
+func (i ItemAt[K]) key() int { return 1 }
+
+func (i ItemAt[K]) Text() string { return "x" }
+
+type SharedAt arena.Cursor[Sheet, shared Node]
+
+type Sheet struct {
+	nodes arena.Log[shared Node]
+}
+
+func (s SharedAt) depth() int { return 1 }
+
+func main() {
+	f := File{}
+	n := f.nodes.Push(Node{kind: 1})
+	println(Place(arena.CursorOf(f, n)).graph())
+}

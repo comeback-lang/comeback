@@ -443,6 +443,8 @@ func (c *checker) declareCursorMethod(fi int32, whole int32, cursor types.Type, 
 
 // cursorMethodNames holds each method of a cursor to what is read through one, once the types are
 // known: the graph has a Log of the value, and the value has no field and no method of the name.
+// A method of a type that is declared over a cursor is held to the names too, since the type
+// reads as the cursor does.
 func (c *checker) cursorMethodNames() {
 	T := &c.info.Types
 	for _, m := range c.cursorMethods {
@@ -461,40 +463,74 @@ func (c *checker) cursorMethodNames() {
 			}
 			continue
 		}
-		// A selector goes on to what a pointer, or a shared value, leads to.
-		within := of
-		if T.Points(of) || T.Under(of) == types.KindRaw && T.Elem(T.Underlying(of)) != types.Invalid {
-			within = T.Elem(T.Underlying(of))
-			c.complete(within)
-		}
-		sel := T.LookupFrom(within, f.Name, c.at)
-		if sel.Kind == types.NotFound {
+		c.takenByValue(m.fn, of, "")
+	}
+	for fi, f := range c.info.Funcs {
+		if !f.Method || f.dropped || f.Abstract || f.Of != 0 || !T.IsView(f.RecvType) {
 			continue
 		}
-		what, value, at := "field", c.typeName(within), int32(0)
-		if sel.Kind == types.FieldSel {
-			at = c.fieldDecl(within, sel, f.Name)
-		} else {
-			what = "method"
-			if sel.Kind == types.MethodSel || sel.Kind == types.SinkNotPromoted {
-				at = c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).A
-			}
+		cursor := c.cursorUnder(f.RecvType)
+		if cursor == f.RecvType {
+			continue
 		}
-		d := diag.Diagnostic{
-			Code:    diag.Redeclared,
-			Message: "`" + value + "` has a " + what + " `" + f.Name + "` already, which a cursor at " + c.a(of) + " has too",
-			Primary: diag.Label{Span: c.span(c.tree.Node(f.Decl).A), Text: "a method of a cursor needs a name that the value does not use"},
-			Notes:   []string{"a cursor has the fields and the methods of the value that it is at, so `n." + f.Name + "` would mean two things"},
-			Help:    []string{"give the method another name"},
+		graph, of, is := c.cursorOf(cursor)
+		if !is {
+			continue
 		}
-		if sel.Kind == types.Ambiguous {
-			d.Message = "`" + value + "` has the name `" + f.Name + "` more than once already, through what it embeds"
-			d.Notes = []string{"a cursor has the fields and the methods of the value that it is at, and for the value `" + f.Name + "` is ambiguous"}
-		} else if at != 0 {
-			d.Related = []diag.Label{{Span: c.span(at), Text: "the " + what + " is declared here"}}
+		c.enterFile(f.File)
+		c.complete(graph)
+		c.complete(of)
+		if !c.isRefused(graph) && !c.isRefused(of) {
+			c.takenByValue(int32(fi), of, c.typeName(f.RecvType))
 		}
-		c.report(d)
 	}
+}
+
+// takenByValue reports a method whose name the value has too that a cursor is at. over is the
+// type with the method where it is one that is declared over the cursor, and empty for a method of
+// the cursor itself.
+func (c *checker) takenByValue(fi int32, of types.Type, over string) {
+	T := &c.info.Types
+	f := c.info.Funcs[fi]
+	// A selector goes on to what a pointer, or a shared value, leads to.
+	within := of
+	if T.Points(of) || T.Under(of) == types.KindRaw && T.Elem(T.Underlying(of)) != types.Invalid {
+		within = T.Elem(T.Underlying(of))
+		c.complete(within)
+	}
+	sel := T.LookupFrom(within, f.Name, c.at)
+	if sel.Kind == types.NotFound {
+		return
+	}
+	what, value, at := "field", c.typeName(within), int32(0)
+	if sel.Kind == types.FieldSel {
+		at = c.fieldDecl(within, sel, f.Name)
+	} else {
+		what = "method"
+		if sel.Kind == types.MethodSel || sel.Kind == types.SinkNotPromoted {
+			at = c.tree.Node(c.info.Funcs[sel.Method.Func].Decl).A
+		}
+	}
+	has, primary, why := "a cursor at "+c.a(of), "a method of a cursor needs a name that the value does not use", "a cursor has the fields and the methods of the value that it is at"
+	if over != "" {
+		has = article(over)
+		primary = "a method of a type over a cursor needs a name that the value does not use"
+		why = "a type that is declared over a cursor reads as the cursor does: it has the fields and the methods of the value that the cursor is at"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.Redeclared,
+		Message: "`" + value + "` has a " + what + " `" + f.Name + "` already, which " + has + " has too",
+		Primary: diag.Label{Span: c.span(c.tree.Node(f.Decl).A), Text: primary},
+		Notes:   []string{why + ", so `n." + f.Name + "` would mean two things"},
+		Help:    []string{"give the method another name"},
+	}
+	if sel.Kind == types.Ambiguous {
+		d.Message = "`" + value + "` has the name `" + f.Name + "` more than once already, through what it embeds"
+		d.Notes = []string{why + ", and for the value `" + f.Name + "` is ambiguous"}
+	} else if at != 0 {
+		d.Related = []diag.Label{{Span: c.span(at), Text: "the " + what + " is declared here"}}
+	}
+	c.report(d)
 }
 
 // declaredWith returns a type that is declared over a cursor and has a method of the name that this

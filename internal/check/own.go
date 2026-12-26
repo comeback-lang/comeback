@@ -1879,7 +1879,9 @@ func (c *checker) lentRenamed(node int32, x operand, asked types.Type, context s
 	if decl != 0 {
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
-	if T.IsCopy(found) {
+	if apart, told := c.toldByName(found, asked); told {
+		d.Notes, d.Help = []string{c.toldNote(apart)}, c.madeInstead(apart, found, asked, 0)
+	} else if T.IsCopy(found) {
 		d.Help = []string{"declare a variable of type `" + c.typeName(asked) + "` that is given the value by a conversion, and lend that; what is written through the borrow is then written to that variable"}
 		if c.tree.Node(c.strip(inner)).Kind == syntax.NodeIdent {
 			name := c.spare("lent", "given")

@@ -1582,7 +1582,7 @@ func (c *checker) paramRelabels(node int32, found types.Type, target types.Type)
 	if T.IsParam(a) == T.IsParam(b) {
 		return false
 	}
-	if pkg, _ := c.keptBy(found, target); pkg >= 0 {
+	if c.notWritten(found, target) {
 		return false
 	}
 	return !c.oneOfSeveral(node)
@@ -1638,10 +1638,7 @@ func (c *checker) paramStep(v types.Type, target types.Type) (middle types.Type,
 	if !T.ConvertibleTo(v, middle) || !T.ConvertibleTo(middle, target) {
 		return none, none, false
 	}
-	if pkg, _ := c.keptBy(v, middle); pkg >= 0 {
-		return none, none, false
-	}
-	if pkg, _ := c.keptBy(middle, target); pkg >= 0 {
+	if c.notWritten(v, middle) || c.notWritten(middle, target) {
 		return none, none, false
 	}
 	return middle, param, into
@@ -1734,7 +1731,13 @@ func (c *checker) renamedApartWrong(x operand, target types.Type, context string
 		c.report(d)
 		return
 	}
-	if c.oneOfSeveral(x.node) {
+	if found, told := c.toldByName(x.typ, target); told {
+		shown := x.node
+		if c.oneOfSeveral(x.node) {
+			shown = 0 // the call gives several values, and no part of it is this one
+		}
+		d.Notes, d.Help = []string{c.toldNote(found)}, c.madeInstead(found, x.typ, target, shown)
+	} else if c.oneOfSeveral(x.node) {
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(x.typ) + "`: `" + c.convName(target) + "(...)`"}
 	} else {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.convName(target) + "(" + c.tree.Text(x.node) + ")", Text: "convert it"}}
@@ -2236,7 +2239,7 @@ func (c *checker) conversionFix(x operand, y operand) []diag.Fix {
 	case T.Bits(y.typ) > T.Bits(x.typ):
 		from, to = x, y
 	}
-	if pkg, _ := c.keptBy(from.typ, to.typ); pkg >= 0 {
+	if c.notWritten(from.typ, to.typ) {
 		return []diag.Fix{}
 	}
 	return []diag.Fix{{
@@ -2505,6 +2508,7 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 			Notes: []string{"comeback, like Go, never converts between types by itself"},
 			Fixes: c.conversionFix(before, after),
 		}
+		c.toldBeside(&d, before, after)
 		for _, pair := range [][2]operand{{before, after}, {after, before}} {
 			other := pair[1]
 			c.starWanted(&d, pair[0].node, pair[0].typ, false, func(elem types.Type) bool {
@@ -2883,7 +2887,7 @@ func (c *checker) conversion(node int32, target types.Type) operand {
 	if y.mode == modeInvalid || from == types.Invalid {
 		return y
 	}
-	if c.conversionElsewhere(node, from, target) {
+	if c.conversionApart(node, from, target) || c.conversionElsewhere(node, from, target) {
 		return invalid()
 	}
 	return y
