@@ -558,19 +558,19 @@ func TestReachesOfOnePlace(t *testing.T) {
 
 	// A list that names one borrow twice tells more than one that names two borrows.
 	twice, two := reach{place: place, made: []stand{now(2, 1, 0), now(2, 1, 0)}}, reach{place: place, made: []stand{now(2, 1, 0), now(3, 1, 0)}}
-	if sameTold(twice, two) || sameTold(two, twice) || !sameTold(two, two) {
+	if sameTold(&twice, &two) || sameTold(&two, &twice) || !sameTold(&two, &two) {
 		t.Errorf("sameTold does not go both ways")
 	}
 	with, other := reach{place: place, made: []stand{}, facts: fact(2, 0, 0, 10)}, reach{place: place, made: []stand{}, facts: fact(2, 1, 1, 10)}
-	if same(with, other) || !same(with, with) {
+	if same(&with, &other) || !same(&with, &with) {
 		t.Errorf("same does not look at the facts")
 	}
 
 	// A place that was followed to its end on one way and not on another is one place
 	// toward the limit, and two reaches.
 	followed, not := reach{place: place}, reach{place: place, deep: true}
-	if onePlace(followed, not) || !oneSpot(followed, not) {
-		t.Errorf("onePlace %v, oneSpot %v for a place that was followed and not", onePlace(followed, not), oneSpot(followed, not))
+	if onePlace(&followed, &not) || !oneSpot(&followed, &not) {
+		t.Errorf("onePlace %v, oneSpot %v for a place that was followed and not", onePlace(&followed, &not), oneSpot(&followed, &not))
 	}
 	b = reaches{reach: []reach{followed, not, {place: fieldsOf(0, 2)}}}
 	if places(&b) != 2 || placesOf(&b, followed) != 2 || placesOf(&b, reach{place: fieldsOf(1)}) != 0 {

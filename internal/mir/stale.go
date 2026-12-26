@@ -283,7 +283,7 @@ const (
 // referred to a place of so many steps, or to a part of it that was not followed, and
 // the steps from there begin at off in the tail.
 func through(made []stand, d int32, stem int, deep bool, off int) []stand {
-	out := []stand{}
+	out := make([]stand, 0, len(made)+1)
 	out = append(out, made...)
 	known := 0
 	for _, b := range made {
@@ -330,7 +330,7 @@ func withUnknown(made []stand, d int32) []stand {
 // further returns a tail with more steps, an index taken for any index, and whether
 // that is still short enough to keep.
 func further(tail []Proj, steps []Proj) ([]Proj, bool) {
-	out := []Proj{}
+	out := make([]Proj, 0, len(tail)+len(steps))
 	out = append(out, tail...)
 	for _, step := range steps {
 		if step.Kind == ProjIndex {
@@ -373,14 +373,7 @@ func away(r reach, k int) []Proj {
 
 // inside reports whether a place is another one or a part of it, indices apart.
 func inside(part Place, whole Place) bool {
-	if len(part.Proj) < len(whole.Proj) {
-		return false
-	}
-	head := Place{Global: part.Global, Root: part.Root, Proj: []Proj{}}
-	for k := 0; k < len(whole.Proj); k++ {
-		head.Proj = append(head.Proj, part.Proj[k])
-	}
-	return samePlaces(head, whole)
+	return part.Global == whole.Global && part.Root == whole.Root && alikeSteps(part, whole) == len(whole.Proj)
 }
 
 // sameSteps reports whether two lists of steps are written alike, indices apart.
@@ -654,7 +647,7 @@ func byResult(r reach, call int32, result int32) reach {
 
 // bothKin gives a reach the results that two reaches were both reached by.
 func bothKin(one reach, other reach) reach {
-	if sameKin(one, other) {
+	if sameKin(&one, &other) {
 		return one
 	}
 	kin := []int32{}
@@ -666,7 +659,7 @@ func bothKin(one reach, other reach) reach {
 }
 
 // sameKin reports whether two reaches were reached by the same results.
-func sameKin(a reach, b reach) bool {
+func sameKin(a *reach, b *reach) bool {
 	return a.some == b.some && sameFacts(a.kin, b.kin)
 }
 
@@ -737,7 +730,7 @@ func since(a reach, b reach) bool {
 // right: a count of places back that is not marked is of the time that the fact about the
 // borrow is of.
 func madeBefore(made []stand, d int32, anew bool, at int32) ([]stand, bool) {
-	out := []stand{}
+	out := make([]stand, 0, len(made))
 	other := false
 	for _, b := range made {
 		switch {
@@ -833,7 +826,7 @@ func among(list []int32, d int32) bool {
 // withAll returns a rising list of numbers with those of another one, and whether that
 // added any.
 func withAll(list []int32, more []int32) ([]int32, bool) {
-	out := []int32{}
+	out := make([]int32, 0, len(list)+len(more))
 	added := false
 	i, j := 0, 0
 	for i < len(list) || j < len(more) {
@@ -1014,7 +1007,7 @@ func (c *staleCheck) unmade(d int32, anew bool) {
 		if fewer {
 			// Two reaches of one place may be known alike now: they become one.
 			old := c.st[i].reach
-			c.st[i].reach = []reach{}
+			c.st[i].reach = make([]reach, 0, len(old))
 			for _, r := range old {
 				c.add(&c.st[i], r)
 			}
@@ -1700,7 +1693,7 @@ func samePlaces(a Place, b Place) bool {
 }
 
 // sameOwner reports whether two reaches start at one owner and are of one kind.
-func sameOwner(a reach, b reach) bool {
+func sameOwner(a *reach, b *reach) bool {
 	return a.place.Global == b.place.Global && a.place.Root == b.place.Root && a.hold == b.hold && a.keep == b.keep && a.then == b.then && a.by == b.by && a.led == b.led && a.view == b.view && a.back == b.back && a.slot == b.slot
 }
 
@@ -1781,7 +1774,7 @@ func told(have reach, r reach) []stand {
 	out := []stand{}
 	for i, b := range have.made {
 		switch {
-		case tells(have, i, r):
+		case tells(&have, i, &r):
 			out = append(out, b)
 		case lists(r.made, b.d):
 			out = withUnknown(out, b.d)
@@ -1802,7 +1795,7 @@ func lists(made []stand, d int32) bool {
 
 // tells reports whether what the list of a reach says of the borrow at i is so of another
 // reach of the same place.
-func tells(have reach, i int, r reach) bool {
+func tells(have *reach, i int, r *reach) bool {
 	b := have.made[i]
 	if b.back == unknownBack {
 		return lists(r.made, b.d)
@@ -1827,7 +1820,7 @@ func tells(have reach, i int, r reach) bool {
 
 // awayLen returns how many steps away gives, and awayStep the one at n: the two say what
 // away says, and make no list.
-func awayLen(r reach, k int) int {
+func awayLen(r *reach, k int) int {
 	n := len(r.tail) - int(r.made[k].off)
 	if n < 0 {
 		n = 0
@@ -1838,7 +1831,7 @@ func awayLen(r reach, k int) int {
 	return n
 }
 
-func awayStep(r reach, k int, n int) Proj {
+func awayStep(r *reach, k int, n int) Proj {
 	if stem := int(r.made[k].stem); stem >= 0 && stem < len(r.place.Proj) {
 		if n < len(r.place.Proj)-stem {
 			return r.place.Proj[stem+n]
@@ -1850,7 +1843,7 @@ func awayStep(r reach, k int, n int) Proj {
 
 // sameAway reports whether the steps from what two listed borrows referred to are
 // written alike, indices apart.
-func sameAway(a reach, i int, b reach, j int) bool {
+func sameAway(a *reach, i int, b *reach, j int) bool {
 	n := awayLen(a, i)
 	if n != awayLen(b, j) {
 		return false
@@ -1867,19 +1860,19 @@ func sameAway(a reach, i int, b reach, j int) bool {
 // onePlace reports whether two reaches are of one place and of one kind. Such reaches
 // differ in what the borrows tell of them and in whether a function value writes them,
 // and in nothing else.
-func onePlace(a reach, b reach) bool {
-	return samePlaces(a.place, b.place) && sameOwner(a, b) && a.all == b.all && a.deep == b.deep && a.any == b.any
+func onePlace(a *reach, b *reach) bool {
+	return a.deep == b.deep && a.any == b.any && oneSpot(a, b)
 }
 
 // oneSpot reports whether two reaches are of one place and of one kind, whether or not
 // each was followed to its end: that is what counts as one place toward maxReach.
-func oneSpot(a reach, b reach) bool {
-	return samePlaces(a.place, b.place) && sameOwner(a, b) && a.all == b.all
+func oneSpot(a *reach, b *reach) bool {
+	return a.all == b.all && sameOwner(a, b) && samePlaces(a.place, b.place)
 }
 
 // sameTold reports whether the borrows tell the same of two reaches of one place: each
 // borrow in the list of one tells the same in the list of the other.
-func sameTold(a reach, b reach) bool {
+func sameTold(a *reach, b *reach) bool {
 	if len(a.made) != len(b.made) {
 		return false
 	}
@@ -1897,8 +1890,8 @@ func sameTold(a reach, b reach) bool {
 }
 
 // same reports whether two reaches are the same in everything the pass keeps of them.
-func same(a reach, b reach) bool {
-	if !onePlace(a, b) || !sameKin(a, b) || a.writes != b.writes || a.sum != b.sum || len(a.made) != len(b.made) || len(a.tail) != len(b.tail) || !sameFacts(a.facts, b.facts) {
+func same(a *reach, b *reach) bool {
+	if a.writes != b.writes || a.sum != b.sum || len(a.made) != len(b.made) || len(a.tail) != len(b.tail) || !onePlace(a, b) || !sameKin(a, b) || !sameFacts(a.facts, b.facts) {
 		return false
 	}
 	for i := range a.made {
@@ -1916,7 +1909,7 @@ func both(one reach, other reach) (reach, bool) {
 	made := told(one, other)
 	facts := bothFacts(one.facts, other.facts)
 	kin := bothKin(one, other)
-	changed := !one.sum || !sameMade(made, one.made) || (other.writes && !one.writes) || !sameFacts(facts, one.facts) || !sameKin(kin, one)
+	changed := !one.sum || !sameMade(made, one.made) || (other.writes && !one.writes) || !sameFacts(facts, one.facts) || !sameKin(&kin, &one)
 	one.kin, one.some = kin.kin, kin.some
 	one.facts = facts
 	one.made, one.tail = trimmed(made, one.tail)
@@ -1929,10 +1922,10 @@ func both(one reach, other reach) (reach, bool) {
 // followed to its end on one way and not on another is one place.
 func places(b *reaches) int {
 	n := 0
-	for i, r := range b.reach {
+	for i := range b.reach {
 		first := true
 		for j := 0; j < i && first; j++ {
-			first = !oneSpot(b.reach[j], r)
+			first = !oneSpot(&b.reach[j], &b.reach[i])
 		}
 		if first {
 			n++
@@ -1944,10 +1937,10 @@ func places(b *reaches) int {
 // placesOf returns how many places of the owner and kind of a reach a local has.
 func placesOf(b *reaches, r reach) int {
 	n := 0
-	for i, have := range b.reach {
-		first := sameOwner(have, r)
+	for i := range b.reach {
+		first := sameOwner(&b.reach[i], &r)
 		for j := 0; j < i && first; j++ {
-			first = !oneSpot(b.reach[j], have)
+			first = !oneSpot(&b.reach[j], &b.reach[i])
 		}
 		if first {
 			n++
@@ -1976,15 +1969,16 @@ func placesOf(b *reaches, r reach) int {
 // alone tell, as they do for a reach that was never reached through a borrow.
 func known(b *reaches, r reach) (bool, bool) {
 	at, count, sum := -1, 0, r.sum
-	for i, have := range b.reach {
-		if !onePlace(have, r) {
+	for i := range b.reach {
+		have := &b.reach[i]
+		if !onePlace(have, &r) {
 			continue
 		}
-		if !have.sum && !r.sum && sameKin(have, r) && sameTold(have, r) {
+		if !have.sum && !r.sum && sameKin(have, &r) && sameTold(have, &r) {
 			facts := bothFacts(have.facts, r.facts)
 			if (r.writes && !have.writes) || !sameFacts(facts, have.facts) {
-				b.reach[i].writes = have.writes || r.writes
-				b.reach[i].facts = facts
+				have.writes = have.writes || r.writes
+				have.facts = facts
 				return true, true
 			}
 			return true, false
@@ -2001,18 +1995,20 @@ func known(b *reaches, r reach) (bool, bool) {
 	if count == 1 && b.reach[at].sum && !(r.writes && !b.reach[at].writes) {
 		// The place is kept in one reach already. Where every borrow of its list tells
 		// the same of the new reach, it stays as it is.
-		kept := sameFacts(bothFacts(b.reach[at].facts, r.facts), b.reach[at].facts) && sameKin(bothKin(b.reach[at], r), b.reach[at])
-		for i := 0; i < len(b.reach[at].made) && kept; i++ {
-			kept = tells(b.reach[at], i, r)
+		have := &b.reach[at]
+		kin := bothKin(*have, r)
+		kept := sameFacts(bothFacts(have.facts, r.facts), have.facts) && sameKin(&kin, have)
+		for i := 0; i < len(have.made) && kept; i++ {
+			kept = tells(have, i, &r)
 		}
 		if kept {
 			return true, false
 		}
 	}
 	one, changed := b.reach[at], count > 1
-	rest := []reach{}
+	rest := make([]reach, 0, len(b.reach))
 	for i, have := range b.reach {
-		if i != at && onePlace(have, r) {
+		if i != at && onePlace(&have, &r) {
 			one, _ = both(one, have)
 			continue
 		}
@@ -2036,14 +2032,16 @@ func known(b *reaches, r reach) (bool, bool) {
 // most places of, so that the places of another owner stay known.
 func (c *staleCheck) add(b *reaches, r reach) bool {
 	c.work += 1 + len(b.reach)
-	for _, have := range b.reach {
-		if r.all && sameOwner(have, r) && inside(have.place, r.place) && !(have.all && samePlaces(have.place, r.place)) {
+	for i := 0; i < len(b.reach) && r.all; i++ {
+		have := &b.reach[i]
+		if sameOwner(have, &r) && inside(have.place, r.place) && !(have.all && samePlaces(have.place, r.place)) {
 			// A place that is given up on one way in, and followed on another.
 			return c.gather(b, r, len(r.place.Proj))
 		}
 	}
-	for _, have := range b.reach {
-		if have.all && sameOwner(have, r) && inside(r.place, have.place) {
+	for i := range b.reach {
+		have := &b.reach[i]
+		if have.all && sameOwner(have, &r) && inside(r.place, have.place) {
 			r = loose(r, len(have.place.Proj))
 			break
 		}
@@ -2053,7 +2051,7 @@ func (c *staleCheck) add(b *reaches, r reach) bool {
 	}
 	fits := len(b.reach) < maxReach
 	for i := 0; i < len(b.reach) && !fits; i++ {
-		fits = oneSpot(b.reach[i], r)
+		fits = oneSpot(&b.reach[i], &r)
 	}
 	if fits || places(b) < maxReach {
 		b.reach = append(b.reach, r)
@@ -2070,7 +2068,7 @@ func (c *staleCheck) add(b *reaches, r reach) bool {
 	if at < 0 {
 		k := len(r.place.Proj)
 		for _, have := range b.reach {
-			if n := alikeSteps(have.place, r.place); sameOwner(have, r) && n < k {
+			if n := alikeSteps(have.place, r.place); sameOwner(&have, &r) && n < k {
 				k = n
 			}
 		}
@@ -2079,7 +2077,7 @@ func (c *staleCheck) add(b *reaches, r reach) bool {
 	first := b.reach[at]
 	k := len(first.place.Proj)
 	for _, have := range b.reach {
-		if n := alikeSteps(have.place, first.place); sameOwner(have, first) && n < k {
+		if n := alikeSteps(have.place, first.place); sameOwner(&have, &first) && n < k {
 			k = n
 		}
 	}
@@ -2096,7 +2094,7 @@ func (c *staleCheck) gather(b *reaches, r reach, k int) bool {
 	kept := reaches{reach: []reach{}}
 	part := reaches{reach: []reach{whole}}
 	for _, have := range b.reach {
-		if !sameOwner(have, r) || !inside(have.place, whole.place) {
+		if !sameOwner(&have, &r) || !inside(have.place, whole.place) {
 			kept.reach = append(kept.reach, have)
 			continue
 		}
@@ -2136,7 +2134,7 @@ func extend(r reach, steps []Proj) reach {
 	if r.deep || len(steps) == 0 {
 		return r
 	}
-	proj := []Proj{}
+	proj := make([]Proj, 0, len(r.place.Proj)+len(steps))
 	proj = append(proj, r.place.Proj...)
 	for _, step := range steps {
 		if len(proj) == maxReachDepth {
@@ -4346,19 +4344,20 @@ func (c *staleCheck) join(to int32, state *blockState) bool {
 				changed = true
 			}
 		}
-		for _, r := range from.reach {
+		for k := range from.reach {
+			r := &from.reach[k]
 			c.work++
 			held := false
 			for i := 0; i < len(have.reach) && !held; i++ {
 				c.work++
-				held = same(have.reach[i], r)
+				held = same(&have.reach[i], r)
 			}
 			if held {
 				// The state has this reach as it is: most of them, on most rounds.
 				continue
 			}
 			before := have.lost
-			if c.add(have, r) && !(before && have.lost) {
+			if c.add(have, *r) && !(before && have.lost) {
 				changed = true
 			}
 		}
@@ -4401,10 +4400,11 @@ func (c *staleCheck) alikeBut(to int32, state blockState, facts bool) bool {
 				return false
 			}
 		}
-		for _, r := range b.reach {
-			found := false
-			for _, o := range a.reach {
-				found = found || (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && sameKin(o, r) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
+		for i := range b.reach {
+			r, found := &b.reach[i], false
+			for j := 0; j < len(a.reach) && !found; j++ {
+				o := &a.reach[j]
+				found = (samePlaces(o.place, r.place) && o.deep == r.deep && o.hold == r.hold && o.writes == r.writes && o.keep == r.keep && o.then == r.then && o.slot == r.slot && o.all == r.all && o.sum == r.sum && o.by == r.by && o.led == r.led && o.view == r.view && o.back == r.back && sameKin(o, r) && (!facts || sameFacts(o.facts, r.facts)) && sameMade(o.made, r.made) && sameSteps(o.tail, r.tail))
 			}
 			if !found {
 				return false
