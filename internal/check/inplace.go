@@ -34,6 +34,120 @@ func (c *checker) unwrapsTo(node int32) {
 	for _, at := range c.ahead(node).unwraps {
 		c.info.InPlace[at] = true
 	}
+	for node != 0 {
+		node = c.strip(node)
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeOr:
+			c.toPlace[node] = true
+			node = n.A
+		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeUnary, syntax.NodeTypeAssert:
+			node = n.A
+		default:
+			node = 0
+		}
+	}
+}
+
+// lendsHere reports whether an `or` stands on the way to the place that a function which lends
+// returns, or is the whole of it.
+func (c *checker) lendsHere(or int32) bool {
+	if c.orLends == or {
+		return true
+	}
+	for node := c.returning; node != 0; {
+		node = c.strip(node)
+		if node == or {
+			return c.info.InPlace[or]
+		}
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeOr, syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeUnary, syntax.NodeTypeAssert:
+			node = n.A
+		case syntax.NodeCall:
+			if c.convertedAhead(node) == types.Invalid {
+				return false
+			}
+			node = c.tree.ListAt(n.B, 0)
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// takenOnWay is whyTaken for the outermost `or` on the way to what is checked at a node, which
+// takes a value out of its place where the place was asked for.
+func (c *checker) takenOnWay(node int32) []string {
+	for node != 0 {
+		node = c.strip(node)
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeOr:
+			if why := c.whyTaken(node, c.info.TypeOf[c.strip(n.A)]); len(why) > 0 {
+				return why
+			}
+			node = n.A
+		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeUnary, syntax.NodeTypeAssert:
+			node = n.A
+		default:
+			return []string{}
+		}
+	}
+	return []string{}
+}
+
+// whyTaken returns the note that says why an `or` on the way to a place that is lent takes what
+// it finds out of a place of type t, where another one would leave it there, or nothing.
+func (c *checker) whyTaken(or int32, t types.Type) []string {
+	T := &c.info.Types
+	if or == 0 {
+		return []string{}
+	}
+	if !c.toPlace[or] {
+		if name := c.calledOn(or); name != "" {
+			return []string{"what this `or` gives is what `" + name + "` is called on: a value of its own, so that `" + name + "` would lend a part of that. A variable that borrows it, `v := &" + c.text(c.tree.Node(or).A) + " or { ... }`, is a place that stays, and `v." + name + "(...)` lends a part of it"}
+		}
+		return []string{}
+	}
+	n := c.tree.Node(or)
+	held := "what `" + c.text(n.A) + "` holds"
+	switch {
+	case !c.leavesAhead(n.C):
+		return []string{"the block of this `or` gives a value to use instead, and that is in no place: so " + held + " is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`"}
+	case T.Under(t) == types.KindResult && !T.IsCopy(T.Err(t)):
+		return []string{"this `or` " + pick(c.tree.Node(n.C).Kind == syntax.NodeReturn, "passes the error on", "gives the error to its block") + ", and " + c.a(T.Err(t)) + " is moved: so the whole result is taken out. In `v := &" + c.text(n.A) + " or { ... }` the block borrows the error, and " + held + " stays where it is"}
+	}
+	return []string{}
+}
+
+// calledOn returns the name of the method that lends and is called on what an `or` gives, where a
+// function that lends returns what the call gives or a part of it, or "".
+func (c *checker) calledOn(or int32) string {
+	if c.returned == 0 || !c.info.Lends(c.info.Funcs[c.returnsFrom()]) {
+		return ""
+	}
+	name := ""
+	for node := c.returned; node != 0; {
+		node = c.strip(node)
+		if node == or {
+			return name
+		}
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeOr, syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeUnary, syntax.NodeTypeAssert:
+			node = n.A
+		case syntax.NodeCall:
+			callee := c.tree.Node(c.strip(n.A))
+			if callee.Kind != syntax.NodeSelector {
+				return ""
+			}
+			name, node = c.tree.Name(callee.B), callee.A
+		default:
+			return ""
+		}
+	}
+	return ""
 }
 
 // unwrapsIn reports whether an `or` stands on the way to a place, whatever it does.
@@ -232,7 +346,8 @@ func (c *checker) convertedAhead(node int32) types.Type {
 
 // leavesAhead reports whether the handler of an `or` leaves, as far as that shows before it is
 // checked: it is a `return`, or a block that does not end in a value. A block that neither
-// leaves nor gives a value is a mistake, which its check reports.
+// leaves nor gives a value, as one that ends in a call of `println`, is a mistake, which its
+// check reports: that it has to leave.
 func (c *checker) leavesAhead(handler int32) bool {
 	h := c.tree.Node(handler)
 	if h.Kind == syntax.NodeReturn {
@@ -240,24 +355,34 @@ func (c *checker) leavesAhead(handler int32) bool {
 	}
 	count := c.tree.ListLen(h.A)
 	if count == 0 {
-		return false
+		return true
 	}
 	last := c.tree.Node(c.tree.ListAt(h.A, count-1))
 	if last.Kind != syntax.NodeExprStmt {
 		return true
 	}
-	call := c.tree.Node(c.strip(last.A))
-	if call.Kind != syntax.NodeCall || c.tree.Node(c.strip(call.A)).Kind != syntax.NodeIdent {
+	call := c.strip(last.A)
+	if c.tree.Node(call).Kind != syntax.NodeCall {
 		return false
 	}
-	name := c.tree.Name(c.strip(call.A))
+	callee := c.strip(c.tree.Node(call).A)
+	for c.tree.Node(callee).Kind == syntax.NodeSelector {
+		callee = c.strip(c.tree.Node(callee).A)
+	}
+	if c.tree.Node(callee).Kind != syntax.NodeIdent {
+		return false
+	}
+	name := c.tree.Name(callee)
 	for i := 0; i < count-1; i++ {
 		if c.introduces(c.tree.ListAt(h.A, i), name, false) {
 			return false // a name of the block, which nothing is known of yet
 		}
 	}
-	o := c.info.Objects[c.lookup(name)]
-	return o.Kind == ObjBuiltin && o.Builtin == BuiltinPanic
+	if o := c.info.Objects[c.lookup(name)]; o.Kind == ObjBuiltin {
+		return o.Builtin == BuiltinPanic || o.Builtin == BuiltinPrint || o.Builtin == BuiltinPrintln
+	}
+	fi := c.calledBefore(call)
+	return fi >= 0 && len(c.info.Funcs[fi].Results) == 0 && !c.info.Funcs[fi].Fails
 }
 
 // placeIn is bare for a place: it looks into an `or` that unwraps in place as well, and into the

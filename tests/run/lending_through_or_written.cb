@@ -1,0 +1,86 @@
+package main
+
+// What a function lends through an `or` is written where it is: a copied type is not copied on
+// the way, an element, an entry and a result change in their places.
+
+type P struct {
+	x  int
+	ys [3]int
+}
+
+type Conn struct {
+	base P?
+	res  P ! E
+	many map[string]P
+	list [](P?)
+}
+
+type E struct{ code int }
+
+func (e E) Error() string { return "e" }
+
+func (c inout Conn) X() int from c { return (c.base or { panic("no base") }).x }
+
+func (c inout Conn) Y(i int) int from c { return (c.base or { panic("no base") }).ys[i] }
+
+func (c inout Conn) R() (int ! E) from c { return (c.res or return).x }
+
+func (c inout Conn) M(k string) int? from c { return (c.many[k] or { return none }).x }
+
+func (c inout Conn) L(i int) P from c { return c.list[i] or { panic("none there") } }
+
+func (c inout Conn) LX(i int) int from c { return (c.list[i] or { panic("none there") }).x }
+
+type Two struct {
+	one []int?
+	two map[string][]int
+	n   int
+}
+
+func (t inout Two) Sides() ([]int, int, []int) from t {
+	return (t.one or { panic("a") }), t.n, (t.two["k"] or { panic("b") })[1:]
+}
+
+func gen[T any](xs inout [](T?), i int) T from xs { return xs[i] or { panic("none") } }
+
+type Pair[T any] struct {
+	a T
+	b int
+}
+
+func gen2[T any](p inout Pair[T]?) T from p { return (p or { panic("none") }).a }
+
+func main() {
+	c := Conn{base: P{x: 1, ys: [3]int{1, 2, 3}}, res: P{x: 5, ys: [3]int{}}, many: map[string]P{"a": P{x: 7, ys: [3]int{}}}, list: [](P?){P{x: 9, ys: [3]int{}}, none}}
+	c.X() = 10
+	c.Y(1) += 5
+	r := &c.R() or { return }
+	r += 1
+	m := &c.M("a") or { return }
+	m *= 2
+	c.L(0).x++
+	c.LX(0) += 100
+	t := Two{one: []int{1, 2}, two: map[string][]int{"k": []int{3, 4}}, n: 1}
+	{
+		a, _, b := &t.Sides()
+		a[0] = 11
+		b[0] = 44
+	}
+	if one := &t.one {
+		println(one[0], one[1])
+	}
+	if two := &t.two["k"] {
+		println(two[0], two[1])
+	}
+	if b := c.base {
+		println(b.x, b.ys[1])
+	}
+	println((c.res or { return }).x, (c.many["a"] or { return }).x, (c.list[0] or { return }).x)
+	gen(&c.list, 0).x = 3
+	var o Pair[[]int]? = (Pair[[]int]{a: []int{1}, b: 2})
+	gen2(&o)[0] = 4
+	if v := &o {
+		println(v.a[0], v.b)
+	}
+	println((c.list[0] or { return }).x)
+}

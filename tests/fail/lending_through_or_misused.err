@@ -1,0 +1,68 @@
+error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `c`, which the caller lent
+  at fail/lending_through_or_misused.cb:23:10
+   |
+22 | func (c Conn) Spare() []byte from c {
+   |       ~ `c` is declared in the default mode, which borrows it from the caller
+23 |     return (c.base or { Base{name: []byte("spare")} }).name
+   |             ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.base` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to store a copy of its own, write `clone(c.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &c.base or { ... }`, and use `v`
+
+error[E0701]: `c.res` cannot be unwrapped as a value: that would move what it holds out of the receiver `c`, which the caller lent
+  at fail/lending_through_or_misused.cb:27:10
+   |
+26 | func (c Conn) Failed() []byte from c {
+   |       ~ `c` is declared in the default mode, which borrows it from the caller
+27 |     return (c.res or { panic("failed") }).name
+   |             ^^^^^ a `Base ! Err` is moved, not copied
+   |
+note: a `Base ! Err` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: this `or` gives the error to its block, and an `Err` is moved: so the whole result is taken out. In `v := &c.res or { ... }` the block borrows the error, and what `c.res` holds stays where it is
+help: to store a copy of its own, write `clone(c.res)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &c.res or { ... }`, and use `v`
+
+error[E1501]: `(made() or { panic("none") }).name` is no place of `c`, and `Made` returns only what it lends from there
+  at fail/lending_through_or_misused.cb:31:9
+   |
+30 | func (c Conn) Made() []byte from c {
+   |                             ~~~~~~ what `Made` returns borrows from `c`
+31 |     return (made() or { panic("none") }).name
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this value is made here, and nobody would own it once `Made` has returned
+   |
+note: a result `from c` is lent and not given: the caller uses it where it is, in `c`, and frees nothing. So what is returned is a place of `c`: the receiver itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause, and return `clone(...)` where a part of `c` is returned
+
+error[E1501]: `(d.base or { panic("none") }).name` is no place of `c`, and `Other` returns only what it lends from there
+  at fail/lending_through_or_misused.cb:35:9
+   |
+34 | func (c Conn) Other(d Conn) []byte from c {
+   |                     ~ the parameter `d` is not what the clause names
+   |                                    ~~~~~~ what `Other` returns borrows from `c`
+35 |     return (d.base or { panic("none") }).name
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is a place of `d`, which the caller lent only while `Other` runs
+   |
+note: a result `from c` is lent and not given: the caller uses it where it is, in `c`, and frees nothing. So what is returned is a place of `c`: the receiver itself, or a field, an element or a window of it
+help: to lend the caller a place of `d`, name that
+   |
+34 | func (c Conn) Other(d Conn) []byte from d {
+   |                                         ~
+
+error[E1501]: `(x or { panic("none") }).name` is no place of `c`, and `Local` returns only what it lends from there
+  at fail/lending_through_or_misused.cb:40:9
+   |
+38 | func (c Conn) Local() []byte from c {
+   |                              ~~~~~~ what `Local` returns borrows from `c`
+39 |     x := made()
+   |     ~ `x` is declared here
+40 |     return (x or { panic("none") }).name
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `x` belongs to `Local`, and is gone when the function returns
+   |
+note: a result `from c` is lent and not given: the caller uses it where it is, in `c`, and frees nothing. So what is returned is a place of `c`: the receiver itself, or a field, an element or a window of it
+help: to return values that the caller owns, remove the `from` clause
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

@@ -1,0 +1,12 @@
+1 2 3 3 cd 4 5 6
+none
+10 20 60
+1 1
+  freed 10
+  freed 20
+true
+end
+  freed 3
+  freed 4
+  freed 5
+  freed 60

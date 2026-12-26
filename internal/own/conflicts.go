@@ -934,8 +934,15 @@ func (c *checker) breaks(ls loans, x clash) {
 	}
 	if at := ls.wrote[x.loan]; l.kind == loanExcl && d.Code == diag.UsedWhileLent && at.found && at.returned && around(x.use, l.span) && around(x.use, x.acc.span) {
 		// Two values of one `return`.
-		if !c.lentResult(x.use, x.acc.span) {
+		one := c.oneResult(x.use, l.span, x.acc.span)
+		if one || !x.acc.how.changes() || !c.lentResult(x.use, x.acc.span) {
 			c.valueWords(&d, x, what, lent, l.span)
+			if one {
+				d.Notes = []string{"what the caller is lent is found from left to right, and a place that is lent for writing is left to the caller alone from there on: also what stands in brackets behind it uses `" + c.f.Locals[l.place.Root].Name + "` too late"}
+			}
+			if one || c.lentResult(x.use, x.acc.span) {
+				d.Help = []string{"make this value before the `return`: hold it in a variable, and write the variable here"}
+			}
 			c.diags = append(c.diags, d)
 			return
 		}

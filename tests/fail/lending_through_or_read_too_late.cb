@@ -1,0 +1,34 @@
+// What stands behind an `or` in a place that is lent for writing comes after the place was lent.
+package main
+
+type Base struct {
+	tab  [4]int
+	name []byte
+}
+
+type Conn struct {
+	base  Base?
+	plain Base
+	n     int
+}
+
+func (c Conn) idx() int { return c.n }
+
+func (c inout Conn) next() int {
+	c.n++
+	return c.n
+}
+
+func (c inout Conn) A() int from c { return (c.base or { panic("gone") }).tab[c.idx()] }
+
+func (c inout Conn) B() []byte from c { return (c.base or { panic("gone") }).name[c.next():] }
+
+func (c inout Conn) D() ([]byte, []byte) from c {
+	return (c.base or { panic("gone") }).name, c.plain.name[c.idx():]
+}
+
+func (c inout Conn) E() ([]byte, []byte) from c {
+	return c.plain.name, c.plain.name
+}
+
+func main() {}

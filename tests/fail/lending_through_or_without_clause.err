@@ -1,0 +1,220 @@
+error[E0701]: `a.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `a`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:24:39
+   |
+24 | func (a Conn) Name() []byte { return (a.base or { panic("no base") }).name }
+   |       ~ `a` is declared in the default mode, which borrows it from the caller
+   |                                       ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(a.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `a`, say so in the signature
+   |
+24 | func (a Conn) Name() []byte from a { return (a.base or { panic("no base") }).name }
+   |                             ++++++
+
+error[E0701]: `b.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `b`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:26:37
+   |
+26 | func (b Conn) Whole() Base { return b.base or { panic("no base") } }
+   |       ~ `b` is declared in the default mode, which borrows it from the caller
+   |                                     ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(b.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller a `Base` that stays in `b`, say so in the signature
+   |
+26 | func (b Conn) Whole() Base from b { return b.base or { panic("no base") } }
+   |                            ++++++
+
+error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `c`, which the caller lent for writing
+  at fail/lending_through_or_without_clause.cb:28:49
+   |
+28 | func (c inout Conn) Tag(i int) []byte { return (c.base or { panic("no base") }).tags[i] }
+   |       ~ `c` is declared in the mode `inout`, which borrows it from the caller
+   |                                                 ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.base)`
+help: to lend the caller elements that stay in `c`, say so in the signature
+   |
+28 | func (c inout Conn) Tag(i int) []byte from c { return (c.base or { panic("no base") }).tags[i] }
+   |                                       ++++++
+
+error[E0701]: `d.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `d`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:30:43
+   |
+30 | func (d Conn) Cut(i int) []byte { return (d.base or { panic("no base") }).name[i:] }
+   |       ~ `d` is declared in the default mode, which borrows it from the caller
+   |                                           ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(d.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `d`, say so in the signature
+   |
+30 | func (d Conn) Cut(i int) []byte from d { return (d.base or { panic("no base") }).name[i:] }
+   |                                 ++++++
+
+error[E0701]: `e.many[k]` cannot be read as a value: that would move the entry out of the map `e.many`
+  at fail/lending_through_or_without_clause.cb:32:48
+   |
+32 | func (e Conn) Entry(k string) []byte { return (e.many[k] or { panic("none") }).name }
+   |                                                ^^^^^^^^^ a `Base` is moved, not copied
+   |
+note: a `Base` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(e.many, k)`, which yields it as an optional
+help: to lend the caller elements that stay in `e`, say so in the signature
+   |
+32 | func (e Conn) Entry(k string) []byte from e { return (e.many[k] or { panic("none") }).name }
+   |                                      ++++++
+
+error[E0701]: `f.many[k]` cannot be read as a value: that would move the entry out of the map `f.many`
+  at fail/lending_through_or_without_clause.cb:34:50
+   |
+34 | func (f Conn) EntryWhole(k string) Base { return f.many[k] or { panic("none") } }
+   |                                                  ^^^^^^^^^ a `Base` is moved, not copied
+   |
+note: a `Base` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(f.many, k)`, which yields it as an optional
+help: to lend the caller a `Base` that stays in `f`, say so in the signature
+   |
+34 | func (f Conn) EntryWhole(k string) Base from f { return f.many[k] or { panic("none") } }
+   |                                         ++++++
+
+error[E0701]: `g.many[k]` cannot be read as a value: that would move the entry out of the map `g.many`
+  at fail/lending_through_or_without_clause.cb:36:49
+   |
+36 | func (g Conn) Maybe(k string) []byte? { return (g.many[k] or { return none }).name }
+   |                                                 ^^^^^^^^^ a `Base` is moved, not copied
+   |
+note: a `Base` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(g.many, k)`, which yields it as an optional
+help: to lend the caller elements that stay in `g`, say so in the signature
+   |
+36 | func (g Conn) Maybe(k string) []byte? from g { return (g.many[k] or { return none }).name }
+   |                                       ++++++
+
+error[E0701]: `h.shape` cannot be unwrapped as a value: that would move what it holds out of the receiver `h`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:38:41
+   |
+38 | func (h Conn) Circle() []byte { return (h.shape.(Circle) or { panic("no circle") }).b }
+   |       ~ `h` is declared in the default mode, which borrows it from the caller
+   |                                         ^^^^^^^ a `Shape` is moved, not copied
+   |
+note: a `Shape` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(h.shape)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `h`, say so in the signature
+   |
+38 | func (h Conn) Circle() []byte from h { return (h.shape.(Circle) or { panic("no circle") }).b }
+   |                               ++++++
+
+error[E0701]: `j.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `j`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:40:40
+   |
+40 | func (j Conn) Spare() []byte { return (j.base or { Base{} }).name }
+   |       ~ `j` is declared in the default mode, which borrows it from the caller
+   |                                        ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(j.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &j.base or { ... }`, and use `v`
+
+error[E0701]: `k.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `k`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:42:50
+   |
+42 | func (k Conn) Fails() ([]byte ! error) { return (k.base or { panic("no base") }).name }
+   |       ~ `k` is declared in the default mode, which borrows it from the caller
+   |                                                  ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(k.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `k`, say so in the signature
+   |
+42 | func (k Conn) Fails() ([]byte ! error) from k { return (k.base or { panic("no base") }).name }
+   |                                        ++++++
+
+error[E0701]: `l.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `l`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:44:45
+   |
+44 | func (l Conn) Two() ([]byte, int) { return (l.base or { panic("no base") }).name, 1 }
+   |       ~ `l` is declared in the default mode, which borrows it from the caller
+   |                                             ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(l.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `l`, say so in the signature
+   |
+44 | func (l Conn) Two() ([]byte, int) from l { return (l.base or { panic("no base") }).name, 1 }
+   |                                   ++++++
+
+error[E0701]: `m.base` cannot be unwrapped as a value: that would move what it holds out of the receiver `m`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:47:10
+   |
+46 | func (m Conn) TwoMoved() ([]byte, Base) {
+   |       ~ `m` is declared in the default mode, which borrows it from the caller
+47 |     return (m.base or { panic("no base") }).name, m.many["k"] or { panic("none") }
+   |             ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(m.base)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to lend the caller elements that stay in `m`, say so in the signature
+   |
+46 | func (m Conn) TwoMoved() ([]byte, Base) from m {
+   |                                         ++++++
+
+error[E0701]: `p.base` cannot be unwrapped as a value: that would move what it holds out of the parameter `p`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:54:11
+   |
+52 | func of(p Conn, q Conn, own bool) []byte {
+   |         ~ `p` is declared in the default mode, which borrows it from the caller
+53 |     if own {
+54 |         return (p.base or { panic("no base") }).name
+   |                 ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.base)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `p` or `q`, say so in the signature
+   |
+52 | func of(p Conn, q Conn, own bool) []byte from (p, q) {
+   |                                          +++++++++++
+
+error[E0701]: `q.base` cannot be unwrapped as a value: that would move what it holds out of the parameter `q`, which the caller lent
+  at fail/lending_through_or_without_clause.cb:56:10
+   |
+52 | func of(p Conn, q Conn, own bool) []byte {
+   |                 ~ `q` is declared in the default mode, which borrows it from the caller
+  ...
+56 |     return (q.base or { panic("no base") }).name
+   |             ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(q.base)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `p` or `q`, say so in the signature
+   |
+52 | func of(p Conn, q Conn, own bool) []byte from (p, q) {
+   |                                          +++++++++++
+
+error[E0701]: `r.base` cannot be unwrapped as a value: that would move what it holds out of the variable `r`, which the function literal captured
+  at fail/lending_through_or_without_clause.cb:60:31
+   |
+59 | func lit(r Conn) []byte {
+   |          ~ `r` is declared here
+60 |     f := func() []byte { return (r.base or { panic("no base") }).name }
+   |                                  ^^^^^^ a `Base?` is moved, not copied
+   |
+note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to store a copy of its own, write `clone(r.base)`
+help: to take the value and leave none behind, write `take(&r.base)`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &r.base or { ... }`, and use `v`
+
+cb: found 15 errors; run `cb explain E0701` to read more about the first

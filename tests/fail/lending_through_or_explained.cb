@@ -1,0 +1,84 @@
+// Why an `or` on the way to what a function lends takes a value out of its place, or has to leave.
+package main
+
+type Base struct {
+	name []byte
+	x    int
+	ys   [3]int
+}
+
+type P struct {
+	x  int
+	ys [3]int
+}
+
+type A struct{ b []byte }
+
+func (a A) N() int { return 1 }
+
+func (a A) Name() string { return "a" }
+
+type I interface{ N() int }
+
+type Named interface{ Name() string }
+
+type Bad struct{ why []byte }
+
+func (b Bad) Error() string { return "bad" }
+
+type Tree struct {
+	key  int
+	left *Tree?
+}
+
+type C struct {
+	base Base?
+	p    P?
+	n    int
+	o    I?
+	any  I
+	all  []byte
+	bad  Base ! Bad
+}
+
+func inc(n inout int) { n++ }
+
+func note(s string) { println(s) }
+
+func (c C) g() []byte from c { return (c.base or { println("no base") }).name }
+
+func (c inout C) h() { inc(&(c.base or { note("no base") }).x) }
+
+func (c inout C) i() { inc(&(c.base or { }).x) }
+
+func (c C) j() []byte from c {
+	return (c.base or {
+		if c.n > 1 {
+			panic("x")
+		}
+	}).name
+}
+
+func (c inout C) k() int from c { return (c.p or { P{x: 1} }).x }
+
+func (c inout C) l() []int from c { return (c.p or { P{x: 1} }).ys[1:] }
+
+// An assertion that is the whole of what is returned gives an optional of its own, with a clause too.
+func (c C) m() A? { return (c.o or { panic("none") }).(A) }
+
+// What `any` holds is seen as a `Named` on the way.
+func (c inout C) o2() []byte from c {
+	return ((c.any.(Named) or { panic("none") }).(A) or { panic("none") }).b
+}
+
+// No clause is offered for `all`, since the other result is taken out with one as well.
+func (c C) q() ([]byte, []byte) { return c.all, (c.bad or { panic("none") }).name }
+
+func (t Tree) Go(key int) *Tree? from t {
+	if key == t.key {
+		return none
+	}
+	return (t.left or { return none }).Go(key)
+}
+
+func main() {}

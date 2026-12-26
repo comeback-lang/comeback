@@ -1,0 +1,95 @@
+package main
+
+// A function with a clause returns a place that is reached through an `or`: what the `or`
+// finds stays where it is, and the caller is lent that or a part of it.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+type Err struct{ text []byte }
+
+func (e Err) Error() string { return "err" }
+
+type Few struct{ code int }
+
+func (f Few) Error() string { return "few" }
+
+type Base struct {
+	buf  Buf
+	name []byte
+	next *Base?
+	kind int
+}
+
+type Shape interface{ Circle | Square }
+
+type Circle struct{ b Buf }
+
+type Square struct{ b Buf }
+
+type Conn struct {
+	base  Base?
+	res   Base ! Few
+	many  map[string]Base
+	shape Shape?
+	list  []Base?
+}
+
+// Whole lends all of what is found.
+func (c Conn) Whole() Base from c { return c.base or { panic("no base") } }
+
+// Kind returns a copy, which needs no clause.
+func (c Conn) Kind() int { return c.kind() }
+
+func (c Conn) kind() int {
+	b := &c.base or { return -1 }
+	return b.kind
+}
+
+func (c Conn) Buf() Buf from c { return (c.base or { panic("no base") }).buf }
+
+func (c inout Conn) Write() Buf from c { return (c.base or { panic("no base") }).buf }
+
+func (c inout Conn) Deep() Buf from c {
+	return ((c.base or { panic("no base") }).next or { panic("no next") }).buf
+}
+
+func (c Conn) Res() Buf from c { return (c.res or { panic("failed") }).buf }
+
+func (c Conn) ResErr() (Buf ! Few) from c { return (c.res or return).buf }
+
+func (c Conn) Window(i int) []byte from c { return (c.base or { panic("no base") }).name[i:] }
+
+func (c Conn) Entry(k string) Buf? from c { return (c.many[k] or { return none }).buf }
+
+func (c Conn) Circle() Buf from c {
+	return ((c.shape or { panic("no shape") }).(Circle) or { panic("no circle") }).b
+}
+
+func (c inout Conn) Item(i int) Buf from c { return (c.list or { panic("no list") })[i].buf }
+
+func main() {
+	c := Conn{base: Base{buf: Buf{1}, name: []byte("abcd"), next: new(Base{buf: Buf{2}, name: []byte{}, kind: 2}), kind: 1}, res: Base{buf: Buf{3}, name: []byte{}},
+		many: map[string]Base{"k": Base{buf: Buf{4}, name: []byte{}}}, shape: Circle{b: Buf{5}}, list: []Base{Base{buf: Buf{6}, name: []byte{}}}}
+	println(c.Buf().n, c.Deep().n, c.Res().n, (c.ResErr() or { return }).n, string(c.Window(2)), (c.Entry("k") or { return }).n, c.Circle().n, c.Item(0).n)
+	if e := c.Entry("no") {
+		println("there", e.n)
+	} else {
+		println("none")
+	}
+	w := &c.Write()
+	w.n = 10
+	d := &c.Deep()
+	d.n = 20
+	i := &c.Item(0)
+	i.n = 60
+	println(c.Buf().n, c.Deep().n, c.Item(0).n)
+	println(c.Whole().kind, c.Kind())
+	c.base = none
+	func() {
+		defer func() { println(recover() != none) }()
+		println(c.Buf().n)
+	}()
+	println("end")
+}

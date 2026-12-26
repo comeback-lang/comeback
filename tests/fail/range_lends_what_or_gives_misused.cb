@@ -1,0 +1,72 @@
+package main
+
+// The loop holds what the `or` gives, and lends its elements: none is given away, and none is
+// lent past the loop. A number and a string have no elements to lend.
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("freed", b.n) }
+
+func bufs(n int) []Buf? {
+	if n == 0 {
+		return none
+	}
+	return []Buf{Buf{1}}
+}
+
+func text(n int) string? { return none }
+
+func number(n int) int? { return none }
+
+func several(n int) (int, []Buf ! error) { return 1, []Buf{} }
+
+func eat(b sink Buf) {}
+
+func given(n int) {
+	for _, b := range &(bufs(n) or { return }) {
+		eat(b)
+	}
+}
+
+func kept(n int, spare inout Buf) {
+	for _, b := range &(bufs(n) or { return }) {
+		spare = b
+	}
+}
+
+func none1(n int) {
+	for _, c := range &(text(n) or { return }) {
+		println(c)
+	}
+	for i := range &(number(n) or { return }) {
+		println(i)
+	}
+}
+
+func of(n int) (! error) {
+	for _, b := range &(several(n) or return) {
+		println(b.n)
+	}
+	return
+}
+
+func placed(o []Buf?) {
+	for _, b := range &(o or { []Buf{} }) {
+		println(b.n)
+	}
+}
+
+func variable(n int) {
+	v := &(bufs(n) or { return })
+	println(len(v))
+}
+
+func main() {
+	given(1)
+	none1(1)
+	of(1) or { return }
+	placed(none)
+	variable(1)
+	b := Buf{1}
+	kept(1, &b)
+}

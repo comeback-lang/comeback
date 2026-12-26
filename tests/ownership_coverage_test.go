@@ -380,6 +380,11 @@ var ownershipRules = []rule{
 		fails: []string{"range_over_inline_window_changes_slice", "slice_grown_in_loop", "owner_assigned_in_loop", "map_assigned_in_loop", "range_held_through_call", "range_map_held_through_call", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "range_lends_then_element_assigned", "range_map_lends_then_inserted", "range_lends_for_writing_then_read", "range_borrow_of_read_only_written"},
 	},
 	{
+		section: containers, rule: "What a call returns and an `or` unwraps is held by the loop that ranges over it: `range &(f() or return)` lends each element of a value that no variable holds, and the loop frees the value when it is left. The elements are lent, and none is given away",
+		runs:  []use{{"range_lends_what_or_gives", "range &(array(n) or return) {"}, {"range_lends_what_or_gives", "range &(slice(n) or { mk(1) }) {"}, {"range_lends_what_or_gives", "range &(shape(n).([]Buf) or { return -1 }) {"}},
+		fails: []string{"range_lends_what_or_gives_misused", "range_copies_elements_of_unwrapped_call"},
+	},
+	{
 		section: containers, rule: "`*T` is a unique owning pointer: `v := *p` moves the value out of an owning local, and a pointee that is lent stays where it is",
 		runs:  []use{{"cleanup_paths", "r := *h.inner"}, {"tree", "cur = new(Node{key: key, count: 1, left: none, right: none})"}, {"pointers", "new("}},
 		fails: []string{"pointer_copied", "pointer_moved_then_used", "move_out_of_lent_pointee", "move_out_of_pointee_field", "pointee_borrowed_then_replaced", "pointer_without_value", "write_through_lent_pointer"},

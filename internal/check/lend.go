@@ -468,6 +468,7 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		// What the `or` finds in a place is lent where it is.
 		c.ampFor, c.orLends = inner, inner
 	}
+	c.unwrapsUnder(inner) // and so is what an `or` on the way to the place finds
 	c.opens = inner
 	c.returning, c.returningTo = inner, result
 	x := c.expr(value)
@@ -561,8 +562,8 @@ func (c *checker) returnPlace(value int32, fn int32) {
 		c.ownReturned(x, value, fn)
 		return
 	}
-	if _, as, seen := c.seenHere(value); seen {
-		c.viewLent(value, as, fn)
+	if made, as, seen := c.seenOnWay(value); seen {
+		c.viewLent(made, as, fn)
 		return
 	}
 	raw := x.root == 0 && (c.behindRaw(value) != 0 || c.rawWindow(value))
@@ -707,6 +708,28 @@ func (c *checker) placeClause(node int32, x operand) []diag.Fix {
 	return []diag.Fix{c.clauseAdded(f.Decl, inList(names), "to lend the caller "+what+" "+stays+", say so in the signature")}
 }
 
+// unwrappedClause is placeClause for a function that returns what an `or` finds in the place
+// x, or a part of that, as in `return (c.base or { panic("no base") }).name`: with a clause
+// the `or` unwraps where the place is.
+func (c *checker) unwrappedClause(x operand) []diag.Fix {
+	none := []diag.Fix{}
+	if c.returned == 0 {
+		return none
+	}
+	for node := c.returned; node != c.strip(x.node); node = c.strip(c.tree.Node(node).A) {
+		switch c.tree.Node(node).Kind {
+		case syntax.NodeOr, syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeTypeAssert:
+		default:
+			return none
+		}
+	}
+	whole := c.ahead(c.returned)
+	if !whole.place || c.tree.Node(c.returned).Kind == syntax.NodeTypeAssert {
+		return none // an assertion that is the whole of what is returned gives an optional of its own
+	}
+	return c.placeClause(c.returned, operand{mode: modeVar, node: c.returned, typ: whole.typ, root: x.root, window: x.window})
+}
+
 // inOrder returns parameters of the function being checked in the order of its signature.
 func (c *checker) inOrder(params []int32) []int32 {
 	list := []int32{}
@@ -739,8 +762,13 @@ func (c *checker) startsIn(value int32, p int32) bool {
 		}
 		_, ok := c.startsAt(obj, p)
 		return ok
-	case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodePart:
+	case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodePart, syntax.NodeTypeAssert:
 		return c.startsIn(n.A, p)
+	case syntax.NodeOr:
+		if c.tree.Node(c.strip(n.A)).Kind == syntax.NodeCall {
+			return c.leavesAhead(n.C) && c.startsIn(n.A, p)
+		}
+		return c.ahead(value).place && c.startsIn(n.A, p)
 	case syntax.NodeCall:
 		// What the call lends is a part of what it is given for the names in its clause.
 		fi := c.calledBefore(value)
@@ -928,7 +956,7 @@ func (c *checker) returnedOf(node int32, params []int32, found []int32) []int32 
 	}
 	if n.Kind == syntax.NodeReturn && c.nth < c.tree.ListLen(n.A) {
 		at := c.strip(c.tree.ListAt(n.A, c.nth))
-		for part := c.tree.Node(at); part.Kind == syntax.NodeSelector || part.Kind == syntax.NodeIndex || part.Kind == syntax.NodeSlice; part = c.tree.Node(at) {
+		for part := c.tree.Node(at); part.Kind == syntax.NodeSelector || part.Kind == syntax.NodeIndex || part.Kind == syntax.NodeSlice || part.Kind == syntax.NodeTypeAssert || part.Kind == syntax.NodeOr; part = c.tree.Node(at) {
 			at = c.strip(part.A)
 		}
 		if c.tree.Node(at).Kind == syntax.NodeIdent {
@@ -1099,6 +1127,26 @@ func (c *checker) absentReturned(x operand, value int32, fn int32) {
 	c.report(d)
 }
 
+// seenOnWay is seenHere for each part that a place is reached through: in
+// `(x.(I) or { ... }).(A)` what `x` holds is seen as an `I` first, which is made there. It returns
+// the expression that makes the view, and the interface type.
+func (c *checker) seenOnWay(node int32) (int32, types.Type, bool) {
+	for node != 0 {
+		node = c.strip(node)
+		if _, as, seen := c.seenHere(node); seen {
+			return node, as, true
+		}
+		n := c.tree.Node(node)
+		switch n.Kind {
+		case syntax.NodeOr, syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice, syntax.NodeUnary, syntax.NodeTypeAssert:
+			node = n.A
+		default:
+			node = 0
+		}
+	}
+	return 0, types.Invalid, false
+}
+
 // viewLent reports what an assertion finds, seen as the interface type as, where a place is
 // returned: the interface value is made there, and belongs to the function.
 func (c *checker) viewLent(value int32, as types.Type, fn int32) {
@@ -1175,6 +1223,12 @@ func (c *checker) ownReturned(x operand, value int32, fn int32) {
 	if x.mode == modeConst || n.Kind == syntax.NodeCompositeLit || n.Kind == syntax.NodeCall && call.Kind == CallBuiltin && call.Builtin == BuiltinMake {
 		// A value that stands in where there is no place.
 		d.Help = []string{c.nothingToLend(fn), help}
+	}
+	if why := c.takenOnWay(value); len(why) > 0 {
+		d.Notes = append(d.Notes, why...)
+		leave := []string{"to lend the place, let the block leave"}
+		leave = append(leave, d.Help...)
+		d.Help = leave
 	}
 	switch {
 	case T.IsCopy(held):

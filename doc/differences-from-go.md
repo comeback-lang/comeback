@@ -57,6 +57,9 @@ The features themselves are described, with programs, in the pages of the
   `(o or { return }).Warm()` is an error: what an optional `o` holds is changed through
   `v := &o or { return }`. On the way to a place under `&` an `or` whose block leaves
   unwraps in place: `inc(&(o or { return }).x)` changes what `o` holds.
+* `for _, b := range &xs` lends the loop each element where it is, and `range xs` copies
+  each one. A loop also holds a value that no variable does, until it is left:
+  `range &(load(name) or return)` lends the elements of what the call returned.
 * A slice passed to a function is lent for the call: the function may read it and pass it
   on, and may not return it or keep it. It returns a slice of its own instead, such as
   `clone(s)`. A parameter declared `sink` takes the slice over.
@@ -98,7 +101,8 @@ The features themselves are described, with programs, in the pages of the
   through, so that a write to the table is seen where it is written. The table stays lent
   until the last use of the place, all of it, since the caller does not know which part was
   returned. With `T?` or `T ! E` as the result the function lends a place or says that there
-  is none: `r := &t.Find(name) or { return }`.
+  is none: `r := &t.Find(name) or { return }`. The place may be one that an `or` finds:
+  `return (c.base or { panic("no base") }).name`.
 * A struct whose fields are parts of a buffer that somebody else owns, as a row of a page or
   a token of a file is in Go, is declared as a `view struct`:
   `type Row view struct { key []byte; value []byte }`. A field borrows the value that it is

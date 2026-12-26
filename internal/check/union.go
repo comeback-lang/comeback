@@ -1471,8 +1471,8 @@ func (c *checker) typeAssert(node int32) operand {
 		return invalid()
 	}
 	// Under `&` the assertion borrows what it finds, where it is.
-	amp, direct, asked := c.ampFor == node, c.unwrapOf == node, c.askedOf == node
-	c.ampFor, c.unwrapOf, c.askedOf = 0, 0, 0
+	amp, direct, asked, holds := c.ampFor == node, c.unwrapOf == node, c.askedOf == node, c.ampHolds == node
+	c.ampFor, c.unwrapOf, c.askedOf, c.ampHolds = 0, 0, 0, 0
 	x := c.expr(n.A)
 	c.single(&x)
 	c.defaultType(&x)
@@ -1495,6 +1495,9 @@ func (c *checker) typeAssert(node int32) operand {
 		x.root = x.lent
 	}
 	place := x.mode == modeVar || x.place
+	if holds && !place {
+		amp = false // what is found is taken out of a value that no variable holds
+	}
 	found := operand{mode: modeValue, typ: c.optional(t, node)}
 	switch {
 	case amp && !place:

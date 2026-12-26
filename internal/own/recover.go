@@ -204,6 +204,15 @@ func (c *checker) lentResult(use source.Span, at source.Span) bool {
 	return count != len(c.f.Results) || c.p.Types.HoldsBorrow(c.f.Locals[c.f.Results[i]].Type)
 }
 
+// oneResult reports whether two pieces of a `return` statement, which stands at use, belong to one
+// of the values that it gives.
+func (c *checker) oneResult(use source.Span, a source.Span, b source.Span) bool {
+	text := c.p.File.Slice(use)
+	i, _ := valueAt(text, a.Start-use.Start)
+	j, _ := valueAt(text, b.Start-use.Start)
+	return i == j
+}
+
 // isResult reports whether a local is a named result of the function. In a function that can
 // fail those are the variables after its parameters, one for each value of its result.
 func (c *checker) isResult(local int32) bool {

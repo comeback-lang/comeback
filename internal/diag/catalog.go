@@ -2281,7 +2281,9 @@ Or loop over the indices and use each element where it is:
     }
 
 For a map the same holds for the keys and the values: range &m lends each entry, the
-key for reading and the value as the map allows.
+key for reading and the value as the map allows. What a call returns is lent as well, and
+the loop holds it until it is left: range &load(name), or range &(load(name) or return)
+where the call can fail.
 
 A loop over a function has its values from the function, which lends each one for the
 turn. Written with = and a variable that exists, as in for last = range rows.All, the
@@ -3611,7 +3613,12 @@ or runs a block only when it is there:
 
 A value that no variable holds, such as the value of a call, lives until the end of its
 statement. A borrow of it can be passed to a call of that statement. It cannot be kept
-in a variable: declare the variable without the &, and it holds the value itself.
+in a variable: declare the variable without the &, and it holds the value itself. A loop
+is a statement too, and holds the value until it is left:
+
+    for _, row := range &(load(name) or return) {
+        println(row.name)
+    }
 
 What an interface value holds can be borrowed where it is, under the type it was stored
 with or under an interface type that is a set of methods:

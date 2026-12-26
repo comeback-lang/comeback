@@ -1,0 +1,125 @@
+error[E0508]: this `or` block must leave: `g` lends the caller a place
+  at fail/lending_through_or_explained.cb:48:52
+   |
+48 | func (c C) g() []byte from c { return (c.base or { println("no base") }).name }
+   |                                        ~~~~~~ what `c.base` holds is lent, where it is
+   |                                                    ^^^^^^^^^^^^^^^^^^ the block ends after this, without leaving
+   |
+help: leave the block with `return`, `break`, `continue` or `panic`
+
+error[E0508]: under `&`, this `or` block must leave
+  at fail/lending_through_or_explained.cb:50:42
+   |
+50 | func (c inout C) h() { inc(&(c.base or { note("no base") }).x) }
+   |                            ~~ the `&` borrows what `c.base` holds, where it is
+   |                                          ^^^^^^^^^^^^^^^ the block ends after this, without leaving
+   |
+note: a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: leave the block with `return`, `break`, `continue` or `panic`
+help: or, to go on with another value where `c.base` has none, test for it: `if v := &c.base { ... } else { ... }`
+
+error[E0508]: under `&`, this `or` block must leave
+  at fail/lending_through_or_explained.cb:52:42
+   |
+52 | func (c inout C) i() { inc(&(c.base or { }).x) }
+   |                            ~~ the `&` borrows what `c.base` holds, where it is
+   |                                          ^ the block ends after this, without leaving
+   |
+note: a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: leave the block with `return`, `break`, `continue` or `panic`
+help: or, to go on with another value where `c.base` has none, test for it: `if v := &c.base { ... } else { ... }`
+
+error[E0508]: this `or` block must leave: `j` lends the caller a place
+  at fail/lending_through_or_explained.cb:59:2
+   |
+55 |     return (c.base or {
+   |             ~~~~~~ what `c.base` holds is lent, where it is
+  ...
+59 |     }).name
+   |     ^ the block ends after this, without leaving
+   |
+help: leave the block with `return`, `break`, `continue` or `panic`
+
+error[E1501]: `(c.p or { P{x: 1} }).x` is no place of `c`, and `k` returns only what it lends from there
+  at fail/lending_through_or_explained.cb:62:42
+   |
+62 | func (c inout C) k() int from c { return (c.p or { P{x: 1} }).x }
+   |                          ~~~~~~ what `k` returns borrows from `c`
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^ this is a value, and no place of `c` holds it
+   |
+note: a result `from c` is lent and not given: the caller uses it where it is, in `c`, and frees nothing. So what is returned is a place of `c`: the receiver itself, or a field, an element or a window of it
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.p` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to lend the place, let the block leave
+help: to return values that the caller owns, remove the `from` clause
+
+error[E0419]: `(c.p or { P{x: 1} }).ys` is an array that no variable holds, so no window can refer to it
+  at fail/lending_through_or_explained.cb:64:44
+   |
+64 | func (c inout C) l() []int from c { return (c.p or { P{x: 1} }).ys[1:] }
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^ this array is gone when the expression ends
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.p` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to take the window from the place, let the block leave
+
+error[E0701]: `c.o` cannot be unwrapped as a value: that would move what it holds out of the receiver `c`, which the caller lent
+  at fail/lending_through_or_explained.cb:67:29
+   |
+67 | func (c C) m() A? { return (c.o or { panic("none") }).(A) }
+   |       ~ `c` is declared in the default mode, which borrows it from the caller
+   |                             ^^^ an `I?` is moved, not copied
+   |
+note: an `I?` holds an interface value, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the receiver `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &c.o or { ... }`, and use `v`
+
+error[E1501]: `c.any.(Named) or { panic("none") }` is no place of `c`, and `o2` returns only what it lends from there
+  at fail/lending_through_or_explained.cb:71:11
+   |
+70 | func (c inout C) o2() []byte from c {
+   |                              ~~~~~~ what `o2` returns borrows from `c`
+71 |     return ((c.any.(Named) or { panic("none") }).(A) or { panic("none") }).b
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Named` is made here, which belongs to `o2` and is gone when the function returns
+   |
+note: a result `from c` is lent and not given: the caller uses it where it is, in `c`, and frees nothing. So what is returned is a place of `c`: the receiver itself, or a field, an element or a window of it
+note: to see a value as an interface type, as `x.(I)` does, is to make a value of its own: the methods that were found, and what they are called on. It is no place of `c`
+help: to lend what `c.any` holds, ask `c.any` itself for a type that is no interface, as `&c.any.(T)` does, and return what that finds
+
+error[E0701]: `c.all` cannot be returned: that would move it out of the receiver `c`, which the caller lent
+  at fail/lending_through_or_explained.cb:75:42
+   |
+75 | func (c C) q() ([]byte, []byte) { return c.all, (c.bad or { panic("none") }).name }
+   |       ~ `c` is declared in the default mode, which borrows it from the caller
+   |                                          ^^^^^ a `[]byte` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.all)`
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `c.bad` cannot be unwrapped as a value: that would move what it holds out of the receiver `c`, which the caller lent
+  at fail/lending_through_or_explained.cb:75:50
+   |
+75 | func (c C) q() ([]byte, []byte) { return c.all, (c.bad or { panic("none") }).name }
+   |       ~ `c` is declared in the default mode, which borrows it from the caller
+   |                                                  ^^^^^ a `Base ! Bad` is moved, not copied
+   |
+note: a `Base ! Bad` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.bad)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &c.bad or { ... }`, and use `v`
+
+error[E0701]: `t.left` cannot be unwrapped as a value: that would move what it holds out of the receiver `t`, which the caller lent
+  at fail/lending_through_or_explained.cb:81:10
+   |
+77 | func (t Tree) Go(key int) *Tree? from t {
+   |       ~ `t` is declared in the default mode, which borrows it from the caller
+  ...
+81 |     return (t.left or { return none }).Go(key)
+   |             ^^^^^^ a `*Tree?` is moved, not copied
+   |
+note: a `*Tree?` holds an owning pointer, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: what this `or` gives is what `Go` is called on: a value of its own, so that `Go` would lend a part of that. A variable that borrows it, `v := &t.left or { ... }`, is a place that stays, and `v.Go(...)` lends a part of it
+help: to store a copy of its own, write `clone(t.left)`
+help: to take the caller's value over, declare the receiver `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &t.left or { ... }`, and use `v`
+
+cb: found 11 errors; run `cb explain E0508` to read more about the first

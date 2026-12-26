@@ -308,7 +308,7 @@ func (l *lowerer) isLiteral(node int32) bool {
 // found lowers the place that is written under a `&`: a place of the program, or what an
 // `or` finds in one.
 func (l *lowerer) found(node int32) path {
-	if inner := l.strip(node); l.tree.Node(inner).Kind == syntax.NodeOr {
+	if inner := l.strip(node); l.tree.Node(inner).Kind == syntax.NodeOr && !l.info.Held[inner] {
 		return l.orPlace(inner, false)
 	}
 	return l.path(node)

@@ -1,0 +1,296 @@
+package main
+
+// `range &(f() or return)`: what the `or` gives is a value that no variable holds, so the loop
+// holds it, lends its elements one after the other, and frees it when it is left.
+
+type Err struct{ code int }
+
+func (e Err) Error() string { return "err" }
+
+type Buf struct{ n int }
+
+func (b inout Buf) cleanup() { println("  freed", b.n) }
+
+type Two struct {
+	a []Buf
+	m map[string]Buf
+}
+
+type Shape interface{ []Buf | [2]Buf | Two }
+
+type Any interface{ Name() string }
+
+type Named struct{ bufs []Buf }
+
+func (n Named) Name() string { return "named" }
+
+type Bufs []Buf
+
+func mk(n int) []Buf {
+	xs := []Buf{}
+	for i := range n {
+		xs = append(xs, Buf{i})
+	}
+	return xs
+}
+
+func slice(n int) []Buf? {
+	if n == 0 {
+		return none
+	}
+	return mk(n)
+}
+
+func array(n int) ([2]Buf ! error) {
+	if n == 0 {
+		return Err{1}
+	}
+	return [2]Buf{Buf{n}, Buf{n + 1}}
+}
+
+func dict(n int) (map[string]Buf ! error) {
+	if n == 0 {
+		return Err{2}
+	}
+	m := map[string]Buf{}
+	m["a"] = Buf{n}
+	return m
+}
+
+func shape(n int) Shape {
+	if n == 0 {
+		return [2]Buf{Buf{70}, Buf{71}}
+	}
+	return mk(n)
+}
+
+func anyOf() Any { return Named{mk(2)} }
+
+func nums(n int) [3]int? {
+	if n == 0 {
+		return none
+	}
+	return [3]int{n, n + 1, n + 2}
+}
+
+func two(n int) Two? {
+	if n == 0 {
+		return none
+	}
+	return Two{mk(n), map[string]Buf{}}
+}
+
+func overArray(n int) (int ! error) {
+	t := 0
+	for i, b := range &(array(n) or return) {
+		b.n += i
+		t += b.n
+	}
+	return t
+}
+
+func overMap(n int) int {
+	t := 0
+	for k, b := range &(dict(n) or e { println("  no", e.Error()); return -1 }) {
+		b.n *= 2
+		t += b.n + len(k)
+	}
+	return t
+}
+
+func overShape(n int) int {
+	t := 0
+	for _, b := range &(shape(n).([]Buf) or { return -1 }) {
+		t += b.n + 1
+	}
+	return t
+}
+
+func overAny() int {
+	t := 0
+	for _, b := range &(anyOf().(Named) or { return -1 }).bufs {
+		t += b.n + 1
+	}
+	return t
+}
+
+func overNums(n int) int {
+	t := 0
+	for _, v := range &(nums(n) or { return -1 }) {
+		v++
+		t += v
+	}
+	return t
+}
+
+func fallback(n int) int {
+	t := 0
+	for _, b := range &(slice(n) or { mk(1) }) {
+		t += b.n + 10
+	}
+	return t
+}
+
+func part(n int) int {
+	t := 0
+	for _, b := range &(two(n) or { return -1 }).a {
+		t += b.n + 10
+	}
+	return t
+}
+
+func cut(n int) int {
+	t := 0
+	for _, b := range &(slice(n) or { return -1 })[1:] {
+		t += b.n + 10
+	}
+	return t
+}
+
+func early(n int) int {
+	for {
+		for i, b := range &(slice(n) or { break }) {
+			if i == 1 {
+				return b.n
+			}
+			if n == 1 {
+				println("  one")
+				return 7
+			}
+		}
+	}
+	return -2
+}
+
+func gen[T any](f func() []T?) int {
+	t := 0
+	for i, _ := range &(f() or { return -1 }) {
+		t += i + 1
+	}
+	return t
+}
+
+func conv(n int) int {
+	t := 0
+	for _, b := range &Bufs(slice(n) or { return -1 }) {
+		t += b.n + 10
+	}
+	return t
+}
+
+type Pair struct {
+	left  *([]Buf?)
+	other []Buf ! error
+}
+
+func pair(n int) Pair? {
+	if n == 0 {
+		return none
+	}
+	if n == 1 {
+		return Pair{new(slice(0)), Err{1}}
+	}
+	return Pair{new(slice(n)), mk(n)}
+}
+
+func sh(n int) ((shared []Buf)?) {
+	if n == 0 {
+		return none
+	}
+	return shared(mk(n))
+}
+
+func first(n int) (int ! error) {
+	t := 0
+	for _, b := range &((*(pair(n) or { return -1 }).left) or { return -2 }) {
+		t += b.n + 10
+	}
+	return t
+}
+
+func second(n int) (int ! error) {
+	t := 0
+	for _, b := range &((pair(n) or { return -1 }).other or return) {
+		b.n++
+		t += b.n + 10
+	}
+	return t
+}
+
+func third(n int) int {
+	t := 0
+	for _, b := range &*(sh(n) or { return -1 }) {
+		t += b.n + 10
+	}
+	return t
+}
+
+func nested(n int) (int ! error) {
+	t := 0
+	for i, a := range &(slice(n) or { return -1 }) {
+		for j, b := range &(slice(i) or { continue }) {
+			if a.n == 2 && b.n == 1 {
+				panic("in the middle")
+			}
+			t += i * j
+		}
+	}
+	return t
+}
+
+func held(n int) int {
+	t := 0
+	func() {
+		defer func() { _ = recover() }()
+		t = nested(n) or { -5 }
+	}()
+	return t
+}
+
+func later(n int) {
+	defer func() {
+		for _, b := range &(slice(n) or { return }) {
+			println("later", b.n)
+		}
+	}()
+	println("now")
+}
+
+// inPlaces ranges over what a map holds and over what a call lends: both stay where they are.
+func inPlaces(s inout Store, k string) int {
+	t := 0
+	for _, b := range &(s.Mut(k) or { return -1 }) {
+		b.n++
+	}
+	for _, b := range &(s.all[k] or { return -1 }) {
+		b.n++
+		t += b.n
+	}
+	return t
+}
+
+type Store struct{ all map[string][]Buf }
+
+func (s inout Store) Mut(k string) []Buf? from s { return s.all[k] }
+
+func main() {
+	println(overArray(1) or { -1 }, overArray(0) or { -1 })
+	println(overMap(4), overMap(0))
+	println(overShape(2), overShape(0))
+	println(overAny())
+	println(overNums(1), overNums(0))
+	println(fallback(2), fallback(0))
+	println(part(2), part(0))
+	println(cut(3), cut(0))
+	println(early(1), early(2), early(0))
+	println(gen(func() []Buf? { return slice(2) }), gen(func() []int? { return none }))
+	println(conv(2), conv(0))
+	println(first(2) or { -9 }, first(1) or { -9 }, first(0) or { -9 })
+	println(second(2) or { -9 }, second(1) or { -9 }, second(0) or { -9 })
+	println(third(2), third(0))
+	println(held(2), held(3))
+	later(2)
+	later(0)
+	s := Store{all: map[string][]Buf{"a": []Buf{Buf{5}, Buf{6}}}}
+	println(inPlaces(&s, "a"), inPlaces(&s, "a"), inPlaces(&s, "b"))
+}

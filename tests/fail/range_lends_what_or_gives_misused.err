@@ -1,0 +1,74 @@
+error[E0701]: `b` cannot be passed to parameter `b` of `eat`, which is `sink`: that would move it out of the place that `b` only borrows
+  at fail/range_lends_what_or_gives_misused.cb:27:7
+   |
+27 |         eat(b)
+   |             ^ a `Buf` is moved, not copied
+   |
+note: a `Buf` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&b, ...)`
+
+error[E0701]: `b` cannot be stored in `spare`: that would move it out of the place that `b` only borrows
+  at fail/range_lends_what_or_gives_misused.cb:33:11
+   |
+33 |         spare = b
+   |                 ^ a `Buf` is moved, not copied
+   |
+note: a `Buf` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the value and leave another in its place, write `replace(&b, ...)`
+
+error[E0801]: `range &(text(n) or { return })` has no elements to borrow: `(text(n) or { return })` is of type `string`
+  at fail/range_lends_what_or_gives_misused.cb:38:20
+   |
+38 |     for _, c := range &(text(n) or { return }) {
+   |                       ^ `range &` lends the elements of an array, a slice or a map
+   |
+note: the loop decodes each character from the bytes of the string, and has no element to lend
+help: remove the `&`
+   |
+38 |     for _, c := range &(text(n) or { return }) {
+   |                       -
+
+error[E0801]: `range &(number(n) or { return })` has no elements to borrow: `(number(n) or { return })` is of type `int`
+  at fail/range_lends_what_or_gives_misused.cb:41:17
+   |
+41 |     for i := range &(number(n) or { return }) {
+   |                    ^ `range &` lends the elements of an array, a slice or a map
+   |
+note: the loop counts, and a number holds nothing to lend
+help: remove the `&`
+   |
+41 |     for i := range &(number(n) or { return }) {
+   |                    -
+
+error[E0428]: `several(n)` returns 2 values, and one is needed here
+  at fail/range_lends_what_or_gives_misused.cb:47:22
+   |
+47 |     for _, b := range &(several(n) or return) {
+   |                         ^^^^^^^^^^ this call yields 2 values: `(int, []Buf ! error)`
+   |
+help: take the values apart first, as in `p, q := several(n)`
+
+error[E0803]: under `&`, the block of this `or` cannot give a value to use instead
+  at fail/range_lends_what_or_gives_misused.cb:54:27
+   |
+54 |     for _, b := range &(o or { []Buf{} }) {
+   |                       ~~ the `&` borrows what `o` holds, where it is
+   |                              ^^^^^^^^^^^ a borrow of `o` cannot refer to the value of this block
+   |
+note: a borrow needs a place to refer to; when the value is missing, the block has to leave: with `return`, `break`, `continue` or a call of `panic`
+help: leave the block with `return`, `break`, `continue` or `panic`
+help: or, to go on with another value where `o` has none, test for it: `if v := &o { ... } else { ... }`
+
+error[E0803]: `bufs(n)` is a value that no variable holds, so there is nothing to borrow
+  at fail/range_lends_what_or_gives_misused.cb:60:7
+   |
+60 |     v := &(bufs(n) or { return })
+   |          ^ `&` borrows what is inside a variable, a field or an element
+   |
+note: a value that no variable holds is owned by its statement: what is inside it can be taken out as it is
+help: remove the `&`
+   |
+60 |     v := &(bufs(n) or { return })
+   |          --
+
+cb: found 7 errors; run `cb explain E0701` to read more about the first

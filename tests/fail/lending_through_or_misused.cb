@@ -1,0 +1,46 @@
+package main
+
+// What an `or` finds is lent to the caller only where it stays in a place of the parameter that
+// the clause names.
+
+type Err struct{ text []byte }
+
+func (e Err) Error() string { return "err" }
+
+type Base struct {
+	name []byte
+	n    int
+}
+
+type Conn struct {
+	base Base?
+	res  Base ! Err
+}
+
+func made() Base? { return Base{name: []byte("a")} }
+
+func (c Conn) Spare() []byte from c {
+	return (c.base or { Base{name: []byte("spare")} }).name
+}
+
+func (c Conn) Failed() []byte from c {
+	return (c.res or { panic("failed") }).name
+}
+
+func (c Conn) Made() []byte from c {
+	return (made() or { panic("none") }).name
+}
+
+func (c Conn) Other(d Conn) []byte from c {
+	return (d.base or { panic("none") }).name
+}
+
+func (c Conn) Local() []byte from c {
+	x := made()
+	return (x or { panic("none") }).name
+}
+
+func main() {
+	c := Conn{base: Base{name: []byte("ab"), n: 1}, res: Err{text: []byte{}}}
+	println(len(c.Spare()), len(c.Failed()), len(c.Made()), len(c.Other(c)), len(c.Local()))
+}

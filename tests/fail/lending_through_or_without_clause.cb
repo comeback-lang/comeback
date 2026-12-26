@@ -1,0 +1,64 @@
+package main
+
+// A function returns a part of what an `or` finds in a place that the caller lent, and its
+// signature has no clause that says so.
+
+type Base struct {
+	name []byte
+	tags [][]byte
+}
+
+type Shape interface{ Circle | Square }
+
+type Circle struct{ b []byte }
+
+type Square struct{ b []byte }
+
+type Conn struct {
+	base  Base?
+	many  map[string]Base
+	shape Shape
+	n     int
+}
+
+func (a Conn) Name() []byte { return (a.base or { panic("no base") }).name }
+
+func (b Conn) Whole() Base { return b.base or { panic("no base") } }
+
+func (c inout Conn) Tag(i int) []byte { return (c.base or { panic("no base") }).tags[i] }
+
+func (d Conn) Cut(i int) []byte { return (d.base or { panic("no base") }).name[i:] }
+
+func (e Conn) Entry(k string) []byte { return (e.many[k] or { panic("none") }).name }
+
+func (f Conn) EntryWhole(k string) Base { return f.many[k] or { panic("none") } }
+
+func (g Conn) Maybe(k string) []byte? { return (g.many[k] or { return none }).name }
+
+func (h Conn) Circle() []byte { return (h.shape.(Circle) or { panic("no circle") }).b }
+
+func (j Conn) Spare() []byte { return (j.base or { Base{} }).name }
+
+func (k Conn) Fails() ([]byte ! error) { return (k.base or { panic("no base") }).name }
+
+func (l Conn) Two() ([]byte, int) { return (l.base or { panic("no base") }).name, 1 }
+
+func (m Conn) TwoMoved() ([]byte, Base) {
+	return (m.base or { panic("no base") }).name, m.many["k"] or { panic("none") }
+}
+
+func (n sink Conn) Sunk() []byte { return (n.base or { panic("no base") }).name }
+
+func of(p Conn, q Conn, own bool) []byte {
+	if own {
+		return (p.base or { panic("no base") }).name
+	}
+	return (q.base or { panic("no base") }).name
+}
+
+func lit(r Conn) []byte {
+	f := func() []byte { return (r.base or { panic("no base") }).name }
+	return f()
+}
+
+func main() {}

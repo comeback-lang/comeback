@@ -298,6 +298,7 @@ func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 		Primary: diag.Label{Span: c.span(x.node), Text: c.a(x.typ) + " is moved, not copied"},
 		Notes:   []string{c.moves(x.typ) + ": each value has one owner, and an entry stays in its map until `delete` takes it out"},
 	}
+	d.Notes = append(d.Notes, c.whyTaken(c.unwrappedIn(x.node), x.typ)...)
 	if unwrapped && lendable {
 		at := c.span(x.node).Start
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the entry where it is, borrow it"}}
@@ -307,7 +308,13 @@ func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 	} else {
 		d.Help = append(d.Help, "to look at the entry where it is, borrow it: `&"+c.text(entry)+" or { ... }`, or `if v := &"+c.text(entry)+" { ... }`")
 	}
-	if fixes := c.placeClause(x.node, x); len(fixes) > 0 {
+	fixes := c.placeClause(x.node, x)
+	if unwrapped {
+		if fixes = c.unwrappedClause(x); c.clauseAgain(fixes) {
+			return
+		}
+	}
+	if len(fixes) > 0 {
 		d.Help, d.Fixes = []string{}, append(d.Fixes, fixes...)
 	}
 	if by := c.sharedOn(entry); by != 0 {
@@ -3278,6 +3285,14 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		}
 		help = append(help, c.calledInPlace(x)...)
 	}
+	lends := false // the function could lend its caller what it returns
+	if how == unwrapping && !inLiteral {
+		fixes := c.unwrappedClause(x)
+		if c.clauseAgain(fixes) {
+			return
+		}
+		d.Fixes, lends = append(d.Fixes, fixes...), len(fixes) > 0
+	}
 	switch {
 	case inLiteral && how == capturing && c.inLoopBody():
 		d.Notes = append(d.Notes, "the body of a loop over a function is called for every turn, so a function literal in it cannot take over a variable of the function around the loop: the next turn would find nothing")
@@ -3448,7 +3463,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		first = append(first, d.Help...)
 		d.Help = first
 	}
-	if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && made {
+	if lends {
+		// A borrow in a variable of the function could not be returned.
+	} else if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && made {
 		// A borrow of a part of a value that no variable holds is gone with it.
 		borrow := "&" + at
 		if or := c.unwrappedIn(x.node); how == unwrapping && or != 0 && c.lendable != or {
@@ -3461,7 +3478,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		at := c.span(x.node).Start
 		// Not where a `&` stands before it already, as in `dst, n := &a.(T) or {...}, 2`
 		// with a `dst` that the block declares: the value is assigned, not declared.
-		if before := strings.TrimRight(c.tree.File.Slice(source.Span{Start: c.tree.File.LineStart(c.tree.File.LineOf(at)), End: at}), " \t("); strings.HasSuffix(before, "&") {
+		if before := strings.TrimRight(c.tree.File.Slice(source.Span{Start: c.tree.File.LineStart(c.tree.File.LineOf(at)), End: at}), " \t("); strings.HasSuffix(before, "&") && !c.toPlace[c.unwrappedIn(x.node)] {
 			// Nothing to add.
 		} else if or := c.unwrappedIn(x.node); how == unwrapping && or != 0 && c.lendable != or {
 			d.Help = append(d.Help, throughVariable+"`v := &"+c.unwrappedText(or)+"`, and use `v`")
@@ -3471,6 +3488,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	if how == unwrapping {
 		d.Message = "`" + text + "` cannot be unwrapped as a value: that would move what it holds out of " + from
+		d.Notes = append(d.Notes, c.whyTaken(c.unwrappedIn(x.node), x.typ)...)
 	}
 	c.report(d)
 }

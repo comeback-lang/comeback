@@ -1177,9 +1177,13 @@ func (c *checker) orExpr(node int32) operand {
 	// Under `&` the form borrows what it finds, where it is, and so does the one whose
 	// place a function returns.
 	amp, lends := c.ampFor == node || c.info.InPlace[node], c.orLends == node
-	c.ampFor, c.unwrapOf = 0, 0
+	holds := c.ampHolds == node
+	c.ampFor, c.unwrapOf, c.ampHolds = 0, 0, 0
 	if amp && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
 		c.ampFor = c.strip(n.A)
+		if holds {
+			c.ampHolds = c.ampFor
+		}
 	}
 	if !amp {
 		c.unwrapOf = c.strip(n.A)
@@ -1216,6 +1220,10 @@ func (c *checker) orExpr(node int32) operand {
 	dropped := false
 	if lends && amp && x.mode != modeInvalid && !place {
 		amp = false // a value that the function made, which the `return` refuses
+	}
+	if holds && x.mode != modeInvalid && !place {
+		amp = false // a value that the loop holds
+		c.info.Held[node] = true
 	}
 	if amp && x.mode != modeInvalid && !place {
 		c.notAPlace(n.A)
@@ -1733,7 +1741,7 @@ func (c *checker) orEnd(node int32, x operand, value types.Type, at int32, label
 	if at != 0 {
 		d.Primary.Span = c.span(at)
 	}
-	if x.amp && c.orLends == node {
+	if x.amp && c.lendsHere(node) {
 		d.Message = "this `or` block must leave: `" + c.info.Funcs[c.returnsFrom()].Name + "` lends the caller a place"
 		d.Primary.Text = "the block ends after this, without leaving"
 		d.Related = []diag.Label{{Span: c.span(n.A), Text: "what `" + c.text(n.A) + "` holds is lent, where it is"}}

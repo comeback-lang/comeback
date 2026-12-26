@@ -1138,12 +1138,16 @@ func (c *checker) sliceExpr(node int32) operand {
 			return invalid()
 		}
 		if x.mode != modeVar {
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.InvalidSlice,
 				Message: "`" + c.text(n.A) + "` is an array that no variable holds, so no window can refer to it",
 				Primary: diag.Label{Span: c.span(n.A), Text: "this array is gone when the expression ends"},
 				Help:    []string{"store the array in a variable first, then take the window from the variable"},
-			})
+			}
+			if why := c.takenOnWay(n.A); len(why) > 0 {
+				d.Notes, d.Help = why, []string{"to take the window from the place, let the block leave"}
+			}
+			c.report(d)
 			return invalid()
 		}
 		return operand{mode: modeValue, typ: T.Slice(T.Elem(x.typ)), root: x.root, window: true, ro: true}

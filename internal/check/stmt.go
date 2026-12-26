@@ -1828,7 +1828,11 @@ func (c *checker) rangeStmt(node int32, label string) {
 	over := n.B
 	if borrowing {
 		over = c.operandOf(n.B)
+		if inner := c.strip(over); c.tree.Node(inner).Kind == syntax.NodeOr {
+			c.ampHolds = inner
+		}
 		x = c.borrowed(n.B)
+		c.ampHolds = 0
 		if x.dropped {
 			borrowing = false
 		}
@@ -1971,12 +1975,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 				Notes:   []string{c.moves(t) + ": each value has one owner, and a copy has to be asked for"},
 			}
 			start := c.span(over).Start
-			if unwrapped := c.tree.Node(c.strip(over)); unwrapped.Kind == syntax.NodeOr && c.tree.Node(c.bare(unwrapped.A)).Kind == syntax.NodeCall {
-				// The `&` would borrow what is inside the result of the call, which no
-				// variable holds.
-				name := c.spare("all", "held")
-				d.Help = []string{"to use each " + part + " in place, hold them in a variable first, `" + name + " := " + c.text(c.strip(over)) + "`, and loop over `range &" + name + "`"}
-			} else if n.Op == syntax.Define {
+			if n.Op == syntax.Define {
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "&", Text: "to use each " + part + " in place, borrow them"}}
 			} else {
 				d.Help = []string{"to use each " + part + " in place, declare the variables of the loop with `:=` and write `range &" + c.text(over) + "`"}

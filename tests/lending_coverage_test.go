@@ -71,6 +71,13 @@ var lendingRules = []bodyRule{
 		fails: []string{"from_on_function_that_fails"},
 	},
 	{
+		section: lendClause, rule: "The place may be reached through an `or` whose block leaves, which unwraps where the place is, as on the way to a place under `&`. Where the block gives a value, or gets an error that is moved, what is found is taken out, and is no place of `p`",
+		accepts: []use{
+			{"lending_through_or", "func (c Conn) Buf() Buf from c { return (c.base or { panic(\"no base\") }).buf }"}, {"lending_through_or", "func (c Conn) Entry(k string) Buf? from c { return (c.many[k] or { return none }).buf }"}, {"lending_through_or_written", "c.LX(0) += 100"},
+		},
+		fails: []string{"lending_through_or_misused", "lending_through_or_without_clause", "lending_through_or_explained", "lending_through_or_read_too_late"},
+	},
+	{
 		section: lendClause, rule: "The result can be written through where `p` is `inout`, and is lent for reading where `p` is in the default mode. A function that lends for writing does not hand on what was lent to it for reading",
 		accepts: []use{
 			{"lending_places", "d.PartRef(0).at = point{x: 100, y: 200}"}, {"lending_places", "d.SizeRef() = point{x: 31, y: 40}"},
