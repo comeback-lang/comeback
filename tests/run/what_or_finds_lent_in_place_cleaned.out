@@ -1,0 +1,15 @@
+still open
+turn 0
+turn 1
+turn 2
+close a 2 3
+close b 6 0
+closed already
+close c 2 0
+c is closed
+see e
+close e 3 0
+e was closed as a File
+close f 2 0
+f is closed
+no name again

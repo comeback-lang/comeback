@@ -1,0 +1,65 @@
+package main
+
+type Nums []int
+
+func (n inout Nums) Bump() { n[0]++ }
+
+func (n inout var Nums) Grow() { n = append(n, 7) }
+
+type Bumper interface {
+	inout Bump()
+}
+
+type Grower interface {
+	inout var Grow()
+}
+
+type Held struct {
+	shape any
+	maybe any?
+}
+
+func push(n inout var Nums, v int) { n = append(n, v) }
+
+func grow(g inout Grower) { g.Grow() }
+
+func lent(a inout any) {
+	push(&((a.(Bumper) or { return }).(Nums) or { return }), 1)
+}
+
+func held(h inout Held) {
+	push(&((h.shape.(Bumper) or { return }).(Nums) or { return }), 1)
+}
+
+func whole(h inout Held, other sink Bumper) {
+	swap(&((h.maybe or { return }).(Bumper) or { return }), &other)
+}
+
+func asked(a inout any) {
+	g := &(a.(Bumper) or { return }).(Grower) or { return }
+	g.Grow()
+}
+
+func given(a inout any) {
+	grow(&((a.(any) or { return }).(Grower) or { return }))
+}
+
+func chosen(a inout any) {
+	switch v := &(a.(Bumper) or { return }).(type) {
+	case Grower:
+		v.Grow()
+	default:
+	}
+}
+
+func main() {
+	ns := Nums{1, 2}
+	lent(&ns)
+	asked(&ns)
+	given(&ns)
+	chosen(&ns)
+	h := Held{shape: Nums{3}, maybe: none}
+	held(&h)
+	whole(&h, Nums{4})
+	println(len(ns))
+}

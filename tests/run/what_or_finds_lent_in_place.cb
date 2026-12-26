@@ -1,0 +1,188 @@
+// On the way to a place under `&` an `or` whose block leaves unwraps in place: what is written
+// lands in the variable, also where the value is of a copy type.
+package main
+
+type Inner struct {
+	y int
+	z int?
+}
+
+type Point struct {
+	x     int
+	marks [3]int
+	in    Inner
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Held struct {
+	at    Point?
+	shape any
+}
+
+type Lost struct {
+	code int
+}
+
+func (e Lost) Error() string { return "lost" }
+
+func (p Point) Area() int { return p.x }
+
+func inc(n inout int) { n++ }
+
+func fill(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+
+func fields() {
+	var o Point? = Point{x: 1, in: Inner{z: 4}}
+	inc(&(o or { return }).x)
+	inc(&(o or return).x)
+	inc(&(o or { panic("none") }).x)
+	inc(&(o or { return }).marks[1])
+	inc(&(o or { return }).in.y)
+	inc(&((o or { return }).in.z or { return }))
+	inc(&(o or { return }).in.z or { return })
+	p := o or { return }
+	println(p.x, p.marks[1], p.in.y, p.in.z or { 0 })
+}
+
+func parts(h inout Held, shapes inout map[string]Point, list inout [](Point?)) {
+	inc(&(h.at or { return }).x)
+	inc(&(h.shape.(Point) or { return }).x)
+	inc(&(shapes["a"] or { return }).x)
+	for i := range list {
+		inc(&(list[i] or { continue }).x)
+	}
+	for _, item := range &list {
+		inc(&(item or { continue }).x)
+	}
+}
+
+func windows() {
+	var o Point? = Point{}
+	fill(&(o or { return }).marks[0:2], 7)
+	fill(&(o or { return }).marks[2:], 8)
+	for _, mark := range &(o or { return }).marks {
+		mark++
+	}
+	for _, mark := range &(o or { return }).marks[1:] {
+		mark++
+	}
+	p := o or { return }
+	println(p.marks[0], p.marks[1], p.marks[2])
+}
+
+func kept() {
+	var o Point? = Point{x: 1, in: Inner{z: 4}}
+	x := &(o or { return }).x
+	x++
+	x++
+	if z := &(o or { return }).in.z {
+		z = 40
+	}
+	&(o or { return }).in.z or { println("no z") }
+	p := o or { return }
+	println(p.x, p.in.z or { 0 })
+}
+
+func seen() {
+	var h Held? = Held{shape: Point{x: 5}}
+	switch v := &(h or { return }).shape.(type) {
+	case Point:
+		v.x++
+	}
+	if v := &(h or { return }).shape.(Point) {
+		v.x++
+	}
+	v := &(h or { return }).shape.(Point) or { return }
+	v.x++
+	var s Shape? = Point{x: 20}
+	switch v := &(s or { return }).(type) {
+	case Point:
+		v.x++
+	}
+	println(((h or { return }).shape.(Point) or { return }).x, (s or { return }).Area())
+}
+
+func result(fails bool) Point ! Lost {
+	if fails {
+		return Lost{code: 3}
+	}
+	return Point{x: 1}
+}
+
+func results() !Lost {
+	good, bad := result(false), result(true)
+	inc(&(good or return).x)
+	inc(&(good or { return Lost{code: 9} }).x)
+	println((good or { Point{} }).x)
+	inc(&(bad or {
+		println("code", err.code)
+		return err
+	}).x)
+	println("not here")
+}
+
+func nested() {
+	var o Point?? = Point?(Point{x: 1})
+	inc(&((o or { return }) or { return }).x)
+	println(((o or { return }) or { return }).x)
+}
+
+func order(n int) int {
+	println("index", n)
+	return n
+}
+
+// The first assertion finds the value seen as a set of methods, and the second asks that.
+func again() {
+	h := Held{shape: Point{x: 7}}
+	inc(&((h.shape.(Shape) or { return }).(Point) or { return }).x)
+	println((h.shape.(Shape) or { return }).Area())
+}
+
+// The variable is declared further down.
+var counted = func() int {
+	inc(&(start or { return 0 }).x)
+	return 1
+}()
+
+var start Point? = Point{x: 1}
+
+func absent() {
+	var o Point? = none
+	inc(&(o or {
+		println("absent")
+		return
+	}).marks[order(1)])
+	println("not here")
+}
+
+func present() {
+	var o Point? = Point{}
+	inc(&(o or { return }).marks[order(1)])
+	println((o or { return }).marks[1])
+}
+
+func main() {
+	fields()
+	h := Held{at: Point{x: 1}, shape: Point{x: 2}}
+	m := map[string]Point{"a": Point{x: 3}}
+	list := [](Point?){Point{x: 4}, none, Point{x: 5}}
+	parts(&h, &m, &list)
+	println((h.at or { Point{} }).x, (h.shape.(Point) or { Point{} }).x, (m["a"] or { Point{} }).x, (list[0] or { Point{} }).x, (list[2] or { Point{} }).x)
+	windows()
+	kept()
+	seen()
+	results() or { println(err.Error()) }
+	nested()
+	again()
+	println(counted, (start or { Point{} }).x)
+	absent()
+	present()
+}

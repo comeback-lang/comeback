@@ -998,7 +998,7 @@ const methodHeld = "captured by the method value `"
 // rootIdent returns the identifier at the bottom of a place.
 func (c *checker) rootIdent(node int32) int32 {
 	for {
-		node = c.bare(node)
+		node = c.placeIn(node)
 		n := c.tree.Node(node)
 		switch n.Kind {
 		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice:

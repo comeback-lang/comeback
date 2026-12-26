@@ -2168,6 +2168,11 @@ func (c *checker) overlap(ls loans, x clash) {
 		if owner, name := c.sharedArgument(q); owner != "" && p.how.changes() && !q.how.changes() {
 			d.Help = []string{"give the call an owner of its own: `" + name + " := " + owner + "` before the call, and `" + name + "` in place of `" + owner + "`; the copy costs a count, and what is shared is not copied"}
 		}
+		of, unwraps := c.unwrapped(p.span)
+		if other, _ := c.unwrapped(q.span); unwraps != "" && of == other {
+			// Each `or` looks into the whole of the place, whatever part is asked of it.
+			d.Help = []string{"unwrap `" + of + "` once, before the call, `v := &" + unwraps + "`, and give the call parts of `v`: two fields of one value do not overlap"}
+		}
 		if x.beside && c.cut(p.span) && c.cut(q.span) {
 			d.Notes = append(d.Notes, "two windows of one slice count as overlapping, whatever the numbers in the brackets are: where a window starts and ends is known when the program runs")
 			d.Help = []string{"lend the slice once, with the index where its parts meet, and let the function work on one part after the other", "or give the call a value of its own for one of them, made with `clone` before the call"}
@@ -2210,6 +2215,40 @@ func (c *checker) overlap(ls loans, x clash) {
 		}
 	}
 	c.diags = append(c.diags, d)
+}
+
+// unwrapped returns the text of what an `or` that is written on one line looks into, where
+// an operand is such an `or` or stands right before its keyword, and "" for any other. In the
+// first case it returns the text of the whole `or` too.
+func (c *checker) unwrapped(span source.Span) (of string, whole string) {
+	text := strings.TrimPrefix(c.p.File.Slice(span), "&")
+	if strings.Contains(text, "\n") {
+		return "", ""
+	}
+	// An `or` in an index, an argument, a block or a string is not the operand's own.
+	depth, quote := 0, byte(0)
+	for i := 0; i < len(text); i++ {
+		switch b := text[i]; {
+		case quote != 0:
+			if b == '\\' && quote != '`' {
+				i++
+			} else if b == quote {
+				quote = 0
+			}
+		case b == '"' || b == '\'' || b == '`':
+			quote = b
+		case b == '(' || b == '[' || b == '{':
+			depth++
+		case b == ')' || b == ']' || b == '}':
+			depth--
+		case depth == 0 && strings.HasPrefix(text[i:], " or "):
+			return text[:i], text
+		}
+	}
+	if strings.HasPrefix(c.p.File.Text[span.End:], " or ") {
+		return text, ""
+	}
+	return "", ""
 }
 
 // cut reports whether the text of an operand cuts a window of something, as `&xs[1:]` does.

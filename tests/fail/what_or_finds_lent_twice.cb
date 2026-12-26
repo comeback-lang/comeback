@@ -1,0 +1,33 @@
+package main
+
+type Bag struct {
+	xs []int
+	n  int
+}
+
+func both(xs inout []int, n inout int) { xs[0] = n }
+
+func one(n inout int, v int) { n = v }
+
+func reset(o inout Bag?) int {
+	o = none
+	return 0
+}
+
+func twice(o inout Bag?) {
+	both(&(o or { return }).xs, &(o or { return }).n)
+}
+
+func ended(o inout Bag?) {
+	one(&(o or { return }).n, reset(&o))
+	one(&(o or { return }).xs[reset(&o)], 1)
+	n := &(o or { return }).n
+	o = none
+	n++
+}
+
+func main() {
+	var o Bag? = Bag{xs: []int{1}, n: 2}
+	twice(&o)
+	ended(&o)
+}

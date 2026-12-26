@@ -1863,6 +1863,10 @@ func (c *checker) sound(fi int32) bool {
 
 // typ resolves a type written in an expression or a declaration of a value.
 func (c *checker) typ(node int32) types.Type {
+	if t, ok := c.typesAhead[node]; ok {
+		delete(c.typesAhead, node)
+		return t
+	}
 	outer := c.indirect
 	c.indirect = 0
 	t := c.typeExpr(node)

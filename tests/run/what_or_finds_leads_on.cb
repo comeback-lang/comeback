@@ -1,6 +1,7 @@
 // An `or` that copies a raw pointer copies no more than the pointer: what is written through it
-// lands where the pointer leads. A result whose error is moved is used up by the `or`, and what it
-// held is changed as a value of its own.
+// lands where the pointer leads, also when the pointer itself is only read. A result whose error
+// is moved is used up by the `or`, and what it held is changed as a value of its own. An index on
+// the way to a place is only read, whatever the place is lent for.
 package main
 
 import "unsafe"
@@ -29,6 +30,30 @@ func next() int ! error {
 	return inc(&(r or return).x)
 }
 
+// through writes to where the links lead, and never to the links.
+func through(links map[string]Link, one Link?) {
+	unsafe {
+		inc(&(links["a"] or { return }).to.x)
+		inc(&(one or { return }).to.x)
+		at := &(one or { return }).to.marks[2]
+		at++
+	}
+}
+
+type Count struct {
+	names []string
+	n     int
+}
+
+func same(c Count) Count from c { return c }
+
+// indexed changes entries and elements which are found by what is only read.
+func indexed(all inout map[string]Count, xs inout []int, c Count, by shared Count?) {
+	inc(&(all[same(c).names[0]] or { return }).n)
+	inc(&xs[(by or { return }).n])
+	inc(&xs[same(c).n])
+}
+
 func main() {
 	p := Point{x: 1}
 	var raw unsafe.Ptr[Point]? = unsafe.Addr(&p)
@@ -45,4 +70,11 @@ func main() {
 	}
 	println(p.x, p.marks[0], p.marks[1])
 	println(next() or { 0 })
+	through(links, link)
+	println(p.x, p.marks[2])
+	all := map[string]Count{"b": Count{n: 5}}
+	xs := []int{0, 0, 0}
+	indexed(&all, &xs, Count{names: []string{"b"}, n: 2}, shared(Count{n: 1}))
+	b := &all["b"] or { return }
+	println(b.n, xs[0], xs[1], xs[2])
 }

@@ -476,6 +476,7 @@ func (c *checker) borrowedIn(node int32, unwrap bool) operand {
 	n := c.tree.Node(amp)
 	inner := c.strip(n.A)
 	kind := c.tree.Node(inner).Kind
+	c.unwrapsUnder(inner)
 	if kind == syntax.NodeOr || kind == syntax.NodeTypeAssert {
 		c.ampFor = inner
 	}
@@ -709,9 +710,10 @@ type foundCopy struct {
 
 // foundCopied works out the foundCopy of whole, which copiedUnder took to the `or`. The
 // help ends in before, the variable that it declares or the part of it that whole names,
-// and after. A statement that it writes is written whole, unless it goes on over several
-// lines or is long: then the block of the `or` is left out.
-func (c *checker) foundCopied(whole int32, or int32, before string, after string) foundCopy {
+// and after. lent says that whole stands under an `&`. A statement that it writes is
+// written whole, unless it goes on over several lines or is long: then the block of the
+// `or` is left out.
+func (c *checker) foundCopied(whole int32, or int32, before string, after string, lent bool) foundCopy {
 	n := c.tree.Node(or)
 	from := c.strip(n.A)
 	f := foundCopy{found: "what `" + c.text(from) + "` holds"}
@@ -775,12 +777,19 @@ func (c *checker) foundCopied(whole int32, or int32, before string, after string
 		}
 		change = "change `" + v + "`, which is " + c.a(c.info.TypeOf[or])
 	}
-	root := c.rootOf(from)
-	if o := c.info.Objects[root]; root != 0 && !c.sealed(root, from) && !o.ReadOnly && c.behindRaw(from) == 0 {
+	in := from
+	if at := c.tree.Node(from); at.Kind == syntax.NodeTypeAssert {
+		in = at.A // what the assertion finds lies in the value that it is made on
+	}
+	root := c.rootOf(in)
+	if o := c.info.Objects[root]; root != 0 && !c.sealed(root, in) && !o.ReadOnly && c.behindRaw(in) == 0 {
 		if c.info.Aux[or] == int32(OrFallback) {
 			// The test of a result has an `else` block, which sees the error.
 			test := "`if " + v + " := &" + written(from) + " { ... }" + pick(c.info.Types.Under(c.info.TypeOf[from]) == types.KindResult, " else { ... }", "") + "`"
 			f.help = append(f.help, "to change "+f.found+", borrow it where there is a value: "+test+", and in the block "+change)
+			if lent && direct {
+				f.help = append(f.help, "or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place")
+			}
 		} else {
 			f.help = append(f.help, "to change "+f.found+", borrow it first, `"+v+" := &"+handled+"`, and "+change)
 		}
@@ -802,18 +811,49 @@ func (c *checker) openedCopy(whole int32, arg int32, before string, after string
 	return help
 }
 
+// whyCopied says why an `or` on the way to what an `&` stands before copies what it finds, and
+// does not unwrap in place (see ahead): something on the way is no place. help names a way out
+// that foundCopied does not know, or is empty.
+func (c *checker) whyCopied(amp int32, or int32) (why string, help []string) {
+	inPlace := "on the way to a place under `&` an `or` unwraps in place where its block leaves"
+	if c.info.Aux[or] == int32(OrFallback) {
+		return inPlace + ". A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does", []string{}
+	}
+	for node := c.strip(c.tree.Node(amp).A); node != 0; {
+		n := c.tree.Node(node)
+		switch {
+		case n.Kind == syntax.NodeOr && node != or && c.info.Aux[node] == int32(OrFallback):
+			return "on the way to a place under `&` an `or` unwraps in place, as long as the block of every `or` on that way leaves. The block of `" + c.text(node) + "` gives a value, which is no place, so `" + c.text(or) + "` copies what it finds, as an assignment does", []string{}
+		case n.Kind == syntax.NodeOr && node != or && c.leadsOn(c.info.TypeOf[node]):
+			what := pick(c.info.Types.Under(c.info.TypeOf[node]) == types.KindRaw, "raw pointer", "shared value")
+			v := c.spare("v", "w", "found")
+			return "an `or` that finds a " + what + " copies it, and no `or` after it on the way unwraps in place: `" + c.text(or) + "` copies what it finds, as an assignment does", []string{"take the " + what + " out first, `" + v + " := " + c.text(node) + "`, and reach the place through `" + v + "`"}
+		case n.Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallConversion && c.tree.ListLen(n.B) == 1:
+			return "a conversion of a value of a copy type makes a value of its own, so the `or` under it copies what it finds, as an assignment does", []string{}
+		case n.Kind == syntax.NodeCall:
+			return "on the way from a variable to a place under `&` an `or` unwraps in place. This way begins at what the call `" + c.text(node) + "` lends, and there an `or` without an `&` of its own copies what it finds, as an assignment does", []string{}
+		}
+		node = c.strip(n.A)
+	}
+	return "an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does", []string{}
+}
+
 // copyLent reports an `&` before a conversion or an `or` that copies the value of a
 // place, or before a part of what such an expression made.
 func (c *checker) copyLent(amp int32, conv int32) {
 	T := &c.info.Types
 	if c.tree.Node(conv).Kind == syntax.NodeOr {
-		f := c.foundCopied(c.tree.Node(amp).A, conv, "lend `&", "`")
+		f := c.foundCopied(c.tree.Node(amp).A, conv, "lend `&", "`", true)
+		why, help := c.whyCopied(amp, conv)
+		for _, line := range f.help {
+			help = append(help, line)
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,
 			Message: "`" + c.text(amp) + "` would lend " + f.copy + ", and not the value where it is",
 			Primary: diag.Label{Span: c.span(amp), Text: "`" + c.text(c.strip(c.tree.Node(amp).A)) + "` is " + f.copy + ", made for this one expression"},
-			Notes:   []string{"an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and " + f.found + " would stay as it was"},
-			Help:    f.help,
+			Notes:   []string{why + ": what is written through the borrow would be written to the copy, which is gone when the statement ends, and " + f.found + " would stay as it was"},
+			Help:    help,
 		})
 		return
 	}
@@ -873,7 +913,7 @@ func (c *checker) copyLent(amp int32, conv int32) {
 func (c *checker) copyReceived(recv int32, conv int32, name string, declared diag.Label) {
 	T := &c.info.Types
 	if c.tree.Node(conv).Kind == syntax.NodeOr {
-		f := c.foundCopied(recv, conv, "call `"+name+"` on `", "`")
+		f := c.foundCopied(recv, conv, "call `"+name+"` on `", "`", false)
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,
 			Message: "`" + name + "` changes its receiver, and `" + c.text(c.strip(recv)) + "` is " + f.copy + ", not the value where it is",
@@ -3524,9 +3564,9 @@ func (c *checker) cut(node int32) int32 {
 		case n.Kind == syntax.NodeSelector && c.lentAt(node) != 0:
 			return 0 // what a field of a view borrows, which is read only in itself
 		case n.Kind == syntax.NodeSlice || n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeSelector:
-			node = c.bare(n.A)
+			node = c.placeIn(n.A)
 		case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
-			node = c.bare(n.A)
+			node = c.placeIn(n.A)
 		default:
 			return 0
 		}
@@ -3598,7 +3638,7 @@ func (c *checker) windowNamed(cut int32) string {
 // no variable holds.
 func (c *checker) rootOf(node int32) int32 {
 	for {
-		node = c.bare(node)
+		node = c.placeIn(node)
 		switch n := c.tree.Node(node); n.Kind {
 		case syntax.NodeIdent:
 			return c.info.Ref[node]

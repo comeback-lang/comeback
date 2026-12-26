@@ -959,7 +959,7 @@ func (l *lowerer) typeSwitch(node int32) {
 				write = true
 			}
 		}
-		place, _ := l.place(subject)
+		place, _ := l.commit(l.pathFor(subject, write))
 		held = l.stand(place, xt, write, span)
 	} else {
 		x := l.value(subject, types.Invalid)

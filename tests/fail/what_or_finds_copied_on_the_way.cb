@@ -1,0 +1,55 @@
+package main
+
+import "unsafe"
+
+type Point struct {
+	x int
+}
+
+type Inner struct {
+	at Point?
+}
+
+type Outer struct {
+	in Inner?
+}
+
+type Table struct {
+	rows []Outer
+}
+
+func (t inout Table) At(i int) Outer from t { return t.rows[i] }
+
+type Link struct {
+	to unsafe.Ptr[Inner]?
+}
+
+func inc(n inout int) { n++ }
+
+func first(o inout Outer?) {
+	inc(&(((o or { return }).in or { Inner{} }).at or { return }).x)
+}
+
+func last(o inout Outer) {
+	inc(&((o.in or { return }).at or { Point{} }).x)
+}
+
+func called(t inout Table) {
+	inc(&((t.At(0).in or { return }).at or { return }).x)
+}
+
+func pointed(k inout Link) {
+	unsafe {
+		inc(&((k.to or { return }).at or { return }).x)
+	}
+}
+
+func main() {
+	var o Outer? = Outer{in: Inner{at: Point{x: 1}}}
+	first(&o)
+	last(&o or { return })
+	t := Table{rows: []Outer{}}
+	called(&t)
+	k := Link{to: none}
+	pointed(&k)
+}

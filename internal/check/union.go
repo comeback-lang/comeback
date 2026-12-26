@@ -1629,6 +1629,9 @@ func (c *checker) typeSwitch(node int32, label string) {
 		amp, guard = true, g.A
 	}
 	value := c.tree.Node(guard).A
+	if amp {
+		c.unwrapsTo(value)
+	}
 	x := c.expr(value)
 	c.single(&x)
 	c.defaultType(&x)

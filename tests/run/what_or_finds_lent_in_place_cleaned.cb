@@ -1,0 +1,92 @@
+// What an `or` finds on the way to a place under `&` stays where it is: a value with a cleanup
+// method is cleaned up when its variable ends. An `or` that has no place to give takes the value
+// out, as it does without the `&`.
+package main
+
+type File struct {
+	name  string
+	sizes []int
+	left  int
+}
+
+func (f inout File) cleanup() { println("close", f.name, f.sizes[0], f.left) }
+
+type Plain struct {
+	name  string
+	sizes []int
+	left  int
+}
+
+type Bad struct {
+	why []string
+}
+
+func (e Bad) Error() string { return e.why[0] }
+
+func open(name string) File? {
+	return File{name: name, sizes: []int{1}}
+}
+
+func add(xs inout []int, v int) { xs[0] += v }
+
+func inc(n inout int) { n++ }
+
+func see(f inout File) { println("see", f.name) }
+
+func stays() {
+	o := open("a")
+	add(&(o or { return }).sizes, 1)
+	println("still open")
+	for i := range 3 {
+		inc(&(o or { return }).left)
+		println("turn", i)
+	}
+}
+
+func leaves(o inout File?) {
+	add(&(o or { return }).sizes, 5)
+	o = none
+	add(&(o or {
+		println("closed already")
+		return
+	}).sizes, 5)
+	println("not here")
+}
+
+func fallback() {
+	o := open("c")
+	add(&(o or { File{name: "d", sizes: []int{0}} }).sizes, 1)
+	println("c is closed")
+}
+
+func renamed() {
+	var o Plain? = Plain{name: "e", sizes: []int{3}}
+	see(&File(o or { return }))
+	println("e was closed as a File")
+}
+
+func failing(name string) File ! Bad {
+	if name == "" {
+		return Bad{why: []string{"no name"}}
+	}
+	return File{name: name, sizes: []int{1}}
+}
+
+func used() !Bad {
+	// The error is moved, and `or return` gives it to the caller: the result is used up.
+	r := failing("f")
+	add(&(r or return).sizes, 1)
+	println("f is closed")
+	s := failing("")
+	add(&(s or { return Bad{why: []string{err.why[0], "again"}} }).sizes, 1)
+	println("not here")
+}
+
+func main() {
+	stays()
+	b := open("b")
+	leaves(&b)
+	fallback()
+	renamed()
+	used() or { println(err.why[0], err.why[1]) }
+}

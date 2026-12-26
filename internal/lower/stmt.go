@@ -230,8 +230,7 @@ func (l *lowerer) depend(obj int32, value int32) bool {
 		return false
 	}
 	if window, ok := l.cutUnder(value); ok {
-		c := l.cut(window)
-		c.write = o.Written
+		c := l.cut(window, o.Written)
 		at := l.variable(obj)
 		v := l.slice(c)
 		v.Type = l.typeOf(inner)
@@ -423,7 +422,7 @@ func (l *lowerer) isPlace(node int32) bool {
 	case syntax.NodeUnary:
 		return n.Op == syntax.Mul && l.placeUnder(n.A)
 	case syntax.NodeCall, syntax.NodeOr, syntax.NodePart:
-		return l.lentPlace(node)
+		return l.info.InPlace[node] || l.lentPlace(node)
 	}
 	return false
 }
@@ -507,7 +506,7 @@ func (l *lowerer) assignment(node int32) {
 		if inner := l.strip(rhs); l.shortens(inner) {
 			// p = p[:n]: the slice is made shorter where it is. The two sides are one
 			// place, which the checker saw to, so the place is found once.
-			base, _, high := l.bounds(l.cut(inner))
+			base, _, high := l.bounds(l.cut(inner, false))
 			l.shorten(base, high, span)
 			return
 		}
@@ -586,7 +585,7 @@ func (l *lowerer) assignment(node int32) {
 				continue
 			}
 			if inner := l.strip(rhs); l.shortens(inner) {
-				base, _, high := l.bounds(l.cut(inner))
+				base, _, high := l.bounds(l.cut(inner, false))
 				cuts[i] = base
 				short[i] = true
 				values = append(values, high)
@@ -609,9 +608,7 @@ func (l *lowerer) assignment(node int32) {
 					o := l.obj(obj)
 					bound[i] = obj
 					if window, ok := l.cutUnder(rhs); ok {
-						c := l.cut(window)
-						c.write = o.Written
-						v := l.slice(c)
+						v := l.slice(l.cut(window, o.Written))
 						v.Type = l.typeOf(inner)
 						values = append(values, v)
 					} else if place, t := l.commit(l.pathFor(rhs, o.Written)); windows(o) {
@@ -927,9 +924,7 @@ func (l *lowerer) rangeStmt(node int32) {
 		case cuts && T.Kind(u) == types.KindSlice:
 			// The loop borrows a part of a slice: it holds the window, made for
 			// writing when the body writes through the variable of the loop.
-			c := l.cut(window)
-			c.write = write
-			v := l.slice(c)
+			v := l.slice(l.cut(window, write))
 			v.Type = over
 			tmp := l.temp(over, span)
 			l.f.Locals[tmp].Dependent = true

@@ -3630,16 +3630,21 @@ store the result back, or keep the converted value in a variable and call the me
 that. A value that a call makes may be changed: Kelvin(read()).Warm(1).
 
 An or without an & copies as well. For a point of a copy type and an optional o that
-holds one, both lines would change a copy, and o would stay as it was:
+holds one, this would change a copy, and o would stay as it was:
 
-    inc(&(o or { return }).x)
     (o or { return }).Move()
 
 To change what o holds, borrow it first; to work on a copy, leave out the &:
 
     p := &o or { return }
-    inc(&p.x)
     p.Move()
+
+On the way to a place under & an or unwraps in place, and this changes what o holds:
+
+    inc(&(o or { return }).x)
+
+Its block has to leave. A block that gives a value, as in or { Point{} }, has no place to
+give: the or copies then, and the call would change the copy.
 
 In a function with type parameters, what an interface value holds is not borrowed as a
 type parameter that may stand for an interface type:

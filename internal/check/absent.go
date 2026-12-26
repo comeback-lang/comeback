@@ -1172,7 +1172,7 @@ func (c *checker) orExpr(node int32) operand {
 	c.orWhole, c.orOperand = node, c.strip(n.A)
 	// Under `&` the form borrows what it finds, where it is, and so does the one whose
 	// place a function returns.
-	amp, lends := c.ampFor == node, c.orLends == node
+	amp, lends := c.ampFor == node || c.info.InPlace[node], c.orLends == node
 	c.ampFor, c.unwrapOf = 0, 0
 	if amp && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
 		c.ampFor = c.strip(n.A)
@@ -1352,6 +1352,7 @@ func (c *checker) lookedAt(node int32) int32 {
 // value is left, so that it may hold one or not (rulings of 2026-12-16). amp is the node
 // of the `&`, and or the form that stands under it.
 func (c *checker) lookAt(amp syntax.Node, or int32) {
+	c.unwrapsUnder(or)
 	c.ampFor, c.orStmt = or, or
 	c.expr(amp.A)
 	c.ampFor, c.orStmt = 0, 0

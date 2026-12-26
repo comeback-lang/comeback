@@ -45,7 +45,6 @@ func raw(h inout Held) {
 	p := unsafe.Addr(&h)
 	unsafe {
 		(p.at or { return }).Move()
-		inc(&(p.shape.(Point) or { return }).x)
 	}
 }
 

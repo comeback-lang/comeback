@@ -1481,7 +1481,7 @@ const carriedNote = "a function value that borrows is ranged over, called, passe
 // literal, a constant.
 func (c *checker) placeRoot(node int32) (int32, bool) {
 	for {
-		node = c.bare(node)
+		node = c.placeIn(node)
 		n := c.tree.Node(node)
 		switch n.Kind {
 		case syntax.NodeSelector, syntax.NodeIndex, syntax.NodeSlice:

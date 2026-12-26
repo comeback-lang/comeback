@@ -437,9 +437,19 @@ var ownershipRules = []rule{
 		fails: []string{"borrow_of_conversion_that_copies_variable", "borrow_of_conversion_that_copies_element", "borrow_of_conversion_between_kinds", "borrow_kept_of_conversion_that_copies", "borrow_of_conversion_of_conversion_that_copies", "conversion_to_interface_lent_copies_variable", "conversion_to_optional_lent_copies_variable", "part_of_conversion_that_copies_lent"},
 	},
 	{
-		section: values, rule: "An `or` without an `&` copies a value of a copy type out of the variable, the part of one or the entry that holds it: neither `&` nor a method that changes its receiver is given that copy or a part of it. A borrow, as `v := &o or { return }`, changes the value where it is, and what a call returned may be changed",
+		section: values, rule: "An `or` without an `&` copies a value of a copy type out of the variable, the part of one or the entry that holds it: neither `&` nor a method that changes its receiver is given that copy or a part of it. Where the block of the `or` gives a value, it does so under an `&` as well. A borrow, as `v := &o or { return }`, changes the value where it is, and what a call returned may be changed",
 		runs:  []use{{"what_or_finds_changed_where_it_is", "v := &o or { return }\n\tinc(&v.x)"}, {"what_or_finds_changed_where_it_is", "(fetch(3) or { return }).Move()"}, {"what_or_finds_changed_where_it_is", "(at(&ps, 0) or { return }).Move()"}, {"what_or_finds_leads_on", "(raw or { return }).Move()"}},
-		fails: []string{"borrow_of_part_of_what_or_copied", "method_changes_what_or_copied", "what_or_found_in_converted_optional_changed"},
+		fails: []string{"borrow_of_part_of_what_or_copied", "method_changes_what_or_copied", "what_or_found_in_converted_optional_changed", "what_or_finds_copied_on_the_way"},
+	},
+	{
+		section: values, rule: "On the way to the place that `&` lends, an `or` whose block leaves unwraps what it finds where it is, as `v := &o or { return }` does: the part that is lent is the one the variable, the element or the entry holds. The whole of it is lent with the part, for as long as the part is, and for writing only where the variable is",
+		runs:  []use{{"what_or_finds_lent_in_place", "inc(&(o or { return }).x)"}, {"what_or_finds_lent_in_place_moved", "push(&(o or { return }).xs, 5)"}, {"what_or_finds_lent_in_place_cleaned", "add(&(o or { return }).sizes, 1)"}, {"what_or_finds_leads_on", "inc(&(links[\"a\"] or { return }).to.x)"}, {"what_or_finds_leads_on", "inc(&(all[same(c).names[0]] or { return }).n)"}},
+		fails: []string{"what_or_finds_lent_twice", "what_or_finds_lent_read_only"},
+	},
+	{
+		section: values, rule: "What a type assertion finds as an interface type, under an `&`, only lends what the value holds, also where another assertion asks it on the same way: that one's slice or function value is not lent as a variable, given a new value or asked for a method that grows",
+		runs:  []use{{"what_or_finds_lent_in_place", "inc(&((h.shape.(Shape) or { return }).(Point) or { return }).x)"}},
+		fails: []string{"what_or_finds_asked_again"},
 	},
 	{
 		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is. Without the conversion a place of the one type is not lent as the other, and the message offers it where the value is of a move type",

@@ -334,7 +334,7 @@ func (c *checker) behindRaw(node int32) int32 {
 		return t != types.Invalid && T.Under(t) == types.KindRaw
 	}
 	for node != 0 {
-		node = c.bare(node)
+		node = c.placeIn(node)
 		n := c.tree.Node(node)
 		switch {
 		case n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:

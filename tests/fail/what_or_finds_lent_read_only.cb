@@ -1,0 +1,27 @@
+package main
+
+type Bag struct {
+	xs []int
+	n  int
+}
+
+func one(n inout int, v int) { n = v }
+
+func given(o Bag?, m map[string]Bag) {
+	one(&(o or { return }).n, 1)
+	one(&(m["a"] or { return }).xs[0], 1)
+	n := &(o or { return }).n
+	n++
+}
+
+func cut(all inout [](Bag?)) {
+	part := all[1:]
+	one(&(part[0] or { return }).n, 1)
+}
+
+func main() {
+	var o Bag? = Bag{xs: []int{1}, n: 2}
+	given(o, map[string]Bag{})
+	all := [](Bag?){none, none}
+	cut(&all)
+}

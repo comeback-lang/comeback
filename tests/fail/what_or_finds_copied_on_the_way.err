@@ -1,0 +1,41 @@
+error[E0803]: `&(((o or { return }).in or { Inner{} ...` would lend part of a copy of what `o` holds, and not the value where it is
+  at fail/what_or_finds_copied_on_the_way.cb:30:6
+   |
+30 |     inc(&(((o or { return }).in or { Inner{} }).at or { return }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(((o or { return }).in or { Inner{} }...` is part of a copy of what `o` holds, made for this one expression
+   |
+note: on the way to a place under `&` an `or` unwraps in place, as long as the block of every `or` on that way leaves. The block of `(o or { return }).in or { Inner{} }` gives a value, which is no place, so `o or { return }` copies what it finds, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `o` holds would stay as it was
+help: to change what `o` holds, borrow it first, `v := &o or { return }`, and change `v`, which is an `Outer`
+help: to work on a copy, say so: store it in a variable, `v := (((o or { return }).in or { Inner{} }).at or { return }).x`, and lend `&v`
+
+error[E0803]: `&((o.in or { return }).at or { Point{...` would lend part of a copy of what `o.in` holds, and not the value where it is
+  at fail/what_or_finds_copied_on_the_way.cb:34:6
+   |
+34 |     inc(&((o.in or { return }).at or { Point{} }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `((o.in or { return }).at or { Point{}...` is part of a copy of what `o.in` holds, made for this one expression
+   |
+note: on the way to a place under `&` an `or` unwraps in place, as long as the block of every `or` on that way leaves. The block of `(o.in or { return }).at or { Point{} }` gives a value, which is no place, so `o.in or { return }` copies what it finds, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `o.in` holds would stay as it was
+help: to change what `o.in` holds, borrow it first, `v := &o.in or { return }`, and change `v`, which is an `Inner`
+help: to work on a copy, say so: store it in a variable, `v := ((o.in or { return }).at or { Point{} }).x`, and lend `&v`
+
+error[E0803]: `&((t.At(0).in or { return }).at or { ...` would lend part of a copy of what `t.At(0).in` holds, and not the value where it is
+  at fail/what_or_finds_copied_on_the_way.cb:38:6
+   |
+38 |     inc(&((t.At(0).in or { return }).at or { return }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `((t.At(0).in or { return }).at or { r...` is part of a copy of what `t.At(0).in` holds, made for this one expression
+   |
+note: on the way from a variable to a place under `&` an `or` unwraps in place. This way begins at what the call `t.At(0)` lends, and there an `or` without an `&` of its own copies what it finds, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `t.At(0).in` holds would stay as it was
+help: to change what `t.At(0).in` holds, borrow it first, `v := &t.At(0).in or { return }`, and change `v`, which is an `Inner`
+help: to work on a copy, say so: store it in a variable, `v := ((t.At(0).in or { return }).at or { return }).x`, and lend `&v`
+
+error[E0803]: `&((k.to or { return }).at or { return...` would lend part of a copy of what `(k.to or { return }).at` holds, and not the value where it is
+  at fail/what_or_finds_copied_on_the_way.cb:43:7
+   |
+43 |         inc(&((k.to or { return }).at or { return }).x)
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `((k.to or { return }).at or { return ...` is part of a copy of what `(k.to or { return }).at` holds, made for this one expression
+   |
+note: an `or` that finds a raw pointer copies it, and no `or` after it on the way unwraps in place: `(k.to or { return }).at or { return }` copies what it finds, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `(k.to or { return }).at` holds would stay as it was
+help: take the raw pointer out first, `v := k.to or { return }`, and reach the place through `v`
+help: to work on a copy, say so: store it in a variable, `v := (k.to or { return }).at or { return }`, and lend `&v.x`
+
+cb: found 4 errors; run `cb explain E0803` to read more about the first

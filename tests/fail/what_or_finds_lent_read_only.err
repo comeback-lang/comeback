@@ -1,0 +1,50 @@
+error[E0410]: `&(o or { return }).n` lends `(o or { return }).n` for writing, but the parameter `o` is read only
+  at fail/what_or_finds_lent_read_only.cb:11:6
+   |
+10 | func given(o Bag?, m map[string]Bag) {
+   |            ~ `o` is declared in the default mode, which borrows it for reading
+11 |     one(&(o or { return }).n, 1)
+   |         ^^^^^^^^^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a `Bag?` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `o inout Bag?`; the caller then passes it with `&`
+
+error[E0410]: `&(m["a"] or { return }).xs[0]` lends `(m["a"] or { return }).xs[0]` for writing, but the parameter `m` is read only
+  at fail/what_or_finds_lent_read_only.cb:12:6
+   |
+10 | func given(o Bag?, m map[string]Bag) {
+   |                    ~ `m` is declared in the default mode, which borrows it for reading
+11 |     one(&(o or { return }).n, 1)
+12 |     one(&(m["a"] or { return }).xs[0], 1)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what the caller lent
+   |
+note: a map is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `m inout map[string]Bag`; the caller then passes it with `&`
+
+error[E0410]: `n` is changed, but `n` is a borrow that cannot be written through
+  at fail/what_or_finds_lent_read_only.cb:14:2
+   |
+13 |     n := &(o or { return }).n
+   |     ~ `n` borrows from the parameter `o`, which the caller lent for reading
+14 |     n++
+   |     ^ this would change what `n` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to make `n` borrow another place from here on, lend it that place: `n = &...`. Without `&` an assignment writes to the place that `n` borrows
+help: to change what the caller lent, declare the parameter `o` in the mode `inout`
+
+error[E0410]: `&(part[0] or { return }).n` lends `(part[0] or { return }).n` for writing, but `part` is a read only window
+  at fail/what_or_finds_lent_read_only.cb:19:6
+   |
+18 |     part := all[1:]
+   |             ~~~~~~~ `part` is a window made without `&`
+19 |     one(&(part[0] or { return }).n, 1)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `part` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+   |
+18 |     part := &all[1:]
+   |             +
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

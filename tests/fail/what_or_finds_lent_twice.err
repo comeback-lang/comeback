@@ -1,0 +1,46 @@
+error[E0814]: `o` is lent for writing twice by one call
+  at fail/what_or_finds_lent_twice.cb:18:9
+   |
+18 |     both(&(o or { return }).xs, &(o or { return }).n)
+   |            ^^^^^^^^^^^^^^^ `o` is lent for writing here
+   |                                   ~~~~~~~~~~~~~~~ and `o` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: unwrap `o` once, before the call, `v := &o or { return }`, and give the call parts of `v`: two fields of one value do not overlap
+
+error[E0812]: `o` is lent for writing while it is borrowed for writing
+  at fail/what_or_finds_lent_twice.cb:22:34
+   |
+22 |     one(&(o or { return }).n, reset(&o))
+   |         ~~~~~~~~~~~~~~~~~~~~ the borrow is used here, by the same statement
+   |           ~~~~~~~~~~~~~~~ `o` is borrowed here, to write through it
+   |                                     ^^ `o` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use the borrow for the last time before this, or reach the value through the borrow until then
+
+error[E0812]: `o` is lent for writing while it is borrowed for writing
+  at fail/what_or_finds_lent_twice.cb:23:34
+   |
+23 |     one(&(o or { return }).xs[reset(&o)], 1)
+   |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |           ~~~~~~~~~~~~~~~ `o` is borrowed here, to write through it
+   |                                     ^^ `o` is lent for writing here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use the borrow for the last time before this, or reach the value through the borrow until then
+
+error[E0812]: `o` is changed while `n` borrows from it for writing
+  at fail/what_or_finds_lent_twice.cb:25:2
+   |
+24 |     n := &(o or { return }).n
+   |            ~~~~~~~~~~~~~~~ `n` borrows `o` here, to write through it
+25 |     o = none
+   |     ^^^^^^^^ `o` is changed here
+26 |     n++
+   |     ~~~ `n` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `n` for the last time before this, or reach the value through `n` until then
+
+cb: found 4 errors; run `cb explain E0814` to read more about the first

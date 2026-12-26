@@ -388,9 +388,7 @@ func (l *lowerer) placeOut(value int32, b types.Type, write bool) mir.Place {
 		place = mir.LocalPlace(int32(len(l.f.Locals) - 1))
 		l.use(place, mir.Zero(T.Elem(b)), span)
 	case cuts:
-		c := l.cut(window)
-		c.write = write
-		place = l.slice(c).Place
+		place = l.slice(l.cut(window, write)).Place
 	case lit.Kind == syntax.NodeOr && !l.lentPlace(inner):
 		// What the `or` finds in a place of the function's own source.
 		outer := l.writes

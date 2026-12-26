@@ -1,0 +1,62 @@
+error[E0806]: `&(a.(Bumper) or { return }).(Nums)` reaches what `a.(Bumper) or { return }` holds, which it only lends, and cannot be lent as the variable that owns the slice
+  at fail/what_or_finds_asked_again.cb:27:8
+   |
+27 |     push(&((a.(Bumper) or { return }).(Nums) or { return }), 1)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ what `a.(Bumper) or { return }` holds may be a window of a slice that another variable owns, whose length is not its own
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~ this lends what `a` holds
+   |
+note: an interface value that is lent holds another value where it is. Reached as the type it has, that value is read, written in its parts and called, and it is not replaced or lent as a variable: whoever lent it may have lent a part of a slice, or a function value that is only lent to be called
+help: `a` lends the caller's value itself: to give the caller another value, return it, and let the caller assign it
+help: or declare `a` as `inout var any`: the caller then lends a variable of type `any` itself, which `a = ...` gives another value
+
+error[E0806]: `&(h.shape.(Bumper) or { return }).(Nums)` reaches what `h.shape.(Bumper) or { return }` holds, which it only lends, and cannot be lent as the variable that owns the slice
+  at fail/what_or_finds_asked_again.cb:31:8
+   |
+31 |     push(&((h.shape.(Bumper) or { return }).(Nums) or { return }), 1)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ what `h.shape.(Bumper) or { return }` holds may be a window of a slice that another variable owns, whose length is not its own
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ this lends what `h.shape` holds
+   |
+note: an interface value that is lent holds another value where it is. Reached as the type it has, that value is read, written in its parts and called, and it is not replaced or lent as a variable: whoever lent it may have lent a part of a slice, or a function value that is only lent to be called
+help: to store another value, assign to `h.shape` itself: `h.shape = ...`
+
+error[E0806]: `&(h.maybe or { return }).(Bumper)` lends what `(h.maybe or { return })` holds, seen as a `Bumper`, and cannot be changed as a whole by `swap`
+  at fail/what_or_finds_asked_again.cb:35:8
+   |
+35 |     swap(&((h.maybe or { return }).(Bumper) or { return }), &other)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ what `(h.maybe or { return })` holds lives in a place that another `Bumper` may not fit in
+   |
+note: a borrow of what a value holds under an interface type reaches the value where it is: its methods can be called, also those that change it, and it can be passed on; it cannot be replaced, since the place it lives in holds only the types it was declared for, and another `Bumper` may be of none of them
+help: to store another value, borrow the place first, `v := &h.maybe or { return }`, and assign to `v`: `v = ...`
+
+error[E0819]: `a.(Bumper) or { return }` only lends what it holds, which may be a window, and `Grower` lists `Grow` as `inout var`
+  at fail/what_or_finds_asked_again.cb:39:36
+   |
+39 |     g := &(a.(Bumper) or { return }).(Grower) or { return }
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~ this sees what `a` holds as an interface type
+   |                                       ^^^^^^ a method listed as `inout var` may grow the value it is called on
+   |
+note: an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether `a.(Bumper) or { return }` holds one is not known here, so it is not asked for a method that grows
+help: ask `a` itself, when that one owns what it holds
+
+error[E0819]: `a.(any) or { return }` only lends what it holds, which may be a window, and `Grower` lists `Grow` as `inout var`
+  at fail/what_or_finds_asked_again.cb:44:34
+   |
+44 |     grow(&((a.(any) or { return }).(Grower) or { return }))
+   |             ~~~~~~~~~~~~~~~~~~~~~ this sees what `a` holds as an interface type
+   |                                     ^^^^^^ a method listed as `inout var` may grow the value it is called on
+   |
+note: an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether `a.(any) or { return }` holds one is not known here, so it is not asked for a method that grows
+help: ask `a` itself, when that one owns what it holds
+
+error[E0819]: `a.(Bumper) or { return }` only lends what it holds, which may be a window, and `Grower` lists `Grow` as `inout var`
+  at fail/what_or_finds_asked_again.cb:49:7
+   |
+48 |     switch v := &(a.(Bumper) or { return }).(type) {
+   |                   ~~~~~~~~~~~~~~~~~~~~~~~~ this sees what `a` holds as an interface type
+49 |     case Grower:
+   |          ^^^^^^ a method listed as `inout var` may grow the value it is called on
+   |
+note: an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether `a.(Bumper) or { return }` holds one is not known here, so it is not asked for a method that grows
+help: ask `a` itself, when that one owns what it holds
+
+cb: found 6 errors; run `cb explain E0806` to read more about the first

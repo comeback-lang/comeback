@@ -207,6 +207,10 @@ func (l *lowerer) path(node int32) path {
 		}
 		p.steps = append(p.steps, step{field: -1, index: index, at: l.span(n.B), whole: l.span(node)})
 		return p
+	case syntax.NodeOr:
+		if l.info.InPlace[node] {
+			return l.orPlace(node, false)
+		}
 	case syntax.NodeCall:
 		// A conversion of a copy type yields a value of its own. A value of a move
 		// type has one owner, so a place seen through another name for its type is
@@ -380,7 +384,7 @@ func (l *lowerer) sameValue(node int32) bool {
 // to what the pointer owns when the expression is one.
 func (l *lowerer) base(node int32) path {
 	if l.under(l.typeOf(node)) == types.KindRaw {
-		return l.pointee(l.value(node, types.Invalid), l.span(node))
+		return l.pointee(l.onlyRead(node, types.Invalid), l.span(node))
 	}
 	p := l.path(node)
 	p.steps = append(p.steps, step{deref: true})
@@ -485,7 +489,7 @@ func (l *lowerer) place(node int32) (mir.Place, types.Type) {
 // index lowers an index or a bound to an `int` held in a temporary.
 func (l *lowerer) index(node int32) mir.Operand {
 	span := l.span(node)
-	o := l.value(node, types.Int)
+	o := l.onlyRead(node, types.Int)
 	if l.info.Types.Underlying(o.Type) != types.Int {
 		return l.compute(types.Int, mir.Stmt{Rv: mir.RvConvert, A: o}, span)
 	}
@@ -496,6 +500,16 @@ func (l *lowerer) index(node int32) mir.Operand {
 	local := l.temp(types.Int, span)
 	l.use(mir.LocalPlace(local), o, span)
 	return mir.Copy(mir.LocalPlace(local), types.Int)
+}
+
+// onlyRead lowers a value on the way to a place: an index, or a raw pointer. The place may be
+// lent to be written, and what leads to it is read all the same.
+func (l *lowerer) onlyRead(node int32, want types.Type) mir.Operand {
+	outer := l.writes
+	l.writes = false
+	o := l.value(node, want)
+	l.writes = outer
+	return o
 }
 
 // condition lowers the condition of an `if` or a `for`. What it makes on the way is
@@ -574,10 +588,11 @@ type cut struct {
 	write bool // elements are written through the window
 }
 
-// cut lowers `x[low:high]` as far as computing x and the bounds.
-func (l *lowerer) cut(node int32) cut {
+// cut lowers `x[low:high]` as far as computing x and the bounds. write says that elements are
+// written through the window.
+func (l *lowerer) cut(node int32, write bool) cut {
 	n := l.tree.Node(node)
-	c := cut{node: node, from: l.path(n.A), low: mir.Int(0)}
+	c := cut{node: node, from: l.pathFor(n.A, write), low: mir.Int(0), write: write}
 	if n.B != 0 {
 		c.low = l.index(n.B)
 	}
@@ -589,7 +604,7 @@ func (l *lowerer) cut(node int32) cut {
 
 // window lowers `x[low:high]`.
 func (l *lowerer) window(node int32) mir.Operand {
-	return l.slice(l.cut(node))
+	return l.slice(l.cut(node, false))
 }
 
 // bounds finds the place a cut is taken from and compares the bounds with the length.

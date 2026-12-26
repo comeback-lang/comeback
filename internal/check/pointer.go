@@ -777,15 +777,16 @@ func (c *checker) askedToGrow(held int32, t types.Type, at int32) bool {
 		return false
 	}
 	inner := c.bare(held)
-	if c.tree.Node(inner).Kind != syntax.NodeIdent {
-		return false
+	from, _, seen := c.seenHere(inner)
+	obj := int32(0)
+	if c.tree.Node(inner).Kind == syntax.NodeIdent {
+		obj = c.info.Ref[inner]
 	}
-	obj := c.info.Ref[inner]
-	if !c.lender(obj) {
+	if !seen && !c.lender(obj) {
 		return false
 	}
 	o := c.info.Objects[obj]
-	name := "`" + o.Name + "`"
+	name := "`" + c.text(inner) + "`"
 	d := diag.Diagnostic{
 		Code:    diag.WindowLentWhole,
 		Message: name + " only lends what it holds, which may be a window, and `" + c.typeName(t) + "` lists `" + m.Name + "` as `inout var`",
@@ -793,6 +794,9 @@ func (c *checker) askedToGrow(held int32, t types.Type, at int32) bool {
 		Notes:   []string{"an interface value that is lent holds the caller's value where it is, and that may be a part of a slice, as in `f(&buf[2:])`: a window has no length of its own to change, and what it refers to belongs to another variable. Whether " + name + " holds one is not known here, so it is not asked for a method that grows"},
 	}
 	switch {
+	case seen:
+		d.Related = []diag.Label{{Span: c.span(inner), Text: "this sees what `" + c.text(from) + "` holds as an interface type"}}
+		d.Help = []string{"ask `" + c.text(from) + "` itself, when that one owns what it holds"}
 	case o.Param && o.Mode == types.ModeInout:
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " is an `inout` parameter of an interface type: the caller lends a value under it, a whole variable or a part of a slice"}}
 		d.Help = []string{"declare the parameter as an interface that lists `" + m.Name + "` as `inout var`: the caller then lends a variable that owns its slice, and `" + o.Name + "." + m.Name + "` can be called with no test"}
@@ -914,38 +918,47 @@ func (c *checker) heldHere(node int32) (int32, types.Type, bool) {
 // a slice or a function value, written where it is used: held is the value that was
 // asked. An interface value that only lends what it holds may hold a window, or a
 // function value that is lent to be called, and neither is replaced, given another
-// length or lent as a variable. A borrow of an interface type is remembered, as one
+// length or lent as a variable. What another assertion found, seen as a set of methods,
+// is such an interface value. A borrow of an interface type is remembered, as one
 // that is changed as a whole is (lentWholes).
 func (c *checker) heldWhole(node int32, held int32, t types.Type, doing string) bool {
 	inner := c.bare(held)
-	if c.tree.Node(inner).Kind != syntax.NodeIdent {
-		return false
+	from, _, seen := c.seenHere(inner)
+	obj := int32(0)
+	if c.tree.Node(inner).Kind == syntax.NodeIdent {
+		obj = c.info.Ref[inner]
 	}
-	obj := c.info.Ref[inner]
-	if obj == 0 {
+	if !seen && obj == 0 {
 		return false
 	}
 	o := c.info.Objects[obj]
-	if !c.lender(obj) {
+	if !seen && !c.lender(obj) {
 		if o.Kind == ObjVar && o.Borrow && c.info.Types.IsDynamic(o.Type) {
 			c.wholes = append(c.wholes, wholeWrite{borrow: obj, node: node, doing: doing})
 		}
 		return false
 	}
-	name := "`" + o.Name + "`"
+	name := "`" + c.text(inner) + "`"
+	lends := "which " + name + " only lends"
+	if seen {
+		lends = "which it only lends"
+	}
 	may := "a window of a slice that another variable owns, whose length is not its own"
 	if c.info.Types.CalledUnder(t) {
 		may = "a function value that is lent to be called, which nothing replaces"
 	}
 	d := diag.Diagnostic{
 		Code:    diag.WindowLength,
-		Message: "`&" + c.text(held) + ".(" + c.typeName(t) + ")` reaches what " + name + " holds, which " + name + " only lends, and cannot be " + doing,
+		Message: "`&" + c.text(held) + ".(" + c.typeName(t) + ")` reaches what " + name + " holds, " + lends + ", and cannot be " + doing,
 		Primary: diag.Label{Span: c.span(node), Text: "what " + name + " holds may be " + may},
 		Notes:   []string{"an interface value that is lent holds another value where it is. Reached as the type it has, that value is read, written in its parts and called, and it is not replaced or lent as a variable: whoever lent it may have lent a part of a slice, or a function value that is only lent to be called"},
 	}
-	if o.Param {
+	switch {
+	case seen:
+		d.Related = []diag.Label{{Span: c.span(inner), Text: "this lends what `" + c.text(from) + "` holds"}}
+	case o.Param:
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " is an `inout` " + c.what(obj) + " of an interface type: it lends the caller's value, not the caller's variable"}}
-	} else {
+	default:
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: name + " lends what another value holds"}}
 	}
 	d.Help = c.storeHelp(held)
@@ -989,8 +1002,12 @@ func (c *checker) lentGiven(w wholeWrite, at int32, held int32) {
 // storeHelp says how another value is stored in a value that an assertion asked: by an
 // assignment to it, where it can be assigned. A parameter that only lends the caller's
 // value cannot, and the two ways out of that are named in its place; a variable that is
-// itself a view has neither.
+// itself a view has neither. What another assertion found lives in the value that one
+// asked, and what an `or` finds is assigned to through a borrow of it.
 func (c *checker) storeHelp(held int32) []string {
+	if from, _, seen := c.seenHere(c.bare(held)); seen {
+		return c.storeHelp(from)
+	}
 	source := c.text(held)
 	if inner := c.bare(held); c.tree.Node(inner).Kind == syntax.NodeIdent {
 		if obj := c.info.Ref[inner]; obj != 0 && c.lender(obj) {
@@ -1004,6 +1021,10 @@ func (c *checker) storeHelp(held int32) []string {
 				"or declare `" + o.Name + "` as `inout var " + t + "`: the caller then lends a variable of type `" + t + "` itself, which `" + o.Name + " = ...` gives another value",
 			}
 		}
+	}
+	if c.unwrapsIn(held) {
+		v := c.spare("v", "w", "found")
+		return []string{"to store another value, borrow the place first, `" + v + " := &" + c.text(c.strip(held)) + "`, and assign to `" + v + "`: `" + v + " = ...`"}
 	}
 	return []string{"to store another value, assign to `" + source + "` itself: `" + source + " = ...`"}
 }

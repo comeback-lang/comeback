@@ -1,0 +1,203 @@
+// On the way to a place under `&` an `or` whose block leaves unwraps in place. For a move type
+// nothing leaves the variable, which can be used afterwards.
+package main
+
+type Nums []int
+
+type Inner struct {
+	ys []int
+}
+
+type Bag struct {
+	xs []int
+	in Inner?
+}
+
+type Node struct {
+	v    int
+	next (*Node)?
+}
+
+type Box[T copyable] struct {
+	list []T
+}
+
+type Counter interface {
+	inout Count()
+}
+
+func (n inout Nums) Count() {
+	for i := range n {
+		n[i]++
+	}
+}
+
+func (b inout Bag) Count() { b.xs = append(b.xs, len(b.xs)) }
+
+func bag() Bag? {
+	return Bag{xs: []int{1, 2, 3}, in: Inner{ys: []int{4}}}
+}
+
+func add(xs inout []int, v int) {
+	for i := range xs {
+		xs[i] += v
+	}
+}
+
+func push(xs inout var []int, v int) { xs = append(xs, v) }
+
+func addNums(n inout Nums) {
+	for i := range n {
+		n[i] += 100
+	}
+}
+
+func pushNums(n inout var Nums) { n = append(n, 9) }
+
+func count(c inout Counter) { c.Count() }
+
+func show(o Bag?) {
+	b := &o or { return }
+	for _, x := range b.xs {
+		print(x, " ")
+	}
+	if in := &b.in {
+		print("in", len(in.ys), in.ys[0])
+	}
+	println()
+}
+
+func fields() {
+	o := bag()
+	add(&(o or { return }).xs, 10)
+	push(&(o or { return }).xs, 5)
+	add(&((o or { return }).in or { return }).ys, 1)
+	ys := &((o or { return }).in or { return }).ys
+	ys[0]++
+	(o or { return }).Count()
+	o = bag()
+	count(&(o or { return }))
+	count(&Bag(o or { return }))
+	show(o)
+}
+
+func windows() {
+	o := bag()
+	add(&(o or { return }).xs[1:], 10)
+	add(&(o or { return }).xs[0:1], 20)
+	w := &(o or { return }).xs[2:]
+	w[0] = 0
+	for _, x := range &(o or { return }).xs {
+		x++
+	}
+	for _, x := range &(o or { return }).xs[1:2] {
+		x = -x
+	}
+	show(o)
+}
+
+func renamed() {
+	o := bag()
+	addNums(&Nums((o or { return }).xs))
+	pushNums(&Nums((o or { return }).xs))
+	addNums(&Nums((o or { return }).xs)[3:])
+	count(&Nums((o or { return }).xs)[0:1])
+	show(o)
+	var n Nums? = Nums{1, 2}
+	add(&[]int(n or { return }), 1)
+	add(&[]int(n or { return })[1:], 1)
+	add(&[]int((n or { return })[0:1]), 1)
+	push(&[]int(n or { return }), 7)
+	for _, x := range n or { return } {
+		print(x, " ")
+	}
+	println()
+}
+
+func pointers() {
+	var list (*Node)? = new(Node{v: 1, next: new(Node{v: 2, next: none})})
+	bump(&(list or { return }).v)
+	bump(&((list or { return }).next or { return }).v)
+	bump(&(*(list or { return })).v)
+	renew(&*((list or { return }).next or { return }))
+	p := &list or { return }
+	q := &p.next or { return }
+	println(p.v, q.v)
+}
+
+func bump(n inout int) { n++ }
+
+func renew(n inout Node) { n = Node{v: 70, next: none} }
+
+func exchanged() {
+	a, b := bag(), bag()
+	push(&(a or { return }).xs, 4)
+	swap(&(a or { return }).xs, &(b or { return }).xs)
+	old := replace(&(a or { return }).xs, []int{7, 8})
+	last := pop(&(a or { return }).xs) or { 0 }
+	in := take(&(a or { return }).in)
+	println(len(old), last, len((in or { return }).ys))
+	show(a)
+	show(b)
+}
+
+func grown[T copyable](o inout Box[T]?, v T) {
+	at := &(o or { return }).list
+	at = append(at, v)
+	set(&(o or { return }).list[0], v)
+}
+
+func set[T copyable](p inout T, v T) { p = v }
+
+func generic() {
+	var o Box[string]? = Box[string]{list: []string{"a"}}
+	grown(&o, "b")
+	b := &o or { return }
+	println(len(b.list), b.list[0], b.list[1])
+}
+
+func entries() {
+	m := map[string]Bag{}
+	m["a"] = bag() or { return }
+	push(&(m["a"] or { return }).xs, 6)
+	add(&(m["b"] or {
+		println("no b")
+		m["b"] = Bag{xs: []int{0}, in: none}
+		return
+	}).xs, 1)
+}
+
+func captured() {
+	o := bag()
+	f := func() { add(&(o or { return }).xs, 1) }
+	f()
+	f()
+	show(o)
+}
+
+func deferred(o inout Bag?) {
+	defer add(&(o or { return }).xs, 50)
+	println("before")
+}
+
+func given(o sink Bag?) {
+	add(&(o or { return }).xs, 1)
+	show(o)
+}
+
+func main() {
+	fields()
+	windows()
+	renamed()
+	pointers()
+	exchanged()
+	generic()
+	entries()
+	captured()
+	o := bag()
+	deferred(&o)
+	show(o)
+	given(bag())
+	add(&(bag() or { return }).xs, 1)
+	println("end")
+}

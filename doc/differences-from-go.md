@@ -43,9 +43,10 @@ The features themselves are described, with programs, in the pages of the
   and while it is, what it borrows from cannot be changed, moved or freed. `&` lends a
   place and never a copy of one: `&float64(c)` is an error, whose message offers to lend
   `c` itself or a variable that holds the converted value, and so is `Kelvin(c).Warm()`
-  for a method that changes its receiver. An `or` copies as well: what an optional `o`
-  holds is changed through `v := &o or { return }`, and `(o or { return }).Warm()` is an
-  error.
+  for a method that changes its receiver. An `or` copies as well, so
+  `(o or { return }).Warm()` is an error: what an optional `o` holds is changed through
+  `v := &o or { return }`. On the way to a place under `&` an `or` whose block leaves
+  unwraps in place: `inc(&(o or { return }).x)` changes what `o` holds.
 * A slice passed to a function is lent for the call: the function may read it and pass it
   on, and may not return it or keep it. It returns a slice of its own instead, such as
   `clone(s)`. A parameter declared `sink` takes the slice over.

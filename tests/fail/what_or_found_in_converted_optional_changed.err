@@ -59,7 +59,7 @@ error[E0803]: `&Spot(h.at or { ...` would lend part of a copy of what `h.at` hol
 38 |     inc(&Spot(h.at or {
    |         ^^^^^^^^^^^^^^^ `Spot(h.at or { ...` is part of a copy of what `h.at` holds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `h.at` holds would stay as it was
+note: a conversion of a value of a copy type makes a value of its own, so the `or` under it copies what it finds, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `h.at` holds would stay as it was
 help: to change what `h.at` holds, borrow it first, `v := &h.at or { ... }`, and change `v`, which is a `Point`
 help: to work on a copy, say so: store it in a variable `v`, and lend `&v`
 
@@ -75,13 +75,4 @@ error[E0803]: `Move` changes its receiver, and `p.at or { return }` is a copy of
 note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: `Move` would change the copy, which is gone when the statement ends, and what `p.at` holds would stay as it was
 help: to work on a copy, say so: store it in a variable, `v := p.at or { return }`, and call `Move` on `v`
 
-error[E0803]: `&(p.shape.(Point) or { return }).x` would lend part of a copy of what `p.shape.(Point)` finds, and not the value where it is
-  at fail/what_or_found_in_converted_optional_changed.cb:48:7
-   |
-48 |         inc(&(p.shape.(Point) or { return }).x)
-   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(p.shape.(Point) or { return }).x` is part of a copy of what `p.shape.(Point)` finds, made for this one expression
-   |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `p.shape.(Point)` finds would stay as it was
-help: to work on a copy, say so: store it in a variable, `v := p.shape.(Point) or { return }`, and lend `&v.x`
-
-cb: found 8 errors; run `cb explain E0803` to read more about the first
+cb: found 7 errors; run `cb explain E0803` to read more about the first

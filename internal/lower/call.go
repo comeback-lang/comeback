@@ -491,15 +491,14 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 				// A window is lent to be written, as an interface value: it is cut
 				// when the call is made, and the interface value holds the address of
 				// what it was cut into, which owns nothing.
-				p.wide, p.cut, p.as, p.write = true, l.cut(inner), l.info.Conv[node], true
-				p.cut.write = true
+				p.wide, p.cut, p.as, p.write = true, l.cut(inner, true), l.info.Conv[node], true
 				return p
 			}
 			if pass == mir.PassLend && l.tree.Node(l.strip(node)).Kind == syntax.NodeSlice && l.asInterfaces(node) {
 				// A window is lent to be read, as an interface value: it is cut when
 				// the call is made, and the interface value holds the address of what
 				// it was cut into, which owns nothing.
-				p.wide, p.cut, p.as = true, l.cut(l.strip(node)), l.info.Conv[node]
+				p.wide, p.cut, p.as = true, l.cut(l.strip(node), false), l.info.Conv[node]
 				return p
 			}
 			if inner, ok := l.borrowOf(node); ok && pass == mir.PassInout && l.asInterfaces(node) {
@@ -508,8 +507,7 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 				if place, to, named := l.renamed(inner); named {
 					switch {
 					case l.tree.Node(place).Kind == syntax.NodeSlice && !l.shortens(place):
-						p.wide, p.cut, p.as, p.write, p.under = true, l.cut(place), l.info.Conv[node], true, to
-						p.cut.write = true
+						p.wide, p.cut, p.as, p.write, p.under = true, l.cut(place, true), l.info.Conv[node], true, to
 						return p
 					case l.isPlace(place):
 						p.path, p.as, p.write, p.under = l.pathFor(place, true), l.info.Conv[node], true, to
@@ -523,7 +521,7 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 				// value says the name.
 				switch {
 				case l.tree.Node(inner).Kind == syntax.NodeSlice && !l.shortens(inner):
-					p.wide, p.cut, p.as, p.under = true, l.cut(inner), l.info.Conv[node], to
+					p.wide, p.cut, p.as, p.under = true, l.cut(inner, false), l.info.Conv[node], to
 					return p
 				case l.isPlace(inner):
 					p.path, p.as, p.under = l.pathFor(inner, false), l.info.Conv[node], to
@@ -556,8 +554,7 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	}
 	if cuts {
 		// A window is cut when the call is made, like the place it is cut from.
-		p.wide, p.cut = true, l.cut(window)
-		p.cut.write = write
+		p.wide, p.cut = true, l.cut(window, write)
 		return p
 	}
 	p.path = l.pathFor(node, write)

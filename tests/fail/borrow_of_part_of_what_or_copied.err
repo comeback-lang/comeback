@@ -1,89 +1,109 @@
-error[E0803]: `&(o or { return }).x` would lend part of a copy of what `o` holds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:21:6
+error[E0803]: `&(o or { Point{} }).x` would lend part of a copy of what `o` holds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:27:6
    |
-21 |     inc(&(o or { return }).x)
-   |         ^^^^^^^^^^^^^^^^^^^^ `(o or { return }).x` is part of a copy of what `o` holds, made for this one expression
+27 |     inc(&(o or { Point{} }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^ `(o or { Point{} }).x` is part of a copy of what `o` holds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `o` holds would stay as it was
-help: to change what `o` holds, borrow it first, `v := &o or { return }`, and lend `&v.x`
-help: to work on a copy, say so: store it in a variable, `v := o or { return }`, and lend `&v.x`
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `o` holds would stay as it was
+help: to change what `o` holds, borrow it where there is a value: `if v := &o { ... }`, and in the block lend `&v.x`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `v := o or { Point{} }`, and lend `&v.x`
 
-error[E0803]: `&(b.at or { return }).x` would lend part of a copy of what `b.at` holds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:26:6
+error[E0803]: `&(b.at or { Point{x: 7} }).x` would lend part of a copy of what `b.at` holds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:32:6
    |
-26 |     inc(&(b.at or { return }).x)
-   |         ^^^^^^^^^^^^^^^^^^^^^^^ `(b.at or { return }).x` is part of a copy of what `b.at` holds, made for this one expression
+32 |     inc(&(b.at or { Point{x: 7} }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(b.at or { Point{x: 7} }).x` is part of a copy of what `b.at` holds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
-help: to change what `b.at` holds, borrow it first, `w := &b.at or { return }`, and lend `&w.x`
-help: to work on a copy, say so: store it in a variable, `w := b.at or { return }`, and lend `&w.x`
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
+help: to change what `b.at` holds, borrow it where there is a value: `if w := &b.at { ... }`, and in the block lend `&w.x`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `w := b.at or { Point{x: 7} }`, and lend `&w.x`
 
-error[E0803]: `&(b.list[i] or { continue }).marks[1]` would lend part of a copy of what `b.list[i]` holds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:28:7
-   |
-28 |         inc(&(b.list[i] or { continue }).marks[1])
-   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(b.list[i] or { continue }).marks[1]` is part of a copy of what `b.list[i]` holds, made for this one expression
-   |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.list[i]` holds would stay as it was
-help: to change what `b.list[i]` holds, borrow it first, `v := &b.list[i] or { continue }`, and lend `&v.marks[1]`
-help: to work on a copy, say so: store it in a variable, `v := b.list[i] or { continue }`, and lend `&v.marks[1]`
-
-error[E0803]: `&(shapes["a"] or { ...` would lend part of a copy of what `shapes["a"]` holds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:30:6
-   |
-30 |     inc(&(shapes["a"] or {
-   |         ^^^^^^^^^^^^^^^^^^ `(shapes["a"] or { ...` is part of a copy of what `shapes["a"]` holds, made for this one expression
-   |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `shapes["a"]` holds would stay as it was
-help: to change what `shapes["a"]` holds, borrow it first, `w := &shapes["a"] or { ... }`, and lend `&w.x`
-help: to work on a copy, say so: store it in a variable, `w := shapes["a"] or { ... }`, and lend `&w.x`
-
-error[E0803]: `&(b.at or { return }).x` would lend part of a copy of what `b.at` holds, and not the value where it is
+error[E0803]: `&(b.list[i] or { Point{} }).marks[1]` would lend part of a copy of what `b.list[i]` holds, and not the value where it is
   at fail/borrow_of_part_of_what_or_copied.cb:34:7
    |
-34 |     v := &(b.at or { return }).x
-   |          ^^^^^^^^^^^^^^^^^^^^^^^ `(b.at or { return }).x` is part of a copy of what `b.at` holds, made for this one expression
+34 |         inc(&(b.list[i] or { Point{} }).marks[1])
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(b.list[i] or { Point{} }).marks[1]` is part of a copy of what `b.list[i]` holds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
-help: to change what `b.at` holds, borrow it first, `w := &b.at or { return }`, and lend `&w.x`
-help: to work on a copy, say so: store it in a variable, `w := b.at or { return }`, and lend `&w.x`
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.list[i]` holds would stay as it was
+help: to change what `b.list[i]` holds, borrow it where there is a value: `if v := &b.list[i] { ... }`, and in the block lend `&v.marks[1]`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `v := b.list[i] or { Point{} }`, and lend `&v.marks[1]`
 
-error[E0803]: `&(b.at or return).marks` would lend part of a copy of what `b.at` holds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:36:23
+error[E0803]: `&(shapes["a"] or { ...` would lend part of a copy of what `shapes["a"]` holds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:36:6
    |
-36 |     for _, mark := range &(b.at or return).marks {
-   |                          ^^^^^^^^^^^^^^^^^^^^^^^ `(b.at or return).marks` is part of a copy of what `b.at` holds, made for this one expression
+36 |     inc(&(shapes["a"] or {
+   |         ^^^^^^^^^^^^^^^^^^ `(shapes["a"] or { ...` is part of a copy of what `shapes["a"]` holds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
-help: to change what `b.at` holds, borrow it first, `w := &b.at or return`, and lend `&w.marks`
-help: to work on a copy, say so: store it in a variable, `w := b.at or return`, and lend `&w.marks`
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `shapes["a"]` holds would stay as it was
+help: to change what `shapes["a"]` holds, borrow it where there is a value: `if w := &shapes["a"] { ... }`, and in the block lend `&w.x`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `w := shapes["a"] or { ... }`, and lend `&w.x`
+
+error[E0803]: `&(b.at or { Point{} }).x` would lend part of a copy of what `b.at` holds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:40:7
+   |
+40 |     v := &(b.at or { Point{} }).x
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^ `(b.at or { Point{} }).x` is part of a copy of what `b.at` holds, made for this one expression
+   |
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
+help: to change what `b.at` holds, borrow it where there is a value: `if w := &b.at { ... }`, and in the block lend `&w.x`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `w := b.at or { Point{} }`, and lend `&w.x`
+
+error[E0803]: `&(b.at or { Point{} }).marks` would lend part of a copy of what `b.at` holds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:42:23
+   |
+42 |     for _, mark := range &(b.at or { Point{} }).marks {
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(b.at or { Point{} }).marks` is part of a copy of what `b.at` holds, made for this one expression
+   |
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
+help: to change what `b.at` holds, borrow it where there is a value: `if w := &b.at { ... }`, and in the block lend `&w.marks`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `w := b.at or { Point{} }`, and lend `&w.marks`
 
 error[E0803]: `&Spot(b.at or { return })` would lend a copy of what `b.at` holds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:39:8
+  at fail/borrow_of_part_of_what_or_copied.cb:45:8
    |
-39 |     shift(&Spot(b.at or { return }))
+45 |     shift(&Spot(b.at or { return }))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^ `Spot(b.at or { return })` is a copy of what `b.at` holds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
+note: a conversion of a value of a copy type makes a value of its own, so the `or` under it copies what it finds, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
 help: to change what `b.at` holds, borrow it first, `w := &b.at or { return }`, and change `w`, which is a `Point`
 help: to work on a copy, say so: store it in a variable, `w := Spot(b.at or { return })`, and lend `&w`
 
-error[E0803]: `&(a.(Point) or { return }).x` would lend part of a copy of what `a.(Point)` finds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:43:6
+error[E0803]: `&Spot(b.at or { return }).x` would lend part of a copy of what `b.at` holds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:46:6
    |
-43 |     inc(&(a.(Point) or { return }).x)
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(a.(Point) or { return }).x` is part of a copy of what `a.(Point)` finds, made for this one expression
+46 |     inc(&Spot(b.at or { return }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Spot(b.at or { return }).x` is part of a copy of what `b.at` holds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `a.(Point)` finds would stay as it was
-help: to work on a copy, say so: store it in a variable, `v := a.(Point) or { return }`, and lend `&v.x`
+note: a conversion of a value of a copy type makes a value of its own, so the `or` under it copies what it finds, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `b.at` holds would stay as it was
+help: to change what `b.at` holds, borrow it first, `w := &b.at or { return }`, and change `w`, which is a `Point`
+help: to work on a copy, say so: store it in a variable, `w := Spot(b.at or { return }).x`, and lend `&w`
 
-error[E0803]: `&(read["a"] or { return }).x` would lend part of a copy of what `read["a"]` holds, and not the value where it is
-  at fail/borrow_of_part_of_what_or_copied.cb:44:6
+error[E0803]: `&(a.(Point) or { Point{} }).x` would lend part of a copy of what `a.(Point)` finds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:50:6
    |
-44 |     inc(&(read["a"] or { return }).x)
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(read["a"] or { return }).x` is part of a copy of what `read["a"]` holds, made for this one expression
+50 |     inc(&(a.(Point) or { Point{} }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(a.(Point) or { Point{} }).x` is part of a copy of what `a.(Point)` finds, made for this one expression
    |
-note: an `or` without an `&` before it copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `read["a"]` holds would stay as it was
-help: to work on a copy, say so: store it in a variable, `v := read["a"] or { return }`, and lend `&v.x`
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `a.(Point)` finds would stay as it was
+help: to change what `a.(Point)` finds, borrow it where there is a value: `if v := &a.(Point) { ... }`, and in the block lend `&v.x`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `v := a.(Point) or { Point{} }`, and lend `&v.x`
 
-cb: found 9 errors; run `cb explain E0803` to read more about the first
+error[E0803]: `&(r or { Point{x: err.code} }).x` would lend part of a copy of what `r` holds, and not the value where it is
+  at fail/borrow_of_part_of_what_or_copied.cb:51:6
+   |
+51 |     inc(&(r or { Point{x: err.code} }).x)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `(r or { Point{x: err.code} }).x` is part of a copy of what `r` holds, made for this one expression
+   |
+note: on the way to a place under `&` an `or` unwraps in place where its block leaves. A block that gives a value has no place to give, so the `or` copies a value of a copy type out of the place it finds it in, as an assignment does: what is written through the borrow would be written to the copy, which is gone when the statement ends, and what `r` holds would stay as it was
+help: to change what `r` holds, borrow it where there is a value: `if v := &r { ... } else { ... }`, and in the block lend `&v.x`
+help: or leave the block of the `or`, with `return`, `break`, `continue` or `panic`: the `or` then unwraps in place
+help: to work on a copy, say so: store it in a variable, `v := r or { Point{x: err.code} }`, and lend `&v.x`
+
+cb: found 10 errors; run `cb explain E0803` to read more about the first
