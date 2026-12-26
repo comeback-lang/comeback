@@ -65,14 +65,20 @@ func shifted(span source.Span, by int) source.Span {
 
 // lex splits the text of one file into tokens.
 func (l *lexer) lex() {
-	if strings.HasPrefix(l.src, "\uFEFF") {
-		l.pos = len("\uFEFF")
+	if l.utf16() {
+		l.emit(EOF, len(l.src), len(l.src), true)
+		return
 	}
+	if strings.HasPrefix(l.src, string(byteOrderMark)) {
+		l.pos = len(string(byteOrderMark))
+	}
+	text := l.pos
 	for {
 		l.skipSpace()
 		if l.pos >= len(l.src) {
 			l.endLine()
 			l.emit(EOF, l.pos, l.pos, l.eofBad)
+			l.checkText(text)
 			return
 		}
 		l.token()
@@ -317,26 +323,11 @@ func (l *lexer) composes(start int, end int) bool {
 // unexpected reports a character that starts no token and moves past it.
 func (l *lexer) unexpected(r rune, width int) {
 	start := l.pos
-	if r == utf8.RuneError && width <= 1 {
-		// One message for a whole run of bytes that are not UTF-8.
-		l.pos++
-		for l.pos < len(l.src) {
-			next, w := utf8.DecodeRuneInString(l.src[l.pos:])
-			if next != utf8.RuneError || w != 1 {
-				break
-			}
-			l.pos++
-		}
-		l.report(diag.Diagnostic{
-			Code:    diag.UnexpectedCharacter,
-			Message: "source is not valid UTF-8",
-			Primary: diag.Label{Span: source.Span{Start: start, End: l.pos}, Text: "these bytes are not a UTF-8 character"},
-			Help:    []string{"save the file with UTF-8 encoding"},
-		})
-		return
-	}
 	l.pos += width
 	l.nextBad = true
+	if kindOf(r, width) != isText {
+		return // see checkText
+	}
 	d := diag.Diagnostic{
 		Code:    diag.UnexpectedCharacter,
 		Message: "unexpected character " + describeRune(r),
@@ -510,9 +501,12 @@ func (l *lexer) runeLit() {
 			}
 			count++
 		default:
-			_, width := utf8.DecodeRuneInString(l.src[l.pos:])
+			r, width := utf8.DecodeRuneInString(l.src[l.pos:])
 			l.pos += width
 			count++
+			if kindOf(r, width) != isText {
+				bad = true // see checkText
+			}
 		}
 	}
 	if closed && !bad && count != 1 {
@@ -578,8 +572,11 @@ func (l *lexer) escape(quote byte) bool {
 		l.pos++
 		digits, base, limit = 8, 16, unicode.MaxRune
 	default:
-		_, width := utf8.DecodeRuneInString(l.src[l.pos:])
+		r, width := utf8.DecodeRuneInString(l.src[l.pos:])
 		l.pos += width
+		if kindOf(r, width) != isText {
+			return false // see checkText
+		}
 		l.report(unknownEscape(l.src[start:l.pos], source.Span{Start: start, End: l.pos}))
 		return false
 	}

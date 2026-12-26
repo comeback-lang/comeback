@@ -224,8 +224,8 @@ type Entry struct {
 
 var catalog = []Entry{
 	{UnexpectedCharacter, "a character that cannot appear in a program", `
-The source contains a character that is not part of any comeback token, or bytes that are
-not valid UTF-8. Source files are UTF-8 text.
+The source contains a character that is not part of any comeback token, or something that
+is not text.
 
 Example of the mistake:
 
@@ -236,6 +236,16 @@ Example of the mistake:
 Remove the character. If it was meant to be text, put it inside a string literal:
 
     println("hi #")
+
+A source file is UTF-8 text. Three things are refused everywhere in it, also in strings and
+in comments, because editors do not show them or show something else: bytes that are not
+valid UTF-8, a zero byte, and a byte order mark that is not at the start of the file. A
+string that needs one of them holds it as an escape sequence:
+
+    println(len("a\x00b"), len("\uFEFF"), len("\xff"))
+
+If all accented letters of a file are reported, or if the file is said to be in UTF-16, it
+was saved in another encoding: open it in an editor and save it as UTF-8.
 `},
 	{UnterminatedString, "a string literal with no closing quote", `
 A string literal between double quotes must end on the line where it starts.

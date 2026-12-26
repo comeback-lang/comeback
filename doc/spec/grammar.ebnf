@@ -35,7 +35,9 @@
 //     unicode_letter  a Unicode code point categorized as "Letter"
 //     unicode_digit   a Unicode code point categorized as "Number, decimal digit"
 //
-// Source text is UTF-8. A byte order mark at the start of a file is ignored.
+// Source text is UTF-8. A byte order mark at the start of a file is ignored. Anywhere else in
+// the file, strings and comments included, a byte order mark, a zero byte and bytes that are not
+// valid UTF-8 are errors.
 
 letter        = unicode_letter | "_" .
 decimal_digit = "0" … "9" .

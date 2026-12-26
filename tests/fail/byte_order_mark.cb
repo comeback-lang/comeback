@@ -1,0 +1,7 @@
+package main
+
+// A byte order mark comes in with text that was pasted from the start of another file.
+
+func main() {
+	println("﻿price")
+}

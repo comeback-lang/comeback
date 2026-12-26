@@ -124,7 +124,7 @@ func TestLexErrors(t *testing.T) {
 		{"a $ b", "identifier:a identifier:b! ;auto! EOF", []string{"E0001@1:3 no part of the language starts with this character"}},
 		{"f(\u201Chi\u201D)", "identifier:f ( string:\u201Chi\u201D! ) ;auto EOF", []string{"E0001@1:3 these quotes are not the plain double quote `\"`"}},
 		{"f(\u201Chi)", "identifier:f ( identifier:hi! ) ;auto EOF", []string{"E0001@1:3 no part of the language starts with this character"}},
-		{"a \xff\xfe b", "identifier:a identifier:b ;auto EOF", []string{"E0001@1:3 these bytes are not a UTF-8 character"}},
+		{"a \xff\xfe b", "identifier:a identifier:b! ;auto! EOF", []string{"E0001@1:3 these bytes are not a UTF-8 character"}},
 		{"x \"abc\ny", `identifier:x string:"abc! ;auto! identifier:y ;auto EOF`, []string{"E0002@1:3 the string starts here and is still open at the end of the line"}},
 		{"\"abc\\", `string:"abc\! ;auto! EOF`, []string{"E0002@1:1 the string starts here and is still open at the end of the line"}},
 		{"x `abc\ny", "identifier:x string:`abc\ny! ;auto! EOF!", []string{"E0003@1:3 the raw string starts here and runs to the end of the file"}},
