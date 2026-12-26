@@ -5,10 +5,8 @@ type Point struct {
 }
 
 func main() {
-	xs := shared([]int{1, 2, 3})
-	part := xs[1:]
 	add := shared(func(x int) int { return x + 1 })
-	println(len(part), add(1))
+	println(add(1))
 	count := shared(4)
 	println(count + 1, count)
 	text := shared([]byte{'a', 'b'})
@@ -28,6 +26,6 @@ func main() {
 }
 
 func numbers(xs []int, n shared int, b shared bool) {
-	println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+	println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
 	println(len(make([]int, n)))
 }

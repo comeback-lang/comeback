@@ -1,0 +1,28 @@
+error[E0810]: `xs` is changed while `part` borrows from it
+  at fail/shared_window_and_its_owner.cb:8:2
+  |
+7 |     part := xs[1:]
+  |             ~~~~~~ `part` borrows `xs` here
+8 |     xs = shared([]int{3})
+  |     ^^^^^^^^^^^^^^^^^^^^^ `xs` is changed here
+9 |     println(part[0])
+  |             ~~~~~~~ `part` is used here, after that
+  |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `part` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `r.cells` is changed while it is borrowed
+  at fail/shared_window_and_its_owner.cb:14:3
+   |
+13 |     for _, x := range r.cells[1:] {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |                       ~~~~~~~~~~~ `r.cells` is borrowed here
+14 |         r.cells = shared([]int{x})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ `r.cells` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

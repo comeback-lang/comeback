@@ -911,6 +911,15 @@ func (c *checker) index(node int32) operand {
 		return invalid()
 	}
 	c.complete(x.typ)
+	if c.opensFor(x, c.hasElements) {
+		x = c.throughShared(node, n.A, x)
+		n = c.tree.Node(node)
+		if x.mode == modeInvalid {
+			c.expr(n.B)
+			return invalid()
+		}
+		c.complete(x.typ)
+	}
 	indexed, why := x.typ, ""
 	if T.Under(x.typ) == types.KindParam {
 		// Types that are built differently: an index reads an element when each of
@@ -1055,19 +1064,11 @@ func (c *checker) index(node int32) operand {
 			}
 		}
 	}
-	for _, p := range c.written {
-		if at := c.strip(n.A); p == node && T.IsShared(x.typ) && c.oneKind(T.Elem(T.Underlying(x.typ)), types.KindArray, types.KindSlice, types.KindMap) {
-			// With the `*` the write would be refused.
-			c.sharedWritten(node, at, "`"+c.text(node)+"` is assigned")
-			return invalid()
-		}
-	}
-	if T.Points(x.typ) {
-		shared := T.IsShared(x.typ)
+	if T.Points(x.typ) && !T.IsShared(x.typ) {
 		switch T.Under(T.Elem(x.typ)) {
 		case types.KindString, types.KindArray, types.KindSlice, types.KindMap:
-			d.Notes = []string{"fields and methods are reached through a " + pick(shared, "shared value", "pointer") + " by themselves; elements are not"}
-			d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "(*" + c.tree.Text(n.A) + ")", Text: "index what " + pick(shared, "is shared", "the pointer owns")}}
+			d.Notes = []string{"fields and methods are reached through a pointer by themselves; elements are not"}
+			d.Fixes = []diag.Fix{{Span: c.span(n.A), Replacement: "(*" + c.tree.Text(n.A) + ")", Text: "index what the pointer owns"}}
 		}
 	}
 	c.report(d)
@@ -1081,6 +1082,10 @@ func (c *checker) sliceExpr(node int32) operand {
 	x := c.expr(n.A)
 	c.single(&x)
 	c.defaultType(&x)
+	if c.opensFor(x, func(elem types.Type) bool { return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice) }) {
+		x = c.throughShared(node, n.A, x)
+		n = c.tree.Node(node)
+	}
 	cut := x.typ
 	bounds := func(limit int64, of string) bool {
 		low, high, ok := int64(-1), int64(-1), true

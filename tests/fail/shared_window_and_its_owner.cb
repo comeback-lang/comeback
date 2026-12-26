@@ -1,0 +1,18 @@
+package main
+
+type Row struct{ cells shared []int }
+
+func replaced() {
+	xs := shared([]int{1, 2})
+	part := xs[1:]
+	xs = shared([]int{3})
+	println(part[0])
+}
+
+func looped(r inout Row) {
+	for _, x := range r.cells[1:] {
+		r.cells = shared([]int{x})
+	}
+}
+
+func main() {}

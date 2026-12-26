@@ -92,7 +92,7 @@ var sharedRules = []bodyRule{
 		fails: []string{"shared_asked_if_the_same"},
 	},
 	{
-		section: sharedRead, rule: "Fields and methods are reached through a shared value as through a pointer. `*c` is the value: it is what is indexed, called, compared and computed with",
+		section: sharedRead, rule: "Fields and methods are reached through a shared value as through a pointer. `*c` is the value: it is what is called, compared and computed with",
 		accepts: []use{
 			{"shared_read_where_it_is", "println(c.name, c.in.at.x, c.in.tags[1]"}, {"shared_read_where_it_is", "if row := &c.table[\"a\"] {"},
 			{"shared_read_where_it_is", "for i, tag := range c.in.tags {"}, {"shared_read_where_it_is", "q := *a"},
@@ -110,6 +110,17 @@ var sharedRules = []bodyRule{
 			{"shared_read_without_the_star", "for _, x := range other {"},
 		},
 		fails: []string{"shared_read_and_replaced", "shared_read_by_mistake", "shared_named_as_it_is_written"},
+	},
+	{
+		section: sharedRead, rule: "An element, a window and an entry are read through a shared value by themselves, as its fields are. A window borrows from the owner. Nothing is written through it, and nothing moves out",
+		accepts: []use{
+			{"shared_element_without_the_star", "println(xs[0], xs[i], a[i], a[2], s[0], s[i])"}, {"shared_element_without_the_star", "part := xs[i:]"},
+			{"shared_element_without_the_star", "println(m[\"a\"] or { 0 }, m[\"z\"] or { -1 })"}, {"shared_element_without_the_star", "if l := &names[\"n\"] {"},
+			{"shared_element_without_the_star", "println(louds()[1].name)"}, {"shared_element_without_the_star", "x := (some(k) or { return -1 })[1]"},
+			{"shared_element_without_the_star", "func tail(xs shared []int, i int) []int from xs { return xs[i:] }"},
+			{"shared_element_without_the_star", "func first[S ~[]byte | ~string](s shared S) byte { return s[0] }"},
+		},
+		fails: []string{"shared_element_written", "shared_window_and_its_owner"},
 	},
 	{
 		section: sharedRead, rule: "A borrow of what is shared borrows the variable that holds the shared value, which stays the owner for as long as the borrow is in use",

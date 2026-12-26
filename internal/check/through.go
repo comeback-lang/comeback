@@ -7,8 +7,9 @@ import (
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
-// This file has the builtin functions that only read an argument, and a loop, read through a
-// shared value, as the call of a function does whose parameter only reads. The checker writes
+// This file has the builtin functions that only read an argument, a loop, and what is written in
+// brackets behind a value, read through a shared value, as the call of a function does whose
+// parameter only reads. The checker writes
 // the `*` that the program leaves out, so that the rules on it are those of the written one.
 
 // starOf returns `*` in front of the shared value at node, which was read as x. It stands where
@@ -22,6 +23,25 @@ func (c *checker) starOf(node int32, x operand) int32 {
 func (c *checker) opensFor(x operand, takes func(elem types.Type) bool) bool {
 	T := &c.info.Types
 	return x.mode != modeInvalid && x.mode != modeType && x.mode != modeMapEntry && T.IsShared(x.typ) && takes(T.Elem(T.Underlying(x.typ)))
+}
+
+// throughShared reads the value at at, in front of the brackets of node, through the shared value that it
+// is and that was read as x.
+func (c *checker) throughShared(node int32, at int32, x operand) operand {
+	over := c.starOf(at, x)
+	c.tree.Nodes[node].A = over
+	x = c.expr(over)
+	c.single(&x)
+	return x
+}
+
+// hasElements reports whether an index reads an element, or an entry, of a value of the type.
+func (c *checker) hasElements(t types.Type) bool {
+	if c.info.Types.Under(t) == types.KindParam {
+		elem, _ := c.elementOf(t)
+		return elem != types.Invalid
+	}
+	return c.oneKind(t, types.KindString, types.KindArray, types.KindSlice, types.KindMap)
 }
 
 // leadsLoop reports whether what an `or` takes out of the operand x is a shared value that a loop

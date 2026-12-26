@@ -1,182 +1,182 @@
-error[E0419]: `xs` is of type `shared []int` and has no part to take
+error[E0207]: `add` is of type `shared (func(int) int)` and cannot be called
   at fail/shared_without_the_star.cb:9:10
   |
-9 |     part := xs[1:]
-  |             ^^ not a string, an array or a slice
+9 |     println(add(1))
+  |             ^^^ this is not a function
   |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
   |
-9 |     part := (*xs)[1:]
-  |             ++  +
-
-error[E0207]: `add` is of type `shared (func(int) int)` and cannot be called
-  at fail/shared_without_the_star.cb:11:21
-   |
-11 |     println(len(part), add(1))
-   |                        ^^^ this is not a function
-   |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
-help: use the value that is shared
-   |
-11 |     println(len(part), (*add)(1))
-   |                        ++   +
+9 |     println((*add)(1))
+  |             ++   +
 
 error[E0401]: `count + 1` mixes two types: `shared int` and an integer constant
-  at fail/shared_without_the_star.cb:13:16
+  at fail/shared_without_the_star.cb:11:16
    |
-13 |     println(count + 1, count)
+11 |     println(count + 1, count)
    |             ~~~~~ this is `shared int`
    |                   ^ `+` needs both sides to be of one type
    |                     ~ this is an integer constant
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-13 |     println(*count + 1, count)
+11 |     println(*count + 1, count)
    |             +
 
 error[E0422]: `println` cannot write `count`, which is of type `shared int`
-  at fail/shared_without_the_star.cb:13:21
+  at fail/shared_without_the_star.cb:11:21
    |
-13 |     println(count + 1, count)
+11 |     println(count + 1, count)
    |                        ^^^^^ not a number, a string or a boolean
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-13 |     println(count + 1, *count)
+11 |     println(count + 1, *count)
    |                        +
 
 error[E0408]: `text`, which is of type `shared []byte`, cannot be converted to `string`
-  at fail/shared_without_the_star.cb:15:10
+  at fail/shared_without_the_star.cb:13:10
    |
-15 |     println(string(text))
+13 |     println(string(text))
    |             ^^^^^^^^^^^^ no conversion from `shared []byte` to `string`
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-15 |     println(string(*text))
+13 |     println(string(*text))
    |                    +
 
 error[E0401]: `p == Point{1, 2}` mixes two types: `shared Point` and `Point`
-  at fail/shared_without_the_star.cb:17:12
+  at fail/shared_without_the_star.cb:15:12
    |
-17 |     println(p == Point{1, 2})
+15 |     println(p == Point{1, 2})
    |             ~ this is `shared Point`
    |               ^^ `==` needs both sides to be of one type
    |                  ~~~~~~~~~~~ this is `Point`
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-17 |     println(*p == Point{1, 2})
+15 |     println(*p == Point{1, 2})
    |             +
 
 error[E0408]: `p`, which is of type `shared Point`, cannot be converted to `Point`
-  at fail/shared_without_the_star.cb:18:7
+  at fail/shared_without_the_star.cb:16:7
    |
-18 |     q := Point(p)
+16 |     q := Point(p)
    |          ^^^^^^^^ no conversion from `shared Point` to `Point`
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: copy the value
    |
-18 |     q := *p
+16 |     q := *p
    |          ~~
 
 error[E0425]: a `switch` compares its value with each `case`, and values of type `shared Point` cannot be compared
-  at fail/shared_without_the_star.cb:20:9
+  at fail/shared_without_the_star.cb:18:9
    |
-20 |     switch p {
+18 |     switch p {
    |            ^ `==` is not defined on `shared Point`
    |
 note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
 help: to compare the values that they lead to, write `*` before the value of the `switch` and of each `case`, as in `switch *a { case *b: }`
 
 error[E0414]: the condition of this `if` is `shared bool`, not a boolean
-  at fail/shared_without_the_star.cb:24:25
+  at fail/shared_without_the_star.cb:22:25
    |
-24 |     if on := shared(true); on {
+22 |     if on := shared(true); on {
    |                            ^^ `if` needs a value that is `true` or `false`
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-24 |     if on := shared(true); *on {
+22 |     if on := shared(true); *on {
    |                            +
 
 error[E0403]: `-` needs a number, and `n` is of type `shared int`
-  at fail/shared_without_the_star.cb:31:10
+  at fail/shared_without_the_star.cb:29:10
    |
-31 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |             ^^ `-` cannot be applied to `shared int`
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-31 |     println(-*n, !b, xs[n], len(xs[:n]), 1<<n)
+29 |     println(-*n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |              +
 
 error[E0403]: `!` needs a boolean, and `b` is of type `shared bool`
-  at fail/shared_without_the_star.cb:31:14
+  at fail/shared_without_the_star.cb:29:14
    |
-31 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |                 ^^ `!` cannot be applied to `shared bool`
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-31 |     println(-n, !*b, xs[n], len(xs[:n]), 1<<n)
+29 |     println(-n, !*b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |                  +
 
 error[E0418]: an index must be an integer, and `n` is of type `shared int`
-  at fail/shared_without_the_star.cb:31:21
+  at fail/shared_without_the_star.cb:29:21
    |
-31 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |                        ^ not an integer
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-31 |     println(-n, !b, xs[*n], len(xs[:n]), 1<<n)
+29 |     println(-n, !b, xs[*n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |                        +
 
 error[E0418]: a bound must be an integer, and `n` is of type `shared int`
-  at fail/shared_without_the_star.cb:31:33
+  at fail/shared_without_the_star.cb:29:33
    |
-31 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |                                    ^ not an integer
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-31 |     println(-n, !b, xs[n], len(xs[:*n]), 1<<n)
+29 |     println(-n, !b, xs[n], len(xs[:*n]), 1<<n, n[0], len(b[1:]))
    |                                    +
 
 error[E0424]: a shift count must be an integer, and `n` is of type `shared int`
-  at fail/shared_without_the_star.cb:31:41
+  at fail/shared_without_the_star.cb:29:41
    |
-31 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n)
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
    |                                            ^ this says how many bits to shift by
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-31 |     println(-n, !b, xs[n], len(xs[:n]), 1<<*n)
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<*n, n[0], len(b[1:]))
    |                                            +
 
-error[E0422]: the length given to `make` must be an integer, and `n` is of type `shared int`
-  at fail/shared_without_the_star.cb:32:26
+error[E0418]: `n` is of type `shared int` and has no elements to index
+  at fail/shared_without_the_star.cb:29:44
    |
-32 |     println(len(make([]int, n)))
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
+   |                                               ^ not a string, an array, a slice or a map
+
+error[E0419]: `b` is of type `shared bool` and has no part to take
+  at fail/shared_without_the_star.cb:29:54
+   |
+29 |     println(-n, !b, xs[n], len(xs[:n]), 1<<n, n[0], len(b[1:]))
+   |                                                         ^ not a string, an array or a slice
+
+error[E0422]: the length given to `make` must be an integer, and `n` is of type `shared int`
+  at fail/shared_without_the_star.cb:30:26
+   |
+30 |     println(len(make([]int, n)))
    |                             ^ not an integer
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
-32 |     println(len(make([]int, *n)))
+30 |     println(len(make([]int, *n)))
    |                             +
 
-cb: found 15 errors; run `cb explain E0419` to read more about the first
+cb: found 16 errors; run `cb explain E0207` to read more about the first

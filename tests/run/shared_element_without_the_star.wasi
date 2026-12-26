@@ -1,0 +1,2 @@
+panic: runtime error: index out of range [4] with length 3
+  at shared_element_without_the_star.cb:148:13, in main.main

@@ -1,0 +1,38 @@
+1 2 5 9 116 101
+true 2
+in order
+another
+2 2 1 ext t
+window 2
+window 3
+2 9 3 15
+4
+3
+1 -1
+b 2
+n 3
+1 -1
+freed n
+b 3 3 2
+5 1 1 2
+a
+b
+freed a
+freed b
+after the call
+freed a
+freed b
+three 3 7 1
+one
+-1 16
+30 98 99 2
+3 -1
+freed held
+9 4
+6
+kept a
+still here b
+freed a
+freed b
+3
+recovered true

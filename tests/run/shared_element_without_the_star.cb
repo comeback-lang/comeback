@@ -1,0 +1,149 @@
+// An element, a window and an entry are read through a shared value by themselves, as its fields
+// are. The `*` may stand there, and says the same.
+package main
+
+type Loud struct {
+	name  string
+	parts []int
+}
+
+func (l inout Loud) cleanup() { println("freed", l.name) }
+
+func (l Loud) Width() int { return len(l.parts) }
+
+type Rows shared [][]int
+
+type Config struct {
+	hosts  shared []string
+	limits shared map[string]int
+}
+
+func loud(name string) Loud { return Loud{name: name, parts: []int{1, 2, 3}} }
+
+func louds() shared []Loud { return shared([]Loud{loud("a"), loud("b")}) }
+
+func some(k int) ((shared []int)?) {
+	if k == 0 {
+		return none
+	}
+	return shared([]int{k, k + 1, k + 2})
+}
+
+func elements(xs shared []int, a shared [3]int, s shared string, i int) {
+	println(xs[0], xs[i], a[i], a[2], s[0], s[i])
+	println(xs[i]+a[i] == (*xs)[i]+(*a)[i], xs[xs[0]])
+	if xs[0] < xs[i] && a[0] < a[i] {
+		println("in order")
+	}
+	switch xs[i] {
+	case a[0]:
+		println("the first of the array")
+	default:
+		println("another")
+	}
+}
+
+func windows(xs shared []int, a shared [3]int, s shared string, i int) {
+	part := xs[i:]
+	println(len(part), part[0], cap(xs[:i]), s[i:], s[:i])
+	for _, x := range xs[i:] {
+		println("window", x)
+	}
+	println(len(a[1:]), a[1:][1], sum(xs[:2]), sum(a[:]))
+	println(len(append(clone(xs[1:]), a[:2]...)))
+}
+
+func sum(xs []int) int {
+	n := 0
+	for _, x := range xs {
+		n += x
+	}
+	return n
+}
+
+// tail lends a part of what is shared, for as long as the owner lives.
+func tail(xs shared []int, i int) []int from xs { return xs[i:] }
+
+func entries(m shared map[string]int, names shared map[string]Loud) {
+	println(m["a"] or { 0 }, m["z"] or { -1 })
+	if v := m["b"] {
+		println("b", v)
+	}
+	if l := &names["n"] {
+		println(l.name, l.Width())
+	}
+	println(find(m, "a") or { -1 }, find(m, "q") or { -1 })
+}
+
+func find(m shared map[string]int, k string) int? { return m[k] }
+
+// What lies in an element is read where it is: nothing is copied and nothing is freed.
+func inside(xs shared []Loud, t Rows, deep shared []shared []int) {
+	println(xs[1].name, xs[1].parts[2], xs[0].Width(), len(xs[0].parts[1:]))
+	println(t[1][0], len(t[0]), deep[1][0], deep[0][1:][0])
+	l := &xs[0]
+	println(l.name)
+	println(louds()[1].name)
+	println("after the call")
+}
+
+func fields(c Config) {
+	println(c.hosts[1], len(c.hosts[0]), c.limits["a"] or { 0 }, len(c.hosts[1:]))
+	copied := c.hosts[0]
+	println(copied)
+}
+
+func handled(k int) int {
+	x := (some(k) or { return -1 })[1]
+	return x + sum((some(k) or { return -2 })[1:])
+}
+
+func at[T any](xs shared []T, i int, f func(x T) int) int { return f(xs[i]) }
+
+func first[S ~[]byte | ~string](s shared S) byte { return s[0] }
+
+func rest[S ~[]int](s shared S) int { return len(s[1:]) }
+
+func held[K comparable, V any](m shared map[K]V, k K, f func(v V) int) int {
+	if v := &m[k] {
+		return f(v)
+	}
+	return -1
+}
+
+func pointer(p *shared []int) int { return (*p)[0] + len((*p)[1:]) }
+
+func literal(xs shared []int) func() int { return func() int { return xs[1] + len(xs[1:]) } }
+
+// The window is read after its owner was given away: what is given is one more owner.
+func given(xs sink shared []Loud) {
+	part := xs[1:]
+	keep(xs)
+	println("still here", part[0].name)
+}
+
+func keep(xs sink shared []Loud) { println("kept", xs[0].name) }
+
+func calls(fs shared []func(int) int) int { return fs[0](1) + fs[1](1) }
+
+func main() {
+	xs := shared([]int{1, 2, 3})
+	a := shared([3]int{1, 5, 9})
+	elements(xs, a, shared("text"), 1)
+	windows(xs, a, shared("text"), 1)
+	println(tail(xs, 2)[0])
+	entries(shared(map[string]int{"a": 1, "b": 2}), shared(map[string]Loud{"n": loud("n")}))
+	inside(louds(), Rows(shared([][]int{[]int{4}, []int{5}})), shared([]shared []int{xs, xs}))
+	fields(Config{hosts: shared([]string{"one", "three"}), limits: shared(map[string]int{"a": 7})})
+	println(handled(0), handled(4))
+	println(at(xs, 2, func(x int) int { return x * 10 }), first(shared("b")), first(shared([]byte{'c'})), rest(xs))
+	println(held(shared(map[int]Loud{3: loud("held")}), 3, func(l Loud) int { return l.Width() }), held(shared(map[string]int{}), "a", func(n int) int { return n }))
+	println(pointer(new(shared([]int{8, 9}))), literal(xs)())
+	println(calls(shared([]func(int) int{func(n int) int { return n }, func(n int) int { return n * 5 }})))
+	given(louds())
+	ys := []int{0, 0, 0, 0}
+	ys[xs[1]] = xs[2]
+	println(ys[2])
+	defer func() { println("recovered", recover() != none) }()
+	println(xs[len(ys)])
+}

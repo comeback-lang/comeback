@@ -119,7 +119,7 @@ error[E0422]: `len` cannot be applied to `x`, which is of type `shared shared []
 38 |     println(len(x), cap(p))
    |                 ^ this has no length
    |
-note: fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
+note: fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that is shared
    |
 38 |     println(len(*x), cap(p))

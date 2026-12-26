@@ -10,13 +10,13 @@ import (
 )
 
 // This file offers the `*` that a program leaves out. Fields and methods are reached through a
-// shared value and through a pointer by themselves; an index, an operator, a call and a
-// conversion need the value, and `*` names it. A loop and the builtins that only read are given
+// shared value and through a pointer by themselves; an operator, a call and a conversion need the
+// value, and `*` names it. An index, a window, a loop and the builtins that only read are given
 // what a shared value leads to (through.go), and need the `*` for a pointer.
 
 // starNote says where the `*` is left out and where it is not.
 func starNote(shared bool) string {
-	return pick(shared, "fields, methods, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value", "fields and methods are reached through a pointer") + " by themselves; everything else is done with the value it leads to, which `*` names"
+	return pick(shared, "fields, methods, elements, `len`, `cap`, a loop and what `append` and `copy` read are reached through a shared value", "fields and methods are reached through a pointer") + " by themselves; everything else is done with the value it leads to, which `*` names"
 }
 
 // starWanted offers, in the message d on the value at node, the value that it leads to, where

@@ -1,0 +1,54 @@
+package main
+
+type Row struct {
+	name string
+	size [2]int
+}
+
+type File struct{ fd int }
+
+func (f inout File) cleanup() { f.fd = 0 }
+
+func change(n inout int) { n++ }
+
+func grow(xs inout var []int) { xs = append(xs, 1) }
+
+func elements(xs shared []int, rows shared []Row, a shared [2]int, s shared string) {
+	xs[0] = 1
+	rows[0].name = "a"
+	rows[0].size[1]++
+	a[1] += 2
+	s[0] = 'a'
+	change(&xs[1])
+}
+
+func entries(m shared map[string]int, deep shared []shared []int) {
+	m["a"] = 1
+	deep[0][1] = 2
+}
+
+func windows(xs shared []int) {
+	xs[1:][0] = 3
+	println(copy(xs[1:], []int{4}))
+	part := &xs[1:]
+	part[0] = 5
+	grow(&xs[1:])
+}
+
+func out(files shared []File, names shared map[string]File) {
+	f := files[0]
+	println(f.fd)
+	g := names["a"] or { return }
+	println(g.fd)
+}
+
+func escapes(xs shared []int) []int { return xs[1:] }
+
+func temporary() {
+	part := made()[1:]
+	println(part[0])
+}
+
+func made() shared []int { return shared([]int{1, 2}) }
+
+func main() {}

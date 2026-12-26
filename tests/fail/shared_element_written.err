@@ -1,0 +1,185 @@
+error[E1509]: `xs[0]` is assigned, but what `xs` shares is never written
+  at fail/shared_element_written.cb:17:2
+   |
+17 |     xs[0] = 1
+   |     ^^^^^ this would change what every owner of the value reads
+   |     ~~ this is a `shared []int`
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `rows[0].name` is assigned, but what `rows` shares is never written
+  at fail/shared_element_written.cb:18:2
+   |
+18 |     rows[0].name = "a"
+   |     ^^^^^^^^^^^^ this would change what every owner of the value reads
+   |     ~~~~ this is a `shared []Row`
+   |
+note: a `shared []Row` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*rows)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `rows[0].size[1]` is changed, but what `rows` shares is never written
+  at fail/shared_element_written.cb:19:2
+   |
+19 |     rows[0].size[1]++
+   |     ^^^^^^^^^^^^^^^ this would change what every owner of the value reads
+   |     ~~~~ this is a `shared []Row`
+   |
+note: a `shared []Row` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*rows)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `a[1]` is changed, but what `a` shares is never written
+  at fail/shared_element_written.cb:20:2
+   |
+20 |     a[1] += 2
+   |     ^^^^ this would change what every owner of the value reads
+   |     ~ this is a `shared [2]int`
+   |
+note: a `shared [2]int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := *a`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `s[0]` is assigned, but what `s` shares is never written
+  at fail/shared_element_written.cb:21:2
+   |
+21 |     s[0] = 'a'
+   |     ^^^^ this would change what every owner of the value reads
+   |     ~ this is a `shared string`
+   |
+note: a `shared string` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := *s`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `&xs[1]` lends `xs[1]` for writing, but what `xs` shares is never written
+  at fail/shared_element_written.cb:22:9
+   |
+22 |     change(&xs[1])
+   |            ^^^^^^ this would change what every owner of the value reads
+   |             ~~ this is a `shared []int`
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `m["a"]` is assigned, but what `m` shares is never written
+  at fail/shared_element_written.cb:26:2
+   |
+26 |     m["a"] = 1
+   |     ^^^^^^ this would change what every owner of the value reads
+   |     ~ this is a `shared map[string]int`
+   |
+note: a `shared map[string]int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*m)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `deep[0][1]` is assigned, but what `deep[0]` shares is never written
+  at fail/shared_element_written.cb:27:2
+   |
+27 |     deep[0][1] = 2
+   |     ^^^^^^^^^^ this would change what every owner of the value reads
+   |     ~~~~~~~ this is a `shared []int`
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*deep[0])`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `xs[1:][0]` is assigned, but what `xs` shares is never written
+  at fail/shared_element_written.cb:31:2
+   |
+31 |     xs[1:][0] = 3
+   |     ^^^^^^^^^ this would change what every owner of the value reads
+   |     ~~ this is a `shared []int`
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `copy` writes into `xs[1:]`, but what `xs` shares is never written
+  at fail/shared_element_written.cb:32:15
+   |
+32 |     println(copy(xs[1:], []int{4}))
+   |                  ^^^^^^ this would change what every owner of the value reads
+   |                  ~~ this is a `shared []int`
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0410]: `part[0]` is assigned, but `part` is a read only window
+  at fail/shared_element_written.cb:34:2
+   |
+33 |     part := &xs[1:]
+   |              ~~ `part` refers to a part of what `xs` shares
+34 |     part[0] = 5
+   |     ^^^^^^^ this would change what `part` only reads
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E1509]: `&xs[1:]` lends `xs[1:]` for writing, but what `xs` shares is never written
+  at fail/shared_element_written.cb:35:7
+   |
+35 |     grow(&xs[1:])
+   |          ^^^^^^^ this would change what every owner of the value reads
+   |           ~~ this is a `shared []int`
+   |
+note: a `shared []int` may have any number of owners, and each of them may read the value at any time, so nothing ever changes it
+help: to change a copy of your own, make it first: `mine := clone(*xs)`; `shared(...)` then shares that
+help: a value that several owners change needs a lock around it, `shared Mutex[T]`, which this version of cb does not have yet
+
+error[E0701]: `files[0]` cannot be stored in the new variable `f`: that would move it out of what `files` shares
+  at fail/shared_element_written.cb:39:7
+   |
+39 |     f := files[0]
+   |          ^^^^^^^^ a `File` is moved, not copied
+   |          ~~~~~ this is a `shared []File`, whose other owners read the same value
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to look at the value where it is, borrow it
+   |
+39 |     f := &files[0]
+   |          +
+
+error[E0701]: `names["a"]` cannot be read as a value: that would move the entry out of the map `names`
+  at fail/shared_element_written.cb:41:7
+   |
+41 |     g := names["a"] or { return }
+   |          ^^^^^^^^^^ a `File` is moved, not copied
+   |          ~~~~~ this is a `shared map[string]File`, whose other owners read the same map
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and an entry of a map that is shared stays where it is
+help: to look at the entry where it is, borrow it
+   |
+41 |     g := &names["a"] or { return }
+   |          +
+
+error[E0804]: `xs[1:]` is a window and cannot be returned
+  at fail/shared_element_written.cb:45:46
+   |
+45 | func escapes(xs shared []int) []int { return xs[1:] }
+   |                                              ^^^^^^ this refers to elements that `xs` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to lend the caller elements that stay in `xs`, say so in the signature
+   |
+45 | func escapes(xs shared []int) []int from xs { return xs[1:] }
+   |                                     +++++++
+help: to keep the elements, copy them into a slice of their own
+   |
+45 | func escapes(xs shared []int) []int { return clone(xs[1:]) }
+   |                                              ++++++      +
+
+error[E0803]: `made()[1:]` refers to a value that is gone when the statement ends
+  at fail/shared_element_written.cb:48:10
+   |
+48 |     part := made()[1:]
+   |             ^^^^^^^^^^ no variable holds what this is a window of
+   |
+note: a value that no variable holds lives until the end of its statement: a borrow of it can be passed to a call of that statement, and cannot be kept in a variable
+help: give the value a name first, and take the window from that variable
+
+cb: found 16 errors; run `cb explain E1509` to read more about the first
