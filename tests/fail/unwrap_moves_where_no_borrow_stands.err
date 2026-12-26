@@ -1,0 +1,242 @@
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:25:11
+   |
+24 | func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
+   |            ~ `o` is declared in the default mode, which borrows it from the caller
+25 |     println((o or { return 1 }).n)
+   |              ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &o or { ... }`, and use `v`
+
+error[E0701]: `r` cannot be unwrapped as a value: that would move what it holds out of the parameter `r`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:26:11
+   |
+24 | func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
+   |                    ~ `r` is declared in the default mode, which borrows it from the caller
+25 |     println((o or { return 1 }).n)
+26 |     println((r or { return 1 }).n)
+   |              ^ a `Bag ! Lost` is moved, not copied
+   |
+note: a `Bag ! Lost` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(r)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &r or { ... }`, and use `v`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:27:17
+   |
+24 | func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
+   |            ~ `o` is declared in the default mode, which borrows it from the caller
+  ...
+27 |     n := len((all[(o or { return 1 }).n] or { return 1 }).xs)
+   |                    ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &o or { ... }`, and use `v`
+
+error[E0701]: `h.any` cannot be unwrapped as a value: that would move what it holds out of the parameter `h`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:28:11
+   |
+24 | func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
+   |                                                  ~ `h` is declared in the default mode, which borrows it from the caller
+  ...
+28 |     println((h.any.(Bag) or { return 1 }).n)
+   |              ^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &h.any.(Bag) or { ... }`, and use `v`
+
+error[E0701]: `h.bags["a"]` cannot be read as a value: that would move the entry out of the map `h.bags`
+  at fail/unwrap_moves_where_no_borrow_stands.cb:29:11
+   |
+29 |     println((h.bags["a"] or { return 1 }).n)
+   |              ^^^^^^^^^^^ a `Bag` is moved, not copied
+   |
+note: a `Bag` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it in a variable of its own, `v := &h.bags["a"] or { ... }`, and use `v`
+help: to take the entry out of the map, write `delete(h.bags, "a")`, which yields it as an optional
+
+error[E0701]: `h.bag` cannot be unwrapped as a value: that would move what it holds out of the parameter `h`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:30:21
+   |
+24 | func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
+   |                                                  ~ `h` is declared in the default mode, which borrows it from the caller
+  ...
+30 |     for _, x := range (h.bag or { return 1 }).xs {
+   |                        ^^^^^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(h.bag)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &h.bag or { ... }`, and use `v`
+
+error[E0701]: `h.bag` cannot be unwrapped as a value: that would move what it holds out of the parameter `h`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:33:14
+   |
+24 | func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
+   |                                                  ~ `h` is declared in the default mode, which borrows it from the caller
+  ...
+33 |     return n + (h.bag or { return 1 }).n
+   |                 ^^^^^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(h.bag)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &h.bag or { ... }`, and use `v`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:38:6
+   |
+36 | func wholes(o Bag?, h Held) {
+   |             ~ `o` is declared in the default mode, which borrows it from the caller
+37 |     y := Bag{xs: []int{}}
+38 |     y = o or { return }
+   |         ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &o or { ... }`, and use `v`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:39:6
+   |
+36 | func wholes(o Bag?, h Held) {
+   |             ~ `o` is declared in the default mode, which borrows it from the caller
+  ...
+39 |     use(o or { return })
+   |         ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &o or { ... }`, and pass `v`
+
+error[E0701]: `o` cannot be unwrapped as a value: that would move what it holds out of the parameter `o`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:40:7
+   |
+36 | func wholes(o Bag?, h Held) {
+   |             ~ `o` is declared in the default mode, which borrows it from the caller
+  ...
+40 |     keep(o or { return })
+   |          ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(o)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `h.any` cannot be unwrapped as a value: that would move what it holds out of the parameter `h`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:41:7
+   |
+36 | func wholes(o Bag?, h Held) {
+   |                     ~ `h` is declared in the default mode, which borrows it from the caller
+  ...
+41 |     keep(h.any.(Bag) or { return })
+   |          ^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `a` cannot be unwrapped as a value: that would move what it holds out of the parameter `a`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:46:7
+   |
+45 | func borrowed(a Bag?, b Bag?, c Bag?, all []Bag?, g Held) {
+   |               ~ `a` is declared in the default mode, which borrows it from the caller
+46 |     v := a or { return }
+   |          ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(a)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+46 |     v := &a or { return }
+   |          +
+
+error[E0701]: `g.any` cannot be unwrapped as a value: that would move what it holds out of the parameter `g`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:47:10
+   |
+45 | func borrowed(a Bag?, b Bag?, c Bag?, all []Bag?, g Held) {
+   |                                                   ~ `g` is declared in the default mode, which borrows it from the caller
+46 |     v := a or { return }
+47 |     w, n := g.any.(Bag) or { return }, 2
+   |             ^^^^^ an `any` is moved, not copied
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+47 |     w, n := &g.any.(Bag) or { return }, 2
+   |             +
+
+error[E0701]: `all` cannot be unwrapped as a value: that would move what it holds out of the parameter `all`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:48:17
+   |
+45 | func borrowed(a Bag?, b Bag?, c Bag?, all []Bag?, g Held) {
+   |                                       ~~~ `all` is declared in the default mode, which borrows it from the caller
+  ...
+48 |     for i := range all or { return } {
+   |                    ^^^ a `[]Bag?` is moved, not copied
+   |
+note: a `[]Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(all)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+48 |     for i := range &all or { return } {
+   |                    +
+
+error[E0701]: `b` cannot be unwrapped as a value: that would move what it holds out of the parameter `b`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:51:2
+   |
+45 | func borrowed(a Bag?, b Bag?, c Bag?, all []Bag?, g Held) {
+   |                       ~ `b` is declared in the default mode, which borrows it from the caller
+  ...
+51 |     b or { println("none") }
+   |     ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(b)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+51 |     &b or { println("none") }
+   |     +
+
+error[E0701]: `g.bags["a"]` cannot be read as a value: that would move the entry out of the map `g.bags`
+  at fail/unwrap_moves_where_no_borrow_stands.cb:52:7
+   |
+52 |     e := g.bags["a"] or { return }
+   |          ^^^^^^^^^^^ a `Bag` is moved, not copied
+   |
+note: a `Bag` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(g.bags, "a")`, which yields it as an optional
+help: to look at the entry where it is, borrow it
+   |
+52 |     e := &g.bags["a"] or { return }
+   |          +
+
+error[E0701]: `c` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/unwrap_moves_where_no_borrow_stands.cb:53:10
+   |
+45 | func borrowed(a Bag?, b Bag?, c Bag?, all []Bag?, g Held) {
+   |                               ~ `c` is declared in the default mode, which borrows it from the caller
+  ...
+53 |     if u := c or { return }; u.n > 0 {
+   |             ^ a `Bag?` is moved, not copied
+   |
+note: a `Bag?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+53 |     if u := &c or { return }; u.n > 0 {
+   |             +
+
+cb: found 17 errors; run `cb explain E0701` to read more about the first

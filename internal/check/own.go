@@ -184,18 +184,30 @@ func (c *checker) unwrapped(amp int32) string {
 // an argument that unwraps a value which cannot be taken out of where it is, as in
 // `size(a.(Stack) or { ... })` with `a` lent to this function. The fix that puts `&`
 // before the operand is right for the value of a new variable; an argument for a
-// parameter that only reads takes no `&`, so the way is a local variable.
-func (c *checker) borrowThroughLocal(arg int32, from int) {
+// parameter that only reads takes no `&`, so the way is a local variable. owns is set for
+// a `sink` parameter, which a borrow is not given to at all.
+func (c *checker) borrowThroughLocal(arg int32, from int, owns bool) {
 	kind := c.tree.Node(c.strip(arg)).Kind
 	if kind != syntax.NodeOr && kind != syntax.NodeTypeAssert {
 		return
 	}
 	for i := from; i < len(c.diags); i++ {
 		d := c.diags[i]
-		if d.Code != diag.MovedOutOfPlace || len(d.Fixes) != 1 || d.Fixes[0].Replacement != "&" {
+		switch last := len(d.Help) - 1; {
+		case d.Code != diag.MovedOutOfPlace:
+			continue
+		case len(d.Fixes) == 1 && d.Fixes[0].Replacement == "&":
+			c.diags[i].Fixes = []diag.Fix{}
+		case last >= 0 && strings.HasPrefix(d.Help[last], throughVariable):
+			others := []string{}
+			others = append(others, d.Help[:last]...)
+			c.diags[i].Help = others
+		default:
 			continue
 		}
-		c.diags[i].Fixes = []diag.Fix{}
+		if owns {
+			continue
+		}
 		c.diags[i].Help = append(c.diags[i].Help, "to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &"+c.unwrappedText(arg)+"`, and pass `v`")
 	}
 }
@@ -3424,14 +3436,22 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && made {
 		// A borrow of a part of a value that no variable holds is gone with it.
-		d.Help = append(d.Help, "to look at the value where it is, "+first+"borrow from that: `&"+at+"`")
+		borrow := "&" + at
+		if or := c.unwrappedIn(x.node); how == unwrapping && or != 0 && c.lendable != or {
+			borrow = "v := &" + at + " or { ... }"
+		}
+		d.Help = append(d.Help, "to look at the value where it is, "+first+"borrow from that: `"+borrow+"`")
 	} else if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && x.node == c.bare(x.node) {
 		// A new variable can borrow the value where it is, and so can a form that
 		// unwraps it.
 		at := c.span(x.node).Start
 		// Not where a `&` stands before it already, as in `dst, n := &a.(T) or {...}, 2`
 		// with a `dst` that the block declares: the value is assigned, not declared.
-		if before := strings.TrimRight(c.tree.File.Slice(source.Span{Start: c.tree.File.LineStart(c.tree.File.LineOf(at)), End: at}), " \t("); !strings.HasSuffix(before, "&") {
+		if before := strings.TrimRight(c.tree.File.Slice(source.Span{Start: c.tree.File.LineStart(c.tree.File.LineOf(at)), End: at}), " \t("); strings.HasSuffix(before, "&") {
+			// Nothing to add.
+		} else if or := c.unwrappedIn(x.node); how == unwrapping && or != 0 && c.lendable != or {
+			d.Help = append(d.Help, throughVariable+"`v := &"+c.unwrappedText(or)+"`, and use `v`")
+		} else {
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the value where it is, borrow it"}}
 		}
 	}
@@ -3439,6 +3459,27 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Message = "`" + text + "` cannot be unwrapped as a value: that would move what it holds out of " + from
 	}
 	c.report(d)
+}
+
+// throughVariable starts the help for a value that an `or` unwraps where a borrow cannot
+// stand: on the way to a part of the value, or as the value of a variable that exists.
+const throughVariable = "to look at the value where it is, borrow it in a variable of its own, "
+
+// unwrappedIn returns the `or` that unwraps a value, or what a type assertion finds in
+// it, and 0 where another form does.
+func (c *checker) unwrappedIn(node int32) int32 {
+	or := c.tree.Node(c.orWhole)
+	if c.orWhole == 0 || or.Kind != syntax.NodeOr {
+		return 0
+	}
+	of := c.strip(or.A)
+	if of != c.strip(node) && c.tree.Node(of).Kind == syntax.NodeTypeAssert {
+		of = c.strip(c.tree.Node(of).A)
+	}
+	if of != c.strip(node) {
+		return 0
+	}
+	return c.orWhole
 }
 
 // popInstead adds `pop` to the helps for an element that cannot be moved out of its

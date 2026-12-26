@@ -1,0 +1,63 @@
+package main
+
+type Bag struct {
+	xs []int
+	n  int
+}
+
+type Lost struct {
+	code int
+}
+
+func (e Lost) Error() string { return "lost" }
+
+func use(b Bag) { println(b.n) }
+
+func keep(b sink Bag) { println(b.n) }
+
+type Held struct {
+	bag  Bag?
+	bags map[string]Bag
+	any  any
+}
+
+func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
+	println((o or { return 1 }).n)
+	println((r or { return 1 }).n)
+	n := len((all[(o or { return 1 }).n] or { return 1 }).xs)
+	println((h.any.(Bag) or { return 1 }).n)
+	println((h.bags["a"] or { return 1 }).n)
+	for _, x := range (h.bag or { return 1 }).xs {
+		println(x)
+	}
+	return n + (h.bag or { return 1 }).n
+}
+
+func wholes(o Bag?, h Held) {
+	y := Bag{xs: []int{}}
+	y = o or { return }
+	use(o or { return })
+	keep(o or { return })
+	keep(h.any.(Bag) or { return })
+	println(y.n)
+}
+
+func borrowed(a Bag?, b Bag?, c Bag?, all []Bag?, g Held) {
+	v := a or { return }
+	w, n := g.any.(Bag) or { return }, 2
+	for i := range all or { return } {
+		println(i)
+	}
+	b or { println("none") }
+	e := g.bags["a"] or { return }
+	if u := c or { return }; u.n > 0 {
+		println(v.n, w.n, n, e.n)
+	}
+}
+
+func main() {
+	h := Held{bags: map[string]Bag{}, any: 1}
+	println(parts(none, Lost{code: 1}, [](Bag?){}, h))
+	wholes(none, h)
+	borrowed(none, none, none, none, h)
+}

@@ -1169,6 +1169,9 @@ func (c *checker) orExpr(node int32) operand {
 	n := c.tree.Node(node)
 	statement := c.orStmt == node
 	c.orStmt = 0
+	if statement {
+		c.lendable = node // `&x or { ... }` is a statement as well
+	}
 	c.orWhole, c.orOperand = node, c.strip(n.A)
 	// Under `&` the form borrows what it finds, where it is, and so does the one whose
 	// place a function returns.
@@ -1183,6 +1186,7 @@ func (c *checker) orExpr(node int32) operand {
 	c.opens = c.strip(n.A)
 	x := c.expr(n.A)
 	c.ampFor, c.unwrapOf, c.opens = 0, 0, 0
+	c.orWhole = node // an `or` in an index of the operand was entered since
 	// What a call lends is taken where it is, with and without `&`. The error of a result
 	// is no part of that: it is the caller's own. Where the place that is lent holds an
 	// optional itself, as an element of an `arena.Log[*Node?]` does, it is a place like any
@@ -1201,7 +1205,7 @@ func (c *checker) orExpr(node int32) operand {
 		x.mode = modeVar
 	case x.mode == modeMapEntry && !T.IsCopy(x.typ):
 		// As the value of a new local variable, the `or` can be a borrow.
-		c.entryMoved(x, true, c.lendable != 0 && c.lendable == c.orWhole)
+		c.entryMoved(x, true, c.lendable == node)
 		x.mode = modeInvalid
 	default:
 		c.single(&x)

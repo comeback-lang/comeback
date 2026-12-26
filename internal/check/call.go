@@ -307,7 +307,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 					// One that an instance only reads is lent as any other value is.
 					if open && (x.mode == modeInvalid || T.Under(x.typ) != types.KindFunc) {
 						// No function after all: what every other argument gets.
-						c.borrowThroughLocal(arg, before)
+						c.borrowThroughLocal(arg, before, false)
 						if x.mode != modeInvalid && T.HoldsMutating(x.typ) {
 							later = append(later, i)
 						}
@@ -345,7 +345,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				return c.argumentsFor(node, fi, infer, written)
 			}
 			if nparams > 0 && c.info.Objects[f.Params[min(i, nparams-1)]].Mode != types.ModeInout {
-				c.borrowThroughLocal(arg, before)
+				c.borrowThroughLocal(arg, before, c.info.Objects[f.Params[min(i, nparams-1)]].Mode == types.ModeSink)
 			}
 			if !infer && nparams > 0 && x.mode == modeFunc && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
 				// A function with type parameters, as above.

@@ -1836,8 +1836,10 @@ func (c *checker) rangeStmt(node int32, label string) {
 		// A loop over a function calls it: a literal there is called where it is
 		// written, and a method is not made a value of.
 		c.expect(n.B, useCalled)
+		lendable := c.lendable
+		c.lendable = c.strip(n.B)
 		x = c.expr(n.B)
-		c.useNode = 0
+		c.useNode, c.lendable = 0, lendable
 		if c.overFunc(x) {
 			c.rangeFunc(node, label, x)
 			c.closeScope()
