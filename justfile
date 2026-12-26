@@ -169,6 +169,10 @@ tree-sitter: tree-sitter-cli
     #!/usr/bin/env bash
     set -euo pipefail
     out="{{tree_sitter_dir}}"
+    if [ -e "$out/.git" ]; then
+        echo "$out is a git repository, and this recipe empties its folder first: leave tree_sitter_dir as it is, and copy the export into the repository"
+        exit 1
+    fi
     rm -rf "$out"
     mkdir -p "$out" "$(dirname "{{tree_sitter_parser}}")"
     cp -R editors/tree-sitter/. "$out"
