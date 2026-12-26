@@ -245,6 +245,55 @@ func (e *emitter) deferList() string {
 	return e.defers
 }
 
+// A record is what the function being emitted keeps of a deferred call that it puts off at most
+// once: where what the call is given lies, and where it stands whether it was put off.
+type record struct {
+	at  string // the address of the record, whose type is ty
+	ty  string
+	set string // the address of an i8 that is 1 while the call waits
+	run string // the function that runs the record
+}
+
+// recordOf returns the record of the deferred call that a local stands for.
+func (e *emitter) recordOf(holder int32) record {
+	if r, ok := e.records[holder]; ok {
+		return r
+	}
+	for _, b := range e.f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer || s.Dest.Root != holder {
+				continue
+			}
+			ty := e.recordType(s)
+			r := record{at: e.slot(ty), ty: ty, set: e.slot("i8"), run: e.runOf(s.Func)}
+			e.head = append(e.head, "  store i8 0, ptr "+r.set)
+			e.takes(e.recordSize(s) + 1)
+			e.records[holder] = r
+			return r
+		}
+	}
+	broken("a deferred call that no statement puts off")
+	return record{}
+}
+
+// runOf returns the name of the function that runs a record of a deferred call.
+func (e *emitter) runOf(function int32) string {
+	return llvmir.Global(e.p.Funcs[function].Name + "$run")
+}
+
+// recordSize returns the bytes that the record of an RvDefer takes in the frame.
+func (e *emitter) recordSize(s mir.Stmt) int64 {
+	size := int64(2 * e.layout.Pointer)
+	for i, arg := range s.Args {
+		if e.reached(s, i) {
+			size += e.layout.Pointer
+		} else {
+			size += e.p.Types.Size(arg.Type, e.layout) + e.layout.Pointer
+		}
+	}
+	return size
+}
+
 // recordType returns the type of the record of an RvDefer.
 func (e *emitter) recordType(s mir.Stmt) string {
 	fields := []string{"ptr", "ptr"}
@@ -258,25 +307,20 @@ func (e *emitter) recordType(s mir.Stmt) string {
 	return "{ " + strings.Join(fields, ", ") + " }"
 }
 
-// deferCall emits an RvDefer: the record is filled and put first in the list.
+// deferCall emits an RvDefer: the record is filled, and put first in the list where the
+// function has one.
 func (e *emitter) deferCall(s mir.Stmt) {
 	f := e.p.Funcs[s.Func]
 	ty := e.recordType(s)
-	list := e.deferList()
 	rec := ""
-	if s.Flag {
+	switch {
+	case len(e.putOff) > 0:
+		rec = e.recordOf(s.Dest.Root).at
+	case s.Flag:
 		rec = e.def("call ptr " + e.rt("cb.alloc") + "(i64 " + sizeOf(ty) + ")")
-	} else {
+	default:
 		rec = e.slot(ty)
-		size := int64(2 * e.layout.Pointer)
-		for i, arg := range s.Args {
-			if e.reached(s, i) {
-				size += e.layout.Pointer
-			} else {
-				size += e.p.Types.Size(arg.Type, e.layout) + e.layout.Pointer
-			}
-		}
-		e.takes(size)
+		e.takes(e.recordSize(s))
 	}
 	for i, arg := range s.Args {
 		field := e.def("getelementptr inbounds " + ty + ", ptr " + rec + ", i32 0, i32 " + strconv.Itoa(i+2))
@@ -294,7 +338,7 @@ func (e *emitter) deferCall(s mir.Stmt) {
 	key := f.Name + " run"
 	run, ok := e.entries[key]
 	if !ok {
-		run = llvmir.Global(f.Name + "$run")
+		run = e.runOf(s.Func)
 		e.entries[key] = run
 		state := e.aside()
 		args := []string{}
@@ -334,6 +378,11 @@ func (e *emitter) deferCall(s mir.Stmt) {
 			e.finish(state, "runs a deferred call", run)
 		}
 	}
+	if len(e.putOff) > 0 {
+		e.line("store i8 1, ptr " + e.recordOf(s.Dest.Root).set)
+		return
+	}
+	list := e.deferList()
 	e.line("store ptr " + e.def("load ptr, ptr "+list) + ", ptr " + rec)
 	e.line("store ptr " + run + ", ptr " + e.def("getelementptr inbounds "+ty+", ptr "+rec+", i32 0, i32 1"))
 	e.line("store ptr " + rec + ", ptr " + list)
@@ -343,8 +392,9 @@ func (e *emitter) deferCall(s mir.Stmt) {
 // first, and each leaves the list before it runs: one that panics is never run again.
 //
 // Where the function returns, the first panic that leaves a deferred call is kept, and
-// the records that are left are run by the loop of a function that unwinds. Then the
-// function leaves by the check that follows the statement.
+// the records that are left are run as in a function that unwinds. Then the
+// function leaves by the check that follows the statement. That is written once for all the
+// calls, whichever of them panicked: the records say themselves which are left.
 //
 // Each is given the address of the place where the function keeps the panic, which a
 // call that recovers it empties: the records that are left then run as at a return.
@@ -361,26 +411,36 @@ func (e *emitter) runDefers(s mir.Stmt) {
 		}
 		return
 	}
-	to := e.next.Unwind
+	left := ""
 	e.runs(func(call string, _ string) {
+		if left == "" {
+			left = e.label("left")
+		}
 		e.invoke("", call, e.site(span, 0), func(panicked string) {
 			e.line("store ptr " + panicked + ", ptr " + e.slotOfPanic())
-			e.runs(func(call string, head string) { e.replacing(call, head) })
-			if e.f.Stops {
-				recovered, unwinds := e.label("recovered"), e.label("unwinds")
-				e.line("br i1 " + e.def("icmp eq ptr "+e.def("load ptr, ptr "+e.slotOfPanic())+", null") + ", label %" + recovered + ", label %" + unwinds)
-				e.mark(recovered)
-				e.line("br label %b" + strconv.Itoa(int(e.next.Then)))
-				e.mark(unwinds)
-			}
-			e.onward("", to)
+			e.line("br label %" + left)
 		})
+	})
+	if left == "" {
+		return
+	}
+	e.behind(func() {
+		e.mark(left)
+		e.runs(func(call string, head string) { e.replacing(call, head) })
+		if e.f.Stops {
+			recovered, unwinds := e.label("recovered"), e.label("unwinds")
+			e.line("br i1 " + e.def("icmp eq ptr "+e.def("load ptr, ptr "+e.slotOfPanic())+", null") + ", label %" + recovered + ", label %" + unwinds)
+			e.mark(recovered)
+			e.line("br label %b" + strconv.Itoa(int(e.next.Then)))
+			e.mark(unwinds)
+		}
+		e.onward("", e.next.Unwind)
 	})
 }
 
 // replacing emits the call of a record while the function unwinds. A panic that leaves
-// the call takes the place of the one on its way, and the loop, which starts at head, goes
-// on with the next record.
+// the call takes the place of the one on its way, and what starts at head goes on with the
+// next record.
 //
 // The call stands at the end of the function, where its record says it is made: the line
 // that a debugger shows for this frame is then the one that the trace of a panic names.
@@ -397,9 +457,14 @@ func (e *emitter) replacing(call string, head string) {
 	e.lines.here = here
 }
 
-// runs emits the loop that runs the records of deferred calls. unwinds emits the call of
-// one, where a panic can come out of it.
+// runs emits what runs the deferred calls: one after the other where the function has each at
+// most once, and else the loop that walks the list. unwinds emits the call of one, where a panic
+// can come out of it.
 func (e *emitter) runs(unwinds func(call string, head string)) {
+	if len(e.putOff) > 0 {
+		e.runsInPlace(unwinds)
+		return
+	}
 	list := e.deferList()
 	head, run, done := e.label("deferred"), e.label("run"), e.label("ran")
 	e.line("br label %" + head)
@@ -409,6 +474,32 @@ func (e *emitter) runs(unwinds func(call string, head string)) {
 	e.mark(run)
 	e.line("store ptr " + e.def("load ptr, ptr "+rec) + ", ptr " + list)
 	code := e.def("load ptr, ptr " + e.def("getelementptr inbounds { ptr, ptr }, ptr "+rec+", i32 0, i32 1"))
+	e.runsOne(code, rec, head, unwinds)
+	e.line("br label %" + head)
+	e.mark(done)
+}
+
+// runsInPlace runs the deferred calls that wait, the last that was put off first. Each stops
+// waiting before it runs, so one that panics is never run again, also where the calls are gone
+// through once more, from head on.
+func (e *emitter) runsInPlace(unwinds func(call string, head string)) {
+	head := e.label("deferred")
+	e.line("br label %" + head)
+	e.mark(head)
+	for i := len(e.putOff) - 1; i >= 0; i-- {
+		r := e.recordOf(e.putOff[i])
+		run, next := e.label("run"), e.label("ran")
+		e.line("br i1 " + e.def("icmp eq i8 "+e.def("load i8, ptr "+r.set)+", 0") + ", label %" + next + ", label %" + run)
+		e.mark(run)
+		e.line("store i8 0, ptr " + r.set)
+		e.runsOne(r.run, r.at, head, unwinds)
+		e.line("br label %" + next)
+		e.mark(next)
+	}
+}
+
+// runsOne emits the call of the function code, which runs the record at rec.
+func (e *emitter) runsOne(code string, rec string, head string, unwinds func(call string, head string)) {
 	call := "void " + code + "(ptr " + rec + ")"
 	if e.f.Stops {
 		call = "void " + code + "(ptr " + rec + ", ptr " + e.slotOfPanic() + ")"
@@ -418,8 +509,6 @@ func (e *emitter) runs(unwinds func(call string, head string)) {
 	} else {
 		unwinds(call, head)
 	}
-	e.line("br label %" + head)
-	e.mark(done)
 }
 
 // deferringPanics reports whether a panic, or the search for the frame that stops one, can

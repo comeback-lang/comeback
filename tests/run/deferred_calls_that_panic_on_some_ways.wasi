@@ -1,0 +1,2 @@
+panic: 2
+  at deferred_calls_that_panic_on_some_ways.cb:9:2, in main.fail

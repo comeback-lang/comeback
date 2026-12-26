@@ -298,15 +298,22 @@ func (e *emitter) invoke(into string, call string, record string, pad func(panic
 	next, landing := e.label("ok"), e.label("pad")
 	e.line(into + "invoke " + call + " to label %" + next + " unwind label %" + landing)
 	e.mark(next)
+	e.behind(func() {
+		e.mark(landing)
+		e.landings = true
+		got := e.def("landingpad " + padType + " cleanup catch ptr " + record)
+		pad(e.def("extractvalue " + padType + " " + got + ", 0"))
+	})
+	e.personal = true
+}
+
+// behind has blocks stand behind all others of the function, where only a panic leads to.
+func (e *emitter) behind(blocks func()) {
 	body := e.body
 	e.body = []string{}
-	e.mark(landing)
-	e.landings = true
-	got := e.def("landingpad " + padType + " cleanup catch ptr " + record)
-	pad(e.def("extractvalue " + padType + " " + got + ", 0"))
+	blocks()
 	e.pads = append(e.pads, e.body...)
 	e.body = body
-	e.personal = true
 }
 
 // slotOfPanic returns the slot that keeps the panic while the function unwinds.

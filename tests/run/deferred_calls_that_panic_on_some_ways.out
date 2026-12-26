@@ -1,0 +1,89 @@
+ways 0
+  deferred 4
+  deferred 1
+10
+ways 1
+  deferred 4
+  fails 2
+  deferred 1
+  stopped 2 in ways
+11
+ways 2
+  deferred 4
+  deferred 1
+12
+ways 3
+  deferred 4
+  fails 2
+  deferred 1
+  stopped 2 in ways
+13
+ways 4
+  fails 4
+  deferred 1
+  stopped 4 in ways
+14
+ways 5
+  fails 4
+  fails 2
+  deferred 1
+  stopped 2 in ways
+15
+ways 6
+  fails 4
+  stopped 4 in the middle
+  deferred 1
+16
+ways 7
+  fails 4
+  stopped 4 in the middle
+  fails 2
+  deferred 1
+  stopped 2 in ways
+17
+ways 8
+  deferred 4
+  deferred 1
+  stopped 8 in ways
+2
+ways 9
+  deferred 4
+  fails 2
+  deferred 1
+  stopped 2 in ways
+2
+ways 10
+  deferred 4
+  stopped 8 in the middle
+  deferred 1
+2
+ways 11
+  deferred 4
+  stopped 8 in the middle
+  fails 2
+  deferred 1
+  stopped 2 in ways
+2
+ways 12
+  fails 4
+  deferred 1
+  stopped 4 in ways
+2
+ways 13
+  fails 4
+  fails 2
+  deferred 1
+  stopped 2 in ways
+2
+ways 14
+  fails 4
+  stopped 4 in the middle
+  deferred 1
+2
+ways 15
+  fails 4
+  stopped 4 in the middle
+  fails 2
+  deferred 1
+  stopped 2 in ways
+2

@@ -1,0 +1,95 @@
+// The last call that was put off runs first, whatever ways led to the `defer` statements, and a
+// statement that was not reached puts nothing off.
+package main
+
+type Loud struct{ name string }
+
+func (l inout Loud) cleanup() { println("  freed", l.name) }
+
+func say(n int) { println("  deferred", n) }
+
+func keep(l sink Loud) { println("  kept", l.name) }
+
+func ways(n int) (r int) {
+	defer func() { r += 100 }()
+	first := Loud{name: "first"}
+	if n == 0 {
+		return 0
+	}
+	defer say(1)
+	switch n {
+	case 1:
+		defer say(2)
+	case 2:
+		defer keep(Loud{name: "given"})
+		defer say(3)
+		if len(first.name) == 5 {
+			return n * 10
+		}
+	default:
+		if n > 3 {
+			defer say(4)
+		} else {
+			defer say(5)
+		}
+	}
+	defer say(6)
+	r = n
+	defer func() { r *= 2 }()
+	return r + 1
+}
+
+// A loop puts the same call off many times.
+func turns(n int) {
+	defer say(0)
+	for i := range n {
+		if i == 1 {
+			continue
+		}
+		defer say(10 + i)
+	}
+	if n > 2 {
+		defer say(99)
+	}
+}
+
+// What stands behind a loop is put off once, what stands in one more often.
+func behind(n int) int {
+	sum := 0
+	for i := range n {
+		sum += i
+	}
+	defer say(sum)
+	for sum > 3 {
+		sum -= 3
+	}
+	defer say(sum)
+	return sum
+}
+
+func many(n int) {
+	defer say(1)
+	defer say(2)
+	defer say(3)
+	defer say(4)
+	defer say(5)
+	defer say(6)
+	defer say(7)
+	if n > 0 {
+		defer say(8)
+	}
+	defer say(9)
+}
+
+func main() {
+	for n := range 5 {
+		println("ways", n)
+		println(ways(n))
+	}
+	println("turns")
+	turns(4)
+	println("behind")
+	println(behind(5))
+	println("many")
+	many(0)
+}

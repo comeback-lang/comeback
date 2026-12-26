@@ -1,0 +1,47 @@
+ways 0
+  freed first
+100
+ways 1
+  deferred 6
+  deferred 2
+  deferred 1
+  freed first
+104
+ways 2
+  deferred 3
+  kept given
+  freed given
+  deferred 1
+  freed first
+120
+ways 3
+  deferred 6
+  deferred 5
+  deferred 1
+  freed first
+108
+ways 4
+  deferred 6
+  deferred 4
+  deferred 1
+  freed first
+110
+turns
+  deferred 99
+  deferred 13
+  deferred 12
+  deferred 10
+  deferred 0
+behind
+  deferred 1
+  deferred 10
+1
+many
+  deferred 9
+  deferred 7
+  deferred 6
+  deferred 5
+  deferred 4
+  deferred 3
+  deferred 2
+  deferred 1

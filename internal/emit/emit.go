@@ -80,6 +80,10 @@ type emitter struct {
 	addr   []string // for each local, the address of its slot
 	direct []string // for a Ref parameter, the address it stands for
 	defers string   // the address of the list of deferred calls, when the function has one
+	// putOff has the deferred calls of a function that needs no list of them, in the order in
+	// which they are put off, and records what it keeps of each (see mir.PutOff).
+	putOff  []int32
+	records map[int32]record
 	// asks is set when the statement being emitted calls a routine that may ask for
 	// memory; allocating lists those routines.
 	asks       bool
@@ -569,7 +573,8 @@ func (e *emitter) function(at int32) string {
 	e.personal = !e.sealed
 	e.bitsOf = e.unsigned(f)
 	e.unmade = mir.ReadInPlace(e.p, f)
-	e.defers = ""
+	e.defers, e.records = "", map[int32]record{}
+	e.putOff, _ = mir.PutOff(f)
 	e.enter()
 	e.addr = make([]string, len(f.Locals))
 	e.direct = make([]string, len(f.Locals))

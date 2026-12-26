@@ -1,0 +1,48 @@
+// A deferred call that panics does not keep the others from running, and none runs twice: the
+// panic that comes last is the one that goes on, and a call that recovers it stops it.
+package main
+
+func say(n int) { println("  deferred", n) }
+
+func fail(n int) {
+	println("  fails", n)
+	panic(n)
+}
+
+func stop(name string) {
+	if v := recover() {
+		if n := v.(int) {
+			println("  stopped", n, "in", name)
+		}
+	}
+}
+
+func ways(n int) (r int) {
+	defer stop("ways")
+	r = 1
+	defer say(1)
+	if n&1 != 0 {
+		defer fail(2)
+	}
+	if n&2 != 0 {
+		defer stop("the middle")
+	}
+	if n&4 != 0 {
+		defer fail(4)
+	} else {
+		defer say(4)
+	}
+	r = 2
+	if n&8 != 0 {
+		panic(8)
+	}
+	defer func() { r += 10 }()
+	return n
+}
+
+func main() {
+	for n := range 16 {
+		println("ways", n)
+		println(ways(n))
+	}
+}
