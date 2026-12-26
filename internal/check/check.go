@@ -66,6 +66,7 @@ const (
 	BuiltinPrintln
 	BuiltinRecover
 	BuiltinReplace
+	BuiltinSame
 	BuiltinShared
 	BuiltinSwap
 	BuiltinTake
@@ -111,9 +112,9 @@ var builtinNames = []string{
 	BuiltinClone: "clone", BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len",
 	BuiltinMake: "make", BuiltinMax: "max", BuiltinMin: "min", BuiltinNew: "new",
 	BuiltinPanic: "panic", BuiltinPop: "pop", BuiltinPrint: "print", BuiltinPrintln: "println",
-	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinShared: "shared", BuiltinSwap: "swap",
-	BuiltinTake: "take",
-	BuiltinPtr:  "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
+	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinSame: "same", BuiltinShared: "shared",
+	BuiltinSwap: "swap", BuiltinTake: "take",
+	BuiltinPtr: "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
 	BuiltinSliceData: "unsafe.SliceData", BuiltinStringData: "unsafe.StringData",
 	BuiltinAdd: "unsafe.Add", BuiltinSizeof: "unsafe.Sizeof", BuiltinAlignof: "unsafe.Alignof",
 	BuiltinOffsetof: "unsafe.Offsetof", BuiltinRead: "unsafe.Read", BuiltinWrite: "unsafe.Write",

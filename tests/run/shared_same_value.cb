@@ -1,0 +1,87 @@
+// `same(a, b)` says whether two shared values lead to one value: whether one was copied from the
+// other, at any distance. Two values that are equal and were shared apart are not the same. Both
+// are looked at from left to right, and neither gets one more owner.
+package main
+
+type Loud struct{ name string }
+
+func (l inout Loud) cleanup() { println("freed", l.name) }
+
+type Name shared Loud
+
+type Node struct {
+	name  string
+	left  (shared Node)?
+	right (shared Node)?
+}
+
+type Key[T any] struct{ at shared T }
+
+func (k Key[T]) Is(other Key[T]) bool { return same(k.at, other.at) }
+
+func loud(name string) shared Loud { return shared(Loud{name: name}) }
+
+func alike[T any](a shared T, b shared T) bool { return same(a, b) }
+
+func either[S ~shared Loud](a S, b S) bool { return same(a, b) }
+
+// renewed gives the variable of its caller another value, and returns that one.
+func renewed(l inout shared Loud) shared Loud {
+	l = loud(l.name + "'")
+	return l
+}
+
+func find(all []shared Loud, one shared Loud) int {
+	for i := range all {
+		if same(all[i], one) {
+			return i
+		}
+	}
+	return -1
+}
+
+func leaf(name string) shared Node { return shared(Node{name: name, left: none, right: none}) }
+
+// shares says whether two trees have a part in common below their roots.
+func shares(a shared Node, b shared Node) bool {
+	if l := a.left {
+		if m := b.left {
+			return same(l, m)
+		}
+	}
+	return false
+}
+
+func main() {
+	a, other := loud("a"), loud("a")
+	b := a
+	println(same(a, b), same(a, clone(a)), same(a, other), a.name == other.name)
+	println(alike(a, b), alike(a, other), either(a, b), either(Name(a), Name(other)))
+	println(find([]shared Loud{other, a}, b), find([]shared Loud{other}, b))
+
+	// What a call makes is there until both have been looked at.
+	println(same(loud("left"), loud("right")))
+	println(same(a, renewed(&a)), same(a, b), same(renewed(&b), b))
+
+	n := Name(a)
+	println(same(n, Name(a)), same(shared Loud(n), a))
+	println(Key[Loud]{at: a}.Is(Key[Loud]{at: a}), Key[Loud]{at: a}.Is(Key[Loud]{at: other}))
+
+	common := leaf("common")
+	one := shared(Node{name: "one", left: common, right: none})
+	two := shared(Node{name: "two", left: common, right: leaf("two")})
+	println(shares(one, two), shares(one, leaf("common")), shares(one, shared(Node{name: "one", left: leaf("common"), right: none})))
+
+	// Two values of a type without any size are two values.
+	e, f := shared(struct{}{}), shared(struct{}{})
+	println(same(e, f), same(e, e))
+
+	half := shared(func(x int) int { return x / 2 })
+	println(same(half, half), same(half, shared(func(x int) int { return x / 2 })))
+
+	in := map[string]shared Loud{"b": b}
+	println(same(in["b"] or { return }, b), same(b, in["a"] or { other }))
+	asked := func() bool { return same(a, b) }
+	println(asked())
+	println("end")
+}

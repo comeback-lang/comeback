@@ -2373,6 +2373,7 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 		} else {
 			help = []string{"compare what tells two of the values apart, such as a name or a number"}
 		}
+		help = append(help, c.sameInstead()...)
 		return []string{sharedCompared}, help
 	}
 	if part, field := c.partWithoutEquality(typ, "", 0); part != types.Invalid && part != typ {
@@ -2390,6 +2391,7 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 			what, why = "an owning pointer", "an owning pointer is the only pointer to its value, so two of them are never the same"
 		case types.KindShared:
 			what, why = "a shared value", sharedCompared
+			help = c.sameInstead()
 		case types.KindResult:
 			what, why = "a result", "a result is handled, not compared"
 		case types.KindMap:

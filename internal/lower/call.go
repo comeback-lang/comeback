@@ -1318,6 +1318,21 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 			v.Type = elem
 		}
 		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvNew, A: v}, span)}
+	case check.BuiltinSame:
+		// Both are looked at where they are. The first gets one more owner for the time only
+		// where the second calls something, which could end it. Two values on the heap never
+		// lie at one address, so the addresses say whether there is one or two.
+		x := l.looked(arg(0), types.Invalid)
+		if l.calls(arg(1)) {
+			x = l.read(x, l.span(arg(0)))
+		}
+		y := l.looked(arg(1), types.Invalid)
+		at := func(o mir.Operand, node int32) mir.Operand {
+			place, elem := mir.Through(*T, o.Place, o.Type)
+			return l.compute(T.Raw(elem), mir.Stmt{Rv: mir.RvAddr, Base: place}, l.span(node))
+		}
+		first, second := at(x, arg(0)), at(y, arg(1))
+		return []mir.Operand{l.compute(types.Bool, mir.Stmt{Rv: mir.RvBinary, Op: mir.OpEq, A: first, B: second}, span)}
 	case check.BuiltinShared:
 		// The value moves to the heap, and the handle that is made is its first owner.
 		t := l.typeOf(node)

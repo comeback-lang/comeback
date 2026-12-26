@@ -6,6 +6,7 @@ error[E0425]: values of type `shared Point` cannot be compared with `==`
    |
 note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
 help: to compare the values that are shared, write `*` before each side, as in `*a == *b`
+help: to ask whether two shared values lead to one value, write `same(a, b)`
 
 error[E0425]: values of type `shared List` cannot be compared with `!=`
   at fail/shared_values_compared.cb:19:12
@@ -15,6 +16,7 @@ error[E0425]: values of type `shared List` cannot be compared with `!=`
    |
 note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
 help: compare what tells two of the values apart, such as a name or a number
+help: to ask whether two shared values lead to one value, write `same(a, b)`
 
 error[E0425]: values of type `Holder` cannot be compared with `==`
   at fail/shared_values_compared.cb:20:24
@@ -23,6 +25,7 @@ error[E0425]: values of type `Holder` cannot be compared with `==`
    |                           ^^ `==` is not defined on `Holder`
    |
 note: a `Holder` holds a shared value in its field `at`, and `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+help: to ask whether two shared values lead to one value, write `same(a, b)`
 
 error[E0503]: `a` is always there: it is of type `shared Point`
   at fail/shared_values_compared.cb:21:15

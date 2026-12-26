@@ -541,7 +541,7 @@ func (l *lowerer) calls(node int32) bool {
 		pure := call.Kind == check.CallConversion
 		if call.Kind == check.CallBuiltin {
 			switch call.Builtin {
-			case check.BuiltinLen, check.BuiltinCap, check.BuiltinMin, check.BuiltinMax:
+			case check.BuiltinLen, check.BuiltinCap, check.BuiltinMin, check.BuiltinMax, check.BuiltinSame:
 				pure = true
 			}
 		}

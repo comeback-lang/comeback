@@ -2112,8 +2112,8 @@ range s.All() and not range s.All.
 	{InvalidArgument, "an argument that a builtin function cannot take", `
 Each builtin function accepts certain types: len takes a string, array, slice or map;
 cap an array or slice; append, copy and pop slices; delete a map and a key; take an
-optional; make a slice or map type and sizes; min and max numbers or strings; print and
-println numbers, strings and booleans.
+optional; same two shared values; make a slice or map type and sizes; min and max numbers
+or strings; print and println numbers, strings and booleans.
 
 Example of the mistake:
 
@@ -2183,6 +2183,9 @@ Example of the mistake:
     }
 
 Compare the lengths and then the elements, one by one.
+
+Two shared values have no == either, since it could ask two things. same(a, b) says whether
+they lead to one value, and *a == *b whether the values that they lead to are equal.
 
 A value compared with an interface value, or with an optional of one, is stored in an
 interface first. When its own type has no ==, the comparison could only stop the program
@@ -7362,9 +7365,9 @@ comparable admits the types that == compares: numbers, strings, booleans, enums,
 interface values, and a struct, an array or an optional made of such types. A
 slice, a map and a function value have no ==, and an owning pointer is the only pointer to
 its value, so two of them are never the same. Two shared values have none either: it could
-ask whether they are one value or whether the values are equal. A struct or an array that
-holds one of these is not comparable either, and the message names the field that stands in
-the way.
+ask whether they are one value, as same(a, b) does, or whether the values are equal, as
+*a == *b does. A struct or an array that holds one of these is not comparable either, and
+the message names the field that stands in the way.
 
 A type parameter is a type argument where its own constraint says as much: inside
 func Find[T any], a T does not satisfy comparable, since T may stand for a slice. Give T

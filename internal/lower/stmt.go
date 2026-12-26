@@ -1260,7 +1260,7 @@ func (l *lowerer) changes(node int32) bool {
 		case check.CallConversion:
 		case check.CallBuiltin:
 			switch call.Builtin {
-			case check.BuiltinLen, check.BuiltinCap, check.BuiltinMin, check.BuiltinMax, check.BuiltinNew, check.BuiltinShared, check.BuiltinMake:
+			case check.BuiltinLen, check.BuiltinCap, check.BuiltinMin, check.BuiltinMax, check.BuiltinNew, check.BuiltinSame, check.BuiltinShared, check.BuiltinMake:
 			default:
 				return true
 			}

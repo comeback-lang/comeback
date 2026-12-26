@@ -118,7 +118,8 @@ The features themselves are described, with programs, in the pages of the
   reached through it as through a pointer, and a function that takes a `Config` in the
   default mode takes it as it is. So do `len`, a loop, and what `append` and `copy` read. No
   owner changes the value, so nobody needs a lock to read it: to change it, a copy is changed
-  and shared, `mine := clone(*cfg)`, `cfg = shared(mine)`.
+  and shared, `mine := clone(*cfg)`, `cfg = shared(mine)`. Where Go compares two pointers,
+  `same(a, b)` says whether two shared values lead to one value; `*a == *b` compares the values.
   An owning pointer, `*Config`, has one owner, who may change the value.
 * Values that refer to each other, as in a graph, a list that is linked both ways or a tree
   whose nodes know their parent, are kept in an arena, since they would own each other. The

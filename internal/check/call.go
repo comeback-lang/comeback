@@ -968,6 +968,8 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			return c.newCall(node)
 		case BuiltinShared:
 			return c.sharedCall(node)
+		case BuiltinSame:
+			return c.sameCall(node)
 		case BuiltinClone:
 			return c.cloneCall(node)
 		case BuiltinSwap:

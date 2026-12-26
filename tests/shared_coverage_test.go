@@ -84,6 +84,14 @@ var sharedRules = []bodyRule{
 		fails:   []string{"shared_values_compared"},
 	},
 	{
+		section: sharedOwners, rule: "`same(a, b)` says whether two shared values of one type lead to one value. Both are looked at from left to right",
+		accepts: []use{
+			{"shared_same_value", "println(same(a, b), same(a, clone(a)), same(a, other)"}, {"shared_same_value", "println(same(a, renewed(&a)), same(a, b), same(renewed(&b), b))"},
+			{"shared_same_value", "println(same(loud(\"left\"), loud(\"right\")))"}, {"shared_same_value", "println(same(e, f), same(e, e))"},
+		},
+		fails: []string{"shared_asked_if_the_same"},
+	},
+	{
 		section: sharedRead, rule: "Fields and methods are reached through a shared value as through a pointer. `*c` is the value: it is what is indexed, called, compared and computed with",
 		accepts: []use{
 			{"shared_read_where_it_is", "println(c.name, c.in.at.x, c.in.tags[1]"}, {"shared_read_where_it_is", "if row := &c.table[\"a\"] {"},

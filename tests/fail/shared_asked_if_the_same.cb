@@ -1,0 +1,52 @@
+package main
+
+type Page struct {
+	n int
+}
+
+type Row struct {
+	n int
+}
+
+type Conf shared Page
+
+type Holder struct {
+	page shared Page
+}
+
+func made() shared Page ! error { return shared(Page{n: 2}) }
+
+func alike[T any](a T, b T) bool {
+	return same(a, b)
+}
+
+func apart[T any, U any](a shared T, b shared U) bool {
+	return same(a, b)
+}
+
+func main() {
+	a, b := shared(Page{n: 1}), shared(Page{n: 1})
+	println(same(*a, *b))
+	println(same(a, *b))
+	println(same(a.n, b.n))
+	println(same(a, shared(Row{n: 1})))
+	println(same(a, Conf(b)))
+	var o (shared Page)? = b
+	println(same(a, o))
+	var x any = a
+	println(same(x, a))
+	p, q := new(Page{n: 1}), new(Page{n: 1})
+	println(same(p, q))
+	println(same([]int{1}, []int{2}))
+	println(same(Conf(a), b), same(b, Conf(a)))
+	println(same(Conf(a), made() or {
+		return
+	}))
+	println(same(made(), a))
+	r := new(shared(Page{n: 1}))
+	println(same(r, a))
+	println(same(a))
+	same(a, b)
+	println(a == b)
+	println(Holder{page: a} == Holder{page: b})
+}

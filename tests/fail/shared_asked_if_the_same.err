@@ -1,0 +1,183 @@
+error[E0422]: `same` asks about two shared values, and `a` is of type `T`
+  at fail/shared_asked_if_the_same.cb:20:14
+   |
+19 | func alike[T any](a T, b T) bool {
+   |            ~ `T` is declared here, with the constraint `any`
+20 |     return same(a, b)
+   |                 ^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+note: `T` may stand for any type that its constraint admits, and nothing says how those types are built
+note: the function is checked once, for every type `T` may stand for: `same` is allowed when all of them have one underlying type, and that type allows it
+help: give `T` a constraint that says how its types are built, such as `~shared int`
+
+error[E0401]: `same` asks about two shared values of one type, and these are a `shared T` and a `shared U`
+  at fail/shared_asked_if_the_same.cb:24:17
+   |
+24 |     return same(a, b)
+   |                 ~ this is a `shared T`
+   |                    ^ this is a `shared U`
+
+error[E0422]: `same` asks about two shared values, and `*a` is of type `Page`
+  at fail/shared_asked_if_the_same.cb:29:15
+   |
+29 |     println(same(*a, *b))
+   |                  ^^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+help: leave out the `*`: `a` is the shared value
+
+error[E0422]: `same` asks about two shared values, and `*b` is of type `Page`
+  at fail/shared_asked_if_the_same.cb:30:18
+   |
+30 |     println(same(a, *b))
+   |                     ^^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+help: leave out the `*`: `b` is the shared value
+
+error[E0422]: `same` asks about two shared values, and `a.n` is of type `int`
+  at fail/shared_asked_if_the_same.cb:31:15
+   |
+31 |     println(same(a.n, b.n))
+   |                  ^^^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+help: to ask whether the two are equal, write `a.n == b.n`
+
+error[E0401]: `same` asks about two shared values of one type, and these are a `shared Page` and a `shared Row`
+  at fail/shared_asked_if_the_same.cb:32:18
+   |
+32 |     println(same(a, shared(Row{n: 1})))
+   |                  ~ this is a `shared Page`
+   |                     ^^^^^^^^^^^^^^^^^ this is a `shared Row`
+   |
+note: a value keeps the type it was shared with, so shared values of these two types never lead to one value
+
+error[E0401]: `same` asks about two shared values of one type, and these are a `shared Page` and a `Conf`
+  at fail/shared_asked_if_the_same.cb:33:18
+   |
+33 |     println(same(a, Conf(b)))
+   |                  ~ this is a `shared Page`
+   |                     ^^^^^^^ this is a `Conf`
+   |
+help: convert one of them, as in `same(Conf(a), Conf(b))`: a conversion adds an owner, and leads to the value that was there
+
+error[E0422]: `same` asks about two shared values, and `o` is of type `shared Page?`
+  at fail/shared_asked_if_the_same.cb:35:18
+   |
+35 |     println(same(a, o))
+   |                     ^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+note: `o` may hold no value
+help: take the shared value out first, as in `v := o or { ... }`, and give that to `same`
+
+error[E0422]: `same` asks about two shared values, and `x` is of type `any`
+  at fail/shared_asked_if_the_same.cb:37:15
+   |
+37 |     println(same(x, a))
+   |                  ^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+note: an interface value may hold a shared value, and which type it holds is known when the program runs
+help: take the shared value out first, with a `switch` on the type
+
+error[E0422]: `same` asks about two shared values, and `p` is of type `*Page`
+  at fail/shared_asked_if_the_same.cb:39:15
+   |
+39 |     println(same(p, q))
+   |                  ^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+note: an owning pointer is the only pointer to its value, so two of them are never the same
+help: to compare what they point at, write `*` before each side, as in `*p == *q`
+
+error[E0422]: `same` asks about two shared values, and `[]int{1}` is of type `[]int`
+  at fail/shared_asked_if_the_same.cb:40:15
+   |
+40 |     println(same([]int{1}, []int{2}))
+   |                  ^^^^^^^^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+
+error[E0401]: `same` asks about two shared values of one type, and these are a `Conf` and a `shared Page`
+  at fail/shared_asked_if_the_same.cb:41:24
+   |
+41 |     println(same(Conf(a), b), same(b, Conf(a)))
+   |                  ~~~~~~~ this is a `Conf`
+   |                           ^ this is a `shared Page`
+   |
+help: convert one of them, as in `same(Conf(a), Conf(b))`: a conversion adds an owner, and leads to the value that was there
+
+error[E0401]: `same` asks about two shared values of one type, and these are a `shared Page` and a `Conf`
+  at fail/shared_asked_if_the_same.cb:41:36
+   |
+41 |     println(same(Conf(a), b), same(b, Conf(a)))
+   |                                    ~ this is a `shared Page`
+   |                                       ^^^^^^^ this is a `Conf`
+   |
+help: convert one of them, as in `same(Conf(b), Conf(a))`: a conversion adds an owner, and leads to the value that was there
+
+error[E0401]: `same` asks about two shared values of one type, and these are a `Conf` and a `shared Page`
+  at fail/shared_asked_if_the_same.cb:42:24
+   |
+42 |     println(same(Conf(a), made() or {
+   |                  ~~~~~~~ this is a `Conf`
+   |                           ^^^^^^^^^^^ this is a `shared Page`
+   |
+help: convert one of them, as in `same(a, Conf(b))`: a conversion adds an owner, and leads to the value that was there
+
+error[E0422]: `same` asks about two shared values, and `made()` is of type `shared Page ! error`
+  at fail/shared_asked_if_the_same.cb:45:15
+   |
+45 |     println(same(made(), a))
+   |                  ^^^^^^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+note: `made()` may hold an error
+help: take the shared value out first, as in `v := made() or { ... }`, and give that to `same`
+
+error[E0422]: `same` asks about two shared values, and `r` is of type `*shared Page`
+  at fail/shared_asked_if_the_same.cb:47:15
+   |
+47 |     println(same(r, a))
+   |                  ^ not a shared value
+   |
+note: `same(a, b)` says whether two shared values lead to one value; only a shared value has several owners
+help: `*` names the shared value that the pointer owns: `*r`
+
+error[E0206]: `same` takes 2 arguments, but 1 was given
+  at fail/shared_asked_if_the_same.cb:48:16
+   |
+48 |     println(same(a))
+   |                   ^ an argument is missing
+
+error[E0205]: the result of `same` is not used
+  at fail/shared_asked_if_the_same.cb:49:2
+   |
+49 |     same(a, b)
+   |     ^^^^^^^^^^ this computes a value and drops it
+   |
+help: assign it to a variable, or remove the statement
+
+error[E0425]: values of type `shared Page` cannot be compared with `==`
+  at fail/shared_asked_if_the_same.cb:50:12
+   |
+50 |     println(a == b)
+   |               ^^ `==` is not defined on `shared Page`
+   |
+note: `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+help: to compare the values that are shared, write `*` before each side, as in `*a == *b`
+help: to ask whether two shared values lead to one value, write `same(a, b)`
+
+error[E0425]: values of type `Holder` cannot be compared with `==`
+  at fail/shared_asked_if_the_same.cb:51:26
+   |
+51 |     println(Holder{page: a} == Holder{page: b})
+   |                             ^^ `==` is not defined on `Holder`
+   |
+note: a `Holder` holds a shared value in its field `page`, and `==` between two shared values could ask whether they are one value or whether their values are equal, so it is not defined
+help: to ask whether two shared values lead to one value, write `same(a, b)`
+
+cb: found 20 errors; run `cb explain E0422` to read more about the first
