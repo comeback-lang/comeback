@@ -1163,19 +1163,30 @@ type stoodUse struct {
 	node int32
 }
 
-// standsAt is stands for a use that is accepted because of it. The use is kept: the
-// variable may still be given a window further down, in a way that only the check of
-// that statement finds.
+// placeBehind returns the local that stands for a place which owns its slice, where an
+// expression that is lent, or that a method is called on, is that local: with or without
+// `&` before it, and also under a conversion, which shows the slice where it is under
+// another name of its type. It returns 0 for any other expression.
+func (c *checker) placeBehind(node int32) int32 {
+	node = c.strip(node)
+	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
+		node = c.strip(n.A)
+	}
+	if node = c.bare(node); !c.stands(node) {
+		return 0
+	}
+	return c.info.Ref[node]
+}
+
+// standsAt reports a use that is accepted because of what placeBehind finds. The use is
+// kept: the variable may still be given a window further down, in a way that only the
+// check of that statement finds.
 func (c *checker) standsAt(node int32) bool {
-	if !c.stands(node) {
-		return false
+	obj := c.placeBehind(node)
+	if obj != 0 {
+		c.stood = append(c.stood, stoodUse{obj: obj, node: node})
 	}
-	inner := c.strip(node)
-	if n := c.tree.Node(inner); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
-		inner = c.strip(n.A)
-	}
-	c.stood = append(c.stood, stoodUse{obj: c.info.Ref[inner], node: node})
-	return true
+	return obj != 0
 }
 
 // unstand is called where a variable is given a value that makes it a window: a window
@@ -1817,12 +1828,12 @@ func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, co
 // a `Nums?`, and the `or` unwraps the borrow. That is the fix. An entry of a map, what an
 // assertion reaches and what a result `T ! E` holds are no optional that stands in a
 // place: there the borrow is bound to a variable first and that variable is lent under
-// the conversion, where the value they are reached in stands in a variable. For a
-// parameter that is `inout var` and takes a slice that way is closed too (see
-// lentRenamed), and the help says that the place is lent only as what it is, and how a
-// function of its own lends it on. amp is the `&` expression and from the operand of
-// the `or`, found is the type of what the `or` unwraps and asked the type that is
-// asked for; grows says that the parameter is `inout var` and takes a slice.
+// the conversion, where the value they are reached in stands in a variable. A variable
+// that borrows what an assertion finds is a window, since an interface value may have
+// been lent a part of a slice: where grows says that the parameter is `inout var`, a
+// function of its own takes the place as the type it has. amp is the `&` expression and
+// from the operand of the `or`, found is the type of the place and asked the type that is
+// asked for.
 func (c *checker) lentUnwrapped(d *diag.Diagnostic, amp int32, from int32, found types.Type, asked types.Type, grows bool) {
 	T := &c.info.Types
 	place := c.strip(from)
@@ -1840,8 +1851,9 @@ func (c *checker) lentUnwrapped(d *diag.Diagnostic, amp int32, from int32, found
 	switch {
 	case !entry:
 		d.Fixes = []diag.Fix{{Span: c.span(from), Replacement: c.convName(to) + "(" + c.tree.Text(from) + ")", Text: "write the conversion around the optional, under the `or`: the place itself is lent, seen as " + c.a(to) + ", and the `or` unwraps the borrow"}}
-	case grows:
-		d.Help = []string{"what `" + c.unwrapped(amp) + "` borrows is lent to a parameter that is `inout var` only as the `" + c.typeName(found) + "` it is: " + moves + ", and one written around a variable that the borrow is bound to is lent as a window, which such a parameter does not take", "to have it lent under the other name all the same, " + c.lentOn("it", found, asked, true)}
+	case grows && n.Kind == syntax.NodeTypeAssert && T.Under(found) == types.KindSlice:
+		name := c.spare("n", "m")
+		d.Help = []string{"lend it as it is to a function of its own, with a parameter `" + name + " inout var " + c.typeName(found) + "`, and lend `&" + c.convName(asked) + "(" + name + ")` there: " + moves + ", and a variable that borrows what an assertion finds is a window, which cannot grow"}
 	case !rooted:
 		d.Help = []string{"put the value that `" + c.text(place) + "` is reached in in a variable first; then bind the borrow to a variable of its own, and lend that with the conversion under `&`, `&" + c.convName(asked) + "(...)`: " + moves}
 	default:
@@ -1860,13 +1872,9 @@ func (c *checker) lentUnwrapped(d *diag.Diagnostic, amp int32, from int32, found
 // `or` that unwraps the place, a conversion around the `or` would unwrap a value and
 // move it: the conversion goes around the optional, under the `or` (see lentUnwrapped).
 // An `or` that does not stand under the `&` itself gives a value that the expression
-// made, and is looked at as one. A conversion around a local variable that stands for the slice it borrows is
-// lent to a parameter that is `inout var` as a window, which is refused (E0819),
-// though the variable itself is taken: there the help has the conversion written where
-// the variable is declared, and the variable lent on by a function of its own (see
-// lentStanding). A conversion of a value of a copy type makes a value of its own, so
-// there a variable of the other type is what to lend. x is the operand under `&`, and
-// whole says that the parameter is `inout var`.
+// made, and is looked at as one. A conversion of a value of a copy type makes a value of
+// its own, so there a variable of the other type is what to lend. x is the operand under
+// `&`, and whole says that the parameter is `inout var`.
 func (c *checker) lentRenamed(node int32, x operand, asked types.Type, context string, decl int32, whole bool) {
 	T := &c.info.Types
 	found := x.typ
@@ -1935,89 +1943,9 @@ func (c *checker) lentConverted(d *diag.Diagnostic, node int32, inner int32, fou
 		}
 	case w.Kind == syntax.NodeSlice:
 		d.Fixes = []diag.Fix{{Span: c.span(inner), Replacement: c.convName(asked) + "(" + c.tree.Text(inner) + ")", Text: "write the conversion under `&`: the window is lent, seen as " + c.a(asked)}}
-	case grows && c.stands(inner):
-		c.lentStanding(d, inner, found, asked)
 	default:
 		d.Fixes = []diag.Fix{{Span: c.span(inner), Replacement: c.convName(asked) + "(" + c.tree.Text(inner) + ")", Text: "write the conversion under `&`: the place itself is lent, seen as " + c.a(asked)}}
 	}
-}
-
-// lentOn words the way that is open where no conversion reaches a place: a function of
-// its own takes the place as the type it has, in the mode of the parameter that is
-// asked for, and lends its parameter on under the conversion. The call of that
-// function is accepted wherever the place is lent as what it is, and a parameter is
-// lent under a conversion as the variable it is, also where it is `inout var`. A
-// function literal does as well, and is the form to write where the type is declared
-// in the function around the call; its parameter is given a name that nothing in
-// scope has, so that it hides nothing that the call uses. what names the place in the
-// sentence, and whole says that the parameter that is asked for is `inout var`.
-func (c *checker) lentOn(what string, found types.Type, asked types.Type, whole bool) string {
-	mode := "inout"
-	if whole {
-		mode = "inout var"
-	}
-	name := c.spare("n", "m")
-	return "lend " + what + " as it is to a function of its own, or a function literal, with a parameter `" + name + " " + mode + " " + c.typeName(found) + "`, and lend `&" + c.convName(asked) + "(" + name + ")` there"
-}
-
-// lentStanding writes the help of lentRenamed for a local variable that stands for the
-// slice it borrows and is lent to a parameter that is `inout var`. A conversion written
-// around the variable is lent as a window, which such a parameter refuses (E0819). Two
-// ways are open. The variable can be of the other type itself: the conversion is
-// written where it is declared, around the place, or around the optional that the
-// declaration unwraps, with as many `?` as it unwraps, and the type that the
-// declaration names, where it names one, is the other type too. Every other use of the
-// variable then meets the other type. Or the variable stays what it is and is lent to
-// a function of its own, which lends its parameter on under the conversion (see
-// lentOn): that holds wherever the call stands and whatever else the function does
-// with the variable, so every help names it. It is the only way that is named where
-// the first is closed or asks for more than one conversion: for an entry of a map and
-// what a result holds, also under an optional, which no conversion reaches; for the
-// element of a loop, which has no declaration to write a conversion in; and for a
-// variable that the function gives another place, which would need a conversion in
-// each of them. The scan for an assignment
-// that gives the variable another place goes by the name, and finds nothing in a body
-// with type parameters; there an assignment that was checked before the call is known
-// all the same (placed), and one that follows the call is not, so there the first way
-// is named beside the second for a variable that may have to stay what it is. inner is
-// the operand under `&`, found its type and asked the type of the parameter.
-func (c *checker) lentStanding(d *diag.Diagnostic, inner int32, found types.Type, asked types.Type) {
-	T := &c.info.Types
-	obj := c.info.Ref[c.lent(inner)]
-	o := c.info.Objects[obj]
-	name := "`" + o.Name + "`"
-	window := "a conversion written around a variable that holds a borrow of a slice is lent as a window, which a parameter that is `inout var` does not take"
-	on := c.lentOn(name, found, asked, true)
-	origin := ""
-	if o.From != 0 && c.isBorrow(o.From) && c.givenPlace(o.Name) == 0 && c.placed[obj] == 0 {
-		place := c.lent(o.From)
-		if n := c.tree.Node(place); n.Kind == syntax.NodeOr {
-			place = c.strip(n.A)
-		}
-		n := c.tree.Node(place)
-		// The declaration unwraps as many optionals as lie between the type of the
-		// place and the type of the variable. Where that walk does not end at the
-		// type of the variable, a result lies between the two.
-		to, around, t := asked, "the place that it borrows there", c.info.TypeOf[place]
-		for deep := 0; t != found && T.Under(t) == types.KindOptional && deep < 8; t, deep = T.Elem(t), deep+1 {
-			to, around = T.Optional(to), "the optional that it unwraps there"
-		}
-		switch {
-		case n.Kind == syntax.NodeIndex && c.info.Inst[place] == 0 && T.Under(c.info.TypeOf[c.strip(n.A)]) == types.KindMap:
-			origin = "an entry of a map"
-		case t != found:
-			origin = "what a result holds"
-		default:
-			d.Help = []string{"write the conversion where " + name + " is declared, around " + around + ", `&" + c.convName(to) + "(...)`, and `" + c.typeName(asked) + "` as its type where the declaration names one, so that " + name + " is " + c.a(asked) + ": " + window}
-			d.Help = append(d.Help, "where "+name+" has to stay "+c.a(found)+", because it is lent as one to another such parameter or is given a place that no conversion reaches, "+on)
-			return
-		}
-	}
-	if origin != "" {
-		d.Help = []string{name + " is declared from " + origin + ", around which no conversion can be written, and one written around " + name + " is lent as a window, which a parameter that is `inout var` does not take: " + on}
-		return
-	}
-	d.Help = []string{window + ": " + on}
 }
 
 // lentAcrossCleanup reports a place of a function type lent with `&` where a function
@@ -2142,11 +2070,14 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 	case w.state == wayFound && len(w.steps) == 0:
 	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvInterface:
 		// The function gets the method table and the address of the caller's value.
-		if x.window && T.Under(x.typ) == types.KindSlice && !c.standsAt(node) {
+		if x.window && T.Under(x.typ) == types.KindSlice {
 			for i := 0; i < T.NumIMethods(t); i++ {
 				m := T.IMethod(t, i)
 				if !m.Whole {
 					continue
+				}
+				if c.standsAt(node) {
+					break
 				}
 				// A method of the interface may grow the value, and a window cannot.
 				declared := diag.Label{}
@@ -2304,14 +2235,18 @@ func (c *checker) lentTo(x *operand, param int32, context string, decl int32) {
 			return
 		}
 	}
-	if !x.window || c.standsAt(x.node) {
-		// A local that stands for a place which owns its slice is lent as that place.
+	if !x.window {
 		return
 	}
 	if !o.Whole {
-		if _, seen := c.windowLent[param]; !seen {
+		// A window is taken here, so the variable may be given one further down.
+		if _, seen := c.windowLent[param]; !seen && c.placeBehind(x.node) == 0 {
 			c.windowLent[param] = c.span(x.node)
 		}
+		return
+	}
+	if c.standsAt(x.node) {
+		// A local that stands for a place which owns its slice is lent as that place.
 		return
 	}
 	declared := diag.Label{}
@@ -2474,9 +2409,10 @@ func (c *checker) wholeByArgument(param int32) (types.Type, bool) {
 // lent to a parameter declared `inout var`, the receiver of a method that takes it so,
 // or a value seen as an interface that lists such a method. node is the window as it
 // is written, lead the first half of the message, declared a label on the declaration
-// that asks for the variable, and otherwise a last way out, or nothing.
+// that asks for the variable, and otherwise a last way out, or nothing. A conversion
+// around a window shows the same window, so the message is about what is in it.
 func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.Label, otherwise string) {
-	inner := c.strip(node)
+	inner := c.bare(node)
 	n := c.tree.Node(inner)
 	d := diag.Diagnostic{
 		Code:    diag.WindowLentWhole,
@@ -2491,6 +2427,15 @@ func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.
 		if otherwise != "" {
 			d.Help = append(d.Help, otherwise)
 		}
+	}
+	// What a help lends in place of the window keeps the conversions around it.
+	as := func(place string) string {
+		if c.strip(node) == inner {
+			return "`&" + place + "`"
+		}
+		around, in := c.span(node), c.span(inner)
+		src := c.tree.File.Text
+		return "`&" + shortened(src[around.Start:in.Start]+place+src[in.End:around.End]) + "`"
 	}
 	switch {
 	case n.Kind == syntax.NodeIdent && x.lent != 0:
@@ -2534,7 +2479,7 @@ func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.
 			d.Help = append(d.Help, "declare `"+param.Name+"` as `inout var` when its callers lend it variables: `"+o.Name+"` is then that variable")
 		case from != 0 && c.stands(from):
 			// A borrow of a variable that is the place: the variable can be lent.
-			d.Help = append(d.Help, "`"+c.text(from)+"` is the place that owns the slice: lend `&"+c.text(from)+"`")
+			d.Help = append(d.Help, "`"+c.text(from)+"` is the place that owns the slice: lend "+as(c.text(from)))
 		case from != 0 && again && at != 0 && c.refusedAgain[at] && !o.ReadOnly && c.tree.Node(from).Kind != syntax.NodeSlice && !c.holdsWindow(from):
 			// The assignment that makes the variable a window was reported: without
 			// it the variable is the place, and this use is fine.
@@ -2543,7 +2488,7 @@ func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.
 			// Declared from a place that owns its slice, and given another value
 			// somewhere: from then on it has a length of its own.
 			d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: c.givenAgain(o.Name, at)})
-			d.Help = append(d.Help, "declare another variable for the other value: without it, `"+o.Name+"` is the place it was declared from, `"+o.Name+" := "+c.text(o.From)+"`, and can be lent with `&"+o.Name+"`")
+			d.Help = append(d.Help, "declare another variable for the other value: without it, `"+o.Name+"` is the place it was declared from, `"+o.Name+" := "+c.text(o.From)+"`, and can be lent with "+as(o.Name))
 		default:
 			d.Help = append(d.Help, "lend the variable that owns the slice in place of `"+o.Name+"`")
 		}
@@ -2557,7 +2502,7 @@ func (c *checker) wholeNeeded(x operand, node int32, lead string, declared diag.
 			owner = false
 		}
 		if owner {
-			d.Help = append(d.Help, "lend the whole slice: `&"+c.text(n.A)+"`")
+			d.Help = append(d.Help, "lend the whole slice: "+as(c.text(n.A)))
 		} else {
 			d.Help = append(d.Help, "lend the variable that owns the slice in place of a part of `"+c.text(n.A)+"`")
 		}

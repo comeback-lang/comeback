@@ -10,16 +10,10 @@ package main
 // parameter. Where `&` stands before an `or` that unwraps an optional, the conversion
 // goes around the optional, under the `or`: written around the `or`, it would unwrap the
 // value and move it. An entry of a map is no optional that stands in a place: its
-// borrow is bound to a variable first. A parameter that is `inout var` takes no window,
-// and is lent such an entry only as what it is, or by a function of its own that takes
-// it so and lends its parameter on under the conversion. A variable that stands for the
-// slice it borrows is lent to such a parameter only without a conversion around it, so
-// the conversion is written where the variable is declared, around the place or around
-// the optional that the declaration unwraps. The variable can also stay what it is and
-// be lent on by such a function, which is the one way that is named where no conversion
-// reaches what the variable is declared from (an entry of a map, an optional that holds
-// a result), for the element of a loop, which has no declaration, and for a variable
-// that is given another place. Where a window is written for such a parameter, the message
+// borrow is bound to a variable first. A variable that stands for the slice it borrows is
+// lent under a conversion as the variable it is, also to a parameter that is `inout var`,
+// whatever it was declared from but an assertion: an interface value may have been lent a part
+// of a slice, so what one finds is lent on by a function that takes it as what it is. Where a window is written for such a parameter, the message
 // offers the slice itself under the conversion, but for a variable that only borrows its
 // slice, as an `inout` parameter without `var` does: there the owner is what to lend.
 
@@ -237,5 +231,7 @@ func main() {
 		println("failed")
 	}
 	viaParam(&h)
+	var held any = Ints([]int{1})
+	more(&held.(Ints) or { return })
 	println(a[0], h.xs[0], p.x)
 }

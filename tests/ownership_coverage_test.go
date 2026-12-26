@@ -483,6 +483,19 @@ var ownershipRules = []rule{
 		fails: []string{"converted_place_lent_for_writing", "converted_place_moved", "function_value_under_conversion_called", "place_lent_under_other_name"},
 	},
 	{
+		section: values, rule: "A local variable that stands for the place it borrows a slice from is that place under a conversion as well: what may grow the slice, cut it short or give the place another one is lent it as the variable it is. A conversion around a window shows a window",
+		runs: []use{
+			{"renamed_borrow_lent_as_place", "more(&Nums(w))"},
+			{"renamed_borrow_lent_as_place", "Nums(w).Push(4)"},
+			{"renamed_borrow_lent_as_place", "through(&Nums(o))"},
+			{"renamed_borrow_lent_as_place", "last := pop(&Nums(at)) or { continue }"},
+			{"renamed_borrow_lent_as_place", "swap(&Nums(a), &b)"},
+			{"renamed_borrow_lent_as_place", "double(&Nums(w))\n\tw = &back"},
+			{"renamed_borrow_lent_as_place", "add(&Heap[T](p), v)"},
+		},
+		fails: []string{"renamed_window_lent_whole"},
+	},
+	{
 		section: values, rule: "A value is out of the place it is freed from before its cleanup method runs: the method cannot come to it by the name of a package variable",
 		runs:     []use{{"cleanup_reads_package_variable_it_was_freed_from", "delete(byID, 2)"}, {"cleanup_reads_package_variable_it_was_freed_from", "byID[1] = Res{id: 1, buf: []int{11, 11}}"}, {"cleanup_reads_package_variable_it_was_freed_from", "clear(byID)"}, {"cleanup_reads_package_variable_it_was_freed_from", "kept.all = kept.all[:3]"}, {"cleanup_reads_package_variable_it_was_freed_from", "kept.all = kept.all[:0]"}},
 		onlyRuns: "the order is the compiler's own: the address sanitizer judges it, and the case prints what the method finds",

@@ -1,0 +1,62 @@
+// A conversion around a window shows the same window, which does not grow: the message is about
+// the variable that is written in it.
+package main
+
+type Ints []int
+
+type Nums []int
+
+func more(n inout var Nums) { n = append(n, 7) }
+
+type Grower interface {
+	inout var Push(v int)
+}
+
+func (n inout var Nums) Push(v int) { n = append(n, v) }
+
+func through(g inout Grower) { g.Push(9) }
+
+type Holder struct {
+	xs Ints
+}
+
+func window(h inout Holder) {
+	w := &h.xs
+	more(&Nums(w))
+	w = &h.xs[1:]
+}
+
+func cut(h inout Holder) {
+	w := &h.xs[1:]
+	more(&Nums(w))
+}
+
+func param(p inout Ints) {
+	more(&Nums(p))
+	w := &p
+	more(&Nums(w))
+}
+
+func part(h inout Holder) {
+	more(&Nums(h.xs[1:]))
+	through(&Nums(h.xs[:1]))
+}
+
+func popped(h inout Holder) {
+	w := &h.xs
+	w = &h.xs[1:]
+	pop(&Nums(w))
+}
+
+func readOnly(h Holder) {
+	w := &h.xs
+	more(&Nums(w))
+}
+
+func again(h inout Holder) {
+	w := &h.xs
+	v := &Nums(w)
+	more(&v)
+}
+
+func main() {}

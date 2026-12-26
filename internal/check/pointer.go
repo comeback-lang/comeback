@@ -613,7 +613,7 @@ func (c *checker) exchanged(arg int32, name string) operand {
 	case x.window && T.Under(x.typ) == types.KindSlice && !c.standsAt(arg):
 		// A variable that stands for a place which owns its slice is that place
 		// (ruling of 2026-12-13): the builtin changes the slice there.
-		if id := c.strip(inner); c.tree.Node(id).Kind == syntax.NodeIdent && c.info.Ref[id] != 0 {
+		if id := c.bare(inner); c.tree.Node(id).Kind == syntax.NodeIdent && c.info.Ref[id] != 0 {
 			obj := c.info.Ref[id]
 			o := c.info.Objects[obj]
 			if at, made := c.madeWindow(obj); made {

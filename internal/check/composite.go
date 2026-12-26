@@ -745,7 +745,7 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 			}
 		}
 	}
-	if !asked && x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeInout && !c.stands(n.A) {
+	if !asked && x.window && c.info.Types.Under(x.typ) == types.KindSlice && sel.Method.Mode == types.ModeInout && c.placeBehind(n.A) == 0 {
 		// The receiver is lent a window: it cannot be declared `inout var` as it is.
 		if recv := c.info.Funcs[sel.Method.Func].Recv; recv != 0 {
 			if _, seen := c.windowLent[recv]; !seen {

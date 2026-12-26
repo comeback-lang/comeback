@@ -1,0 +1,130 @@
+error[E0819]: parameter `n` of `more` is `inout var`, and `Nums(w)` is a window
+  at fail/renamed_window_lent_whole.cb:25:8
+   |
+ 9 | func more(n inout var Nums) { n = append(n, 7) }
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+24 |     w := &h.xs
+   |     ~ `w` is declared here: it refers to a slice that another place owns
+25 |     more(&Nums(w))
+   |           ^^^^^^^ `w` holds a window
+26 |     w = &h.xs[1:]
+   |     ~ `w` is given a window here, so it is a window with a length of its own, and not the place it was declared from
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare another variable for the other value: without it, `w` is the place it was declared from, `w := &h.xs`, and can be lent with `&Nums(w)`
+help: a function that only writes elements needs no `var`: parameter `n` of `more` can then be declared `inout`, and takes a window
+
+error[E0819]: parameter `n` of `more` is `inout var`, and `Nums(w)` is a window
+  at fail/renamed_window_lent_whole.cb:31:8
+   |
+ 9 | func more(n inout var Nums) { n = append(n, 7) }
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+30 |     w := &h.xs[1:]
+   |     ~ `w` is declared here: it refers to a slice that another place owns
+31 |     more(&Nums(w))
+   |           ^^^^^^^ `w` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the variable that owns the slice in place of `w`
+help: a function that only writes elements needs no `var`: parameter `n` of `more` can then be declared `inout`, and takes a window
+
+error[E0819]: parameter `n` of `more` is `inout var`, and `Nums(p)` is a window
+  at fail/renamed_window_lent_whole.cb:35:8
+   |
+ 9 | func more(n inout var Nums) { n = append(n, 7) }
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+34 | func param(p inout Ints) {
+   |            ~ `p` is declared `inout`, without `var`
+35 |     more(&Nums(p))
+   |           ^^^^^^^ `p` is an `inout` slice: a window of the caller's slice
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare the parameter `inout var`: it is then lent the variable that owns the slice
+   |
+34 | func param(p inout var Ints) {
+   |                    +++
+
+error[E0819]: parameter `n` of `more` is `inout var`, and `Nums(w)` is a window
+  at fail/renamed_window_lent_whole.cb:37:8
+   |
+ 9 | func more(n inout var Nums) { n = append(n, 7) }
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+34 | func param(p inout Ints) {
+   |            ~ `p` is declared `inout`, without `var`: a window of the caller's slice
+35 |     more(&Nums(p))
+36 |     w := &p
+   |     ~ `w` is declared here: it refers to a slice that another place owns
+37 |     more(&Nums(w))
+   |           ^^^^^^^ `w` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: declare `p` as `inout var` when its callers lend it variables: `w` is then that variable
+help: a function that only writes elements needs no `var`: parameter `n` of `more` can then be declared `inout`, and takes a window
+
+error[E0819]: parameter `n` of `more` is `inout var`, and `Nums(h.xs[1:])` is a window
+  at fail/renamed_window_lent_whole.cb:41:8
+   |
+ 9 | func more(n inout var Nums) { n = append(n, 7) }
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+41 |     more(&Nums(h.xs[1:]))
+   |           ^^^^^^^^^^^^^^ a part of `h.xs`: a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the whole slice: `&Nums(h.xs)`
+help: a function that only writes elements needs no `var`: parameter `n` of `more` can then be declared `inout`, and takes a window
+
+error[E0819]: `Grower` lists `Push` as `inout var`, and `Nums(h.xs[:1])` is a window
+  at fail/renamed_window_lent_whole.cb:42:11
+   |
+12 |     inout var Push(v int)
+   |     ~~~~~~~~~~~~~~~~~~~~~ the interface lists `Push` as `inout var`: it may grow the value
+  ...
+42 |     through(&Nums(h.xs[:1]))
+   |              ^^^^^^^^^^^^^^ a part of `h.xs`: a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the whole slice: `&Nums(h.xs)`
+
+error[E0806]: `w` is a window, and `pop` cannot change a window as a whole
+  at fail/renamed_window_lent_whole.cb:48:6
+   |
+47 |     w = &h.xs[1:]
+   |     ~ `w` is given a window here, so it is a window with a length of its own, and not the place it was declared from
+48 |     pop(&Nums(w))
+   |         ^^^^^^^^ `w` holds a window
+   |
+note: a variable that is declared with `&` from a place that owns its slice stands for that place: it can be lent as `inout var`, grown with `append`, cut short at its end, changed by `swap`, `replace`, `take` and `pop`, and given a slice to put there, and `&` before another such place makes it stand for that one. One that is given a window is a window with a length of its own, wherever in the function that happens
+help: declare another variable for the window, and leave `w` as it is
+
+error[E0410]: `&Nums(w)` lends `Nums(w)` for writing, but `w` is a read only window
+  at fail/renamed_window_lent_whole.cb:53:7
+   |
+52 |     w := &h.xs
+   |     ~ `w` is a window of the parameter `h`, which the caller lent for reading
+53 |     more(&Nums(w))
+   |          ^^^^^^^^ this would change what `w` only reads
+   |
+note: what can be done through a borrow or a window is what can be done to the place it was made from
+help: to change what the caller lent, declare the parameter `h` in the mode `inout`
+
+error[E0819]: parameter `n` of `more` is `inout var`, and `v` is a window
+  at fail/renamed_window_lent_whole.cb:59:8
+   |
+ 9 | func more(n inout var Nums) { n = append(n, 7) }
+   |           ~ declared `inout var` here: the function may grow it
+  ...
+58 |     v := &Nums(w)
+   |     ~ `v` is declared here: it refers to a slice that another place owns
+59 |     more(&v)
+   |           ^ `v` holds a window
+   |
+note: what is lent as `inout var` is the variable that owns a slice: the function may grow the slice, cut it short and give the variable another one. A window has no length of its own to change, and what it refers to belongs to another variable
+help: lend the variable that owns the slice in place of `v`
+help: a function that only writes elements needs no `var`: parameter `n` of `more` can then be declared `inout`, and takes a window
+
+cb: found 9 errors; run `cb explain E0819` to read more about the first

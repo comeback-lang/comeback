@@ -1415,22 +1415,20 @@ to a variable first, lent := &m["a"] or { return }, and that variable is lent un
 conversion, fill(&Nums(lent)).
 
 A parameter that is inout var and takes a slice is lent the variable that owns the
-slice, and a conversion around a variable that holds a borrow of a slice is lent as a
-window, which it refuses. Such a variable is declared under the conversion,
-w := &Nums(a), so that it is a Nums itself, where every use of it takes a Nums. An
-entry of a map, what an assertion finds, what a result holds and the element of a loop
-are lent to such a parameter only as the type they have. For these, and for a variable
-that has to stay what it is, a function of its own that takes the place as
-inout var Ints lends its parameter n on under the conversion, &Nums(n).
+slice, or a variable that stands for the slice it borrows. The conversion is written
+around either:
+
+    lent := &m["a"] or { return }
+    grow(&Nums(lent))        grow is lent the slice that the map holds
+
+A variable that borrows what an assertion finds is a window, since an interface value
+may have been lent a part of a slice. What an assertion finds is lent as the type it has
+to a function of its own, which takes it as n inout var Ints and calls grow(&Nums(n)).
 
 In a function with type parameters, a value h of a type parameter whose types are
 structs gives a field only through a conversion to one of them, as in Holder(h).xs.
-Where a type of the set has a cleanup method, a value of the type parameter gives no
-place at all without such a conversion, an element of an array no more than a field. A
-second conversion, to the type that is asked for, cannot be written around what is
-reached so, where it stands. Such a place is lent as it is to a function of its own as
-well, also where the parameter that asks is inout without var: the function takes it as
-inout Ints, and lends its parameter on under the conversion.
+What is reached so is lent under the other name by a second conversion around the
+first, fill(&Nums(Holder(h).xs)).
 
 A parameter of a function type that is declared inout without var only calls what it is
 lent, and stores nothing in the place. There the place of a function is lent under the

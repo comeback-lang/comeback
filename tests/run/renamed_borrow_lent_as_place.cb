@@ -1,0 +1,155 @@
+// A variable that stands for the slice it borrows is lent under a conversion as the variable it is:
+// what may grow the slice grows it where it is, whatever the variable was declared from.
+package main
+
+type Ints []int
+
+type Nums []int
+
+func (n inout var Nums) Push(v int) { n = append(n, v) }
+
+func (n inout Nums) Double() {
+	for i := range n {
+		n[i] *= 2
+	}
+}
+
+type Grower interface {
+	inout var Push(v int)
+}
+
+type Holder struct {
+	xs Ints
+	o  Ints?
+}
+
+type Case struct {
+	xs Ints
+}
+
+type CaseC Case
+
+func (h inout CaseC) cleanup() { println("gone", len(h.xs)) }
+
+type PairA [2]Ints
+
+type PairB [2]Ints
+
+func (p inout PairB) cleanup() { println("pair", len(p[0]), len(p[1])) }
+
+func set[H Case | CaseC](h inout H) {
+	p := &Case(h).xs
+	more(&Nums(p))
+	more(&Nums(Case(h).xs))
+}
+
+func pair[P PairA | PairB](p inout P) {
+	e := &PairA(p)[0]
+	more(&Nums(e))
+}
+
+func more(n inout var Nums) { n = append(n, 7) }
+
+func plain(n inout var []int) { n = append(n, 8) }
+
+func through(g inout Grower) { g.Push(9) }
+
+type Pile[T any] []T
+
+type Heap[T any] []T
+
+func (h inout var Heap[T]) Add(v sink T) { h = append(h, v) }
+
+func add[T any](h inout var Heap[T], v sink T) { h = append(h, v) }
+
+func generic[T any](v sink T, u sink T) int {
+	ps := []Pile[T]{Pile[T]{}}
+	p := &ps[0]
+	add(&Heap[T](p), v)
+	Heap[T](p).Add(u)
+	return len(ps[0])
+}
+
+type Fail struct{}
+
+func (f Fail) Error() string { return "fail" }
+
+func loops() {
+	rows := []Ints{Ints{1}, Ints{2, 3}}
+	for _, r := range &rows {
+		more(&Nums(r))
+	}
+	for i := range rows {
+		at := &rows[i]
+		plain(&[]int(at))
+		last := pop(&Nums(at)) or { continue }
+		println(last, len(at))
+	}
+	a := &rows[0]
+	b := Nums{7, 7, 7}
+	swap(&Nums(a), &b)
+	println(len(a), len(b))
+	old := replace(&Nums(a), Nums{9})
+	println(len(old), len(a))
+	f := func() { more(&Nums(a)) }
+	f()
+	f()
+	println(len(rows[0]))
+	c := &rows[0]
+	c = &rows[1]
+	more(&Nums(c))
+	println(len(rows[1]))
+}
+
+func write(n inout Nums) { n[0] = 30 }
+
+type Doubler interface {
+	inout Double()
+}
+
+func double(d inout Doubler) { d.Double() }
+
+// A function that takes a window does not ask for the variable, so the variable may be given a
+// window afterwards.
+func windowLater(h inout Holder, back inout Ints) {
+	w := &h.xs
+	write(&Nums(w))
+	double(&Nums(w))
+	w = &back
+	w[0]++
+	v := &h.xs
+	write(&Nums(v))
+	rest := &back[1:]
+	v = rest
+	v[0]++
+}
+
+func main() {
+	loops()
+	in, back := Holder{xs: Ints{1, 2}}, Ints{5, 6}
+	windowLater(&in, &back)
+	println(in.xs[0], in.xs[1], back[0], back[1])
+	c := CaseC{xs: Ints{1}}
+	set(&c)
+	q := PairB{Ints{1}, Ints{2}}
+	pair(&q)
+	println(generic("a", "b"), generic([]int{1}, []int{}))
+
+	h := Holder{xs: Ints{1}, o: Ints{5}}
+	Nums(h.xs).Push(3)
+	w := &h.xs
+	more(&Nums(w))
+	plain(&[]int(w))
+	Nums(w).Push(4)
+	Nums(w).Double()
+	println(len(h.xs), h.xs[1], h.xs[4])
+	m := map[string]Ints{"a": Ints{1}}
+	e := &m["a"] or { return }
+	more(&Nums(e))
+	println(len(e))
+	o := &h.o or { return }
+	more(&Nums(o))
+	println(len(o))
+	through(&Nums(o))
+	println(len(o))
+}
