@@ -1081,6 +1081,11 @@ func (l *lowerer) switchStmt(node int32) {
 	if n.A != 0 {
 		l.stmt(n.A)
 	}
+	if n.D != 0 {
+		// The value of a switch over cursors, whose cases are comparisons. What it is made
+		// from belongs to the switch, as for every other value, and lives until its end.
+		l.statement(n.D)
+	}
 	tagged := n.B != 0
 	tag := mir.Operand{}
 	tagType := types.Bool

@@ -2171,7 +2171,8 @@ Shift an integer:
 	{NotComparable, "a comparison of values that cannot be compared", `
 The operators == and != are defined on numbers, strings, booleans, and on structs and
 arrays made of those. Slices and maps have no ==, and neither has a struct or array that
-holds one. The key type of a map, and the value of a switch, must be comparable.
+holds one. The key type of a map, and the value of a switch, must be comparable. Cursors
+are compared by == and by a switch, and are no key of a map.
 
 Example of the mistake:
 

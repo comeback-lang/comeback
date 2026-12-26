@@ -1,0 +1,32 @@
+error[E0810]: `t` is lent for writing while the result of `arena.CursorOf(t, r)` borrows from it
+  at fail/arena_cursor_switched_while_changed.cb:25:31
+   |
+24 |     switch arena.CursorOf(t, r) {
+   |                           ~ the result of `arena.CursorOf(t, r)` borrows `t` here
+25 |     case arena.CursorOf(t, grown(&t, s)):
+   |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the result of `arena.CursorOf(t, r)` is used here, after that
+   |                                  ^^ `t` is lent for writing here: the call may change it
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: the function that is called there returns a view of `t`, and what the view refers to is not known here, so that all of `t` stays lent from the call to the last use of the view
+help: compute the value that needs `t` first, in a statement of its own, and use the variable that holds it in this one
+
+error[E0810]: `t.nodes` is lent for writing while `m` borrows from `t`
+  at fail/arena_cursor_switched_while_changed.cb:38:3
+   |
+35 |     n := arena.CursorOf(t, r)
+   |                         ~ the result of `arena.CursorOf(t, r)` borrows `t` here
+  ...
+38 |         t.nodes.Push(Node{name: "more"})
+   |         ^^^^^^^ `t.nodes` is lent for writing here: the call may change it
+39 |         return m.name
+   |                ~ `m` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: `m` was made from `n`: a borrow that is made from another keeps in use what the first one borrowed
+note: the function that is called there returns a view of `t`, and what the view refers to is not known here, so that all of `t` stays lent from the call to the last use of the view
+help: use `m` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+help: or keep the Ref of the place, which `arena.RefOf` returns of a cursor: it borrows nothing, and `arena.CursorOf` makes a cursor of it again
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

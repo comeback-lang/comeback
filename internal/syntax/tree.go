@@ -78,7 +78,7 @@ const (
 	// body is the body of the loop. The two nodes are reached from here only, and are
 	// no children of the loop: they are read where the loop ranges over a function.
 	NodeRange
-	NodeSwitch
+	NodeSwitch     // D: the declaration of the value of a `switch` over cursors, which the checker writes
 	NodeTypeSwitch // the guard is `x.(type)` or the short declaration `v := x.(type)`
 	NodeCase       // Flag: FlagDefault for the default clause; the values of a type switch are types
 	NodeReturn
@@ -228,7 +228,7 @@ func layout(kind NodeKind) [5]string {
 	case NodeRange:
 		return [5]string{"l:variables", "n:over", "n:body"}
 	case NodeSwitch:
-		return [5]string{"n:init", "n:tag", "l:cases"}
+		return [5]string{"n:init", "n:tag", "l:cases", "n:value"}
 	case NodeCase:
 		return [5]string{"l:values", "l:body"}
 	case NodeBreak, NodeContinue:

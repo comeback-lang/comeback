@@ -38,26 +38,6 @@ func asked(n At) int {
 	}
 }
 
-func among(n At, a At, b At) int {
-	switch n {
-	case a:
-		return 1
-	case b:
-		return 2
-	}
-	return 0
-}
-
-func above(n At, a At) int {
-	switch n.parent {
-	case none:
-		return 0
-	case a:
-		return 1
-	}
-	return 2
-}
-
 func ranked(n At) int {
 	return rank(n)
 }
@@ -68,5 +48,5 @@ func main() {
 	f := File{}
 	r := f.nodes.Push(Node{name: "a", first: arena.RefFrom[Node](0)})
 	n := arena.CursorOf(f, r)
-	println(copied(n).name, asked(n), among(n, n, n), above(n, n), ranked(n))
+	println(copied(n).name, asked(n), ranked(n))
 }

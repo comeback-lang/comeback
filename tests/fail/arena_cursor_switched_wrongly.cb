@@ -1,0 +1,90 @@
+// The cases of a `switch` over cursors are cursors of the type of its value, or `none` where that may
+// be missing.
+package main
+
+import "arena"
+
+type Node struct {
+	name   string
+	parent arena.Ref[Node]?
+}
+
+type Tree struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[Tree, Node]
+
+type Own arena.Cursor[Tree, Node]
+
+type Maybe At?
+
+type Pair [2]At
+
+type Other struct {
+	nodes arena.Log[Node]
+}
+
+func wrong(n At, o Own, r arena.Ref[Node], q arena.Cursor[Other, Node], m Own?) int {
+	switch n {
+	case o:
+		return 1
+	case r:
+		return 2
+	case q:
+		return 3
+	case 4:
+		return 4
+	case none:
+		return 5
+	case n.name:
+		return 6
+	}
+	switch o {
+	case m:
+		return 7
+	}
+	switch m {
+	case none:
+		return 8
+	}
+	switch m {
+	case o:
+		return 9
+	}
+	switch n.parent {
+	case none:
+		return 1
+	case none:
+		return 2
+	case r:
+		return 3
+	}
+	switch r {
+	case n:
+		return 4
+	}
+	switch switched := n; switched {
+	case n:
+		return 4
+	}
+	return 0
+}
+
+func missing(n At) int {
+	switch n {
+	case n:
+		return 1
+	}
+}
+
+func declared(m Maybe, n At, a [2]At, p Pair) bool {
+	switch m {
+	case n:
+		return true
+	}
+	return m == n || a == a || p == p
+}
+
+func main() {
+}

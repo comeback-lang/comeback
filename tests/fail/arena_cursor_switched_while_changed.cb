@@ -1,0 +1,45 @@
+// What the value of a `switch` over cursors borrows stays as it is until the last case was compared.
+package main
+
+import "arena"
+
+type Node struct {
+	name   string
+	parent arena.Ref[Node]?
+}
+
+type Tree struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[Tree, Node]
+
+func grown(t inout Tree, r arena.Ref[Node]) arena.Ref[Node] {
+	t.nodes.Push(Node{name: "more"})
+	return r
+}
+
+// The value of the switch is in use until the last case was compared.
+func changes(t inout Tree, r arena.Ref[Node], s arena.Ref[Node]) int {
+	switch arena.CursorOf(t, r) {
+	case arena.CursorOf(t, grown(&t, s)):
+		return 1
+	case arena.CursorOf(t, r):
+		return 2
+	}
+	return 0
+}
+
+// A cursor made of the value of the switch stays in use in the body.
+func late(t inout Tree, r arena.Ref[Node]) string {
+	n := arena.CursorOf(t, r)
+	switch m := n; m {
+	case n:
+		t.nodes.Push(Node{name: "more"})
+		return m.name
+	}
+	return ""
+}
+
+func main() {
+}

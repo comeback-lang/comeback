@@ -182,7 +182,15 @@ var arenaRules = []bodyRule{
 			{"arena_cursor_compared", "for at != whole {"}, {"arena_cursor_compared", "n.parent == l, l == n.parent"},
 			{"arena_cursor_compared", "arena.CursorOf(u, other) == arena.CursorOf(t, root)"},
 		},
-		fails: []string{"arena_cursor_for_a_ref", "arena_cursor_not_as_a_value"},
+		fails: []string{"arena_cursor_for_a_ref"},
+	},
+	{
+		section: arenaPlaces, rule: "A `switch` over cursors compares its value, which is computed once, with each case as `==` does; where the value may be missing, `case none` asks for that",
+		accepts: []use{
+			{"arena_cursor_switched", "switch n {"}, {"arena_cursor_switched", "switch n.parent {"}, {"arena_cursor_switched", "case a, b:"},
+			{"arena_cursor_switched", "switch x := fetch(t, left, \"value\"); fetch(t, right, x.name) {"}, {"arena_cursor_switched", "t.nodes.Push(Node{name: \"more\"})"},
+		},
+		fails: []string{"arena_cursor_switched_wrongly", "arena_cursor_switched_while_changed"},
 	},
 	{
 		section: arenaPlaces, rule: "A cursor is a view: it borrows the whole graph for reading, is kept where a view is, and what is read through it is lent from the graph and stays when the cursor is gone",

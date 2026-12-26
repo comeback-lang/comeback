@@ -2183,17 +2183,25 @@ func (c *checker) heldByLoop(node int32, x operand) bool {
 	return false
 }
 
-// notCompared says of a type that a `switch` over its values is refused.
-func (c *checker) notCompared(t types.Type) string {
-	T := &c.info.Types
-	at := t
-	if T.Kind(at) == types.KindOptional {
-		at = T.Elem(at)
+// caseValues counts the values that the clauses of a `switch` list.
+func (c *checker) caseValues(clauses int32) int {
+	count := 0
+	for i := 0; i < c.tree.ListLen(clauses); i++ {
+		count += c.tree.ListLen(c.tree.Node(c.tree.ListAt(clauses, i)).A)
 	}
-	if _, _, ok := c.cursorOf(at); ok {
-		return "a `switch` over " + c.a(t) + " is not supported"
+	return count
+}
+
+// caseOfAnotherType is the message on a `case` that was read as x at the node v and cannot be
+// compared with the value of its `switch`.
+func (c *checker) caseOfAnotherType(value int32, tag operand, v int32, x operand) diag.Diagnostic {
+	return diag.Diagnostic{
+		Code:    diag.MismatchedTypes,
+		Message: "this `case` is " + c.kindOf(x) + ", but the `switch` compares values of type `" + c.typeName(tag.typ) + "`",
+		Primary: diag.Label{Span: c.span(v), Text: "this is " + c.kindOf(x)},
+		Related: []diag.Label{{Span: c.span(value), Text: "this is `" + c.typeName(tag.typ) + "`"}},
+		Notes:   []string{"each `case` is compared with the value of the `switch` using `==`, so they must be of one type"},
 	}
-	return "`==` is not defined on `" + c.typeName(t) + "`"
 }
 
 func (c *checker) switchStmt(node int32, label string) {
@@ -2204,20 +2212,23 @@ func (c *checker) switchStmt(node int32, label string) {
 		c.header(n.A)
 	}
 	tag := invalid()
-	noneOnly := false
+	noneOnly, held := false, false
 	if n.B != 0 {
 		tag = c.expr(n.B)
 		c.single(&tag)
 		c.defaultType(&tag)
+		if _, _, held = c.cursorsMeet(tag.typ, tag.typ); held && tag.mode != modeInvalid {
+			c.switchHeld(node, n.B, tag)
+		}
 		// An optional of a type without `==` can still be asked whether it is there:
 		// `case none` looks at nothing it holds. Any other case is reported where it
 		// stands.
-		noneOnly = tag.mode != modeInvalid && !T.Comparable(tag.typ) && T.Under(tag.typ) == types.KindOptional
-		if tag.mode != modeInvalid && !T.Comparable(tag.typ) && !noneOnly {
+		noneOnly = tag.mode != modeInvalid && !held && !T.Comparable(tag.typ) && T.Under(tag.typ) == types.KindOptional
+		if tag.mode != modeInvalid && !held && !T.Comparable(tag.typ) && !noneOnly {
 			d := diag.Diagnostic{
 				Code:    diag.NotComparable,
 				Message: "a `switch` compares its value with each `case`, and values of type `" + c.typeName(tag.typ) + "` cannot be compared",
-				Primary: diag.Label{Span: c.span(n.B), Text: c.notCompared(tag.typ)},
+				Primary: diag.Label{Span: c.span(n.B), Text: "`==` is not defined on `" + c.typeName(tag.typ) + "`"},
 			}
 			d.Notes, d.Help = c.noEquality(tag.typ)
 			if T.Points(tag.typ) && T.Comparable(T.Elem(T.Underlying(tag.typ))) {
@@ -2287,6 +2298,10 @@ func (c *checker) switchStmt(node int32, label string) {
 						continue
 					}
 					seen["none"] = v
+					if held {
+						c.caseHeld(cn.A, k, n.B, x)
+						continue
+					}
 					c.follow(&x, way{state: wayFound, steps: []Conv{{Kind: ConvNone, To: tag.typ}}}, tag.typ)
 				}
 				continue
@@ -2300,19 +2315,36 @@ func (c *checker) switchStmt(node int32, label string) {
 				notes := []string{"an optional can be compared when the type it holds can, and `" + c.typeName(T.Elem(tag.typ)) + "` cannot: slices and maps have no `==`"}
 				help := []string{"`case none` is the one case such a `switch` can have; to look at the value, take it out first with `if v := " + c.tree.Text(n.B) + "`"}
 				if _, _, ok := c.cursorOf(T.Elem(tag.typ)); ok {
-					notes, _ = c.noEquality(T.Elem(tag.typ))
-					help = []string{"compare them in an `if`, as in `if " + c.tree.Text(n.B) + " == " + c.tree.Text(v) + " { ... }`"}
+					notes, help = c.noEquality(tag.typ)
 				}
 				c.report(diag.Diagnostic{
 					Code:    diag.NotComparable,
 					Message: "this `case` is compared with `" + c.text(n.B) + "` using `==`, and values of type `" + c.typeName(tag.typ) + "` cannot be compared",
-					Primary: diag.Label{Span: c.span(v), Text: c.notCompared(tag.typ)},
+					Primary: diag.Label{Span: c.span(v), Text: "`==` is not defined on `" + c.typeName(tag.typ) + "`"},
 					Related: []diag.Label{{Span: c.span(n.B), Text: "this is " + c.kindOf(tag)}},
 					Notes:   notes,
 					Help:    help,
 				})
 				c.defaultType(&x)
 				tag.mode = modeInvalid
+				continue
+			}
+			if held {
+				if _, _, ok := c.cursorsMeet(tag.typ, x.typ); ok {
+					c.caseHeld(cn.A, k, n.B, x)
+					continue
+				}
+				d := c.caseOfAnotherType(n.B, tag, v, x)
+				c.cursorBeside(&d, tag, x)
+				if len(d.Fixes) > 0 && c.caseValues(n.C) > 1 {
+					// The other cases are written for the value as it stands.
+					d.Help, d.Fixes = []string{"to compare the Refs, write `" + d.Fixes[0].Replacement + "` as the value of the `switch`, and a Ref in each `case`"}, []diag.Fix{}
+				}
+				if at := x.typ; T.Kind(at) == types.KindOptional && c.info.Types.Elem(at) == tag.typ {
+					// The value is of a type declared over a cursor, and the case may be none.
+					d.Notes, d.Help = c.noEquality(at)
+				}
+				c.report(d)
 				continue
 			}
 			// The two are compared as `tag == case` would compare them, and that may
@@ -2349,13 +2381,8 @@ func (c *checker) switchStmt(node int32, label string) {
 				continue
 			}
 			if !fits {
-				d := diag.Diagnostic{
-					Code:    diag.MismatchedTypes,
-					Message: "this `case` is " + c.kindOf(before) + ", but the `switch` compares values of type `" + c.typeName(tag.typ) + "`",
-					Primary: diag.Label{Span: c.span(v), Text: "this is " + c.kindOf(before)},
-					Related: []diag.Label{{Span: c.span(n.B), Text: "this is `" + c.typeName(tag.typ) + "`"}},
-					Notes:   []string{"each `case` is compared with the value of the `switch` using `==`, so they must be of one type"},
-				}
+				d := c.caseOfAnotherType(n.B, tag, v, before)
+				c.cursorBeside(&d, before, tag)
 				// A number beside a union of closed enums names no member by itself.
 				c.constantInUnion(&d, v, tag.typ, before.mode == modeConst && T.IsUntyped(before.typ))
 				c.report(d)

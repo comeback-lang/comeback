@@ -2317,8 +2317,18 @@ func (c *checker) noEquality(typ types.Type) ([]string, []string) {
 			return []string{"`==` asks of two cursors whether they are the same place of the same graph; an optional of `" + c.typeName(at) + "`, a type that is declared over a cursor, has no `==`"},
 				[]string{"take the cursor out first, as in `if q := ... { ... }`, and compare that"}
 		}
-		return []string{"`==` and `!=` ask of two cursors whether they are the same place of the same graph; a `switch` does not compare them"},
-			[]string{"compare them in an `if`, as in `if n == a { ... } else if n == b { ... }`"}
+		return []string{"`==` and `!=` ask of two cursors of one type whether they are the same place of the same graph"}, []string{}
+	}
+	if u := T.Underlying(typ); T.Kind(u) == types.KindOptional && u != typ {
+		if _, _, ok := c.cursorOf(T.Elem(u)); ok {
+			return []string{"`==` compares two optionals of cursors, and `" + c.typeName(typ) + "` is a type of its own, which is declared over one"},
+				[]string{"convert the value to the optional, as in `" + c.typeName(u) + "(x)`, and compare that"}
+		}
+	}
+	if u := T.Underlying(typ); T.Kind(u) == types.KindArray {
+		if _, _, ok := c.cursorOf(T.Elem(u)); ok {
+			return []string{"`==` compares two cursors, and no array of cursors"}, []string{"compare the elements, one by one"}
+		}
 	}
 	switch {
 	case T.Under(typ) == types.KindArray && T.IsView(T.Elem(T.Underlying(typ))) && c.refersTo(T.Elem(T.Underlying(typ))):

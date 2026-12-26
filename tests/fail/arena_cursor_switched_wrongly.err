@@ -1,0 +1,173 @@
+error[E0401]: this `case` is `Own`, but the `switch` compares values of type `arena.Cursor[Tree, Node]`
+  at fail/arena_cursor_switched_wrongly.cb:30:7
+   |
+29 |     switch n {
+   |            ~ this is `arena.Cursor[Tree, Node]`
+30 |     case o:
+   |          ^ this is `Own`
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+
+error[E0401]: this `case` is `arena.Ref[Node]`, but the `switch` compares values of type `arena.Cursor[Tree, Node]`
+  at fail/arena_cursor_switched_wrongly.cb:32:7
+   |
+29 |     switch n {
+   |            ~ this is `arena.Cursor[Tree, Node]`
+  ...
+32 |     case r:
+   |          ^ this is `arena.Ref[Node]`
+   |
+note: a cursor is a place in a graph, and a Ref is what the graph keeps of it
+help: to compare the Refs, write `arena.RefOf(n)` as the value of the `switch`, and a Ref in each `case`
+
+error[E0401]: this `case` is `arena.Cursor[Other, Node]`, but the `switch` compares values of type `arena.Cursor[Tree, Node]`
+  at fail/arena_cursor_switched_wrongly.cb:34:7
+   |
+29 |     switch n {
+   |            ~ this is `arena.Cursor[Tree, Node]`
+  ...
+34 |     case q:
+   |          ^ this is `arena.Cursor[Other, Node]`
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+
+error[E0401]: this `case` is an integer constant, but the `switch` compares values of type `arena.Cursor[Tree, Node]`
+  at fail/arena_cursor_switched_wrongly.cb:36:7
+   |
+29 |     switch n {
+   |            ~ this is `arena.Cursor[Tree, Node]`
+  ...
+36 |     case 4:
+   |          ^ this is an integer constant
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+
+error[E0503]: `n` is always there: it is of type `arena.Cursor[Tree, Node]`
+  at fail/arena_cursor_switched_wrongly.cb:38:7
+   |
+29 |     switch n {
+   |            ~ this is `arena.Cursor[Tree, Node]`
+  ...
+38 |     case none:
+   |          ^^^^ only an optional, written `T?`, can be compared with `none`
+
+error[E0401]: this `case` is `string`, but the `switch` compares values of type `arena.Cursor[Tree, Node]`
+  at fail/arena_cursor_switched_wrongly.cb:40:7
+   |
+29 |     switch n {
+   |            ~ this is `arena.Cursor[Tree, Node]`
+  ...
+40 |     case n.name:
+   |          ^^^^^^ this is `string`
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+
+error[E0401]: this `case` is `Own?`, but the `switch` compares values of type `Own`
+  at fail/arena_cursor_switched_wrongly.cb:44:7
+   |
+43 |     switch o {
+   |            ~ this is `Own`
+44 |     case m:
+   |          ^ this is `Own?`
+   |
+note: `==` asks of two cursors whether they are the same place of the same graph; an optional of `Own`, a type that is declared over a cursor, has no `==`
+help: take the cursor out first, as in `if q := ... { ... }`, and compare that
+
+error[E0425]: this `case` is compared with `m` using `==`, and values of type `Own?` cannot be compared
+  at fail/arena_cursor_switched_wrongly.cb:52:7
+   |
+51 |     switch m {
+   |            ~ this is `Own?`
+52 |     case o:
+   |          ^ `==` is not defined on `Own?`
+   |
+note: `==` asks of two cursors whether they are the same place of the same graph; an optional of `Own`, a type that is declared over a cursor, has no `==`
+help: take the cursor out first, as in `if q := ... { ... }`, and compare that
+
+error[E0416]: `none` appears in two cases of this `switch`
+  at fail/arena_cursor_switched_wrongly.cb:58:7
+   |
+56 |     case none:
+   |          ~~~~ the first case with this value
+57 |         return 1
+58 |     case none:
+   |          ^^^^ this case can never be chosen
+   |
+note: the cases are tried in order, and the first that matches is taken
+
+error[E0401]: this `case` is `arena.Ref[Node]`, but the `switch` compares values of type `arena.Cursor[Tree, Node]?`
+  at fail/arena_cursor_switched_wrongly.cb:60:7
+   |
+55 |     switch n.parent {
+   |            ~~~~~~~~ this is `arena.Cursor[Tree, Node]?`
+  ...
+60 |     case r:
+   |          ^ this is `arena.Ref[Node]`
+   |
+note: a cursor is a place in a graph, and a Ref is what the graph keeps of it
+help: to compare the Refs, write `(*n).parent` as the value of the `switch`, and a Ref in each `case`
+
+error[E0401]: this `case` is `arena.Cursor[Tree, Node]`, but the `switch` compares values of type `arena.Ref[Node]`
+  at fail/arena_cursor_switched_wrongly.cb:64:7
+   |
+63 |     switch r {
+   |            ~ this is `arena.Ref[Node]`
+64 |     case n:
+   |          ^ this is `arena.Cursor[Tree, Node]`
+   |
+note: a cursor is a place in a graph, and a Ref is what the graph keeps of it
+help: compare the Refs
+   |
+64 |     case arena.RefOf(n):
+   |          ++++++++++++ +
+
+error[E0412]: function `missing` can reach its end without returning a value
+  at fail/arena_cursor_switched_wrongly.cb:79:1
+   |
+74 | func missing(n At) int {
+   |                    ~~~ `missing` promises to return a value
+  ...
+79 | }
+   | ^ the function ends here
+   |
+help: end every path through the function with a `return`
+
+error[E0425]: this `case` is compared with `m` using `==`, and values of type `Maybe` cannot be compared
+  at fail/arena_cursor_switched_wrongly.cb:83:7
+   |
+82 |     switch m {
+   |            ~ this is `Maybe`
+83 |     case n:
+   |          ^ `==` is not defined on `Maybe`
+   |
+note: `==` compares two optionals of cursors, and `Maybe` is a type of its own, which is declared over one
+help: convert the value to the optional, as in `arena.Cursor[Tree, Node]?(x)`, and compare that
+
+error[E0425]: values of type `Maybe` cannot be compared with `==`
+  at fail/arena_cursor_switched_wrongly.cb:86:11
+   |
+86 |     return m == n || a == a || p == p
+   |              ^^ `==` is not defined on `Maybe`
+   |
+note: `==` compares two optionals of cursors, and `Maybe` is a type of its own, which is declared over one
+help: convert the value to the optional, as in `arena.Cursor[Tree, Node]?(x)`, and compare that
+
+error[E0425]: values of type `[2]arena.Cursor[Tree, Node]` cannot be compared with `==`
+  at fail/arena_cursor_switched_wrongly.cb:86:21
+   |
+86 |     return m == n || a == a || p == p
+   |                        ^^ `==` is not defined on `[2]arena.Cursor[Tree, Node]`
+   |
+note: `==` compares two cursors, and no array of cursors
+help: compare the elements, one by one
+
+error[E0425]: values of type `Pair` cannot be compared with `==`
+  at fail/arena_cursor_switched_wrongly.cb:86:31
+   |
+86 |     return m == n || a == a || p == p
+   |                                  ^^ `==` is not defined on `Pair`
+   |
+note: `==` compares two cursors, and no array of cursors
+help: compare the elements, one by one
+
+cb: found 16 errors; run `cb explain E0401` to read more about the first

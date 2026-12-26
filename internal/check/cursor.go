@@ -572,21 +572,11 @@ func (c *checker) lentAsElement(call int32, i int, x *operand, mode types.Mode, 
 // may be one: it is written again as a call. Two cursors are equal when they are the same place
 // of the same graph.
 func (c *checker) cursorsCompared(node int32, x operand, y operand) (operand, bool) {
-	T := &c.info.Types
-	if x.mode == modeInvalid || y.mode == modeInvalid || c.inArena() {
+	if x.mode == modeInvalid || y.mode == modeInvalid {
 		return invalid(), false
 	}
-	name, one := "same", types.Invalid
-	for _, t := range []types.Type{x.typ, y.typ} {
-		if T.Kind(t) == types.KindOptional {
-			name, t = "sameMaybe", T.Elem(t)
-		}
-		if _, _, ok := c.cursorOf(t); !ok || one != types.Invalid && t != one {
-			return invalid(), false
-		}
-		one = t
-	}
-	if name != "same" && c.cursorUnder(one) != one {
+	name, one, ok := c.cursorsMeet(x.typ, y.typ)
+	if !ok {
 		return invalid(), false
 	}
 	graph, of, _ := c.cursorOf(one)
@@ -596,6 +586,60 @@ func (c *checker) cursorsCompared(node int32, x operand, y operand) (operand, bo
 		call = syntax.Node{Kind: syntax.NodeUnary, Op: syntax.Not, Span: n.Span, A: c.addNode(call)}
 	}
 	return c.rewritten(node, call, c.readFor()), true
+}
+
+// cursorsMeet reports whether `==` compares the values of two types as cursors: both are one type
+// of cursor, or either may be missing. It returns the function that compares them, and the type.
+func (c *checker) cursorsMeet(x types.Type, y types.Type) (string, types.Type, bool) {
+	T := &c.info.Types
+	name, one := "same", types.Invalid
+	if c.inArena() {
+		return "", types.Invalid, false
+	}
+	for _, t := range []types.Type{x, y} {
+		if T.Kind(t) == types.KindOptional {
+			name, t = "sameMaybe", T.Elem(t)
+		}
+		if _, _, ok := c.cursorOf(t); !ok || one != types.Invalid && t != one {
+			return "", types.Invalid, false
+		}
+		one = t
+	}
+	if name != "same" && c.cursorUnder(one) != one {
+		return "", types.Invalid, false
+	}
+	return name, one, true
+}
+
+// A `switch` over cursors compares its value with each `case` as `==` does. Since that is a call,
+// the switch is written again as one without a value: the value is given to a variable, whose name
+// no program can write, and each case is the comparison.
+
+// switchHeld writes the declaration of the variable for the value of a `switch`, which was read
+// as tag at the node value. The scope of the switch is open.
+func (c *checker) switchHeld(node int32, value int32, tag operand) {
+	ident := c.switchValue(value)
+	held := syntax.Node{Kind: syntax.NodeAssign, Op: syntax.Define, Span: c.span(value), A: c.addList([]int32{ident}), B: c.addList([]int32{c.already(value, tag)})}
+	at := c.addNode(held)
+	c.shortDecl(at)
+	obj := c.info.Ref[ident]
+	c.info.Objects[obj].Used = true // also where there is no case
+	c.info.Objects[obj].Name = ""   // a message names no variable that the program has not
+	c.tree.Nodes[node].B, c.tree.Nodes[node].D = 0, at
+}
+
+// switchValue writes the name of the variable that holds the value of a `switch`: a keyword.
+func (c *checker) switchValue(value int32) int32 {
+	return c.addNode(syntax.Node{Kind: syntax.NodeIdent, Span: c.span(value), Name: c.tree.Names.Intern("switch")})
+}
+
+// caseHeld writes the comparison in the place of a `case`, which was read as x at the node with
+// the index i of the list, and which can be compared with the value of the switch.
+func (c *checker) caseHeld(list int32, i int, value int32, x operand) {
+	v := c.tree.ListAt(list, i)
+	at := c.addNode(syntax.Node{Kind: syntax.NodeBinary, Op: syntax.Equal, Span: c.span(v), A: c.switchValue(value), B: c.already(v, x)})
+	c.tree.Lists[int(list)+1+i] = at
+	c.expr(at)
 }
 
 // ---- Graphs

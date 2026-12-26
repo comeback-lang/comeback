@@ -1,0 +1,181 @@
+// A `switch` over cursors compares its value with each case as `==` does: two cursors are equal when
+// they are the same place of the same graph. The value is computed once, and the cases in order.
+package main
+
+import "arena"
+
+type Node struct {
+	name   string
+	parent arena.Ref[Node]?
+}
+
+type Tree struct {
+	nodes arena.Log[Node]
+}
+
+type At = arena.Cursor[Tree, Node]
+
+type Own arena.Cursor[Tree, Node]
+
+func among(n At, a At, b At?) string {
+	switch n {
+	case a:
+		return "a"
+	case b:
+		return "b"
+	}
+	return "neither"
+}
+
+func above(n At, a At, b At) string {
+	switch n.parent {
+	case none:
+		return "root"
+	case a, b:
+		return "a or b"
+	default:
+		return "other"
+	}
+}
+
+func own(n Own, m Own) bool {
+	switch n {
+	case m:
+		return true
+	}
+	return false
+}
+
+type Item[K any] struct {
+	key  K
+	next arena.Ref[Item[K]]?
+}
+
+type Items[K any] struct {
+	all arena.Log[Item[K]]
+}
+
+func which[K any](n arena.Cursor[Items[K], Item[K]], a arena.Cursor[Items[K], Item[K]]) int {
+	switch n.next {
+	case none:
+		return 0
+	case a:
+		return 1
+	}
+	return 2
+}
+
+// The body of a case may change the graph: the value of the switch is not used any more.
+func grow(t inout Tree, r arena.Ref[Node], s arena.Ref[Node]) int {
+	switch arena.CursorOf(t, r) {
+	case arena.CursorOf(t, s):
+		t.nodes.Push(Node{name: "more"})
+	}
+	return t.nodes.Len()
+}
+
+// Loud makes a cursor, and says when it is freed.
+type Loud struct {
+	n  int
+	at arena.Ref[Node]?
+}
+
+func (l inout Loud) cleanup() { println("  freed", l.n) }
+
+func (l Loud) At(t Tree) At? from t {
+	r := l.at or { return none }
+	return arena.CursorOf(t, r)
+}
+
+// What the value is made from lives until the end of the switch, as for every other value.
+func made(t Tree, n int, at arena.Ref[Node]?, second arena.Ref[Node]) string {
+	switch (Loud{n: n, at: at}).At(t) {
+	case none:
+		println("  none")
+	case arena.CursorOf(t, second):
+		println("  the second")
+		return "returned"
+	default:
+		println("  another")
+	}
+	return "went on"
+}
+
+func planted() Tree {
+	t := Tree{}
+	root := t.nodes.Push(Node{name: "root"})
+	t.nodes.Push(Node{name: "leaf", parent: root})
+	return t
+}
+
+func fetch(t Tree, r arena.Ref[Node], what string) At from t {
+	println("  fetch", what)
+	return arena.CursorOf(t, r)
+}
+
+func main() {
+	t := Tree{}
+	root := t.nodes.Push(Node{name: "root"})
+	left := t.nodes.Push(Node{name: "left", parent: root})
+	right := t.nodes.Push(Node{name: "right", parent: root})
+	leaf := t.nodes.Push(Node{name: "leaf", parent: left})
+	r, a, b, n := arena.CursorOf(t, root), arena.CursorOf(t, left), arena.CursorOf(t, right), arena.CursorOf(t, leaf)
+	println(among(a, a, b), among(b, a, b), among(n, a, b), among(b, a, none))
+	println(above(r, a, b), above(a, a, b), above(n, a, b))
+	println(own(Own(a), Own(b)), own(Own(a), Own(a)))
+	switch x := fetch(t, left, "value"); fetch(t, right, x.name) {
+	case fetch(t, root, "first"):
+		println("root")
+	case fetch(t, right, "second"), fetch(t, leaf, "never"):
+		println("right")
+		fallthrough
+	case fetch(t, leaf, "never"):
+		println("and on")
+	default:
+		println("no")
+	}
+	i := 0
+walk:
+	for {
+		at := n
+		switch at {
+		case n:
+			i++
+			if i == 3 {
+				break walk
+			}
+			continue
+		}
+		println("not here")
+	}
+	println(i)
+	switch n {
+	}
+	switch n {
+	default:
+		println("default")
+	}
+	f := func(m At) bool {
+		switch m {
+		case n:
+			return true
+		}
+		return false
+	}
+	println(f(n), f(a))
+	items := Items[string]{}
+	second := items.all.Push(Item[string]{key: "second"})
+	first := items.all.Push(Item[string]{key: "first", next: second})
+	c, d := arena.CursorOf(items, first), arena.CursorOf(items, second)
+	println(which(c, d), which(c, c), which(d, d))
+	println(grow(&t, leaf, root), grow(&t, leaf, leaf))
+	last := t.nodes.Push(Node{name: "last"})
+	println(t.nodes.Get(last).name)
+	println(made(t, 1, root, left), made(t, 2, left, left), made(t, 3, none, left))
+	switch arena.CursorOf(planted(), left).parent {
+	case none:
+		println("the root of a tree that no variable holds")
+	default:
+		println("has a parent")
+	}
+}
