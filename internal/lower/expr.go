@@ -56,6 +56,13 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 		return mir.Const(v, t)
 	}
 	n := l.tree.Node(node)
+	if l.info.InPlace[node] {
+		// What an `or` found where it is, and only looks at.
+		p, t := l.place(node)
+		o := mir.Copy(p, t)
+		o.Span = n.Span
+		return o
+	}
 	switch n.Kind {
 	case syntax.NodeParen:
 		return l.value(n.A, want)

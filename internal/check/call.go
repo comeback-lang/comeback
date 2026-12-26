@@ -84,9 +84,11 @@ func (c *checker) call(node int32) operand {
 	c.expect(n.A, useCalled)
 	if c.starts(node) {
 		c.expect(n.A, useStarted)
+	} else {
+		c.onlyLooks(n.A)
 	}
 	f := c.expr(n.A)
-	c.useNode = 0
+	c.useNode, c.partRead = 0, 0
 	if c.starts(node) && f.mode == modeMethod && !c.receiverStarted(node) {
 		c.rest(n.B, 0)
 		return invalid()
@@ -405,15 +407,17 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 					c.expect(arg, useLent)
 					if c.starts(node) {
 						c.expect(arg, useStored) // the goroutine owns it, and lends it
+					} else {
+						c.onlyLooks(arg)
 					}
 					x := c.argument(arg)
-					c.useNode = 0
+					c.useNode, c.partRead = 0, 0
 					// The function that is called may call it: the place that holds
 					// it is reached as a call reaches it.
 					// One that an instance only reads is lent as any other value is.
 					if open && (x.mode == modeInvalid || T.Under(x.typ) != types.KindFunc) {
 						// No function after all: what every other argument gets.
-						c.borrowThroughLocal(arg, before, false)
+						c.borrowThroughLocal(arg, before, c.starts(node))
 						if x.mode != modeInvalid && T.HoldsMutating(x.typ) {
 							later = append(later, i)
 						}
@@ -429,7 +433,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 					}
 					if inside && x.mode != modeInvalid && T.Under(x.typ) != types.KindFunc {
 						// `none`, or an optional that is lent as it is.
-						c.borrowThroughLocal(arg, before, false)
+						c.borrowThroughLocal(arg, before, c.starts(node))
 						if T.LendsMutating(x.typ, p.Type) && !c.alone(arg, x, "lent to be called") {
 							x.mode = modeInvalid
 						}
@@ -454,15 +458,18 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			if nparams > 0 && !infer {
 				c.forNode, c.forType = c.strip(arg), c.info.Objects[f.Params[min(i, nparams-1)]].Type
 			}
+			if i < nparams && c.info.Objects[f.Params[i]].Mode == types.ModeDefault && !(variadic && i == nparams-1) && !c.starts(node) {
+				c.onlyLooks(arg)
+			}
 			x := c.argument(arg)
-			c.useNode, c.forNode, c.onceArg, c.litArg = 0, 0, 0, 0
+			c.useNode, c.forNode, c.onceArg, c.litArg, c.partRead = 0, 0, 0, 0, 0
 			if x.parts != 0 && nargs == 1 && n.Flag&syntax.FlagVariadic == 0 && c.takesParts(f, T.Count(x.typ), variadic) {
 				n.B, _ = c.partsFor(x, T.Count(x.typ), 0, 0)
 				c.tree.Nodes[node] = n
 				return c.argumentsFor(node, fi, infer, written)
 			}
 			if nparams > 0 && c.info.Objects[f.Params[min(i, nparams-1)]].Mode != types.ModeInout {
-				c.borrowThroughLocal(arg, before, c.info.Objects[f.Params[min(i, nparams-1)]].Mode == types.ModeSink)
+				c.borrowThroughLocal(arg, before, c.starts(node) || c.info.Objects[f.Params[min(i, nparams-1)]].Mode == types.ModeSink)
 			}
 			if !infer && nparams > 0 && x.mode == modeFunc && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
 				// A function with type parameters, as above.
@@ -912,6 +919,10 @@ func (c *checker) frozenAs(node int32, root int32, action string, length bool) {
 		c.cutWritten(node, cut, action)
 		return
 	}
+	if or := c.foundOn(node); or != 0 && !c.locked(root) {
+		c.foundWritten(node, or, action)
+		return
+	}
 	o := c.info.Objects[root]
 	if c.settled(root) {
 		c.frozenGlobal(node, root, action)
@@ -1157,7 +1168,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if !c.builtinCount(node, 1, 1) {
 			return invalid()
 		}
+		c.onlyLooks(arg(0))
 		x := c.argument(arg(0))
+		c.partRead = 0
 		c.single(&x)
 		c.defaultType(&x)
 		c.readStarred(n.B, 0, &x, func(elem types.Type) bool { return c.counts(elem, b == BuiltinCap) })
@@ -1218,7 +1231,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		}
 		dst := c.argument(arg(0))
 		c.single(&dst)
+		c.onlyLooks(arg(1))
 		src := c.argument(arg(1))
+		c.partRead = 0
 		c.single(&src)
 		c.defaultType(&src)
 		if T.Under(dst.typ) == types.KindSlice {
@@ -1824,7 +1839,9 @@ func (c *checker) appendCall(node int32) operand {
 			c.rest(n.B, 1)
 			return invalid()
 		}
+		c.onlyLooks(last)
 		y := c.argument(last)
+		c.partRead = 0
 		c.single(&y)
 		c.defaultType(&y)
 		c.readStarred(n.B, count-1, &y, func(added types.Type) bool { return c.addsTo(elem, added) })

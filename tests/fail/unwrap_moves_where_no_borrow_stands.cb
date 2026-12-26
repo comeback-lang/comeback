@@ -5,38 +5,16 @@ type Bag struct {
 	n  int
 }
 
-type Lost struct {
-	code int
-}
-
-func (e Lost) Error() string { return "lost" }
-
-func use(b Bag) { println(b.n) }
-
 func keep(b sink Bag) { println(b.n) }
 
 type Held struct {
-	bag  Bag?
 	bags map[string]Bag
 	any  any
-}
-
-func parts(o Bag?, r (Bag ! Lost), all [](Bag?), h Held) int {
-	println((o or { return 1 }).n)
-	println((r or { return 1 }).n)
-	n := len((all[(o or { return 1 }).n] or { return 1 }).xs)
-	println((h.any.(Bag) or { return 1 }).n)
-	println((h.bags["a"] or { return 1 }).n)
-	for _, x := range (h.bag or { return 1 }).xs {
-		println(x)
-	}
-	return n + (h.bag or { return 1 }).n
 }
 
 func wholes(o Bag?, h Held) {
 	y := Bag{xs: []int{}}
 	y = o or { return }
-	use(o or { return })
 	keep(o or { return })
 	keep(h.any.(Bag) or { return })
 	println(y.n)
@@ -57,7 +35,6 @@ func borrowed(a Bag?, b Bag?, c Bag?, all []Bag?, g Held) {
 
 func main() {
 	h := Held{bags: map[string]Bag{}, any: 1}
-	println(parts(none, Lost{code: 1}, [](Bag?){}, h))
 	wholes(none, h)
 	borrowed(none, none, none, none, h)
 }

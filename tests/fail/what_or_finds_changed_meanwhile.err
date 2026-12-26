@@ -1,0 +1,66 @@
+error[E0810]: `c.base` is changed while `xs` borrows from it
+  at fail/what_or_finds_changed_meanwhile.cb:25:2
+   |
+24 |     xs := (c.base or { return }).xs[:1]
+   |            ~~~~~~~~~~~~~~~~~~~~ `xs` borrows `c.base` here
+25 |     c.base = none
+   |     ^^^^^^^^^^^^^ `c.base` is changed here
+26 |     println(xs[0])
+   |             ~~~~~ `xs` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `xs` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0810]: `c.all` is changed while `xs` borrows from it
+  at fail/what_or_finds_changed_meanwhile.cb:31:2
+   |
+30 |     xs := (c.all["a"] or { return }).Tail(1)
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~ `xs` borrows `c.all` here
+31 |     delete(c.all, "a")
+   |     ^^^^^^^^^^^^^^^^^^ `c.all` is changed here
+32 |     println(xs[0])
+   |             ~~~~~ `xs` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `xs` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0814]: `c.base` is lent for writing and for reading by one call
+  at fail/what_or_finds_changed_meanwhile.cb:36:43
+   |
+36 |     println(first((c.base or { return }).xs, &c.base))
+   |                    ~~~~~~~~~~~~~~~~~~~~ `c.base` is lent for reading here
+   |                                              ^^^^^^^ `c.base` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0810]: `c.base` is changed while it is borrowed
+  at fail/what_or_finds_changed_meanwhile.cb:41:2
+   |
+40 |     defer look(c.base or { return })
+   |                ~~~~~~~~~~~~~~~~~~~~ `c.base` is borrowed here
+41 |     c.base = none
+   |     ^^^^^^^^^^^^^ `c.base` is changed here
+42 | }
+   | ~ a deferred call uses the borrow here, when the function returns
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: do this before the `defer` statement: the deferred call uses what it was lent when the function returns
+help: or give the deferred call a value of its own: a copy, or a `clone`
+
+error[E0810]: `c.base` is changed while it is borrowed
+  at fail/what_or_finds_changed_meanwhile.cb:46:3
+   |
+45 |     for _, x := range (c.base or { return }).xs {
+   |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the borrow is used here, after that
+   |                        ~~~~~~~~~~~~~~~~~~~~ `c.base` is borrowed here
+46 |         c.base = none
+   |         ^^^^^^^^^^^^^ `c.base` is changed here
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use the borrow for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+cb: found 5 errors; run `cb explain E0810` to read more about the first

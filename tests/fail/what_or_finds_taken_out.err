@@ -1,0 +1,127 @@
+error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:32:11
+   |
+31 | func fallback(c Conf) int {
+   |               ~ `c` is declared in the default mode, which borrows it from the caller
+32 |     println((c.base or { Leaf{name: "none"} }).name)
+   |              ^^^^^^ a `Leaf?` is moved, not copied
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.base` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to store a copy of its own, write `clone(c.base)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &c.base or { ... }`, and use `v`
+
+error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:33:14
+   |
+31 | func fallback(c Conf) int {
+   |               ~ `c` is declared in the default mode, which borrows it from the caller
+32 |     println((c.base or { Leaf{name: "none"} }).name)
+33 |     return look(c.base or { Leaf{name: "none"} })
+   |                 ^^^^^^ a `Leaf?` is moved, not copied
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.base` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to store a copy of its own, write `clone(c.base)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &c.base or { ... }`, and pass `v`
+
+error[E0701]: `c.read` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:37:15
+   |
+36 | func moved(c Conf) string {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+37 |     println(look(c.read or { return err.why }))
+   |                  ^^^^^^ a `Leaf ! Lost` is moved, not copied
+   |
+note: a `Leaf ! Lost` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: this `or` gives the error to its block, and a `Lost` is moved: so the whole result is taken out. In `v := &c.read or { ... }` the block borrows the error, and what `c.read` holds stays where it is
+help: to store a copy of its own, write `clone(c.read)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &c.read or { ... }`, and pass `v`
+
+error[E0701]: `c.read` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:38:10
+   |
+36 | func moved(c Conf) string {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+37 |     println(look(c.read or { return err.why }))
+38 |     return (c.read or { return err.why }).name
+   |             ^^^^^^ a `Leaf ! Lost` is moved, not copied
+   |
+note: a `Leaf ! Lost` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: this `or` gives the error to its block, and a `Lost` is moved: so the whole result is taken out. In `v := &c.read or { ... }` the block borrows the error, and what `c.read` holds stays where it is
+help: to store a copy of its own, write `clone(c.read)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &c.read or { ... }`, and use `v`
+
+error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:42:15
+   |
+41 | func given(c Conf) int {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+42 |     println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+   |                  ^^^^^^ a `Leaf?` is moved, not copied
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.base)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `c.list[0]` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:42:48
+   |
+41 | func given(c Conf) int {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+42 |     println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+   |                                                   ^^^^^^^^^ a `Leaf?` is moved, not copied
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.list[0])`
+help: to lend the call the value where it is, declare a local variable for the borrow before the call, `v := &c.list[0] or { ... }`, and pass `v`
+
+error[E0701]: `c.more` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:43:10
+   |
+41 | func given(c Conf) int {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+42 |     println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+43 |     mine := c.more or { return 3 }
+   |             ^^^^^^ a `Leaf?` is moved, not copied
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.more)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it
+   |
+43 |     mine := &c.more or { return 3 }
+   |             +
+
+error[E0701]: `c.kept` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:44:16
+   |
+41 | func given(c Conf) int {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+  ...
+44 |     all := []Leaf{c.kept or { return 4 }}
+   |                   ^^^^^^ a `Leaf?` is moved, not copied
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.kept)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &c.kept or { ... }`, and use `v`
+
+error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it holds out of the parameter `c`, which the caller lent
+  at fail/what_or_finds_taken_out.cb:45:10
+   |
+41 | func given(c Conf) int {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+  ...
+45 |     go look(c.base or { return 5 })
+   |             ^^^^^^ a `Leaf?` is moved, not copied
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(c.base)`
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 9 errors; run `cb explain E0701` to read more about the first

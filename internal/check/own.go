@@ -185,7 +185,7 @@ func (c *checker) unwrapped(amp int32) string {
 // `size(a.(Stack) or { ... })` with `a` lent to this function. The fix that puts `&`
 // before the operand is right for the value of a new variable; an argument for a
 // parameter that only reads takes no `&`, so the way is a local variable. owns is set for
-// a `sink` parameter, which a borrow is not given to at all.
+// a `sink` parameter and for a call that a goroutine makes, which a borrow is not given to.
 func (c *checker) borrowThroughLocal(arg int32, from int, owns bool) {
 	kind := c.tree.Node(c.strip(arg)).Kind
 	if kind != syntax.NodeOr && kind != syntax.NodeTypeAssert {
@@ -3707,10 +3707,10 @@ func (c *checker) cut(node int32) int32 {
 }
 
 // sealed reports whether nothing may be written through a place: its variable is
-// locked, or the place goes through a window that was made without `&`, or lies in what is
-// shared.
+// locked, or the place goes through a window or an `or` that was written without `&`, or lies
+// in what is shared.
 func (c *checker) sealed(root int32, node int32) bool {
-	return c.locked(root) || c.cut(node) != 0 || c.sharedOn(node) != 0
+	return c.locked(root) || c.cut(node) != 0 || c.sharedOn(node) != 0 || c.foundOn(node) != 0
 }
 
 // cutWritten reports a write through a window that is written where it is used.
@@ -4279,6 +4279,12 @@ func (c *checker) frozenLocal(node int32, root int32, action string) {
 		d.Related = []diag.Label{{Span: c.span(cut), Text: "`" + o.Name + "` is made through " + window + ", a window made without `&`"}}
 		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"}
 		d.Help = []string{"give the window a name and make `" + o.Name + "` through that: `" + pick(o.Name == "w", "part", "w") + " := &" + c.text(cut) + "`"}
+	case o.From != 0 && !o.Window && c.foundOn(o.From) != 0:
+		or := c.foundOn(o.From)
+		v := c.spare("v", "w", "found")
+		held := c.text(c.tree.Node(or).A)
+		d.Related = []diag.Label{{Span: c.span(or), Text: "`" + o.Name + "` refers to a part of what this `or` finds, which is only read without an `&`"}}
+		d.Help = []string{"borrow the value first, `" + v + " := &" + held + " or { ... }`, and make `" + o.Name + "` through `" + v + "`"}
 	case o.Window && o.From != 0:
 		d.Related = []diag.Label{{Span: c.span(o.From), Text: "`" + o.Name + "` is a window made without `&`"}}
 		d.Notes = []string{"`s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive"}

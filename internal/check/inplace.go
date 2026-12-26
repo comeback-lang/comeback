@@ -1,6 +1,7 @@
 package check
 
 import (
+	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
 )
@@ -47,6 +48,90 @@ func (c *checker) unwrapsTo(node int32) {
 			node = 0
 		}
 	}
+}
+
+// readPart checks what a part is read of, a field, an element or what a pointer owns. An `or`
+// there looks into the place that it asks where the value could not be taken out of it, as
+// in `(c.base or { return }).name` for a `c` that the caller lent: the part is all that the
+// program wants. It decides that when it knows the place (see staysFound).
+func (c *checker) readPart(node int32) operand {
+	c.onlyLooks(node)
+	x := c.expr(node)
+	c.partRead = 0
+	return x
+}
+
+// onlyLooks notes that what an expression gives is only read, by a parameter in the default
+// mode, by `len` or by a loop, so that an `or` there need not take it out (see readPart).
+func (c *checker) onlyLooks(node int32) {
+	if at := c.strip(node); c.tree.Node(at).Kind == syntax.NodeOr {
+		c.partRead = at
+	}
+}
+
+// staysFound reports whether an `or` that a part is read of leaves the value in the place x
+// that it looks into: the value is of a move type, and the place cannot give it away. It is
+// one that `&` would borrow as well (see foundIn). The block is known to leave.
+func (c *checker) staysFound(x operand) bool {
+	T := &c.info.Types
+	if x.mode != modeVar && x.mode != modeMapEntry && !x.place || x.typ == types.Invalid {
+		return false
+	}
+	if x.mode == modeMapEntry {
+		return !T.IsCopy(x.typ) // the entry may be absent, and stays in its map
+	}
+	if !c.wraps(x.typ) {
+		return false
+	}
+	value := T.Elem(x.typ)
+	if T.Under(x.typ) == types.KindResult {
+		if !T.IsCopy(T.Err(x.typ)) {
+			return false
+		}
+		value = T.Value(x.typ)
+	}
+	return !T.IsCopy(value) && T.Kind(value) != types.KindTuple && (T.HasCleanup(x.typ) || !c.givesAway(x))
+}
+
+// foundOn finds, in a place, the `or` without an `&` that it is reached through and that
+// left what it found where it was (see staysFound). Nothing is written through it. It
+// returns 0 where there is none.
+func (c *checker) foundOn(node int32) int32 {
+	for node = c.bare(node); node != 0; {
+		if c.lookedInto[node] {
+			return node
+		}
+		n := c.tree.Node(node)
+		switch {
+		case n.Kind == syntax.NodeSelector && c.info.Sel[node] != 0, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
+			if c.lentAt(node) != 0 || c.leadsOn(c.info.TypeOf[c.strip(n.A)]) {
+				return 0 // what a view, a raw pointer or a shared value refers to
+			}
+			node = c.bare(n.A)
+		case n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeOr, n.Kind == syntax.NodeTypeAssert,
+			n.Kind == syntax.NodeUnary && n.Op == syntax.And:
+			node = c.bare(n.A)
+		case n.Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallConversion && c.tree.ListLen(n.B) == 1:
+			node = c.bare(c.tree.ListAt(n.B, 0))
+		default:
+			return 0
+		}
+	}
+	return 0
+}
+
+// foundWritten reports a write through an `or` that only looks at what it finds.
+func (c *checker) foundWritten(node int32, or int32, action string) {
+	n := c.tree.Node(or)
+	v := c.spare("v", "w", "found")
+	c.report(diag.Diagnostic{
+		Code:    diag.ReadOnly,
+		Message: action + ", but what an `or` without an `&` finds is only read",
+		Primary: diag.Label{Span: c.span(node), Text: "this would change what `" + c.text(n.A) + "` holds"},
+		Related: []diag.Label{{Span: c.span(or), Text: "this `or` looks at the value where it is"}},
+		Notes:   []string{"a borrow that is written through is made with `&`, so that the program shows where a value may change"},
+		Help:    []string{"borrow the value first, `" + v + " := &" + c.text(n.A) + " or { ... }`, and change `" + v + "`"},
+	})
 }
 
 // lendsHere reports whether an `or` stands on the way to the place that a function which lends

@@ -21,16 +21,15 @@ error[E0701]: `g.names[0]` cannot be captured by the method value `g.names[0].Le
 note: a `Names` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to store a copy of its own, write `clone(g.names[0])`
 
-error[E0701]: `g.by["a"]` cannot be read as a value: that would move the entry out of the map `g.by`
-  at fail/shared_method_value_refused.cb:42:10
+error[E0701]: `(g.by["a"] or { panic("no a") })` cannot be captured by the method value `(g.by["a"] or { panic("no a") }).Len`: that would move it out of what `g` shares
+  at fail/shared_method_value_refused.cb:42:9
    |
 42 |     return (g.by["a"] or { panic("no a") }).Len
-   |             ^^^^^^^^^ a `Names` is moved, not copied
-   |             ~ this is a `shared Group`, whose other owners read the same map
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Names` is moved, not copied
+   |             ~ this is a `shared Group`, whose other owners read the same value
    |
-note: a `Names` holds a slice, which makes it a move type: each value has one owner, and an entry of a map that is shared stays where it is
-help: to look at the entry where it is, borrow it in a variable of its own, `v := &g.by["a"] or { ... }`, and use `v`
-help: for a value of its own, clone it there: `clone(v)`
+note: a `Names` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(g.by["a"] or { panic("no a") })`
 
 error[E1509]: `Add` changes its receiver, but what `c` shares is never written
   at fail/shared_method_value_refused.cb:47:7

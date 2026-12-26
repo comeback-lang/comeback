@@ -1,0 +1,58 @@
+// What an `or` finds in place is borrowed from there while it is read.
+package main
+
+type Leaf struct {
+	n  int
+	xs []int
+}
+
+func (l Leaf) Tail(i int) []int from l { return l.xs[i:] }
+
+type Conf struct {
+	base Leaf?
+	all  map[string]Leaf
+}
+
+func first(xs []int, o inout Leaf?) int {
+	o = none
+	return xs[0]
+}
+
+func look(l Leaf) { println(l.n) }
+
+func window(c inout Conf) {
+	xs := (c.base or { return }).xs[:1]
+	c.base = none
+	println(xs[0])
+}
+
+func lent(c inout Conf) {
+	xs := (c.all["a"] or { return }).Tail(1)
+	delete(c.all, "a")
+	println(xs[0])
+}
+
+func argument(c inout Conf) {
+	println(first((c.base or { return }).xs, &c.base))
+}
+
+func deferred(c inout Conf) {
+	defer look(c.base or { return })
+	c.base = none
+}
+
+func looped(c inout Conf) {
+	for _, x := range (c.base or { return }).xs {
+		c.base = none
+		println(x)
+	}
+}
+
+func main() {
+	c := Conf{base: Leaf{n: 1, xs: []int{1, 2}}, all: map[string]Leaf{}}
+	window(&c)
+	lent(&c)
+	argument(&c)
+	deferred(&c)
+	looped(&c)
+}

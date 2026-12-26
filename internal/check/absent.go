@@ -1194,7 +1194,12 @@ func (c *checker) orExpr(node int32) operand {
 	// place a function returns.
 	amp, lends := c.ampFor == node || c.info.InPlace[node], c.orLends == node
 	holds := c.ampHolds == node
-	c.ampFor, c.unwrapOf, c.ampHolds = 0, 0, 0
+	looks := c.partRead == node && !amp
+	part := looks && c.leavesAhead(n.C)
+	c.ampFor, c.unwrapOf, c.ampHolds, c.partRead = 0, 0, 0, 0
+	if part && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
+		c.partRead = c.strip(n.A)
+	}
 	if amp && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
 		c.ampFor = c.strip(n.A)
 		if holds {
@@ -1206,7 +1211,7 @@ func (c *checker) orExpr(node int32) operand {
 	}
 	c.opens = c.strip(n.A)
 	x := c.expr(n.A)
-	c.ampFor, c.unwrapOf, c.opens = 0, 0, 0
+	c.ampFor, c.unwrapOf, c.opens, c.partRead = 0, 0, 0, 0
 	c.orWhole = node // an `or` in an index of the operand was entered since
 	// What a call lends is taken where it is, with and without `&`. The error of a result
 	// is no part of that: it is the caller's own. Where the place that is lent holds an
@@ -1219,10 +1224,15 @@ func (c *checker) orExpr(node int32) operand {
 	if amp && c.loopFor == node && c.leadsLoop(x) {
 		amp = false
 	}
+	if part && !lent && (c.lookedInto[c.strip(n.A)] || c.staysFound(x)) {
+		amp = true
+		c.info.InPlace[node], c.lookedInto[node] = true, true
+	}
 	stays := lent || (x.mode == modeVar || x.mode == modeMapEntry || x.place) && (x.root != 0 || x.lent != 0 || c.rootOf(n.A) != 0 || c.behindRaw(n.A) != 0)
 	if at := c.strip(n.A); c.tree.Node(at).Kind == syntax.NodeTypeAssert {
 		stays = c.copiedPlace[at]
 	}
+	told := len(c.diags)
 	switch {
 	case x.mode == modeMapEntry && amp:
 		c.entryOptional(&x)
@@ -1312,6 +1322,12 @@ func (c *checker) orExpr(node int32) operand {
 		if !c.consume(&y, unwrapping) {
 			x.mode = modeInvalid
 		}
+	}
+	if looks && !amp && len(c.diags) == told+1 && c.diags[told].Code == diag.MovedOutOfPlace {
+		// Another block, or another error, would have left it where it is.
+		c.toPlace[node] = true
+		c.diags[told].Notes = append(c.diags[told].Notes, c.whyTaken(node, c.info.TypeOf[c.strip(n.A)])...)
+		c.toPlace[node] = false
 	}
 	x.amp = amp
 	if passes {

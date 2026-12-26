@@ -52,7 +52,7 @@ func (c *checker) deref(node int32) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
 	was := c.readFor()
-	x := c.expr(n.A)
+	x := c.readPart(n.A)
 	if x.mode == modeType {
 		return operand{mode: modeType, typ: T.Pointer(x.typ)}
 	}
@@ -413,7 +413,9 @@ func (c *checker) cloneCall(node int32) operand {
 		return invalid()
 	}
 	c.ask(arg, askClone, 0)
+	c.onlyLooks(arg)
 	x := c.argument(arg)
+	c.partRead = 0
 	if x.mode == modeType {
 		return c.badArgument(arg, "`clone` copies a value, and `"+c.text(arg)+"` is a type", "a value is expected here", []string{}, []string{})
 	}

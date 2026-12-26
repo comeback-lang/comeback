@@ -1,0 +1,58 @@
+// What an `or` without an `&` finds is only read: a write through it names the borrow that
+// would show it.
+package main
+
+type Leaf struct {
+	name string
+	n    int
+	xs   []int
+}
+
+func (l inout Leaf) Grow() { l.n++ }
+
+func (l inout Leaf) All() []int from l { return l.xs }
+
+type Conf struct {
+	base Leaf?
+	list [](Leaf?)
+	all  map[string]Leaf
+	any  any
+}
+
+func add(n inout int) { n++ }
+
+func fill(xs inout []int) { xs[0] = 1 }
+
+func written(c inout Conf, i int) {
+	(c.base or { return }).n = 1
+	(c.base or { return }).n++
+	(c.base or { return }).xs[0] += 2
+	(c.list[i] or { return }).name = "x"
+	(c.all["a"] or { return }).n, i = 3, 4
+	(c.any.(Leaf) or { return }).n = 5
+}
+
+func called(c inout Conf, i int) {
+	(c.base or { return }).Grow()
+	(c.list[i] or { return }).Grow()
+	xs := (c.base or { return }).All()
+	println(len(xs))
+}
+
+func bound(c inout Conf) {
+	tail := (c.base or { return }).xs[1:]
+	tail[0] = 3
+	copy((c.base or { return }).xs, tail)
+	clear((c.base or { return }).xs)
+}
+
+func main() {
+	c := Conf{base: Leaf{name: "a", n: 1, xs: []int{1}}, list: [](Leaf?){}, all: map[string]Leaf{}, any: 1}
+	written(&c, 0)
+	called(&c, 0)
+	bound(&c)
+	n := 1
+	add(&n)
+	xs := []int{1}
+	fill(&xs)
+}

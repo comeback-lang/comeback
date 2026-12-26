@@ -1,0 +1,70 @@
+error[E0808]: `c.kids[0:1][0].hook` cannot be called: it is reached through `c.kids[0:1]`, which is a read only window
+  at fail/mutating_func_called_through_window.cb:19:10
+   |
+19 |     println(c.kids[0:1][0].hook(3))
+   |             ^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |             ~~~~~~~~~~~ this is a window made without `&`
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+help: give the window a name and write through that: `w := &c.kids[0:1]`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `c.kids[0:1][0].hook` cannot be lent to be called: it is reached through `c.kids[0:1]`, which is a read only window
+  at fail/mutating_func_called_through_window.cb:20:16
+   |
+20 |     println(apply(c.kids[0:1][0].hook))
+   |                   ^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |                   ~~~~~~~~~~~ this is a window made without `&`
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: give the window a name and write through that: `w := &c.kids[0:1]`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `(c.one or { return }).hook` cannot be called: what an `or` without an `&` finds is only read
+  at fail/mutating_func_called_through_window.cb:21:10
+   |
+21 |     println((c.one or { return }).hook(4))
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |              ~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+help: borrow the value first, `v := &c.one or { ... }`, and call the function through `v`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `(c.one or { return }).hook` cannot be lent to be called: what an `or` without an `&` finds is only read
+  at fail/mutating_func_called_through_window.cb:22:16
+   |
+22 |     println(apply((c.one or { return }).hook))
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |                    ~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: borrow the value first, `v := &c.one or { ... }`, and call the function through `v`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `(c.hook or { return })` cannot be called: what an `or` without an `&` finds is only read
+  at fail/mutating_func_called_through_window.cb:23:10
+   |
+23 |     println((c.hook or { return })(5))
+   |             ^^^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |              ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+help: borrow the value first, `v := &c.hook or { ... }`, and call the function through `v`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+error[E0808]: `c.hook or { return }` cannot be lent to be called: what an `or` without an `&` finds is only read
+  at fail/mutating_func_called_through_window.cb:24:16
+   |
+24 |     println(apply(c.hook or { return }))
+   |                   ^^^^^^^^^^^^^^^^^^^^ the function may change what it captured
+   |                   ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: borrow the value first, `v := &c.hook or { ... }`, and call the function through `v`
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
+
+cb: found 6 errors; run `cb explain E0808` to read more about the first

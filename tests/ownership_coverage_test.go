@@ -108,7 +108,7 @@ var ownershipRules = []rule{
 	{
 		section: unwraps, rule: "Unwrapping moves out of a whole local or `sink` parameter; on any other place it needs `&` and binds a borrow",
 		runs:  []use{{"list", "node := rest or { break }"}, {"tree", "node := &cur or { break }"}, {"borrows_read", "switch v := &s.(type) {"}, {"borrows_read", "a := &byName[\"ada\"] or { return }"}},
-		fails: []string{"unwrap_moves_optional", "unwrap_moves_in_if", "unwrap_moves_assertion", "unwrap_moves_type_switch", "unwrap_moves_where_no_borrow_stands", "unwrap_moves_error", "unwrapped_then_used", "type_switch_takes_then_used", "move_as_or_value", "map_entry_read_move_type", "borrow_of_assertion", "borrow_with_fallback_value", "borrow_of_temporary_unwrapped", "unwrapped_borrow_then_assigned", "type_switch_borrow_then_assigned", "unwrapped_borrow_assigned_to_owner", "unwrapped_borrow_returned", "unwrapped_value_passed_to_reading_parameter", "unwrapped_borrow_passed_to_reading_parameter", "map_entry_of_cleanup_type_unwrapped_in_argument", "map_entry_of_cleanup_type_unwrapped_into_variable"},
+		fails: []string{"unwrap_moves_optional", "unwrap_moves_in_if", "unwrap_moves_assertion", "unwrap_moves_type_switch", "unwrap_moves_where_no_borrow_stands", "unwrap_moves_error", "unwrapped_then_used", "type_switch_takes_then_used", "move_as_or_value", "map_entry_read_move_type", "borrow_of_assertion", "borrow_with_fallback_value", "borrow_of_temporary_unwrapped", "unwrapped_borrow_then_assigned", "type_switch_borrow_then_assigned", "unwrapped_borrow_assigned_to_owner", "unwrapped_borrow_returned", "unwrapped_borrow_passed_to_reading_parameter", "map_entry_of_cleanup_type_unwrapped_into_variable"},
 	},
 	{
 		section: unwraps, rule: "As a statement `&x or { ... }` lends the error of a result to the block, or runs it where an optional holds nothing, and what `x` holds stays in `x` (rulings of 2026-12-16)",
@@ -476,6 +476,16 @@ var ownershipRules = []rule{
 		section: values, rule: "What a type assertion finds as an interface type, under an `&`, only lends what the value holds, also where another assertion asks it on the same way: that one's slice or function value is not lent as a variable, given a new value or asked for a method that grows",
 		runs:  []use{{"what_or_finds_lent_in_place", "inc(&((h.shape.(Shape) or { return }).(Point) or { return }).x)"}},
 		fails: []string{"what_or_finds_asked_again"},
+	},
+	{
+		section: unwraps, rule: "An `or` whose block leaves, and whose value is only read, looks at the value where it is, where the value could not be taken out of its place: a field, an element, a call of a method and an argument in the default mode need no `&`. What it finds is only read, and is borrowed while it is",
+		runs: []use{
+			{"what_or_finds_read_in_place", "println((c.base or { return -1 }).name"}, {"what_or_finds_read_in_place", "range (c.base or { return -1 }).xs {"},
+			{"what_or_finds_read_in_place", "println(look(c.base or { return -1 })"}, {"what_or_finds_read_in_place", "(c.apply or { return -6 })(1)"},
+			{"what_or_finds_read_in_place", "(c.held.(Leaf) or { return -4 }).name"}, {"what_or_finds_read_in_place", "return (t.left or { return none }).Find(key)"},
+			{"what_or_finds_read_in_place", "len(m[\"a\"] or { return -1 })"},
+		},
+		fails: []string{"what_or_finds_only_read", "what_or_finds_changed_meanwhile", "what_or_finds_taken_out", "mutating_func_called_through_window"},
 	},
 	{
 		section: values, rule: "A place seen through a conversion between two names for one type is that place: what is read only stays read only, and what cannot be moved out stays where it is. Without the conversion a place of the one type is not lent as the other, and the message offers it where the value is of a move type",

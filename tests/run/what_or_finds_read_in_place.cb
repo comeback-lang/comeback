@@ -1,0 +1,234 @@
+// An `or` whose block leaves, and whose value is only read, looks at the value where it is:
+// nothing is moved, nothing is copied, and nothing is freed before its owner is.
+package main
+
+type Leaf struct {
+	name string
+	n    int
+	xs   []int
+}
+
+func (l inout Leaf) cleanup() { println("freed", l.name) }
+
+func (l Leaf) Width() int { return len(l.xs) }
+
+func (l Leaf) Tail(i int) []int from l { return l.xs[i:] }
+
+type Code int
+
+func (c Code) Error() string { return "refused" }
+
+type Node struct {
+	leaf  Leaf
+	next  *Node?
+	kids  []Node
+	apply func(int) int
+	any   any
+	seen  shared []int
+}
+
+type Tree struct {
+	key         int
+	left, right *Tree?
+}
+
+type Conf struct {
+	base  Leaf?
+	node  *Node?
+	list  [](Leaf?)
+	named map[string]Leaf
+	read  Leaf ! Code
+	held  any
+	apply (func(int) int)?
+	xs    []int?
+}
+
+func leaf(name string, n int) Leaf { return Leaf{name: name, n: n, xs: []int{n, n + 1, n + 2}} }
+
+func node(name string, n int, next sink *Node?) Node {
+	return Node{leaf: leaf(name, n), next: next, kids: []Node{}, apply: func(x int) int { return x + n }, any: n * 10, seen: shared([]int{n, n * 2})}
+}
+
+func text(s string) int { return len(s) }
+
+func look(l Leaf) int { return l.n }
+
+func anything(x any) int {
+	switch l := &x.(type) {
+	case Leaf:
+		return l.n
+	}
+	return -1
+}
+
+func sum(xs []int) int {
+	n := 0
+	for _, x := range xs {
+		n += x
+	}
+	return n
+}
+
+func size[T any](x T, count func(x T) int) int { return count(x) }
+
+// parts reads a part of what the `or` finds.
+func parts(c Conf) int {
+	println((c.base or { return -1 }).name, text((c.base or { return -1 }).name), len((c.base or { return -1 }).xs))
+	println((c.base or { return -1 }).xs[1], sum((c.base or { return -1 }).xs[1:]), (c.base or { return -1 }).Width())
+	println(((c.node or { return -2 }).next or { return -3 }).leaf.name, (*(c.node or { return -2 })).leaf.n)
+	println((c.node or { return -2 }).apply(5), (c.node or { return -2 }).seen[1], (c.node or { return -2 }).any.(int) or { 0 })
+	if (c.base or { return -1 }).n > 3 && (c.base or { return -1 }).name != "" {
+		println("both")
+	}
+	for i, x := range (c.base or { return -1 }).xs {
+		println("element", i, x)
+	}
+	switch x := (c.node or { return -2 }).any.(type) {
+	case int:
+		println("an int", x)
+	case string:
+		println("a string", x)
+	}
+	tail := (c.base or { return -1 }).xs[1:]
+	println(tail[0] + tail[1], (c.base or { return -1 }).Tail(2)[0])
+	return (c.base or { return -1 }).n
+}
+
+// wholes reads all of what it finds: an argument in the default mode, `len`, a loop, a call.
+func wholes(c Conf) int {
+	println(look(c.base or { return -1 }), anything(c.base or { return -1 }))
+	println(size(c.base or { return -1 }, func(l Leaf) int { return l.Width() }))
+	println(len(c.xs or { return -4 }), cap(c.xs or { return -4 }) >= 2, sum(c.xs or { return -4 }))
+	n := 0
+	for _, x := range c.xs or { return -4 } {
+		n += x
+	}
+	println(n, (c.apply or { return -6 })(1))
+	mine := clone(c.xs or { return -4 })
+	mine = append(mine, (c.xs or { return -4 })...)
+	println(len(mine), copy(mine, c.xs or { return -4 }))
+	return 0
+}
+
+// elsewhere looks into an element, an entry, a result and an interface value.
+func elsewhere(c Conf, i int) int {
+	println((c.list[i] or { return -1 }).name, look(c.list[i] or { return -1 }))
+	println((c.named["a"] or { return -2 }).name, look(c.named["a"] or { return -2 }))
+	println((c.read or { return text(err.Error()) }).name)
+	println((c.held.(Leaf) or { return -4 }).name)
+	println(len((c.named["b"] or { return -3 }).xs))
+	return 1
+}
+
+func passed(c Conf) int ! Code { return (c.read or return).n }
+
+type Bag []int
+
+func (b inout Bag) cleanup() { println("bag", len(b)) }
+
+func (b inout Bag) Set(v int) { b[0] = v }
+
+type Setter interface {
+	inout Set(v int)
+}
+
+func count(b Bag) int { return len(b) }
+
+// An entry whose type has a cleanup method, and what an interface value lent for writing holds.
+func entries(a inout Setter) int {
+	m := map[string]Bag{"a": Bag{1, 2, 3}}
+	println(len(m["a"] or { return -1 }), count(m["a"] or { return -1 }))
+	return count(a.(Bag) or { return 0 })
+}
+
+// A loop goes on, or ends, where there is nothing to read.
+func looped(c Conf) {
+	for i := range len(c.list) {
+		println("list", (c.list[i] or { continue }).name)
+	}
+	for i := range len(c.list) {
+		println("until", (c.list[i] or { break }).name)
+	}
+}
+
+// What a function captured, borrowed or was lent for writing stays where it is as well.
+func captured(c inout Conf) {
+	var o Leaf? = leaf("local", 8)
+	count := func() int { return (o or { return -1 }).n + (c.base or { return -1 }).n }
+	println(count(), count())
+	b := &c.base
+	println((b or { return }).name, look(b or { return }))
+	defer println("deferred", (c.base or { return }).name)
+	defer look(c.base or { return })
+	(c.base or { return }).Width()
+	println(count())
+}
+
+// The method lends a part of what the `or` found in the receiver.
+func (t Tree) Find(key int) *Tree? from t {
+	if key == t.key {
+		return none
+	}
+	if key < t.key {
+		if (t.left or { return none }).key == key {
+			return t.left
+		}
+		return (t.left or { return none }).Find(key)
+	}
+	if (t.right or { return none }).key == key {
+		return t.right
+	}
+	return (t.right or { return none }).Find(key)
+}
+
+func tree(from, to int) *Tree? {
+	if from >= to {
+		return none
+	}
+	mid := (from + to) / 2
+	return new(Tree{key: mid, left: tree(from, mid), right: tree(mid + 1, to)})
+}
+
+func generic[T any](o T?, all map[string]T, count func(x T) int) int {
+	return count(o or { return -1 }) + count(all["a"] or { return -2 })
+}
+
+func filled(name string) Conf {
+	return Conf{
+		base: leaf(name, 4),
+		node: new(node("first", 1, new(node("second", 2, none)))),
+		list: [](Leaf?){leaf("l0", 1), none, leaf("l2", 3)},
+		named: map[string]Leaf{"a": leaf("entry", 6)},
+		read: leaf("read", 7),
+		held: leaf("held", 9),
+		apply: func(x int) int { return x * 100 },
+		xs: []int{2, 3},
+	}
+}
+
+func empty() Conf {
+	return Conf{base: none, node: none, list: [](Leaf?){leaf("only", 1)}, named: map[string]Leaf{"a": leaf("alone", 2)}, read: Code(3), held: 1, apply: none, xs: none}
+}
+
+func main() {
+	c, no := filled("base"), empty()
+	println("parts", parts(c), parts(no))
+	println("wholes", wholes(c), wholes(no))
+	println("elsewhere", elsewhere(c, 0), elsewhere(c, 1), elsewhere(no, 0))
+	println(passed(c) or { -1 }, passed(no) or { -int(err) })
+	bag := Bag{1, 2}
+	println(entries(&bag))
+	looped(c)
+	captured(&c)
+	t := tree(0, 9)
+	if root := &t {
+		if found := &root.Find(7) {
+			println("found", found.key)
+		}
+		println(root.Find(12) == none)
+	}
+	o := leaf("given", 5)
+	c.base = none
+	println(generic(o, map[string]Leaf{"a": leaf("in a map", 2)}, func(l Leaf) int { return l.n }))
+	println("the end")
+}

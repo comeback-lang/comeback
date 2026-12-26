@@ -8,6 +8,7 @@ error[E0701]: `c.base` cannot be unwrapped as a value: that would move what it h
    |
 note: a `Base?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.base` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.base` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
 help: to store a copy of its own, write `clone(c.base)`
 help: to take the caller's value over, declare the receiver `sink`
 help: to look at the value where it is, borrow it in a variable of its own, `v := &c.base or { ... }`, and use `v`
@@ -21,6 +22,7 @@ error[E0701]: `c.res` cannot be unwrapped as a value: that would move what it ho
    |             ^^^^^ a `Base ! Err` is moved, not copied
    |
 note: a `Base ! Err` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: this `or` gives the error to its block, and an `Err` is moved: so the whole result is taken out. In `v := &c.res or { ... }` the block borrows the error, and what `c.res` holds stays where it is
 note: this `or` gives the error to its block, and an `Err` is moved: so the whole result is taken out. In `v := &c.res or { ... }` the block borrows the error, and what `c.res` holds stays where it is
 help: to store a copy of its own, write `clone(c.res)`
 help: to take the caller's value over, declare the receiver `sink`

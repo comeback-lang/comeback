@@ -219,11 +219,11 @@ func (c *checker) addressed(arg int32, name string) operand {
 		c.discard(&x)
 		return invalid()
 	}
-	told := len(c.diags)
+	before, told := c.diags, len(c.diags)
 	x := c.borrowed(arg)
 	inner := c.operandOf(arg)
 	if entry := c.entryIn(inner); entry != 0 && c.onlyAbsent(told, entry) {
-		c.diags = c.diags[:told]
+		c.diags = before
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,
 			Message: "`" + name + "` takes the address of a place, and an entry of a map has none that lasts",

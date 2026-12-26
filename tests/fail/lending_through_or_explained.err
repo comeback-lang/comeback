@@ -61,16 +61,14 @@ error[E0419]: `(c.p or { P{x: 1} }).ys` is an array that no variable holds, so n
 note: the block of this `or` gives a value to use instead, and that is in no place: so what `c.p` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
 help: to take the window from the place, let the block leave
 
-error[E0701]: `c.o` cannot be unwrapped as a value: that would move what it holds out of the receiver `c`, which the caller lent
-  at fail/lending_through_or_explained.cb:67:29
+error[E0701]: `(c.o or { panic("none") })` cannot be taken out by a type assertion: that would move it out of the receiver `c`, which the caller lent
+  at fail/lending_through_or_explained.cb:67:28
    |
 67 | func (c C) m() A? { return (c.o or { panic("none") }).(A) }
    |       ~ `c` is declared in the default mode, which borrows it from the caller
-   |                             ^^^ an `I?` is moved, not copied
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^ an `I` is moved, not copied
    |
-note: an `I?` holds an interface value, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to take the caller's value over, declare the receiver `sink`
-help: to look at the value where it is, borrow it in a variable of its own, `v := &c.o or { ... }`, and use `v`
+note: an interface value owns what it holds, so `I` is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 
 error[E1501]: `c.any.(Named) or { panic("none") }` is no place of `c`, and `o2` returns only what it lends from there
   at fail/lending_through_or_explained.cb:71:11
@@ -103,23 +101,9 @@ error[E0701]: `c.bad` cannot be unwrapped as a value: that would move what it ho
    |                                                  ^^^^^ a `Base ! Bad` is moved, not copied
    |
 note: a `Base ! Bad` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: this `or` gives the error to its block, and a `Bad` is moved: so the whole result is taken out. In `v := &c.bad or { ... }` the block borrows the error, and what `c.bad` holds stays where it is
 help: to store a copy of its own, write `clone(c.bad)`
 help: to take the caller's value over, declare the receiver `sink`
 help: to look at the value where it is, borrow it in a variable of its own, `v := &c.bad or { ... }`, and use `v`
 
-error[E0701]: `t.left` cannot be unwrapped as a value: that would move what it holds out of the receiver `t`, which the caller lent
-  at fail/lending_through_or_explained.cb:81:10
-   |
-77 | func (t Tree) Go(key int) *Tree? from t {
-   |       ~ `t` is declared in the default mode, which borrows it from the caller
-  ...
-81 |     return (t.left or { return none }).Go(key)
-   |             ^^^^^^ a `*Tree?` is moved, not copied
-   |
-note: a `*Tree?` holds an owning pointer, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-note: what this `or` gives is what `Go` is called on: a value of its own, so that `Go` would lend a part of that. A variable that borrows it, `v := &t.left or { ... }`, is a place that stays, and `v.Go(...)` lends a part of it
-help: to store a copy of its own, write `clone(t.left)`
-help: to take the caller's value over, declare the receiver `sink`
-help: to look at the value where it is, borrow it in a variable of its own, `v := &t.left or { ... }`, and use `v`
-
-cb: found 11 errors; run `cb explain E0508` to read more about the first
+cb: found 10 errors; run `cb explain E0508` to read more about the first

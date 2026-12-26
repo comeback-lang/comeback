@@ -1,0 +1,53 @@
+base 4 3
+5 11 3
+second 1
+6 2 10
+both
+element 0 4
+element 1 5
+element 2 6
+an int 10
+11 6
+parts 4 -1
+4 4
+3
+2 true 5
+5 100
+4 2
+wholes 0 -1
+l0 1
+entry 6
+read
+held
+only 1
+alone 2
+elsewhere -3 -1 7
+7 -3
+3 3
+bag 3
+2
+list l0
+list l2
+until l0
+12 12
+base 4
+12
+deferred base
+freed local
+found 7
+true
+freed base
+7
+freed in a map
+the end
+freed given
+bag 2
+freed only
+freed alone
+freed first
+freed second
+freed l0
+freed l2
+freed entry
+freed read
+freed held

@@ -44,7 +44,7 @@ func (c *checker) selector(node int32) operand {
 	} else {
 		c.selecting, c.selectedAt = c.strip(n.A), node
 	}
-	x := c.expr(n.A)
+	x := c.readPart(n.A)
 	c.selecting, c.selectedAt = 0, 0
 	if lend || x.typ != types.Invalid && T.HoldsBorrow(x.typ) {
 		// A method value of a view is lent, also of one that no variable holds: it could not
@@ -889,7 +889,7 @@ func (c *checker) index(node int32) operand {
 	if sel := c.strip(n.A); c.tree.Node(sel).Kind == syntax.NodeSelector {
 		c.listed, c.listedCalled = sel, called
 	}
-	x := c.expr(n.A)
+	x := c.readPart(n.A)
 	c.listed, c.listedCalled = 0, false
 	if x.mode == modeMethod && c.info.Funcs[c.info.Objects[x.obj].Func].Template() {
 		// `c.Scale[float64]`: a method with type parameters of its own.
@@ -1079,7 +1079,7 @@ func (c *checker) index(node int32) operand {
 func (c *checker) sliceExpr(node int32) operand {
 	T := &c.info.Types
 	n := c.tree.Node(node)
-	x := c.expr(n.A)
+	x := c.readPart(n.A)
 	c.single(&x)
 	c.defaultType(&x)
 	if c.opensFor(x, func(elem types.Type) bool { return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice) }) {

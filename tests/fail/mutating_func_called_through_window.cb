@@ -1,0 +1,30 @@
+// A call of a `mutating func` counts as a write to the place that holds it, and a window
+// that is made where it is used is only read.
+package main
+
+type Kid struct {
+	hook mutating func(n int) int
+	n    int
+}
+
+type Conf struct {
+	kids []Kid
+	one  Kid?
+	hook (mutating func(n int) int)?
+}
+
+func apply(f mutating func(n int) int) int { return f(1) }
+
+func through(c inout Conf) {
+	println(c.kids[0:1][0].hook(3))
+	println(apply(c.kids[0:1][0].hook))
+	println((c.one or { return }).hook(4))
+	println(apply((c.one or { return }).hook))
+	println((c.hook or { return })(5))
+	println(apply(c.hook or { return }))
+}
+
+func main() {
+	c := Conf{kids: []Kid{}, one: none, hook: none}
+	through(&c)
+}

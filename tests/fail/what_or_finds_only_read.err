@@ -1,0 +1,125 @@
+error[E0410]: `(c.base or { return }).n` is assigned, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:27:2
+   |
+27 |     (c.base or { return }).n = 1
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.base` holds
+   |      ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.base or { ... }`, and change `v`
+
+error[E0410]: `(c.base or { return }).n` is changed, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:28:2
+   |
+28 |     (c.base or { return }).n++
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.base` holds
+   |      ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.base or { ... }`, and change `v`
+
+error[E0410]: `(c.base or { return }).xs[0]` is changed, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:29:2
+   |
+29 |     (c.base or { return }).xs[0] += 2
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.base` holds
+   |      ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.base or { ... }`, and change `v`
+
+error[E0410]: `(c.list[i] or { return }).name` is assigned, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:30:2
+   |
+30 |     (c.list[i] or { return }).name = "x"
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.list[i]` holds
+   |      ~~~~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.list[i] or { ... }`, and change `v`
+
+error[E0410]: `(c.all["a"] or { return }).n` is assigned, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:31:2
+   |
+31 |     (c.all["a"] or { return }).n, i = 3, 4
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.all["a"]` holds
+   |      ~~~~~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.all["a"] or { ... }`, and change `v`
+
+error[E0410]: `(c.any.(Leaf) or { return }).n` is assigned, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:32:2
+   |
+32 |     (c.any.(Leaf) or { return }).n = 5
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.any.(Leaf)` holds
+   |      ~~~~~~~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.any.(Leaf) or { ... }`, and change `v`
+
+error[E0410]: `Grow` changes its receiver, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:36:2
+   |
+36 |     (c.base or { return }).Grow()
+   |     ^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.base` holds
+   |      ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.base or { ... }`, and change `v`
+
+error[E0410]: `Grow` changes its receiver, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:37:2
+   |
+37 |     (c.list[i] or { return }).Grow()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.list[i]` holds
+   |      ~~~~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.list[i] or { ... }`, and change `v`
+
+error[E0410]: `All` lends a place of its receiver to write to, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:38:8
+   |
+38 |     xs := (c.base or { return }).All()
+   |           ^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.base` holds
+   |            ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.base or { ... }`, and change `v`
+
+error[E0410]: `tail[0]` is assigned, but `tail` is a read only window
+  at fail/what_or_finds_only_read.cb:44:2
+   |
+43 |     tail := (c.base or { return }).xs[1:]
+   |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `tail` is a window made without `&`
+44 |     tail[0] = 3
+   |     ^^^^^^^ this would change what `tail` only reads
+   |
+note: `s[a:b]` is a window to read through; `&s[a:b]` is one that elements can be written through, and nothing else may use the slice while it is alive
+help: make the window with `&`
+   |
+43 |     tail := &(c.base or { return }).xs[1:]
+   |             +
+
+error[E0410]: `copy` writes into `(c.base or { return }).xs`, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:45:7
+   |
+45 |     copy((c.base or { return }).xs, tail)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.base` holds
+   |           ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.base or { ... }`, and change `v`
+
+error[E0410]: `clear` writes to `(c.base or { return }).xs`, but what an `or` without an `&` finds is only read
+  at fail/what_or_finds_only_read.cb:46:8
+   |
+46 |     clear((c.base or { return }).xs)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `c.base` holds
+   |            ~~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &c.base or { ... }`, and change `v`
+
+cb: found 12 errors; run `cb explain E0410` to read more about the first

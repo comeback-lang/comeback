@@ -866,7 +866,8 @@ func (c *checker) lentParams(x operand, node int32) []int32 {
 			writes = writes || !through && c.info.Objects[p].Mode == types.ModeInout
 		}
 	}
-	if len(found) < len(ways) || writes && (c.sealed(x.root, node) || c.lenderIn(node)) {
+	// An `or` on the way does not stand in it: with a clause it lends the place itself.
+	if len(found) < len(ways) || writes && (c.locked(x.root) || c.cut(node) != 0 || c.sharedOn(node) != 0 || c.lenderIn(node)) {
 		return none
 	}
 	return found

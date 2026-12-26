@@ -1548,6 +1548,22 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		d.Help = append(d.Help, "where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read")
 		c.report(d)
 		return false
+	case c.cut(node) != 0:
+		cut := c.cut(node)
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": it is reached through `" + c.text(cut) + "`, which is a read only window"
+		d.Related = []diag.Label{{Span: c.span(cut), Text: "this is a window made without `&`"}}
+		d.Help = []string{c.windowNamed(cut), "where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read"}
+		c.report(d)
+		return false
+	case c.foundOn(node) != 0:
+		or := c.foundOn(node)
+		held := c.text(c.tree.Node(or).A)
+		v := c.spare("v", "w", "found")
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": what an `or` without an `&` finds is only read"
+		d.Related = []diag.Label{{Span: c.span(or), Text: "this `or` looks at the value where it is"}}
+		d.Help = []string{"borrow the value first, `" + v + " := &" + held + " or { ... }`, and call the function through `" + v + "`", "where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read"}
+		c.report(d)
+		return false
 	default:
 		c.changes(f.root, node, how)
 		c.wrote(f.root, node)

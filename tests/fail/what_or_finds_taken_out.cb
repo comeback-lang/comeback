@@ -1,0 +1,52 @@
+// An `or` takes the value out of its place where the program wants more than a look at it, and
+// where the value cannot stay: the message says which.
+package main
+
+type Leaf struct {
+	name string
+	xs   []int
+}
+
+type Lost struct {
+	why  string
+	path []string
+}
+
+func (e Lost) Error() string { return e.why }
+
+type Conf struct {
+	base Leaf?
+	more Leaf?
+	kept Leaf?
+	read Leaf ! Lost
+	list [](Leaf?)
+}
+
+func look(l Leaf) int { return len(l.xs) }
+
+func keep(l sink Leaf) int { return len(l.xs) }
+
+func lookAll(ls ...Leaf) int { return len(ls) }
+
+func fallback(c Conf) int {
+	println((c.base or { Leaf{name: "none"} }).name)
+	return look(c.base or { Leaf{name: "none"} })
+}
+
+func moved(c Conf) string {
+	println(look(c.read or { return err.why }))
+	return (c.read or { return err.why }).name
+}
+
+func given(c Conf) int {
+	println(keep(c.base or { return 1 }), lookAll(c.list[0] or { return 2 }))
+	mine := c.more or { return 3 }
+	all := []Leaf{c.kept or { return 4 }}
+	go look(c.base or { return 5 })
+	return len(all) + len(mine.xs)
+}
+
+func main() {
+	c := Conf{base: none, more: none, kept: none, read: Leaf{name: "a"}, list: [](Leaf?){none}}
+	println(fallback(c), moved(c), given(c))
+}

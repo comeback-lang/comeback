@@ -1852,7 +1852,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 		c.expect(n.B, useCalled)
 		lendable := c.lendable
 		c.lendable = c.strip(n.B)
-		x = c.expr(n.B)
+		x = c.readPart(n.B)
 		if c.opensFor(x, c.rangedOver) {
 			over = c.starOf(n.B, x)
 			c.tree.Nodes[node].B = over
