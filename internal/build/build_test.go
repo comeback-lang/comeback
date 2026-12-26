@@ -143,9 +143,9 @@ func TestFrontStagesStopAtTheFirstThatFails(t *testing.T) {
 		text  string
 		codes string
 	}{
-		{"package main\n\nfunc main() {\n\tprinln(\"a)\n}\n", "E0002"},                 // lexical only, though the name is undefined too
-		{"package main\n\nfunc main() {\n\tprinln(\"a\" \"b\")\n}\n", "E0101"},         // syntax only
-		{"package main\n\nfunc work() {}\n\nfunc main() {\n\tgo work()\n}\n", "E0199"}, // not in this version, and nothing else
+		{"package main\n\nfunc main() {\n\tprinln(\"a)\n}\n", "E0002"},         // lexical only, though the name is undefined too
+		{"package main\n\nfunc main() {\n\tprinln(\"a\" \"b\")\n}\n", "E0101"}, // syntax only
+		{"package main\n\nfunc main() {\n\tgoto done\n}\n", "E0199"},           // not in this version, and nothing else
 		{"package main\n\nfunc main() {\n\tprinln(\"a\")\n\tprinln(\"b\")\n}\n", "E0201 E0201"},
 		{"package main\n\nfunc main() {\n\tprintln(\"a)\n\tprintln(\"b\" \"c\")\n}\n", "E0002 E0101"}, // two mistakes, two messages
 	}

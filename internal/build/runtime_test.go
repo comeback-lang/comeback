@@ -98,7 +98,7 @@ func TestRuntimeIsCorrectOnEveryTarget(t *testing.T) {
 // what the package `runtime` is there for, and looks for each function of it that the
 // emitter calls by name.
 func TestEmitterFindsWhatItCallsOfRuntime(t *testing.T) {
-	const text = `package main
+	const whole = `package main
 
 import "unsafe"
 
@@ -126,10 +126,15 @@ func main() {
 	s := Idle
 	unsafe { *unsafe.Ptr[int](unsafe.Addr(&s)) = 7 }
 	println(name(s))
+	go println(name(s))
 	panic(1)
 }
 `
 	for _, on := range every {
+		text := whole
+		if on.WASI {
+			text = strings.Replace(text, "\tgo println(name(s))\n", "", 1)
+		}
 		program, held := withRuntime(t, text, on)
 		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots())), emit.Options{Target: on})
 		for _, root := range emit.Roots() {
@@ -181,6 +186,49 @@ func TestProgramKeepsWhatItReachesOfRuntime(t *testing.T) {
 		}
 		if shown, whole := strings.Count(mir.Text(p), "main.box.Get("), strings.Count(mir.Text(program), "main.box.Get("); shown != whole {
 			t.Errorf("%d places name the method, and %d did", shown, whole)
+		}
+	}
+}
+
+// TestRecordsOfGoroutines: the emitter lays out the top of every stack, and the routines that
+// switch between two of them read and write there. The package says what stands where.
+func TestRecordsOfGoroutines(t *testing.T) {
+	for _, on := range every {
+		if on.WASI {
+			continue // no program has a goroutine beside the first
+		}
+		program, _ := withRuntime(t, "package main\n\nfunc main() {}\n", on)
+		T := program.Types
+		structs := map[string]types.Type{}
+		for x := types.Type(0); int(x) < T.NumTypes(); x++ {
+			if T.Kind(x) == types.KindNamed {
+				structs[T.Name(x)] = x
+			}
+		}
+		if size := T.Size(structs["routine"], on.Layout); size != rtir.StackRecord {
+			t.Errorf("%s/%s: a `routine` takes %d bytes, and the top of a stack has %d for it", on.System, on.Processor, size, rtir.StackRecord)
+		}
+		if size := T.Size(structs["scheduler"], on.Layout); size == 0 || size > rtir.ScheduleStorage {
+			t.Errorf("%s/%s: the `scheduler` takes %d bytes, and the storage has %d", on.System, on.Processor, size, rtir.ScheduleStorage)
+		}
+		for i, name := range []string{"sp", "fake"} {
+			if f := T.Field(T.Underlying(structs["routine"]), i); f.Name != name {
+				t.Errorf("the switch uses `%s` of a `routine` as its field %d, which is `%s`", name, i, f.Name)
+			}
+		}
+		found := false
+		form := T.Underlying(structs["routine"])
+		for i := 0; i < T.NumFields(form); i++ {
+			if T.Field(form, i).Name != "limit" {
+				continue
+			}
+			found = true
+			if at := T.Offset(form, i, on.Layout); at != rtir.StackRecord-rtir.StackLimit {
+				t.Errorf("%s/%s: the limit is at %d of a `routine`, and every function looks for it at %d", on.System, on.Processor, at, rtir.StackRecord-rtir.StackLimit)
+			}
+		}
+		if !found {
+			t.Error("a `routine` has no limit")
 		}
 	}
 }

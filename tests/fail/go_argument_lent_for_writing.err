@@ -1,0 +1,40 @@
+error[E1601]: `go` cannot lend `buf` to a goroutine
+  at fail/go_argument_lent_for_writing.cb:15:10
+   |
+ 7 | func fill(buf inout []int) { buf[0] = 1 }
+   |           ~~~ `buf` of `fill` is `inout`
+  ...
+15 |     go fill(&buf)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |             ^^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine `buf`, start a function literal that uses it: `go func() { fill(&buf) }()`. The literal takes `buf` over
+
+error[E1601]: `go` cannot lend `buf` to a goroutine
+  at fail/go_argument_lent_for_writing.cb:16:10
+   |
+ 9 | func grow(buf inout var []int) { buf = append(buf, 1) }
+   |           ~~~ `buf` of `grow` is `inout`
+  ...
+16 |     go grow(&buf)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |             ^^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine `buf`, start a function literal that uses it: `go func() { grow(&buf) }()`. The literal takes `buf` over
+
+error[E1601]: `go` cannot lend `c` to a goroutine
+  at fail/go_argument_lent_for_writing.cb:18:11
+   |
+11 | func count(c inout Counter) { c.n++ }
+   |            ~ `c` of `count` is `inout`
+  ...
+18 |     go count(&c)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |              ^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := c`, and start a function literal that uses it: `go func() { count(&mine) }()`. This function does not see what becomes of it
+
+cb: found 3 errors; run `cb explain E1601` to read more about the first

@@ -165,8 +165,8 @@ func typeKinds() map[string]*shape {
 // it. A program leaves out its source text and the names it hides, which only messages
 // use, and adds the format and the version of the form. A function leaves out what only
 // the messages about it use: the instance it is, where the program asked for that
-// instance, whether it is the body of a loop over a function, and whether it is a literal
-// that is called at most once. What says that it is rare, or small, is set after the form
+// instance, whether it is the body of a loop over a function, whether it is a literal
+// that is called at most once, and whether a goroutine runs it. What says that it is rare, or small, is set after the form
 // is written. A local leaves out which `once func` it is the one call of:
 // it is a value that is moved, and the rules on moves need to know no more.
 func TestJSONWritesEveryField(t *testing.T) {
@@ -181,7 +181,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "handed", "from", "fromSelf", "clause", "carrier", "cold", "part", "small"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "carrier", "cold", "part", "small"}, nil},
 		{Local{}, localShape, []string{"borrow", "carried", "once", "slot"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},

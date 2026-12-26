@@ -17,6 +17,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
+	"github.com/comeback-lang/comeback/internal/target"
 )
 
 // made is a program of the run suite as the checks of TestEveryRunProgram are given it: its
@@ -108,7 +109,11 @@ func lowered(t *testing.T, path string, text string) mir.Program {
 
 func emitText(t *testing.T, path string, text string, opts emit.Options) string {
 	t.Helper()
-	return emit.Emit(lowered(t, path, text), opts)
+	program, diags := build.MiddleFor(source.New(path, text), target.Or(opts.Target))
+	if len(diags) != 0 {
+		t.Fatalf("%s: %s", path, diags[0].Message)
+	}
+	return emit.Emit(program, opts)
 }
 
 // own returns the IR without comments and without the text of string constants,
@@ -194,11 +199,16 @@ func TestOnlyWhatIsUsed(t *testing.T) {
 	}
 }
 
-// bare reports whether a line of the IR opens the routine that enters a stack. It is written
-// in the instructions of the machine, has no frame to probe, and touches no memory that the
-// sanitizer watches.
+// bare reports whether a line of the IR opens one of the three routines that go from one stack
+// to another. They are written in the instructions of the machine, have no frame to probe, and
+// touch no memory that the sanitizer watches.
 func bare(line string) bool {
-	return strings.HasPrefix(line, "define internal i32 @cb.stack.enter(") && strings.Contains(line, " naked ")
+	name, found := strings.CutPrefix(line, "define internal ")
+	if !found || !strings.Contains(line, " naked ") {
+		return false
+	}
+	return strings.HasPrefix(name, "i32 @cb.stack.enter(") || strings.HasPrefix(name, "void @cb.go.change(") ||
+		strings.HasPrefix(name, "void @cb.go.begin(")
 }
 
 // sanitizeMarksEveryFunction: the sanitizer only watches the functions that are

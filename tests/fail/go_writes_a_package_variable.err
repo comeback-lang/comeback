@@ -1,0 +1,43 @@
+error[E0410]: a goroutine cannot write the package variable `total`
+  at fail/go_writes_a_package_variable.cb:8:14
+  |
+8 |     go func() { total++ }()
+  |        ~~~~ a goroutine runs this function literal, and may run on when the function around it has returned, so the literal owns what it captures
+  |                 ^^^^^ the goroutine runs once the program is initialized
+  |
+note: package variables are written only while the program is initialized: by their own values and by `init`. From then on every goroutine reads them, and none has to wait for another
+help: compute the value without `go`, while the program is initialized
+
+error[E0410]: a goroutine cannot write the package variable `names`
+  at fail/go_writes_a_package_variable.cb:9:14
+  |
+9 |     go func() { names = append(names, "a") }()
+  |        ~~~~ a goroutine runs this function literal, and may run on when the function around it has returned, so the literal owns what it captures
+  |                 ^^^^^ the goroutine runs once the program is initialized
+  |
+note: package variables are written only while the program is initialized: by their own values and by `init`. From then on every goroutine reads them, and none has to wait for another
+help: compute the value without `go`, while the program is initialized
+
+error[E0410]: a goroutine cannot write the package variable `total`
+  at fail/go_writes_a_package_variable.cb:11:15
+   |
+11 |         go func() { total = 3 }()
+   |            ~~~~ a goroutine runs this function literal, and may run on when the function around it has returned, so the literal owns what it captures
+   |                     ^^^^^ the goroutine runs once the program is initialized
+   |
+note: package variables are written only while the program is initialized: by their own values and by `init`. From then on every goroutine reads them, and none has to wait for another
+help: compute the value without `go`, while the program is initialized
+
+error[E0410]: `total` is assigned, but the package variable `total` is read only once the program is initialized
+  at fail/go_writes_a_package_variable.cb:17:14
+   |
+ 3 | var total int
+   |     ~~~~~ `total` is a package variable
+  ...
+17 |     go func() { total = 2 }()
+   |                 ^^^^^ this runs after `total` was frozen
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: declare `total` as a local variable of `main`, and pass it with `&` to the functions that change it
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

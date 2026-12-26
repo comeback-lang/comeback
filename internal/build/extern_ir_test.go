@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/emit"
-	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/target"
@@ -31,8 +30,7 @@ func everyTarget() map[string]target.Target {
 // irFor returns the LLVM IR of a program of one file, built for a target.
 func irFor(t *testing.T, text string, on target.Target) string {
 	t.Helper()
-	prog, found := load.Single(source.New("p.cb", text), target.Native)
-	program, _, diags := middle(prog, found, on, true, false)
+	program, diags := MiddleFor(source.New("p.cb", text), on)
 	if len(diags) != 0 {
 		t.Fatalf("%s: %s", on.Shown(), diags[0].Message)
 	}

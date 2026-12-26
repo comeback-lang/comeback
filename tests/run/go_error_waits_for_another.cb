@@ -1,0 +1,44 @@
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// The report of a panic asks the value for its text. The method waits for another goroutine,
+// and one that panics meanwhile stands still: the program ends once, with the first report. The
+// method does not wait for ever, since the other goroutine may be the one that panics.
+
+type Late struct{ ready unsafe.Ptr[bool] }
+
+func (l Late) Error() string {
+	unsafe {
+		for turns := 0; turns < 1000 && !*l.ready; turns++ {
+			runtime.Yield()
+		}
+	}
+	println("the method has its answer")
+	return "the answer came late"
+}
+
+func answer(ready unsafe.Ptr[bool]) {
+	for range 3 {
+		runtime.Yield()
+	}
+	println("the answer")
+	unsafe { *ready = true }
+}
+
+func main() {
+	ready := false
+	at := unsafe.Addr(&ready)
+	go func() { panic(Late{ready: at}) }()
+	go answer(at)
+	go func() {
+		runtime.Yield()
+		panic("this one is not reported")
+	}()
+	for {
+		runtime.Yield()
+	}
+}

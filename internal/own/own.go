@@ -374,7 +374,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is given away here, by a function literal that takes it over"
 		}
 	}
-	taken := false
+	taken, ships, shipped, changed := false, false, source.Span{}, false
 	if move.stmt >= 0 {
 		// A function value that is kept owns what it captured.
 		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvClosure && s.Func >= 0 && int(s.Func) < len(c.p.Funcs) {
@@ -384,6 +384,10 @@ func (c *checker) noValue(facts Facts, pr problem) {
 				into = "function literal"
 			}
 			label.Text = "`" + goneName + "` is moved here, into the " + into + ", which may be called later and so owns what it holds"
+			if callee := c.p.Funcs[s.Func]; callee.Shipped {
+				label.Text = "`" + goneName + "` is moved here, into the function literal: a goroutine is given the literal, which therefore owns what it holds"
+				ships, shipped, changed = true, callee.Kept, c.changedBy(s, gone)
+			}
 		}
 	}
 	// The value went into the call of a method that an interface lists as `sink`.
@@ -400,6 +404,20 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is given to the deferred call here, which holds it until the function returns"
 		}
 	}
+	// The value went to a goroutine: as a part of its call, or with the literal that it runs.
+	as, changes := c.startedWith(move, gone)
+	started := as != startedNot
+	if ships {
+		as, changes = startedHeld, changed
+	}
+	if started {
+		slot, taken = false, false
+		label.Text = "`" + goneName + "` is moved into the goroutine here"
+		if as == startedLiteral {
+			label.Text += ", whose function uses it"
+			label.Span = c.word(label.Span)
+		}
+	}
 	if maybe && pr.how != howPart && pr.here != pr.from {
 		d.Primary.Text = "`" + goneName + "` may hold no value here"
 	}
@@ -413,11 +431,17 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		}
 	} else {
 		d.Related = []diag.Label{label}
+		if shipped.End > shipped.Start && shipped != pr.span {
+			d.Related = append(d.Related, diag.Label{Span: shipped, Text: "the goroutine is given the function here"})
+		}
 		d.HelpAt = move.span // what keeps the value is written where it is moved
 	}
 	d.Notes = []string{T.WhyMoves(t) + ": each value has one owner, and a value that is moved is no longer where it was"}
 	if c.spread(move) {
 		d.Notes = append(d.Notes, "`append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied")
+	}
+	if started || ships {
+		d.Notes = append(d.Notes, diag.GoGives)
 	}
 	if slot {
 		d.Notes = append(d.Notes, "a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not")
@@ -437,6 +461,8 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	case again && pr.here == pr.from && whileThere(c.header(move.span)):
 		d.Notes = append(d.Notes, "a loop that runs while `"+goneName+"` holds a value takes the value out before each turn, so each turn has to leave in `"+goneName+"` what the next one finds")
 		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or `none` to end the loop"}
+	case again && (started || ships):
+		d.Help = c.forGoroutine(goneName, t, as, changes, c.isParam(pr.place))
 	case again:
 		d.Help = []string{"give `" + goneName + "` a new value before the turn ends, or move it once, outside the loop"}
 	case !goneHeld && whole && whileThere(c.header(move.span)):
@@ -453,6 +479,18 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			d.Notes = append(d.Notes, goesWhole)
 			d.Help = []string{"name the fields of `" + usedName + "` in the other function literal as well, in place of `" + usedName + "`"}
 		}
+	case started || ships:
+		d.Help = c.forGoroutine(goneName, t, as, changes, c.isParam(pr.place))
+		use := "use `" + goneName + "` before the goroutine is started"
+		if ships {
+			use = "use `" + goneName + "` before the function literal is made"
+		} else if c.p.File.LineOf(pr.span.Start) == c.p.File.LineOf(move.span.Start) {
+			use = "use `" + goneName + "` in a statement of its own, before the `go` statement"
+		}
+		if len(d.Help) > 0 {
+			use = "or " + use
+		}
+		d.Help = append(d.Help, use)
 	default:
 		more := c.moreOwners(pr, move, goneName, t)
 		if strings.HasPrefix(more, "`shared(") {

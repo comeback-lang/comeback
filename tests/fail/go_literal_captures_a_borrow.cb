@@ -1,0 +1,19 @@
+package main
+
+func each(n inout int) {
+	go func() { n++ }()
+	go func() { println(n) }()
+}
+
+func lent(xs []int) {
+	go func() { println(len(xs)) }()
+}
+
+func main() {
+	n := 1
+	each(&n)
+	xs := []int{1, 2, 3}
+	lent(xs)
+	w := xs[1:]
+	go func() { println(len(w)) }()
+}

@@ -548,6 +548,11 @@ func (l *lowerer) closure(t types.Type, fn int32, held []mir.Arg, owning bool, s
 
 // funcLit lowers a function literal that is not called where it is written.
 func (l *lowerer) funcLit(node int32) mir.Operand {
+	return l.literalAs(node, l.typeOf(node))
+}
+
+// literalAs is funcLit for a literal that becomes a value of the function type t.
+func (l *lowerer) literalAs(node int32, t types.Type) mir.Operand {
 	fi, ok := l.literal(node)
 	if !ok {
 		broken("a function literal the checker did not record")
@@ -555,7 +560,7 @@ func (l *lowerer) funcLit(node int32) mir.Operand {
 	owning := l.info.Funcs[fi].Escapes
 	span := l.span(node)
 	held, sources := l.capturedWith(fi, owning, span)
-	o := l.closure(l.typeOf(node), l.funcAt[fi], held, owning, span)
+	o := l.closure(t, l.funcAt[fi], held, owning, span)
 	if owning && l.info.Funcs[fi].Returned {
 		// A function with `from` returns the literal: it borrows what the clause
 		// names, and is used through a carrier until it is returned.

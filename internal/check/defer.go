@@ -172,7 +172,7 @@ func (c *checker) deferredError(node int32, keyword source.Span, x operand) {
 		// call for the function.
 		d.Help = append(d.Help, "`"+c.info.Funcs[call.Func].Name+"` takes its receiver over, so it is called where the value is last used, not deferred: write `"+text+" or { ... }` there")
 	} else {
-		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + text + " }()", Text: "to discard the error on purpose, defer a function literal that says so"})
+		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(n.A), Replacement: "func() { " + blanks + " = " + c.tree.Text(n.A) + " }()", Text: "to discard the error on purpose, defer a function literal that says so"})
 		d.Help = append(d.Help, "to handle the error, defer a function literal that does: `defer func() { "+text+" or { ... } }()`")
 	}
 	c.report(d)

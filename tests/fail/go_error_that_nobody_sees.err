@@ -1,0 +1,86 @@
+error[E0504]: the value of `f()` is dropped, and it may hold an error: a goroutine has nobody to return it to
+  at fail/go_error_that_nobody_sees.cb:14:5
+   |
+13 | func start[R returnable](f sink func() R) {
+   |            ~ `R` is declared here, with the constraint `returnable`
+14 |     go f()
+   |     ~~ the function goes on, and does not see what the call returns
+   |        ^^^ this call gives an `R`, which may stand for a result type, and nothing looks at it
+   |
+note: `R` has the constraint `returnable`, which admits result types such as `int ! error`: what it stands for is known where the function is called, and not here
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to discard the value on purpose, with the error it may hold, start a function literal that says so: `go func() { _ = f() }()`
+
+error[E0504]: the error of `save("a")` is ignored: a goroutine has nobody to return it to
+  at fail/go_error_that_nobody_sees.cb:19:5
+   |
+19 |     go save("a")
+   |     ~~ the function goes on, and does not see what the call returns
+   |        ^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle the error, start a function literal that does: `go func() { save("a") or { ... } }()`
+help: to discard the error on purpose, start a function literal that says so
+   |
+19 |     go func() { _ = save("a") }()
+   |        ++++++++++++           +++
+
+error[E0504]: the error of `load("b")` is ignored: a goroutine has nobody to return it to
+  at fail/go_error_that_nobody_sees.cb:20:5
+   |
+20 |     go load("b")
+   |     ~~ the function goes on, and does not see what the call returns
+   |        ^^^^^^^^^ this call can fail with a `Full`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle the error, start a function literal that does: `go func() { load("b") or { ... } }()`
+help: to discard the error on purpose, start a function literal that says so
+   |
+20 |     go func() { _ = load("b") }()
+   |        ++++++++++++           +++
+
+error[E0504]: the error of `func() (! error) { return Full{} }()` is ignored: a goroutine has nobody to return it to
+  at fail/go_error_that_nobody_sees.cb:21:5
+   |
+21 |     go func() (! error) { return Full{} }()
+   |     ~~ the function goes on, and does not see what the call returns
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle the error, start a function literal that does: `go func() { func() (! error) { return Full{} }() or { ... } }()`
+help: to discard the error on purpose, start a function literal that says so
+   |
+21 |     go func() { _ = func() (! error) { return Full{} }() }()
+   |        ++++++++++++                                      +++
+
+error[E0504]: the error of `save("the whole of a long argument go...` is ignored: a goroutine has nobody to return it to
+  at fail/go_error_that_nobody_sees.cb:22:5
+   |
+22 |     go save("the whole of a long argument goes into the fix")
+   |     ~~ the function goes on, and does not see what the call returns
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle the error, start a function literal that does: `go func() { save("the whole of a long argument go... or { ... } }()`
+help: to discard the error on purpose, start a function literal that says so
+   |
+22 |     go func() { _ = save("the whole of a long argument goes into the fix") }()
+   |        ++++++++++++                                                        +++
+
+error[E0504]: the error of `func(path string) (! error) { ...` is ignored: a goroutine has nobody to return it to
+  at fail/go_error_that_nobody_sees.cb:23:5
+   |
+23 |     go func(path string) (! error) {
+   |     ~~ the function goes on, and does not see what the call returns
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle the error, start a function literal that does: `go func() { func(path string) (! error) { ... or { ... } }()`
+help: to discard the error on purpose, start a function literal that says so
+   |
+23 |     go func() { _ = func(path string) (! error) {
+   |        ++++++++++++
+25 |     }("d") }()
+   |            +++
+
+cb: found 6 errors; run `cb explain E0504` to read more about the first

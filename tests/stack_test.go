@@ -445,6 +445,30 @@ func main() {
   (calls)
   called from replaced.cb:23:2, in main.main
 ` + endless + replacedPanics},
+	{name: "routine", source: `import "runtime"
+
+type worker struct {
+	id int
+}
+
+func (w worker) down(n int) int {
+	if n%50 == 0 {
+		runtime.Yield()
+	}
+	return w.down(n+1) + 1
+}
+
+func main() {
+	go worker{id: 1}.down(1)
+	println("main goes on")
+	for {
+		runtime.Yield()
+	}
+}
+`, stdout: "main goes on\n", stderr: overflow + `  at routine.cb:9:1, in main.worker.down
+  called from inside main.worker.down, which starts at routine.cb:9:1
+  (calls)
+` + endless},
 	{name: "nested", also: []string{"`map[string]Dir`"}, source: `type Dir struct {
 	name string
 	dirs map[string]Dir
@@ -515,6 +539,11 @@ func TestStackOverflowIsReported(t *testing.T) {
 					if written := regexp.MustCompile("`[^` ]*(Tree|Dir)`").FindString(want); !strings.Contains(got, written) {
 						got = strings.Replace(got, name, written, 1)
 					}
+				}
+				if p.name == "mutual" && got != want {
+					// Which of the two is at the end when the stack is depends on their frames, and
+					// so on the processor and on clang.
+					want = strings.NewReplacer("main.even", "main.odd", "main.odd", "main.even", "mutual.cb:3:1", "mutual.cb:7:1", "mutual.cb:7:1", "mutual.cb:3:1").Replace(want)
 				}
 				if res.Exit != 2 || res.Stdout != stdout || got != want {
 					t.Errorf("status %d, stdout %q, want 2 and %q\n%s\nwant\n%s", res.Exit, res.Stdout, stdout, got, want)
@@ -988,10 +1017,10 @@ func TestHandlerOfCIsKept(t *testing.T) {
 		stderr   string
 	}{
 		{"elsewhere", "at - at + 8", 77, "seen in C\n"},
-		{"below", "at - at%(1<<20) - 1", 2, "fatal error: stack overflow: a goroutine may use 1 MB of stack\n"},
+		{"below", "at - at%(1<<20) + 65535", 2, "fatal error: stack overflow: a goroutine may use 1 MB of stack\n"},
 	} {
 		path := filepath.Join(dir, test.name+".cb")
-		text := strings.Replace(belowTheStack, "at - at%(1<<20) - DISTANCE", test.at, 1)
+		text := strings.Replace(belowTheStack, "at - at%(1<<20) + PLACE", test.at, 1)
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -1010,8 +1039,8 @@ func TestHandlerOfCIsKept(t *testing.T) {
 }
 
 // belowTheStack touches the guard, which is what a function of C does that needs more stack
-// than is left. The low end of a stack is a multiple of its size. A program has a stack of its
-// own when it has a function that calls itself.
+// than is left. It is the lowest 64 KB of a stack, whose low end is a multiple of its size. A
+// program has a stack of its own when it has a function that calls itself.
 const belowTheStack = `package main
 
 import "unsafe"
@@ -1031,7 +1060,33 @@ func main() {
 	println(count(3))
 	x := 1
 	at := uintptr(unsafe.Pointer(unsafe.Addr(&x)))
-	println(touch(at - at%(1<<20) - DISTANCE))
+	println(touch(at - at%(1<<20) + PLACE))
+}
+`
+
+// belowAnother does the same on the stack of a goroutine that `main` has started.
+const belowAnother = `package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+func touch(at uintptr) int {
+	unsafe { return int(*unsafe.Ptr[int8](unsafe.Pointer(at))) }
+}
+
+func reach(place uintptr) {
+	x := 1
+	at := uintptr(unsafe.Pointer(unsafe.Addr(&x)))
+	println(touch(at - at%(1<<20) + place))
+}
+
+func main() {
+	go println("the first")
+	go reach(PLACE)
+	runtime.Yield()
+	println("not reached")
 }
 `
 
@@ -1043,41 +1098,120 @@ func TestFaultBelowTheStackIsReported(t *testing.T) {
 		t.Skip("golden suite is off; run `just golden`")
 	}
 	run := runner(os.Getenv("CB_BIN"))
-	report := "fatal error: stack overflow: a goroutine may use 1 MB of stack\n  inside main.touch, which starts at below.cb:5:1\n  called from inside main.main, which starts at below.cb:16:1\nnote: a function of C that is called here took more than was left; a program that needs more stack is built with `--stack-size=8MB`\n"
-	if runtime.GOOS == "darwin" {
-		// The unwinder starts where the function that faulted returns to, and not at the fault.
-		report = strings.Replace(report, "main.touch, which starts at below.cb:5:1", "main.main, which starts at below.cb:16:1", 1)
-	}
-	for _, distance := range []string{"1", "65536", ""} {
+	const first, last = "fatal error: stack overflow: a goroutine may use 1 MB of stack\n", "note: a function of C that is called here took more than was left; a program that needs more stack is built with `--stack-size=8MB`\n"
+	inMain := []string{"main.touch, which starts at below.cb:5:1", "main.main, which starts at below.cb:16:1"}
+	inAnother := []string{"main.touch, which starts at below.cb:8:1", "main.reach, which starts at below.cb:12:1"}
+	for _, test := range []struct {
+		name, text, place string
+		calls             []string // none where the fault is no overflow
+		before            string   // what the program has printed until then
+	}{
+		{"the low end of the stack of main", belowTheStack, "0", inMain, "3\n"},
+		{"the high end of its guard", belowTheStack, "65535", inMain, "3\n"},
+		{"an address near 0, in main", belowTheStack, "8 - at + at%(1<<20)", nil, "3\n"},
+		{"the low end of the stack of a goroutine", belowAnother, "0", inAnother, "the first\n"},
+		{"the high end of that guard", belowAnother, "65535", inAnother, "the first\n"},
+		{"the middle of a stack that no goroutine has had", belowAnother, "100<<20 + 1<<19", nil, "the first\n"},
+		{"the low end of one", belowAnother, "100 << 20", nil, "the first\n"},
+	} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "below.cb")
-		text := strings.Replace(belowTheStack, "DISTANCE", distance, 1)
-		if distance == "" {
-			text = strings.Replace(belowTheStack, "at - at%(1<<20) - DISTANCE", "at - at + 8", 1)
-		}
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(strings.Replace(test.text, "PLACE", test.place, 1)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if res, err := run([]string{"build", "-o", filepath.Join(dir, "below"), path}); err != nil || res.Exit != 0 {
 			t.Fatalf("%v, status %d\n%s", err, res.Exit, res.Stderr)
 		}
 		cmd := exec.Command(filepath.Join(dir, "below"))
-		var stderr strings.Builder
-		cmd.Stderr = &stderr
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
-			t.Fatalf("a program that touches what it may not ends with %v", err)
+			t.Fatalf("%s: a program that touches what it may not ends with %v", test.name, err)
 		}
-		if distance == "" {
-			if exit.ExitCode() != -1 || stderr.String() != "" {
-				t.Errorf("a fault at another address: status %d, not a signal, and the report is\n%s", exit.ExitCode(), stderr.String())
+		status, report := -1, "" // a signal
+		if len(test.calls) > 0 {
+			calls := test.calls
+			if runtime.GOOS == "darwin" {
+				// The unwinder starts where the function that faulted returns to, and not at the
+				// fault: the function that called it stands in its place too.
+				calls = []string{calls[1], calls[1]}
 			}
-			continue
+			status, report = 2, first+"  inside "+strings.Join(calls, "\n  called from inside ")+"\n"+last
 		}
-		if exit.ExitCode() != 2 || stderr.String() != report {
-			t.Errorf("%s bytes below the stack: status %d, and the report is\n%s\nwant\n%s", distance, exit.ExitCode(), stderr.String(), report)
+		if exit.ExitCode() != status || stderr.String() != report || stdout.String() != test.before {
+			t.Errorf("%s: status %d, and the output is\n%s%s\nwant status %d and\n%s%s", test.name, exit.ExitCode(), stdout.String(), stderr.String(), status, test.before, report)
 		}
+	}
+}
+
+// holds starts a goroutine, and then more of them than there is room for, or keeps values.
+const holds = `package main
+
+import "runtime"
+
+func values(n int) {
+	keep := [][]int{}
+	for range n {
+		keep = append(keep, make([]int, 1<<17))
+	}
+	println(len(keep), "values")
+}
+
+func main() {
+	go println("the first")
+	runtime.Yield()
+	values(VALUES)
+	for range 1 << 40 {
+		go func() {
+			for {
+				runtime.Yield()
+			}
+		}()
+	}
+}
+`
+
+// TestRoomForStacks: where a limit is set for the addresses of a program, the stacks of its
+// goroutines leave most of them to its values. Where no stack is left, the report says why.
+func TestRoomForStacks(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("golden suite is off; run `just golden`")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("the limit on addresses is one of Linux")
+	}
+	run := runner(os.Getenv("CB_BIN"))
+	const none = "fatal error: there is no room for the stack of another goroutine: the program has "
+	for _, test := range []struct {
+		name, size, limit, values string
+		stdout, report, note      string
+	}{
+		{"a limit on addresses", "1MB", "1500000", "1000", "the first\n1000 values\n", none, "note: the system gave no more: `ulimit -v` and `ulimit -d` limit what a program can have\n"},
+		{"the largest stacks", "1GB", "unlimited", "1", "the first\n1 values\n", none + "4097 goroutines that have not ended\n", "note: a program can have 4096 goroutines beside the first with stacks of this size, and more with a smaller `--stack-size`\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "holds.cb")
+			if err := os.WriteFile(path, []byte(strings.Replace(holds, "VALUES", test.values, 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			program := filepath.Join(dir, "holds")
+			if res, err := run([]string{"build", "--stack-size=" + test.size, "-o", program, path}); err != nil || res.Exit != 0 {
+				t.Fatalf("%v, status %d\n%s", err, res.Exit, res.Stderr)
+			}
+			cmd := exec.Command("sh", "-c", "ulimit -v "+test.limit+" && exec \"$0\"", program)
+			var stdout, stderr strings.Builder
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 2 || stdout.String() != test.stdout || !strings.HasPrefix(stderr.String(), test.report) || !strings.HasSuffix(stderr.String(), test.note) {
+				t.Errorf("%v, and the output is\n%s%s", err, stdout.String(), stderr.String())
+			}
+		})
 	}
 }
 

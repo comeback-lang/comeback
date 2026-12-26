@@ -1,0 +1,184 @@
+error[E0410]: `count` changes its argument, and a goroutine cannot write the package variable `total`
+  at fail/go_lends_in_other_ways.cb:29:12
+   |
+14 | var total int
+   |     ~~~~~ `total` is a package variable
+  ...
+29 |     go count(&total)
+   |     ~~ started here
+   |               ^^^^^ the goroutine runs once the program is initialized
+   |
+note: package variables are written only while the program is initialized: by their own values and by `init`. From then on every goroutine reads them, and none has to wait for another
+help: call `count` without `go`: `init` may write the variable
+
+error[E0410]: `add` changes its argument, and a goroutine cannot write the package variable `names`
+  at fail/go_lends_in_other_ways.cb:30:10
+   |
+16 | var names []string
+   |     ~~~~~ `names` is a package variable
+  ...
+30 |     go add(&names, "a")
+   |     ~~ started here
+   |             ^^^^^ the goroutine runs once the program is initialized
+   |
+note: package variables are written only while the program is initialized: by their own values and by `init`. From then on every goroutine reads them, and none has to wait for another
+help: call `add` without `go`: `init` may write the variable
+
+error[E1601]: `go` cannot lend `n` to a goroutine
+  at fail/go_lends_in_other_ways.cb:35:11
+   |
+18 | func count(n inout int) { n++ }
+   |            ~ `n` of `count` is `inout`
+  ...
+35 |     go count(&n)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |              ^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := n`, and start a function literal that uses it: `go func() { count(&mine) }()`. This function does not see what becomes of it
+
+error[E1601]: `go` cannot lend `d` to a goroutine
+  at fail/go_lends_in_other_ways.cb:36:10
+   |
+22 | func fill(d inout Doc) { d.lines = append(d.lines, "x") }
+   |           ~ `d` of `fill` is `inout`
+  ...
+36 |     go fill(&d)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |             ^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine a copy, make one before the `go` statement, `mine := clone(d)`, and start a function literal that uses it: `go func() { fill(&mine) }()`
+help: to take the value over, declare the parameter `sink`: `d sink Doc`; the caller then gives it away. Then start a function literal that uses `d`: `go func() { fill(&d) }()`
+
+error[E1601]: `go` cannot lend `j` to a goroutine
+  at fail/go_lends_in_other_ways.cb:37:9
+   |
+26 | func set(j inout Job) {}
+   |          ~ `j` of `set` is `inout`
+  ...
+37 |     go set(&j)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |            ^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to take the value over, declare the parameter `sink`: `j sink Job`; the caller then gives it away. Then start a function literal that uses `j`: `go func() { set(&j) }()`
+
+error[E1601]: `go` cannot lend `n` to a goroutine
+  at fail/go_lends_in_other_ways.cb:42:11
+   |
+18 | func count(n inout int) { n++ }
+   |            ~ `n` of `count` is `inout`
+  ...
+42 |     go count(n)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |              ^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := n`, and start a function literal that uses it: `go func() { count(&mine) }()`. This function does not see what becomes of it
+
+error[E0802]: parameter `n` of `count` is `inout`, so the argument is written with `&`
+  at fail/go_lends_in_other_ways.cb:43:11
+   |
+18 | func count(n inout int) { n++ }
+   |            ~ declared `inout` here
+  ...
+43 |     go count(2)
+   |              ^ the function may change this
+   |
+note: an `inout` parameter borrows the caller's value for writing; the `&` shows, where the call is made, that the value may come back changed
+help: store the value in a variable, and pass the variable with `&`
+
+error[E0801]: `&` marks an argument that the function may change, and parameter `d` of `show` is not `inout`
+  at fail/go_lends_in_other_ways.cb:45:10
+   |
+24 | func show(d Doc) { println(d.name) }
+   |           ~ declared here without `inout`
+  ...
+45 |     go show(&d)
+   |             ^ the function only reads its argument
+   |
+help: remove the `&`
+   |
+45 |     go show(&d)
+   |             -
+
+error[E1601]: `go` cannot lend `d.lines` to a goroutine
+  at fail/go_lends_in_other_ways.cb:46:9
+   |
+20 | func add(xs inout var []string, x string) { xs = append(xs, x) }
+   |          ~~ `xs` of `add` is `inout`
+  ...
+46 |     go add(&d.lines, "a")
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |            ^^^^^^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine `d.lines`, start a function literal that uses it: `go func() { add(&d.lines, "a") }()`. The literal takes `d.lines` over
+
+error[E1601]: `go` cannot lend `docs[i]` to a goroutine
+  at fail/go_lends_in_other_ways.cb:49:11
+   |
+22 | func fill(d inout Doc) { d.lines = append(d.lines, "x") }
+   |           ~ `d` of `fill` is `inout`
+  ...
+49 |         go fill(&docs[i])
+   |         ~~ the function goes on while the goroutine runs, and may return before it
+   |                 ^^^^^^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine a copy, make one before the `go` statement, `mine := clone(docs[i])`, and start a function literal that uses it: `go func() { fill(&mine) }()`
+
+error[E1601]: `go` cannot lend `doc` to a goroutine
+  at fail/go_lends_in_other_ways.cb:52:11
+   |
+22 | func fill(d inout Doc) { d.lines = append(d.lines, "x") }
+   |           ~ `d` of `fill` is `inout`
+  ...
+52 |         go fill(&doc)
+   |         ~~ the function goes on while the goroutine runs, and may return before it
+   |                 ^^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine a copy, make one before the `go` statement, `mine := clone(doc)`, and start a function literal that uses it: `go func() { fill(&mine) }()`
+
+error[E1601]: `go` cannot lend `jobs[0]` to a goroutine
+  at fail/go_lends_in_other_ways.cb:55:9
+   |
+26 | func set(j inout Job) {}
+   |          ~ `j` of `set` is `inout`
+  ...
+55 |     go set(&jobs[0])
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |            ^^^^^^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: make the call without `go`: `jobs[0]` is free again when it returns
+
+error[E1601]: `go` cannot lend `*p` to a goroutine
+  at fail/go_lends_in_other_ways.cb:59:12
+   |
+18 | func count(n inout int) { n++ }
+   |            ~ `n` of `count` is `inout`
+  ...
+59 |         go count(&*p)
+   |         ~~ the function goes on while the goroutine runs, and may return before it
+   |                  ^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to write what `p` points at, start a function literal that makes the call: `go func() { count(&*p) }()`. The goroutine then has a copy of the pointer
+
+error[E1601]: `go` cannot lend `mine` to a goroutine
+  at fail/go_lends_in_other_ways.cb:62:11
+   |
+18 | func count(n inout int) { n++ }
+   |            ~ `n` of `count` is `inout`
+  ...
+62 |     go count(&mine)
+   |     ~~ the function goes on while the goroutine runs, and may return before it
+   |              ^^^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `own := mine`, and start a function literal that uses it: `go func() { count(&own) }()`. This function does not see what becomes of it
+
+cb: found 14 errors; run `cb explain E0410` to read more about the first

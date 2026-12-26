@@ -3,12 +3,37 @@ File package=main
     name: Ident main
     signature: Signature
     body: Block
-      Bad
-
-error[E0199]: `go` statements are not supported yet
-  at Statement/go.cb:4:2
-  |
-4 |     go work()
-  |     ^^ not supported by this version of cb
-  |
-note: this is part of the comeback language, but this version of cb does not compile it yet
+      Go
+        Call
+          function: Ident work
+      Go
+        Call
+          function: Selector
+            operand: Ident s
+            name: Ident serve
+          arguments:
+            Ident conn
+            Int 1
+      Go
+        Call
+          function: FuncLit
+            signature: Signature
+            body: Block
+              ExprStmt
+                Call
+                  function: Ident work
+      Go
+        Call variadic
+          function: Index
+            operand: Ident apply
+            index: Ident int
+          arguments:
+            Ident xs
+      Go
+        Call
+          function: Call
+            function: Ident pick
+            arguments:
+              Int 1
+          arguments:
+            Int 2

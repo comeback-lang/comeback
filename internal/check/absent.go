@@ -2221,8 +2221,8 @@ func (c *checker) carried(t types.Type) types.Type {
 
 // ignoredParam reports a value that is dropped although its type is a type parameter
 // with the constraint `returnable`, or holds one: what the parameter stands for may be
-// a result type, and the error it holds would be lost. keyword is set for a deferred
-// call, and is where its `defer` stands.
+// a result type, and the error it holds would be lost. keyword is set for the call of a
+// `defer` or a `go` statement, and is where that word stands.
 func (c *checker) ignoredParam(node int32, x operand, p types.Type, keyword source.Span) {
 	T := &c.info.Types
 	name, text := "`"+c.typeName(p)+"`", c.text(node)
@@ -2266,6 +2266,13 @@ func (c *checker) ignoredParam(node int32, x operand, p types.Type, keyword sour
 		for i := 1; i < T.Count(x.typ); i++ {
 			blanks += ", _"
 		}
+	}
+	if keyword != (source.Span{}) && c.tree.File.Slice(keyword) == "go" {
+		d.Message = "the value of `" + text + "` is dropped, and it may hold an error: a goroutine has nobody to return it to"
+		d.Related = append(d.Related, diag.Label{Span: keyword, Text: "the function goes on, and does not see what the call returns"})
+		d.Help = []string{"to discard the value on purpose, with the error it may hold, start a function literal that says so: `go func() { " + blanks + " = " + text + " }()`"}
+		c.report(d)
+		return
 	}
 	if keyword != (source.Span{}) {
 		d.Message = "the value of the deferred call `" + text + "` is dropped, and it may hold an error"

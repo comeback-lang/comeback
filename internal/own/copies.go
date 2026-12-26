@@ -44,12 +44,19 @@ type kept struct {
 	block  int32       // where the function value is made
 	stmt   int32
 	method string // for a method value: the name of the method
+	// started is set for a literal that a goroutine runs, and shipped for one that a
+	// goroutine is given in another way.
+	started bool
+	shipped bool
 }
 
 // what names the function value that holds a copy: a literal or a method value.
 func (k kept) what() string {
 	if k.method != "" {
 		return "method value"
+	}
+	if k.started {
+		return "goroutine"
 	}
 	return "literal"
 }
@@ -168,7 +175,7 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 			if owning {
 				// A literal made inside this one that changes a copy of the copy is
 				// reported where it is made: this one may run more than once.
-				out = append(out, kept{place: place, writes: !callee.Locals[param].ReadOnly, lit: span, assign: firstWrite(callee, param), stored: callee.Kept})
+				out = append(out, kept{place: place, writes: !callee.Locals[param].ReadOnly, lit: span, assign: firstWrite(callee, param), stored: callee.Kept, started: callee.Started, shipped: callee.Shipped})
 			}
 		case mir.PassRef, mir.PassInout:
 			// The literal reaches the variable where it is: a copy that is made inside
@@ -505,6 +512,10 @@ func (c *checker) callers(k kept) {
 		d.Message = name + " is lent by the caller, and a function literal that may run later holds a copy of it"
 		d.Primary = diag.Label{Span: span, Text: "this literal may run later, so it holds a copy of " + name + ", and not the variable of the caller"}
 	}
+	if k.started {
+		d.Message = name + " is lent by the caller, and a goroutine gets a copy of it"
+		d.Primary.Text = "the goroutine runs this literal with a copy of " + name + ", and not with the variable of the caller"
+	}
 	if param.Span.End > param.Span.Start {
 		d.Related = append(d.Related, diag.Label{Span: param.Span, Text: "`" + param.Name + "` is declared `inout`: it stands for a variable of the caller"})
 	}
@@ -527,7 +538,11 @@ func (c *checker) callers(k kept) {
 		"a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses, and what is lent goes back to the caller when the function returns",
 		"in Go the parameter is a pointer, and the literal shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence",
 	}
-	if k.writes {
+	if k.started {
+		d.Notes[0] = "a goroutine may run on when the function that started it has returned, and what is lent goes back to the caller then: so it gets copies of the variables of copied types that its function uses"
+		d.Notes[1] = "in Go the parameter is a pointer, and the goroutine shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence"
+		d.Help = []string{"to give the goroutine a value of its own, copy it before the `go` statement and use the copy in the literal: `mine := " + text + "`"}
+	} else if k.writes {
 		d.Help = []string{
 			"give the literal the variable when it is called: a parameter `" + parameterFor(text) + " inout " + t + "`, and the variable at the call, with `&`",
 			"or, to give the literal a value of its own to change, copy it before the literal and use the copy inside: `mine := " + text + "`",
@@ -589,6 +604,12 @@ func (c *checker) strays(list []kept, x strayed) {
 	if k.method != "" {
 		holds, other = "a method value that changes its own copy of it was made", "the method value"
 	}
+	if k.started {
+		holds, other = "a goroutine that has a copy of it was started", "the goroutine"
+		if k.writes {
+			holds = "a goroutine that changes its own copy of it was started"
+		}
+	}
 	// The use, when it is a function value that is made: a literal or a method value.
 	user, another, at := "literal", "another function literal", c.word(x.span)
 	switch {
@@ -618,10 +639,18 @@ func (c *checker) strays(list []kept, x strayed) {
 		d.Primary = diag.Label{Span: x.span, Text: "this returns the " + name + " of the function, which the " + what + " never changes"}
 	}
 	d.Related = []diag.Label{{Span: c.word(k.lit), Text: "this literal may run later, so it holds a copy of " + name}}
-	if k.stored.End > k.stored.Start && k.stored != d.Primary.Span {
+	if k.started {
+		d.Related[0].Text = "the goroutine is given a copy of " + name + " here"
+	} else if k.shipped {
+		d.Related[0].Text = "a goroutine is given this literal, so it holds a copy of " + name
+	}
+	if k.stored.End > k.stored.Start && k.stored != d.Primary.Span && !k.started {
 		// The literal is written like one that is only called: show what makes it one
 		// that may run later.
 		d.Related = append(d.Related, diag.Label{Span: k.stored, Text: "the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later"})
+		if k.shipped {
+			d.Related[len(d.Related)-1].Text = "the literal is not only called: a goroutine has it from here on, and may run on when this function has returned"
+		}
 	}
 	if k.method != "" {
 		d.Related = []diag.Label{{Span: k.lit, Text: "this method value is kept, so it holds a copy of " + name + ": `" + k.method + "` changes that copy, and not " + name}}
@@ -640,6 +669,10 @@ func (c *checker) strays(list []kept, x strayed) {
 			d.Message = name + " is the receiver of a method value that is made several times, and each one changes a copy of its own"
 			d.Primary.Text = "every time this is reached, a method value is made with a copy of " + name + " as it is then: `" + k.method + "` changes that copy, and not " + name
 		}
+		if k.started {
+			d.Message = name + " is used by a function literal that several goroutines run, and each one changes a copy of its own"
+			d.Primary.Text = "every time this is reached, a goroutine is started with a copy of " + name + " as it is then"
+		}
 		d.Related = []diag.Label{}
 		if c.again {
 			d.Related = append(d.Related, diag.Label{Span: c.word(c.f.Span), Text: "this literal may run more than once, and every run reaches the literal inside it again"})
@@ -647,6 +680,10 @@ func (c *checker) strays(list []kept, x strayed) {
 	}
 	if k.writes && k.assign.End > k.assign.Start {
 		d.Related = append(d.Related, diag.Label{Span: k.assign, Text: "and it changes that copy here"})
+	}
+	with := "runs"
+	if k.shipped {
+		with = "is given"
 	}
 	notes := []string{
 		"a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses",
@@ -658,9 +695,36 @@ func (c *checker) strays(list []kept, x strayed) {
 			"`" + k.method + "` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence",
 		}
 	}
+	if k.started || k.shipped {
+		notes = []string{
+			"two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine " + with + " gets copies of the variables of copied types that it uses",
+			"in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence",
+		}
+	}
 	notes = append(notes, d.Notes...)
 	d.Notes = notes
 	switch {
+	case (k.started || k.shipped) && k.writes:
+		alone := "then nothing else uses " + name + " once it is started"
+		switch {
+		case x.how == useHeld && x.span == k.lit && c.again:
+			alone = "declare " + name + " inside the function literal that runs again, so that each goroutine has one"
+		case x.how == useHeld && x.span == k.lit:
+			alone = "declare " + name + " inside the loop, so that each goroutine has one"
+		case k.shipped:
+			alone = "then nothing else uses " + name + " once the function literal is made"
+		}
+		d.Help = []string{
+			"do what needs the changed " + name + " in the goroutine, which has it",
+			"a goroutine that keeps a count of its own is fine: " + alone,
+		}
+	case k.shipped:
+		d.Help = []string{"make the literal and start the goroutine after the last change of " + name + ", so that its copy is the final value"}
+	case k.started:
+		d.Help = []string{
+			"start the goroutine after the last change of " + name + ", so that its copy is the final value",
+			"or show that it is a copy, with a parameter: `go func(" + parameterFor(text) + " " + t + ") { ... }(" + text + ")`",
+		}
 	case k.method != "":
 		d.Help = []string{
 			"keep a function that takes the receiver when it is called, as in `func(" + parameterFor(text) + " inout " + t + ") { ... }`, and give it `&" + text + "` at the call",

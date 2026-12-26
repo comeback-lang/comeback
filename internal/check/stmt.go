@@ -58,7 +58,7 @@ func (c *checker) statement(node int32) {
 		c.stmtEnd = n.Span.End
 	}
 	switch n.Kind {
-	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeReturn, syntax.NodeDefer, syntax.NodeVarDecl, syntax.NodeConstDecl:
+	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeReturn, syntax.NodeDefer, syntax.NodeGo, syntax.NodeVarDecl, syntax.NodeConstDecl:
 		// The names of other packages in a statement without blocks are found
 		// before anything asks what the statement is made of.
 		c.qualify(node)
@@ -221,6 +221,8 @@ func (c *checker) statement(node int32) {
 		}
 	case syntax.NodeDefer:
 		c.deferStmt(node)
+	case syntax.NodeGo:
+		c.goStmt(node)
 	case syntax.NodeUnsafe:
 		c.unsafeStmt(node)
 	case syntax.NodeLabeled:

@@ -52,7 +52,15 @@ const (
 	// useDropped is the value of an expression statement, and what is given to
 	// `_`: it is dropped where it is made.
 	useDropped
+	// useStarted is the function that a `go` statement starts: a goroutine calls it, and
+	// owns it.
+	useStarted
 )
+
+// toCall reports whether a use is a call, now or by a goroutine.
+func toCall(use uint8) bool {
+	return use == useCalled || use == useStarted
+}
 
 // expect says how the function value at a node is used, for the check of that node.
 func (c *checker) expect(node int32, use uint8) {
@@ -227,7 +235,7 @@ func (c *checker) funcType(node int32) types.Type {
 	}
 	sig := c.info.Funcs[fi].Sig
 	c.signatureOf(sig, fi)
-	if once && !stands {
+	if once && !stands && !c.partOfCb(node) {
 		c.onceElsewhere(node, where)
 		return types.Invalid
 	}
@@ -322,7 +330,7 @@ func (c *checker) funcLit(node int32) operand {
 	if c.litArg == node {
 		given = c.argFor
 	}
-	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Once: c.onceArg == node, Held: use == useHeld, Deferred: c.deferring == node, Gives: []int32{}, GivenFor: given, Pkg: c.at, File: c.file})
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Once: c.onceArg == node, Held: use == useHeld, Deferred: c.deferring == node, Started: use == useStarted, Gives: []int32{}, GivenFor: given, Pkg: c.at, File: c.file})
 	c.onceArg, c.litArg = 0, 0
 	c.signature(fi)
 	if c.wantLit == node+1 {
@@ -364,7 +372,7 @@ func (c *checker) funcLit(node int32) operand {
 		sig = c.info.Types.Once(sig)
 	}
 	switch use {
-	case useStored, useGiven:
+	case useStored, useGiven, useStarted:
 		c.escape(fi, node)
 	case useReturned:
 		c.escapeBy(fi, node, true)
@@ -792,7 +800,19 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			why.Text = c.escapeHow
 		}
 	}
-	fn := c.fn
+	fn, around := c.fn, c.started
+	switch to := c.strip(at); {
+	case f.Started:
+		c.started = "runs"
+	case around != "":
+		c.started = "uses" // by its name, in the literal whose captures are being taken
+	case c.going.call != 0 && (to == c.going.callee || c.givenToGoroutine(to)):
+		c.started = "is given"
+	}
+	if c.started != "" {
+		why.Text = "a goroutine " + c.started + " this function literal, and may run on when the function around it has returned, so the literal owns what it captures"
+		c.info.Funcs[fi].Shipped = !f.Started
+	}
 	c.fn = f.Outer // the captures are taken where the literal is written
 	for _, cap := range f.Captures {
 		o := c.info.Objects[cap.Obj]
@@ -838,10 +858,13 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			}
 			d := diag.Diagnostic{
 				Code:    diag.CaptureEscapes,
-				Message: "a function literal that escapes cannot capture " + name + ", which is " + what,
+				Message: c.escaping() + " cannot capture " + name + ", which is " + what,
 				Primary: diag.Label{Span: c.span(cap.Node), Text: name + " refers to a value that something else owns"},
 				Related: []diag.Label{why},
 				Notes:   []string{"a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to"},
+			}
+			if c.started != "" {
+				d.Notes = []string{"a goroutine may run on when the function that started it has returned, so it owns everything it uses; a borrow or a window would then outlive what it refers to"}
 			}
 			if c.cloneable(cap.Type) {
 				d.Help = []string{"make a value of its own before the literal, and capture that: `mine := clone(" + c.text(cap.Node) + ")`"}
@@ -882,7 +905,14 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 	}
 	c.fn = fn
 	c.captureNote, c.captureFix = "", []diag.Fix{}
-	if f.writesGlobal != 0 {
+	switch wrote := "write " + strconv.Itoa(int(f.writesGlobal)); {
+	case f.writesGlobal == 0 || c.refused[wrote]:
+		// A literal inside this one that writes the variable said so.
+	case c.started != "":
+		c.refused[wrote] = true
+		c.startedWrites(f, why)
+	default:
+		c.refused[wrote] = true
 		o := c.info.Objects[f.globalWritten]
 		o.Name = c.asWritten(f.globalWritten)
 		label := "this may run after the program is initialized"
@@ -898,6 +928,15 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			Help:    []string{"compute the value while the program is initialized, or pass the variable to the function as an `inout` parameter"},
 		})
 	}
+	c.started = around
+}
+
+// escaping is how a message names the literal whose captures are checked.
+func (c *checker) escaping() string {
+	if c.started != "" {
+		return "a function literal that a goroutine " + c.started
+	}
+	return "a function literal that escapes"
 }
 
 // How a function literal that a function with a clause returns takes what the clause names.
@@ -952,7 +991,7 @@ func (c *checker) viewCaptured(cap Capture, name string, why diag.Label, returne
 	related = append(related, c.viewDeclared(view)...)
 	d := diag.Diagnostic{
 		Code:    diag.CaptureEscapes,
-		Message: "a function literal that escapes cannot capture " + name + ", which is " + c.a(cap.Type),
+		Message: c.escaping() + " cannot capture " + name + ", which is " + c.a(cap.Type),
 		Primary: diag.Label{Span: c.span(cap.Node), Text: label},
 		Related: related,
 		Notes:   []string{"a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a view would then outlive what it borrows from"},
@@ -960,6 +999,9 @@ func (c *checker) viewCaptured(cap Capture, name string, why diag.Label, returne
 	}
 	if owned, ok := c.ownedForm(view); ok && view == cap.Type {
 		d.Help = []string{"make a value that owns its data before the literal, and capture that: `mine := " + c.text(cap.Node) + ".Own()`, which is " + c.a(owned)}
+	}
+	if c.started != "" {
+		d.Notes = []string{"a goroutine may run on when the function that started it has returned, so it owns everything it uses; a view would then outlive what it borrows from"}
 	}
 	o := c.info.Objects[cap.Obj]
 	local := !o.Param && o.Func == c.fn
@@ -1268,6 +1310,10 @@ func (c *checker) callValue(node int32, f operand) operand {
 		return invalid()
 	}
 	if !c.alone(n.A, f, "called") || !c.usesUp(n.A, f, "called") {
+		c.rest(n.B, 0)
+		return invalid()
+	}
+	if c.starts(node) && !c.functionStarted(n.A, f) {
 		c.rest(n.B, 0)
 		return invalid()
 	}

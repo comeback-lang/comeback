@@ -1,0 +1,74 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+      Bad
+      Bad
+      Bad
+      Bad
+      Bad
+      ExprStmt
+        Call
+          function: Ident work
+
+error[E0101]: expected a call, found keyword `go`
+  at Statement/go_without_a_call.cb:5:2
+  |
+4 |     go
+  |     ~~ `go` is followed by a call, as in `go serve(conn)`
+5 |     go work
+  |     ^^ the call that the goroutine makes goes here
+
+error[E0101]: `go` needs a call
+  at Statement/go_without_a_call.cb:6:5
+  |
+6 |     go s.serve
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^^^ this is not a call
+  |
+help: call it
+  |
+6 |     go s.serve()
+  |               ++
+
+error[E0101]: `go` needs a call
+  at Statement/go_without_a_call.cb:7:5
+  |
+7 |     go func() {}
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^^^^^ this function literal is never called
+  |
+help: call the literal
+  |
+7 |     go func() {}()
+  |                 ++
+
+error[E0101]: `go` needs a call
+  at Statement/go_without_a_call.cb:8:5
+  |
+8 |     go (work())
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^^^^ the call stands in parentheses
+  |
+help: remove the parentheses
+  |
+8 |     go work()
+  |        ~~~~~
+
+error[E0101]: `go` needs a call
+  at Statement/go_without_a_call.cb:9:5
+  |
+9 |     go 1 + 2
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^ this is not a call
+
+error[E0101]: `go` needs a call
+  at Statement/go_without_a_call.cb:10:5
+   |
+10 |     go load() or return
+   |     ~~ `go` starts a goroutine, which makes one call
+   |        ^^^^^^^^^^^^^^^^ this is a call with an `or`, which yields a value
+   |
+help: to handle what the call returns, start a function literal that does: `go func() { ... }()`

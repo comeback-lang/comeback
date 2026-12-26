@@ -1,0 +1,8 @@
+a 2 2
+cleanup a
+copies 2 1
+changed before 5 50
+b 1 2
+given 3
+cleanup b
+parts 1 2

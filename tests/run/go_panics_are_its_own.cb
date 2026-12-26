@@ -1,0 +1,56 @@
+package main
+
+import "runtime"
+
+type Noisy struct {
+	name string
+}
+
+func (n inout Noisy) cleanup() {
+	runtime.Yield()
+	println("cleanup of", n.name)
+}
+
+func (n Noisy) text() string { return "panic of " + n.name }
+
+// risky lets the others run before the panic, while its deferred calls run, and between two
+// panics of which the second replaces the first.
+func risky(n Noisy, twice bool) (told string) {
+	defer func() {
+		runtime.Yield()
+		if r := recover() {
+			runtime.Yield()
+			switch s := r.(type) {
+			case string:
+				told = s
+			default:
+				told = "?"
+			}
+		}
+	}()
+	defer func() {
+		runtime.Yield()
+		if twice {
+			inner := Noisy{name: n.name + ", inside"}
+			runtime.Yield()
+			panic("second " + inner.text())
+		}
+	}()
+	runtime.Yield()
+	panic(n.text())
+}
+
+func main() {
+	for i, name := range []string{"a", "b", "c", "d"} {
+		go func() {
+			n := Noisy{name: name}
+			println(risky(n, i%2 == 1))
+		}()
+	}
+	m := Noisy{name: "main"}
+	println(risky(m, true))
+	for range 20 {
+		runtime.Yield()
+	}
+	println("end")
+}

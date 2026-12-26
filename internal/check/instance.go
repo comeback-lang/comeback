@@ -76,7 +76,7 @@ func (c *checker) valueWithList(node int32) bool {
 // used as a value.
 func (c *checker) instanceOf(node int32, gfi int32, args []int32) operand {
 	n := c.tree.Node(node)
-	called := c.usedAs(node) == useCalled
+	called := toCall(c.usedAs(node))
 	f := c.expr(n.A)
 	g := c.info.Funcs[gfi].generic - 1
 	given, ok := c.typeArgsOf(g, node, args)

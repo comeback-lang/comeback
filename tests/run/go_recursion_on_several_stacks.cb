@@ -1,0 +1,33 @@
+package main
+
+import "runtime"
+
+// Recursions that stop on their way down and up again, on stacks that lie side by side.
+
+func down(n int, name string) int {
+	room := [16]int{}
+	room[n%16] = n
+	if n == 0 {
+		return 0
+	}
+	if n%200 == 0 {
+		runtime.Yield()
+	}
+	below := down(n-1, name)
+	if n%300 == 0 {
+		runtime.Yield()
+	}
+	return below + room[n%16] - n + 1
+}
+
+func main() {
+	for i := range 4 {
+		go func() {
+			println("goroutine", i, down(1000+i, "x"))
+		}()
+	}
+	println("main", down(1200, "y"))
+	for range 10 {
+		runtime.Yield()
+	}
+}

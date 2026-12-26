@@ -50,8 +50,13 @@ type Options struct {
 // MIR. Each pass runs only when the passes before it found nothing, so no message is
 // ever about a mistake that was already reported.
 func Middle(file source.File) (mir.Program, []diag.Diagnostic) {
-	prog, found := load.Single(file, target.Native)
-	program, _, diags := middle(prog, found, target.Native, true, false)
+	return MiddleFor(file, target.Native)
+}
+
+// MiddleFor is Middle for a target, whose files of the package `runtime` it takes.
+func MiddleFor(file source.File, on target.Target) (mir.Program, []diag.Diagnostic) {
+	prog, found := load.Single(file, on)
+	program, _, diags := middle(prog, found, on, true, false)
 	return program, diags
 }
 

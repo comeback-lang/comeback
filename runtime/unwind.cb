@@ -91,10 +91,7 @@ type reporting struct {
 	first  unsafe.Ptr[panicking] // the panic whose value is asked for its text
 	second unsafe.Ptr[panicking] // the panic that left the method Error of that value
 	asked  bool                  // whether a value is asked for its text right now
-	// onWay is the panic that frames are being left for, and under it are those that
-	// were on their way before it. A panic sets out when the search has found where it
-	// stops, and is there until it is recovered, replaced, searched for again or reported.
-	onWay unsafe.Ptr[panicking]
+	hit    unsafe.Ptr[routine]   // the goroutine that the report is about, where it runs on the stack for signals
 }
 
 // Why a panic is a fatal error.
@@ -195,14 +192,16 @@ func search(p unsafe.Ptr[panicking]) {
 }
 
 // setOut notes that the search has found where a panic stops: frames are left for it from
-// here on.
+// here on. The goroutine keeps the panic, and under it those that were on their way before it,
+// until it is recovered, replaced, searched for again or reported.
 //
 //cb:nopanic
 func setOut(p unsafe.Ptr[panicking]) {
 	unsafe {
-		r := spareStorage()
-		p.under = r.onWay
-		r.onWay = p
+		g := self()
+		p.under = g.onWay
+		g.onWay = p
+		goroutines().panics++
 	}
 }
 
@@ -211,14 +210,16 @@ func setOut(p unsafe.Ptr[panicking]) {
 //cb:nopanic
 func arrived(p unsafe.Ptr[panicking]) {
 	unsafe {
-		r := spareStorage()
-		if r.onWay == p {
-			r.onWay = p.under
+		g := self()
+		if g.onWay == p {
+			g.onWay = p.under
+			goroutines().panics--
 			return
 		}
-		for q := r.onWay; q != unsafe.Null; q = q.under {
+		for q := g.onWay; q != unsafe.Null; q = q.under {
 			if q.under == p {
 				q.under = p.under
+				goroutines().panics--
 				return
 			}
 		}
@@ -286,16 +287,17 @@ func letGo(p unsafe.Ptr[panicking]) {
 	}
 }
 
-// unrecovered reports a panic that came to the entry of the program, and ends it. Every
-// function has run its deferred calls and freed what it owned.
+// unrecovered reports a panic that came to the start of a stack, and ends the program. Every
+// function of the goroutine has run its deferred calls and freed what it owned.
 func unrecovered(p unsafe.Ptr[panicking]) {
 	unsafe {
 		arrived(p)
+		alone()
 		toErrorOutput()
 		reportAll(p)
 		toOutput()
 		letGo(p)
-		exit(2)
+		quit(2)
 	}
 }
 
@@ -307,6 +309,7 @@ func end(value sink any) {}
 //
 //cb:nopanic
 func stopped(p unsafe.Ptr[panicking]) {
+	alone()
 	unsafe {
 		toErrorOutput()
 		r := spareStorage()
@@ -343,7 +346,7 @@ func stopped(p unsafe.Ptr[panicking]) {
 			reportAll(p)
 			// The method may have been called because another panic was on its way. What
 			// went wrong first is the one to look at.
-			for q := r.onWay; q != unsafe.Null; q = q.under {
+			for q := self().onWay; q != unsafe.Null; q = q.under {
 				write("while this panic was on its way:\n")
 				reportAll(q)
 			}
@@ -396,7 +399,11 @@ func writeEarlier() {
 				writeTrace(q, false, 0)
 			}
 		}
-		for q := r.onWay; q != unsafe.Null; q = q.under {
+		g := r.hit
+		if g == unsafe.Null {
+			g = self()
+		}
+		for q := g.onWay; q != unsafe.Null; q = q.under {
 			if r.asked && follows(q, r.first) {
 				continue // it is shown above
 			}
@@ -431,9 +438,11 @@ func follows(p unsafe.Ptr[panicking], first unsafe.Ptr[panicking]) bool {
 // may be one with that of its caller, and then no frame says that it was called. It is -1 where
 // that is not known, and -2 where a function of C went past the end of the stack. holds is the
 // size of the stack, usable what the frames of a program may take of it, and shown the size
-// that the program was built with: the address sanitizer has larger stacks.
-func overflowed(text unsafe.Pointer, length int64, needs int64, taken int64, number int64, holds int64, usable int64, shown int64) {
+// that the program was built with: the address sanitizer has larger stacks. hit is the goroutine
+// whose stack a function of C went past, and null where the function runs on the stack it is about.
+func overflowed(text unsafe.Pointer, length int64, needs int64, taken int64, number int64, holds int64, usable int64, shown int64, hit unsafe.Ptr[routine]) {
 	unsafe {
+		spareStorage().hit = hit
 		// The first line is written before the frames are looked at: the unwinder may fault
 		// where a function of C has left the stack in disorder.
 		p := fatalStorage()
@@ -594,12 +603,16 @@ func strayed(name string, number int64, above bool) {
 }
 
 // fatalStorage returns a panicking without a value for a search that no frame stops. The
-// program has storage for one. It is in use already when a fatal error meets another one
-// on its way: then the second is all there is to say.
+// program has storage for one, which the goroutine that ends it uses. It is in use already when a
+// fatal error meets another one on its way: then the second is all there is to say.
 //
 //cb:nopanic
 func fatalStorage() unsafe.Ptr[panicking] {
 	unsafe {
+		if spareStorage().hit == unsafe.Null {
+			// Else this runs on the stack for signals, which nobody can leave.
+			alone()
+		}
 		p := unsafe.Addr(&spareStorage().spare)
 		if p.fatal != 0 {
 			toErrorOutput()

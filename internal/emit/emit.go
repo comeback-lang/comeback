@@ -178,7 +178,7 @@ func Emit(p mir.Program, opts Options) string {
 	entry := e.entryPoint()
 	// What is written from here on may need more routines, and those more functions of
 	// the package `runtime`, until nothing is missing.
-	shim, show, groups := "", "", []rtir.Group{}
+	shim, show, first, groups := "", "", "", []rtir.Group{}
 	finders, rooms := []string{}, []string{}
 	for settled := false; !settled; {
 		settled = true
@@ -187,6 +187,9 @@ func Emit(p mir.Program, opts Options) string {
 			for _, name := range g.Calls {
 				e.runtime(name)
 			}
+		}
+		if first == "" && (e.used["cb.go.first"] || e.used["cb.go.switch"]) {
+			first = e.goroutineEntry()
 		}
 		if shim == "" && e.asked() {
 			shim = e.shim()
@@ -217,8 +220,9 @@ func Emit(p mir.Program, opts Options) string {
 			len(e.finderList) == seen && len(e.used) == routines && (shim != "" || !e.asked())
 		if settled && !e.on.WASI && !e.used["cb.stack.over"] {
 			// The first function that is deep brings the report of an overflow, and with it
-			// functions of the package `runtime`.
-			if asks, _ := e.deepOf(groups, functions, finders, show, shim); len(asks) > 0 || e.used["cb.stack.room"] {
+			// functions of the package `runtime`. Whoever looks for the record of the goroutine
+			// finds it on a stack that the program has made.
+			if asks, _ := e.deepOf(groups, functions, finders, show, shim); len(asks) > 0 || e.used["cb.stack.room"] || e.used["cb.go.self"] {
 				e.rt("cb.stack.over")
 				settled = false
 			}
@@ -238,15 +242,15 @@ func Emit(p mir.Program, opts Options) string {
 	if shim != "" {
 		e.made = append(e.made, shim)
 	}
-	first := []string{}
+	before := []string{}
 	if e.on.WASI && e.used["cb.stack.room"] {
 		// Where the stack ends is found before anything else runs.
-		first = append(first, "  call void @cb.stack.init()")
+		before = append(before, "  call void @cb.stack.init()")
 	}
 	for _, line := range rooms {
-		first = append(first, line)
+		before = append(before, line)
 	}
-	first = append(first, "")
+	before = append(before, "")
 	groups = rtir.Select(e.used, e.on)
 	provided := map[string]bool{"cb.value.show": true}
 	for _, g := range groups {
@@ -283,7 +287,10 @@ func Emit(p mir.Program, opts Options) string {
 	for _, text := range functions {
 		define(text)
 	}
-	define(strings.Replace(entry, roomsHere+"\n", strings.Join(first, "\n"), 1))
+	if first != "" {
+		define(first)
+	}
+	define(strings.Replace(entry, roomsHere+"\n", strings.Join(before, "\n"), 1))
 	return e.locate(e.m.Text())
 }
 

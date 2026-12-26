@@ -1,0 +1,41 @@
+package main
+
+type Server struct {
+	name string
+	hits []int
+}
+
+func (s inout Server) loop() { s.hits = append(s.hits, 1) }
+
+func worker(jobs []int) { println(len(jobs)) }
+
+func run(f func()) { f() }
+
+type Point struct {
+	x int
+}
+
+func (p inout Point) shift() { p.x++ }
+
+func main() {
+	jobs := []int{1, 2}
+	go worker(jobs)
+	println(len(jobs))
+
+	s := Server{name: "s"}
+	go s.loop()
+	println(s.name)
+
+	xs := []int{1}
+	for i := 0; i < 2; i++ {
+		go worker(xs)
+	}
+
+	p := new(Point{x: 1})
+	go p.shift()
+	println(p.x)
+
+	f := func() { println("f") }
+	go f()
+	run(f)
+}

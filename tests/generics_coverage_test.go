@@ -743,79 +743,16 @@ func TestEveryRuleOnContainersHasItsCases(t *testing.T) {
 	rulesHaveTheirCases(t, containerRules, "container_", "of the containers")
 }
 
-// genericNamed lists the must-fail cases that the tables of generics name, for the
-// tables of earlier milestones: a case on a generic body or on an instance may end in
-// a code of one of their families.
+// genericNamed lists the must-fail cases that the tables of generics name, and those of
+// everything built later, for the tables of earlier milestones: a case on a generic body or
+// on a goroutine may end in a code of one of their families.
 func genericNamed() map[string]bool {
 	named := map[string]bool{}
-	for _, r := range genericBodies {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range instanceRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range inferenceRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range expectedRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range typeRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range containerRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range rangeFuncRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range forPresentRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range fromRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range lendingRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range arenaRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range viewRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range sharedRules {
-		for _, name := range r.fails {
-			named[name] = true
-		}
-	}
-	for _, r := range onceRules {
-		for _, name := range r.fails {
-			named[name] = true
+	for _, rules := range [][]bodyRule{genericBodies, instanceRules, inferenceRules, expectedRules, typeRules, containerRules, rangeFuncRules, forPresentRules, fromRules, lendingRules, arenaRules, viewRules, sharedRules, onceRules, runtimeRules} {
+		for _, r := range rules {
+			for _, name := range r.fails {
+				named[name] = true
+			}
 		}
 	}
 	return named

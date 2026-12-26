@@ -1,0 +1,52 @@
+package main
+
+type Doc struct {
+	name  string
+	lines []string
+}
+
+func (d Doc) show() { println(d.name, len(d.lines)) }
+
+func (d inout Doc) add(line string) { d.lines = append(d.lines, line) }
+
+func run(f func()) { f() }
+
+func change(f mutating func()) { f() }
+
+type Point struct {
+	x int
+}
+
+func (p Point) show() { println(p.x) }
+
+func main() {
+	a := Doc{name: "a"}
+	go run(func() { a.show() })
+	println(a.name)
+
+	b := Doc{name: "b"}
+	show := func() { b.show() }
+	show()
+	go show()
+	println(b.name)
+
+	c := Doc{name: "c"}
+	for range 2 {
+		each := func() { c.show() }
+		go func() { each() }()
+	}
+
+	// Several owners only read, so "shared" is no way out where the goroutine changes the value.
+	d := Doc{name: "d"}
+	go change(func() { d.add("x") })
+	println(d.name)
+
+	e := Doc{name: "e"}
+	tell := func() { e.show() }
+	println(e.name)
+	go tell()
+
+	p := new(Point{x: 1})
+	go run(func() { p.show() })
+	println(p.x)
+}

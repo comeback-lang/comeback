@@ -71,6 +71,15 @@ The features themselves are described, with programs, in the pages of the
   program that Go would run differently for that reason is an error, not a surprise: a
   variable used again after a literal changed its copy, a kept literal that copies an
   `inout` parameter, a kept method value of a method that changes its receiver.
+* A goroutine shares no variable with the function that starts it. `go f(x)` gives `x` to the
+  goroutine: a value of a type that is copied is copied, and any other is moved, also where
+  `f(x)` by itself would only lend it. A function literal after `go` owns what it uses in the
+  same way, so `n++` in it changes a copy, and a program that reads `n` afterwards is an
+  error. What both sides read is made with `shared(...)`. `go s.loop()` gives `s` away, `go
+  fill(&buf)` is an error, and so is `go save(p)` where `save` may return an error that
+  nobody would see: `go func() { save(p) or { ... } }()` deals with it.
+* A goroutine that is started in an `init` function runs once `main` has started, so that it
+  never sees a package variable that is still being set.
 * Two instances of one type are not converted into each other where a type argument alone
   tells them apart. For `type ID[T any] struct{ n int }`, `ID[Symbol](node)` is an error
   for a `node` of type `ID[Node]`: the program makes the other value, `ID[Symbol]{n: node.n}`.

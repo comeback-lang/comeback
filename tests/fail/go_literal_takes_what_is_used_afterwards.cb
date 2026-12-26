@@ -1,0 +1,19 @@
+package main
+
+func main() {
+	ys := []int{1}
+	go func() { println(len(ys)) }()
+	println(len(ys))
+
+	zs := []int{1}
+	go func(n int) {
+		ws := zs
+		println(len(ws), n)
+	}(1)
+	println(len(zs))
+
+	xs := []int{1}
+	for i := 0; i < 2; i++ {
+		go func() { println(len(xs), i) }()
+	}
+}

@@ -1,0 +1,20 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func fill(buf inout []int) { buf[0] = 1 }
+
+func grow(buf inout var []int) { buf = append(buf, 1) }
+
+func count(c inout Counter) { c.n++ }
+
+func main() {
+	buf := []int{0}
+	go fill(&buf)
+	go grow(&buf)
+	c := Counter{}
+	go count(&c)
+	println(buf[0], c.n)
+}

@@ -1,0 +1,25 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func main() {
+	n := 0
+	go func() { n++ }()
+	println(n)
+
+	k := 0
+	go func() { println(k) }()
+	k = 2
+
+	p := Counter{}
+	go func() { p.n = 5 }()
+	println(p.n)
+
+	total := 0
+	for i := 0; i < 3; i++ {
+		go func() { total += i }()
+	}
+	println(total)
+}

@@ -1,0 +1,5 @@
+goroutine 0 1000
+goroutine 1 1001
+goroutine 2 1002
+goroutine 3 1003
+main 1200

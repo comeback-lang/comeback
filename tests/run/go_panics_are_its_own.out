@@ -1,0 +1,14 @@
+cleanup of main, inside
+panic of a
+cleanup of b, inside
+panic of c
+cleanup of d, inside
+cleanup of a
+cleanup of c
+second panic of main, inside
+second panic of b, inside
+second panic of d, inside
+cleanup of b
+cleanup of d
+end
+cleanup of main

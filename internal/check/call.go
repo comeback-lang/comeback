@@ -82,8 +82,15 @@ func (c *checker) call(node int32) operand {
 	use := c.usedAs(node)
 	opened := c.opens == node || use == useDropped
 	c.expect(n.A, useCalled)
+	if c.starts(node) {
+		c.expect(n.A, useStarted)
+	}
 	f := c.expr(n.A)
 	c.useNode = 0
+	if c.starts(node) && f.mode == modeMethod && !c.receiverStarted(node) {
+		c.rest(n.B, 0)
+		return invalid()
+	}
 	x := c.callAs(node, f)
 	if _, _, ok := c.cursorOf(x.typ); ok && x.mode == modeValue && c.info.Calls[node].Kind == CallFunc && !c.graphKnown(c.tree.ListAt(n.B, 0), c.info.Calls[node].Func, true) {
 		return invalid()
@@ -396,6 +403,9 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				if p.Mode == types.ModeDefault && p.Type != types.Invalid && (T.Under(p.Type) == types.KindFunc || open || inside) && !(variadic && i >= nparams-1) {
 					before := len(c.diags)
 					c.expect(arg, useLent)
+					if c.starts(node) {
+						c.expect(arg, useStored) // the goroutine owns it, and lends it
+					}
 					x := c.argument(arg)
 					c.useNode = 0
 					// The function that is called may call it: the place that holds
@@ -437,7 +447,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				}
 			}
 			before := len(c.diags)
-			if nparams > 0 && i < nparams && c.info.Source(f) == f.Params[i] && c.info.Objects[f.Params[i]].Mode == types.ModeSink {
+			if nparams > 0 && i < nparams && c.info.Source(f) == f.Params[i] && c.info.Objects[f.Params[i]].Mode == types.ModeSink && !c.starts(node) {
 				// The sequence that an adapter takes over, with what it borrows from.
 				c.expect(arg, useGiven)
 			}
@@ -532,6 +542,19 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		}
 	}
 	spread := n.Flag&syntax.FlagVariadic != 0
+
+	if c.starts(node) {
+		for i := range args {
+			c.partNow = 0
+			if arg := args[i].node; arg != 0 && c.tree.Node(arg).Kind == syntax.NodePart {
+				c.partNow = arg
+			}
+			if nparams > 0 && !c.argumentStarted(args[i], c.info.Objects[f.Params[min(i, nparams-1)]], name) {
+				args[i].mode = modeInvalid
+			}
+		}
+		c.partNow = 0
+	}
 
 	// f(g()), where g returns several values that become the arguments.
 	if nargs == 1 && !spread && args[0].mode == modeValue && T.Kind(args[0].typ) == types.KindTuple {

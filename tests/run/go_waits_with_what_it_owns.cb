@@ -1,0 +1,46 @@
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// The goroutines still hold what they own when the program ends. None of it is a leak.
+
+type Holder struct {
+	parts [4]int
+	next  (*Holder)?
+}
+
+func fill(h inout Holder, n int) {
+	h.parts[n%4] = n
+	h.next = new(Holder{parts: [4]int{n, n, n, n}, next: none})
+}
+
+func hold(n int, started unsafe.Ptr[int]) {
+	h := new(Holder{parts: [4]int{}, next: none})
+	fill(&*h, n)
+	names := map[string]int{"n": n}
+	unsafe { *started += 1 }
+	for {
+		runtime.Yield()
+		if h.parts[n%4] != names["n"] or { -1 } {
+			panic("a value of another goroutine")
+		}
+	}
+}
+
+func main() {
+	started := 0
+	unsafe {
+		at := unsafe.Addr(&started)
+		for i := range 50 {
+			go hold(i, at)
+		}
+		for *at < 50 {
+			runtime.Yield()
+		}
+	}
+	runtime.Yield()
+	println("main ends")
+}

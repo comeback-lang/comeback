@@ -1,0 +1,27 @@
+package main
+
+type Full struct{}
+
+func (f Full) Error() string { return "full" }
+
+func save(path string) (! error) { return Full{} }
+
+func load(path string) (int ! Full) { return 1 }
+
+func find(path string) int? { return none }
+
+func start[R returnable](f sink func() R) {
+	go f()
+}
+
+func main() {
+	start(func() int { return 1 })
+	go save("a")
+	go load("b")
+	go func() (! error) { return Full{} }()
+	go save("the whole of a long argument goes into the fix")
+	go func(path string) (! error) {
+		return save(path)
+	}("d")
+	go find("c") // what a call returns is otherwise dropped, as in a statement
+}

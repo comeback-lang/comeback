@@ -4,7 +4,7 @@ error[E0911]: package `runtime` has no `number`
 6 |     println(runtime.number(3))
   |                     ^^^^^^ `runtime` exports nothing with this name
   |
-note: package `runtime` is part of cb, and holds `Error`
+note: package `runtime` is part of cb, and holds `Error` and `Yield`
 
 error[E0911]: package `runtime` has no `GC`
   at fail/runtime_has_no_such_name.cb:7:10
@@ -12,7 +12,7 @@ error[E0911]: package `runtime` has no `GC`
 7 |     runtime.GC()
   |             ^^ `runtime` exports nothing with this name
   |
-note: package `runtime` is part of cb, and holds `Error`
+note: package `runtime` is part of cb, and holds `Error` and `Yield`
 
 error[E0911]: package `runtime` has no `error`
   at fail/runtime_has_no_such_name.cb:8:16

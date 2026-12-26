@@ -22,7 +22,7 @@ func (c *checker) selector(node int32) operand {
 	was := c.readFor()
 	n := c.tree.Node(node)
 	name := c.tree.Name(n.B)
-	called := c.usedAs(node) == useCalled
+	called := toCall(c.usedAs(node))
 	// Whether a list of type arguments follows this very selector: asked before the
 	// operand is read, which may hold a list of its own, as in `xs[0].Scale[int]`.
 	listed := c.listed == node
@@ -37,6 +37,9 @@ func (c *checker) selector(node int32) operand {
 		// value that borrows may stand there. Whether the method is such a one is
 		// known once it is found, and lentToMethod takes the word back where not.
 		c.expect(n.A, useLent)
+		if c.selectsFor(node) {
+			c.expect(n.A, useStored) // the goroutine takes it over
+		}
 		c.oneCall = c.strip(n.A)
 	} else {
 		c.selecting, c.selectedAt = c.strip(n.A), node
@@ -133,6 +136,9 @@ func (c *checker) selector(node int32) operand {
 		case types.MethodSel, types.InterfaceSel:
 			c.crossing(node, n.A, crossMethod)
 		}
+	}
+	if c.selectsFor(node) {
+		c.going.recv, c.going.sel = x, sel
 	}
 	switch sel.Kind {
 	case types.FieldSel:
@@ -879,7 +885,7 @@ func (c *checker) index(node int32) operand {
 		// `Map[int]`: a function with type parameters, and its type arguments.
 		return c.instanceOf(node, fi, []int32{n.B})
 	}
-	called := c.usedAs(node) == useCalled
+	called := toCall(c.usedAs(node))
 	if sel := c.strip(n.A); c.tree.Node(sel).Kind == syntax.NodeSelector {
 		c.listed, c.listedCalled = sel, called
 	}

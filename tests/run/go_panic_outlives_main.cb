@@ -1,0 +1,26 @@
+package main
+
+import "runtime"
+
+// `main` returns while a goroutine frees what it owned, on its way out by a panic. The panic
+// is reported all the same.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() {
+	runtime.Yield()
+	println("closing", f.name)
+	runtime.Yield()
+}
+
+func work() {
+	f := File{name: "log"}
+	println("open", f.name)
+	panic("the data is damaged")
+}
+
+func main() {
+	go work()
+	runtime.Yield()
+	println("main returns")
+}

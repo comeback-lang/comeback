@@ -80,22 +80,28 @@ func (l *lowerer) unpacked(c capture, slot int32) int32 {
 	own := int32(len(l.f.Locals) - 1)
 	l.mates[own] = mates
 	l.declared(own)
-	l.open(false)
-	empty := mir.LocalPlace(l.temp(c.typ, span))
-	l.build(empty, mir.AltAbsent, []mir.Operand{}, span)
-	found := l.compute(c.typ, mir.Stmt{Rv: mir.RvReplace, Base: mir.LocalPlace(slot), A: l.give(mir.Copy(empty, c.typ))}, span)
-	gone, there := l.block(), l.block()
-	l.split(found.Place.Root, c.typ, []int32{gone, there}, span)
-	l.cur = gone
 	says := "a `once func` was called a second time"
 	if c.late > 0 {
 		says = "a deferred function literal takes over a variable that holds nothing"
 	}
+	l.emptied(slot, c.typ, own, says, span)
+	return own
+}
+
+// emptied moves what a slot holds, an optional of the type t, into a variable, and leaves
+// nothing in the slot. says is the panic of a second time.
+func (l *lowerer) emptied(slot int32, t types.Type, own int32, says string, span source.Span) {
+	l.open(false)
+	empty := mir.LocalPlace(l.temp(t, span))
+	l.build(empty, mir.AltAbsent, []mir.Operand{}, span)
+	found := l.compute(t, mir.Stmt{Rv: mir.RvReplace, Base: mir.LocalPlace(slot), A: l.give(mir.Copy(empty, t))}, span)
+	gone, there := l.block(), l.block()
+	l.split(found.Place.Root, t, []int32{gone, there}, span)
+	l.cur = gone
 	l.end(mir.Term{Kind: mir.TermPanic, A: mir.Const(constant.MakeString(says), types.String), Span: span})
 	l.cur = there
-	l.use(mir.LocalPlace(own), mir.Copy(mir.Payload(found.Place.Root, mir.AltPresent), name.Type), span)
+	l.use(mir.LocalPlace(own), mir.Copy(mir.Payload(found.Place.Root, mir.AltPresent), l.f.Locals[own].Type), span)
 	l.close(span)
-	return own
 }
 
 // holdsCall makes the temporary that stands for the one call of a parameter.

@@ -212,6 +212,7 @@ const (
 	ViewOfItself          = "E1508"
 	SharedWritten         = "E1509"
 	NoLogInGraph          = "E1510"
+	GoLends               = "E1601"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -4959,6 +4960,11 @@ since the literal would go on seeing the old value:
 
 Make the literal after the last change, or pass the value when the literal is called.
 
+A literal that a goroutine runs is one of these: go func() { n++ }() changes a copy of n,
+and the function that started it never sees the change. The same is said of go c.count(),
+where count changes its receiver and c is copied. What two goroutines change together lies
+behind a lock, or is handed from one to the other.
+
 Later means on a path from the point where the literal is made. A literal that keeps a
 count nobody else looks at is right, and so is a literal made in a loop from a variable
 of the loop, which each turn has for itself:
@@ -8297,6 +8303,41 @@ Comment Node, tells the two apart, and lists of links all lie in one Log. No cur
 in a graph whose type is a type parameter, since its fields are not known. And where the
 field of the Log is not exported, a cursor is made by the package of the graph only, which
 exports a function that returns one where others are to have it.
+`},
+	{GoLends, "a goroutine is given something that is only lent", `
+A go statement starts a goroutine and does not wait for it: the function goes on, and may
+return while the goroutine still runs. So the goroutine owns what its call uses. A value of
+a copied type is copied for it, any other is moved, and nothing is lent.
+
+Examples of the mistake:
+
+    func fill(buf inout []int) { buf[0] = 1 }
+
+    func main() {
+        buf := []int{0}
+        go fill(&buf)            fill would write a variable of main
+    }
+
+    type Row view struct { cells []int }
+
+    func show(r Row) { println(len(r.cells)) }
+
+    func start(r Row) {
+        go show(r)               r refers to values that live elsewhere
+    }
+
+Start a function literal that takes over what the call needs, and lend it there:
+
+    go func() { fill(&buf) }()
+
+The literal has buf from here on. It can call as many functions as it likes with parts of
+buf, in any mode, since all of them return before the goroutine ends. In the same way the
+literal makes a view of what it owns:
+
+    go func() { show(rowOf(cells)) }()
+
+What the function needs as well is copied first, with clone, or shared: shared(cells) is a
+value that both read, and that is freed when the last of them is done with it.
 `},
 }
 

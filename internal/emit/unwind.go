@@ -201,7 +201,7 @@ func (e *emitter) runtime(name string) string {
 // Roots returns the functions of the package `runtime` that the emitter may call, by their
 // symbols: a program keeps them, and the module of a program has those it needs.
 func Roots() []string {
-	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality"}
+	return []string{"runtime.failed", "runtime.uncomparable", "runtime.raise", "runtime.exhausted", "runtime.overflowed", "runtime.strayed", "runtime.replaced", "runtime.again", "runtime.unrecovered", "runtime.personality", "runtime.begin", "runtime.returned", "runtime.finish", "runtime.enter"}
 }
 
 // ---- Records

@@ -1,0 +1,34 @@
+package main
+
+type Row view struct {
+	cells []int
+}
+
+func rowOf(xs []int) Row from xs { return Row{cells: xs} }
+
+func (r Row) show() { println(len(r.cells)) }
+
+func (r inout Row) next() { r.cells = r.cells[1:] }
+
+func print(r Row) { println(len(r.cells)) }
+
+func (r Row) Own() []int { return clone(r.cells) }
+
+func split(xs []int) (Row, Row) from xs { return Row{cells: xs[:1]}, Row{cells: xs[1:]} }
+
+func skip(r inout Row) { r.next() }
+
+func both(a Row, b Row) { println(len(a.cells), len(b.cells)) }
+
+func main() {
+	xs := []int{1, 2, 3}
+	r := rowOf(xs)
+	go print(r)
+	go r.show()
+	go print(rowOf(xs))
+	go func() { println(len(r.cells)) }()
+	go both(split(xs))
+	go skip(&r)
+	go r.next()
+	println(len(xs))
+}

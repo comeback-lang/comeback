@@ -1,0 +1,112 @@
+error[E1601]: `r` cannot be given to a goroutine: it is a `Row`, which borrows
+  at fail/go_takes_a_view.cb:26:11
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+26 |     go print(r)
+   |     ~~ the goroutine may run on when they are gone
+   |              ^ this refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, and nobody waits for a goroutine: it owns what it uses, or shares it
+help: start a function literal that takes over what the view borrows from, and make the view in it: `go func() { ... }()`
+help: or give the goroutine a value that owns its data: `r.Own()` is a `[]int`
+
+error[E1601]: `r` cannot be given to a goroutine: it is a `Row`, which borrows
+  at fail/go_takes_a_view.cb:27:5
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+27 |     go r.show()
+   |     ~~ the goroutine may run on when they are gone
+   |        ^ this refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, and nobody waits for a goroutine: it owns what it uses, or shares it
+help: start a function literal that takes over what the view borrows from, and make the view in it: `go func() { ... }()`
+help: or give the goroutine a value that owns its data: `r.Own()` is a `[]int`
+
+error[E1601]: `rowOf(xs)` cannot be given to a goroutine: it is a `Row`, which borrows
+  at fail/go_takes_a_view.cb:28:11
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+28 |     go print(rowOf(xs))
+   |     ~~ the goroutine may run on when they are gone
+   |              ^^^^^^^^^ this refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, and nobody waits for a goroutine: it owns what it uses, or shares it
+help: start a function literal that takes over what the view borrows from, and make the view in it: `go func() { ... }()`
+help: or give the goroutine a value that owns its data: `rowOf(xs).Own()` is a `[]int`
+
+error[E0807]: a function literal that a goroutine runs cannot capture `r`, which is a `Row`
+  at fail/go_takes_a_view.cb:29:26
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+29 |     go func() { println(len(r.cells)) }()
+   |        ~~~~ a goroutine runs this function literal, and may run on when the function around it has returned, so the literal owns what it captures
+   |                             ^ `r` refers to values that live elsewhere
+   |
+note: a goroutine may run on when the function that started it has returned, so it owns everything it uses; a view would then outlive what it borrows from
+help: make a value that owns its data before the literal, and capture that: `mine := r.Own()`, which is a `[]int`
+
+error[E1601]: result 1 of `split(xs)` cannot be given to a goroutine: it is a `Row`, which borrows
+  at fail/go_takes_a_view.cb:30:10
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+30 |     go both(split(xs))
+   |     ~~ the goroutine may run on when they are gone
+   |             ^^^^^^^^^ this refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, and nobody waits for a goroutine: it owns what it uses, or shares it
+help: start a function literal that takes over what the view borrows from, and make the view in it: `go func() { ... }()`
+help: or store the results of `split(xs)` in variables first, and give the goroutine a value that owns its data: `a.Own()` is a `[]int`
+
+error[E1601]: result 2 of `split(xs)` cannot be given to a goroutine: it is a `Row`, which borrows
+  at fail/go_takes_a_view.cb:30:10
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+30 |     go both(split(xs))
+   |     ~~ the goroutine may run on when they are gone
+   |             ^^^^^^^^^ this refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, and nobody waits for a goroutine: it owns what it uses, or shares it
+help: start a function literal that takes over what the view borrows from, and make the view in it: `go func() { ... }()`
+help: or store the results of `split(xs)` in variables first, and give the goroutine a value that owns its data: `b.Own()` is a `[]int`
+
+error[E1601]: `r` cannot be given to a goroutine: it is a `Row`, which borrows
+  at fail/go_takes_a_view.cb:31:11
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+31 |     go skip(&r)
+   |     ~~ the goroutine may run on when they are gone
+   |              ^ this refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, and nobody waits for a goroutine: it owns what it uses, or shares it
+help: start a function literal that takes over what the view borrows from, and make the view in it: `go func() { ... }()`
+help: or give the goroutine a value that owns its data: `r.Own()` is a `[]int`
+
+error[E1601]: `r` cannot be given to a goroutine: it is a `Row`, which borrows
+  at fail/go_takes_a_view.cb:32:5
+   |
+ 3 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+32 |     go r.next()
+   |     ~~ the goroutine may run on when they are gone
+   |        ^ this refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, and nobody waits for a goroutine: it owns what it uses, or shares it
+help: start a function literal that takes over what the view borrows from, and make the view in it: `go func() { ... }()`
+help: or give the goroutine a value that owns its data: `r.Own()` is a `[]int`
+
+cb: found 8 errors; run `cb explain E1601` to read more about the first

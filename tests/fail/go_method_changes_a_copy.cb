@@ -1,0 +1,29 @@
+package main
+
+type Counter struct {
+	n int
+}
+
+func (c inout Counter) add(k int, twice bool) { c.n += k }
+
+type Page struct {
+	Counter
+	name string
+}
+
+func each(c inout Counter) {
+	go c.add(1, true)
+}
+
+func main() {
+	cs := []Counter{{n: 1}, {n: 2}}
+	for i := range cs {
+		go cs[i].add(i, false)
+	}
+	page := Page{name: "p"}
+	go page.add(3, false)
+	each(&cs[0])
+	c := Counter{}
+	go c.add(2, false)
+	println(c.n)
+}

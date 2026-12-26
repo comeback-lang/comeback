@@ -1,0 +1,15 @@
+package main
+
+type Kind int
+
+func main() {
+	xs := []int{1}
+	m := map[string]int{}
+	go len(xs)
+	go Kind(3)
+	go recover()
+	go append(xs, 1)
+	go clear(xs)
+	go delete(m, "a")
+	go println(xs)
+}

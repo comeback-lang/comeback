@@ -1,0 +1,25 @@
+error[E0701]: `xs` cannot be captured by a function literal that a goroutine runs: that would move it out of the parameter `xs`, which the caller lent
+  at fail/go_literal_captures_a_borrow.cb:9:26
+  |
+8 | func lent(xs []int) {
+  |           ~~ `xs` is declared in the default mode, which borrows it from the caller
+9 |     go func() { println(len(xs)) }()
+  |     ~~ the goroutine may run on when this function has returned
+  |                             ^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy of its own, make it before the literal and use that inside: `mine := clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0807]: a function literal that a goroutine runs cannot capture `w`, which is a window
+  at fail/go_literal_captures_a_borrow.cb:18:26
+   |
+18 |     go func() { println(len(w)) }()
+   |        ~~~~ a goroutine runs this function literal, and may run on when the function around it has returned, so the literal owns what it captures
+   |                             ^ `w` refers to a value that something else owns
+   |
+note: a goroutine may run on when the function that started it has returned, so it owns everything it uses; a borrow or a window would then outlive what it refers to
+help: make a value of its own before the literal, and capture that: `mine := clone(w)`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

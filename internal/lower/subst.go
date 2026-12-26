@@ -2,6 +2,7 @@ package lower
 
 import (
 	"github.com/comeback-lang/comeback/internal/check"
+	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/types"
 )
 
@@ -199,6 +200,19 @@ func (l *lowerer) literal(node int32) (int32, bool) {
 		return 0, false
 	}
 	return l.funcFor(fi), true
+}
+
+// standIn has a node lowered as the name of a variable until standOut: a part of the call that a
+// goroutine makes, which was computed before. Its type is that of the variable.
+func (l *lowerer) standIn(node int32, obj int32, t types.Type) standsFor {
+	old := standsFor{at: node, node: l.tree.Nodes[node], ref: l.info.Ref[node], typ: l.info.TypeOf[node]}
+	l.tree.Nodes[node] = syntax.Node{Kind: syntax.NodeIdent, Span: old.node.Span}
+	l.info.Ref[node], l.info.TypeOf[node] = obj, t
+	return old
+}
+
+func (l *lowerer) standOut(old standsFor) {
+	l.tree.Nodes[old.at], l.info.Ref[old.at], l.info.TypeOf[old.at] = old.node, old.ref, old.typ
 }
 
 // instName names an instance as the program writes it, without spaces: `Map[int,string]`.

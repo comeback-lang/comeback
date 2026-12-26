@@ -68,6 +68,11 @@ func raise(value sink any) {
 //cb:nopanic
 func recovered(from unsafe.Pointer) any? { return none }
 
+// Yield does nothing here: no program has a goroutine beside the first.
+//
+//cb:nopanic
+func Yield() {}
+
 // exhausted ends the program where no memory is left for what a statement asked for.
 //
 //cb:nopanic

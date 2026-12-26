@@ -6,8 +6,11 @@ func (l inout Log) Flush() ! error {
 	l.lines = []string{}
 }
 
+func (l inout Log) Append(line string) ! error { l.lines = append(l.lines, line) }
+
 func main() {
 	log := Log{}
 	defer log.Flush()
+	defer log.Append("the whole of a long argument goes into the fix")
 	println(len(log.lines))
 }

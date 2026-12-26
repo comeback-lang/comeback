@@ -25,11 +25,14 @@ type Group struct {
 }
 
 // Groups returns every group for a target, in the order they are emitted. Some differ
-// between targets: the calls of the C library (cGroups) and the start of the stack
-// (stackGroup).
+// between targets: the calls of the C library (cGroups), the start of the stack
+// (stackGroup), and what goroutines need (routineGroup and goGroup).
 func Groups(on target.Target) []Group {
 	groups := cGroups(on)
 	groups = append(groups, outGroup(), printGroup(), floatGroup(), mistakeGroup(), whereGroup(), allocGroup(), fatalGroup(), stringGroup(), sharedGroup(), sliceGroup(), utf8Group(), hashGroup(), mapGroup(), ifaceGroup(), compareGroup(), exitGroup(), stackGroup(on), injectGroup())
+	if !on.WASI {
+		groups = append(groups, routineGroup(on), goGroup(on))
+	}
 	return groups
 }
 

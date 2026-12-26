@@ -1,0 +1,52 @@
+package main
+
+import "runtime"
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+type Job struct {
+	id    int
+	parts []string
+}
+
+func run(j sink Job) { println("job", j.id, len(j.parts)) }
+
+func keep(f sink File) { println("kept", f.name) }
+
+func main() {
+	f := File{name: "one"}
+	n := 7
+	go func(n int) {
+		println("uses", f.name, n)
+		runtime.Yield()
+		println("still has", f.name)
+	}(n)
+	n = 8
+	println("main has its own n", n)
+
+	g := File{name: "two"}
+	go func() { keep(g) }() // a goroutine makes the call once, so the literal may give away
+
+	// Every turn has a variable of its own.
+	for i := range 3 {
+		go func() { println("turn", i) }()
+	}
+	runtime.Yield()
+
+	jobs := []Job{Job{id: 1, parts: []string{"a"}}, Job{id: 2}, Job{id: 3, parts: []string{"b", "c"}}}
+	for {
+		j := pop(&jobs) or { break }
+		go run(j)
+	}
+	runtime.Yield()
+
+	both := shared([]int{1, 2, 3})
+	go func() { println("shared", len(*both)) }()
+	go func() { println("shared again", (*both)[0]) }()
+	runtime.Yield()
+	println("main reads it too", len(*both))
+}

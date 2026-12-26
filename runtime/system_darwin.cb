@@ -1,0 +1,9 @@
+package runtime
+
+// The numbers of the C library of macOS that the stacks of goroutines need. What is below 0 the
+// system does not have.
+const (
+	mapFlags     int32 = 0x1002 // private, and of no file
+	noHugePages  int32 = -1
+	installGuard int32 = -1
+)

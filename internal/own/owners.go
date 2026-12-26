@@ -50,6 +50,149 @@ func (c *checker) moreOwners(pr problem, move site, name string, t types.Type) s
 	return ""
 }
 
+// What a value is to a goroutine that a `go` statement starts.
+type startedAs int
+
+const (
+	startedNot      startedAs = iota
+	startedLiteral            // the function literal that the goroutine runs uses it
+	startedHeld               // a function literal that the goroutine is given uses it
+	startedArgument           // it is an argument that the function only reads
+	startedReceiver           // a method that only reads it is called on it
+	startedFunction           // it is the function that is called
+	startedOwned              // the call writes to it, or takes it over
+)
+
+// startedWith returns what a value that is moved is to a goroutine, if it is given to one.
+// changes says that the goroutine does not only read it.
+func (c *checker) startedWith(move site, gone mir.Place) (as startedAs, changes bool) {
+	if move.stmt < 0 {
+		return startedNot, false
+	}
+	of := func(fn mir.Func, place int) startedAs {
+		switch {
+		case !fn.Started:
+			return startedNot
+		case !fn.Made:
+			return startedLiteral
+		}
+		return c.partOfStarted(fn, place, move)
+	}
+	block := c.f.Blocks[move.block]
+	s := block.Stmts[move.stmt]
+	if s.Kind != mir.StmtAssign {
+		return startedNot, false
+	}
+	if s.Rv == mir.RvClosure && s.Func >= 0 && int(s.Func) < len(c.p.Funcs) {
+		return of(c.p.Funcs[s.Func], -1), c.changedBy(s, gone)
+	}
+	if s.Rv != mir.RvBuild || s.Dest.Global || !c.f.Locals[s.Dest.Root].Slot {
+		return startedNot, false
+	}
+	// The slot goes into the function value a few statements later, in the same block.
+	for _, next := range block.Stmts[move.stmt+1:] {
+		if next.Kind != mir.StmtAssign || next.Rv != mir.RvClosure || next.Func < 0 || int(next.Func) >= len(c.p.Funcs) {
+			continue
+		}
+		for i, arg := range next.Args {
+			if arg.Reads() && !arg.Place.Global && arg.Place.Root == s.Dest.Root {
+				// What a literal gives away is taken out of the slot.
+				return of(c.p.Funcs[next.Func], i), !c.p.Funcs[next.Func].Made
+			}
+		}
+	}
+	return startedNot, false
+}
+
+// changedBy reports whether a function literal changes what it took over from a place, given the
+// statement that makes its function value.
+func (c *checker) changedBy(s mir.Stmt, gone mir.Place) bool {
+	fn := c.p.Funcs[s.Func]
+	for i, arg := range s.Args {
+		if arg.Reads() && !arg.Place.Global && !gone.Global && arg.Place.Root == gone.Root && i < len(fn.Params) {
+			return !fn.Locals[fn.Params[i]].ReadOnly
+		}
+	}
+	return false
+}
+
+// partOfStarted returns what the function that cb made for a `go` statement does with what it
+// captured at a place: it takes it into a variable, and makes the call with that.
+func (c *checker) partOfStarted(fn mir.Func, place int, move site) startedAs {
+	taken, held := int32(-1), int32(-1)
+	for _, block := range fn.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Dest.Global {
+				continue
+			}
+			if s.Rv == mir.RvReplace && !s.Base.Global && int(s.Base.Root) == place {
+				taken = s.Dest.Root
+			}
+			if s.Rv == mir.RvUse && s.A.Reads() && !s.A.Place.Global && s.A.Place.Root == taken && len(s.A.Place.Proj) > 0 {
+				held = s.Dest.Root
+			}
+		}
+	}
+	is := func(o mir.Operand) bool { return held >= 0 && o.Reads() && !o.Place.Global && o.Place.Root == held }
+	text := c.p.File.Text
+	for _, block := range fn.Blocks {
+		if block.Term.Kind == mir.TermCallValue && is(block.Term.A) {
+			return startedFunction
+		}
+		for _, arg := range block.Term.Args {
+			switch {
+			case !is(arg.Value):
+			case arg.Pass != mir.PassLend:
+				return startedOwned
+			case move.span.End < len(text) && text[move.span.End] == '.':
+				return startedReceiver
+			default:
+				return startedArgument
+			}
+		}
+	}
+	return startedOwned
+}
+
+// forGoroutine says how a value that was given to a goroutine is kept: with a copy, or by
+// sharing it, where the goroutine only reads it. param is set for a parameter.
+func (c *checker) forGoroutine(name string, t types.Type, as startedAs, changes bool, param bool) []string {
+	T := c.p.Types
+	help := []string{}
+	switch {
+	case !T.Cloneable(t):
+	case as == startedLiteral:
+		help = append(help, "to give the goroutine a copy, make it before the `go` statement, as in `mine := clone("+name+")`, and use the copy in the function literal")
+	case as == startedHeld:
+		help = append(help, "to give the goroutine a copy, make it before the function literal, as in `mine := clone("+name+")`, and use the copy in the literal")
+	default:
+		help = append(help, "to give the goroutine a copy, write `clone("+name+")` in the call")
+	}
+	if as == startedOwned || changes || T.HoldsBorrow(t) || T.HoldsMutating(t) || T.IsOnce(t) || strings.ContainsAny(name, ".*[(") {
+		return help
+	}
+	of := T.String(t)
+	if T.Kind(t) == types.KindFunc {
+		of = "(" + of + ")"
+	}
+	from := ""
+	if T.Kind(t) == types.KindPointer {
+		of, from = T.String(T.Elem(t)), " in place of `new(...)`"
+	}
+	share := "to read one value in both, make it with `shared(...)`" + from + ": `" + name + "` is then a `shared " + of + "`, and the goroutine gets one more owner of the value"
+	if param && from != "" {
+		share = "to read one value in both, declare `" + name + "` as a `shared " + of + "`, which the caller makes with `shared(...)`: the goroutine then gets one more owner of the value"
+	}
+	switch as {
+	case startedArgument:
+		share += ", as `*" + name + "` in the call"
+	case startedFunction:
+		share += ", as `(*" + name + ")(...)` in the call"
+	}
+	help = append(help, share)
+	return help
+}
+
 // isParam reports whether a place is a parameter of the function, as a whole.
 func (c *checker) isParam(place mir.Place) bool {
 	for _, p := range c.f.Params {

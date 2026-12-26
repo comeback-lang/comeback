@@ -304,7 +304,15 @@ func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the entry where it is, borrow it"}}
 	} else if unwrapped {
 		// A borrow stands only in some places: a local variable is one.
-		d.Help = append(d.Help, "to look at the entry where it is, borrow it in a variable of its own, `v := &"+c.text(entry)+" or { ... }`, and use `v`")
+		use := "to look at the entry where it is, borrow it in a variable of its own, `v := &" + c.text(entry) + " or { ... }`, and use `v`"
+		if c.givenToGoroutine(entry) {
+			d.Related = []diag.Label{{Span: c.going.keyword, Text: goneOn}}
+			use = "to look at the entry where it is, borrow it in a variable of its own, `v := &" + c.text(entry) + " or { ... }`"
+			if c.cloneable(x.typ) {
+				use += ", and give the goroutine a copy, `clone(v)`"
+			}
+		}
+		d.Help = append(d.Help, use)
 	} else {
 		d.Help = append(d.Help, "to look at the entry where it is, borrow it: `&"+c.text(entry)+" or { ... }`, or `if v := &"+c.text(entry)+" { ... }`")
 	}
@@ -3267,6 +3275,10 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	if strings.HasPrefix(how, spreading) {
 		d.Notes = append(d.Notes, "`append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied")
 	}
+	if how == capturing && c.started != "" {
+		d.Message = "`" + text + "` cannot be captured by " + c.escaping() + ": that would move it out of " + from
+		d.Notes = append(d.Notes, diag.GoGives)
+	}
 	if o.Ident != 0 && c.tree.Node(c.bare(x.node)).Kind != syntax.NodeIdent {
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared here"}}
 	}
@@ -3283,6 +3295,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// What stands in the way is that it is shared, wherever the owner comes from.
 		d.Related = []diag.Label{{Span: c.span(by), Text: "this is " + c.a(c.info.TypeOf[by]) + ", whose other owners read the same value"}}
 	}
+	if how == capturing && c.started != "" {
+		d.Related = append(d.Related, diag.Label{Span: c.going.keyword, Text: goneOn})
+	}
 	// open is set for a value of a type parameter whose constraint lists no types and
 	// says neither `copyable` nor `cloneable`.
 	open := false
@@ -3298,7 +3313,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	help := []string{}
 	if c.cloneable(x.typ) && how == capturing {
-		help = append(help, "to give the function a copy of its own, make it before the literal and use that inside: `mine := clone("+place+")`")
+		help = append(help, "to give the "+pick(c.started != "", "goroutine", "function")+" a copy of its own, make it before the literal and use that inside: `mine := clone("+place+")`")
+	} else if how == toGoroutine && c.cloneable(x.typ) {
+		help = append(help, "to give the goroutine a copy, write `clone("+place+")` in the call")
 	} else if c.cloneable(x.typ) {
 		help = append(help, "to store a copy of its own, write `clone("+place+")`")
 	}
@@ -3353,7 +3370,11 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Notes = append(d.Notes, "a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called")
 	}
 	if how == capturing && c.escapesAt != 0 {
-		d.Related = append(d.Related, diag.Label{Span: c.span(c.escapesAt), Text: "the function literal is not only called here: it is stored, returned or given away, so it owns what it captures"})
+		text := "the function literal is not only called here: it is stored, returned or given away, so it owns what it captures"
+		if c.started != "" {
+			text = "a goroutine " + c.started + " the function literal, so it owns what it captures"
+		}
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.escapesAt), Text: text})
 	}
 	if how == capturing && lent && c.captureNote != "" {
 		d.Notes = append(d.Notes, c.captureNote)
@@ -4371,6 +4392,8 @@ func (c *checker) escapes(x operand, how string) {
 	}
 	switch {
 	case stands && len(d.Help) > 0:
+	case stands && c.givenToGoroutine(c.strip(x.node)) && c.cloneable(x.typ):
+		d.Fixes = append(d.Fixes, diag.Fix{Span: c.span(x.node), Replacement: "clone(" + c.tree.Text(x.node) + ")", Text: "to give the goroutine a copy, clone it"})
 	case stands:
 		// A copy is not what a borrow of the whole slice is for.
 		d.Help = []string{"use the borrow where it is: its methods can be called on it, and a function literal that is only called can use it"}

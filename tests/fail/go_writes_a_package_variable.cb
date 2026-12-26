@@ -1,0 +1,19 @@
+package main
+
+var total int
+
+var names []string
+
+func init() {
+	go func() { total++ }()
+	go func() { names = append(names, "a") }()
+	go func() {
+		go func() { total = 3 }()
+	}()
+	total = 1
+}
+
+func main() {
+	go func() { total = 2 }()
+	println(total, len(names))
+}

@@ -1,0 +1,8 @@
+package runtime
+
+// The numbers of the C library of Linux that the stacks of goroutines need.
+const (
+	mapFlags     int32 = 0x4022 // private, of no file, and without a claim on swap space
+	noHugePages  int32 = 15
+	installGuard int32 = 102 // Linux 6.13 and later: a guard that is no mapping of its own
+)

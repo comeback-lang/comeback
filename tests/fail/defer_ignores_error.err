@@ -1,10 +1,10 @@
 error[E0504]: the error of the deferred call `log.Flush()` is ignored
-  at fail/defer_ignores_error.cb:11:8
+  at fail/defer_ignores_error.cb:13:8
    |
  5 | func (l inout Log) Flush() ! error {
    |                              ~~~~~ `Flush` is declared with this error type
   ...
-11 |     defer log.Flush()
+13 |     defer log.Flush()
    |     ~~~~~ the call runs when the function returns, where no statement can handle its error
    |           ^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
    |
@@ -12,7 +12,24 @@ note: an error is handled, passed on to the caller, or discarded in writing; it 
 help: to handle the error, defer a function literal that does: `defer func() { log.Flush() or { ... } }()`
 help: to discard the error on purpose, defer a function literal that says so
    |
-11 |     defer func() { _ = log.Flush() }()
+13 |     defer func() { _ = log.Flush() }()
    |           ++++++++++++             +++
 
-cb: found 1 error; run `cb explain E0504` to read more about it
+error[E0504]: the error of the deferred call `log.Append("the whole of a long argum...` is ignored
+  at fail/defer_ignores_error.cb:14:8
+   |
+ 9 | func (l inout Log) Append(line string) ! error { l.lines = append(l.lines, line) }
+   |                                          ~~~~~ `Append` is declared with this error type
+  ...
+14 |     defer log.Append("the whole of a long argument goes into the fix")
+   |     ~~~~~ the call runs when the function returns, where no statement can handle its error
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call can fail with an `error`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace, and a deferred call is no exception
+help: to handle the error, defer a function literal that does: `defer func() { log.Append("the whole of a long argum... or { ... } }()`
+help: to discard the error on purpose, defer a function literal that says so
+   |
+14 |     defer func() { _ = log.Append("the whole of a long argument goes into the fix") }()
+   |           ++++++++++++                                                              +++
+
+cb: found 2 errors; run `cb explain E0504` to read more about the first

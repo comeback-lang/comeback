@@ -1,0 +1,19 @@
+error[E0199]: goroutines are not supported on wasm32-wasip1 yet
+  at fail/go_on_wasi.cb:6:2
+  |
+6 |     go work(1)
+  |     ^^ this starts a goroutine
+  |
+note: each goroutine has a stack of its own, and a WebAssembly module has one stack, which this version of cb does not divide
+help: build the program for a system such as Linux or macOS, or make the call without `go`
+
+error[E0199]: goroutines are not supported on wasm32-wasip1 yet
+  at fail/go_on_wasi.cb:7:2
+  |
+7 |     go func() { println("a") }()
+  |     ^^ this starts a goroutine
+  |
+note: each goroutine has a stack of its own, and a WebAssembly module has one stack, which this version of cb does not divide
+help: build the program for a system such as Linux or macOS, or make the call without `go`
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

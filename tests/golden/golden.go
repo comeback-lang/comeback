@@ -272,12 +272,16 @@ func CheckRunWith(c Case, run Runner, flags []string) []string {
 // at module, runs the module with exec, and returns every way in which it missed its
 // expectations: those of the native run, which a program must meet on every target. Every
 // panic is fatal there and nothing unwinds, so a case that panics is held to what that
-// leaves of them; see panicsOnWASI.
+// leaves of them; see panicsOnWASI. A case that starts a goroutine is refused there, and with
+// nothing but the message that says so.
 func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string) []string {
 	args := append([]string{"build", "--target=wasm32-wasip1", "-o", module}, flags...)
 	built, err := run(append(args, c.Target()...))
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
+	}
+	if built.Exit == 1 && onlyGoroutines(built.Stderr) {
+		return nil
 	}
 	if built.Exit != 0 {
 		return []string{fmt.Sprintf("cb build ended with exit code %d:\n%s", built.Exit, indent(built.Stderr))}
@@ -291,6 +295,22 @@ func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string
 		return problems
 	}
 	return panicsOnWASI(c, want, res.Stdout).missed(res)
+}
+
+// onlyGoroutines reports whether what cb wrote has errors, and each says that the target has no
+// goroutines.
+func onlyGoroutines(report string) bool {
+	found := 0
+	for _, line := range strings.Split(report, "\n") {
+		if !strings.HasPrefix(line, "error") {
+			continue
+		}
+		if line != "error[E0199]: goroutines are not supported on wasm32-wasip1 yet" {
+			return false
+		}
+		found++
+	}
+	return found > 0
 }
 
 // panicsOnWASI returns what a case must do on a target where every panic is fatal. The

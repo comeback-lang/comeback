@@ -1,0 +1,48 @@
+package main
+
+type Conn struct {
+	name string
+	sent []int
+}
+
+func (c Conn) show() { println(c.name) }
+
+func (c inout Conn) loop() { c.sent = append(c.sent, 1) }
+
+func serve(c Conn) { println(c.name) }
+
+// What a function is only lent belongs to its caller, who may free it while the goroutine runs.
+func handle(c Conn) {
+	go serve(c)
+}
+
+func (c Conn) start() {
+	go c.show()
+}
+
+func (c inout Conn) begin() {
+	go c.loop()
+}
+
+func later(f func(int)) {
+	go f(1)
+}
+
+type Point struct {
+	x int
+}
+
+func (p Point) show() { println(p.x) }
+
+func far(p *Point) {
+	go p.show()
+}
+
+func main() {
+	far(new(Point{x: 1}))
+	c := Conn{name: "a"}
+	handle(c)
+	c.start()
+	c.begin()
+	later(func(n int) { println(n) })
+}

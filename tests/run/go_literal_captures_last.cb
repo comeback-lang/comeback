@@ -1,0 +1,49 @@
+package main
+
+import "runtime"
+
+// The arguments of a function literal are computed before the literal takes what it uses. So an
+// argument may read a variable that the literal takes over, and sees it as it is there.
+
+type Order struct {
+	name  string
+	items []int
+}
+
+func (o Order) show(n int) { println(o.name, len(o.items), n) }
+
+func (o inout Order) cleanup() { println("cleanup", o.name) }
+
+func raise(n inout int) int {
+	n++
+	return n * 10
+}
+
+func main() {
+	a := Order{name: "a", items: []int{1, 2}}
+	go func(n int) { a.show(n) }(len(a.items))
+
+	n := 1
+	go func(k int) {
+		n++
+		println("copies", n, k)
+	}(n)
+
+	m := 4
+	go func(k int) { println("changed before", m, k) }(raise(&m))
+
+	b := Order{name: "b", items: []int{1}}
+	xs := []int{7, 8, 9}
+	go func(n int, xs []int, first int) {
+		b.show(n + first)
+		println("given", len(xs))
+	}(len(b.items), xs, b.items[0])
+
+	type Pair struct {
+		left  []int
+		right []int
+	}
+	p := Pair{left: []int{1}, right: []int{2, 3}}
+	go func(left []int) { println("parts", len(left), len(p.right)) }(p.left)
+	runtime.Yield()
+}

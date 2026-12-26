@@ -1,0 +1,8 @@
+package main
+
+func work(n int) { println(n) }
+
+func main() {
+	go work(1)
+	go func() { println("a") }()
+}

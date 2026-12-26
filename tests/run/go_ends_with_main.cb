@@ -1,0 +1,24 @@
+package main
+
+import "runtime"
+
+type Noisy struct {
+	name string
+}
+
+func (n inout Noisy) cleanup() { println("cleanup of", n.name) }
+
+func main() {
+	m := Noisy{name: "main"}
+	go func() {
+		n := Noisy{name: "a goroutine that has not ended"}
+		println("runs", n.name)
+		runtime.Yield()
+		println("not reached")
+	}()
+	runtime.Yield()
+	go println("never runs")
+	defer println("deferred by", m.name)
+	print("main returns")
+	println()
+}

@@ -75,6 +75,8 @@ func (l *lowerer) statement(node int32) {
 		l.loops--
 	case syntax.NodeDefer:
 		l.deferStmt(node)
+	case syntax.NodeGo:
+		l.goStmt(node)
 	case syntax.NodeSwitch:
 		l.switchStmt(node)
 	case syntax.NodeTypeSwitch:

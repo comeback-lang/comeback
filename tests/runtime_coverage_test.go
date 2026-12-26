@@ -1,0 +1,110 @@
+package tests
+
+import "testing"
+
+const (
+	goGiven = "Goroutines: what a `go` statement gives"
+	goOwns  = "Goroutines: what the goroutine owns"
+	goCall  = "Goroutines: the call of the statement"
+	goRuns  = "Goroutines: when they run, and how the program ends"
+)
+
+// runtimeRules has a row for each rule on goroutines, and on what they wait for.
+var runtimeRules = []bodyRule{
+	// ---- What is given.
+	{
+		section: goGiven, rule: "The function that is called, the value a method is called on and the arguments are computed where the statement stands. A value of a copied type is copied, any other is moved",
+		accepts: []use{
+			{"go_takes_over_what_the_call_needs", "go sum(xs, 4)"}, {"go_takes_over_what_the_call_needs", "go sum(two())"}, {"go_takes_over_what_the_call_needs", "go b.loop()"},
+			{"go_takes_over_what_the_call_needs", "go c.finish()"}, {"go_takes_over_what_the_call_needs", "go f()"}, {"go_takes_over_what_the_call_needs", "println(\"arguments\", next(&n), next(&n))"},
+		},
+		fails: []string{"go_argument_used_afterwards", "go_lends_a_parameter", "go_lends_a_part", "go_is_given_a_literal", "go_is_given_a_literal_that_borrows"},
+	},
+	{
+		section: goGiven, rule: "Nothing is lent to a goroutine: an argument for an `inout` parameter, a borrow, a window and a view are refused",
+		accepts: []use{{"go_takes_over_what_the_call_needs", "go maybes([]int{1})"}},
+		fails:   []string{"go_argument_lent_for_writing", "go_lends_in_other_ways", "go_lends_a_part", "go_takes_a_view"},
+	},
+	{
+		section: goGiven, rule: "What lies behind a shared value is reached through one more owner of it, and a package variable by its name",
+		accepts: []use{{"go_takes_over_what_the_call_needs", "go conf.routes.show(2)"}, {"go_takes_over_what_the_call_needs", "go conf.run(3)"}, {"go_takes_over_what_the_call_needs", "go table[i].show(4)"}, {"go_literal_owns_what_it_captures", "go func() { println(\"shared\", len(*both)) }()"}},
+		fails:   []string{"go_writes_a_package_variable"},
+	},
+	{
+		section: goGiven, rule: "A method that changes its receiver is not started on a value that is copied: the change would be made in a copy, which nobody sees",
+		accepts: []use{{"go_takes_over_what_the_call_needs", "func (s inout Server) loop() {"}, {"go_method_through_a_pointer", "go make1(40).add(7)"}, {"go_method_through_a_pointer", "go make2(50)[1].add(8)"}},
+		fails:   []string{"go_method_changes_a_copy"},
+	},
+	{
+		section: goGiven, rule: "A pointer that owns a value goes to the goroutine with it. What lies behind a raw pointer stays there: the goroutine gets a copy of the pointer, or of the value where the method only reads a value that is copied",
+		accepts: []use{{"go_method_through_a_pointer", "go own.add(1)"}, {"go_method_through_a_pointer", "go (*p).add(2)"}, {"go_method_through_a_pointer", "go q.each[i].add(4)"}, {"go_method_through_a_pointer", "go unsafe.Slice(first, len(cs))[i].add(6)"}, {"go_method_through_a_pointer", "go p.show(\"before the others ran\")"}},
+		fails:   []string{"go_argument_used_afterwards", "go_lends_a_parameter"},
+	},
+
+	// ---- What is owned.
+	{
+		section: goOwns, rule: "A function literal that a goroutine runs owns what it captures, and may give it away: the goroutine calls it once",
+		accepts: []use{{"go_literal_owns_what_it_captures", "go func() { keep(g) }()"}, {"go_literal_owns_what_it_captures", "println(\"uses\", f.name, n)"}, {"go_literal_owns_what_it_captures", "go func() { println(\"turn\", i) }()"}},
+		fails:   []string{"go_literal_takes_what_is_used_afterwards", "go_literal_captures_a_borrow", "go_changes_a_copy", "go_is_given_a_literal_with_a_copy"},
+	},
+	{
+		section: goOwns, rule: "The literal takes what it captures once the arguments of the call are computed, so an argument may read it",
+		accepts:     []use{{"go_literal_captures_last", "go func(n int) { a.show(n) }(len(a.items))"}, {"go_literal_captures_last", "}(len(b.items), xs, b.items[0])"}, {"go_literal_captures_last", "println(\"changed before\", m, k) }(raise(&m))"}},
+		onlyAccepts: "it is an order, which every program has",
+	},
+	{
+		section: goOwns, rule: "What the goroutine owns dies when the call has returned, or when a panic leaves it",
+		accepts:     []use{{"go_takes_over_what_the_call_needs", "println(\"cleanup\", s.name)"}, {"go_literal_owns_what_it_captures", "println(\"closed\", f.name)"}, {"go_panics_are_its_own", "println(\"cleanup of\", n.name)"}},
+		onlyAccepts: "when a value is freed is the compiler's own work, and no program can ask for another time",
+	},
+
+	// ---- The call.
+	{
+		section: goCall, rule: "The statement has a call, not in parentheses and not a conversion. Of the builtins, `print`, `println` and `panic` are started",
+		accepts: []use{{"go_takes_over_what_the_call_needs", "go println(\"a builtin\", 1+2, \"x\")"}, {"go_takes_over_what_the_call_needs", "go pair([]int{1}, 6)"}},
+		fails:   []string{"go_starts_a_builtin", "go_without_a_call"},
+	},
+	{
+		section: goCall, rule: "What the call returns is dropped, but an error is not: it is handled in a function literal, or discarded there in writing",
+		accepts: []use{{"go_takes_over_what_the_call_needs", "go count(1, 2, len(\"abc\"))"}},
+		fails:   []string{"go_error_that_nobody_sees"},
+	},
+
+	// ---- The runs.
+	{
+		section: goRuns, rule: "Goroutines take turns: one runs until it calls `runtime.Yield`, ends, or starts so many others that they run first. Each has a stack of its own, with what it had there when it goes on",
+		accepts:     []use{{"go_runs_thousands", "go worker(i, 6, at)"}, {"go_recursion_on_several_stacks", "below := down(n-1, name)"}, {"go_starts_from_a_goroutine", "go spread(depth-1, ended)"}, {"go_yield_with_nobody_there", "runtime.Yield()"}},
+		onlyAccepts: "no program can tell the scheduler what to do",
+	},
+	{
+		section: goRuns, rule: "A goroutine that is started while the program is initialized runs once `main` does",
+		accepts:     []use{{"go_in_init_waits_for_main", "runtime.Yield() // does nothing yet"}},
+		onlyAccepts: "no program can ask for another time",
+	},
+	{
+		section: goRuns, rule: "The program ends when `main` returns, or fails: the other goroutines stop where they are, and what they own is not cleaned up",
+		accepts:     []use{{"go_ends_with_main", "go println(\"never runs\")"}, {"go_and_an_error_of_main", "save(1) or return"}, {"go_waits_with_what_it_owns", "go hold(i, at)"}},
+		onlyAccepts: "a program that waits for its goroutines says so, and none is made to",
+	},
+	{
+		section: goRuns, rule: "A panic belongs to the goroutine in which it is raised, and is recovered there. One that nothing recovers ends the program, once the functions of its goroutine have been left",
+		accepts:     []use{{"go_panics_are_its_own", "if r := recover() {"}, {"go_panic_ends_the_program", "panic(Broken{what: what})"}},
+		onlyAccepts: "no form of a program is refused for it",
+	},
+	{
+		section: goRuns, rule: "One goroutine ends the program, and any other that would do so too stands still. Those that have no reason to end it run until the report is written, since the report may wait for them, and a panic that is on its way when `main` returns has time to be reported",
+		accepts:     []use{{"go_error_waits_for_another", "panic(Late{ready: at})"}, {"go_panic_outlives_main", "panic(\"the data is damaged\")"}},
+		onlyAccepts: "no form of a program is refused for it",
+	},
+	{
+		section: goRuns, rule: "A module of WebAssembly has one stack: `go` is refused there, and `runtime.Yield` does nothing",
+		accepts: []use{{"go_yield_with_nobody_there", "runtime.Yield()"}},
+		fails:   []string{"go_on_wasi"},
+	},
+}
+
+// TestEveryRuleOnGoroutinesHasItsCases checks the table of goroutines as the tables of generics
+// are checked, with the cases named `go_`.
+func TestEveryRuleOnGoroutinesHasItsCases(t *testing.T) {
+	rulesHaveTheirCases(t, runtimeRules, "go_", "of goroutines")
+}

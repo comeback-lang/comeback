@@ -1,0 +1,2 @@
+panic: the answer came late
+  at go_error_waits_for_another.cb:35:14, in main.main.func1

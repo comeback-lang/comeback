@@ -1,0 +1,27 @@
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// Each goroutine starts two more, so many run before the first of them has started both.
+func spread(depth int, ended unsafe.Ptr[int]) {
+	if depth > 0 {
+		go spread(depth-1, ended)
+		go spread(depth-1, ended)
+	}
+	unsafe { *ended += 1 }
+}
+
+func main() {
+	n := 0
+	unsafe {
+		at := unsafe.Addr(&n)
+		go spread(10, at)
+		for *at < 1<<11-1 {
+			runtime.Yield()
+		}
+		println(*at)
+	}
+}

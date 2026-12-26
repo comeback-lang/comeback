@@ -12,7 +12,8 @@ import (
 //
 // A program runs on a stack of its own, which has a fixed size, lies at an address that is
 // a multiple of that size, and holds at its top the lowest address that a frame may start
-// at: the limit. So a function finds the limit from the stack pointer alone. A function
+// at: the limit. So a function finds the limit from the stack pointer alone. The stack of
+// every goroutine is laid out so. A function
 // that is entered below the limit ends the program with a trace. Under the limit there is
 // room for the frame of the function that asked, for the small functions that do not ask,
 // for the functions of C, and for the unwinder that makes the trace; and under the room
@@ -523,7 +524,7 @@ func (e *emitter) check(define string) []string {
 		"  %cb.fp = call ptr @llvm.frameaddress.p0(i32 0)" + at,
 		"  %cb.at = ptrtoint ptr %cb.fp to i64",
 		"  %cb.last = or i64 %cb.at, " + last,
-		"  %cb.cell = sub i64 %cb.last, " + strconv.Itoa(rtir.StackRecord-1),
+		"  %cb.cell = sub i64 %cb.last, " + strconv.Itoa(rtir.StackLimit-1),
 		"  %cb.kept = inttoptr i64 %cb.cell to ptr",
 		"  %cb.limit = load i64, ptr %cb.kept ; the top of the stack of " + size + " bytes",
 		"  %cb.low = icmp ult i64 %cb.at, %cb.limit",

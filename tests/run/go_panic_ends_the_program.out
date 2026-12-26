@@ -1,0 +1,8 @@
+main waits main
+the other one 0
+main waits main
+deferred
+cleanup of inner
+cleanup of outer
+the other one 1
+main waits main

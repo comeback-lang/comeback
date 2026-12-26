@@ -2221,7 +2221,7 @@ func (c *checker) carriedCaptured(cap Capture, f Func, at int32, why diag.Label)
 	related = append(related, c.lentBy(cap.Node, o.Lenders)...)
 	d := diag.Diagnostic{
 		Code:    diag.CaptureEscapes,
-		Message: "a function literal that escapes cannot capture " + name + ", which holds a function value that " + c.borrowedFrom(o.Lenders),
+		Message: c.escaping() + " cannot capture " + name + ", which holds a function value that " + c.borrowedFrom(o.Lenders),
 		Primary: diag.Label{Span: c.span(cap.Node), Text: name + " must not outlive what it borrows from"},
 		Related: related,
 		Notes:   []string{"a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a function value that borrows cannot be owned by it"},

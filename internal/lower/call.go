@@ -88,6 +88,9 @@ func (l *lowerer) settle(p pending) mir.Arg {
 // call lowers a call and returns its results: none, one or several.
 func (l *lowerer) call(node int32) []mir.Operand {
 	node = l.strip(node)
+	if values, ok := l.yielded[node]; ok {
+		return values
+	}
 	n := l.tree.Node(node)
 	if n.Kind == syntax.NodeOr {
 		return l.orExpr(node)

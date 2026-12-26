@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	go
+	go work
+	go s.serve
+	go func() {}
+	go (work())
+	go 1 + 2
+	go load() or return
+	work()
+}

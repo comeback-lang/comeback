@@ -1,0 +1,86 @@
+error[E0703]: `a.name` is used after `a` was moved
+  at fail/go_is_given_a_literal.cb:25:10
+   |
+24 |     go run(func() { a.show() })
+   |            ~~~~~~~~~~~~~~~~~~~ `a` is moved here, into the function literal: a goroutine is given the literal, which therefore owns what it holds
+25 |     println(a.name)
+   |             ^^^^^^ `a` holds no value here
+   |
+note: a `Doc` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the function literal, as in `mine := clone(a)`, and use the copy in the literal
+help: to read one value in both, make it with `shared(...)`: `a` is then a `shared Doc`, and the goroutine gets one more owner of the value
+help: or use `a` before the function literal is made
+
+error[E0703]: `b.name` is used after `b` was moved
+  at fail/go_is_given_a_literal.cb:31:10
+   |
+28 |     show := func() { b.show() }
+   |             ~~~~~~~~~~~~~~~~~~~ `b` is moved here, into the function literal: a goroutine is given the literal, which therefore owns what it holds
+29 |     show()
+30 |     go show()
+   |        ~~~~ the goroutine is given the function here
+31 |     println(b.name)
+   |             ^^^^^^ `b` holds no value here
+   |
+note: a `Doc` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the function literal, as in `mine := clone(b)`, and use the copy in the literal
+help: to read one value in both, make it with `shared(...)`: `b` is then a `shared Doc`, and the goroutine gets one more owner of the value
+help: or use `b` before the function literal is made
+
+error[E0703]: `c` is used after it was moved in an earlier turn of the loop
+  at fail/go_is_given_a_literal.cb:35:11
+   |
+35 |         each := func() { c.show() }
+   |                 ^^^^^^^^^^^^^^^^^^^ `c` is moved here, and a later turn of the loop comes here again
+   |
+note: a `Doc` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the function literal, as in `mine := clone(c)`, and use the copy in the literal
+help: to read one value in both, make it with `shared(...)`: `c` is then a `shared Doc`, and the goroutine gets one more owner of the value
+
+error[E0703]: `d.name` is used after `d` was moved
+  at fail/go_is_given_a_literal.cb:42:10
+   |
+41 |     go change(func() { d.add("x") })
+   |               ~~~~~~~~~~~~~~~~~~~~~ `d` is moved here, into the function literal: a goroutine is given the literal, which therefore owns what it holds
+42 |     println(d.name)
+   |             ^^^^^^ `d` holds no value here
+   |
+note: a `Doc` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the function literal, as in `mine := clone(d)`, and use the copy in the literal
+help: or use `d` before the function literal is made
+
+error[E0703]: `e.name` is used after `e` was moved
+  at fail/go_is_given_a_literal.cb:46:10
+   |
+45 |     tell := func() { e.show() }
+   |             ~~~~~~~~~~~~~~~~~~~ `e` is moved here, into the function literal: a goroutine is given the literal, which therefore owns what it holds
+46 |     println(e.name)
+   |             ^^^^^^ `e` holds no value here
+47 |     go tell()
+   |        ~~~~ the goroutine is given the function here
+   |
+note: a `Doc` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the function literal, as in `mine := clone(e)`, and use the copy in the literal
+help: to read one value in both, make it with `shared(...)`: `e` is then a `shared Doc`, and the goroutine gets one more owner of the value
+help: or use `e` before the function literal is made
+
+error[E0703]: `p.x` is used after `p` was moved
+  at fail/go_is_given_a_literal.cb:51:10
+   |
+50 |     go run(func() { p.show() })
+   |            ~~~~~~~~~~~~~~~~~~~ `p` is moved here, into the function literal: a goroutine is given the literal, which therefore owns what it holds
+51 |     println(p.x)
+   |             ^^^ `p` holds no value here
+   |
+note: an owning pointer is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the function literal, as in `mine := clone(p)`, and use the copy in the literal
+help: to read one value in both, make it with `shared(...)` in place of `new(...)`: `p` is then a `shared Point`, and the goroutine gets one more owner of the value
+help: or use `p` before the function literal is made
+
+cb: found 6 errors; run `cb explain E0703` to read more about the first

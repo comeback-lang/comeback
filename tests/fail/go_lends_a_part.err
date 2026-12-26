@@ -1,0 +1,82 @@
+error[E0701]: `m["a"]` cannot be read as a value: that would move the entry out of the map `m`
+  at fail/go_lends_a_part.cb:13:9
+   |
+13 |     go sum(m["a"] or { return })
+   |     ~~ the goroutine may run on when this function has returned
+   |            ^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it in a variable of its own, `v := &m["a"] or { ... }`, and give the goroutine a copy, `clone(v)`
+help: to take the entry out of the map, write `delete(m, "a")`, which yields it as an optional
+
+error[E0804]: `xs[1:]` is a window and cannot be given to a goroutine
+  at fail/go_lends_a_part.cb:18:9
+   |
+18 |     go sum(xs[1:])
+   |     ~~ the goroutine may run on when this function has returned
+   |            ^^^^^^ this refers to elements that `xs` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to keep the elements, copy them into a slice of their own
+   |
+18 |     go sum(clone(xs[1:]))
+   |            ++++++      +
+
+error[E0701]: `rows[i]` cannot be given to a goroutine: that would move it out of the slice `rows`
+  at fail/go_lends_a_part.cb:21:10
+   |
+19 |     rows := []([]int){[]int{1}, []int{2}}
+   |     ~~~~ `rows` is declared here
+20 |     for i := range rows {
+21 |         go sum(rows[i])
+   |         ~~ the goroutine may run on when this function has returned
+   |                ^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(rows[i])` in the call
+help: to take the value and leave another in its place, write `replace(&rows[i], ...)`
+
+error[E0804]: `row` is a borrow and cannot be given to a goroutine
+  at fail/go_lends_a_part.cb:24:10
+   |
+23 |     for _, row := range &rows {
+   |            ~~~ `row` borrows a slice that another place owns
+24 |         go sum(row)
+   |         ~~ the goroutine may run on when this function has returned
+   |                ^^^ this refers to a slice that `rows` owns
+   |
+note: a borrow refers to a value where it is, as a window refers to part of a slice: it can be read, written through, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, clone it
+   |
+24 |         go sum(clone(row))
+   |                ++++++   +
+
+error[E0701]: `t.rows[0]` cannot be given to a goroutine: that would move it out of the slice `t.rows`
+  at fail/go_lends_a_part.cb:27:9
+   |
+26 |     t := Table{rows: []([]int){[]int{4}}, name: "t"}
+   |     ~ `t` is declared here
+27 |     go sum(t.rows[0])
+   |     ~~ the goroutine may run on when this function has returned
+   |            ^^^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(t.rows[0])` in the call
+help: to take the value and leave another in its place, write `replace(&t.rows[0], ...)`
+
+error[E0701]: `tables["a"]` cannot be read as a value: that would move the entry out of the map `tables`
+  at fail/go_lends_a_part.cb:31:6
+   |
+31 |     go (tables["a"] or { return }).show()
+   |     ~~ the goroutine may run on when this function has returned
+   |         ^^^^^^^^^^^ a `Table` is moved, not copied
+   |
+note: a `Table` holds a slice, which makes it a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to look at the entry where it is, borrow it in a variable of its own, `v := &tables["a"] or { ... }`, and give the goroutine a copy, `clone(v)`
+help: to take the entry out of the map, write `delete(tables, "a")`, which yields it as an optional
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

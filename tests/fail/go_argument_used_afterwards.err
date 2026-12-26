@@ -1,0 +1,65 @@
+error[E0703]: `jobs` is used after it was moved
+  at fail/go_argument_used_afterwards.cb:23:14
+   |
+22 |     go worker(jobs)
+   |               ~~~~ `jobs` is moved into the goroutine here
+23 |     println(len(jobs))
+   |                 ^^^^ `jobs` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(jobs)` in the call
+help: to read one value in both, make it with `shared(...)`: `jobs` is then a `shared []int`, and the goroutine gets one more owner of the value, as `*jobs` in the call
+help: or use `jobs` before the goroutine is started
+
+error[E0703]: `s.name` is used after `s` was moved
+  at fail/go_argument_used_afterwards.cb:27:10
+   |
+26 |     go s.loop()
+   |        ~ `s` is moved into the goroutine here
+27 |     println(s.name)
+   |             ^^^^^^ `s` holds no value here
+   |
+note: a `Server` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(s)` in the call
+help: or use `s` before the goroutine is started
+
+error[E0703]: `xs` is used after it was moved in an earlier turn of the loop
+  at fail/go_argument_used_afterwards.cb:31:13
+   |
+31 |         go worker(xs)
+   |                   ^^ `xs` is moved here, and a later turn of the loop comes here again
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(xs)` in the call
+help: to read one value in both, make it with `shared(...)`: `xs` is then a `shared []int`, and the goroutine gets one more owner of the value, as `*xs` in the call
+
+error[E0703]: `p.x` is used after `p` was moved
+  at fail/go_argument_used_afterwards.cb:36:10
+   |
+35 |     go p.shift()
+   |        ~ `p` is moved into the goroutine here
+36 |     println(p.x)
+   |             ^^^ `p` holds no value here
+   |
+note: an owning pointer is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(p)` in the call
+help: or use `p` before the goroutine is started
+
+error[E0703]: `f` is used after it was moved
+  at fail/go_argument_used_afterwards.cb:40:6
+   |
+39 |     go f()
+   |        ~ `f` is moved into the goroutine here
+40 |     run(f)
+   |         ^ `f` holds no value here
+   |
+note: a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to read one value in both, make it with `shared(...)`: `f` is then a `shared (func())`, and the goroutine gets one more owner of the value, as `(*f)(...)` in the call
+help: or use `f` before the goroutine is started
+
+cb: found 5 errors; run `cb explain E0703` to read more about the first

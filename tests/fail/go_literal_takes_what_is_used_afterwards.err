@@ -1,0 +1,40 @@
+error[E0703]: `ys` is used after it was moved
+  at fail/go_literal_takes_what_is_used_afterwards.cb:6:14
+  |
+5 |     go func() { println(len(ys)) }()
+  |        ~~~~ `ys` is moved into the goroutine here, whose function uses it
+6 |     println(len(ys))
+  |                 ^^ `ys` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the `go` statement, as in `mine := clone(ys)`, and use the copy in the function literal
+help: to read one value in both, make it with `shared(...)`: `ys` is then a `shared []int`, and the goroutine gets one more owner of the value
+help: or use `ys` before the goroutine is started
+
+error[E0703]: `zs` is used after it was moved
+  at fail/go_literal_takes_what_is_used_afterwards.cb:13:14
+   |
+ 9 |     go func(n int) {
+   |        ~~~~ `zs` is moved into the goroutine here, whose function uses it
+  ...
+13 |     println(len(zs))
+   |                 ^^ `zs` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the `go` statement, as in `mine := clone(zs)`, and use the copy in the function literal
+help: or use `zs` before the goroutine is started
+
+error[E0703]: `xs` is used after it was moved in an earlier turn of the loop
+  at fail/go_literal_takes_what_is_used_afterwards.cb:17:6
+   |
+17 |         go func() { println(len(xs), i) }()
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `xs` is moved here, and a later turn of the loop comes here again
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the `go` statement, as in `mine := clone(xs)`, and use the copy in the function literal
+help: to read one value in both, make it with `shared(...)`: `xs` is then a `shared []int`, and the goroutine gets one more owner of the value
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

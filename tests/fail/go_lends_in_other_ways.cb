@@ -1,0 +1,65 @@
+package main
+
+import "unsafe"
+
+type Doc struct {
+	name  string
+	lines []string
+}
+
+type Job struct {
+	run func()
+}
+
+var total int
+
+var names []string
+
+func count(n inout int) { n++ }
+
+func add(xs inout var []string, x string) { xs = append(xs, x) }
+
+func fill(d inout Doc) { d.lines = append(d.lines, "x") }
+
+func show(d Doc) { println(d.name) }
+
+func set(j inout Job) {}
+
+func init() {
+	go count(&total)
+	go add(&names, "a")
+}
+
+// Each help says what is written instead, and that depends on whose the variable is.
+func lent(n inout int, d inout Doc, j inout Job) {
+	go count(&n)
+	go fill(&d)
+	go set(&j)
+}
+
+func main() {
+	n := 1
+	go count(n)
+	go count(2)
+	d := Doc{name: "d"}
+	go show(&d)
+	go add(&d.lines, "a")
+	docs := []Doc{{name: "a"}, {name: "b"}}
+	for i := range docs {
+		go fill(&docs[i])
+	}
+	for _, doc := range &docs {
+		go fill(&doc)
+	}
+	jobs := []Job{{run: func() {}}}
+	go set(&jobs[0])
+	k := 1
+	unsafe {
+		p := unsafe.Addr(&k)
+		go count(&*p)
+	}
+	mine := 1
+	go count(&mine)
+	lent(&n, &d, &jobs[0])
+	println(total, len(names), k)
+}

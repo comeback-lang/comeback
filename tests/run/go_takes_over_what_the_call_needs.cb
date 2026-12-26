@@ -1,0 +1,126 @@
+package main
+
+import "runtime"
+
+// The function that is called, the value a method is called on and the arguments are computed
+// where the statement stands. What is copied is copied, anything else is moved, and it dies
+// when the call has returned.
+
+type Server struct {
+	name string
+	hits []int
+}
+
+func (s Server) show(n int) { println("show", s.name, len(s.hits), n) }
+
+func (s inout Server) loop() {
+	s.hits = append(s.hits, 1)
+	println("loop", s.name, len(s.hits))
+}
+
+func (s sink Server) finish() { println("finish", s.name) }
+
+func (s inout Server) cleanup() { println("cleanup", s.name) }
+
+func sum(xs []int, more int) {
+	t := more
+	for _, x := range xs {
+		t += x
+	}
+	println("sum", t)
+}
+
+func eat(xs sink []int) { println("eat", len(xs)) }
+
+func two() ([]int, int) { return []int{4, 5}, 6 }
+
+func count(xs ...int) int {
+	println("count", len(xs))
+	return len(xs)
+}
+
+type Config struct {
+	routes Server
+	run    func(int)
+}
+
+var table = []Server{{name: "t0"}, {name: "t1"}}
+
+func pair[T any](x T, n int) { println("pair", n) }
+
+type oops struct{ n int }
+
+func (o oops) Error() string { return "oops" }
+
+func show(e error) { println("error", e.Error()) }
+
+func maybe(x int?) {
+	if v := x {
+		println("some", v)
+	} else {
+		println("none")
+	}
+}
+
+func maybes(x []int?) {
+	if v := &x {
+		println("some of length", len(v))
+	} else {
+		println("none")
+	}
+}
+
+func next(n inout int) int {
+	n++
+	println("computed", n)
+	return n
+}
+
+func main() {
+	go println("a builtin", 1+2, "x")
+	go func() { println("a literal") }()
+	xs := []int{1, 2, 3}
+	go sum(xs, 4)
+	ys := []int{1, 2}
+	go eat(ys)
+	go sum(two())
+	go count(1, 2, len("abc"))
+	runtime.Yield()
+
+	a := Server{name: "a"}
+	go a.show(1 + len("x"))
+	b := Server{name: "b"}
+	go b.loop()
+	c := Server{name: "c"}
+	go c.finish()
+	runtime.Yield()
+
+	conf := shared(Config{routes: Server{name: "r"}, run: func(n int) { println("run", n) }})
+	go conf.routes.show(2)
+	go conf.run(3)
+	i := 1
+	go table[i].show(4)
+	i = 0
+	go pair("s", 5)
+	go pair([]int{1}, 6)
+	runtime.Yield()
+
+	go show(oops{1})
+	go maybe(7)
+	go maybe(none)
+	go maybes([]int{1})
+	zs := []int{1}
+	go func(n int) {
+		ws := zs
+		println("given", len(ws), n)
+	}(8)
+	f := func() { println("a function value") }
+	go f()
+	runtime.Yield()
+
+	n := 0
+	go println("arguments", next(&n), next(&n))
+	println("main goes on", n)
+	runtime.Yield()
+	println("main ends")
+}

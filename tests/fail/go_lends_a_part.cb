@@ -1,0 +1,32 @@
+package main
+
+type Table struct {
+	rows []([]int)
+	name string
+}
+
+func (t Table) show() { println(t.name) }
+
+func sum(xs []int) { println(len(xs)) }
+
+func names(m map[string][]int) {
+	go sum(m["a"] or { return })
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	go sum(xs[1:])
+	rows := []([]int){[]int{1}, []int{2}}
+	for i := range rows {
+		go sum(rows[i])
+	}
+	for _, row := range &rows {
+		go sum(row)
+	}
+	t := Table{rows: []([]int){[]int{4}}, name: "t"}
+	go sum(t.rows[0])
+	println(t.name)
+	names(map[string][]int{})
+	tables := map[string]Table{}
+	go (tables["a"] or { return }).show()
+}

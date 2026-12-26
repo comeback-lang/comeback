@@ -1,0 +1,2 @@
+panic: the data is damaged
+  at go_panic_outlives_main.cb:19:2, in main.work

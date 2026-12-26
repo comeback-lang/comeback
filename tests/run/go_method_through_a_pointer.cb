@@ -1,0 +1,77 @@
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// A method that changes what it is called on changes what a pointer leads to, in the goroutine
+// as anywhere else. A pointer that owns the value goes to the goroutine, and with it the value.
+// A raw pointer is copied, and the value stays where it is, also where values of its type are
+// copied. A method that only reads such a value gets it as it is when the goroutine is started.
+
+type Count struct {
+	n int
+}
+
+func (c inout Count) add(k int) {
+	c.n += k
+	println("add", k, c.n)
+}
+
+func (c Count) show(what string) { println(what, c.n) }
+
+type List struct {
+	xs []int
+}
+
+func (l inout List) grow() { l.xs = append(l.xs, len(l.xs)) }
+
+type Table struct {
+	total Count
+	each  [3]Count
+	lines List
+}
+
+func make1(n int) Count { return Count{n: n} }
+
+func make2(n int) [2]Count { return [2]Count{{n: n}, {n: n + 1}} }
+
+func q0(p unsafe.Ptr[Count]) unsafe.Ptr[Count] { return p }
+
+func main() {
+	own := new(Count{n: 1})
+	go own.add(1)
+	seen := new(Count{n: 5})
+	go seen.show("seen")
+	runtime.Yield()
+
+	c := Count{n: 10}
+	t := Table{}
+	cs := []Count{{n: 20}, {n: 30}}
+	i := 1
+	unsafe {
+		p := unsafe.Addr(&c)
+		go p.add(1)
+		go (*p).add(2)
+		go p.show("before the others ran")
+		go q0(p).show("also through a call")
+		q := unsafe.Addr(&t)
+		go q.total.add(3)
+		go q.each[i].add(4)
+		go (*q).each[i+1].add(5)
+		go q.lines.grow()
+		first := unsafe.Addr(&cs[0])
+		go unsafe.Slice(first, len(cs))[i].add(6)
+		go unsafe.Slice(first, len(cs))[i].show("the second")
+		i = 0
+	}
+	runtime.Yield()
+	println(c.n, t.total.n, t.each[0].n, t.each[1].n, t.each[2].n, len(t.lines.xs), cs[0].n, cs[1].n, i)
+
+	// What a call returns is the goroutine's own.
+	go make1(40).add(7)
+	go make2(50)[1].add(8)
+	go make2(60)[0].show("the first")
+	runtime.Yield()
+}

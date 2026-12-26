@@ -1,0 +1,46 @@
+package main
+
+import "runtime"
+
+type Noisy struct {
+	name string
+}
+
+func (n inout Noisy) cleanup() { println("cleanup of", n.name) }
+
+type Broken struct {
+	what string
+}
+
+func (b Broken) Error() string {
+	runtime.Yield() // the others run on until the text is known
+	return "broken: " + b.what
+}
+
+func inner(what string) {
+	n := Noisy{name: "inner"}
+	defer println("deferred")
+	runtime.Yield()
+	if n.name != "" {
+		panic(Broken{what: what})
+	}
+}
+
+func main() {
+	m := Noisy{name: "main"}
+	go func() {
+		o := Noisy{name: "outer"}
+		inner("disk")
+		println("not reached", o.name)
+	}()
+	go func() {
+		for i := 0; ; i++ {
+			println("the other one", i)
+			runtime.Yield()
+		}
+	}()
+	for {
+		println("main waits", m.name)
+		runtime.Yield()
+	}
+}

@@ -319,6 +319,13 @@ type Func struct {
 	// is: the function that is ranged over calls it for every turn. A message about
 	// what it captured speaks of the body of the loop, not of a function literal.
 	Loop bool
+	// Started is set for a function literal that a goroutine runs, and for the function that
+	// the compiler writes for any other call of a `go` statement. The messages of the ownership
+	// checker use it.
+	Started bool
+	// Shipped is set for a function literal that a goroutine is given in another way: as an
+	// argument, or through a variable. Only messages use it.
+	Shipped bool
 	// Once is set for a function literal that is given for a parameter whose type is a
 	// `once func`: it runs at most once. Only messages use it.
 	Once bool

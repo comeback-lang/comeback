@@ -1,0 +1,62 @@
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// Each goroutine keeps numbers, a slice and a string across many turns of all the others, and
+// the stacks of those that have ended serve the next.
+
+type totals struct {
+	ended int
+	sum   int
+	half  float64
+}
+
+func worker(id int, rounds int, into unsafe.Ptr[totals]) {
+	xs := []int{}
+	name := "n" + "ame"
+	a, b, c, d, e, f := id, id+1, id+2, id+3, id+4, id+5
+	x, y, z := float64(id), 0.5, 0.25
+	for i := range rounds {
+		xs = append(xs, id*i)
+		runtime.Yield()
+		a, b, c, d, e, f = b, c, d, e, f, a
+		x, y, z = x+y, y*1.0, z*1.0
+	}
+	for i, v := range xs {
+		if v != id*i {
+			panic("a slice of another goroutine")
+		}
+	}
+	if a+b+c+d+e+f != 6*id+15 || x != float64(id)+0.5*float64(rounds) || y+z != 0.75 || name != "name" {
+		panic("a register of another goroutine")
+	}
+	unsafe {
+		into.ended++
+		into.sum += len(xs)
+		into.half += x
+	}
+}
+
+func main() {
+	all := totals{}
+	unsafe {
+		at := unsafe.Addr(&all)
+		for i := range 1500 {
+			go worker(i, 6, at)
+		}
+		for at.ended < 1500 {
+			runtime.Yield()
+		}
+		println(at.ended, at.sum, at.half)
+		for i := range 2000 {
+			go worker(i%10, 1, at)
+		}
+		for at.ended < 3500 {
+			runtime.Yield()
+		}
+		println(at.ended, at.sum)
+	}
+}

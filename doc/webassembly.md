@@ -31,7 +31,7 @@ natively; runaway recursion in smaller frames ends in a trap of the runtime, whe
 it is reported with a trace. `--stack-size` does not hold for this target. A function declared `extern` is one of wasi-libc, and the types of
 package `c` have the widths of that target: `c.long` and `c.size_t` take 32 bits. Nothing
 unwinds on WebAssembly yet: a panic prints its value and its position and ends the program,
-no deferred call runs, and `recover` never gets one. That, goroutines, and the page that
-runs programs in a browser come later.
+no deferred call runs, and `recover` never gets one. A `go` statement is a compile error for
+this target. Unwinding, goroutines, and the page that runs programs in a browser come later.
 
 The target was built as [step 5d](milestones/05-ownership.md#step-5d-webassembly-in-a-first-form).

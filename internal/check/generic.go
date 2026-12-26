@@ -239,7 +239,7 @@ func (c *checker) instanceExpr(node int32) operand {
 		}
 		return c.instanceOf(node, fi, args)
 	}
-	called := c.usedAs(node) == useCalled
+	called := toCall(c.usedAs(node))
 	if sel := c.strip(n.A); c.tree.Node(sel).Kind == syntax.NodeSelector {
 		c.listed, c.listedCalled = sel, called
 	}

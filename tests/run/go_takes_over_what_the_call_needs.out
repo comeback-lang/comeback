@@ -1,0 +1,29 @@
+a builtin 3 x
+a literal
+sum 10
+eat 2
+sum 15
+count 3
+show a 0 2
+cleanup a
+loop b 1
+cleanup b
+finish c
+cleanup c
+show r 0 2
+run 3
+show t1 0 4
+pair 5
+pair 6
+error oops
+some 7
+none
+some of length 1
+given 1 8
+a function value
+computed 1
+computed 2
+main goes on 2
+arguments 1 2
+main ends
+cleanup r

@@ -58,7 +58,7 @@ test:
 # 2/3` runs the second part of three, and the parts of one count run every case exactly
 # once between them. sanitize, panics and wasi take a part in the same way.
 golden shard="": build
-    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds|TestStackOverflowIsReported|TestReportNamesTheValues|TestNoteOfARecursion|TestProposedStackIsEnough|TestMergedFramesAreAskedFor|TestLargeFramesInARow|TestHandlerOfCIsKept|TestFaultBelowTheStackIsReported|TestCThatUsesUpTheStack)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_GOLDEN=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestGolden|TestCheck|TestFixes|TestDocs|TestTwoNamesForAMap|TestLargeFrameIsReported|TestCTypesAgreeWithClang|TestAddingAMemberBreaksEverySwitch|TestRuntimeTexts|TestRuntimeReadsTables|TestLines|TestSymbolizer|TestFamilyOfTypes|TestArenaAtItsEnds|TestLogAtItsEnds|TestStackOverflowIsReported|TestReportNamesTheValues|TestNoteOfARecursion|TestProposedStackIsEnough|TestMergedFramesAreAskedFor|TestLargeFramesInARow|TestHandlerOfCIsKept|TestFaultBelowTheStackIsReported|TestRoomForStacks|TestCThatUsesUpTheStack)$' -count=1 -timeout 30m -v
 
 # Rewrite the golden expectation files from what cb produces now. Review the diff afterwards.
 golden-update: build

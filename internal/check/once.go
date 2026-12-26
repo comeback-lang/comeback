@@ -459,10 +459,10 @@ func (c *checker) onceElsewhere(node int32, where int32) {
 // node that says what it stands for. asked has the type that the node is needed as, where that
 // is known, and is empty where the caller knows none: a function type in which the word stands
 // is then met by a literal that has it too, and one with the type parameter in its place by a
-// literal that has the plain type.
+// literal that has the plain type. A package that comes with cb may keep one: it counts itself.
 func (c *checker) onceBound(d genericDecl, blame []int32, bound []types.Type, asked []types.Type) bool {
 	for k, t := range bound {
-		if !c.info.Types.IsOnce(t) {
+		if !c.info.Types.IsOnce(t) || c.partOfCb(blame[k]) {
 			continue
 		}
 		name, plain := "`"+c.typeName(d.params[k])+"`", c.typeName(c.withoutOnce(t))

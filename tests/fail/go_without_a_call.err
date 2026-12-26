@@ -1,0 +1,21 @@
+error[E0101]: `go` needs a call
+  at fail/go_without_a_call.cb:6:5
+  |
+6 |     go work
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^ this is not a call
+  |
+help: call it
+  |
+6 |     go work()
+  |            ++
+
+error[E0101]: expected a call, found `}`
+  at fail/go_without_a_call.cb:8:1
+  |
+7 |     go
+  |     ~~ `go` is followed by a call, as in `go serve(conn)`
+8 | }
+  | ^ the call that the goroutine makes goes here
+
+cb: found 2 errors; run `cb explain E0101` to read more about the first

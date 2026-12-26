@@ -1,0 +1,4 @@
+runs a goroutine that has not ended
+main returns
+deferred by main
+cleanup of main

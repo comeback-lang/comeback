@@ -1,0 +1,5 @@
+init goes on
+main begins
+started by init, sees 0 names
+started by the second init, sees b
+main ends

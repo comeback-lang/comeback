@@ -1,0 +1,54 @@
+error[E0818]: `n` is read after a goroutine that changes its own copy of it was started
+  at fail/go_changes_a_copy.cb:10:10
+   |
+ 9 |     go func() { n++ }()
+   |        ~~~~ the goroutine is given a copy of `n` here
+   |                 ~~~ and it changes that copy here
+10 |     println(n)
+   |             ^ this reads the `n` of the function, which the goroutine never changes
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: do what needs the changed `n` in the goroutine, which has it
+help: a goroutine that keeps a count of its own is fine: then nothing else uses `n` once it is started
+
+error[E0818]: `k` is assigned after a goroutine that has a copy of it was started
+  at fail/go_changes_a_copy.cb:14:2
+   |
+13 |     go func() { println(k) }()
+   |        ~~~~ the goroutine is given a copy of `k` here
+14 |     k = 2
+   |     ^^^^^ this does not reach the copy the goroutine holds
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: start the goroutine after the last change of `k`, so that its copy is the final value
+help: or show that it is a copy, with a parameter: `go func(k int) { ... }(k)`
+
+error[E0818]: `p.n` is read after a goroutine that changes its own copy of it was started
+  at fail/go_changes_a_copy.cb:18:10
+   |
+17 |     go func() { p.n = 5 }()
+   |        ~~~~ the goroutine is given a copy of `p.n` here
+   |                 ~~~~~~~ and it changes that copy here
+18 |     println(p.n)
+   |             ^^^ this reads the `p.n` of the function, which the goroutine never changes
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: do what needs the changed `p.n` in the goroutine, which has it
+help: a goroutine that keeps a count of its own is fine: then nothing else uses `p.n` once it is started
+
+error[E0818]: `total` is used by a function literal that several goroutines run, and each one changes a copy of its own
+  at fail/go_changes_a_copy.cb:22:6
+   |
+22 |         go func() { total += i }()
+   |            ^^^^ every time this is reached, a goroutine is started with a copy of `total` as it is then
+   |                     ~~~~~~~~~~ and it changes that copy here
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: do what needs the changed `total` in the goroutine, which has it
+help: a goroutine that keeps a count of its own is fine: declare `total` inside the loop, so that each goroutine has one
+
+cb: found 4 errors; run `cb explain E0818` to read more about the first

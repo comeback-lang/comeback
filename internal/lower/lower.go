@@ -135,6 +135,12 @@ type lowerer struct {
 	leads map[int32]bool
 	// parts has the values of the calls that return several of which some borrow, by the call.
 	parts map[int32][]mir.Operand
+	// started counts the functions that are written for the `go` statements of each function,
+	// by its name.
+	started map[string]int
+	// yielded has, while the function that a goroutine runs is written, what the calls that
+	// yield several values for its call yielded where the `go` statement stands.
+	yielded map[int32][]mir.Operand
 	// kept has what the value that a return statement gave a result borrows from: the
 	// result is lent with it up to the return itself (see leave).
 	kept []carried
@@ -228,6 +234,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
+	l.started, l.yielded = map[string]int{}, map[int32][]mir.Operand{}
 	l.parts = map[int32][]mir.Operand{}
 	l.shows = map[int32]shown{}
 	for _, f := range info.Funcs {
@@ -514,7 +521,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 		f.Kept = l.tree.Node(cf.EscapesAt).Span
 	}
 	f.Unsafe = cf.Unsafe
-	f.Loop, f.Once = cf.Loop, cf.Once
+	f.Loop, f.Once, f.Started, f.Shipped = cf.Loop, cf.Once, cf.Started, cf.Shipped
 	f.NoPreempt, f.NoPanic = cf.NoPreempt, cf.NoPanic
 	f.UnsafeBlocks = l.blocksAt(f.Span)
 	// What a literal captures comes first: each is a place of the function around it,

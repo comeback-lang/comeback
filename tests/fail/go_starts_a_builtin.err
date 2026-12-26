@@ -1,0 +1,73 @@
+error[E0205]: `go` cannot start the builtin `len`
+  at fail/go_starts_a_builtin.cb:8:5
+  |
+8 |     go len(xs)
+  |     ~~ `go` runs a call for what it does, while the function goes on
+  |        ^^^^^^^ this only computes a value, and nobody could see it
+  |
+help: remove the statement
+  |
+8 |     go len(xs)
+  |     ----------
+
+error[E0205]: `go` cannot start a conversion
+  at fail/go_starts_a_builtin.cb:9:5
+  |
+9 |     go Kind(3)
+  |     ~~ `go` runs a call for what it does, while the function goes on
+  |        ^^^^^^^ this only computes a value, and nobody could see it
+  |
+help: remove the statement
+  |
+9 |     go Kind(3)
+  |     ----------
+
+error[E0205]: `go` cannot start the builtin `recover`
+  at fail/go_starts_a_builtin.cb:10:5
+   |
+10 |     go recover()
+   |     ~~ `go` runs a call for what it does, while the function goes on
+   |        ^^^^^^^^^ this only computes a value, and nobody could see it
+   |
+help: remove the statement
+   |
+10 |     go recover()
+   |     ------------
+
+error[E0423]: the result of `append` must be assigned back to `xs`
+  at fail/go_starts_a_builtin.cb:11:5
+   |
+11 |     go append(xs, 1)
+   |        ^^^^^^^^^^^^^ `append` takes over `xs` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+help: write `xs = append(xs, 1)` in a statement of its own, then use `xs`
+
+error[E0199]: goroutines that start with the builtin `clear` are not supported yet
+  at fail/go_starts_a_builtin.cb:12:5
+   |
+12 |     go clear(xs)
+   |        ^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: start a function literal that makes the call: `go func() { clear(xs) }()`
+
+error[E0199]: goroutines that start with the builtin `delete` are not supported yet
+  at fail/go_starts_a_builtin.cb:13:5
+   |
+13 |     go delete(m, "a")
+   |        ^^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: start a function literal that makes the call: `go func() { delete(m, "a") }()`
+
+error[E0422]: `println` cannot write `xs`, which is of type `[]int`
+  at fail/go_starts_a_builtin.cb:14:13
+   |
+14 |     go println(xs)
+   |                ^^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: write its parts one by one
+
+cb: found 7 errors; run `cb explain E0205` to read more about the first

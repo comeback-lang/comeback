@@ -1,5 +1,5 @@
 error[E0199]: packages of the standard library are not supported yet
-  at fail/go_hello_world.cb:3:8
+  at fail/hello_world_of_go.cb:3:8
   |
 3 | import "fmt"
   |        ^^^^^ `fmt` is a package of the standard library

@@ -1,0 +1,15 @@
+package main
+
+func run(f func()) { f() }
+
+func main() {
+	n := 1
+	go run(func() { n++ })
+	println(n)
+
+	k := 1
+	tell := func() { println(k) }
+	go run(tell)
+	k = 2
+	println(k)
+}

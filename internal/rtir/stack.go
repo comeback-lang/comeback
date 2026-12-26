@@ -10,10 +10,11 @@ import (
 // The stack that a program runs on.
 //
 // On a system the program makes it: a piece of address space of a fixed size, at an address
-// that is a multiple of the size, with a guard below it that no address in it can be read or
-// written through. The bytes at its top hold the limit, the lowest address that a frame may
-// start at, so a function finds it from the stack pointer alone. Memory is taken as the
-// pages are touched, and what is never touched costs nothing.
+// that is a multiple of the size. Its lowest bytes are a guard, which no address in it can be
+// read or written through. The bytes at its top are the record of the goroutine that runs on
+// it, and hold the limit, the lowest address that a frame may start at, so a function finds
+// both from the stack pointer alone. Memory is taken as the pages are touched, and what is
+// never touched costs nothing.
 //
 // A function of C asks for nothing, so one that needs more than is left touches the guard. The
 // system then calls a function of the program, on a stack of its own, which reports that as
@@ -21,9 +22,13 @@ import (
 //
 // WebAssembly has one stack, which the link places and sizes.
 
-// StackRecord is the size in bytes of what the top of a stack holds: the limit, and room for
-// what belongs to the stack. The first frame starts below it.
-const StackRecord = 64
+// StackRecord is the size in bytes of what the top of a stack holds: the record of the goroutine
+// that runs on it (see sched.cb in the package `runtime`). The first frame starts below it. The
+// limit is in the record, StackLimit bytes below the end of the stack.
+const (
+	StackRecord = 256
+	StackLimit  = 64
+)
 
 // PrefixType is the LLVM type of what stands before the first instruction of a function that
 // a trace can show, and PrefixMark is its first number, which tells it from code. The second
@@ -74,7 +79,7 @@ func stackGroup(on target.Target) Group {
 	}
 	g := Group{
 		Name:     "stack",
-		Routines: []string{"cb.stack.room", "cb.stack.over", "cb.stack.start"},
+		Routines: []string{"cb.stack.room", "cb.stack.over", "cb.stack.start", "cb.stack.region"},
 		Needs:    []string{"out"},
 		Calls:    []string{"overflowed"},
 		Declares: []string{declExit, "ptr @llvm.frameaddress.p0(i32)", "ptr @mmap(ptr, i64, i32, i32, i32, i64)", "i32 @mprotect(ptr, i64, i32)"},
@@ -118,17 +123,19 @@ func stackGroup(on target.Target) Group {
 		{"$addressat", int64(m.addressAt)},
 		{"$bus", int64(m.bus)},
 		{"$flags", int64(m.flags)},
-		{"$all", 2*on.Stack + on.Guard()},
-		{"$usable", on.Stack - on.Room() - StackRecord},
+		{"$all", 2 * on.Stack},
+		{"$open", on.Stack - on.Guard()},
+		{"$usable", on.Stack - on.Guard() - on.Room() - StackRecord},
 		{"$shown", on.ShownStack()},
-		{"$forsignals", target.SmallestStack - StackRecord},
-		{"$signals", target.SmallestStack},
+		{"$forsignals", target.SmallestStack - on.Guard() - StackRecord},
+		{"$signals", target.SmallestStack - on.Guard()},
 		{"$ones", on.Stack - 1},
-		{"$back", StackRecord - 1},
+		{"$back", StackLimit - 1},
+		{"$cell", on.Stack - StackLimit},
 		{"$top", on.Stack - StackRecord},
 		{"$size", on.Stack},
 		{"$guard", on.Guard()},
-		{"$room", on.Room()},
+		{"$least", on.Guard() + on.Room()},
 	} {
 		text = strings.ReplaceAll(text, number.name, strconv.FormatInt(number.value, 10))
 	}
@@ -144,7 +151,7 @@ const stackText = `
 
 ; Makes a stack of which the topmost bytes can be used, as many as are given, and returns its
 ; low end, or null where the system has no memory for it. The address space that is asked for
-; holds the guard and a stack at a multiple of its size, wherever it lies.
+; holds a stack at a multiple of its size, wherever it lies.
 define internal { ptr, i64 } @cb.stack.make(i64 %used) {
 entry:
   %space = call ptr @mmap(ptr null, i64 $all, i32 0, i32 $flags, i32 -1, i64 0)
@@ -152,8 +159,7 @@ entry:
   %refused = icmp eq i64 %from, -1
   br i1 %refused, label %none, label %given
 given:
-  %above = add i64 %from, $guard
-  %past = add i64 %above, $ones
+  %past = add i64 %from, $ones
   %low = and i64 %past, -$size
   %stack = inttoptr i64 %low to ptr
   %unused = sub i64 $size, %used
@@ -172,7 +178,7 @@ none:
 ; Makes the stack of the program and runs a function on it.
 define internal i32 @cb.stack.start(ptr %run) {
 entry:
-  %made = call { ptr, i64 } @cb.stack.make(i64 $size)
+  %made = call { ptr, i64 } @cb.stack.make(i64 $open)
   %stack = extractvalue { ptr, i64 } %made, 0
   %absent = icmp eq ptr %stack, null
   br i1 %absent, label %none, label %open
@@ -182,8 +188,9 @@ open:
   store i64 %low, ptr @cb.stack.low
   store i64 %from, ptr @cb.stack.from
   %top = getelementptr inbounds i8, ptr %stack, i64 $top
-  %limit = add i64 %low, $room
-  store i64 %limit, ptr %top
+  %cell = getelementptr inbounds i8, ptr %stack, i64 $cell
+  %limit = add i64 %low, $least
+  store i64 %limit, ptr %cell
 $before  %status = call i32 @cb.stack.enter(ptr %top, ptr $first)
 $after  ret i32 %status
 none:
@@ -206,7 +213,7 @@ entry:
   %cell = sub i64 %last, $back
   %kept = inttoptr i64 %cell to ptr
   store i64 0, ptr %kept
-  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 %number, i64 $size, i64 $usable, i64 $shown)
+  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 %number, i64 $size, i64 $usable, i64 $shown, ptr null)
   unreachable
 }
 
@@ -217,7 +224,7 @@ entry:
   %fp = call ptr @llvm.frameaddress.p0(i32 0)
   %at = ptrtoint ptr %fp to i64
   %low = and i64 %at, -$size
-  %limit = add i64 %low, $room
+  %limit = add i64 %low, $least
   %huge = icmp ugt i64 %need, $size
   br i1 %huge, label %over, label %fits
 fits:
@@ -232,7 +239,7 @@ over:
   %kept = inttoptr i64 %cell to ptr
   store i64 0, ptr %kept
   %taken = sub i64 %last, %at
-  call void @runtime.overflowed(ptr %msg, i64 %n, i64 %need, i64 %taken, i64 %number, i64 $size, i64 $usable, i64 $shown)
+  call void @runtime.overflowed(ptr %msg, i64 %n, i64 %need, i64 %taken, i64 %number, i64 $size, i64 $usable, i64 $shown, ptr null)
   unreachable
 }
 `
@@ -243,8 +250,19 @@ over:
 // be made runs without. A library of C may have asked for the same signals before the program
 // starts, to report a crash: what it asked for is kept.
 const stackListen = `@cb.stack.signals = internal global i64 0
+@cb.stack.region.low = internal global i64 0
+@cb.stack.region.size = internal global i64 0
 @cb.stack.segv = internal global [$action x i8] zeroinitializer, align 8
 @cb.stack.bus = internal global [$action x i8] zeroinitializer, align 8
+
+; Says where the stacks lie, side by side, that the goroutines of the program may have.
+define internal void @cb.stack.region(ptr %low, i64 %size) {
+entry:
+  %at = ptrtoint ptr %low to i64
+  store i64 %at, ptr @cb.stack.region.low
+  store i64 %size, ptr @cb.stack.region.size
+  ret void
+}
 
 define internal void @cb.stack.listen() {
 entry:
@@ -276,8 +294,10 @@ done:
   ret void
 }
 
-; Called by the system at a fault. One at an address below the stack of the program is an
-; overflow. For any other the signal does what it did before the program listened: the
+; Called by the system at a fault. One at an address in the guard of a stack, or in what was
+; left below the first one, is an overflow, and the report is told of the record of the stack,
+; which is not the one it runs on. For any other the signal does what it did before the program
+; listened: the
 ; instruction runs once more and faults again, so whoever looks at it, a handler of C or the
 ; system, finds the address and the instruction. A signal that somebody sent is sent again, by
 ; the program itself: the handler of C finds the program as the sender of that one. From then
@@ -295,13 +315,26 @@ entry:
   %at = load i64, ptr %place
   %from = load i64, ptr @cb.stack.from
   %low = load i64, ptr @cb.stack.low
+  %least = add i64 %low, $guard
   %after = icmp uge i64 %at, %from
-  %before = icmp ult i64 %at, %low
+  %before = icmp ult i64 %at, %least
   %within = and i1 %after, %before
-  %inside = and i1 %within, %known
+  %others = load i64, ptr @cb.stack.region.low
+  %many = load i64, ptr @cb.stack.region.size
+  %past = sub i64 %at, %others
+  %among = icmp ult i64 %past, %many
+  %above = and i64 %at, $ones
+  %deep = icmp ult i64 %above, $guard
+  %started = and i1 %among, %deep
+  %hit = or i1 %within, %started
+  %inside = and i1 %hit, %known
   br i1 %inside, label %over, label %other
 over:
-  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 -2, i64 $size, i64 $usable, i64 $shown)
+  %start = and i64 %at, -$size
+  %stack = select i1 %within, i64 %low, i64 %start
+  %top = add i64 %stack, $top
+  %record = inttoptr i64 %top to ptr
+  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 -2, i64 $size, i64 $usable, i64 $shown, ptr %record)
   unreachable
 other:
   %first = icmp eq i32 %signal, 11
@@ -326,6 +359,11 @@ const watchedBegin = `@cb.stack.first = internal global ptr null
 @cb.stack.fake = internal global ptr null
 @cb.stack.system = internal global ptr null
 @cb.stack.system.size = internal global i64 0
+
+define internal void @cb.stack.region(ptr %low, i64 %size) {
+entry:
+  ret void
+}
 
 define internal i32 @cb.stack.begin() {
 entry:

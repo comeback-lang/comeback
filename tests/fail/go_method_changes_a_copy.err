@@ -1,0 +1,49 @@
+error[E0818]: `add` changes what it is called on, and a goroutine would change a copy of `c`
+  at fail/go_method_changes_a_copy.cb:15:5
+   |
+ 7 | func (c inout Counter) add(k int, twice bool) { c.n += k }
+   |               ~~~~~~~ `add` takes its receiver by `inout`
+  ...
+15 |     go c.add(1, true)
+   |        ^ a `Counter` is copied, so the goroutine gets one of its own
+   |
+note: two goroutines never share a variable, so what this one changes in its copy is seen by nobody. In Go both would use `c` at once
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := c`, and start a function literal that uses it: `go func() { mine.add(1, true) }()`. This function does not see what becomes of it
+
+error[E0818]: `add` changes what it is called on, and a goroutine would change a copy of `cs[i]`
+  at fail/go_method_changes_a_copy.cb:21:6
+   |
+ 7 | func (c inout Counter) add(k int, twice bool) { c.n += k }
+   |               ~~~~~~~ `add` takes its receiver by `inout`
+  ...
+21 |         go cs[i].add(i, false)
+   |            ^^^^^ a `Counter` is copied, so the goroutine gets one of its own
+   |
+note: two goroutines never share a variable, so what this one changes in its copy is seen by nobody. In Go both would use `cs[i]` at once
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := cs[i]`, and start a function literal that uses it: `go func() { mine.add(i, false) }()`. This function does not see what becomes of it
+
+error[E0818]: `add` changes what it is called on, and a goroutine would change a copy of `page`
+  at fail/go_method_changes_a_copy.cb:24:5
+   |
+ 7 | func (c inout Counter) add(k int, twice bool) { c.n += k }
+   |               ~~~~~~~ `add` takes its receiver by `inout`
+  ...
+24 |     go page.add(3, false)
+   |        ^^^^ a `Page` is copied, so the goroutine gets one of its own
+   |
+note: two goroutines never share a variable, so what this one changes in its copy is seen by nobody. In Go both would use `page` at once
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := page`, and start a function literal that uses it: `go func() { mine.add(3, false) }()`. This function does not see what becomes of it
+
+error[E0818]: `add` changes what it is called on, and a goroutine would change a copy of `c`
+  at fail/go_method_changes_a_copy.cb:27:5
+   |
+ 7 | func (c inout Counter) add(k int, twice bool) { c.n += k }
+   |               ~~~~~~~ `add` takes its receiver by `inout`
+  ...
+27 |     go c.add(2, false)
+   |        ^ a `Counter` is copied, so the goroutine gets one of its own
+   |
+note: two goroutines never share a variable, so what this one changes in its copy is seen by nobody. In Go both would use `c` at once
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := c`, and start a function literal that uses it: `go func() { mine.add(2, false) }()`. This function does not see what becomes of it
+
+cb: found 4 errors; run `cb explain E0818` to read more about the first

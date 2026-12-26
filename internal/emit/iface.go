@@ -533,17 +533,17 @@ const roomsHere = "  ; the rooms"
 // main, then the program's main, and reports success. An error that main returns
 // ends the program with its text and the status 1.
 //
-// It stops every panic. The program has been unwound by then, and the package `runtime`
-// reports the panic and ends the program. Where a panic can come out of one of the
-// functions it calls, every one of the calls has a pad: none then is a call without a
-// record.
+// It stops every panic: see reported. Where a panic can come out of one of the functions it
+// calls, every one of the calls has a pad: none then is a call without a record.
+//
+// In a program with a `go` statement the package `runtime` is told when main begins, from
+// where on goroutines run, and when it has returned, which ends the program for all of them.
 func (e *emitter) entryPoint() string {
 	T := e.p.Types
 	p := e.p
-	e.f = mir.Func{}
-	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
-	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = []string{}, "", false, false, false, true
+	e.fromNothing()
 	main := p.Funcs[p.Main]
+	_, starts := e.flight.at["start"]
 	may := len(main.Results) > 0 || e.flight.panics.Crosses[p.Main]
 	for _, f := range p.Start {
 		may = may || e.flight.panics.Crosses[f]
@@ -553,21 +553,22 @@ func (e *emitter) entryPoint() string {
 			e.line("call " + call)
 			return
 		}
-		entry := e.record("", "", 0, 0, markEntry|markHidden)
-		e.invoke("", call, entry, func(panicked string) {
-			// What the panic held dies there, and a cleanup method can meet a fatal
-			// error, whose trace ends at this call as any other does.
-			e.invoke("", "void "+e.runtime("unrecovered")+"(ptr "+panicked+")", entry, func(string) {
-				e.mistaken("a panic came out of the report of another one")
-			})
-			e.line("unreachable")
-		})
+		e.reported(call)
 	}
 	for _, f := range p.Start {
 		run("void " + e.symbol(f) + "(" + strings.TrimPrefix(e.nothing(f), ", ") + ")")
 	}
+	if starts {
+		e.line("call void " + e.runtime("begin") + "()")
+	}
+	returned := func() {
+		if starts {
+			e.line("call void " + e.runtime("returned") + "()")
+		}
+	}
 	if len(main.Results) == 0 {
 		run("void " + e.symbol(p.Main) + "(" + strings.TrimPrefix(e.nothing(p.Main), ", ") + ")")
+		returned()
 	} else {
 		rt := main.Locals[main.Results[0]].Type
 		slot := T.IMethodSpelled(T.Err(rt), "Error")
@@ -576,6 +577,7 @@ func (e *emitter) entryPoint() string {
 		}
 		result := e.slot(e.ty(rt))
 		run("void " + e.symbol(p.Main) + "(" + strings.TrimPrefix(e.nothing(p.Main)+", ptr "+result, ", ") + ")")
+		returned()
 		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result, rt)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
 		e.mark("failed")
 		function, self := e.method(e.payload(result, rt), slot)
@@ -586,6 +588,9 @@ func (e *emitter) entryPoint() string {
 		e.line("unreachable")
 		e.mark("fine")
 	}
+	if starts {
+		e.line("call void " + e.runtime("finish") + "()")
+	}
 	e.line("ret i32 0")
 	e.guard("cb made a mistake: the error that main returned has no value; please report it")
 	e.close()
@@ -595,4 +600,42 @@ func (e *emitter) entryPoint() string {
 	lines = append(lines, e.body...)
 	lines = append(lines, "}")
 	return strings.Join(lines, "\n")
+}
+
+// goroutineEntry returns the function that every goroutine but the first begins with, on a
+// stack of its own. The package `runtime` runs there what the goroutine is for, and a panic
+// that comes out of it ends the program. It never comes back.
+func (e *emitter) goroutineEntry() string {
+	e.fromNothing()
+	e.line("call void " + e.rt("cb.go.land") + "()")
+	e.reported("void " + e.runtime("enter") + "()")
+	e.line("unreachable")
+	e.close()
+	lines := []string{"define internal void @cb.go.enter()" + e.attributes() + e.announced() + e.personality() + " {", "entry:"}
+	lines = append(lines, e.head...)
+	lines = append(lines, e.body...)
+	lines = append(lines, "}")
+	return strings.Join(lines, "\n")
+}
+
+// fromNothing begins a function that belongs to none of the program.
+func (e *emitter) fromNothing() {
+	e.f = mir.Func{}
+	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
+	e.pads, e.panicked, e.resumes, e.personal, e.sealed, e.hidden = []string{}, "", false, false, false, true
+}
+
+// reported emits a call at the start of a stack, which stops every panic that comes out of it.
+// What ran on the stack has been unwound by then, and the package `runtime` reports the panic
+// and ends the program.
+func (e *emitter) reported(call string) {
+	entry := e.record("", "", 0, 0, markEntry|markHidden)
+	e.invoke("", call, entry, func(panicked string) {
+		// What the panic held dies there, and a cleanup method can meet a fatal
+		// error, whose trace ends at this call as any other does.
+		e.invoke("", "void "+e.runtime("unrecovered")+"(ptr "+panicked+")", entry, func(string) {
+			e.mistaken("a panic came out of the report of another one")
+		})
+		e.line("unreachable")
+	})
 }

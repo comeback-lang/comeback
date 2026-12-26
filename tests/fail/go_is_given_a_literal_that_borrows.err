@@ -1,0 +1,120 @@
+error[E0701]: `xs` cannot be captured by a function literal that a goroutine is given: that would move it out of the parameter `xs`, which the caller lent
+  at fail/go_is_given_a_literal_that_borrows.cb:6:30
+  |
+5 | func size(xs []int) {
+  |           ~~ `xs` is declared in the default mode, which borrows it from the caller
+6 |     go run(func() { println(len(xs)) })
+  |     ~~ the goroutine may run on when this function has returned
+  |                                 ^^ a `[]int` is moved, not copied
+  |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy of its own, make it before the literal and use that inside: `mine := clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `xs` cannot be captured by a function literal that a goroutine is given: that would move it out of the parameter `xs`, which the caller lent
+  at fail/go_is_given_a_literal_that_borrows.cb:10:31
+   |
+ 9 | func named(xs []int) {
+   |            ~~ `xs` is declared in the default mode, which borrows it from the caller
+10 |     show := func() { println(len(xs)) }
+   |                                  ^^ a `[]int` is moved, not copied
+11 |     go show()
+   |     ~~ the goroutine may run on when this function has returned
+   |        ~~~~ a goroutine is given the function literal, so it owns what it captures
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy of its own, make it before the literal and use that inside: `mine := clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `xs` cannot be captured by a function literal that a goroutine uses: that would move it out of the parameter `xs`, which the caller lent
+  at fail/go_is_given_a_literal_that_borrows.cb:15:31
+   |
+14 | func inside(xs []int, ys []int) {
+   |             ~~ `xs` is declared in the default mode, which borrows it from the caller
+15 |     show := func() { println(len(xs)) }
+   |                                  ^^ a `[]int` is moved, not copied
+16 |     go func() {
+   |     ~~ the goroutine may run on when this function has returned
+17 |         show()
+   |         ~~~~ a goroutine uses the function literal, so it owns what it captures
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy of its own, make it before the literal and use that inside: `mine := clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `ys` cannot be captured by a function literal that a goroutine runs: that would move it out of the parameter `ys`, which the caller lent
+  at fail/go_is_given_a_literal_that_borrows.cb:18:15
+   |
+14 | func inside(xs []int, ys []int) {
+   |                       ~~ `ys` is declared in the default mode, which borrows it from the caller
+15 |     show := func() { println(len(xs)) }
+16 |     go func() {
+   |     ~~ the goroutine may run on when this function has returned
+17 |         show()
+18 |         println(len(ys))
+   |                     ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy of its own, make it before the literal and use that inside: `mine := clone(ys)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `f` cannot be given to a goroutine: that would move it out of the parameter `f`, which the caller lent
+  at fail/go_is_given_a_literal_that_borrows.cb:23:5
+   |
+22 | func called(f func(), g func()) {
+   |             ~ `f` is declared in the default mode, which borrows it from the caller
+23 |     go f()
+   |     ~~ the goroutine may run on when this function has returned
+   |        ^ a function that is lent to be called stays with the caller
+   |
+note: a function parameter in the default mode is lent for the call. It may be any function, also one that changes what it captured, which is why `f` is a `mutating func()` here
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to take the caller's function over, declare the parameter `sink`: its type is then the one that is written
+   |
+22 | func called(f sink func(), g func()) {
+   |               ++++
+
+error[E0701]: `g` cannot be given to a goroutine: that would move it out of the parameter `g`, which the caller lent
+  at fail/go_is_given_a_literal_that_borrows.cb:24:9
+   |
+22 | func called(f func(), g func()) {
+   |                       ~ `g` is declared in the default mode, which borrows it from the caller
+23 |     go f()
+24 |     go run(g)
+   |     ~~ the goroutine may run on when this function has returned
+   |            ^ a function that is lent to be called stays with the caller
+   |
+note: a function parameter in the default mode is lent for the call. It may be any function, also one that changes what it captured, which is why `g` is a `mutating func()` here
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to take the caller's function over, declare the parameter `sink`: its type is then the one that is written
+   |
+22 | func called(f func(), g sink func()) {
+   |                         ++++
+
+error[E0807]: a function literal that a goroutine is given cannot capture `x`, which is a borrow
+  at fail/go_is_given_a_literal_that_borrows.cb:34:27
+   |
+34 |         go run(func() { println(x) })
+   |                ~~~~ a goroutine is given this function literal, and may run on when the function around it has returned, so the literal owns what it captures
+   |                                 ^ `x` refers to a value that something else owns
+   |
+note: a goroutine may run on when the function that started it has returned, so it owns everything it uses; a borrow or a window would then outlive what it refers to
+help: make a value of its own before the literal, and capture that: `mine := clone(x)`
+
+error[E0807]: a function literal that a goroutine is given cannot capture `w`, which is a window
+  at fail/go_is_given_a_literal_that_borrows.cb:37:30
+   |
+37 |     go run(func() { println(len(w)) })
+   |            ~~~~ a goroutine is given this function literal, and may run on when the function around it has returned, so the literal owns what it captures
+   |                                 ^ `w` refers to a value that something else owns
+   |
+note: a goroutine may run on when the function that started it has returned, so it owns everything it uses; a borrow or a window would then outlive what it refers to
+help: make a value of its own before the literal, and capture that: `mine := clone(w)`
+
+cb: found 8 errors; run `cb explain E0701` to read more about the first

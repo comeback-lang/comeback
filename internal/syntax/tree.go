@@ -87,6 +87,7 @@ const (
 	NodeFallthrough
 	NodeLabeled
 	NodeDefer // the call is a NodeCall
+	NodeGo    // the call is a NodeCall
 	// `unsafe { ... }`: a block in which the operations the compiler cannot check are
 	// allowed.
 	NodeUnsafe
@@ -221,7 +222,7 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"n:element"}
 	case NodeMapType:
 		return [5]string{"n:key", "n:value"}
-	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec, NodeDefer:
+	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec, NodeDefer, NodeGo:
 		return [5]string{"n:"}
 	case NodeAssign:
 		return [5]string{"l:left", "l:right"}
@@ -274,7 +275,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",
 	NodeTypeSwitch: "TypeSwitch",
 	NodeReturn:     "Return", NodeBreak: "Break", NodeContinue: "Continue",
-	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer", NodeUnsafe: "Unsafe",
+	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer", NodeGo: "Go", NodeUnsafe: "Unsafe",
 	NodeIdent: "Ident", NodeInt: "Int", NodeFloat: "Float", NodeRune: "Rune", NodeString: "String",
 	NodeParen: "Paren", NodeUnary: "Unary", NodeBinary: "Binary", NodeCall: "Call",
 	NodeSelector: "Selector", NodeIndex: "Index", NodeSlice: "Slice",

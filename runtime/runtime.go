@@ -20,8 +20,17 @@ var errorText string
 //go:embed panic.cb
 var panicText string
 
+//go:embed sched.cb
+var schedText string
+
 //go:embed stop.cb
 var stopText string
+
+//go:embed system_darwin.cb
+var darwinText string
+
+//go:embed system_linux.cb
+var linuxText string
 
 //go:embed tables.cb
 var tablesText string
@@ -35,7 +44,10 @@ func Files() []File {
 	return []File{
 		{Name: "error.cb", Text: errorText},
 		{Name: "panic.cb", Text: panicText},
+		{Name: "sched.cb", Text: schedText},
 		{Name: "stop.cb", Text: stopText},
+		{Name: "system_darwin.cb", Text: darwinText},
+		{Name: "system_linux.cb", Text: linuxText},
 		{Name: "tables.cb", Text: tablesText},
 		{Name: "unwind.cb", Text: unwindText},
 	}

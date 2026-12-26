@@ -1,0 +1,75 @@
+error[E0701]: `c` cannot be given to a goroutine: that would move it out of the parameter `c`, which the caller lent
+  at fail/go_lends_a_parameter.cb:16:11
+   |
+15 | func handle(c Conn) {
+   |             ~ `c` is declared in the default mode, which borrows it from the caller
+16 |     go serve(c)
+   |     ~~ the goroutine may run on when this function has returned
+   |              ^ a `Conn` is moved, not copied
+   |
+note: a `Conn` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(c)` in the call
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `c` cannot be given to a goroutine: that would move it out of the receiver `c`, which the caller lent
+  at fail/go_lends_a_parameter.cb:20:5
+   |
+19 | func (c Conn) start() {
+   |       ~ `c` is declared in the default mode, which borrows it from the caller
+20 |     go c.show()
+   |     ~~ the goroutine may run on when this function has returned
+   |        ^ a `Conn` is moved, not copied
+   |
+note: a `Conn` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(c)` in the call
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `c` cannot be given to a goroutine: that would move it out of the receiver `c`, which the caller lent for writing
+  at fail/go_lends_a_parameter.cb:24:5
+   |
+23 | func (c inout Conn) begin() {
+   |       ~ `c` is declared in the mode `inout`, which borrows it from the caller
+24 |     go c.loop()
+   |     ~~ the goroutine may run on when this function has returned
+   |        ^ a `Conn` is moved, not copied
+   |
+note: a `Conn` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(c)` in the call
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `f` cannot be given to a goroutine: that would move it out of the parameter `f`, which the caller lent
+  at fail/go_lends_a_parameter.cb:28:5
+   |
+27 | func later(f func(int)) {
+   |            ~ `f` is declared in the default mode, which borrows it from the caller
+28 |     go f(1)
+   |     ~~ the goroutine may run on when this function has returned
+   |        ^ a function that is lent to be called stays with the caller
+   |
+note: a function parameter in the default mode is lent for the call. It may be any function, also one that changes what it captured, which is why `f` is a `mutating func(int)` here
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to take the caller's function over, declare the parameter `sink`: its type is then the one that is written
+   |
+27 | func later(f sink func(int)) {
+   |              ++++
+
+error[E0701]: `p` cannot be given to a goroutine: that would move it out of the parameter `p`, which the caller lent
+  at fail/go_lends_a_parameter.cb:38:5
+   |
+37 | func far(p *Point) {
+   |          ~ `p` is declared in the default mode, which borrows it from the caller
+38 |     go p.show()
+   |     ~~ the goroutine may run on when this function has returned
+   |        ^ a `*Point` is moved, not copied
+   |
+note: an owning pointer is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(p)` in the call
+help: to take the caller's value over, declare the parameter `sink`
+help: for one value that several owners read and none of them changes, declare the parameter as `p shared Point`: each copy of it is one more owner
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

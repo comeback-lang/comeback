@@ -1,0 +1,534 @@
+//cb:build unix
+
+package runtime
+
+import "unsafe"
+
+// This file runs goroutines. All of them take turns on the one thread of the program: a
+// goroutine runs until it lets the others run, or ends.
+//
+// Each has a stack of its own, all of the same size, at an address that is a multiple of the
+// size. Its record stands in the topmost bytes, so a function finds it from the stack pointer
+// alone. The lowest bytes are a guard, which no address in it can be read or written through.
+// The stacks lie side by side in one stretch of addresses, which the program asks the system
+// for when it starts its first goroutine. Memory is taken as a stack is touched.
+//
+// A goroutine leaves its stack whole before anyone may run it, or use its stack for another.
+// So whoever leaves only says what is to become of it, and the one that runs next does that.
+
+// The states of a goroutine.
+const (
+	fresh   uint32 = iota // made, and never run
+	runs                  // it runs now
+	leaving               // on its way off its stack
+	waiting               // in the queue
+	still                 // stands still for good, while another one ends the program
+	ended
+)
+
+// A routine is the record of a goroutine: the topmost 256 bytes of its stack. The switch reads
+// and writes the first two fields. The check that a function makes before it takes stack reads
+// the limit, 64 bytes below the end.
+type routine struct {
+	sp     unsafe.Pointer // the lowest address in use, while another one runs
+	fake   unsafe.Pointer // what the address sanitizer keeps for the stack meanwhile
+	next   unsafe.Ptr[routine]
+	onWay  unsafe.Ptr[panicking] // see arrived
+	number int64                 // 1 for the goroutine that runs `main`
+	state  uint32
+	run    once func() // what it runs, until it begins; later what one that it starts is to run
+	rest   [16]uint64
+	limit  uintptr
+	last   [7]uint64
+}
+
+// A scheduler is what the program knows of its goroutines. All of it is zero until the first
+// one is started.
+type scheduler struct {
+	first unsafe.Ptr[routine] // the queue of those that wait for their turn
+	last  unsafe.Ptr[routine]
+	waits int64               // how many are in it
+	young int64               // and how many of them have never run
+	free  unsafe.Ptr[routine] // those that have ended, whose stacks are used again
+	main  unsafe.Ptr[routine] // the one that runs `main`, once there are others
+
+	before unsafe.Ptr[routine] // the one that has just left its stack
+	then   uint32              // and what becomes of it
+
+	open   bool                // `main` runs: until then no goroutine that an `init` has started does
+	ends   unsafe.Ptr[routine] // the one that ends the program, from its report on
+	ending bool                // the report is written, and nobody else gets a turn
+	panics int64               // how many panics are on their way, in all goroutines
+
+	made   int64          // the number of the last goroutine
+	region unsafe.Pointer // the low end of the stacks
+	stacks int64          // how many there is room for, or 0 where none was ever needed
+	little bool           // the system gave less than was asked for
+	opened int64          // how many of them can be used, from the lowest on
+	used   int64          // how many had a goroutine
+	walls  int64          // how many have a guard that the system keeps as a mapping
+	plain  bool           // the system has no other way to make a guard
+}
+
+const (
+	mostStacks  = 1 << 22 // and no more than mostRoom of addresses
+	mostRoom    = 1 << 42
+	leastStacks = 16
+	atOnce      = 64    // how many stacks are opened at a time, at first
+	mostWalls   = 20000 // Linux allows a program about 65,000 mappings, and a guard makes two
+	crowd       = 256   // so many have never run before the one that starts another lets them
+	lastTurns   = 1000  // how often `main` steps back at its end for goroutines that panic
+)
+
+//cb:support cb.go.state
+extern func goroutines() unsafe.Ptr[scheduler]
+
+//cb:support cb.go.self
+extern func self() unsafe.Ptr[routine]
+
+// firstFrame gives a goroutine its first frame, and returns its stack pointer.
+//
+//cb:support cb.go.first
+extern func firstFrame(g unsafe.Ptr[routine]) unsafe.Pointer
+
+// change goes from the stack of one goroutine to that of another. It returns when another call
+// leads back, which is never where ends is not 0.
+//
+//cb:support cb.go.switch
+extern func change(from unsafe.Ptr[routine], to unsafe.Ptr[routine], ends int64)
+
+// The size of a stack, how far the limit lies above its low end, and how much of that is the
+// guard.
+//
+//cb:support cb.go.size
+extern func stackSize() int64
+
+//cb:support cb.go.least
+extern func stackLeast() int64
+
+//cb:support cb.go.guard
+extern func stackGuard() int64
+
+// stacksAt tells whoever is called at a fault where the stacks lie that a goroutine may have.
+//
+//cb:support cb.stack.region
+extern func stacksAt(low unsafe.Pointer, n int64)
+
+// holdsStorage and lookForLeaks are for the address sanitizer, and do nothing without it. fake is
+// what it keeps for the stack that the bytes are a part of.
+//
+//cb:support cb.go.root
+extern func holdsStorage(from unsafe.Pointer, n int64, fake unsafe.Pointer)
+
+//cb:support cb.go.leaks
+extern func lookForLeaks()
+
+extern func mmap(at unsafe.Pointer, n uint64, protection int32, flags int32, file int32, offset int64) unsafe.Pointer
+
+extern func munmap(at unsafe.Pointer, n uint64) int32
+
+extern func mprotect(at unsafe.Pointer, n uint64, protection int32) int32
+
+extern func madvise(at unsafe.Pointer, n uint64, advice int32) int32
+
+// ---- Starting and ending
+
+// start starts a goroutine that runs f. The compiler calls it for a `go` statement. Where there
+// is no room for a stack, the search for the trace passes launch, which must own nothing then:
+// so f waits in the record of the goroutine that starts the other one.
+func start(f sink once func()) {
+	keep(f)
+	launch()
+}
+
+// keep puts what another goroutine is to run into the record of this one. It is a function of
+// its own so that start has given the function away when the search passes it.
+//
+//cb:nopanic
+func keep(f sink once func()) {
+	unsafe { unsafe.Write(unsafe.Addr(&self().run), f) }
+}
+
+// launch starts a goroutine that runs what the record of this one holds.
+func launch() {
+	unsafe {
+		s := goroutines()
+		if s.stacks == 0 {
+			reserve(s)
+		}
+		g := newRoutine(s)
+		unsafe.Write(unsafe.Addr(&g.run), unsafe.Read(unsafe.Addr(&self().run)))
+		put(s, g)
+		s.young++
+		if s.young >= max(crowd, s.waits-s.young) {
+			// Most goroutines are short: once these have run, their stacks serve the next. The
+			// others that wait get a turn too, so there have to be as many new ones as of those.
+			Yield()
+		}
+	}
+}
+
+// newRoutine returns the record of a goroutine that has not run, without what it is to run.
+func newRoutine(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
+	unsafe {
+		g := s.free
+		if g != unsafe.Null {
+			s.free = g.next
+		} else {
+			g = newStack(s)
+		}
+		s.made++
+		g.sp, g.fake = firstFrame(g), unsafe.Null
+		g.onWay = unsafe.Null
+		g.number, g.state = s.made, fresh
+		g.limit = (uintptr(g) &^ uintptr(stackSize()-1)) + uintptr(stackLeast())
+		return g
+	}
+}
+
+// enter is the first function of the package on the stack of a goroutine. The compiler calls it
+// where a panic that comes out of it is reported.
+func enter() {
+	settle()
+	unsafe { work(self()) }
+	leave(ended)
+}
+
+// work runs what a goroutine is there for. All that the function owned is freed when it returns.
+func work(g unsafe.Ptr[routine]) {
+	unsafe {
+		f := unsafe.Read(unsafe.Addr(&g.run))
+		f()
+	}
+}
+
+// begin lets the goroutines run that an `init` has started. The compiler calls it before `main`.
+//
+//cb:nopanic
+func begin() {
+	unsafe { goroutines().open = true }
+}
+
+// returned is called when `main` has returned, with an error or without. A goroutine that is on
+// its way out by a panic gets some turns before the program ends, as in Go: else nobody would
+// hear of the panic.
+//
+//cb:nopanic
+func returned() {
+	unsafe {
+		s := goroutines()
+		for i := 0; i < lastTurns && s.panics != 0; i++ {
+			Yield()
+		}
+	}
+	alone()
+}
+
+// finish ends the program where `main` has returned no error: the other goroutines stop where
+// they are. It returns where the program never started one.
+//
+//cb:nopanic
+func finish() {
+	unsafe {
+		if goroutines().stacks != 0 {
+			quit(0)
+		}
+	}
+}
+
+// alone is called before the report of what ends the program, and where `main` has returned. Only
+// the first goroutine that calls it goes on. The others that do stand still, while those that have
+// no reason to end the program run on: the report may call a method that waits for one of them.
+//
+//cb:nopanic
+func alone() {
+	unsafe {
+		s, g := goroutines(), self()
+		if s.ends == unsafe.Null {
+			s.ends = g
+		}
+		for s.ends != g {
+			leave(still)
+		}
+	}
+}
+
+// quit ends the program. Where it has started goroutines, the functions that C libraries want
+// called at the end are not: they would free what the other goroutines still use.
+//
+//cb:nopanic
+func quit(status int32) {
+	unsafe {
+		s := goroutines()
+		s.ending = true
+		if s.stacks == 0 {
+			exit(status)
+		}
+		stays(s.main)
+		for i := int64(0); i < s.used; i++ {
+			stays(routineAt(s, i))
+		}
+		lookForLeaks()
+		_exit(status)
+	}
+}
+
+// stays has the address sanitizer know what a goroutine still holds that waits for its turn.
+//
+//cb:nopanic
+func stays(g unsafe.Ptr[routine]) {
+	unsafe {
+		if g.state == waiting || g.state == fresh || g.state == still {
+			holdsStorage(g.sp, int64(uintptr(g)-uintptr(g.sp))+recordSize, g.fake)
+		}
+	}
+}
+
+// ---- Taking turns
+
+// Yield lets other goroutines run first. The one that calls it goes on when each of those that
+// wait now has had a turn. Where none waits, it does nothing.
+//
+// # Concurrency
+//
+// It may be called by any goroutine. In an `init`, and in anything the program runs before
+// `main`, it does nothing: a goroutine that is started there runs once `main` does.
+//
+//cb:nopanic
+func Yield() {
+	unsafe {
+		s := goroutines()
+		if s.first != unsafe.Null && s.open && !s.ending {
+			leave(waiting)
+		}
+	}
+}
+
+// put puts a goroutine at the end of the queue.
+//
+//cb:nopanic
+func put(s unsafe.Ptr[scheduler], g unsafe.Ptr[routine]) {
+	unsafe {
+		g.next = unsafe.Null
+		if s.last == unsafe.Null {
+			s.first = g
+		} else {
+			s.last.next = g
+		}
+		s.last = g
+		s.waits++
+	}
+}
+
+// leave gives the turn to the first goroutine that waits. then is the state of this one from
+// the moment that the other stands on its own stack. It returns when this one runs again.
+//
+//cb:nopanic
+func leave(then uint32) {
+	unsafe {
+		s, g := goroutines(), self()
+		next := s.first
+		if next == unsafe.Null {
+			mistaken("no goroutine is left to run")
+		}
+		s.waits--
+		s.first = next.next
+		if s.first == unsafe.Null {
+			s.last = unsafe.Null
+		}
+		become(g, runs, leaving)
+		s.before, s.then = g, then
+		if next.state == fresh {
+			s.young--
+			become(next, fresh, runs)
+		} else {
+			become(next, waiting, runs)
+		}
+		over := int64(0)
+		if then == ended {
+			over = 1
+		}
+		change(g, next, over)
+		settle()
+	}
+}
+
+// settle does what the goroutine that ran before could not do while it still stood on its stack.
+//
+//cb:nopanic
+func settle() {
+	unsafe {
+		s := goroutines()
+		g, then := s.before, s.then
+		s.before = unsafe.Null
+		become(g, leaving, then)
+		switch then {
+		case waiting:
+			put(s, g)
+		case ended:
+			g.next = s.free
+			s.free = g
+		}
+	}
+}
+
+// become changes the state of a goroutine, which was expected to be in another one.
+//
+//cb:nopanic
+func become(g unsafe.Ptr[routine], from uint32, to uint32) {
+	unsafe {
+		if g.state != from {
+			mistaken("a goroutine was given a turn that it cannot have")
+		}
+		g.state = to
+	}
+}
+
+// ---- Stacks
+
+const recordSize = 256
+
+// routineAt returns the record at the top of the stack with a number, from 0 on.
+//
+//cb:nopanic
+func routineAt(s unsafe.Ptr[scheduler], i int64) unsafe.Ptr[routine] {
+	unsafe { return unsafe.Ptr[routine](unsafe.Add(s.region, int((i+1)*stackSize()-recordSize))) }
+}
+
+// reserve asks the system for the addresses of the stacks, with which nothing can be done yet.
+// Where a limit is set for the addresses of the program, at most a quarter of what is left goes to
+// the stacks, and the rest is there for its values. The program has had one goroutine up to here.
+func reserve(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		size, n := stackSize(), int64(mostStacks)
+		for n*size > mostRoom {
+			n /= 2
+		}
+		at := addresses(n, size)
+		for at == unsafe.Null && n > leastStacks {
+			s.little = true
+			n /= 2
+			at = addresses(n, size)
+		}
+		if s.little && at != unsafe.Null && n > leastStacks {
+			munmap(at, uint64((n+1)*size))
+			n = max(n/4, leastStacks)
+			at = addresses(n, size)
+		}
+		if at == unsafe.Null {
+			noStack(s)
+		}
+		s.region, s.stacks = unsafe.Add(at, int(-uintptr(at)&uintptr(size-1))), n
+		if noHugePages >= 0 {
+			// One would take 2 MB where a goroutine needs a few KB.
+			madvise(s.region, uint64(n*size), noHugePages)
+		}
+		g := self()
+		g.number, g.state = 1, runs
+		s.main, s.made = g, 1
+	}
+}
+
+// addresses returns the start of a piece of address space that holds n stacks wherever it lies, or
+// null where the system does not give one.
+//
+//cb:nopanic
+func addresses(n int64, size int64) unsafe.Pointer {
+	unsafe {
+		at := mmap(unsafe.Null, uint64((n+1)*size), 0, mapFlags, -1, 0)
+		if ^uintptr(at) == 0 {
+			return unsafe.Null
+		}
+		return at
+	}
+}
+
+// newStack returns the record of a goroutine with a stack that no other had.
+func newStack(s unsafe.Ptr[scheduler]) unsafe.Ptr[routine] {
+	unsafe {
+		size := stackSize()
+		if s.used == s.opened {
+			// Twice as many each time, since each call of the system takes long.
+			n := min(max(s.opened, atOnce), s.stacks-s.opened)
+			for n > 0 && mprotect(unsafe.Add(s.region, int(s.opened*size)), uint64(n*size), 3) != 0 {
+				n /= 2
+			}
+			if n == 0 {
+				noStack(s)
+			}
+			s.opened += n
+			stacksAt(s.region, s.opened*size)
+		}
+		guard(s, unsafe.Add(s.region, int(s.used*size)))
+		s.used++
+		return routineAt(s, s.used-1)
+	}
+}
+
+// guard closes the lowest bytes of a stack. It stays while one goroutine after the other uses
+// the stack. Where the system refuses, the stack has none: a function of comeback is stopped by
+// the check it makes, and never comes near.
+//
+//cb:nopanic
+func guard(s unsafe.Ptr[scheduler], low unsafe.Pointer) {
+	unsafe {
+		n := uint64(stackGuard())
+		if installGuard >= 0 && !s.plain {
+			if madvise(low, n, installGuard) == 0 {
+				return
+			}
+			s.plain = true
+		}
+		if s.walls < mostWalls {
+			s.walls++
+			mprotect(low, n, 0)
+		}
+	}
+}
+
+// ---- Reports
+
+// noStack ends the program where there is no room for the stack of a goroutine.
+func noStack(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		p := fatalStorage()
+		_Unwind_RaiseException(p)
+		toErrorOutput()
+		write("fatal error: there is no room for the stack of another goroutine: the program has ")
+		writeSigned(s.used + 1)
+		if s.used == 0 {
+			write(" goroutine\n")
+		} else {
+			write(" goroutines that have not ended\n")
+		}
+		writeTrace(p, false, 0)
+		if s.little || s.used < s.stacks {
+			write("note: the system gave no more: `ulimit -v` and `ulimit -d` limit what a program can have\n")
+		} else {
+			write("note: a program can have ")
+			writeSigned(s.stacks)
+			write(" goroutines beside the first")
+			if s.stacks < mostStacks {
+				write(" with stacks of this size, and more with a smaller `--stack-size`")
+			}
+			write("\n")
+		}
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// mistaken ends the program where the scheduler finds itself wrong.
+//
+//cb:nopanic
+func mistaken(what string) {
+	unsafe {
+		toErrorOutput()
+		write("fatal error: cb made a mistake: ")
+		write(what)
+		write("; please report it\n")
+		flushOutput()
+		_exit(2)
+	}
+}

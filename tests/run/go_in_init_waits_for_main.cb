@@ -1,0 +1,23 @@
+package main
+
+import "runtime"
+
+var names []string
+
+func init() {
+	go println("started by init, sees", len(names), "names")
+	runtime.Yield() // does nothing yet
+	names = append(names, "a")
+	println("init goes on")
+}
+
+func init() {
+	go func() { println("started by the second init, sees", names[1]) }()
+	names = append(names, "b")
+}
+
+func main() {
+	println("main begins")
+	runtime.Yield()
+	println("main ends")
+}

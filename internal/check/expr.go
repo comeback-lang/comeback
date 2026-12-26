@@ -305,7 +305,7 @@ func (c *checker) ident(node int32) operand {
 		if o.Type == types.Invalid {
 			return invalid()
 		}
-		if c.info.Types.IsOnce(o.Type) && c.usedAs(node) != useCalled && c.onceArg != node {
+		if c.info.Types.IsOnce(o.Type) && !toCall(c.usedAs(node)) && c.onceArg != node && !c.partOfCb(node) {
 			c.onceKept(node, obj)
 			return invalid()
 		}

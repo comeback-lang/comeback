@@ -2,4 +2,10 @@ package main
 
 func main() {
 	go work()
+	go s.serve(conn, 1)
+	go func() {
+		work()
+	}()
+	go apply[int](xs...)
+	go pick(1)(2)
 }

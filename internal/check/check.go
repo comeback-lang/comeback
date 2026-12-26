@@ -365,6 +365,12 @@ type Func struct {
 	// written, and Deferred is set for a literal that a `defer` statement calls.
 	Defers   []int32
 	Deferred bool
+	// Started is set for a literal that a `go` statement calls. Once is set for it as well:
+	// one goroutine calls it, and no one else has it.
+	Started bool
+	// Shipped is set for a literal that a goroutine is given in another way: as an argument of
+	// its call, through a variable, or by a literal that the goroutine has.
+	Shipped bool
 	// DeferTo has, for each statement of Defers, the function that it names: a literal, a
 	// function, or a method of a type that is no interface. It is -1 where the call goes
 	// through a value, and what it calls is known only when the program runs.
@@ -614,6 +620,12 @@ type Info struct {
 	// assertion before such an `or`. The `or` that stands under the `&` itself is not one of
 	// them.
 	InPlace map[int32]bool
+	// Goes has, for each `go` statement, the parts of its call that are computed where the
+	// statement stands, in the order they are written: see Checker.goStmt.
+	Goes map[int32][]int32
+	// GoesRead has those parts that are a raw pointer whose value is what is computed, and not
+	// the pointer: the `p` of `go p.Show()`, for a method that reads a value of a copied type.
+	GoesRead map[int32]bool
 	// Held has each `or` under the `&` of a `range` that looks into a value and not into a
 	// place, as the one of `range &(rows() or return)`: it gives a value of its own, which the
 	// loop holds until it ends.
@@ -1175,6 +1187,11 @@ type checker struct {
 	assignedHeld bool
 	// deferredCall is the call of the `defer` statement that is being checked.
 	deferredCall int32
+	// going is the call of the `go` statement that is being checked. started is set while the
+	// captures are checked of a literal that a goroutine has, and says how: the goroutine
+	// "runs", "is given" or "uses" it.
+	going   going
+	started string
 	// listed is the selector that a list of type arguments follows, while it is
 	// checked, as `c.Scale` in `c.Scale[float64]`. Where it selects a method with type
 	// parameters of its own, heldRecv and heldSel keep the value it was selected on
@@ -1528,6 +1545,8 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		Opened:     map[int32]bool{},
 		Within:     map[int32]bool{},
 		InPlace:    map[int32]bool{},
+		Goes:       map[int32][]int32{},
+		GoesRead:   map[int32]bool{},
 		Held:       map[int32]bool{},
 	}
 	c.universe = c.push(-1)
