@@ -168,7 +168,7 @@ var ownershipRules = []rule{
 	{
 		section: unwraps, rule: "`copy` and `append(a, b...)` need elements of a copy type; Go's builtins that write take no `&`, and `copy` and `swap` may be given two parts of one slice",
 		runs:  []use{{"frees", "n := copy(names[1:], names)"}, {"borrows_live", "swap(&nums[1], &nums[1])"}, {"callbacks", "swap(&xs[store], &xs[last])"}},
-		fails: []string{"copy_of_move_type", "append_spread_of_move_type", "append_source_grown_by_same_assignment", "swap_same_place"},
+		fails: []string{"copy_of_move_type", "append_spread_of_move_type", "append_spread_into_new_slice", "append_source_grown_by_same_assignment", "swap_same_place"},
 	},
 	{
 		section: unwraps, rule: "`swap` accepts two places that are written alike and differ only in their indices: they are one place or do not overlap; an element and a part of an element are rejected",

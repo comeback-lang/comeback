@@ -1,0 +1,17 @@
+package main
+
+// `&` in front of a call that returns an optional or a result: a test takes the call as it
+// is, since what the call returns is held by the test.
+
+func names() []string? { return []string{"Ada"} }
+
+func rows() []int ! error { return []int{1} }
+
+func main() {
+	for _, n := range &names() {
+		println(n)
+	}
+	for _, n := range &rows() {
+		println(n)
+	}
+}

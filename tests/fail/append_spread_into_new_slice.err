@@ -1,0 +1,19 @@
+error[E0701]: `append` would duplicate the elements of `rows`, and a `[]int` is moved, not copied
+  at fail/append_spread_into_new_slice.cb:10:27
+   |
+10 |     all := append([][]int{}, rows...)
+   |                              ^^^^ each of these elements has one owner
+   |
+note: a slice is a move type: `append` copies elements as they are, and two slices would then own what one element holds
+help: declare `out := [][]int{}` first, and add the elements one by one, each as a value of its own: `for i := 0; i < len(rows); i++ { out = append(out, clone(rows[i])) }`
+
+error[E0701]: `append` would duplicate the elements of `rows`, and a `[]int` is moved, not copied
+  at fail/append_spread_into_new_slice.cb:11:26
+   |
+11 |     more := append(start(), rows...)
+   |                             ^^^^ each of these elements has one owner
+   |
+note: a slice is a move type: `append` copies elements as they are, and two slices would then own what one element holds
+help: declare `out := start()` first, and add the elements one by one, each as a value of its own: `for i := 0; i < len(rows); i++ { out = append(out, clone(rows[i])) }`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

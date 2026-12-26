@@ -1,0 +1,17 @@
+package main
+
+// `G[int]?(x)` converts a value to an optional type. `xs[0]?(x)` is written the same way,
+// and is no conversion: `?` passes nothing on in comeback.
+
+type Box[T any] struct{ v T }
+
+func pick(fs []func(int) int) int? {
+	return fs[0]?(3)
+}
+
+func show(b Box[int]?) {}
+
+func main() {
+	show(Box[string]?(Box[string]{"x"}))
+	println(pick([]func(int) int{}) or { 0 })
+}

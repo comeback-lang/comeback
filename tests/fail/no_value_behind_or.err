@@ -1,0 +1,17 @@
+error[E0208]: `save(2)` does not return a value
+  at fail/no_value_behind_or.cb:17:18
+   |
+17 |     for i := range (save(2) or { return }) {
+   |                     ^^^^^^^^^^^^^^^^^^^^^ this produces no value, but a value is needed here
+   |
+help: write `save(2) or { return }` as a statement of its own
+
+error[E0208]: `save(1)` does not return a value
+  at fail/no_value_behind_or.cb:20:7
+   |
+20 |     x := save(1) or { println("not saved") }
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this produces no value, but a value is needed here
+   |
+help: write `save(1) or { println("not saved") }` as a statement of its own
+
+cb: found 2 errors; run `cb explain E0208` to read more about the first

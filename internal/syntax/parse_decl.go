@@ -1011,6 +1011,22 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 		}
 		return p.add(Node{Kind: NodeTypeSpec, Span: p.span(start), A: name, B: typ, C: tparams}), true
 	}
+	if word := p.tok(); flag == 0 && (p.isWord(word, "closed") || p.isWord(word, "open")) && p.isWord(p.peek(), "enum") {
+		text := p.file.Slice(word.Span)
+		d := diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`" + text + "` is written in front of `enum`, which takes no word before it",
+			Primary: diag.Label{Span: word.Span, Text: "every enum is closed"},
+			Notes:   []string{"a type declared with `enum` has the values of its members and no others, so a `switch` that names them all needs no `default`"},
+		}
+		if text == "closed" {
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: word.Span.Start, End: p.peek().Span.Start}, Replacement: "", Text: "write `enum` alone"}}
+		} else {
+			d.Help = []string{"for a type that takes other values too, declare an integer type and constants of it: `type " + p.tree.Name(name) + " int`, and `const ( ... )`"}
+		}
+		p.fail(d)
+		return 0, false
+	}
 	if k := p.tok().Kind; k == Semicolon || k == RightParen || k == EOF {
 		text := p.tree.Name(name)
 		p.fail(diag.Diagnostic{

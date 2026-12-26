@@ -1,0 +1,22 @@
+package main
+
+// A call that gives no value, with an `or` that handles its error: the two go together into a
+// statement of their own.
+
+type Full struct{}
+
+func (e Full) Error() string { return "full" }
+
+func save(n int) ! Full {
+	if n > 3 {
+		return Full{}
+	}
+}
+
+func main() {
+	for i := range (save(2) or { return }) {
+		println(i)
+	}
+	x := save(1) or { println("not saved") }
+	println(x)
+}

@@ -1,0 +1,13 @@
+package main
+
+// The slice that `append` grows may be one that nothing holds: a loop that adds the elements
+// one by one needs a variable for it.
+
+func start() [][]int { return [][]int{} }
+
+func main() {
+	rows := [][]int{{1}, {2, 3}}
+	all := append([][]int{}, rows...)
+	more := append(start(), rows...)
+	println(len(all), len(more), len(rows))
+}

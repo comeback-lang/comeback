@@ -1,0 +1,47 @@
+package main
+
+// A call through a function value is checked against the type of the value. What the message
+// shows is where the value is declared, and never a function that has the same type by chance.
+
+func first(count int) {}
+
+func pair(n int, s string) {}
+
+func again() {}
+
+type Visit func(depth int)
+
+type Hooks struct {
+	done func()
+	seen func(name string)
+}
+
+func two() (int, int) { return 1, 2 }
+
+func choose(on bool) func(int, string) { return pair }
+
+func each(done func(), fs ...func(int)) {
+	done(1)
+	fs[0]()
+}
+
+func main() {
+	k := func(size int) {}
+	k()
+	k("a")
+	k(two())
+	f := pair
+	f(1)
+	f("", "")
+	choose(true)(1, "a", 2)
+	choose(true)()
+	h := Hooks{done: again, seen: func(name string) {}}
+	h.done(1)
+	h.seen()
+	h.seen(3)
+	var v Visit = first
+	v()
+	list := []func(){again}
+	list[0](7)
+	each(again, first)
+}

@@ -212,6 +212,28 @@ func (c *checker) startedHelp(call int32, node int32) []string {
 	return []string{}
 }
 
+// partHelp says, for a part `[a:b]` that is asked of a value of type t, which is written at
+// node and is no slice, how a package that comes with cb lends several values at once, or how
+// each of them is found.
+func (c *checker) partHelp(t types.Type, node int32) []string {
+	T := &c.info.Types
+	if !c.comesWithCb(t) {
+		return []string{}
+	}
+	of := types.Invalid
+	if len(c.methodsLike(t, func(sel types.Selection, sig types.Type) bool {
+		if sel.Method.Name != "Items" || T.Count(sig) != 1 {
+			return false
+		}
+		of = T.At(sig, 0)
+		return true
+	})) > 0 {
+		s := c.freeName("s", "span", "part")
+		return []string{"`" + c.receiverText(node) + ".Items(" + s + ")` lends the values of `" + s + "`, " + c.a(of) + ", as a slice; `PushAll` gives the Span of the values that it adds"}
+	}
+	return c.numberHelp(t, node, c.freeName("i", "k", "at"))
+}
+
 // freeName returns the first of some names that the program does not use where it is
 // checked, for a value that a message has to name.
 func (c *checker) freeName(names ...string) string {

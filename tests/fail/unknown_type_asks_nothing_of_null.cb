@@ -1,0 +1,33 @@
+package main
+
+import "unsafe"
+
+// A type that is not known makes every type unknown that is built of it. What has no type
+// of its own takes it from the place it goes to, and is not told to have none where that
+// place is the mistake.
+
+type Task struct {
+	next unsafe.Ptr[Task]
+	last Gone?
+	run  Missing
+}
+
+func first(p unsafe.Ptr[Task]) unsafe.Ptr[Task] {
+	unsafe {
+		p.next, p.last = unsafe.Null, none
+		p.next = unsafe.Null
+		p.last = none
+		all := unsafe.Ptr[Task](unsafe.Null)
+		if p == unsafe.Null {
+			return unsafe.Null
+		}
+		_ = Task{next: unsafe.Null, last: none}
+		_ = unsafe.AtomicCompareAndSwap(unsafe.Addr(&p.next), unsafe.Null, all)
+		_ = first(unsafe.Null)
+		_ = unknown(unsafe.Null, none)
+		alone := unsafe.Null
+	}
+	return p
+}
+
+func main() {}

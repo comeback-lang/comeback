@@ -1,0 +1,15 @@
+package main
+
+// Every enum is closed, and no word in front of `enum` says so, or the opposite.
+
+type Color closed enum uint8 {
+	Red
+	Green
+}
+
+type Code open enum {
+	Low
+	High
+}
+
+func main() {}

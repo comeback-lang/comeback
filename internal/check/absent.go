@@ -580,7 +580,11 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		}
 	}
 	if c.inside(x.typ) != types.Invalid {
-		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + text + " { ... }` runs only when the value is there"}
+		tested := text
+		if c.isBorrow(x.node) && c.tree.Node(c.strip(c.operandOf(x.node))).Kind == syntax.NodeCall {
+			tested = c.text(c.operandOf(x.node)) // what a call returns is held by the test itself
+		}
+		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + tested + " { ... }` runs only when the value is there"}
 	} else {
 		d.Help = []string{"`" + text + " or { ... }` handles the error where it happens"}
 	}

@@ -408,9 +408,11 @@ func (p *parser) primary(what string) (int32, bool) {
 			inList := p.parens == p.listParens && p.braces == p.listBraces
 			inParens := p.parens == p.listParens+1 && p.braces == p.listBraces
 			if next := p.peek().Kind; passes && (k == NodeIndex || k == NodeInstance) && p.namesType(node) &&
-				((inList && (next == RightBracket || next == Comma || next == Not)) || (inParens && next == RightParen)) {
+				((inList && (next == RightBracket || next == Comma || next == Not)) || (inParens && next == RightParen) ||
+					next == LeftParen || (next == RightParen && p.peekAt(2).Kind == LeftParen)) {
 				// `F[G[int]?]`: an optional type as a type argument, or `xs[ys[i]?]`
-				// with the `?` of another language. The checker knows which.
+				// with the `?` of another language. `G[int]?(x)` and `(G[int]?)(x)` are
+				// conversions, and `ys[i]?(x)` is none. The checker knows which.
 				passes = false
 			}
 			if passes {

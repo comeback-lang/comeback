@@ -1,0 +1,22 @@
+error[E0101]: `closed` is written in front of `enum`, which takes no word before it
+  at fail/enum_with_a_word_in_front.cb:5:12
+  |
+5 | type Color closed enum uint8 {
+  |            ^^^^^^ every enum is closed
+  |
+note: a type declared with `enum` has the values of its members and no others, so a `switch` that names them all needs no `default`
+help: write `enum` alone
+  |
+5 | type Color closed enum uint8 {
+  |            ------
+
+error[E0101]: `open` is written in front of `enum`, which takes no word before it
+  at fail/enum_with_a_word_in_front.cb:10:11
+   |
+10 | type Code open enum {
+   |           ^^^^ every enum is closed
+   |
+note: a type declared with `enum` has the values of its members and no others, so a `switch` that names them all needs no `default`
+help: for a type that takes other values too, declare an integer type and constants of it: `type Code int`, and `const ( ... )`
+
+cb: found 2 errors; run `cb explain E0101` to read more about the first

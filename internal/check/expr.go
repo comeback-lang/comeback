@@ -445,6 +445,11 @@ func (c *checker) noValue(node int32, consequence string) {
 		Primary: diag.Label{Span: call.Span, Text: "this call produces no value, " + consequence},
 		Help:    []string{"call `" + name + "` in a statement of its own"},
 	}
+	if call.Kind == syntax.NodeOr {
+		// What handles the error goes with the call.
+		d.Primary.Text = "this produces no value, " + consequence
+		d.Help = []string{"write `" + c.text(node) + "` as a statement of its own"}
+	}
 	target := c.info.Calls[node]
 	switch target.Kind {
 	case CallFunc, CallMethod, CallInterface:

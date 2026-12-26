@@ -304,8 +304,9 @@ func (c *checker) instanceExpr(node int32) operand {
 }
 
 // questionOnValue reports a `?` that follows an index of a value inside the brackets
-// of another index, as in `xs[ys[i]?]`. The parser reads it as an optional type there,
-// because `F[G[int]?]` is written the same way; here the names are known.
+// of another index, as in `xs[ys[i]?]`, or in front of a call, as in `fs[i]?(x)`. The
+// parser reads it as an optional type there, because `F[G[int]?]` and `G[int]?(x)` are
+// written the same way; here the names are known.
 func (c *checker) questionOnValue(node int32) bool {
 	n := c.tree.Node(node)
 	inner := c.strip(n.A)
@@ -332,7 +333,9 @@ func (c *checker) questionOnValue(node int32) bool {
 	for len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
 		rest = rest[1:]
 	}
-	if len(rest) > 0 && (rest[0] == ']' || rest[0] == ',') {
+	// In front of a call the value would be called, and a function is seldom taken out of
+	// where it is: the note has the forms.
+	if len(rest) > 0 && (rest[0] == ']' || rest[0] == ',' || rest[0] == ')' && !strings.HasPrefix(rest, ")(")) {
 		d.Fixes = []diag.Fix{{Span: at, Replacement: " or return", Text: "write `or return`"}}
 	}
 	c.report(d)

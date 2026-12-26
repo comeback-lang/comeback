@@ -1,0 +1,123 @@
+error[E0206]: `done` takes no arguments, but 1 was given
+  at fail/function_value_with_wrong_arguments.cb:24:7
+   |
+23 | func each(done func(), fs ...func(int)) {
+   |           ~~~~ `done` is a function of the type `func()`
+24 |     done(1)
+   |          ^ unexpected argument
+   |
+help: call it without arguments
+   |
+24 |     done(1)
+   |          -
+
+error[E0206]: `fs[0]` takes 1 argument, but none was given
+  at fail/function_value_with_wrong_arguments.cb:25:8
+   |
+25 |     fs[0]()
+   |           ^ an argument of the type `int` is missing
+   |
+note: `fs[0]` is a function of the type `func(int)`
+
+error[E0206]: `k` takes 1 argument, but none was given
+  at fail/function_value_with_wrong_arguments.cb:30:4
+   |
+29 |     k := func(size int) {}
+   |     ~ `k` is a function of the type `func(int)`
+30 |     k()
+   |       ^ an argument of the type `int` is missing
+
+error[E0402]: `"a"` is a string, but argument 1 of `k` is `int`
+  at fail/function_value_with_wrong_arguments.cb:31:4
+   |
+31 |     k("a")
+   |       ^^^ expected `int`, found a string
+
+error[E0206]: `k` takes 1 argument, but 2 were given
+  at fail/function_value_with_wrong_arguments.cb:32:4
+   |
+29 |     k := func(size int) {}
+   |     ~ `k` is a function of the type `func(int)`
+  ...
+32 |     k(two())
+   |       ^^^^^ `two()` returns 2 values
+
+error[E0206]: `f` takes 2 arguments, but 1 was given
+  at fail/function_value_with_wrong_arguments.cb:34:5
+   |
+33 |     f := pair
+   |     ~ `f` is a function of the type `func(int, string)`
+34 |     f(1)
+   |        ^ an argument of the type `string` is missing
+
+error[E0402]: `""` is a string, but argument 1 of `f` is `int`
+  at fail/function_value_with_wrong_arguments.cb:35:4
+   |
+35 |     f("", "")
+   |       ^^ expected `int`, found a string
+
+error[E0206]: `choose(true)` takes 2 arguments, but 3 were given
+  at fail/function_value_with_wrong_arguments.cb:36:23
+   |
+36 |     choose(true)(1, "a", 2)
+   |                          ^ unexpected argument
+   |
+note: `choose(true)` is a function of the type `func(int, string)`
+
+error[E0206]: `choose(true)` takes 2 arguments, but none was given
+  at fail/function_value_with_wrong_arguments.cb:37:15
+   |
+37 |     choose(true)()
+   |                  ^ arguments of the types `int` and `string` are missing
+   |
+note: `choose(true)` is a function of the type `func(int, string)`
+
+error[E0206]: `h.done` takes no arguments, but 1 was given
+  at fail/function_value_with_wrong_arguments.cb:39:9
+   |
+15 |     done func()
+   |          ~~~~~~ `h.done` is declared here without parameters
+  ...
+39 |     h.done(1)
+   |            ^ unexpected argument
+
+error[E0206]: `h.seen` takes 1 argument, but none was given
+  at fail/function_value_with_wrong_arguments.cb:40:9
+   |
+16 |     seen func(name string)
+   |              ~~~~~~~~~~~~~ `h.seen` declares 1 parameter
+  ...
+40 |     h.seen()
+   |            ^ an argument for `name` is missing
+
+error[E0402]: `3` is an integer constant, but parameter `name` of `h.seen` is `string`
+  at fail/function_value_with_wrong_arguments.cb:41:9
+   |
+16 |     seen func(name string)
+   |               ~~~~ parameter `name` of `h.seen` is declared here
+  ...
+41 |     h.seen(3)
+   |            ^ expected `string`, found an integer constant
+
+error[E0206]: `v` takes 1 argument, but none was given
+  at fail/function_value_with_wrong_arguments.cb:43:4
+   |
+12 | type Visit func(depth int)
+   |                ~~~~~~~~~~~ `v` declares 1 parameter
+  ...
+43 |     v()
+   |       ^ an argument for `depth` is missing
+
+error[E0206]: `list[0]` takes no arguments, but 1 was given
+  at fail/function_value_with_wrong_arguments.cb:45:10
+   |
+45 |     list[0](7)
+   |             ^ unexpected argument
+   |
+note: `list[0]` is a function of the type `func()`
+help: call it without arguments
+   |
+45 |     list[0](7)
+   |             -
+
+cb: found 14 errors; run `cb explain E0206` to read more about the first

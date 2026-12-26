@@ -17,6 +17,11 @@ func main() {
 	nodes = append(nodes, Node{name: "leaf"})
 	println(nodes[0].name)
 	println(root + 1)
+	println(len(nodes[1:]))
+	span := nodes.PushAll([]Node{{name: "a"}, {name: "b"}})
+	println(len(span[:1]))
+	var known arena.Arena[Node]
+	println(len(known[1:]))
 	var uses arena.Table[Node, int]
 	uses[root]++
 	uses[root] = 1

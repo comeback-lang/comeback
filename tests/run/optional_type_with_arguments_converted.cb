@@ -1,0 +1,52 @@
+// An optional of a type with type arguments is written where a conversion names its type,
+// as `int?(n)` is: alone, in parentheses, for a type of another package, and as a part of
+// a call that looks like one of a value.
+package main
+
+import "arena"
+
+type Pair[A any, B any] struct {
+	a A
+	b B
+}
+
+type Box[T any] struct{ v T }
+
+func (b Box[T]) Get() T from b { return b.v }
+
+func shown(b Box[int]?) string {
+	if v := b {
+		return "box of " + digit(v.Get())
+	}
+	return "no box"
+}
+
+func digit(n int) string { return string(rune('0' + n)) }
+
+func wrap[T any](v sink T) Box[T]? { return Box[T]?(Box[T]{v}) }
+
+func main() {
+	b := Box[int]{3}
+	one := Box[int]?(b)
+	two := (Box[int]?)(Box[int]{4})
+	println(shown(one), shown(two), shown(Box[int]?(none)))
+	println(shown((Box[int]?)(b)))
+
+	p := Pair[int, string]?(Pair[int, string]{5, "five"})
+	if v := p {
+		println(v.a, v.b)
+	}
+
+	var nodes arena.Log[string]
+	r := nodes.Push("root")
+	at := arena.Ref[string]?(r)
+	also := (arena.Ref[string]?)(r)
+	println(at == also, at == none)
+	if v := at {
+		println(nodes.Get(v))
+	}
+
+	if v := wrap("kept") {
+		println(v.v)
+	}
+}

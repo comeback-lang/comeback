@@ -2162,6 +2162,13 @@ func (c *checker) undefinedAs(ident int32, typed bool) {
 		c.report(d)
 		return
 	}
+	if at := c.markOfResult(name); at != 0 {
+		d.Related = []diag.Label{{Span: c.span(at), Text: "`" + name + "` belongs to the type here, and the result has no name"}}
+		d.Notes = []string{"in front of `func` in a type, `" + name + "` says that the function may change what it captured: `(" + c.text(at) + ")` is one result without a name"}
+		d.Help = []string{"give the result a name, as in `(f " + c.text(at) + ")`, and assign to that name"}
+		c.report(d)
+		return
+	}
 	if name == "err" {
 		d.Notes = []string{"`err` names the error in the block of an `or`, and in the `else` block of `if v := x`, when the value that is handled is a result, written `T ! E`; an optional that is absent carries no error"}
 		c.report(d)

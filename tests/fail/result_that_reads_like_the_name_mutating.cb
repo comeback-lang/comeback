@@ -1,0 +1,19 @@
+package main
+
+// `(mutating func() int)` is one result of a function type, and has no name.
+
+func one() int { return 1 }
+
+func counter() (mutating func() int) {
+	n := 0
+	mutating = func() int {
+		n++
+		return n
+	}
+	return mutating
+}
+
+func main() {
+	f := counter()
+	println(f(), one())
+}

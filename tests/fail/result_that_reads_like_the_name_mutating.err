@@ -1,0 +1,25 @@
+error[E0201]: undefined name `mutating`
+  at fail/result_that_reads_like_the_name_mutating.cb:9:2
+  |
+7 | func counter() (mutating func() int) {
+  |                 ~~~~~~~~~~~~~~~~~~~ `mutating` belongs to the type here, and the result has no name
+8 |     n := 0
+9 |     mutating = func() int {
+  |     ^^^^^^^^ nothing with this name is declared
+  |
+note: in front of `func` in a type, `mutating` says that the function may change what it captured: `(mutating func() int)` is one result without a name
+help: give the result a name, as in `(f mutating func() int)`, and assign to that name
+
+error[E0201]: undefined name `mutating`
+  at fail/result_that_reads_like_the_name_mutating.cb:13:9
+   |
+ 7 | func counter() (mutating func() int) {
+   |                 ~~~~~~~~~~~~~~~~~~~ `mutating` belongs to the type here, and the result has no name
+  ...
+13 |     return mutating
+   |            ^^^^^^^^ nothing with this name is declared
+   |
+note: in front of `func` in a type, `mutating` says that the function may change what it captured: `(mutating func() int)` is one result without a name
+help: give the result a name, as in `(f mutating func() int)`, and assign to that name
+
+cb: found 2 errors; run `cb explain E0201` to read more about the first

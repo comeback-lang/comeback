@@ -90,7 +90,7 @@ var enumRules = []rule{
 		section: enumClosed,
 		rule:    "A constant of type `T` declared outside the block must have the value of a member",
 		runs:    []use{{"enum_declarations", "const Second State = 1"}, {"enum_declarations", "const Loud = High"}, {"enum_in_packages", "println(q == wire.First, x == wire.Terminate, uint8(x), q < x)"}},
-		fails:   []string{"closed_enum", "enum_constant_that_is_no_member"},
+		fails:   []string{"closed_enum", "enum_with_a_word_in_front", "enum_constant_that_is_no_member"},
 	},
 	{
 		section: enumClosed,

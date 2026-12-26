@@ -40,8 +40,20 @@ func (c *checker) rest(list int32, from int) {
 			// What is called is unknown, and it may take a type, as `new(int)` does.
 			continue
 		}
-		c.single(&x)
-		c.defaultType(&x)
+		c.unplaced(&x)
+	}
+}
+
+// unplaced checks an operand by itself, where the place it goes to could not be checked.
+// `none` and `unsafe.Null` would have taken their type from that place, and are not asked
+// for one on top of what was reported.
+func (c *checker) unplaced(x *operand) {
+	if x.mode == modeNone {
+		return
+	}
+	c.single(x)
+	if x.typ != types.UntypedNull {
+		c.defaultType(x)
 	}
 }
 
@@ -201,7 +213,7 @@ func (c *checker) results(fi int32) operand {
 func (c *checker) expectedAt(node int32, fi int32, name string, i int, infer bool, written []types.Type, args []operand) (types.Type, []types.Type, string) {
 	T := &c.info.Types
 	f := c.info.Funcs[fi]
-	want, context, _ := c.parameter(fi, name, i)
+	want, context, _ := c.parameterAt(node, fi, name, i)
 	unsaid := []types.Type{}
 	if nparams := len(f.Params); infer && nparams > 0 {
 		spread := c.tree.Node(node).Flag&syntax.FlagVariadic != 0
@@ -229,6 +241,74 @@ func (c *checker) parameter(fi int32, name string, i int) (types.Type, string, i
 		return t, "argument " + strconv.Itoa(i+1) + " of `" + name + "`", 0
 	}
 	return t, "parameter `" + o.Name + "` of `" + name + "`", o.Ident
+}
+
+// parameterAt is parameter for the call at node. A call through a value is checked against
+// the first function that was written with its type (signatureFor), which may have nothing
+// to do with the value: its parameters are then not those that a message can name.
+func (c *checker) parameterAt(node int32, fi int32, name string, i int) (types.Type, string, int32) {
+	t, context, decl := c.parameter(fi, name, i)
+	if c.typeAlone(node, fi) {
+		return t, "argument " + strconv.Itoa(i+1) + " of `" + name + "`", 0
+	}
+	return t, context, decl
+}
+
+// typeAlone reports whether nothing but the type is known of the function that the call at
+// node calls: it is a value, and the function fi that the call is checked against is not
+// what the value was declared with, as it is in `f func(n int)`, `f := func(n int) {}`,
+// `f := g`, and for a value of a type `Visit` that is declared as `func(n int)`. It is asked
+// for every call of a value, so it looks at a few nodes and no more.
+func (c *checker) typeAlone(node int32, fi int32) bool {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	decl, callee := c.info.Funcs[fi].Decl, c.strip(n.A)
+	switch {
+	case n.Kind != syntax.NodeCall || c.info.Calls[node].Kind != CallValue || decl != 0 && decl == callee:
+		return false
+	case decl == 0:
+		return true
+	}
+	if t := c.info.TypeOf[callee]; t != types.Invalid && T.Kind(t) == types.KindNamed && T.Decl(t) != 0 && c.strip(c.tree.Node(T.Decl(t)).B) == decl {
+		return false
+	}
+	at := c.calledFrom(n.A)
+	if at == 0 {
+		return true
+	}
+	if c.tree.Node(callee).Kind == syntax.NodeIdent {
+		if lit := c.info.Objects[c.info.Ref[callee]].Lit; lit != 0 {
+			return c.info.Funcs[lit-1].Decl != decl
+		}
+		// `f := g`: the statement stands right behind its two names.
+		if int(at)+2 < len(c.tree.Nodes) {
+			if s := c.tree.Node(at + 2); s.Kind == syntax.NodeAssign && s.Op == syntax.Define && c.tree.ListLen(s.A) == 1 && c.tree.ListAt(s.A, 0) == at {
+				g := c.info.Objects[c.info.Ref[at+1]]
+				return g.Kind != ObjFunc || c.info.Funcs[g.Func].Decl != decl
+			}
+		}
+	}
+	const near = 200 // the names of a group and the word of a mode stand between
+	from, to := c.span(at).End, c.span(decl).Start
+	return to < from || to-from > near || strings.ContainsAny(c.tree.File.Text[from:to], "(){}[];\n")
+}
+
+// calledFrom returns the name that declares the variable or the field whose value a call
+// calls, or 0 where the value has no name.
+func (c *checker) calledFrom(callee int32) int32 {
+	T := &c.info.Types
+	callee = c.strip(callee)
+	switch n := c.tree.Node(callee); {
+	case n.Kind == syntax.NodeIdent:
+		return c.info.Objects[c.info.Ref[callee]].Ident
+	case n.Kind == syntax.NodeSelector && c.info.Sel[callee] != 0:
+		t := c.info.TypeOf[c.strip(n.A)]
+		if t != types.Invalid && T.Points(t) {
+			t = T.Elem(T.Underlying(t))
+		}
+		return c.fieldDecl(t, c.info.Selections[c.info.Sel[callee]], c.tree.Name(n.B))
+	}
+	return 0
 }
 
 // arguments checks the arguments of a call of a function or method of the file.
@@ -453,7 +533,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			return result
 		}
 		for i := 0; i < count; i++ {
-			t, context, decl := c.parameter(fi, name, i)
+			t, context, decl := c.parameterAt(node, fi, name, i)
 			if c.paramMode(fi, i) == types.ModeInout {
 				if args[0].parts != 0 {
 					c.partsLentOn(args[0], i, context, decl)
@@ -510,7 +590,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		c.asArgument = true
 		for i := range args {
 			o := c.info.Objects[f.Params[i]]
-			_, context, decl := c.parameter(fi, name, i)
+			_, context, decl := c.parameterAt(node, fi, name, i)
 			c.pass(&args[i], o.Mode, o.Type, context, decl, false, f.Params[i])
 		}
 		c.asArgument = false
@@ -537,7 +617,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	}
 	c.asArgument = true
 	for i := range args {
-		t, context, decl := c.parameter(fi, name, i)
+		t, context, decl := c.parameterAt(node, fi, name, i)
 		before := len(c.diags)
 		had := args[i].typ
 		if args[i].mode == modeInvalid || args[i].mode == modeNone {
@@ -587,6 +667,8 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 	decl := c.tree.Node(f.Decl)
 	nargs := c.tree.ListLen(n.B)
 	switch {
+	case c.typeAlone(node, fi):
+		c.countOfValue(&d, node, fi, count, because)
 	case f.Decl == 0:
 		// A method of a predeclared type: there is no declaration to show.
 		first, last := c.tree.ListAt(n.B, 0), c.tree.ListAt(n.B, nargs-1)
@@ -604,7 +686,11 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 		}
 		d.Primary = diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: label}
 		if nparams == 0 {
-			d.Related = []diag.Label{{Span: c.span(decl.A), Text: "`" + name + "` is declared here without parameters"}}
+			at := decl.A
+			if decl.Kind == syntax.NodeFuncType || at == 0 {
+				at = f.Decl // the type of a parameter or a field, which has no name of its own
+			}
+			d.Related = []diag.Label{{Span: c.span(at), Text: "`" + name + "` is declared here without parameters"}}
 			if f.Sig != types.Invalid && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeIdent {
 				d.Fixes = []diag.Fix{{Span: n.Span, Replacement: name + "()", Text: "call it without arguments"}}
 			}
@@ -638,6 +724,41 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 		}
 	}
 	c.report(d)
+}
+
+// countOfValue completes the message on a call with the wrong number of arguments where the
+// function is a value of which the type alone is known: the message shows that.
+func (c *checker) countOfValue(d *diag.Diagnostic, node int32, fi int32, count int, because string) {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	f := c.info.Funcs[fi]
+	name, nparams, nargs := c.text(n.A), len(f.Params), c.tree.ListLen(n.B)
+	written := "`" + name + "` is a function of the type `" + unmarked(c.typeName(c.info.TypeOf[c.strip(n.A)])) + "`"
+	if at := c.calledFrom(n.A); at != 0 {
+		d.Related = []diag.Label{{Span: c.span(at), Text: written}}
+	} else {
+		d.Notes = append(d.Notes, written)
+	}
+	switch {
+	case because != "":
+		d.Primary = diag.Label{Span: c.span(c.tree.ListAt(n.B, 0)), Text: because}
+	case count > nparams:
+		first, last := c.tree.ListAt(n.B, nparams), c.tree.ListAt(n.B, nargs-1)
+		d.Primary = diag.Label{Span: source.Span{Start: c.span(first).Start, End: c.span(last).End}, Text: pick(count-nparams > 1, "unexpected arguments", "unexpected argument")}
+		if nparams == 0 {
+			d.Fixes = []diag.Fix{{Span: d.Primary.Span, Replacement: "", Text: "call it without arguments"}}
+		}
+	default:
+		needed := nparams
+		if T.Variadic(f.Sig) {
+			needed = nparams - 1
+		}
+		missing := []string{}
+		for i := count; i < needed; i++ {
+			missing = append(missing, "`"+c.typeName(c.info.Objects[f.Params[i]].Type)+"`")
+		}
+		d.Primary = diag.Label{Span: source.Span{Start: n.Span.End - 1, End: n.Span.End}, Text: pick(len(missing) > 1, "arguments of the types "+list(missing)+" are missing", "an argument of the type "+list(missing)+" is missing")}
+	}
 }
 
 // list joins phrases as a sentence does: "a", "a and b", "a, b and c".
@@ -1678,7 +1799,13 @@ func (c *checker) appendCall(node int32) operand {
 		switch {
 		case T.Under(y.typ) == types.KindSlice && T.Elem(y.typ) == elem:
 			d, s, e := c.text(first), c.text(last), c.indexed(c.tree.ListAt(n.B, count-1))
-			if c.duplicated(last, elem, "append", "add the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+" = append("+d+", clone("+e+"[i])) }`", c.takingOut(c.tree.ListAt(n.B, count-1), elem, "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it")) {
+			lead := ""
+			if k := c.tree.Node(c.strip(first)).Kind; k != syntax.NodeIdent && k != syntax.NodeSelector && k != syntax.NodeIndex && k != syntax.NodeUnary {
+				// `append([][]int{}, xs...)`: a slice that nothing holds cannot grow by a loop.
+				name := c.spare("out", "all", "added")
+				lead, d = "declare `"+name+" := "+d+"` first, and ", name
+			}
+			if c.duplicated(last, elem, "append", lead+"add the elements one by one, each as a value of its own: `for i := 0; i < len("+s+"); i++ { "+d+" = append("+d+", clone("+e+"[i])) }`", c.takingOut(c.tree.ListAt(n.B, count-1), elem, "move the elements one by one: `replace` or `take` takes each out of a slice that can be written, and `append` adds it")) {
 				return invalid()
 			}
 		case T.Under(y.typ) == types.KindString && T.IsByte(elem):

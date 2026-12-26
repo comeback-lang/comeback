@@ -1,0 +1,23 @@
+error[E0502]: a loop cannot range over `names()`, which may be absent
+  at fail/range_over_borrowed_call_that_may_be_absent.cb:11:20
+   |
+11 |     for _, n := range &names() {
+   |                       ^^^^^^^^ this is a `[]string?`: a `[]string`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `&names() or { ... }` gives a value to use in its place, and `if v := names() { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+11 |     for _, n := range &names() or return {
+   |                                +++++++++
+
+error[E0502]: a loop cannot range over `rows()`, which may hold an error
+  at fail/range_over_borrowed_call_that_may_be_absent.cb:14:20
+   |
+14 |     for _, n := range &rows() {
+   |                       ^^^^^^^ this is a `[]int ! error`: a `[]int`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `&rows() or { ... }` gives a value to use in its place, and `if v := rows() { ... }` runs only when the value is there
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first

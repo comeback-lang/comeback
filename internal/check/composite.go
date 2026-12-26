@@ -1166,6 +1166,7 @@ func (c *checker) sliceExpr(node int32) operand {
 	if !c.starWanted(&d, n.A, cut, true, func(elem types.Type) bool { return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice) }) {
 		c.shapeless(&d, cut, "a slice expression", "~[]int", "")
 	}
+	d.Help = append(d.Help, c.partHelp(x.typ, n.A)...)
 	c.report(d)
 	return invalid()
 }
@@ -1318,13 +1319,7 @@ func (c *checker) elementsOnly(list int32) {
 			continue
 		}
 		x := c.expr(e)
-		if x.mode == modeNone {
-			// The type of the literal would have said which optional: its type was
-			// reported, and `none` is not asked for one on top.
-			continue
-		}
-		c.single(&x)
-		c.defaultType(&x)
+		c.unplaced(&x)
 	}
 }
 

@@ -61,10 +61,34 @@ error[E0401]: `root + 1` mixes two types: `arena.Ref[Node]` and an integer const
    |
 note: comeback, like Go, never converts between types by itself
 
-error[E0418]: `uses` is of type `arena.Table[Node, int]` and has no elements to index
-  at fail/arena_log_used_as_a_slice.cb:21:2
+error[E0419]: `nodes` is of type `arena.Log[Node]` and has no part to take
+  at fail/arena_log_used_as_a_slice.cb:20:14
    |
-21 |     uses[root]++
+20 |     println(len(nodes[1:]))
+   |                 ^^^^^ not a string, an array or a slice
+   |
+help: `nodes.Items(s)` lends the values of `s`, an `arena.Span[Node]`, as a slice; `PushAll` gives the Span of the values that it adds
+
+error[E0419]: `span` is of type `arena.Span[Node]` and has no part to take
+  at fail/arena_log_used_as_a_slice.cb:22:14
+   |
+22 |     println(len(span[:1]))
+   |                 ^^^^ not a string, an array or a slice
+   |
+help: `span.Ref(i)` is the Ref of the value at that place, and `Items` of its Log lends the values as a slice
+
+error[E0419]: `known` is of type `arena.Arena[Node]` and has no part to take
+  at fail/arena_log_used_as_a_slice.cb:24:14
+   |
+24 |     println(len(known[1:]))
+   |                 ^^^^^ not a string, an array or a slice
+   |
+help: a value is found by its `arena.Handle[Node]`, which was given for it, and not by a number: `known.Get(r)` lends it to read it, and `known.At(r)` to change it
+
+error[E0418]: `uses` is of type `arena.Table[Node, int]` and has no elements to index
+  at fail/arena_log_used_as_a_slice.cb:26:2
+   |
+26 |     uses[root]++
    |     ^^^^ not a string, an array, a slice or a map
    |
 help: `uses.Get(root)` lends the value to read it
@@ -73,9 +97,9 @@ help: `uses.Set(root, v)` puts the value `v` there
 help: `uses.AtOr(root, v)` puts the value `v` there where there is none, and lends the value to change it
 
 error[E0418]: `uses` is of type `arena.Table[Node, int]` and has no elements to index
-  at fail/arena_log_used_as_a_slice.cb:22:2
+  at fail/arena_log_used_as_a_slice.cb:27:2
    |
-22 |     uses[root] = 1
+27 |     uses[root] = 1
    |     ^^^^ not a string, an array, a slice or a map
    |
 help: `uses.Get(root)` lends the value to read it
@@ -84,9 +108,9 @@ help: `uses.Set(root, v)` puts the value `v` there
 help: `uses.AtOr(root, v)` puts the value `v` there where there is none, and lends the value to change it
 
 error[E0418]: `uses` is of type `arena.Table[Node, int]` and has no elements to index
-  at fail/arena_log_used_as_a_slice.cb:23:10
+  at fail/arena_log_used_as_a_slice.cb:28:10
    |
-23 |     println(uses[root] or { 0 })
+28 |     println(uses[root] or { 0 })
    |             ^^^^ not a string, an array, a slice or a map
    |
 help: `uses.Get(root)` lends the value to read it
@@ -94,4 +118,4 @@ help: `uses.At(root)` lends the value to change it
 help: `uses.Set(root, v)` puts the value `v` there
 help: `uses.AtOr(root, v)` puts the value `v` there where there is none, and lends the value to change it
 
-cb: found 10 errors; run `cb explain E0418` to read more about the first
+cb: found 13 errors; run `cb explain E0418` to read more about the first

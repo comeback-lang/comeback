@@ -27,6 +27,24 @@ func (c *checker) funcMark(node int32) string {
 	return "mutating"
 }
 
+// markOfResult returns the type of a result without a name of the function that is checked,
+// where that type is a function type with the word name in front, and 0 where there is none:
+// `(mutating func() int)` reads like a result with the name `mutating`.
+func (c *checker) markOfResult(name string) int32 {
+	if name != "mutating" || c.fn < 0 || c.info.Funcs[c.fn].Decl == 0 {
+		return 0
+	}
+	sig := c.tree.Node(c.tree.Node(c.info.Funcs[c.fn].Decl).B)
+	for i := 0; sig.Kind == syntax.NodeSignature && i < c.tree.ListLen(sig.B); i++ {
+		r := c.tree.Node(c.tree.ListAt(sig.B, i))
+		at := c.strip(r.B)
+		if n := c.tree.Node(at); c.tree.ListLen(r.A) == 0 && n.Kind == syntax.NodeFuncType && n.Flag&syntax.FlagMutating != 0 {
+			return at
+		}
+	}
+	return 0
+}
+
 // unmarked returns the text of a function type without the word before its `func`, and any
 // other text as it is.
 func unmarked(text string) string {

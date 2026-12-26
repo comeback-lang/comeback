@@ -1386,12 +1386,7 @@ func (c *checker) assignValue(l int32, r int32) {
 	c.assigning, c.assignedHeld = 0, false
 	c.appendFor, c.appendTo = 0, 0
 	if lhs.mode == modeInvalid {
-		// The place was reported. `none` would have taken its type from it: it is
-		// not reported as a value without a type on top of that.
-		if x.mode != modeNone {
-			c.single(&x)
-			c.defaultType(&x)
-		}
+		c.unplaced(&x)
 		return
 	}
 	if x.mode == modeInvalid || c.wholeWindow(l, lhs, r) || c.lentInterface(l, lhs, "given another value") {

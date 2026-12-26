@@ -1,0 +1,12 @@
+package main
+
+// `(G[int]?)(x)` converts a value to an optional type, and `(steps[k]?)(x)` is written the same
+// way with the `?` of another language, which passes the absence on.
+
+func apply(steps map[string](shared func(int) int), name string) int? {
+	return (steps[name]?)(3)
+}
+
+func main() {
+	println(apply(map[string](shared func(int) int){}, "twice") or { 0 })
+}
