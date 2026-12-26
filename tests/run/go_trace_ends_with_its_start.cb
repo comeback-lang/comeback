@@ -1,0 +1,31 @@
+package main
+
+import "runtime"
+
+type Pool[T cloneable] struct{ item T }
+
+// Each goroutine of the pool is started here, by a goroutine that `main` has started.
+func (p Pool[T]) spread(work sink once func(T)) {
+	item := clone(p.item)
+	go work(item)
+	for {
+		runtime.Yield()
+	}
+}
+
+func fails(what string) {
+	defer func() {
+		panic("closing " + what)
+	}()
+	panic("reading " + what)
+}
+
+func main() {
+	pool := Pool[string]{item: "disk"}
+	go pool.spread(func(what string) {
+		fails(what)
+	})
+	for {
+		runtime.Yield()
+	}
+}

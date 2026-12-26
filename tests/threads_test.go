@@ -282,7 +282,8 @@ var ends = []struct {
 	}
 	forever()
 }`, 2, ``, `panic: the number \d
-(  .*\n)+`, 0, false},
+(  .*\n)+  started at ends.cb:\d+:3, in main.main
+`, 0, false},
 	{"errors at once", `func main() {
 	at := counter()
 	for i := range many {
@@ -304,7 +305,8 @@ var ends = []struct {
 	}
 	forever()
 }`, 2, ``, `fatal error: stack overflow: a goroutine may use 1 MB of stack
-(  .*\n)+note: .*
+(  .*\n)+  started at ends.cb:\d+:3, in main.main
+note: .*
 `, 0, false},
 	{"overflows in C at once", `func main() {
 	at := counter()
@@ -316,7 +318,8 @@ var ends = []struct {
 	}
 	forever()
 }`, 2, ``, `fatal error: stack overflow: a goroutine may use 1 MB of stack
-(  .*\n)*note: a function of C .*
+(  .*\n)*  started at ends.cb:\d+:3, in main.main
+note: a function of C .*
 `, 0, true},
 	{"overflows of both kinds at once", `func main() {
 	at := counter()

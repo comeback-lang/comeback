@@ -72,6 +72,7 @@ type panicking struct {
 	under   unsafe.Ptr[panicking] // the one that was on its way already, when this one set out
 	fatal   int                   // why it is a fatal error, or 0
 	barrier unsafe.Ptr[record]    // the first barrier that the search came to
+	origin  unsafe.Ptr[record]    // where its goroutine was started, once the search came to its first frame
 	passed  unsafe.Ptr[record]    // a barrier whose next frame is still to come
 	whole   bool                  // the frames that follow are those of the report itself
 	// For a fatal error, what tells a chain of values from calls: no frame of the functions
@@ -489,6 +490,7 @@ func overflowed(text unsafe.Pointer, length int64, needs int64, taken int64, num
 		if hit != unsafe.Null {
 			aside(hit)
 			spareStorage().hit = hit
+			self().origin = hit.origin
 		}
 		// The first line is written before the frames are looked at: the unwinder may fault
 		// where a function of C has left the stack in disorder.
@@ -751,8 +753,9 @@ func turned(p unsafe.Ptr[panicking]) unsafe.Ptr[panicking] {
 	}
 }
 
-// writeTrace writes one line for each frame from a given one on. begun is set when the line
-// that says where the trace starts is written already.
+// writeTrace writes one line for each frame from a given one on, and at the end where the
+// goroutine was started. begun is set when the line that says where the trace starts is written
+// already.
 //
 //cb:nopanic
 func writeTrace(p unsafe.Ptr[panicking], begun bool, from int) {
@@ -800,6 +803,13 @@ func writeTrace(p unsafe.Ptr[panicking], begun bool, from int) {
 			} else if f.at.marks&markDeferred != 0 {
 				write(" (running its deferred calls)")
 			}
+			write("\n")
+		}
+		if at := p.origin; at != unsafe.Null && at.marks&markHidden == 0 {
+			write("  started at ")
+			writePlaceOf(at)
+			write(", in ")
+			writeText(at, at.function)
 			write("\n")
 		}
 	}
@@ -955,6 +965,9 @@ func passing(p unsafe.Ptr[panicking], s site, start uint64) int32 {
 						p.passed = at
 					}
 				case marks&markEntry != 0:
+					if !p.whole {
+						p.origin = self().origin
+					}
 					if p.fatal == 0 {
 						setOut(p)
 						return reasonFound

@@ -602,6 +602,14 @@ func (e *emitter) noted() (at string, length string) {
 	return "%cb.asks", "%cb.asks.n"
 }
 
+// starts notes where in the program the `go` statement is that is about to start a goroutine. The
+// trace of the goroutine ends with it.
+func (e *emitter) starts(span source.Span) {
+	e.noted()
+	at := e.def("getelementptr inbounds i8, ptr %cb.self, i64 " + strconv.Itoa(rtir.StackStarts))
+	e.line("store ptr " + e.site(span, 0) + ", ptr " + at)
+}
+
 // where notes where in the program the statement is that may panic now, on a target where
 // a panic has no trace to say it.
 func (e *emitter) where(span source.Span) {

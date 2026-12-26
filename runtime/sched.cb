@@ -54,11 +54,13 @@ type routine struct {
 	state  uint32
 	w      unsafe.Ptr[worker] // the worker that runs it
 	run    once func()        // what it runs, until it begins; later what one that it starts is to run
-	rest   [15]uint64
+	origin unsafe.Ptr[record] // the `go` statement that started it, or null for the one that runs `main`
+	rest   [14]uint64
 	limit  uintptr
 	asks   unsafe.Pointer // where in the program the statement is that asked for memory last,
 	asksN  int64          // which the function that it stands in writes here
-	last   [5]uint64
+	starts unsafe.Ptr[record] // the `go` statement that it is at, which is written here as well
+	last   [4]uint64
 }
 
 // The size of the queue of a worker, a power of two. What does not fit goes to the queue of all.
@@ -291,6 +293,7 @@ func launch() {
 		w := self().w
 		g := newRoutine(s, w)
 		unsafe.Write(unsafe.Addr(&g.run), unsafe.Read(unsafe.Addr(&self().run)))
+		g.origin = self().starts
 		if s.seeded {
 			putAll(s, g, g, 1)
 			if roll(s, 4) == 0 {

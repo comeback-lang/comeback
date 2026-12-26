@@ -34,6 +34,10 @@ const (
 // memory: the address of the text of its position, and its length.
 const StackAsks = 200
 
+// StackStarts is where in the record the function notes which `go` statement it is at: the address
+// of the record of the statement.
+const StackStarts = StackAsks + 16
+
 // PrefixType is the LLVM type of what stands before the first instruction of a function that
 // a trace can show, and PrefixMark is its first number, which tells it from code. The second
 // is the place of the function in the table `cb.functions`. It takes sixteen bytes, so that

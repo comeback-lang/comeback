@@ -1,0 +1,22 @@
+package main
+
+import "runtime"
+
+type File struct{ name string }
+
+func (f inout File) cleanup() {
+	panic("closing " + f.name)
+}
+
+func reads(name string) {
+	f := File{name: name}
+	runtime.Yield()
+	panic("reading " + f.name)
+}
+
+func main() {
+	go reads("disk")
+	for {
+		runtime.Yield()
+	}
+}

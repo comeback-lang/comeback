@@ -468,6 +468,7 @@ func main() {
 `, stdout: "main goes on\n", stderr: overflow + `  at routine.cb:9:1, in main.worker.down
   called from inside main.worker.down, which starts at routine.cb:9:1
   (calls)
+  started at routine.cb:17:2, in main.main
 ` + endless},
 	{name: "nested", also: []string{"`map[string]Dir`"}, source: `type Dir struct {
 	name string
@@ -1138,7 +1139,11 @@ func TestFaultBelowTheStackIsReported(t *testing.T) {
 				// fault: the function that called it stands in its place too.
 				calls = []string{calls[1], calls[1]}
 			}
-			status, report = 2, first+"  inside "+strings.Join(calls, "\n  called from inside ")+"\n"+last
+			status, report = 2, first+"  inside "+strings.Join(calls, "\n  called from inside ")+"\n"
+			if test.text == belowAnother {
+				report += "  started at below.cb:20:2, in main.main\n"
+			}
+			report += last
 		}
 		if exit.ExitCode() != status || stderr.String() != report || stdout.String() != test.before {
 			t.Errorf("%s: status %d, and the output is\n%s%s\nwant status %d and\n%s%s", test.name, exit.ExitCode(), stdout.String(), stderr.String(), status, test.before, report)

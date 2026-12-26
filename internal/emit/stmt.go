@@ -934,6 +934,9 @@ func (e *emitter) term(t mir.Term) {
 			e.requests(t.Span)
 			e.where(t.Span)
 		}
+		if at, ok := e.flight.at["start"]; ok && at == t.Func {
+			e.starts(t.Span)
+		}
 		// The call of a part of this function is none that the program wrote.
 		e.apartly = e.p.Funcs[t.Func].Part != ""
 		e.leaving(e.flight.panics.Crosses[t.Func], "", "void "+e.symbol(t.Func)+"("+strings.Join(e.arguments(t, 0), ", ")+")", t.Span, t.Unwind)

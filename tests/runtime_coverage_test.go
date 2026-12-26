@@ -98,6 +98,11 @@ var runtimeRules = []bodyRule{
 		onlyAccepts: "no form of a program is refused for it",
 	},
 	{
+		section: goRuns, rule: "The trace of a panic ends with the `go` statement that started the goroutine, and so does each of a chain of panics that replaced one another",
+		accepts:     []use{{"go_trace_ends_with_its_start", "go work(item)"}, {"go_cleanup_panics_and_ends_with_its_start", "panic(\"closing \" + f.name)"}},
+		onlyAccepts: "no form of a program is refused for it",
+	},
+	{
 		section: goRuns, rule: "One goroutine ends the program, and any other that would do so too stands still. Those that have no reason to end it run until the report is written, since the report may wait for them, and a panic that is on its way when `main` returns has time to be reported",
 		accepts:     []use{{"go_error_waits_for_another", "panic(Late{ready: at})"}, {"go_panic_outlives_main", "panic(\"the data is damaged\")"}},
 		onlyAccepts: "no form of a program is refused for it",

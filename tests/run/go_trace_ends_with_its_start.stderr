@@ -1,0 +1,10 @@
+panic: reading disk
+  at go_trace_ends_with_its_start.cb:20:2, in main.fails
+  called from go_trace_ends_with_its_start.cb:26:3, in main.main.func1
+  started at go_trace_ends_with_its_start.cb:10:2, in main.Pool[string].spread
+replaced by a panic in a deferred call:
+panic: closing disk
+  at go_trace_ends_with_its_start.cb:18:3, in main.fails.func1
+  called from go_trace_ends_with_its_start.cb:21:1, in main.fails (running its deferred calls)
+  called from go_trace_ends_with_its_start.cb:26:3, in main.main.func1
+  started at go_trace_ends_with_its_start.cb:10:2, in main.Pool[string].spread

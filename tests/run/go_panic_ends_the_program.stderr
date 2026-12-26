@@ -1,3 +1,4 @@
 panic: broken: disk
   at go_panic_ends_the_program.cb:25:3, in main.inner
   called from go_panic_ends_the_program.cb:33:3, in main.main.func1
+  started at go_panic_ends_the_program.cb:31:2, in main.main

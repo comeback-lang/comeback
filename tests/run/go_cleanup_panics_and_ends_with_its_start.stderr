@@ -1,0 +1,9 @@
+fatal error: a panic left the cleanup method `main.File.cleanup`
+panic: closing disk
+  at go_cleanup_panics_and_ends_with_its_start.cb:8:2, in main.File.cleanup
+  called from go_cleanup_panics_and_ends_with_its_start.cb:13:2, in main.reads (freeing a `File`)
+  started at go_cleanup_panics_and_ends_with_its_start.cb:18:2, in main.main
+while this panic was on its way:
+panic: reading disk
+  at go_cleanup_panics_and_ends_with_its_start.cb:14:2, in main.reads
+  started at go_cleanup_panics_and_ends_with_its_start.cb:18:2, in main.main
