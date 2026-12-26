@@ -53,9 +53,12 @@ type loan struct {
 	// carrier is where a statement names the function value that carries the loan: a
 	// deferred call is given a function value, and holds what that one captured.
 	carrier source.Span
-	// shown is set for the loan of an argument that a call sees as an interface value:
-	// the temporary that holds the interface value has it.
+	// shown is set for the loan of an argument that a call sees as an interface value, or
+	// inside an optional: the temporary that holds that value has it.
 	shown bool
+	// called is set, with shown, for a function that the call is lent inside an optional in
+	// order to call it.
+	called bool
 	// literal is set for what a deferred function literal uses of the function around
 	// it: the words for it speak of the literal, not of a call that was lent a value.
 	literal bool
@@ -823,9 +826,9 @@ func (ls *loans) begins(b int, j int) []loan {
 		out = append(out, loan{kind: kindOf(s.Mut), place: part(s.Base, which), holder: dest, span: s.Span, byUse: true})
 		return out
 	}
-	// shown is set for an interface value that a temporary holds: an argument that a
-	// call sees as an interface value.
-	shown := (s.Rv == mir.RvInterface || s.Rv == mir.RvAs) && ls.f.Locals[dest].Kind == mir.LocalTemp
+	// shown is set for an interface value or an optional that a temporary holds: an
+	// argument that a call sees as an interface value, or inside an optional.
+	shown := (s.Rv == mir.RvInterface || s.Rv == mir.RvAs || s.Rv == mir.RvBuild) && ls.f.Locals[dest].Kind == mir.LocalTemp
 	if lendsToWrite(s) {
 		// An interface value that is lent a place for writing holds its address, of
 		// whatever type the place is, and has it alone.
@@ -847,7 +850,10 @@ func (ls *loans) begins(b int, j int) []loan {
 		}
 		lent := i == 0 && s.Rv == mir.RvInterface && s.Flag
 		if o.Kind == mir.OperandCopy && (lent || !T.IsCopy(o.Type)) {
-			out = append(out, loan{kind: loanShared, place: o.Place, holder: dest, span: pick(o, s.Span), shown: shown})
+			// A function in the optional may be called by whoever has that, which needs the
+			// function alone.
+			called := s.Rv == mir.RvBuild && s.Mut && mir.Mutates(ls.p, ls.f, o)
+			out = append(out, loan{kind: kindOf(called), place: o.Place, holder: dest, span: pick(o, s.Span), shown: shown, called: called})
 		}
 	}
 	return out
@@ -1033,6 +1039,10 @@ func (ls *loans) writes(b int, j int) []through {
 		case mir.RvWindow, mir.RvMapKey, mir.RvMapValue:
 			if s.Mut && !carried {
 				out = append(out, through{place: s.Base, span: s.Span})
+			}
+		case mir.RvBuild:
+			for _, o := range mir.LendsCalled(ls.p, f, s) {
+				out = append(out, through{place: o.Place, span: pick(o, s.Span)})
 			}
 		case mir.RvInterface, mir.RvAs:
 			if s.Mut && s.A.Reads() {
@@ -1275,7 +1285,8 @@ func (ls *loans) accesses(b int, j int) []access {
 				out = append(out, access{place: elems(s.Base), how: accWrite, span: l.span})
 				continue
 			case l.shown && l.kind == loanExcl:
-				// An argument that a call sees as an interface value is lent.
+				// An argument that a call sees as an interface value, or inside an optional,
+				// is lent.
 				how = accLendMut
 			case l.shown:
 				how = accLend
@@ -2215,11 +2226,11 @@ func (ls *loans) check(names naming) []clash {
 					if (!held && !used) || !conflicts(a, l) {
 						continue
 					}
-					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && ls.passes(b, j, l.holder) {
-						// A value of its own beside a window or an interface value
-						// that was made for the same call, to be written through:
-						// the value was read first, as in pairwise. A borrow that
-						// the program named keeps its value to itself.
+					if a.value && l.kind == loanExcl && ls.temporary(l.holder) && (ls.passes(b, j, l.holder) || ls.passesInside(b, j, l.holder)) {
+						// A value of its own beside a window, an interface value or a
+						// function literal that was made for the same call, to be
+						// written through: the value was read first, as in pairwise. A
+						// borrow that the program named keeps its value to itself.
 						continue
 					}
 					if first, second, ok := ls.twoArguments(b, j, a, l); ok {
@@ -2361,6 +2372,27 @@ func (ls *loans) passes(b int, j int, local int32) bool {
 	return false
 }
 
+// passesInside reports whether the call at a position of a block is given a local inside
+// an optional that was made for it, as a function literal is given for a parameter whose
+// type is an optional of a function.
+func (ls *loans) passesInside(b int, j int, local int32) bool {
+	for i, block := range ls.f.Blocks {
+		for k, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvBuild || len(s.Args) != 1 || !ls.definesHolder(s) || !ls.temporary(s.Dest.Root) {
+				continue
+			}
+			o := s.Args[0]
+			if o.Kind != mir.OperandCopy || o.Place.Global || len(o.Place.Proj) != 0 || o.Place.Root != local {
+				continue
+			}
+			if (i != b || k < j) && ls.passes(b, j, s.Dest.Root) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // temporary reports whether a local is one that cb made, to hold an operand: the
 // program has no name for it.
 func (ls *loans) temporary(local int32) bool {
@@ -2369,24 +2401,27 @@ func (ls *loans) temporary(local int32) bool {
 
 // twoArguments reports whether an access that conflicts with a loan is one argument of
 // a call against another: the loan is that of an argument which the call sees as an
-// interface value, and the access is made by the call that ends the block, or by the
-// statement that makes another such argument for it. It returns the two as the call
-// is lent them, in the order they are written.
+// interface value, or inside an optional, and the access is made by the call that ends
+// the block, or by the statement that makes another such argument for it. It returns the
+// two as the call is lent them, in the order they are written.
 func (ls *loans) twoArguments(b int, j int, a access, l loan) (access, access, bool) {
 	if !l.shown || !ls.passes(b, len(ls.f.Blocks[b].Stmts), l.holder) {
 		return access{}, access{}, false
 	}
 	if s, ok := ls.stmtAt(b, j); ok {
 		// The statement makes an argument of the same call.
-		if s.Kind != mir.StmtAssign || (s.Rv != mir.RvInterface && s.Rv != mir.RvAs) || ls.whole(s.Dest) < 0 || !ls.passes(b, len(ls.f.Blocks[b].Stmts), s.Dest.Root) {
+		if s.Kind != mir.StmtAssign || (s.Rv != mir.RvInterface && s.Rv != mir.RvAs && s.Rv != mir.RvBuild) || ls.whole(s.Dest) < 0 || !ls.passes(b, len(ls.f.Blocks[b].Stmts), s.Dest.Root) {
 			return access{}, access{}, false
 		}
 	}
-	first := access{place: l.place, how: accLend, span: l.span}
+	first := access{place: l.place, how: accLend, span: l.span, called: l.called}
 	if l.kind == loanExcl {
 		first.how = accLendMut
 	}
 	second := a
+	if s, ok := ls.stmtAt(b, j); ok && len(mir.LendsCalled(ls.p, ls.f, s)) > 0 {
+		second.called = true
+	}
 	switch a.how {
 	case accBorrow:
 		second.how = accLend

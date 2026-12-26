@@ -29,13 +29,13 @@ func (l *lowerer) wrap(o mir.Operand, first int32, span source.Span) mir.Operand
 // what is built around it borrows it.
 func (l *lowerer) wrapAs(o mir.Operand, first int32, lend bool, span source.Span) mir.Operand {
 	for at := first; at != 0; at = l.conv(at).Next {
-		o = l.wrapStep(o, l.conv(at), lend, span)
+		o = l.wrapStep(o, l.conv(at), lend, false, span)
 	}
 	return o
 }
 
 // wrapStep is one step of wrapAs.
-func (l *lowerer) wrapStep(o mir.Operand, conv check.Conv, lend bool, span source.Span) mir.Operand {
+func (l *lowerer) wrapStep(o mir.Operand, conv check.Conv, lend bool, called bool, span source.Span) mir.Operand {
 	T := &l.info.Types
 	// stays is set when the value is not the conversion's to take over.
 	stays := lend && o.Kind == mir.OperandCopy && !T.IsCopy(o.Type) && (!l.isTemp(o) || l.bits(o.Place))
@@ -67,7 +67,7 @@ func (l *lowerer) wrapStep(o mir.Operand, conv check.Conv, lend bool, span sourc
 	switch {
 	case conv.Kind == check.ConvNone:
 	case stays:
-		s.Args = append(s.Args, o)
+		s.Args, s.Mut = append(s.Args, o), called
 	default:
 		s.Args = append(s.Args, l.give(o))
 	}

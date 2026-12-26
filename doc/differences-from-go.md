@@ -62,9 +62,11 @@ The features themselves are described, with programs, in the pages of the
   `range &(load(name) or return)` lends the elements of what the call returned.
 * A slice passed to a function is lent for the call: the function may read it and pass it
   on, and may not return it or keep it. It returns a slice of its own instead, such as
-  `clone(s)`. A parameter declared `sink` takes the slice over.
+  `clone(s)`. A parameter declared `sink` takes the slice over. A slice passed for an
+  optional parameter, as in `total(xs)` for `func total(xs ([]int)?) int`, is lent as well.
 * A function literal that is only called, or passed to a function, borrows the variables
-  it uses. One that is stored or returned owns what it captured: values of copy types are
+  it uses, also where the parameter is optional: Go's callback that may be `nil` is a
+  `visit (func(Node))?`, which is given a literal or `none`. One that is stored or returned owns what it captured: values of copy types are
   copied into it, so it does not share a counter with the function that made it. A
   program that Go would run differently for that reason is an error, not a surprise: a
   variable used again after a literal changed its copy, a kept literal that copies an

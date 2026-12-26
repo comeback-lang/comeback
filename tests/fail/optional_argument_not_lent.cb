@@ -1,0 +1,56 @@
+package main
+
+import "unsafe"
+
+// What an optional parameter takes over cannot be given by a function that was only lent it.
+// The message says why the optional does not borrow the value, as it does others.
+type Counted struct {
+	n  unsafe.Cell[int64]
+	xs []int
+}
+
+type Shape interface {
+	Area() int
+}
+
+type Row struct {
+	cells []int
+}
+
+func (r Row) Area() int { return len(r.cells) }
+
+func show(s Shape?) int { return 1 }
+
+func deep(xs (([]int)?)?) int { return 2 }
+
+func cell(c Counted?) int { return 3 }
+
+func there[T any](x T?) bool { return x != none }
+
+func size(xs ([]int)?) int { return 4 }
+
+func head(xs ([]int)?) []int from xs {
+	s := &xs or { return []int{} }
+	return s[:1]
+}
+
+func (r Row) shown() int { return show(r) }
+
+func (r Row) nested() int { return deep(r.cells) }
+
+func held(c Counted) int { return cell(c) }
+
+func generic[T any](x T) bool { return there(x) }
+
+func (r Row) deferred() {
+	defer size(r.cells)
+}
+
+func (r Row) lent() int { return len(head(r.cells)) }
+
+func main() {
+	r := Row{cells: []int{1}}
+	println(r.shown(), r.nested(), r.lent())
+	r.deferred()
+	println(held(Counted{}), generic(r))
+}

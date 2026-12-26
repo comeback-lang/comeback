@@ -90,7 +90,7 @@ func (d Deep[G, H, F]) lend() int {
 	return deep[G, H, F](d.f)
 }
 
-// A function at the top that is wrapped for the parameter is moved, and not lent.
+// A function at the top is lent to be called inside the optional that the parameter sees.
 func maybe[G Tock | CkM](x G?) int {
 	return 4
 }

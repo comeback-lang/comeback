@@ -592,6 +592,9 @@ const (
 	// holder has the mark Slot, the argument is a place that a deferred literal takes over, which
 	// moves as a whole or, where it holds no value or only a part of one, not at all. Drop
 	// elaboration writes out what that comes to, so the emitter never meets the flag.
+	//
+	// Where the destination is a dependent local, the value borrows what it is built from. With
+	// Mut a function value in it is lent to be called: see LendsCalled.
 	RvBuild
 	RvTag // which alternative the place Base holds, as an int
 	// RvInterface is A, a value of a type that is no interface, stored in an interface
@@ -756,7 +759,7 @@ type Stmt struct {
 	Args   []Operand
 	Flag   bool
 	Alt    int32
-	Mut    bool    // StmtBorrow, an RvWindow that elements are written through, and an RvInterface or RvAs that lends for writing
+	Mut    bool    // StmtBorrow, an RvWindow that elements are written through, an RvInterface or RvAs that lends for writing, and an RvBuild that lends a function to be called
 	Locals []int32 // StmtEnd
 	// Func and Passes are set for an RvClosure and an RvDefer: the function, and how
 	// each of Args is passed to it.
@@ -1300,6 +1303,24 @@ func Mutates(p Program, f Func, o Operand) bool {
 		return p.Types.HoldsMutating(o.Type)
 	}
 	return p.Types.HoldsMutating(t)
+}
+
+// LendsCalled returns the places whose function values a statement lends to be called: it puts
+// them into a value with alternatives that borrows them, the optional that a call is lent for a
+// parameter `visit (func(Node))?`. Whoever has the optional may call the function, which may
+// change what it captured. A statement without Mut lends the function to be looked at, as for the
+// parameter `x T?` of an instance.
+func LendsCalled(p Program, f Func, s Stmt) []Operand {
+	out := []Operand{}
+	if s.Kind != StmtAssign || s.Rv != RvBuild || !s.Mut || s.Dest.Global || len(s.Dest.Proj) != 0 || !f.Locals[s.Dest.Root].Dependent || f.Locals[s.Dest.Root].Ref {
+		return out
+	}
+	for _, o := range s.Args {
+		if o.Kind == OperandCopy && Mutates(p, f, o) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // PlaceType returns the type of what a place holds.

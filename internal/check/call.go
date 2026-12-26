@@ -392,7 +392,8 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				if i >= nparams && !variadic {
 					c.onceArg = c.strip(arg) // one too many, which is reported for all of them
 				}
-				if p.Mode == types.ModeDefault && p.Type != types.Invalid && (T.Under(p.Type) == types.KindFunc || open) && !(variadic && i >= nparams-1) {
+				inside := i < nparams && !(variadic && i >= nparams-1) && c.optionalLent(node, fi, f.Params[i]) && c.callsInside(p.Type)
+				if p.Mode == types.ModeDefault && p.Type != types.Invalid && (T.Under(p.Type) == types.KindFunc || open || inside) && !(variadic && i >= nparams-1) {
 					before := len(c.diags)
 					c.expect(arg, useLent)
 					x := c.argument(arg)
@@ -416,7 +417,15 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 						// has said what it says (see infer).
 						c.instanceFor(&x, want, unsaid, context, false)
 					}
-					if open {
+					if inside && x.mode != modeInvalid && T.Under(x.typ) != types.KindFunc {
+						// `none`, or an optional that is lent as it is.
+						c.borrowThroughLocal(arg, before, false)
+						if T.LendsMutating(x.typ, p.Type) && !c.alone(arg, x, "lent to be called") {
+							x.mode = modeInvalid
+						}
+					} else if open || inside {
+						// Asked about later, with the parameter that the instance has, or
+						// where the argument is passed.
 					} else if x.mode != modeInvalid && !p.NoCall && T.Under(x.typ) == types.KindFunc && !c.alone(arg, x, "lent to be called") {
 						x.mode = modeInvalid
 					} else if x.mode != modeInvalid && !c.usesUp(arg, x, "given to `"+name+"`") {
@@ -454,8 +463,8 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 				// An optional that may hold a `mutating func`, or a value of a type
 				// parameter whose types all hold one, lent to a parameter in the
 				// default mode: the function that is called may call what it holds,
-				// so the place is reached as a call reaches it. A value that is
-				// wrapped for the parameter is the call's own and needs no check.
+				// so the place is reached as a call reaches it. One that is wrapped
+				// for the parameter is asked about where it is passed.
 				if infer && T.Mentions(c.info.Objects[f.Params[min(i, nparams-1)]].Type) {
 					later = append(later, i)
 				} else if p := c.info.Objects[f.Params[min(i, nparams-1)]]; p.Mode == types.ModeDefault && !p.NoCall && T.LendsMutating(x.typ, p.Type) && !c.alone(arg, x, "lent to be called") {
@@ -591,7 +600,9 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		for i := range args {
 			o := c.info.Objects[f.Params[i]]
 			_, context, decl := c.parameterAt(node, fi, name, i)
+			c.lendsWithin = c.optionalLent(node, fi, f.Params[i])
 			c.pass(&args[i], o.Mode, o.Type, context, decl, false, f.Params[i])
+			c.lendsWithin = false
 		}
 		c.asArgument = false
 		c.lends(node, fi, args, &result, false)
@@ -634,7 +645,9 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 			c.partNow = arg
 		}
 		// The values of a `...` parameter are stored in a new slice.
+		c.lendsWithin = !(variadic && i >= nparams-1) && c.optionalLent(node, fi, c.paramOf(fi, i))
 		c.pass(&args[i], c.paramMode(fi, i), t, context, decl, variadic && i >= nparams-1, c.paramOf(fi, i))
+		c.lendsWithin = false
 		if worked.ok && len(c.diags) > before {
 			c.workedOutFrom(before, node, template, worked, i, had, args)
 		}

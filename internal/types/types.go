@@ -915,7 +915,8 @@ func (t Table) HoldsMutating(x Type) bool {
 // LendsMutating reports whether a value of type v that is lent to a parameter of type
 // target hands the parameter the `mutating func` it holds where it stands: both hold one
 // (see HoldsMutating), and nothing is wrapped on the way. A function that is wrapped into
-// an optional for the parameter is moved into a value of the call's own instead.
+// an optional for the parameter is lent inside that or moved into it, which is asked where
+// the argument is passed.
 func (t Table) LendsMutating(v Type, target Type) bool {
 	from, inside := t.heldFunc(v, true, false)
 	to, optional := t.heldFunc(target, true, false)

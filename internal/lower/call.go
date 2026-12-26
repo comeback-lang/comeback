@@ -382,6 +382,11 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 			t, pass := l.obj(obj).Type, l.passTo(callee, obj)
 			if looks(pass) || pass == mir.PassInout {
 				p := l.lent(l.tree.ListAt(n.B, i), pass, t)
+				if l.info.Within[l.tree.ListAt(n.B, i)] {
+					// The function may call what the optional holds, unless it only
+					// reads the parameter.
+					p.write = T.HoldsMutating(p.under) && !l.obj(obj).NoCall
+				}
 				if T.IsOnce(t) {
 					p = l.lentOnce(l.tree.ListAt(n.B, i), p)
 				}
@@ -466,6 +471,19 @@ func (l *lowerer) lent(node int32, pass mir.PassKind, want types.Type) pending {
 	}
 	if l.info.Opened[node] {
 		p.path = l.base(node) // what a shared value leads to, as for `*x`
+		return p
+	}
+	if l.info.Within[node] {
+		// The call sees it inside an optional, which borrows it.
+		p.as, p.under = l.info.Conv[node], l.typeOf(node)
+		if window, cuts := l.windowUnder(node); cuts {
+			p.wide, p.cut = true, l.cut(window, false)
+		} else if l.placeUnder(node) || l.partUnder(node) {
+			p.path = l.pathFor(node, false)
+		} else {
+			o := l.unlent(l.plain(node, types.Invalid), l.span(node))
+			p.path = path{root: l.view(o, l.span(node)), typ: o.Type, steps: []step{}}
+		}
 		return p
 	}
 	for {
@@ -587,8 +605,8 @@ func (l *lowerer) reserve(p pending, window bool) (int32, bool) {
 	if !looks(p.pass) && !p.wide && !window {
 		return l.reservePart(p)
 	}
-	if T.Under(p.typ) == types.KindFunc {
-		return 0, false
+	if T.Under(p.typ) == types.KindFunc || p.late && p.as != 0 && T.Under(p.under) == types.KindFunc {
+		return 0, false // lent as it is, or inside an optional
 	}
 	from := p.path
 	if p.wide {
@@ -887,12 +905,16 @@ func (l *lowerer) widerOnly(node int32) bool {
 }
 
 // shownAs takes a value that stays where it is through conversions to interface
-// types, starting at the step first. What it returns holds the value lent, to be
-// written when write is set.
+// types, or into an optional, starting at the step first. What it returns holds the value
+// lent, to be written when write is set.
 func (l *lowerer) shownAs(o mir.Operand, first int32, write bool, span source.Span) mir.Operand {
 	from := o
 	for at := first; at != 0; at = l.conv(at).Next {
-		o = l.lendInterface(o, l.conv(at).To, write, span)
+		if conv := l.conv(at); conv.Kind == check.ConvInterface {
+			o = l.lendInterface(o, conv.To, write, span)
+		} else {
+			o = l.wrapStep(o, conv, true, write, span)
+		}
 	}
 	if o.Kind == mir.OperandCopy && !o.Place.Global && len(o.Place.Proj) == 0 && l.isTemp(o) {
 		l.shows[o.Place.Root] = shown{from: from, first: first, write: write}

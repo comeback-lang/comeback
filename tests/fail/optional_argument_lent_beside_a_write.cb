@@ -1,0 +1,44 @@
+package main
+
+// What a call sees inside an optional is lent to it, by the rules that hold for any argument that
+// is lent: the call is not given the same value to change or to keep, and an argument that comes
+// after it does not change it.
+type Box struct {
+	xs []int
+}
+
+func size(xs ([]int)?) int {
+	if ys := &xs {
+		return len(ys)
+	}
+	return 0
+}
+
+func change(xs ([]int)?, ys inout []int) {
+	ys[0] = size(xs)
+}
+
+func keep(xs ([]int)?, ys sink []int) int {
+	return len(ys) + size(xs)
+}
+
+func grow(xs inout var []int) int {
+	xs = append(xs, 1)
+	return 0
+}
+
+func with(xs ([]int)?, n int) int {
+	return n + size(xs)
+}
+
+func field(b inout Box) {
+	change(b.xs, &b.xs)
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	change(xs, &xs)
+	change(xs[:1], &xs)
+	println(with(xs, grow(&xs)))
+	println(keep(xs, xs))
+}

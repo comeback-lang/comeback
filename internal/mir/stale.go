@@ -3772,16 +3772,7 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		made, through, ok := c.resolve(from, []Proj{})
 		more := c.viewsAt(local, from)
 		if through >= 0 && ok && !s.Flag && len(s.A.Place.Proj) == 0 {
-			// The bits of another dependent local: it refers to what that one does,
-			// holds included.
-			made = []reach{}
-			made = append(made, c.st[through].reach...)
-			made = c.taken(local, s.A.Place, made, through)
-			c.itself(local, made)
-			next := reaches{reach: made, from: withOne(c.st[through].from, through), lost: c.st[through].lost, many: c.st[through].many, parts: c.st[through].parts, none: c.st[through].none, blind: c.st[through].blind}
-			c.rebound(local)
-			c.st[d] = next
-			c.unmade(d, false)
+			c.sameBits(local, s.A.Place, through)
 			c.withViews(local, more)
 			return
 		}
@@ -3830,6 +3821,15 @@ func (c *staleCheck) stmtStep(s Stmt) {
 		// the place is: for writing always, and for reading when it owns no box, which
 		// is what the emitter makes of a statement with Flag.
 		byAddress := ((s.Rv == RvInterface || s.Rv == RvAs) && s.Mut) || (s.Rv == RvInterface && s.Flag)
+		lent := LendsCalled(c.p, c.f, s)
+		if s.Rv == RvBuild && len(s.Args) == 1 && s.Args[0].Kind == OperandCopy && T.Under(s.Args[0].Type) == types.KindFunc {
+			if from := c.wholeDep(s.Args[0].Place); from >= 0 && !c.f.Locals[s.Args[0].Place.Root].Ref && !c.st[from].lost {
+				// An optional with a function value in it: it reaches what the function
+				// captured, and whoever calls the function writes what that writes.
+				c.sameBits(local, s.Args[0].Place, from)
+				return
+			}
+		}
 		for i, o := range operands {
 			if o.Reads() && T.HoldsBorrow(o.Type) {
 				made, through, ok := c.resolve(Lent(o.Place), []Proj{})
@@ -3841,11 +3841,28 @@ func (c *staleCheck) stmtStep(s Stmt) {
 				if s.Rv == RvAs {
 					made = c.taken(local, o.Place, made, through)
 				}
+				for k := 0; k < len(made) && len(lent) > 0; k++ {
+					made[k].writes = true // the function may change what it holds
+				}
 				c.also(local, made, through, ok)
 			}
 		}
 		c.besideAll(local)
 	}
+}
+
+// sameBits gives a dependent local what the one with the number from refers to, holds
+// included: it has the bits of the value that a place, the whole of that one, holds.
+func (c *staleCheck) sameBits(local int32, place Place, from int32) {
+	made := []reach{}
+	made = append(made, c.st[from].reach...)
+	made = c.taken(local, place, made, from)
+	c.itself(local, made)
+	next := reaches{reach: made, from: withOne(c.st[from].from, from), lost: c.st[from].lost, many: c.st[from].many, parts: c.st[from].parts, none: c.st[from].none, blind: c.st[from].blind}
+	c.rebound(local)
+	d := c.number[local]
+	c.st[d] = next
+	c.unmade(d, false)
 }
 
 // termStep follows the terminator of a block, and calls edge with the state on each

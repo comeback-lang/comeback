@@ -88,6 +88,11 @@ func eachWrite(p Program, f Func, see func(block int, stmt int, place Place)) {
 					if s.Mut {
 						mark(s.Base)
 					}
+				case RvBuild:
+					// A function that is lent inside an optional is called there.
+					for _, o := range LendsCalled(p, f, s) {
+						mark(o.Place)
+					}
 				case RvInterface, RvAs:
 					// An interface value that is made to change a place.
 					if s.Mut && s.A.Reads() {

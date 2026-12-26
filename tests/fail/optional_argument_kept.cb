@@ -1,0 +1,29 @@
+package main
+
+// The function that is lent a value inside an optional gives none of it away: not the optional,
+// and not what it holds.
+type Box struct {
+	xs ([]int)?
+}
+
+func size(xs ([]int)?) int {
+	return 0
+}
+
+func back(xs ([]int)?) (([]int)?) {
+	return xs
+}
+
+func store(b inout Box, xs ([]int)?) {
+	b.xs = xs
+}
+
+func out(xs ([]int)?) []int {
+	return xs or { []int{} }
+}
+
+func main() {
+	xs := []int{1}
+	println(size(xs))
+	println(len(out(xs)))
+}

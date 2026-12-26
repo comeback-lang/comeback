@@ -1,0 +1,52 @@
+error[E0814]: `b.xs` is lent for writing and for reading by one call
+  at fail/optional_argument_lent_beside_a_write.cb:35:15
+   |
+35 |     change(b.xs, &b.xs)
+   |            ~~~~ and `b.xs` is lent for reading here
+   |                  ^^^^^ `b.xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `xs` is lent for writing and for reading by one call
+  at fail/optional_argument_lent_beside_a_write.cb:40:13
+   |
+40 |     change(xs, &xs)
+   |            ~~ and `xs` is lent for reading here
+   |                ^^^ `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0814]: `xs` is lent for writing and for reading by one call
+  at fail/optional_argument_lent_beside_a_write.cb:41:17
+   |
+41 |     change(xs[:1], &xs)
+   |            ~~~~~~ `xs` is lent for reading here
+   |                    ^^^ `xs` is lent for writing here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+error[E0810]: `xs` is lent for writing while an earlier argument of the same call lends it
+  at fail/optional_argument_lent_beside_a_write.cb:42:24
+   |
+42 |     println(with(xs, grow(&xs)))
+   |                  ~~ `xs` is lent to the call here, as it is at this point
+   |                           ^^^ `xs` is lent for writing here, before the call is made
+   |
+note: what an argument lends stays lent while the arguments after it are computed: the call sees the value as it is where the argument is written, so a later argument may read it, and may not change or move it
+help: compute the later argument in a statement before the call, and pass the variable that holds the result
+help: or lend the call a value of its own in place of `xs`: a `clone`
+
+error[E0814]: `xs` is moved and lent for reading by one call
+  at fail/optional_argument_lent_beside_a_write.cb:43:19
+   |
+43 |     println(keep(xs, xs))
+   |                  ~~ and `xs` is lent for reading here
+   |                      ^^ `xs` is moved here
+   |
+note: what a call is lent for writing, or takes over, has to be the only way it reaches that value: the function could change or free the value while it still reads it through the other argument
+help: give the call values that do not overlap: read or `clone` one of them into a variable before the call
+
+cb: found 5 errors; run `cb explain E0814` to read more about the first

@@ -1,0 +1,50 @@
+error[E0703]: `xs` is used after it was moved
+  at fail/optional_argument_taken_over.cb:32:14
+   |
+31 |     defer size(xs)
+   |                ~~ `xs` is moved here, into the `[]int?` that is made of it
+32 |     println(len(xs))
+   |                 ^^ `xs` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `xs`, move a copy of it: `clone(xs)`
+help: use `xs` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `a` is used after it was moved
+  at fail/optional_argument_taken_over.cb:39:14
+   |
+38 |     println(any1(a), deep(b), cell(c))
+   |                  ~ `a` is moved here, into the `any` that is made of it
+39 |     println(len(a))
+   |                 ^ `a` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `a`, move a copy of it: `clone(a)`
+help: use `a` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `b` is used after it was moved
+  at fail/optional_argument_taken_over.cb:40:14
+   |
+38 |     println(any1(a), deep(b), cell(c))
+   |                           ~ `b` is moved here, into the `[]int?` that is made of it
+39 |     println(len(a))
+40 |     println(len(b))
+   |                 ^ `b` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `b`, move a copy of it: `clone(b)`
+help: use `b` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `c.xs` is used after `c` was moved
+  at fail/optional_argument_taken_over.cb:41:14
+   |
+38 |     println(any1(a), deep(b), cell(c))
+   |                                    ~ `c` is moved here, into the `Counted?` that is made of it
+  ...
+41 |     println(len(c.xs))
+   |                 ^^^^ `c` holds no value here
+   |
+note: a `Counted` holds a cell, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: use `c` before it is moved, or read the value afterwards from where it went
+
+cb: found 4 errors; run `cb explain E0703` to read more about the first

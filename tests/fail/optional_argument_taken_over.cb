@@ -1,0 +1,43 @@
+package main
+
+import "unsafe"
+
+// Where an optional cannot borrow what is given for it, the call takes the value over: one that
+// is made an interface value or a second optional on the way, one with a cell, whose bytes are
+// never copied, and what a deferred call keeps until it runs.
+type Counted struct {
+	n  unsafe.Cell[int64]
+	xs []int
+}
+
+func any1(x any?) int {
+	return 1
+}
+
+func deep(x (([]int)?)?) int {
+	return 2
+}
+
+func cell(x Counted?) int {
+	return 3
+}
+
+func size(xs ([]int)?) int {
+	return 4
+}
+
+func later() {
+	xs := []int{1}
+	defer size(xs)
+	println(len(xs))
+}
+
+func main() {
+	a, b := []int{1}, []int{2}
+	c := Counted{xs: []int{3}}
+	println(any1(a), deep(b), cell(c))
+	println(len(a))
+	println(len(b))
+	println(len(c.xs))
+	later()
+}

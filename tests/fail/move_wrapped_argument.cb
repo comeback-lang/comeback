@@ -2,9 +2,11 @@ package main
 
 type Box struct{ items []int }
 
-func count(xs []int?) int {
-	ys := &xs or { return 0 }
-	return len(ys)
+func count(xs any?) int {
+	if xs != none {
+		return 1
+	}
+	return 0
 }
 
 func main() {

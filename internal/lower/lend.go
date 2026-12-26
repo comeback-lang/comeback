@@ -348,7 +348,7 @@ func (l *lowerer) returnLent(node int32) {
 		// The error: what is returned as a place goes through no conversion.
 		o := l.plain(value, types.Invalid)
 		for at := first; at != 0 && l.conv(at).Kind != check.ConvError; at = l.conv(at).Next {
-			o = l.wrapStep(o, l.conv(at), false, span)
+			o = l.wrapStep(o, l.conv(at), false, false, span)
 		}
 		l.build(mir.LocalPlace(res), mir.AltAbsent, []mir.Operand{l.fix(o, span)}, span)
 		l.leave(span)

@@ -1664,6 +1664,7 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		c.lendsWindow = false
 		if x.mode == modeInvalid && mode == types.ModeDefault && !value {
 			c.arrayAsSlice(told, before, t, false, param)
+			c.notLentWithin(told, before, t, param)
 		}
 		how := ""
 		switch {
@@ -1673,15 +1674,100 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 			how = "passed as one of the values of a `...` parameter"
 		case mode == types.ModeSink:
 			how = "passed to " + context + ", which is `sink`"
+		case c.lendsWithin && c.lentWithin(node, before.typ):
+			if !c.info.Objects[param].NoCall && !c.alone(node, before, "lent to be called") {
+				x.mode = modeInvalid
+				return
+			}
+			c.info.Within[node] = true
+			return // lent for the call, inside an optional that borrows it
 		case c.wrapped(node):
 			// The argument is stored in a new value that the call owns.
 			how = "wrapped into " + c.a(t) + " for " + context
 		default:
 			return // lent for the call
 		}
+		told = len(c.diags)
 		c.noWindow(*x, how)
 		c.given(before, x, how)
+		if mode == types.ModeDefault && !value {
+			c.notLentWithin(told, before, t, param)
+		}
 	}
+}
+
+// optionalLent reports whether a call lends what it is given for a parameter inside an optional
+// (rulings of 2026-12-17 and 2026-12-18): the parameter is an optional in the default mode, and
+// a `[]int` for a `([]int)?` stays with the caller as one for a `[]int` does. A deferred call
+// keeps what it is given until it runs, so it takes the value over; and so does one whose
+// result borrows from the parameter, since the optional is gone when the call returns.
+func (c *checker) optionalLent(node int32, fi int32, param int32) bool {
+	T := &c.info.Types
+	if param == 0 || c.deferredCall != 0 && c.deferredCall == c.strip(node) {
+		return false
+	}
+	p := c.info.Objects[param]
+	if p.Mode != types.ModeDefault || p.Type == types.Invalid || T.Under(p.Type) != types.KindOptional || T.HasCleanup(p.Type) {
+		return false
+	}
+	return !c.info.Names(c.info.Funcs[fi], param)
+}
+
+// notLentWithin gives the messages from told on their reason, where they say that an argument
+// cannot be moved into an optional: an argument for such a parameter is lent, and this one is not.
+func (c *checker) notLentWithin(told int, x operand, t types.Type, param int32) {
+	T := &c.info.Types
+	if param == 0 || T.Under(t) != types.KindOptional || x.typ == types.Invalid || T.Under(x.typ) == types.KindOptional {
+		return
+	}
+	held, why := T.Elem(T.Underlying(t)), ""
+	callee := c.info.Objects[param].Func
+	switch {
+	case T.Under(held) == types.KindOptional:
+		why = "an argument is lent inside one optional, and " + c.a(t) + " is two of them: the inner one takes the value over"
+	case T.Under(held) == types.KindInterface && T.Under(x.typ) != types.KindInterface:
+		why = "an argument is lent inside an optional as it is, and this one becomes " + c.a(held) + " on the way: that takes the value over"
+	case T.HoldsCell(x.typ) && T.Mentions(x.typ):
+		why = "an optional that is lent an argument has the bytes of the value a second time. " + upperFirst(c.a(x.typ)) + " may hold a cell, and a write through the cell would reach one of the two, so the optional takes the value over"
+	case T.HoldsCell(x.typ):
+		why = "an optional that is lent an argument has the bytes of the value a second time. " + upperFirst(c.a(x.typ)) + " holds a cell, and a write through the cell would reach one of the two, so the optional takes the value over"
+	case callee >= 0 && c.info.Names(c.info.Funcs[callee], param):
+		why = "what the function returns borrows from this argument, and an optional that only borrows it would be gone by then: so the optional takes the value over"
+	case !c.lendsWithin && c.deferredCall != 0:
+		why = "a deferred call keeps what it is given until the function returns, so the optional that is made for it takes the value over"
+	default:
+		return
+	}
+	for i := told; i < len(c.diags); i++ {
+		if c.diags[i].Code == diag.MovedOutOfPlace {
+			c.diags[i].Notes = append(c.diags[i].Notes, why)
+		}
+	}
+}
+
+// callsInside reports whether a parameter of the type t holds a function that is lent to be
+// called, in one optional: a literal that is written for it may use the caller's variables. A
+// `once func` is not lent there.
+func (c *checker) callsInside(t types.Type) bool {
+	T := &c.info.Types
+	held := T.Elem(T.Underlying(t))
+	return T.Under(held) == types.KindFunc && !T.IsOnce(held)
+}
+
+// lentWithin reports whether an argument of the type t is lent inside the optional that it is
+// converted to. A value with a cell in it is not: the optional has a copy of its bytes, and what
+// is written through the cell would be seen in one of the two. Nor is a `once func`, which the
+// call uses up, or a view.
+func (c *checker) lentWithin(node int32, t types.Type) bool {
+	T := &c.info.Types
+	if t == types.Invalid || T.IsUntyped(t) || T.IsCopy(t) || T.HoldsCell(t) || T.HoldsBorrow(t) || T.IsOnce(t) {
+		return false
+	}
+	steps := []Conv{}
+	for at := c.info.Conv[node]; at != 0; at = c.info.Convs[at].Next {
+		steps = append(steps, c.info.Convs[at])
+	}
+	return within(steps)
 }
 
 // placesApart reports whether a value stands in no place of a type, where the types are of

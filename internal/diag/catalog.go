@@ -3280,9 +3280,13 @@ element of a slice, a package variable.
 Declare the parameter as c sink Closer, so that the caller gives the value away, or
 call a method that the interface lists without sink.
 
-The same holds where a value is wrapped: passing a slice where a []int? is expected
-stores it in a new optional, which moves it. A conversion that wraps, as Box?(b) or
-Shape(circle) for a union Shape, moves its operand the same way.
+The same holds where a value is wrapped: a slice that is returned as a []int?, or stored
+in one, moves into the new optional. A conversion that wraps, as Box?(b) or Shape(circle)
+for a union Shape, moves its operand the same way. An argument for a parameter []int? in
+the default mode is lent, as it is for a parameter []int: the function sees it inside an
+optional that is made for the call. It is moved where the optional cannot borrow it: one
+that becomes an interface value or a second optional on the way, one that holds a cell or
+is a view, one that is given to a deferred call, and one that the result borrows from.
 
 A map takes over the key of an entry it stores: m[k] = v, m[k] += v and m[k]++ move k,
 wrapped or not. A lookup only compares its key with those of the map, so m[k], &m[k] and

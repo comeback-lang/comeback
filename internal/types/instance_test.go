@@ -457,8 +457,7 @@ func TestGivenUp(t *testing.T) {
 }
 
 // TestLendsMutating covers what a parameter is handed of a value that holds a
-// `mutating func`: the function where it stands, or one that is wrapped on the way and
-// is the call's own.
+// `mutating func`: the function where it stands, or one that is wrapped on the way.
 func TestLendsMutating(t *testing.T) {
 	c := newConstraints()
 	T := &c.T

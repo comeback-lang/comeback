@@ -286,8 +286,10 @@ func (v *verifier) ownership(index int) {
 			case RvBuild:
 				for _, arg := range s.Args {
 					if bits {
-						// A value that is built to be looked at borrows its parts.
+						// A value that is built to be looked at borrows its parts, and
+						// whoever has it may call a function in it.
 						v.shown(arg, "lent to a value with alternatives")
+						lentToCall(Arg{Value: arg, Pass: PassLend}, s.Mut, "a value with alternatives")
 					} else {
 						v.stored(arg, "in a value with alternatives")
 					}
@@ -615,6 +617,15 @@ func Writable(p Program, f Func) []bool {
 					// what is written through it is for the program to get right.
 				case s.Rv == RvClosure:
 					// A function value that borrows: it is there to be called.
+				case s.Rv == RvBuild && p.Types.HoldsMutating(f.Locals[dest].Type):
+					// An optional that borrows a function. One that may change what it
+					// captured was lent to be called or it was not, and a call of any
+					// other one changes nothing.
+					for _, arg := range s.Args {
+						if !s.Mut && Mutates(p, f, arg) {
+							deny(dest)
+						}
+					}
 				case (s.Rv == RvInterface || s.Rv == RvAs) && s.Mut:
 					// An interface value that holds the address of a place it was lent
 					// for writing.

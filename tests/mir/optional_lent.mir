@@ -1,0 +1,90 @@
+func main.size(_0 xs lent []int?, _1 f lent (mutating func())?) (_2 int) {
+b0:
+    _2 = 0
+    return
+b1:
+    unreachable
+}
+
+func main.use(_0 h ref Holder) (_1 int) {
+    _2 lent []int?
+    _3 lent (mutating func())?
+    _4 int
+    _5 (mutating func())?
+    _6 int
+    _7 lent []int
+    _8 lent []int?
+    _9 int
+    _10 int
+    _11 lent (mutating func())?
+    _12 int
+    _13 int
+b0:
+    _2 = build some(_0.xs)
+    _3 = mut build some(_0.f)
+    _4 = call main.size(lend _2, lend _3) -> b1
+b1:
+    _5 = build none
+    _6 = len(_0.xs)
+    check low bound 1 <= _6 -> b2 unwind b6
+b2:
+    _7 = _0.xs[1:_6]
+    _8 = build some(_7)
+    _9 = call main.size(lend _8, lend _5) -> b3 unwind b6
+b3:
+    _10 = _4 + _9
+    _11 = build some(_0.f)
+    _12 = call main.there[mutating func()](lend _11) -> b4 unwind b6
+b4:
+    _13 = _10 + _12
+    _1 = _13
+    drop _5
+    end _5
+    return
+b5:
+    unreachable
+b6:
+    drop _5
+    end _5
+    resume
+}
+
+func main.main() {
+    _0 Holder
+    _1 []int
+    _2 func()
+    _3 h Holder
+    _4 int
+b0:
+    _0 = zero Holder
+    _1 = make([]int, 1, 1)
+    _1[0] = 1, first value
+    _0.xs = move _1, first value
+    _2 = own closure main.main.func1[]
+    _0.f = move _2, first value
+    _3 = move _0
+    end _2, _1, _0
+    _4 = call main.use(&_3) -> b1 unwind b2
+b1:
+    println(_4)
+    drop _3
+    end _3
+    return
+b2:
+    drop _3
+    end _3
+    resume
+}
+
+func main.there[mutating func()](_0 x lent (mutating func())?) (_1 int) {
+b0:
+    _1 = 1
+    return
+b1:
+    unreachable
+}
+
+func main.main.func1() {
+b0:
+    return
+}

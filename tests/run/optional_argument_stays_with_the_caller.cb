@@ -1,0 +1,108 @@
+package main
+
+// A value given for an optional parameter in the default mode is lent, as it is for a
+// parameter of its own type: the function sees it inside an optional that is made for the
+// call, and the caller goes on to use it.
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("close", f.name)
+}
+
+type Tree struct {
+	v    []int
+	kids map[string]Tree
+}
+
+type Sizer interface {
+	Size(xs ([]int)?) int
+}
+
+type Twice struct{}
+
+func (t Twice) Size(xs ([]int)?) int {
+	return 2 * total(xs)
+}
+
+func total(xs ([]int)?, rest ...int) int {
+	n := len(rest)
+	if ys := &xs {
+		for _, y := range ys {
+			n += y
+		}
+	}
+	return n
+}
+
+func named(f File?) string {
+	g := &f or {
+		return "none"
+	}
+	return g.name
+}
+
+func count(m (map[string]Tree)?) int {
+	if n := &m {
+		return len(n)
+	}
+	return -1
+}
+
+func owned(p (*Tree)?) int {
+	if t := &p {
+		return total(t.v)
+	}
+	return -1
+}
+
+func made() []int {
+	return []int{4, 5}
+}
+
+func through(f func(xs ([]int)?) int, xs []int) int {
+	return f(xs) + f(xs[1:]) + f(none)
+}
+
+func there[T any](x T?) int {
+	if x != none {
+		return 1
+	}
+	return 0
+}
+
+func both(xs ([]int)?, ys ([]int)?) int {
+	return total(xs) + total(ys)
+}
+
+func (t Tree) sum() int {
+	n := total(t.v)
+	for _, k := range &t.kids {
+		n += k.sum()
+	}
+	return n
+}
+
+func main() {
+	f := File{name: "a"}
+	println(named(f), named(none), named(f), f.name)
+	println(named(File{name: "temporary"}))
+	xs := []int{1, 2, 3}
+	println(total(xs), total(xs[1:]), total(made()), total(none, 7), total(xs, 7, 7), total([]int{8}))
+	println(both(xs, xs), both(xs[:1], xs[1:]), len(xs))
+	t := Tree{v: []int{1}, kids: map[string]Tree{"a": Tree{v: []int{10}}, "b": Tree{}}}
+	println(t.sum(), count(t.kids), count(none), total(t.v), len(t.v))
+	p := new(Tree{v: []int{6, 6}})
+	println(owned(p), owned(none), owned(p), len(p.v))
+	var s Sizer = Twice{}
+	println(s.Size(xs), s.Size(xs[2:]), s.Size(none), s.Size(made()))
+	println(through(func(xs ([]int)?) int { return total(xs) }, xs), through(func(xs ([]int)?) int { return s.Size(xs) }, xs))
+	println(there(xs), there(p), there(f), there[[]int](none))
+	rows := [][]int{{1}, {2, 3}}
+	for i := range rows {
+		println(total(rows[i]), total(rows[i], i))
+	}
+	xs = append(xs, 4)
+	println(total(xs))
+}

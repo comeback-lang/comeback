@@ -361,6 +361,9 @@ func stmtText(p Program, f Func, s Stmt) string {
 		if s.Flag {
 			value += " if it is there"
 		}
+		if s.Mut {
+			value = "mut " + value
+		}
 	case RvTag:
 		value = "tag(" + base + ")"
 	case RvInterface:

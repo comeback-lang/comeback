@@ -114,16 +114,18 @@ note: a function that is passed for a parameter is lent to be called, which coun
 help: to change the caller's value, declare the receiver `inout`: `d inout Deep[G, H, F]`; a call of the method is written as before
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
-error[E0701]: `t.f` cannot be wrapped into an `F?` for parameter `x` of `maybe[F]`: that would move it out of the receiver `t`, which the caller lent
+error[E0808]: `t.f` cannot be lent to be called: it is reached through the receiver `t`, which is read only
   at fail/function_of_type_parameter_set_called_where_only_read.cb:99:18
    |
 98 | func (t Top[F]) wrap() int {
-   |       ~ `t` is declared in the default mode, which borrows it from the caller
+   |       ~ `t` is declared here
 99 |     return maybe[F](t.f)
-   |                     ^^^ an `F` is moved, not copied
+   |                     ^^^ the function may change what it captured
    |
-note: `F` stands for any type its constraint admits, and its constraint lists a move type, so an `F` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to take the caller's value over, declare the receiver `sink`
+note: a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it
+note: a function that is passed for a parameter is lent to be called, which counts as a call
+help: to change the caller's value, declare the receiver `inout`: `t inout Top[F]`; a call of the method is written as before
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and it is called through any place that can be read
 
 error[E0808]: `kept` cannot be lent to be called: it is held in the package variable `kept`, which is read only once the program is initialized
   at fail/function_of_type_parameter_set_called_where_only_read.cb:115:15

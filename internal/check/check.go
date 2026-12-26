@@ -606,6 +606,9 @@ type Info struct {
 	// Opened has the arguments that are a shared value where the parameter asks for the value
 	// that it leads to: that is what the call is lent, as for an argument that is written `*x`.
 	Opened map[int32]bool
+	// Within has the arguments that a call sees inside an optional that is made for it, and that
+	// stay where they are: `size(xs)` for a parameter `xs ([]int)?`. The optional borrows them.
+	Within map[int32]bool
 	// InPlace has each `or` that a place under `&` is reached through and that unwraps
 	// where the place is, as the `o or { return }` of `&(o or { return }).x`, and the type
 	// assertion before such an `or`. The `or` that stands under the `&` itself is not one of
@@ -1327,6 +1330,9 @@ type checker struct {
 	// converted to the type of the parameter: a window among the arguments is lent
 	// for the call, also as an interface value.
 	lendsWindow bool
+	// lendsWithin is set while an argument is passed to an optional parameter that may borrow what
+	// it holds: see lentWithin.
+	lendsWithin bool
 	// lentField is set while a value is given to a lent field of a view.
 	lentField bool
 	// partUsed is, while a capture of a whole value with a cleanup method is refused,
@@ -1520,6 +1526,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 		Implicit:   make([]int32, n),
 		Several:    map[int32]int32{},
 		Opened:     map[int32]bool{},
+		Within:     map[int32]bool{},
 		InPlace:    map[int32]bool{},
 		Held:       map[int32]bool{},
 	}

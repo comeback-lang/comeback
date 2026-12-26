@@ -1,0 +1,25 @@
+package main
+
+// An argument that a call sees inside an optional: the optional borrows it. A function in one is
+// lent to be called, unless the parameter is only read.
+type Holder struct {
+	xs []int
+	f  mutating func()
+}
+
+func size(xs ([]int)?, f (func())?) int {
+	return 0
+}
+
+func there[T any](x T?) int {
+	return 1
+}
+
+func use(h inout Holder) int {
+	return size(h.xs, h.f) + size(h.xs[1:], none) + there(h.f)
+}
+
+func main() {
+	h := Holder{xs: []int{1}, f: func() {}}
+	println(use(&h))
+}

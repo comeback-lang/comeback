@@ -558,9 +558,14 @@ var ownershipRules = []rule{
 		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing"},
 	},
 	{
+		section: functions, rule: "An argument for an optional parameter in the default mode is lent, as it is for a parameter of its own type: the function sees it inside an optional that borrows it. One that such an optional cannot borrow is moved",
+		runs:  []use{{"optional_argument_stays_with_the_caller", "println(both(xs, xs), both(xs[:1], xs[1:]), len(xs))"}, {"optional_argument_stays_with_the_caller", "total(rows[i], i)"}, {"optional_argument_of_an_instance_is_read", "two(h.f, h.f)"}},
+		fails: []string{"optional_argument_lent_beside_a_write", "optional_argument_kept", "optional_argument_taken_over", "optional_argument_not_lent", "move_wrapped_argument"},
+	},
+	{
 		section: functions, rule: "An optional function parameter in the default mode is lent to be called, as a function parameter is",
-		runs:  []use{{"optional_callback", "if g := &visit {"}, {"optional_callback", "g := &visit or {"}, {"optional_callback", "walk(t, h.loud)"}, {"optional_callback", "walk(t, stored)"}},
-		fails: []string{"optional_callback_borrow_given_another_place", "optional_callback_lent_twice_to_one_call", "optional_callback_through_read_only_place", "optional_callback_kept", "optional_callback_under_conversion"},
+		runs:  []use{{"optional_callback_changes_the_caller", "walk(t, func(v int) { sum += v })"}, {"optional_callback_changes_the_caller", "next(tick, tick())"}, {"optional_callback", "if g := &visit {"}, {"optional_callback", "g := &visit or {"}, {"optional_callback", "walk(t, h.loud)"}, {"optional_callback", "walk(t, stored)"}},
+		fails: []string{"optional_callback_borrow_given_another_place", "optional_callback_lent_twice_to_one_call", "optional_callback_through_read_only_place", "optional_callback_kept", "optional_callback_under_conversion", "optional_callback_lent_beside_itself"},
 	},
 	{
 		section: functions, rule: "A call through a `mutating func` needs exclusive access to the place that holds it, and so does lending it to a call",

@@ -1,0 +1,130 @@
+package main
+
+// A function given for an optional function parameter is lent to be called, as it is for a
+// function parameter: a literal may change the variables of the function around it, and a
+// function that is kept in a variable or a field stays there.
+type Node struct {
+	v    int
+	kids []Node
+}
+
+type Button struct {
+	press (mutating func())?
+	count mutating func() int
+}
+
+func walk(n Node, visit (func(int))?) {
+	if g := &visit {
+		g(n.v)
+	}
+	for _, k := range &n.kids {
+		walk(k, visit)
+	}
+}
+
+func each(xs []int, visit (func(int) int)?) int {
+	n := 0
+	for _, x := range xs {
+		if g := &visit {
+			n += g(x)
+		} else {
+			n += x
+		}
+	}
+	return n
+}
+
+func run(f (func())?) {
+	if g := &f {
+		g()
+	}
+}
+
+func onward(f func()) {
+	run(f)
+	f()
+	run(f)
+}
+
+func next(f (func() int)?, n int) int {
+	g := &f or {
+		return n
+	}
+	return 10*g() + n
+}
+
+func later(f (func() int)?, m int, n int) int {
+	g := &f or {
+		return m
+	}
+	return 100*g() + 10*m + n
+}
+
+func (b inout Button) use() {
+	run(b.press)
+	println(next(b.count, 1), next(b.count, 2))
+}
+
+func double(x int) int {
+	return 2 * x
+}
+
+func main() {
+	t := Node{v: 1, kids: []Node{{v: 2}, {v: 3}}}
+	sum := 0
+	walk(t, func(v int) { sum += v })
+	println(sum)
+	seen := []int{}
+	walk(t, func(v int) { seen = append(seen, v) })
+	println(len(seen), seen[2])
+
+	add := func(v int) { sum += 10 * v }
+	walk(t, add)
+	walk(t, add)
+	add(1)
+	println(sum)
+
+	last := 0
+	println(each(seen, func(x int) int {
+		last += x
+		return last
+	}), last)
+	println(each(seen, double), each(seen, none))
+
+	n := 0
+	onward(func() { n++ })
+	println(n)
+	for i := range 3 {
+		run(func() { n += i })
+	}
+	println(n)
+
+	k := 0
+	b := Button{press: func() { println("press") }, count: func() int {
+		k++
+		return k
+	}}
+	b.use()
+	println(next(b.count, b.count()))
+	tick := func() int {
+		n++
+		return n
+	}
+	println(next(tick, tick()), next(none, tick()))
+	out := func() { println(next(tick, 0)) }
+	out()
+	println(n)
+
+	// A number that the same call is given was read before the function runs.
+	i := 1
+	println(next(func() int {
+		i++
+		return i
+	}, i))
+	println(later(func() int {
+		i++
+		return i
+	}, each(seen, none), i), i)
+	late := 1
+	defer run(func() { println("late", late) })
+}

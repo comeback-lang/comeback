@@ -1,0 +1,73 @@
+error[E0701]: `r` cannot be wrapped into a `Shape?` for parameter `s` of `show`: that would move it out of the receiver `r`, which the caller lent
+  at fail/optional_argument_not_lent.cb:37:40
+   |
+37 | func (r Row) shown() int { return show(r) }
+   |       ~ `r` is declared in the default mode, which borrows it from the caller
+   |                                        ^ a `Row` is moved, not copied
+   |
+note: a `Row` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an argument is lent inside an optional as it is, and this one becomes a `Shape` on the way: that takes the value over
+help: to store a copy of its own, write `clone(r)`
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `r.cells` cannot be wrapped into a `[]int??` for parameter `xs` of `deep`: that would move it out of the receiver `r`, which the caller lent
+  at fail/optional_argument_not_lent.cb:39:41
+   |
+39 | func (r Row) nested() int { return deep(r.cells) }
+   |       ~ `r` is declared in the default mode, which borrows it from the caller
+   |                                         ^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an argument is lent inside one optional, and a `[]int??` is two of them: the inner one takes the value over
+help: to store a copy of its own, write `clone(r.cells)`
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `c` cannot be wrapped into a `Counted?` for parameter `c` of `cell`: that would move it out of the parameter `c`, which the caller lent
+  at fail/optional_argument_not_lent.cb:41:40
+   |
+41 | func held(c Counted) int { return cell(c) }
+   |           ~ `c` is declared in the default mode, which borrows it from the caller
+   |                                        ^ a `Counted` is moved, not copied
+   |
+note: a `Counted` holds a cell, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an optional that is lent an argument has the bytes of the value a second time. A `Counted` holds a cell, and a write through the cell would reach one of the two, so the optional takes the value over
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `x` cannot be wrapped into a `T?` for parameter `x` of `there`: that would move it out of the parameter `x`, which the caller lent
+  at fail/optional_argument_not_lent.cb:43:46
+   |
+43 | func generic[T any](x T) bool { return there(x) }
+   |                     ~ `x` is declared in the default mode, which borrows it from the caller
+   |                                              ^ a `T` is moved, not copied
+   |
+note: `T` stands for any type its constraint admits, and its constraint does not say `copyable`, so a `T` is moved: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an optional that is lent an argument has the bytes of the value a second time. A `T` may hold a cell, and a write through the cell would reach one of the two, so the optional takes the value over
+help: to take the caller's value over, declare the parameter `sink`
+help: let the constraint say what is needed: with `T copyable` a `T` is copied, and with `T cloneable` a copy of its own is made by `clone(x)`
+
+error[E0701]: `r.cells` cannot be wrapped into a `[]int?` for parameter `xs` of `size`: that would move it out of the receiver `r`, which the caller lent
+  at fail/optional_argument_not_lent.cb:46:13
+   |
+45 | func (r Row) deferred() {
+   |       ~ `r` is declared in the default mode, which borrows it from the caller
+46 |     defer size(r.cells)
+   |                ^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a deferred call keeps what it is given until the function returns, so the optional that is made for it takes the value over
+help: to store a copy of its own, write `clone(r.cells)`
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `r.cells` cannot be wrapped into a `[]int?` for parameter `xs` of `head`: that would move it out of the receiver `r`, which the caller lent
+  at fail/optional_argument_not_lent.cb:49:43
+   |
+49 | func (r Row) lent() int { return len(head(r.cells)) }
+   |       ~ `r` is declared in the default mode, which borrows it from the caller
+   |                                           ^^^^^^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: what the function returns borrows from this argument, and an optional that only borrows it would be gone by then: so the optional takes the value over
+help: to store a copy of its own, write `clone(r.cells)`
+help: to take the caller's value over, declare the receiver `sink`
+
+cb: found 6 errors; run `cb explain E0701` to read more about the first

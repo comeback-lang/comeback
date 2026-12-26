@@ -1,0 +1,58 @@
+error[E0814]: `f` is lent to be called twice by one call
+  at fail/optional_callback_lent_beside_itself.cb:26:6
+   |
+26 |     run(f, f)
+   |         ^ `f` is lent to be called here
+   |            ~ and `f` is lent to be called here
+   |
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+note: `f` is a `mutating func`: a parameter of a function type in the default mode is one, with the word or without it, since the function is lent for the call with nothing else reaching it
+help: pass the function value once: the function may call one parameter as often as it needs
+
+error[E0814]: `inc` is lent to be called twice by one call
+  at fail/optional_callback_lent_beside_itself.cb:32:6
+   |
+32 |     run(inc, inc)
+   |         ^^^ `inc` is lent to be called here
+   |              ~~~ and `inc` is lent to be called here
+   |
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+help: pass the function value once: the function may call one parameter as often as it needs
+
+error[E0814]: `h.f` is lent to be called twice by one call
+  at fail/optional_callback_lent_beside_itself.cb:34:6
+   |
+34 |     run(h.f, h.f)
+   |         ^^^ `h.f` is lent to be called here
+   |              ~~~ and `h.f` is lent to be called here
+   |
+note: a `mutating func` may change what it captured each time it is called, so one that a call is lent has to be the only way the call reaches it, as what it is lent for writing has to be: the function could change or free the value through one argument while it still reads it through the other
+help: pass the function value once: the function may call one parameter as often as it needs
+
+error[E0810]: `n` is captured by a function literal that writes it while `seen` borrows from it
+  at fail/optional_callback_lent_beside_itself.cb:36:15
+   |
+35 |     seen := &n
+   |             ~~ `seen` borrows `n` here
+36 |     run(func() { n++ }, none)
+   |                  ^ `n` is captured by a function literal that writes it here
+37 |     println(seen)
+   |             ~~~~ `seen` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+help: use `seen` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `n` is captured by a function literal that writes it while a function literal captures it for writing
+  at fail/optional_callback_lent_beside_itself.cb:38:31
+   |
+38 |     run(func() { n++ }, func() { n-- })
+   |         ~~~~~~~~~~~~~~ the function literal is used here, by the same statement
+   |                  ~ the function literal writes `n` here
+   |                                  ^ `n` is captured by a function literal that writes it here
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: the call takes the function literal while `n` is lent to it, so the literal cannot use `n`: let it work on what the call hands it, gather in a variable of its own what is to be done, and do that to `n` after the call
+
+cb: found 5 errors; run `cb explain E0814` to read more about the first

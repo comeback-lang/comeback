@@ -1,0 +1,42 @@
+error[E0701]: `xs` cannot be returned: that would move it out of the parameter `xs`, which the caller lent
+  at fail/optional_argument_kept.cb:14:9
+   |
+13 | func back(xs ([]int)?) (([]int)?) {
+   |           ~~ `xs` is declared in the default mode, which borrows it from the caller
+14 |     return xs
+   |            ^^ a `[]int?` is moved, not copied
+   |
+note: a `[]int?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to lend the caller elements that stay in `xs`, say so in the signature
+   |
+13 | func back(xs ([]int)?) (([]int)?) from xs {
+   |                                   +++++++
+
+error[E0701]: `xs` cannot be stored in `b.xs`: that would move it out of the parameter `xs`, which the caller lent
+  at fail/optional_argument_kept.cb:18:9
+   |
+17 | func store(b inout Box, xs ([]int)?) {
+   |                         ~~ `xs` is declared in the default mode, which borrows it from the caller
+18 |     b.xs = xs
+   |            ^^ a `[]int?` is moved, not copied
+   |
+note: a `[]int?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `xs` cannot be unwrapped as a value: that would move what it holds out of the parameter `xs`, which the caller lent
+  at fail/optional_argument_kept.cb:22:9
+   |
+21 | func out(xs ([]int)?) []int {
+   |          ~~ `xs` is declared in the default mode, which borrows it from the caller
+22 |     return xs or { []int{} }
+   |            ^^ a `[]int?` is moved, not copied
+   |
+note: a `[]int?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &xs or { ... }`, and use `v`
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

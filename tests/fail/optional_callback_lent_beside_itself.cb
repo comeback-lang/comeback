@@ -1,0 +1,40 @@
+package main
+
+// A function that a call sees inside an optional is lent to be called: the call has it alone, and
+// what it changes is reached in no other way for as long as it is used.
+type Holder struct {
+	f mutating func()
+}
+
+func run(f (func())?, g (func())?) {
+	if k := &f {
+		k()
+	}
+	if k := &g {
+		k()
+	}
+}
+
+func shows(f (func())?, n int) {
+	if k := &f {
+		k()
+	}
+	println(n)
+}
+
+func twice(f func()) {
+	run(f, f)
+}
+
+func main() {
+	n := 0
+	inc := func() { n++ }
+	run(inc, inc)
+	h := Holder{f: func() { println("h") }}
+	run(h.f, h.f)
+	seen := &n
+	run(func() { n++ }, none)
+	println(seen)
+	run(func() { n++ }, func() { n-- })
+	twice(h.f)
+}

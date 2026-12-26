@@ -22,7 +22,7 @@ func look(it Item) int {
 	return len(it.nums)
 }
 
-func show(nums []int?) {
+func show(nums sink []int?) {
 	println(nums != none)
 }
 

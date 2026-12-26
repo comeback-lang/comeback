@@ -1,12 +1,13 @@
-error[E0701]: `boxes[0].items` cannot be wrapped into a `[]int?` for parameter `xs` of `count`: that would move it out of the slice `boxes`
-  at fail/move_wrapped_argument.cb:12:16
+error[E0701]: `boxes[0].items` cannot be wrapped into an `any?` for parameter `xs` of `count`: that would move it out of the slice `boxes`
+  at fail/move_wrapped_argument.cb:14:16
    |
-11 |     boxes := []Box{{items: []int{1, 2}}}
+13 |     boxes := []Box{{items: []int{1, 2}}}
    |     ~~~~~ `boxes` is declared here
-12 |     println(count(boxes[0].items))
+14 |     println(count(boxes[0].items))
    |                   ^^^^^^^^^^^^^^ a `[]int` is moved, not copied
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: an argument is lent inside an optional as it is, and this one becomes an `any` on the way: that takes the value over
 help: to store a copy of its own, write `clone(boxes[0].items)`
 help: to take the value and leave another in its place, write `replace(&boxes[0].items, ...)`
 

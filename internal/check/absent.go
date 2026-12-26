@@ -284,7 +284,7 @@ func (c *checker) follow(x *operand, w way, target types.Type) {
 		x.mode = modeInvalid
 		return
 	}
-	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice && !(c.lendsWindow && shown(w.steps)) {
+	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice && !(c.lendsWindow && (shown(w.steps) || c.lendsWithin && within(w.steps))) {
 		c.noWindow(*x, "stored in "+c.a(target))
 		x.mode = modeInvalid
 		return
@@ -309,6 +309,17 @@ func shown(steps []Conv) bool {
 		}
 	}
 	return len(steps) > 0
+}
+
+// within reports whether a value is put into an optional and nothing more: a function may be
+// seen under a type that asks its callers for more on the way.
+func within(steps []Conv) bool {
+	for i, s := range steps {
+		if s.Kind != ConvFunc {
+			return s.Kind == ConvSome && i == len(steps)-1
+		}
+	}
+	return false
 }
 
 // showsAny reports whether one of the steps makes an interface value, which may be put in an

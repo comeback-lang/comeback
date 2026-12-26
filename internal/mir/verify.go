@@ -1232,6 +1232,9 @@ func (v *verifier) stmt(s Stmt) {
 		}
 	case RvBuild:
 		v.build(s, dest)
+		if s.Mut && (s.Flag || len(s.Args) != 1 || s.Args[0].Kind != OperandCopy || s.Dest.Global || len(s.Dest.Proj) > 0 || !v.f.Locals[s.Dest.Root].Dependent || v.f.Locals[s.Dest.Root].Ref) {
+			v.fail("a function is lent to be called inside a " + v.name(dest) + ", and not from a place to a dependent local")
+		}
 		if s.Flag {
 			// A function fills its holder with a result as it leaves, if the result holds a
 			// value there. Drop elaboration writes out what that comes to.
