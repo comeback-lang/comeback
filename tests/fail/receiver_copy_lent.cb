@@ -1,0 +1,47 @@
+package main
+
+type Dice struct{ sides, last int }
+
+func (d inout Dice) Roll() {
+	d.last = d.last*7%d.sides + 1
+}
+
+type Game struct {
+	dice   Dice
+	scores [4]int
+	round  int
+}
+
+func (g inout Game) deal() {
+	g.round = 1
+}
+
+func add(n inout int, points int) {
+	n += points
+}
+
+// A function is lent a part of the copy.
+func (g Game) Score(player int) {
+	add(&g.scores[player], 10)
+}
+
+// A method is called on a part of the copy, in a loop.
+func (g Game) Throw() {
+	for range 3 {
+		g.dice.Roll()
+	}
+}
+
+// Methods are called on the copy itself, and what the second one reads is lost with it.
+func (g Game) Start() {
+	g.deal()
+	g.dice.Roll()
+}
+
+func main() {
+	g := Game{dice: Dice{sides: 6}}
+	g.Start()
+	g.Throw()
+	g.Score(1)
+	println(g.round, g.dice.last, g.scores[1])
+}

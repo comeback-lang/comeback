@@ -325,8 +325,8 @@ func (c *checker) place(x *operand, node int32, action string) bool {
 			x.mode = modeInvalid
 			return false
 		}
-		if x.root != 0 && x.root == c.copyRecv {
-			c.receiverWritten(node)
+		if c.ofCopy(x.root) {
+			c.receiverWritten(node, 0)
 		}
 		c.wrote(x.root, node)
 		return true
@@ -1730,6 +1730,9 @@ func (c *checker) exprStmt(node int32) {
 		c.expect(n.A, useDropped)
 		x := c.expr(n.A)
 		c.appendStmt = 0
+		if x.mode != modeInvalid {
+			c.receiverLentTo(inner)
+		}
 		call := c.info.Calls[inner]
 		switch {
 		case x.mode == modeInvalid || x.mode == modeNoValue:
@@ -2069,6 +2072,9 @@ func (c *checker) rangeStmt(node int32, label string) {
 				kind = local{borrow: T.Under(t) != types.KindSlice, window: T.Under(t) == types.KindSlice, ro: true}
 			}
 			c.variable(v, t, kind, 0, x.root)
+			if kind.borrow && c.ofCopy(x.root) {
+				c.spareRead(over)
+			}
 			continue
 		}
 		if refused == i && c.tree.Node(c.strip(v)).Kind == syntax.NodeSelector {

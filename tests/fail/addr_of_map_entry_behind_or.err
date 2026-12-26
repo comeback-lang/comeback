@@ -1,0 +1,17 @@
+error[E0803]: `unsafe.Addr` takes the address of a place, and an entry of a map has none that lasts
+  at fail/addr_of_map_entry_behind_or.cb:13:21
+   |
+13 |         p := unsafe.Addr(&m["a"] or { return })
+   |                           ^^^^^^ a map moves its entries when it grows
+   |
+help: copy the entry into a variable, and take the address of that
+
+error[E0803]: `unsafe.Addr` takes the address of a place, and an entry of a map has none that lasts
+  at fail/addr_of_map_entry_behind_or.cb:21:25
+   |
+21 |         size := unsafe.Addr(&(m["a"] or { return }).sizes[1])
+   |                               ^^^^^^ a map moves its entries when it grows
+   |
+help: copy the entry into a variable, and take the address of that
+
+cb: found 2 errors; run `cb explain E0803` to read more about the first

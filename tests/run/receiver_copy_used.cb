@@ -1,0 +1,78 @@
+package main
+
+// A method with a plain receiver may use its copy as it likes, as long as something comes of it.
+
+type Counter struct {
+	n     int
+	parts [3]int
+}
+
+func (c inout Counter) step() {
+	c.n++
+}
+
+func (c inout Counter) next() int {
+	c.n++
+	return c.n
+}
+
+func add(n inout int, by int) { n += by }
+
+func carry(n inout int, to inout int) {
+	to += n
+	n = 0
+}
+
+func each(n inout int, f func(int)) {
+	n++
+	f(n)
+}
+
+// What is written is read later.
+func (c Counter) Ahead() int {
+	c.step()
+	add(&c.n, 10)
+	return c.n
+}
+
+// The call yields a result.
+func (c Counter) Next() int {
+	return c.next()
+}
+
+// The call changes something else as well.
+func (c Counter) Give(to inout int) {
+	carry(&c.n, &to)
+}
+
+// The call is given a function, which may do anything.
+func (c Counter) Show() {
+	each(&c.n, func(n int) { println("shown", n) })
+}
+
+// The copy is a variable of its own, which says that only a copy is meant to change.
+func (c Counter) Scratch() {
+	own := c
+	own.step()
+	add(&own.parts[0], 5)
+}
+
+// A borrow of the copy is written and read.
+func (c Counter) Sum() int {
+	sum := 0
+	for i, part := range &c.parts {
+		part += i
+		sum += part
+	}
+	return sum
+}
+
+func main() {
+	c := Counter{n: 1, parts: [3]int{1, 2, 3}}
+	total := 0
+	println(c.Ahead(), c.Next(), c.Sum())
+	c.Give(&total)
+	c.Show()
+	c.Scratch()
+	println(total, c.n, c.parts[0])
+}

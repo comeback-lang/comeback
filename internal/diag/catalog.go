@@ -86,6 +86,7 @@ const (
 	BlankValue            = "E0436"
 	CopyChanged           = "E0437"
 	TooLargeForTarget     = "E0438"
+	NeverCleanedUp        = "E0439"
 	NoneWithoutType       = "E0501"
 	MayBeAbsent           = "E0502"
 	NeverAbsent           = "E0503"
@@ -2348,7 +2349,7 @@ Give the value a name if it is needed later:
     x := 3
     println(x)
 `},
-	{CopyChanged, "a method that changes its own copy of the receiver and nothing else", `
+	{CopyChanged, "a method that changes its own copy of the receiver, and the change is lost", `
 A method whose receiver is of a copy type, declared in the default mode, gets a copy of
 the value it is called on. The copy belongs to the method: it may change it, and the
 value of the caller stays as it was.
@@ -2408,6 +2409,40 @@ when the program runs:
     }
 
 Built for the machine cb runs on, a value may take up to 1 TiB.
+`},
+	{NeverCleanedUp, "a package variable that holds a value with a cleanup method", `
+A package variable lives as long as the program and is never freed, so the cleanup method
+of what it holds would never run: a file would not be closed, and what is still in its
+buffer would be lost, without a word.
+
+Example of the mistake:
+
+    type Log struct{ lines []string }
+
+    func (l inout Log) cleanup() {
+        println("written:", len(l.lines))
+    }
+
+    var log = Log{}
+
+    func main() {
+        println("working")
+    }
+
+The same holds for a type that has such a value somewhere in it: a slice, a map, a pointer
+or a shared value of Logs, or a struct with a field that is one.
+
+Keep the value in a variable of main, and lend it to the functions that use it. It is then
+cleaned up when main returns:
+
+    func work(log inout Log) {
+        log.lines = append(log.lines, "working")
+    }
+
+    func main() {
+        log := Log{}
+        work(&log)
+    }
 `},
 	{NoneWithoutType, "none where no optional type is expected", `
 none stands for the absent value of an optional type, written T?. It has no type of its

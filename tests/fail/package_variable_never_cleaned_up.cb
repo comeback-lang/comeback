@@ -1,0 +1,47 @@
+package main
+
+// No package variable is ever freed, so what it holds would never be cleaned up.
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func (f File) Name() string {
+	return f.name
+}
+
+type Named interface {
+	Name() string
+}
+
+type Server struct {
+	port int
+	logs map[string][]File
+}
+
+func open(name string) (File, int) {
+	return File{name: name}, 0
+}
+
+var out = File{name: "out"}
+
+var last File
+
+var files []File
+
+var server Server
+
+var config shared File = shared(File{name: "config"})
+
+var in, size = open("in")
+
+// The type of the variable does not say what it holds, and its value does.
+var named Named = File{name: "named"}
+
+func main() {
+	println(out.name, last.name, len(files), server.port, config.name, in.name, size, named.Name())
+}

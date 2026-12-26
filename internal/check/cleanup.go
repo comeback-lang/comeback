@@ -391,12 +391,28 @@ func (c *checker) copyReceiver(fi int32) int32 {
 	return f.Recv
 }
 
-// receiverWritten records a write to the copy a method has of its receiver.
-func (c *checker) receiverWritten(node int32) {
+// ofCopy reports whether a variable is the copy that the method being checked has of its
+// receiver, or a borrow of a place in that copy.
+func (c *checker) ofCopy(obj int32) bool {
+	if c.copyRecv == 0 {
+		return false
+	}
+	for obj != 0 && obj != c.copyRecv {
+		if !c.info.Objects[obj].Borrow {
+			return false
+		}
+		obj = c.info.Objects[obj].Source
+	}
+	return obj != 0
+}
+
+// receiverWritten records a write to the copy a method has of its receiver. call is the
+// call that the place is lent to for writing, or 0.
+func (c *checker) receiverWritten(node int32, call int32) {
 	if c.recvWrite != 0 {
 		return
 	}
-	c.recvWrite, c.recvAfter = node, c.stmtEnd
+	c.recvWrite, c.recvCall, c.recvAfter = node, call, c.stmtEnd
 	// A write in a loop, or in a function literal, may run before a read that stands
 	// above it.
 	c.recvAgain = c.fn >= 0 && c.info.Funcs[c.fn].Lit
@@ -405,12 +421,64 @@ func (c *checker) receiverWritten(node int32) {
 	}
 }
 
-// receiverRead records a read of the copy a method has of its receiver.
-func (c *checker) receiverRead(node int32) {
-	if c.recvWrite != 0 && c.span(node).Start >= c.recvAfter {
-		c.recvLater = true
-	} else {
-		c.recvEarlier = true
+// receiverLentTo records a call whose results nobody uses as a write to the copy a method has
+// of its receiver, where that is all it is lent for writing. What a call is given besides that
+// leads out of the method, as a function value or a second place does, may be what the call is
+// made for: then it reads the copy.
+func (c *checker) receiverLentTo(call int32) {
+	if c.copyRecv == 0 {
+		return
+	}
+	n := c.tree.Node(call)
+	places := []int32{}
+	if fun := c.strip(n.A); c.tree.Node(fun).Kind == syntax.NodeSelector && c.info.Calls[call].Kind == CallMethod {
+		if f := c.info.Funcs[c.info.Calls[call].Func]; f.Recv != 0 && c.info.Objects[f.Recv].Mode == types.ModeInout {
+			places = append(places, c.tree.Node(fun).A)
+		}
+	}
+	for i := 0; i < c.tree.ListLen(n.B); i++ {
+		arg := c.tree.ListAt(n.B, i)
+		if c.isBorrow(arg) {
+			places = append(places, c.operandOf(arg))
+		} else if c.leadsOut(c.info.TypeOf[arg]) {
+			return
+		}
+	}
+	for _, place := range places {
+		if !c.ofCopy(c.rootOf(place)) {
+			return
+		}
+	}
+	for _, place := range places {
+		c.spareRead(place)
+		c.receiverWritten(place, call)
+	}
+}
+
+// leadsOut reports whether a function that is given a value of a type can change something
+// through it that outlives the call.
+func (c *checker) leadsOut(t types.Type) bool {
+	T := &c.info.Types
+	if t == types.Invalid {
+		return true
+	}
+	return T.Under(t) == types.KindFunc || T.Under(t) == types.KindInterface || T.IsShared(t) || T.IsRaw(t) || T.HoldsCell(t)
+}
+
+// spareRead takes the name that a place begins with from those that are read: the place is
+// named to be written.
+func (c *checker) spareRead(place int32) {
+	for {
+		place = c.placeIn(place)
+		switch n := c.tree.Node(place); {
+		case n.Kind == syntax.NodeIdent:
+			c.recvSpared = append(c.recvSpared, place)
+			return
+		case n.Kind == syntax.NodeSelector, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeUnary, n.Kind == syntax.NodeOr:
+			place = n.A
+		default:
+			return
+		}
 	}
 }
 
@@ -418,20 +486,36 @@ func (c *checker) receiverRead(node int32) {
 // its own copy of the receiver and never reads what it wrote, so the method changes
 // nothing.
 func (c *checker) copyChanged(fi int32) {
-	if c.copyRecv == 0 || c.recvWrite == 0 || c.recvLater || (c.recvAgain && c.recvEarlier) {
+	if c.copyRecv == 0 || c.recvWrite == 0 {
 		return
+	}
+	for _, node := range c.recvReads {
+		if (c.recvAgain || c.span(node).Start >= c.recvAfter) && !oneOf(c.recvSpared, node) {
+			return
+		}
 	}
 	f := c.info.Funcs[fi]
 	o := c.info.Objects[f.Recv]
 	recv := c.tree.Node(c.tree.Node(f.Decl).D)
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.CopyChanged,
 		Message: "method `" + f.Name + "` changes its own copy of the receiver `" + o.Name + "`, and nothing else",
 		Primary: diag.Label{Span: c.span(c.recvWrite), Text: "this changes the copy, which is gone when the method returns"},
 		Related: []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is declared in the default mode: the method gets a copy of the caller's `" + c.typeName(o.Type) + "`"}},
 		Notes:   []string{"a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed"},
 		Fixes:   []diag.Fix{{Span: c.span(recv.B), Replacement: "inout " + c.tree.Text(recv.B), Text: "to change the caller's value, declare the receiver `inout`"}},
-	})
+	}
+	if c.recvCall != 0 {
+		// The call may do more than change the copy.
+		d.Message = "method `" + f.Name + "` lends its own copy of the receiver `" + o.Name + "` for writing, and what is written is lost"
+		d.Primary.Text = "`" + c.text(c.tree.Node(c.recvCall).A) + "` may change this, which is part of the copy and gone when the method returns"
+		if place := c.strip(c.recvWrite); c.tree.Node(place).Kind == syntax.NodeIdent && c.info.Ref[place] == c.copyRecv {
+			d.Primary.Text = "`" + c.text(c.tree.Node(c.recvCall).A) + "` may change this, which is the copy and gone when the method returns"
+		}
+		d.Notes = []string{"a receiver of a copy type in the default mode is a copy that belongs to the method, and the value the method was called on stays as it was"}
+		d.Help = []string{"if only a copy is meant to change, say so with a variable of its own: `own := " + o.Name + "`"}
+	}
+	c.report(d)
 }
 
 // typeUse is a type that a declaration names: in the signature or the body of a
@@ -458,10 +542,11 @@ func (c *checker) names(t types.Type) {
 // cleaned adds to found the types with a cleanup method that a value of the type t
 // holds, itself included: the methods that run when such a value dies. What an
 // interface value holds is not known from its type; the declaration that stored it
-// names the type it stored.
-func (c *checker) cleaned(t types.Type, seen map[types.Type]bool, found []types.Type) []types.Type {
+// names the type it stored. A raw pointer holds nothing. With inCells unset what a cell holds
+// is left out.
+func (c *checker) cleaned(t types.Type, inCells bool, seen map[types.Type]bool, found []types.Type) []types.Type {
 	T := &c.info.Types
-	if t == types.Invalid || seen[t] {
+	if t == types.Invalid || seen[t] || T.IsRaw(t) || !inCells && T.IsCell(t) {
 		return found
 	}
 	seen[t] = true
@@ -471,27 +556,65 @@ func (c *checker) cleaned(t types.Type, seen map[types.Type]bool, found []types.
 	u := T.Underlying(t)
 	switch T.Kind(u) {
 	case types.KindSlice, types.KindArray, types.KindOptional, types.KindPointer, types.KindShared:
-		found = c.cleaned(T.Elem(u), seen, found)
+		found = c.cleaned(T.Elem(u), inCells, seen, found)
 	case types.KindMap:
-		found = c.cleaned(T.Key(u), seen, found)
-		found = c.cleaned(T.Elem(u), seen, found)
+		found = c.cleaned(T.Key(u), inCells, seen, found)
+		found = c.cleaned(T.Elem(u), inCells, seen, found)
 	case types.KindResult:
-		found = c.cleaned(T.Elem(u), seen, found)
-		found = c.cleaned(T.Err(u), seen, found)
+		found = c.cleaned(T.Elem(u), inCells, seen, found)
+		found = c.cleaned(T.Err(u), inCells, seen, found)
 	case types.KindStruct:
 		for i := 0; i < T.NumFields(u); i++ {
-			found = c.cleaned(T.Field(u, i).Type, seen, found)
+			found = c.cleaned(T.Field(u, i).Type, inCells, seen, found)
 		}
 	case types.KindTuple:
 		for i := 0; i < T.Count(u); i++ {
-			found = c.cleaned(T.At(u, i), seen, found)
+			found = c.cleaned(T.At(u, i), inCells, seen, found)
 		}
 	case types.KindInterface:
 		for i := 0; i < T.NumMembers(u); i++ {
-			found = c.cleaned(T.Member(u, i), seen, found)
+			found = c.cleaned(T.Member(u, i), inCells, seen, found)
 		}
 	}
 	return found
+}
+
+// neverCleaned reports a package variable of a type whose values are to be cleaned up (ruling of
+// 2026-12-12): no package variable is ever freed. What a cell holds may be taken out while the
+// program runs, so it is not asked for. value is what the variable is declared with, or 0: a
+// variable of an interface type does not say in its type what it holds.
+func (c *checker) neverCleaned(obj int32, value int32) bool {
+	o := c.info.Objects[obj]
+	if o.Name == "_" {
+		return false // what is given to the blank name is cleaned up at once
+	}
+	found := c.cleaned(o.Type, false, map[types.Type]bool{}, []types.Type{})
+	at := c.span(o.Ident)
+	if len(found) == 0 && value != 0 && c.info.Types.Under(o.Type) == types.KindInterface {
+		found = c.cleaned(c.info.TypeOf[c.strip(value)], false, map[types.Type]bool{}, []types.Type{})
+		at = c.span(value)
+	}
+	if len(found) == 0 {
+		return false
+	}
+	with := c.typeName(found[0])
+	what := "it is a `" + with + "`"
+	if o.Type != found[0] {
+		what = "it holds a `" + with + "`"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.NeverCleanedUp,
+		Message: "the package variable `" + o.Name + "` would never be cleaned up: " + what + ", which has a cleanup method",
+		Primary: diag.Label{Span: at, Text: "a package variable is never freed, so the cleanup method would never run"},
+		Help:    []string{"keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns"},
+	}
+	if sel := c.info.Types.Lookup(found[0], types.Cleanup); sel.Kind == types.MethodSel {
+		if decl := c.info.Funcs[sel.Method.Func].Decl; decl != 0 {
+			d.Related = []diag.Label{{Span: c.span(c.tree.Node(decl).A), Text: "the cleanup method of `" + with + "` is declared here"}}
+		}
+	}
+	c.report(d)
+	return true
 }
 
 // throughCleanups gives every declaration the cleanup methods that may run in it. No
@@ -504,7 +627,7 @@ func (c *checker) cleaned(t types.Type, seen map[types.Type]bool, found []types.
 func (c *checker) throughCleanups() {
 	T := &c.info.Types
 	for _, use := range c.typeUses {
-		for _, t := range c.cleaned(use.typ, map[types.Type]bool{}, []types.Type{}) {
+		for _, t := range c.cleaned(use.typ, true, map[types.Type]bool{}, []types.Type{}) {
 			sel := T.Lookup(t, types.Cleanup)
 			if sel.Kind != types.MethodSel {
 				continue

@@ -1,20 +1,12 @@
 package main
 
-type Token struct {
-	id int
-}
-
-func (t inout Token) cleanup() {
-	println("token", t.id)
-}
-
 type Closer interface {
 	sink Close()
 	Name() string
 }
 
 type File struct {
-	tok  Token
+	rows []int
 	name string
 }
 
@@ -26,7 +18,7 @@ func (f File) Name() string {
 	return f.name
 }
 
-var shared Closer = File{tok: Token{id: 1}, name: "a"}
+var shared Closer = File{rows: []int{1}, name: "a"}
 
 func main() {
 	shared.Close()

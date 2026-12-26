@@ -219,20 +219,23 @@ func (c *checker) addressed(arg int32, name string) operand {
 		c.discard(&x)
 		return invalid()
 	}
+	told := len(c.diags)
 	x := c.borrowed(arg)
-	if x.mode == modeInvalid {
-		return invalid()
-	}
 	inner := c.operandOf(arg)
-	switch {
-	case x.mode == modeMapEntry:
+	if entry := c.entryIn(inner); entry != 0 && c.onlyAbsent(told, entry) {
+		c.diags = c.diags[:told]
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,
 			Message: "`" + name + "` takes the address of a place, and an entry of a map has none that lasts",
-			Primary: diag.Label{Span: c.span(arg), Text: "a map moves its entries when it grows"},
+			Primary: diag.Label{Span: c.span(entry), Text: "a map moves its entries when it grows"},
 			Help:    []string{"copy the entry into a variable, and take the address of that"},
 		})
 		return invalid()
+	}
+	if x.mode == modeInvalid {
+		return invalid()
+	}
+	switch {
 	case x.dropped || (x.root == 0 && c.behindRaw(inner) == 0):
 		c.report(diag.Diagnostic{
 			Code:    diag.NotBorrowable,
@@ -243,6 +246,46 @@ func (c *checker) addressed(arg int32, name string) operand {
 		return invalid()
 	}
 	return x
+}
+
+// entryIn returns the entry of a map that a place lies in, or 0. What an entry leads to, as the
+// elements of a slice that it holds or the value of a pointer, lies elsewhere.
+func (c *checker) entryIn(place int32) int32 {
+	T := &c.info.Types
+	for {
+		place = c.strip(place)
+		switch n := c.tree.Node(place); n.Kind {
+		case syntax.NodeSelector:
+			if sel := c.info.Sel[place]; sel == 0 || !c.liesWithin(c.info.TypeOf[c.strip(n.A)], c.info.Selections[sel].Path) {
+				return 0
+			}
+			place = n.A
+		case syntax.NodeOr, syntax.NodeTypeAssert:
+			place = n.A
+		case syntax.NodeIndex:
+			switch T.Under(c.info.TypeOf[c.strip(n.A)]) {
+			case types.KindMap:
+				return place
+			case types.KindArray:
+				place = n.A
+			default:
+				return 0
+			}
+		default:
+			return 0
+		}
+	}
+}
+
+// onlyAbsent reports whether nothing was reported from a position of the list on but that an
+// entry of a map may be absent.
+func (c *checker) onlyAbsent(told int, entry int32) bool {
+	for i := told; i < len(c.diags); i++ {
+		if d := c.diags[i]; d.Code != diag.NotBorrowable || d.Primary.Span.End < c.span(entry).End {
+			return false
+		}
+	}
+	return true
 }
 
 // unsafeCall checks a call of a function of package `unsafe`, or of `c.Errno`.

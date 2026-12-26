@@ -28,7 +28,7 @@ func ints(xs sink []int) {
 	println(len(xs))
 }
 
-var top = File{name: "top"}
+var top = []int{1, 2}
 
 func lent(f File, g inout File) {
 	run(func() { eat(f) })
@@ -36,7 +36,7 @@ func lent(f File, g inout File) {
 }
 
 func main() {
-	run(func() { eat(top) })
+	run(func() { ints(top) })
 	xs := []File{File{name: "x"}}
 	run(func() { eat(xs[0]) })
 	c := Conn{buf: []int{1}}

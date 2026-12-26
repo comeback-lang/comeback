@@ -1139,14 +1139,7 @@ func (c *checker) resolveVarSpec(spec int32) {
 	if n.B != 0 && c.tree.ListLen(n.C) == 0 && c.needsValue(declared) {
 		for _, obj := range objs {
 			o := c.info.Objects[obj]
-			if c.info.Types.HoldsCleanup(declared) {
-				// A value given in the declaration would never be cleaned up: a
-				// package variable is never freed.
-				c.noZero(o.Ident, declared, "variable `"+o.Name+"`", "declared without a value", "keep the value in a variable of `main` and lend it to the functions that use it: a package variable is never freed, so a cleanup method of what it holds would never run", false)
-				if last := &c.diags[len(c.diags)-1]; len(last.Notes) > 0 {
-					// An optional would be a package variable of the type all the same.
-					last.Notes[0], _, _ = strings.Cut(last.Notes[0], ". An optional")
-				}
+			if c.neverCleaned(obj, 0) {
 				continue
 			}
 			c.noZero(o.Ident, declared, "variable `"+o.Name+"`", "declared without a value", "give it a value in the declaration: `var "+o.Name+" "+c.text(n.B)+" = ...`", true)
@@ -1165,6 +1158,13 @@ func (c *checker) resolveVarSpec(spec int32) {
 		o.state = resolved
 		c.info.Objects[obj] = o
 		c.info.TypeOf[o.Ident] = o.Type
+		if given := c.tree.ListLen(n.C); given > 0 || !c.needsValue(o.Type) {
+			value := int32(0)
+			if given == len(objs) {
+				value = c.tree.ListAt(n.C, k)
+			}
+			c.neverCleaned(obj, value)
+		}
 	}
 }
 
@@ -2399,8 +2399,8 @@ func (c *checker) bodies() {
 		}
 		c.targets = []target{}
 		c.labels = []label{}
-		c.copyRecv, c.recvWrite, c.recvAfter = c.copyReceiver(fi), 0, 0
-		c.recvLater, c.recvEarlier, c.recvAgain = false, false, false
+		c.copyRecv, c.recvWrite, c.recvCall, c.recvAfter, c.recvAgain = c.copyReceiver(fi), 0, 0, 0, false
+		c.recvReads, c.recvSpared = []int32{}, []int32{}
 		c.collectLabels(decl.C)
 		c.stmtList(c.tree.Node(decl.C).A)
 		c.ends(fi)

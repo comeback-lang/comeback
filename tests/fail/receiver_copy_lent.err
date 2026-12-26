@@ -1,0 +1,47 @@
+error[E0437]: method `Score` lends its own copy of the receiver `g` for writing, and what is written is lost
+  at fail/receiver_copy_lent.cb:25:7
+   |
+24 | func (g Game) Score(player int) {
+   |       ~ `g` is declared in the default mode: the method gets a copy of the caller's `Game`
+25 |     add(&g.scores[player], 10)
+   |          ^^^^^^^^^^^^^^^^ `add` may change this, which is part of the copy and gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method, and the value the method was called on stays as it was
+help: if only a copy is meant to change, say so with a variable of its own: `own := g`
+help: to change the caller's value, declare the receiver `inout`
+   |
+24 | func (g inout Game) Score(player int) {
+   |         +++++
+
+error[E0437]: method `Throw` lends its own copy of the receiver `g` for writing, and what is written is lost
+  at fail/receiver_copy_lent.cb:31:3
+   |
+29 | func (g Game) Throw() {
+   |       ~ `g` is declared in the default mode: the method gets a copy of the caller's `Game`
+30 |     for range 3 {
+31 |         g.dice.Roll()
+   |         ^^^^^^ `g.dice.Roll` may change this, which is part of the copy and gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method, and the value the method was called on stays as it was
+help: if only a copy is meant to change, say so with a variable of its own: `own := g`
+help: to change the caller's value, declare the receiver `inout`
+   |
+29 | func (g inout Game) Throw() {
+   |         +++++
+
+error[E0437]: method `Start` lends its own copy of the receiver `g` for writing, and what is written is lost
+  at fail/receiver_copy_lent.cb:37:2
+   |
+36 | func (g Game) Start() {
+   |       ~ `g` is declared in the default mode: the method gets a copy of the caller's `Game`
+37 |     g.deal()
+   |     ^ `g.deal` may change this, which is the copy and gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method, and the value the method was called on stays as it was
+help: if only a copy is meant to change, say so with a variable of its own: `own := g`
+help: to change the caller's value, declare the receiver `inout`
+   |
+36 | func (g inout Game) Start() {
+   |         +++++
+
+cb: found 3 errors; run `cb explain E0437` to read more about the first

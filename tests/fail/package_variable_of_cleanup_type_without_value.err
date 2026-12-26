@@ -1,10 +1,12 @@
-error[E0511]: variable `last` needs a value: `Res` has no zero value
+error[E0439]: the package variable `last` would never be cleaned up: it is a `Res`, which has a cleanup method
   at fail/package_variable_of_cleanup_type_without_value.cb:7:5
   |
+5 | func (r inout Res) cleanup() { println("free", r.name) }
+  |                    ~~~~~~~ the cleanup method of `Res` is declared here
+6 |
 7 | var last Res
-  |     ^^^^ declared without a value
+  |     ^^^^ a package variable is never freed, so the cleanup method would never run
   |
-note: `Res` has a cleanup method, which runs once for every value of the type: it only ever sees a value that the program made, and none is chosen for it
-help: keep the value in a variable of `main` and lend it to the functions that use it: a package variable is never freed, so a cleanup method of what it holds would never run
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
 
-cb: found 1 error; run `cb explain E0511` to read more about it
+cb: found 1 error; run `cb explain E0439` to read more about it

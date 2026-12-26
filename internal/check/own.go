@@ -4162,6 +4162,9 @@ func (c *checker) variable(ident int32, t types.Type, kind local, from int32, ro
 	c.info.TypeOf[ident] = t
 	if kind.borrow {
 		c.standsFor(obj, from)
+		if from != 0 && c.ofCopy(root) {
+			c.spareRead(from)
+		}
 	}
 	return obj
 }

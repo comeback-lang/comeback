@@ -866,16 +866,18 @@ type checker struct {
 	deferring  int32
 	appendStmt int32
 	// copyRecv is the receiver of the method that is being checked, when the method
-	// has a copy of the caller's value. recvWrite is the first write to it and
-	// recvAfter where the statement that writes ends; recvLater and recvEarlier say
-	// whether the copy is read after that or before, and recvAgain that the write may
-	// run more than once.
-	copyRecv    int32
-	recvWrite   int32
-	recvAfter   int
-	recvLater   bool
-	recvEarlier bool
-	recvAgain   bool
+	// has a copy of the caller's value. recvWrite is the first write to it, recvCall
+	// the call that writes, where one does, and recvAfter where the statement ends;
+	// recvAgain says that the write may run more than once. recvReads are the names of the
+	// copy, and of borrows of it, that are read, and recvSpared those among them that only
+	// say what is written.
+	copyRecv   int32
+	recvWrite  int32
+	recvCall   int32
+	recvAfter  int
+	recvAgain  bool
+	recvReads  []int32
+	recvSpared []int32
 	// stmtEnd is where the statement that is being checked ends.
 	stmtEnd int
 	// ranging lists the slices and maps that the `range` loops around the statement

@@ -58,7 +58,7 @@ var sharedRules = []bodyRule{
 	{
 		section: sharedOwners, rule: "Where an owner is replaced, the place has its new value before the old one is freed: a cleanup method that reads the place finds a value there, and what the new values are read from is there until they are read",
 		accepts: []use{
-			{"shared_replaced_by_copy", "println(\"copied\", copy(all, []shared Name{name(\"c\"), name(\"d\"), name(\"e\")}))"},
+			{"shared_replaced_by_copy", "println(\"copied\", copy(at.all, []shared Name{name(\"c\"), name(\"d\"), name(\"e\")}))"},
 			{"shared_replaced_by_copy", "println(\"copied\", copy(xs[1:], xs))"}, {"shared_replaced_by_copy", "println(\"copied\", copy(ys, ys[1:]))"},
 			{"shared_copied_from_what_ends", "println(copy(xs, xs[0].kids))"}, {"shared_copied_from_what_ends", "println(copy(xs, xs[0].kids[1].kids))"},
 			{"shared_result_given_its_part", "r = (*r).kids[0]"}, {"shared_result_given_its_part", "defer func() { r = r }()"},

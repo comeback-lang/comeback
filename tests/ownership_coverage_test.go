@@ -497,7 +497,7 @@ var ownershipRules = []rule{
 	},
 	{
 		section: values, rule: "A value is out of the place it is freed from before its cleanup method runs: the method cannot come to it by the name of a package variable",
-		runs:     []use{{"cleanup_reads_package_variable_it_was_freed_from", "delete(byID, 2)"}, {"cleanup_reads_package_variable_it_was_freed_from", "byID[1] = Res{id: 1, buf: []int{11, 11}}"}, {"cleanup_reads_package_variable_it_was_freed_from", "clear(byID)"}, {"cleanup_reads_package_variable_it_was_freed_from", "kept.all = kept.all[:3]"}, {"cleanup_reads_package_variable_it_was_freed_from", "kept.all = kept.all[:0]"}},
+		runs:     []use{{"cleanup_reads_what_it_was_freed_from", "delete(kept.byID, 2)"}, {"cleanup_reads_what_it_was_freed_from", "kept.byID[1] = Res{id: 1, buf: []int{11, 11}}"}, {"cleanup_reads_what_it_was_freed_from", "clear(kept.byID)"}, {"cleanup_reads_what_it_was_freed_from", "kept.all = kept.all[:3]"}, {"cleanup_reads_what_it_was_freed_from", "kept.all = kept.all[:0]"}},
 		onlyRuns: "the order is the compiler's own: the address sanitizer judges it, and the case prints what the method finds",
 	},
 	{

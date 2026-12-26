@@ -1,21 +1,29 @@
 package main
 
+import (
+	"c"
+	"unsafe"
+)
+
 type Name struct {
 	text string
 }
 
 // cleanup reads the slices that the value was in: what they hold is there at any time.
 func (n inout Name) cleanup() {
-	print("free ", n.text, ":")
-	for _, m := range &all {
-		print(" ", m.text)
-	}
-	for _, p := range &pairs {
-		print(" ", p.first.text, p.n)
-	}
-	for _, o := range &some {
-		if m := o {
+	unsafe {
+		at := unsafe.CellData(&home).at or { return }
+		print("free ", n.text, ":")
+		for _, m := range &at.all {
 			print(" ", m.text)
+		}
+		for _, p := range &at.pairs {
+			print(" ", p.first.text, p.n)
+		}
+		for _, o := range &at.some {
+			if m := o {
+				print(" ", m.text)
+			}
 		}
 	}
 	println()
@@ -26,21 +34,30 @@ type Pair struct {
 	first shared Name
 }
 
-var all []shared Name
-var pairs []Pair
-var some [](shared Name?)
+type Kept struct {
+	all   []shared Name
+	pairs []Pair
+	some  [](shared Name?)
+}
+
+extern func malloc(n c.size_t) unsafe.Pointer
+
+// home leads to the slices, which are in memory of C: a panic does not free them.
+var home = unsafe.Cell[Home](Home{at: none})
+
+type Home struct{ at unsafe.Ptr[Kept]? }
 
 func name(text string) shared Name {
 	return shared(Name{text: text + "."})
 }
 
-func init() {
-	all = []shared Name{name("a"), name("b")}
-	println("copied", copy(all, []shared Name{name("c"), name("d"), name("e")}))
-	pairs = []Pair{Pair{n: 1, first: name("f")}, Pair{n: 2, first: name("g")}}
-	println("copied", copy(pairs, []Pair{Pair{n: 3, first: name("h")}}))
-	some = [](shared Name?){name("i"), none, name("j")}
-	println("copied", copy(some, [](shared Name?){none, name("k"), none}))
+func kept(at inout Kept) {
+	at.all = []shared Name{name("a"), name("b")}
+	println("copied", copy(at.all, []shared Name{name("c"), name("d"), name("e")}))
+	at.pairs = []Pair{Pair{n: 1, first: name("f")}, Pair{n: 2, first: name("g")}}
+	println("copied", copy(at.pairs, []Pair{Pair{n: 3, first: name("h")}}))
+	at.some = [](shared Name?){name("i"), none, name("j")}
+	println("copied", copy(at.some, [](shared Name?){none, name("k"), none}))
 }
 
 func show(what string, names []shared Name) {
@@ -51,7 +68,7 @@ func show(what string, names []shared Name) {
 	println()
 }
 
-func main() {
+func locals() {
 	xs := []shared Name{name("1"), name("2"), name("3"), name("4")}
 	println("copied", copy(xs[1:], xs))
 	show("up  ", xs)
@@ -64,4 +81,14 @@ func main() {
 	n := copy(xs, ys[2:])
 	show("both", xs)
 	println(n, first.text, ys[3].text)
+}
+
+func main() {
+	unsafe {
+		at := unsafe.Ptr[Kept](malloc(c.size_t(unsafe.Sizeof(Kept{}))))
+		unsafe.Write(at, Kept{})
+		unsafe.CellData(&home).at = at
+		kept(&*at)
+	}
+	locals()
 }

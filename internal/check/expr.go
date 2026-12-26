@@ -299,8 +299,8 @@ func (c *checker) ident(node int32) operand {
 		} else if node != c.skipUse || o.Window {
 			c.info.Objects[obj].Used = true
 		}
-		if obj == c.copyRecv && node != c.skipUse {
-			c.receiverRead(node)
+		if node != c.skipUse && c.ofCopy(obj) {
+			c.recvReads = append(c.recvReads, node)
 		}
 		if o.Type == types.Invalid {
 			return invalid()

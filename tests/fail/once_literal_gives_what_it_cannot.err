@@ -21,13 +21,14 @@ error[E0701]: `g` cannot be passed to parameter `f` of `eat`, which is `sink`: t
 note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 help: to take the caller's value over, declare the parameter `sink`
 
-error[E0701]: `top` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the package variable `top`
-  at fail/once_literal_gives_what_it_cannot.cb:39:19
+error[E0701]: `top` cannot be passed to parameter `xs` of `ints`, which is `sink`: that would move it out of the package variable `top`
+  at fail/once_literal_gives_what_it_cannot.cb:39:20
    |
-39 |     run(func() { eat(top) })
-   |                      ^^^ a `File` is moved, not copied
+39 |     run(func() { ints(top) })
+   |                       ^^^ a `[]int` is moved, not copied
    |
-note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(top)`
 
 error[E0701]: `xs[0]` cannot be passed to parameter `f` of `eat`, which is `sink`: that would move it out of the slice `xs`
   at fail/once_literal_gives_what_it_cannot.cb:41:19

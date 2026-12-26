@@ -44,7 +44,14 @@ type Config struct {
 	run    func(int)
 }
 
-var table = []Server{{name: "t0"}, {name: "t1"}}
+type Row struct {
+	name string
+	hits []int
+}
+
+func (r Row) show(n int) { println("show", r.name, len(r.hits), n) }
+
+var table = []Row{{name: "t0"}, {name: "t1"}}
 
 func pair[T any](x T, n int) { println("pair", n) }
 

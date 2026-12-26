@@ -1,0 +1,29 @@
+package main
+
+import "unsafe"
+
+type Part struct {
+	n     int
+	sizes [3]int
+}
+
+// The way out for a key that is missing changes nothing: the entry moves when the map grows.
+func grows(m inout map[string]int) {
+	unsafe {
+		p := unsafe.Addr(&m["a"] or { return })
+		m["b"] = 2
+		println(*p)
+	}
+}
+
+func inside(m inout map[string]Part) {
+	unsafe {
+		size := unsafe.Addr(&(m["a"] or { return }).sizes[1])
+		println(*size)
+	}
+}
+
+func main() {
+	grows(&map[string]int{"a": 1})
+	inside(&map[string]Part{})
+}

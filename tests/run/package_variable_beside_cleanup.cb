@@ -1,0 +1,50 @@
+package main
+
+import "unsafe"
+
+// What a package variable may hold though a cleanup method is not far: a value that is taken
+// out of a cell can be cleaned up, a raw pointer owns nothing, and what is given to the blank
+// name is cleaned up at once.
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+type Lock[T any] struct {
+	held  int
+	value unsafe.Cell[T]
+}
+
+var last = Lock[File?]{value: unsafe.Cell[File?](none)}
+
+var logs = Lock[[]File]{value: unsafe.Cell[[]File]([]File{File{name: "a"}, File{name: "b"}})}
+
+var _ = File{name: "at once"}
+
+type Pool struct {
+	first unsafe.Ptr[File]?
+	size  int
+}
+
+var pool = Pool{first: none, size: 3}
+
+func keep(f sink File) {
+	unsafe {
+		*unsafe.CellData(&last.value) = f
+	}
+}
+
+func main() {
+	println("main", pool.size)
+	keep(File{name: "first"})
+	keep(File{name: "second"})
+	unsafe {
+		*unsafe.CellData(&logs.value) = []File{}
+		f := take(&*unsafe.CellData(&last.value)) or { return }
+		println("taken", f.name)
+	}
+}

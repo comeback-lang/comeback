@@ -1,0 +1,33 @@
+package main
+
+type Board struct {
+	cells [4]int
+	moves int
+	last  int?
+}
+
+// Each element of the copy is borrowed by a loop.
+func (b Board) Clear() {
+	for _, cell := range &b.cells {
+		cell = 0
+	}
+}
+
+func (b Board) Count() {
+	moves := &b.moves
+	moves++
+}
+
+func (b Board) Undo() {
+	if last := &b.last {
+		last = 0
+	}
+}
+
+func main() {
+	b := Board{cells: [4]int{1, 2, 3, 4}, last: 3}
+	b.Clear()
+	b.Count()
+	b.Undo()
+	println(b.cells[0], b.moves, b.last or { -1 })
+}

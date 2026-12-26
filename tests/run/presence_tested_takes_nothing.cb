@@ -13,6 +13,8 @@ type Named interface{ Name() string }
 
 type Shape interface { Held | int | []int }
 
+type Size interface { int | []int }
+
 type Part interface { Held | []int }
 
 func lent(s Shape, any interface{}, all map[string]Held) {
@@ -74,7 +76,7 @@ func changed() {
 	println(len(list))
 }
 
-var global Shape = Shape([]int{1})
+var global Size = Size([]int{1})
 
 func main() {
 	lent(Held{name: "first"}, Held{name: "any"}, map[string]Held{"a": Held{name: "a"}})

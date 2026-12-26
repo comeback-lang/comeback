@@ -1,0 +1,78 @@
+error[E0439]: the package variable `out` would never be cleaned up: it is a `File`, which has a cleanup method
+  at fail/package_variable_never_cleaned_up.cb:30:5
+   |
+ 9 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+30 | var out = File{name: "out"}
+   |     ^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `last` would never be cleaned up: it is a `File`, which has a cleanup method
+  at fail/package_variable_never_cleaned_up.cb:32:5
+   |
+ 9 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+32 | var last File
+   |     ^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `files` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_never_cleaned_up.cb:34:5
+   |
+ 9 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+34 | var files []File
+   |     ^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `server` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_never_cleaned_up.cb:36:5
+   |
+ 9 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+36 | var server Server
+   |     ^^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `config` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_never_cleaned_up.cb:38:5
+   |
+ 9 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+38 | var config shared File = shared(File{name: "config"})
+   |     ^^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `in` would never be cleaned up: it is a `File`, which has a cleanup method
+  at fail/package_variable_never_cleaned_up.cb:40:5
+   |
+ 9 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+40 | var in, size = open("in")
+   |     ^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `named` would never be cleaned up: it holds a `File`, which has a cleanup method
+  at fail/package_variable_never_cleaned_up.cb:43:19
+   |
+ 9 | func (f inout File) cleanup() {
+   |                     ~~~~~~~ the cleanup method of `File` is declared here
+  ...
+43 | var named Named = File{name: "named"}
+   |                   ^^^^^^^^^^^^^^^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+cb: found 7 errors; run `cb explain E0439` to read more about the first

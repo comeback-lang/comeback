@@ -1,0 +1,46 @@
+error[E0437]: method `Clear` changes its own copy of the receiver `b`, and nothing else
+  at fail/receiver_copy_written_through_borrow.cb:12:3
+   |
+10 | func (b Board) Clear() {
+   |       ~ `b` is declared in the default mode: the method gets a copy of the caller's `Board`
+11 |     for _, cell := range &b.cells {
+12 |         cell = 0
+   |         ^^^^ this changes the copy, which is gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed
+help: to change the caller's value, declare the receiver `inout`
+   |
+10 | func (b inout Board) Clear() {
+   |         +++++
+
+error[E0437]: method `Count` changes its own copy of the receiver `b`, and nothing else
+  at fail/receiver_copy_written_through_borrow.cb:18:2
+   |
+16 | func (b Board) Count() {
+   |       ~ `b` is declared in the default mode: the method gets a copy of the caller's `Board`
+17 |     moves := &b.moves
+18 |     moves++
+   |     ^^^^^ this changes the copy, which is gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed
+help: to change the caller's value, declare the receiver `inout`
+   |
+16 | func (b inout Board) Count() {
+   |         +++++
+
+error[E0437]: method `Undo` changes its own copy of the receiver `b`, and nothing else
+  at fail/receiver_copy_written_through_borrow.cb:23:3
+   |
+21 | func (b Board) Undo() {
+   |       ~ `b` is declared in the default mode: the method gets a copy of the caller's `Board`
+22 |     if last := &b.last {
+23 |         last = 0
+   |         ^^^^ this changes the copy, which is gone when the method returns
+   |
+note: a receiver of a copy type in the default mode is a copy that belongs to the method; the value the method was called on stays as it was, and nothing reads the copy after it is changed
+help: to change the caller's value, declare the receiver `inout`
+   |
+21 | func (b inout Board) Undo() {
+   |         +++++
+
+cb: found 3 errors; run `cb explain E0437` to read more about the first
