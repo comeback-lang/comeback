@@ -1,0 +1,107 @@
+error[E0818]: `first.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:28:8
+   |
+27 |     fs := []func() int{func() int { return first.n }}
+   |                        ~~~~ this literal may run later, so it holds a copy of `first.n`
+28 |     defer func() {
+   |           ^^^^ what this literal does to `first.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `first.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := first.n`
+
+error[E0818]: `second.n` is assigned after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:40:17
+   |
+37 |     fs := []func() int{func() int { return second.n }}
+   |                        ~~~~ this literal may run later, so it holds a copy of `second.n`
+  ...
+40 |     defer func() { second.n = 5 }()
+   |                    ^^^^^^^^ this does not reach the copy the literal holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `second.n`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `n int`
+
+error[E0818]: `third.n` is assigned after a function literal that changes its own copy of it was made
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:47:3
+   |
+46 |         once(func() { third.n = 3 })
+   |              ~~~~ this literal may run later, so it holds a copy of `third.n`
+   |                       ~~~~~~~~~~~ and it changes that copy here
+47 |         third.n = 4
+   |         ^^^^^^^^^^^ this does not reach the copy the literal holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `third.n = f(third.n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&third.n` at the call
+
+error[E0818]: `third.n` is changed by a deferred call after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:48:8
+   |
+48 |         keep(third)
+   |              ^^^^^ this runs when the function returns: what it does to `third.n` does not reach the copy the literal holds
+49 |     }()
+50 |     fs := []func() int{func() int { return third.n }}
+   |                        ~~~~ this literal may run later, so it holds a copy of `third.n`
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `third.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := third.n`
+
+error[E0818]: `fourth.n` is changed by a deferred call after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:60:8
+   |
+60 |         keep(fourth)
+   |              ^^^^^^ this runs when the function returns: what it does to `fourth.n` does not reach the copy the literal holds
+61 |     }()
+62 |     defer func() { fs = append(fs, func() int { return fourth.n }) }()
+   |                                    ~~~~ this literal may run later, so it holds a copy of `fourth.n`
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `fourth.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := fourth.n`
+
+error[E0818]: `fifth.m` is read by a deferred call after a function literal that changes its own copy of it was made
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:67:22
+   |
+67 |     defer func() { keep(fifth) }()
+   |                         ^^^^^ this runs when the function returns: it reads the `fifth.m` of the function, which the literal never changes
+68 |     defer func() {
+69 |         once(func() { fifth.m = 5 })
+   |              ~~~~ this literal may run later, so it holds a copy of `fifth.m`
+   |                       ~~~~~~~~~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `fifth.m = f(fifth.m)`
+help: or give the literal the variable when it is called: a parameter `m inout int`, and `&fifth.m` at the call
+
+error[E0818]: `sixth.tally` is read by a deferred call after a method value that changes its own copy of it was made
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:77:22
+   |
+77 |     defer func() { keep(sixth) }()
+   |                         ^^^^^ this runs when the function returns: it reads the `sixth.tally` of the function, which the method value never changes
+78 |     defer func() { fs = append(fs, sixth.tally.add) }()
+   |                                    ~~~~~~~~~~~~~~~ this method value is kept, so it holds a copy of `sixth.tally`: `add` changes that copy, and not `sixth.tally`
+   |
+note: a method value that is stored, returned or given away can be called when the function that made it has returned, so it holds a copy of a receiver of a copy type
+note: `add` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: keep a function that takes the receiver when it is called, as in `func(tally inout Tally) { ... }`, and give it `&sixth.tally` at the call
+help: a method value that is only called by the function that made it, as in `f := sixth.tally.add` and then `f(...)`, borrows `sixth.tally` and changes it
+
+error[E0818]: `seventh.n` is changed by a method value after a goroutine that has a copy of it was started
+  at fail/literal_copy_and_deferred_literal_that_takes_over.cb:85:28
+   |
+84 |     go func() { println(seventh.n) }()
+   |        ~~~~ the goroutine is given a copy of `seventh.n` here
+85 |     adds := []mutating func(){seventh.add}
+   |                               ^^^^^^^^^^^ what this method value does to `seventh.n` does not reach the copy the goroutine holds
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `seventh.n` once it is given away: copy it before the `go` statement, and use the copy there: `mine := seventh.n`
+
+cb: found 8 errors; run `cb explain E0818` to read more about the first

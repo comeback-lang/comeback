@@ -1,0 +1,18 @@
+given 1
+kept 1 10 1
+moved 2
+moved to t 2
+other field 3
+size 6
+kept 3 3 2
+on one way 4
+on one way 5
+kept 5 10 1
+made after 6
+kept 6 10 1
+called last 6
+made late 0
+kept 7 10 2
+called last 7
+called only 8 44
+size 53

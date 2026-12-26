@@ -1,0 +1,62 @@
+package main
+
+// Of the deferred literals that share a variable one gives it away, and any of them may change what a
+// literal that was kept before holds a copy of.
+type Page struct {
+	n     int
+	lines []string
+}
+
+func keep(p sink Page) { println("kept", p.n) }
+
+func once(f sink once func()) { f() }
+
+func insideOne() {
+	p := Page{n: 1}
+	fs := []func() int{func() int { return p.n }}
+	defer func() { println(fs[0]()) }()
+	defer func() {
+		defer func() { keep(p) }()
+		defer func() { p.n = 7 }()
+	}()
+}
+
+func insideOneGiven() {
+	p := Page{n: 1}
+	fs := []func() int{func() int { return p.n }}
+	once(func() {
+		defer func() { keep(p) }()
+		defer func() { p.n = 7 }()
+	})
+	println(fs[0]())
+}
+
+func besideAReplace() {
+	p := Page{n: 1}
+	fs := []func() int{func() int { return p.n }}
+	defer func() { println(fs[0]()) }()
+	defer func() { keep(p) }()
+	defer func() {
+		old := replace(&p.lines, []string{})
+		p.n = 5
+		println(len(old))
+	}()
+}
+
+func replaced() {
+	p := Page{n: 1}
+	fs := []func() int{func() int { return p.n }}
+	defer func() { println(fs[0]()) }()
+	defer func() { keep(p) }()
+	defer func() {
+		old := replace(&p, Page{n: 5})
+		println(old.n)
+	}()
+}
+
+func main() {
+	insideOne()
+	insideOneGiven()
+	besideAReplace()
+	replaced()
+}

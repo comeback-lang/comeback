@@ -1,0 +1,28 @@
+package main
+
+type File struct{ fd int }
+
+func (f inout File) cleanup() { println("close", f.fd) }
+
+type Conn struct {
+	File
+	k int
+}
+
+func call(f sink once func()) { f() }
+
+// The caller keeps the connection, and with it the file that is embedded in it.
+func serve(c Conn) {
+	go func() { println("use", c.fd) }()
+}
+
+// A copy of the field would lose what the literal does to it, so none is proposed.
+func bump(c inout Conn) {
+	call(func() { c.fd++ })
+}
+
+func main() {
+	c := Conn{File: File{fd: 3}, k: 1}
+	serve(c)
+	bump(&c)
+}

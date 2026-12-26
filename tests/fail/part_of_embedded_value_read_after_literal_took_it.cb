@@ -1,0 +1,25 @@
+package main
+
+type File struct{ fd int }
+
+func (f inout File) cleanup() { println("close", f.fd) }
+
+func (f File) show() { println("file", f.fd) }
+
+type Conn struct {
+	File
+	k int
+}
+
+func call(f sink once func()) { f() }
+
+func main() {
+	c := Conn{File: File{fd: 4}, k: 1}
+	call(func() { println(c.fd) })
+	println(c.k, c.fd)
+
+	d := Conn{File: File{fd: 5}, k: 2}
+	call(func() { d.show() })
+	println(d.k)
+	d.show()
+}

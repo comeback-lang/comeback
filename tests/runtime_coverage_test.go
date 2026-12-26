@@ -44,7 +44,7 @@ var runtimeRules = []bodyRule{
 	// ---- What is owned.
 	{
 		section: goOwns, rule: "A function literal that a goroutine runs owns what it captures, and may give it away: the goroutine calls it once",
-		accepts: []use{{"go_literal_owns_what_it_captures", "go func() { keep(g) }()"}, {"go_literal_owns_what_it_captures", "println(\"uses\", f.name, n)"}, {"go_literal_owns_what_it_captures", "go func() { println(\"turn\", i) }()"}},
+		accepts: []use{{"go_literal_owns_what_it_captures", "go func() { keep(g) }()"}, {"go_literal_owns_what_it_captures", "println(\"uses\", f.name, n)"}, {"go_literal_owns_what_it_captures", "go func() { println(\"turn\", i) }()"}, {"go_literal_takes_the_whole", "f.lines = append(f.lines, \"b\")"}},
 		fails:   []string{"go_literal_takes_what_is_used_afterwards", "go_literal_captures_a_borrow", "go_changes_a_copy", "go_is_given_a_literal_with_a_copy"},
 	},
 	{

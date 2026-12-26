@@ -1,0 +1,84 @@
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_read_then_value_moved_into_a_writer.cb:30:55
+   |
+30 |     return Handle{count: func() int { return p.n }, add: func(s string) { p.add(s) }}
+   |                          ~~~~ this literal may run later, so it holds a copy of `p.n`
+   |                                                          ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_read_then_value_moved_into_a_writer.cb:36:7
+   |
+35 |     count := []func() int{func() int { return p.n }}
+   |                           ~~~~ this literal may run later, so it holds a copy of `p.n`
+36 |     once(func() { p.add("x") })
+   |          ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_read_then_value_moved_into_a_writer.cb:43:7
+   |
+42 |     count := []func() int{func() int { return p.n }}
+   |                           ~~~~ this literal may run later, so it holds a copy of `p.n`
+43 |     lend(func() {
+   |          ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_read_then_value_moved_into_a_writer.cb:54:7
+   |
+53 |     count := []func() int{func() int { return p.n }}
+   |                           ~~~~ this literal may run later, so it holds a copy of `p.n`
+54 |     once(func() { p = pageOf(2) })
+   |          ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_read_then_value_moved_into_a_writer.cb:61:7
+   |
+60 |     count := []func() int{func() int { return p.n }}
+   |                           ~~~~ this literal may run later, so it holds a copy of `p.n`
+61 |     once(func() { once(func() { p.add("y") }) })
+   |          ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by a goroutine after a function literal that holds a copy of it was made
+  at fail/literal_copy_read_then_value_moved_into_a_writer.cb:68:5
+   |
+67 |     count := []func() int{func() int { return p.n }}
+   |                           ~~~~ this literal may run later, so it holds a copy of `p.n`
+68 |     go p.add("z")
+   |        ^ what this goroutine does to `p.n` does not reach the copy the literal holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by a method value after a function literal that holds a copy of it was made
+  at fail/literal_copy_read_then_value_moved_into_a_writer.cb:76:36
+   |
+75 |     count := []func() int{func() int { return p.n }}
+   |                           ~~~~ this literal may run later, so it holds a copy of `p.n`
+76 |     adds := []mutating func(s string){p.add}
+   |                                       ^^^^^ what this method value does to `p.n` does not reach the copy the literal holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+cb: found 7 errors; run `cb explain E0818` to read more about the first

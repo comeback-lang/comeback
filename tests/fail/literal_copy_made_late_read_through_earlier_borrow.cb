@@ -1,0 +1,76 @@
+package main
+
+// A deferred literal makes a function value that changes a copy of a variable. An earlier deferred
+// call runs after it, and reads the variable through what was made before: a borrow, a window, a
+// view, or a function value.
+
+type Num struct{ a, b int }
+
+type Seen view struct{ w []int }
+
+func once(f sink once func()) { f() }
+
+func throughBorrow() {
+	x := Num{a: 1}
+	r := &x
+	defer func() { println(r.a) }()
+	defer func() {
+		once(func() { x.a = 7 })
+	}()
+}
+
+func throughWindow() {
+	list := [3]int{1, 2, 3}
+	w := list[:]
+	defer func() { println(w[0]) }()
+	defer func() {
+		once(func() { list[0] = 7 })
+	}()
+}
+
+func throughView() {
+	row := [3]int{1, 2, 3}
+	v := Seen{w: row[:]}
+	defer func() { println(v.w[0]) }()
+	defer func() {
+		once(func() { row[0] = 7 })
+	}()
+}
+
+func throughFunctionValue() {
+	n := 1
+	show := func() { println(n) }
+	defer show()
+	defer func() {
+		once(func() { n = 7 })
+	}()
+}
+
+func changedThroughFunctionValue() {
+	m := 1
+	fs := []func() int{}
+	inc := func() { m++ }
+	defer func() { println(fs[0]()) }()
+	defer func() { inc() }()
+	defer func() { fs = append(fs, func() int { return m }) }()
+}
+
+func onOneWay(on bool) {
+	y := Num{a: 5}
+	if on {
+		s := &y
+		defer func() { println(s.a) }()
+	}
+	defer func() {
+		once(func() { y.a = 7 })
+	}()
+}
+
+func main() {
+	throughBorrow()
+	throughWindow()
+	throughView()
+	throughFunctionValue()
+	changedThroughFunctionValue()
+	onOneWay(true)
+}

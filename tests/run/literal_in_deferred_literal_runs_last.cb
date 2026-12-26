@@ -1,0 +1,32 @@
+package main
+
+// A copy that is made inside a deferred literal is made when the function ends: it has what the
+// function did until then, and nobody reads the variable later.
+
+func once(f sink once func()) { f() }
+
+func body() {
+	n := 0
+	defer func() {
+		once(func() { n++ })
+	}()
+	n = 5
+	println(n)
+}
+
+func logs() {
+	all := []func() int{}
+	n := 0
+	func() {
+		defer func() {
+			all = append(all, func() int { return n })
+		}()
+		n = 5
+	}()
+	println(all[0]())
+}
+
+func main() {
+	body()
+	logs()
+}

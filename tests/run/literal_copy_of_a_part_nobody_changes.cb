@@ -1,0 +1,79 @@
+package main
+
+import "runtime"
+
+// A function literal holds a copy of a field. The value goes into another function value, which
+// changes other parts of it: the copy is what the field still holds.
+
+type Tally struct{ n int }
+
+func (t inout Tally) add() { t.n++ }
+
+type Sub struct {
+	n  int
+	xs []int
+}
+
+func (s inout Sub) bump() {
+	s.n = 9
+	s.xs = append(s.xs, 1)
+}
+
+func (s Sub) get() int { return s.n }
+
+type Tags struct{ list []string }
+
+func (t Tags) all(yield func(string) bool) {
+	for _, s := range t.list {
+		if !yield(s) {
+			return
+		}
+	}
+}
+
+type Page struct {
+	Tally
+	Tags
+	m        int
+	sub, alt Sub
+	lines    []string
+}
+
+func once(f sink once func()) { f() }
+
+func eat(p sink Page) { println("eaten", p.n, p.m, len(p.lines)) }
+
+func main() {
+	p := Page{Tally: Tally{n: 1}, m: 2}
+	ms := []func() int{func() int { return p.m }}
+	once(func() {
+		p.lines = append(p.lines, "x")
+		p.n = 8
+		eat(p)
+	})
+	println(ms[0]())
+
+	q := Page{Tally: Tally{n: 1}, m: 3}
+	ms = []func() int{func() int { return q.m }}
+	go q.add()
+	runtime.Yield()
+	println(ms[0]())
+
+	r := Page{sub: Sub{n: 4}, alt: Sub{n: 5}}
+	ms = []func() int{func() int { return r.sub.n }}
+	once(func() {
+		r.alt.bump()
+		println(r.sub.get(), r.alt.get())
+	})
+	println(ms[0]())
+
+	// A loop calls the method that it ranges over, which takes the embedded value alone.
+	s := Page{Tags: Tags{list: []string{"a", "b"}}, lines: []string{"c"}}
+	shows := []func(){func() {
+		for tag := range s.all {
+			println(tag)
+		}
+	}}
+	shows[0]()
+	println(len(s.lines))
+}

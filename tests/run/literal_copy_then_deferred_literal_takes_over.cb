@@ -1,0 +1,108 @@
+package main
+
+// A function literal holds a copy of a field, and a deferred literal takes the whole value over
+// when the function returns. It only reads the value, gives it on, or changes another field: the
+// copy is what the field still holds.
+
+type Page struct {
+	n, m  int
+	lines []string
+}
+
+func (p Page) size() int { return p.n + p.m }
+
+func pageOf(n int) Page { return Page{n: n, m: 10, lines: []string{"a"}} }
+
+func keep(p sink Page) { println("kept", p.n, p.m, len(p.lines)) }
+
+func once(f sink once func()) { f() }
+
+func given(n int) {
+	s := pageOf(n)
+	fs := []func() int{func() int { return s.n }}
+	defer func() { keep(s) }()
+	println("given", fs[0]())
+}
+
+func moved(n int) {
+	s := pageOf(n)
+	fs := []func() int{func() int { return s.n }}
+	defer func() {
+		t := s
+		println("moved to t", t.n)
+	}()
+	println("moved", fs[0]())
+}
+
+func otherField(n int) {
+	s := pageOf(n)
+	fs := []func() int{func() int { return s.n }}
+	defer func() {
+		s.m = 3
+		s.lines = append(s.lines, "b")
+		println("size", s.size())
+		keep(s)
+	}()
+	println("other field", fs[0]())
+}
+
+func onOneWay(n int) {
+	s := pageOf(n)
+	fs := []func() int{func() int { return s.n }}
+	if n > 4 {
+		defer func() { keep(s) }()
+	}
+	println("on one way", fs[0]())
+}
+
+// The copy is made after the `defer` statement, and called by a deferred literal that runs later.
+func madeAfter(n int) {
+	s := pageOf(n)
+	fs := []func() int{}
+	defer func() { println("called last", fs[0]()) }()
+	defer func() {
+		once(func() { keep(s) })
+	}()
+	fs = append(fs, func() int { return s.n })
+	println("made after", fs[0]())
+}
+
+// Another deferred literal makes the copy, when the function returns.
+func madeLate(n int) {
+	s := pageOf(n)
+	fs := []func() int{}
+	defer func() { println("called last", fs[0]()) }()
+	defer func() {
+		s.lines = append(s.lines, "c")
+		keep(s)
+	}()
+	defer func() { fs = append(fs, func() int { return s.n }) }()
+	println("made late", len(fs))
+}
+
+// A literal that is only called writes to another field of what it borrows.
+func calledOnly(n int) {
+	s := pageOf(n)
+	fs := []func() int{func() int { return s.n }}
+	func() {
+		s.m = s.size()
+	}()
+	grow := func() { s.m += s.size() }
+	grow()
+	defer func() {
+		s.m++
+		println("size", s.size())
+	}()
+	println("called only", fs[0](), s.m)
+}
+
+func main() {
+	given(1)
+	moved(2)
+	otherField(3)
+	onOneWay(4)
+	onOneWay(5)
+	madeAfter(6)
+	madeLate(7)
+	calledOnly(8)
+}

@@ -1,0 +1,25 @@
+error[E0807]: a function literal that escapes cannot capture `b`, which is a borrow
+  at fail/literal_captures_part_of_borrow.cb:15:24
+   |
+15 |     call(func() { println(b.n) })
+   |          ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                           ^ `b` refers to a value that something else owns
+   |                           ~~~ the literal uses `b.n`, a part of `b`
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: make a copy of what the literal uses of `b` before the literal, and use that inside, as in `mine := b.n`
+
+error[E0807]: a function literal that escapes cannot capture `c`, which is a borrow
+  at fail/literal_captures_part_of_borrow.cb:17:28
+   |
+17 |     call(func() { println(len(c.lines)) })
+   |          ~~~~ this function literal is stored, returned or given away, so it owns what it captures
+   |                               ^ `c` refers to a value that something else owns
+   |                               ~~~~~~~ the literal uses `c.lines`, a part of `c`
+   |
+note: a function value that is stored, returned or given away may be called after the function that made it has returned, so it owns everything it captured; a borrow or a window would then outlive what it refers to
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: make a copy of what the literal uses of `c` before the literal, and use that inside, as in `mine := clone(c.lines)`
+
+cb: found 2 errors; run `cb explain E0807` to read more about the first

@@ -1,0 +1,46 @@
+error[E0818]: `n` is read after a function literal that changes its own copy of it was made
+  at fail/literal_in_once_literal_changes_copy.cb:12:10
+   |
+11 |     call(func() { call(func() { n++ }) })
+   |          ~~~~ this literal may run later, so it holds a copy of `n`
+   |                                 ~~~ and it changes that copy here
+12 |     println(n)
+   |             ^ this reads the `n` of the function, which the literal never changes
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+help: a literal that keeps a count of its own is fine: then nothing else uses `n` once the literal is made
+
+error[E0818]: `p.a` is read after a goroutine that changes its own copy of it was started
+  at fail/literal_in_once_literal_changes_copy.cb:19:10
+   |
+15 |     go func() {
+   |        ~~~~ the goroutine is given a copy of `p.a` here
+16 |         println(p.b)
+17 |         go func() { p.a = 9 }()
+   |                     ~~~~~~~ and it changes that copy here
+18 |     }()
+19 |     println(p.a)
+   |             ^^^ this reads the `p.a` of the function, which the goroutine never changes
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: do what needs the changed `p.a` in the goroutine, which has it
+help: a goroutine that keeps a count of its own is fine: then nothing else uses `p.a` once it is started
+
+error[E0818]: `m` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_in_once_literal_changes_copy.cb:23:7
+   |
+22 |     get := []func() int{func() int { return m }}
+   |                         ~~~~ this literal may run later, so it holds a copy of `m`
+23 |     call(func() { call(func() { call(func() { m = 5 }) }) })
+   |          ^^^^ what this literal does to `m` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `m`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `m int`
+
+cb: found 3 errors; run `cb explain E0818` to read more about the first

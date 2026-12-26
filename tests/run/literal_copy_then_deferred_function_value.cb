@@ -1,0 +1,83 @@
+package main
+
+// A copy that a literal keeps goes with a function value, called later, that changes another part of
+// the variable. What the function value was lent is followed to where it was made.
+type Page struct {
+	n, m  int
+	lines []string
+}
+
+func keep(p sink Page) {
+	println("kept", p.n, p.m, len(p.lines))
+}
+
+func byName() {
+	p := Page{n: 1}
+	fs := []func() int{}
+	defer func() { println(fs[0]()) }()
+	h := func() {
+		p.m++
+		println("m", p.m)
+	}
+	defer h()
+	defer func() { fs = append(fs, func() int { return p.n }) }()
+}
+
+func insideALiteral() {
+	p := Page{n: 2}
+	fs := []func() int{}
+	defer func() { println(fs[0]()) }()
+	h := func() {
+		p.m += 2
+		println("m", p.m)
+	}
+	twice := func() {
+		h()
+		h()
+	}
+	defer func() { twice() }()
+	defer func() { fs = append(fs, func() int { return p.n }) }()
+}
+
+// Taking a part of the variable out, where another literal gives the variable away, takes that part
+// alone.
+func partTakenOut() {
+	p := Page{n: 3, lines: []string{"a", "b"}}
+	fs := []func() int{func() int { return p.n }}
+	defer func() { println(fs[0]()) }()
+	defer func() { keep(p) }()
+	defer func() {
+		old := replace(&p.lines, []string{})
+		old = append(old, "c")
+		p.m = len(old)
+	}()
+}
+
+// However deep the literals lie, it is found that they leave the copied part alone.
+func deep() {
+	p := Page{n: 4}
+	fs := []func() int{}
+	defer func() { println(fs[0]()) }()
+	defer func() {
+		defer func() {
+			defer func() {
+				defer func() {
+					func() {
+						defer func() {
+							p.m += 5
+							println("m", p.m)
+						}()
+					}()
+				}()
+			}()
+		}()
+	}()
+	defer func() { fs = append(fs, func() int { return p.n }) }()
+}
+
+func main() {
+	byName()
+	insideALiteral()
+	partTakenOut()
+	deep()
+}

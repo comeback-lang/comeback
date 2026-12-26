@@ -65,11 +65,12 @@ func followed(p mir.Program, skip []bool) []diag.Diagnostic {
 	found := []inInstances{}
 	names := named(p)
 	again := runAgain(p)
+	copied := map[usedIn][]kept{}
 	for i := range p.Funcs {
 		if i < len(skip) && skip[i] {
 			continue
 		}
-		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, told: map[string]int{}, again: again[i]}
+		c := &checker{p: p, f: p.Funcs[i], names: names, said: map[string]bool{}, told: map[string]int{}, again: again[i], copied: copied}
 		// The messages on a function name types as its package does, and those of
 		// another package as its file does.
 		c.p.Types.View(c.f.Pkg)
@@ -177,6 +178,9 @@ type checker struct {
 	// again is set for a function literal that is held as a value: it may run more
 	// than once, and what it captured is the same on every run.
 	again bool
+	// copied has what within found in the functions of the program so far. A literal is looked
+	// into for each place that it uses, and so is every one around it.
+	copied map[usedIn][]kept
 }
 
 // runAgain finds the functions that a statement makes a function value of, but for the

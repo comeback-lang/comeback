@@ -1,0 +1,75 @@
+package main
+
+import "runtime"
+
+type List struct {
+	n  int
+	xs []int
+}
+
+func (l inout List) add(x int) {
+	l.n++
+	l.xs = append(l.xs, x)
+}
+
+type Page struct {
+	List
+	id    int
+	old   List
+	lines []string
+}
+
+func (p Page) show() { println(p.n, len(p.lines)) }
+
+func once(f sink once func()) { f() }
+
+// The literal names another field of the variable first, which it only reads.
+func named() {
+	p := Page{id: 7}
+	count := []func() int{func() int { return p.old.n }}
+	adds := []mutating func(){func() {
+		println("page", p.id)
+		p.old.add(1)
+	}}
+	adds[0]()
+	println(count[0]())
+}
+
+func promoted() {
+	p := Page{id: 7}
+	count := []func() int{func() int { return p.n }}
+	once(func() {
+		println("page", p.id)
+		p.add(1)
+	})
+	println(count[0]())
+}
+
+// The literal only reads what it takes over, and one inside it changes a copy of a part.
+func inside() {
+	p := Page{id: 7}
+	count := []func() int{func() int { return p.id }}
+	once(func() {
+		p.show()
+		once(func() { p.id++ })
+	})
+	println(count[0]())
+}
+
+func started() {
+	p := Page{id: 7}
+	count := []func() int{func() int { return p.id }}
+	go func() {
+		p.show()
+		once(func() { p.id++ })
+	}()
+	runtime.Yield()
+	println(count[0]())
+}
+
+func main() {
+	named()
+	promoted()
+	inside()
+	started()
+}

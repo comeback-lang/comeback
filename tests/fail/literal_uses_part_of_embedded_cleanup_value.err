@@ -1,0 +1,30 @@
+error[E0701]: `c.File` cannot be captured by a function literal that a goroutine runs: that would move it out of the parameter `c`, which the caller lent
+  at fail/literal_uses_part_of_embedded_cleanup_value.cb:16:29
+   |
+15 | func serve(c Conn) {
+   |            ~ `c` is declared in the default mode, which borrows it from the caller
+16 |     go func() { println("use", c.fd) }()
+   |     ~~ the goroutine may run on when this function has returned
+   |                                ^^^^ a `File` is moved, not copied
+   |                                ~~~~ the literal uses `c.fd`, a part of `c.File`
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: to give the goroutine a copy of what it uses of `c.File`, make it before the literal and use that inside, as in `mine := c.fd`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `c.File` cannot be captured by a function literal that escapes: that would move it out of the parameter `c`, which the caller lent for writing
+  at fail/literal_uses_part_of_embedded_cleanup_value.cb:21:16
+   |
+20 | func bump(c inout Conn) {
+   |           ~ `c` is declared in the mode `inout`, which borrows it from the caller
+21 |     call(func() { c.fd++ })
+   |                   ^^^^ a `File` is moved, not copied
+   |                   ~~~~ the literal uses `c.fd`, a part of `c.File`
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: to take the value and leave another in its place, write `replace(&c.File, ...)`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

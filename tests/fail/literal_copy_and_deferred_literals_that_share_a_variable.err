@@ -1,0 +1,54 @@
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literals_that_share_a_variable.cb:18:8
+   |
+16 |     fs := []func() int{func() int { return p.n }}
+   |                        ~~~~ this literal may run later, so it holds a copy of `p.n`
+17 |     defer func() { println(fs[0]()) }()
+18 |     defer func() {
+   |           ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literals_that_share_a_variable.cb:27:7
+   |
+26 |     fs := []func() int{func() int { return p.n }}
+   |                        ~~~~ this literal may run later, so it holds a copy of `p.n`
+27 |     once(func() {
+   |          ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: nothing can use `p.n` once it is given away: copy it before the literal is made, and use the copy there: `mine := p.n`
+
+error[E0818]: `p.n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literals_that_share_a_variable.cb:39:8
+   |
+36 |     fs := []func() int{func() int { return p.n }}
+   |                        ~~~~ this literal may run later, so it holds a copy of `p.n`
+  ...
+39 |     defer func() {
+   |           ^^^^ what this literal does to `p.n` does not reach the copy the other one holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `p.n`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `n int`
+
+error[E0818]: `p.n` is assigned after a function literal that holds a copy of it was made
+  at fail/literal_copy_and_deferred_literals_that_share_a_variable.cb:52:19
+   |
+48 |     fs := []func() int{func() int { return p.n }}
+   |                        ~~~~ this literal may run later, so it holds a copy of `p.n`
+  ...
+52 |         old := replace(&p, Page{n: 5})
+   |                         ^ this does not reach the copy the literal holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `p.n`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `n int`
+
+cb: found 4 errors; run `cb explain E0818` to read more about the first

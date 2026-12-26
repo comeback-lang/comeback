@@ -1,0 +1,19 @@
+package main
+
+type File struct {
+	n     int
+	lines []string
+}
+
+func (f inout File) cleanup() { println("close", f.n) }
+
+func call(f sink once func()) { f() }
+
+func main() {
+	f := File{n: 3}
+	b := &f
+	call(func() { println(b.n) })
+	c := &f
+	call(func() { println(len(c.lines)) })
+	println(f.n)
+}

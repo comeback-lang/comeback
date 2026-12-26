@@ -1,0 +1,88 @@
+error[E0818]: `hits` is read after a function literal that changes its own copy of it was made
+  at fail/literal_in_deferred_literal_changes_copy.cb:16:10
+   |
+12 |             tasks := []mutating func(){func() { hits++ }}
+   |                                        ~~~~ this literal may run later, so it holds a copy of `hits`
+   |                                                 ~~~~~~ and it changes that copy here
+  ...
+16 |     println(hits)
+   |             ^^^^ this reads the `hits` of the function, which the literal never changes
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `hits = f(hits)`
+help: or give the literal the variable when it is called: a parameter `hits inout int`, and `&hits` at the call
+help: a literal that keeps a count of its own is fine: then nothing else uses `hits` once the literal is made
+
+error[E0818]: `hits` is read by a deferred call after a function literal that changes its own copy of it was made
+  at fail/literal_in_deferred_literal_changes_copy.cb:21:25
+   |
+21 |     defer func() { println(hits) }()
+   |                            ^^^^ this runs when the function returns: it reads the `hits` of the function, which the literal never changes
+22 |     defer func() {
+23 |         once(func() { hits++ })
+   |              ~~~~ this literal may run later, so it holds a copy of `hits`
+   |                       ~~~~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `hits = f(hits)`
+help: or give the literal the variable when it is called: a parameter `hits inout int`, and `&hits` at the call
+
+error[E0818]: `n` is returned after a function literal that changes its own copy of it was made
+  at fail/literal_in_deferred_literal_changes_copy.cb:32:2
+   |
+29 |         runs := Runs{tasks: []mutating func(){func() { n = 7 }}}
+   |                                               ~~~~ this literal may run later, so it holds a copy of `n`
+   |                                                        ~~~~~ and it changes that copy here
+  ...
+32 |     return 1
+   |     ^^^^^^^^ this returns the `n` of the function, which the literal never changes
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+
+error[E0818]: `n` is used by a function literal that is made several times, and each function value changes a copy of its own
+  at fail/literal_in_deferred_literal_changes_copy.cb:40:9
+   |
+38 |     twice := []mutating func(){func() {
+   |                                ~~~~ this literal may run more than once, and every run reaches the literal inside it again
+39 |         defer func() {
+40 |             once(func() { n++ })
+   |                  ^^^^ every time this is reached, a function value is made with a copy of `n` as it is then
+   |                           ~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+
+error[E0818]: `n` is changed by another function literal after a function literal that holds a copy of it was made
+  at fail/literal_in_deferred_literal_changes_copy.cb:54:8
+   |
+54 |         once(func() { n++ })
+   |              ^^^^ what this literal does to `n` does not reach the copy the other one holds
+  ...
+57 |         all = append(all, func() int { return n })
+   |                           ~~~~ this literal may run later, so it holds a copy of `n`
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `n`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `n int`
+
+error[E0818]: `n` is used by a function literal that is made several times, and each function value changes a copy of its own
+  at fail/literal_in_deferred_literal_changes_copy.cb:66:9
+   |
+66 |             once(func() { n++ })
+   |                  ^^^^ every time this is reached, a function value is made with a copy of `n` as it is then
+   |                           ~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+
+cb: found 6 errors; run `cb explain E0818` to read more about the first

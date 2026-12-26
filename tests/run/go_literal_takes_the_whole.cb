@@ -1,0 +1,30 @@
+package main
+
+import "runtime"
+
+// A goroutine takes a value with a cleanup method whole, also where its function literal uses only
+// a part. The value is cleaned up where the goroutine ends.
+
+type File struct {
+	name  string
+	lines []string
+}
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func (f inout File) write(line string) { f.lines = append(f.lines, line) }
+
+func main() {
+	f := File{name: "f"}
+	go func() {
+		f.write("a")
+		runtime.Yield()
+		f.lines = append(f.lines, "b")
+		println("wrote", len(f.lines))
+	}()
+	g := File{name: "g", lines: []string{"c"}}
+	go func(n int) { println("reads", g.lines[0], n) }(len(g.lines))
+	runtime.Yield()
+	println("main goes on")
+	runtime.Yield()
+}

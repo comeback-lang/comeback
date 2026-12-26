@@ -1,0 +1,68 @@
+package main
+
+// A function literal that outlives the call takes a value with a cleanup method whole. The parts
+// that it uses are reached in that one: they are not taken by themselves, and a change of one is
+// seen by a method of the whole.
+
+type Log struct {
+	name  string
+	n     int
+	lines []string
+	seen  map[string]int
+}
+
+func (l inout Log) cleanup() { println("closed", l.name, l.n, len(l.lines)) }
+
+func (l inout Log) add(line string) {
+	l.lines = append(l.lines, line)
+	l.seen[line]++
+	l.n++
+}
+
+type Job struct {
+	log  Log
+	rest []int
+}
+
+func call(f sink once func()) { f() }
+
+func adder(name string) mutating func(string) int {
+	l := Log{name: name, seen: map[string]int{}}
+	return func(line string) int {
+		l.add(line)
+		l.n += 10
+		return len(l.lines) + len(l.seen)
+	}
+}
+
+func size(xs []string) int { return len(xs) }
+
+func main() {
+	a := Log{name: "a", seen: map[string]int{}}
+	call(func() {
+		a.add("x")
+		println(size(a.lines), a.seen["x"] or { 0 }, a.n)
+	})
+
+	// Only a part is used, and the whole goes with it.
+	b := Log{name: "b", lines: []string{"y", "z"}, seen: map[string]int{}}
+	call(func() { println(b.lines[1]) })
+	println("b is gone")
+
+	add := adder("c")
+	println(add("p"), add("p"), add("q"))
+
+	// Of a value without a cleanup method only what is used is taken.
+	j := Job{log: Log{name: "j", seen: map[string]int{}}, rest: []int{1, 2, 3}}
+	call(func() {
+		j.log.add("k")
+		println(len(j.log.lines), j.log.n)
+	})
+	println("the rest", len(j.rest))
+
+	k := Job{log: Log{name: "k", seen: map[string]int{}}, rest: []int{1}}
+	call(func() {
+		all := k
+		println(len(all.rest), all.log.name)
+	})
+}

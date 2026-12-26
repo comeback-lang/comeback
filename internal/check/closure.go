@@ -698,16 +698,60 @@ func (c *checker) capturesIn(node int32, fi int32, list *[]Capture, seen map[str
 		return // the clause of a type or of a literal names a parameter of its own
 	}
 	if obj := c.capturePath(node, fi); obj != 0 {
-		key := c.text(node)
-		if !seen[key] {
+		if key := c.placeKey(node); !seen[key] {
 			seen[key] = true
 			*list = append(*list, Capture{Obj: obj, Node: node, Type: c.info.TypeOf[node]})
 		}
 		return
 	}
-	for _, child := range c.tree.Children(node) {
+	n, children := c.tree.Node(node), c.tree.Children(node)
+	switch n.Kind {
+	case syntax.NodeGo:
+		// The goroutine is given what its method is called on, as the program writes it.
+		children = c.tree.Children(c.strip(n.A))
+	case syntax.NodeCall:
+		if on := c.promotedOn(n.A, fi); on != 0 {
+			children[0] = on
+		}
+	case syntax.NodeRange:
+		// The loop calls the method that it ranges over.
+		if on := c.promotedOn(n.B, fi); on != 0 {
+			for i := range children {
+				if children[i] == n.B {
+					children[i] = on
+				}
+			}
+		}
+	case syntax.NodeSelector:
+		// A method value that is only called or lent borrows as a call does. One that is kept owns
+		// what the program names.
+		if on := c.promotedOn(node, fi); on != 0 && c.info.Aux[node] == ValueLent {
+			children[0] = on
+		}
+	}
+	for _, child := range children {
 		c.capturesIn(child, fi, list, seen)
 	}
+}
+
+// promotedOn returns the embedded value that a call or a method value in a literal reaches a method
+// on, where the program names only the captured place that the value is in, or 0: the method is
+// called on that value, and not on all that it is in.
+func (c *checker) promotedOn(callee int32, fi int32) int32 {
+	at := c.strip(callee)
+	n := c.tree.Node(at)
+	if n.Kind != syntax.NodeSelector || c.info.Sel[at] == 0 {
+		return 0
+	}
+	sel := c.info.Selections[c.info.Sel[at]]
+	t := c.info.TypeOf[n.A]
+	if sel.Kind != types.MethodSel || len(sel.Path) == 0 || t == types.Invalid || c.info.Types.Under(t) != types.KindStruct {
+		return 0 // through a pointer: the pointer is what is captured
+	}
+	if c.capturePath(n.A, fi) == 0 {
+		return 0
+	}
+	return c.embeddedIn(at, sel.Path)
 }
 
 // capturePath returns the variable a node is a place of, when the variable belongs to a
@@ -869,6 +913,13 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			if c.cloneable(cap.Type) {
 				d.Help = []string{"make a value of its own before the literal, and capture that: `mine := clone(" + c.text(cap.Node) + ")`"}
 			}
+			if cap.Part != 0 {
+				d.Related = append(d.Related, c.usedPart(cap))
+				d.Notes = append(d.Notes, takesWhole)
+				if copied := c.copiedPart(cap, fi); copied != "" {
+					d.Help = []string{"make a copy of what the literal uses of " + name + " before the literal, and use that inside, as in `mine := " + copied + "`"}
+				}
+			}
 			at := c.rootIdent(o.From)
 			if src := c.info.Ref[at]; !o.Param && o.From != 0 && at != 0 && (c.takenHow(named, src) == takesPlace || c.takenHow(named, src) == takesView) {
 				// The literal may use what the clause names, by the name that it has there.
@@ -895,9 +946,9 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 				if at != f.Decl {
 					c.escapesAt = at
 				}
-				c.partUsed = cap.Part
+				c.partly, c.partCopied = cap, c.copiedPart(cap, fi)
 				c.cannotMove(x, capturing, from)
-				c.escapesAt, c.partUsed = 0, 0
+				c.escapesAt, c.partly, c.partCopied = 0, Capture{}, ""
 			} else {
 				c.gave(x)
 			}
@@ -1042,33 +1093,154 @@ func (c *checker) hasLender(fi int32) bool {
 // literal that calls a method of the value does. The value is then cleaned up with the
 // literal. Left where it is, it would be cleaned up when the function that made the
 // literal returns, and the literal would go on with a copy of a part of it: a
-// descriptor that was closed. Lowering reaches the part through the whole.
+// descriptor that was closed.
+//
+// A part of a value that is taken whole is not taken by itself, whatever the type of the value: it is
+// reached through the whole, and is where it was.
 func (c *checker) takenWhole(list []Capture) []Capture {
-	T := &c.info.Types
 	seen := map[string]bool{}
 	for _, cap := range list {
-		seen[c.text(cap.Node)] = true
+		seen[c.placeKey(cap.Node)] = true
 	}
 	found := []Capture{}
 	for _, cap := range list {
-		// The outermost value with a cleanup method that the place is a part of.
-		whole := int32(0)
-		for node := c.bare(cap.Node); c.tree.Node(node).Kind == syntax.NodeSelector; {
-			node = c.bare(c.tree.Node(node).A)
-			if t := c.info.TypeOf[node]; t != types.Invalid && T.HasCleanup(t) {
-				whole = node
-			}
-		}
-		if whole == 0 || seen[c.text(whole)] {
+		whole := c.wholeOf(cap.Node)
+		if whole == 0 || seen[c.placeKey(whole)] {
 			continue
 		}
-		seen[c.text(whole)] = true
+		seen[c.placeKey(whole)] = true
 		found = append(found, Capture{Obj: cap.Obj, Node: whole, Type: c.info.TypeOf[whole], Part: cap.Node})
 	}
+	list = append(list, found...)
 	out := []Capture{}
-	out = append(out, list...)
-	out = append(out, found...)
+	for _, cap := range list {
+		if !insideOf(c.placeKey(cap.Node), seen) {
+			out = append(out, cap)
+		}
+	}
+	for _, cap := range list {
+		// What gives a part away gives the whole away.
+		for i := range out {
+			if cap.Given && insideOf(c.placeKey(cap.Node), map[string]bool{c.placeKey(out[i].Node): true}) {
+				out[i].Given = true
+			}
+		}
+	}
 	return out
+}
+
+// wholeOf returns the outermost value on the way from a variable to a place of it that is taken as a
+// whole, or 0 where there is none: one with a cleanup method, also an embedded one that the program
+// leaves out.
+func (c *checker) wholeOf(node int32) int32 {
+	T := &c.info.Types
+	whole := int32(0)
+	for node = c.bare(node); c.tree.Node(node).Kind == syntax.NodeSelector; {
+		from := c.bare(c.tree.Node(node).A)
+		t := c.info.TypeOf[from]
+		if t == types.Invalid || c.info.Sel[node] == 0 {
+			return whole
+		}
+		if T.HasCleanup(t) {
+			whole = from
+		} else {
+			path := c.info.Selections[c.info.Sel[node]].Path
+			for i := 1; i < len(path); i++ {
+				if t = T.Field(T.Underlying(t), int(path[i-1])).Type; T.HasCleanup(t) {
+					whole = c.embeddedIn(node, path[:i])
+					break
+				}
+			}
+		}
+		node = from
+	}
+	return whole
+}
+
+// embeddedIn makes a node for an embedded value that a selector goes through and does not name.
+// path leads to it from the value in front of the dot.
+func (c *checker) embeddedIn(node int32, path []int32) int32 {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	name, at, steps := c.text(n.A), c.info.TypeOf[n.A], []int32{}
+	for _, step := range path {
+		field := T.Field(T.Underlying(at), int(step))
+		name, at, steps = name+"."+field.Name, field.Type, append(steps, step)
+	}
+	made := c.addNode(syntax.Node{Kind: syntax.NodeSelector, Span: n.Span, A: n.A, B: n.B})
+	c.info.TypeOf[made] = at
+	c.info.Sel[made] = int32(len(c.info.Selections))
+	c.info.Selections = append(c.info.Selections, types.Selection{Kind: types.FieldSel, Path: steps, Type: at})
+	c.spelled[made] = name
+	return made
+}
+
+// takesWhole is why a message on a captured value names more than the literal uses.
+const takesWhole = "a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called"
+
+// usedPart shows the part of a captured value that the literal uses.
+func (c *checker) usedPart(cap Capture) diag.Label {
+	return diag.Label{Span: c.span(cap.Part), Text: "the literal uses `" + c.text(cap.Part) + "`, a part of `" + c.text(cap.Node) + "`"}
+}
+
+// copiedPart returns what makes a copy of the part of a captured value that a literal uses, or ""
+// where a copy would not do: there is none, or the literal changes the value, this part of it or
+// another, and so captures it all the same.
+func (c *checker) copiedPart(cap Capture, fi int32) string {
+	if cap.Part == 0 {
+		return ""
+	}
+	whole := c.placeKey(cap.Node)
+	for _, at := range c.litParts[fi] {
+		if at = c.pathOf(at); at == 0 {
+			return ""
+		}
+		if key := c.placeKey(at); key == whole || insideOf(key, map[string]bool{whole: true}) || insideOf(whole, map[string]bool{key: true}) {
+			return ""
+		}
+	}
+	t, text := c.info.TypeOf[cap.Part], c.text(cap.Part)
+	switch {
+	case c.info.Types.IsCopy(t):
+		return text
+	case c.cloneable(t):
+		return "clone(" + text + ")"
+	}
+	return ""
+}
+
+// pathOf returns the variable that a place is in, or the field of it through structs only that is
+// the last on the way to the place, or 0 where no variable is at the bottom.
+func (c *checker) pathOf(node int32) int32 {
+	if node == 0 {
+		return 0
+	}
+	node = c.bare(node)
+	n := c.tree.Node(node)
+	switch n.Kind {
+	case syntax.NodeIdent:
+		return node
+	case syntax.NodeSelector:
+		on := c.pathOf(n.A)
+		t := c.info.TypeOf[n.A]
+		if on != 0 && on == c.bare(n.A) && c.info.Sel[node] != 0 && c.info.Selections[c.info.Sel[node]].Kind == types.FieldSel && t != types.Invalid && c.info.Types.Under(t) == types.KindStruct {
+			return node
+		}
+		return on
+	case syntax.NodeIndex, syntax.NodeSlice, syntax.NodeUnary, syntax.NodeTypeAssert, syntax.NodeOr:
+		return c.pathOf(n.A)
+	}
+	return 0
+}
+
+// insideOf reports whether a place is a part of one of those given. All are written as placeKey does.
+func insideOf(key string, places map[string]bool) bool {
+	for i := len(key) - 1; i > 0; i-- {
+		if key[i] == '.' && places[key[:i]] {
+			return true
+		}
+	}
+	return false
 }
 
 // capturing is what cannotMove is told when a literal that escapes captures a value of

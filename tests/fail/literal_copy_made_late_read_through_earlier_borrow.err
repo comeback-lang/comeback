@@ -1,0 +1,102 @@
+error[E0818]: `x.a` is read by a deferred call after a function literal that changes its own copy of it was made
+  at fail/literal_copy_made_late_read_through_earlier_borrow.cb:16:2
+   |
+15 |     r := &x
+   |          ~~ it reaches `x.a` through the borrow that is made here
+16 |     defer func() { println(r.a) }()
+   |     ^^^^^ this runs when the function returns: it reads the `x.a` of the function, which the literal never changes
+17 |     defer func() {
+18 |         once(func() { x.a = 7 })
+   |              ~~~~ this literal may run later, so it holds a copy of `x.a`
+   |                       ~~~~~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `x.a = f(x.a)`
+help: or give the literal the variable when it is called: a parameter `a inout int`, and `&x.a` at the call
+
+error[E0818]: `list` is read by a deferred call after a function literal that changes its own copy of it was made
+  at fail/literal_copy_made_late_read_through_earlier_borrow.cb:25:2
+   |
+24 |     w := list[:]
+   |          ~~~~~~~ it reaches `list` through the borrow that is made here
+25 |     defer func() { println(w[0]) }()
+   |     ^^^^^ this runs when the function returns: it reads the `list` of the function, which the literal never changes
+26 |     defer func() {
+27 |         once(func() { list[0] = 7 })
+   |              ~~~~ this literal may run later, so it holds a copy of `list`
+   |                       ~~~~~~~~~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `list = f(list)`
+help: or give the literal the variable when it is called: a parameter `list inout [3]int`, and `&list` at the call
+
+error[E0818]: `row` is read by a deferred call after a function literal that changes its own copy of it was made
+  at fail/literal_copy_made_late_read_through_earlier_borrow.cb:34:2
+   |
+33 |     v := Seen{w: row[:]}
+   |                  ~~~~~~ it reaches `row` through the borrow that is made here
+34 |     defer func() { println(v.w[0]) }()
+   |     ^^^^^ this runs when the function returns: it reads the `row` of the function, which the literal never changes
+35 |     defer func() {
+36 |         once(func() { row[0] = 7 })
+   |              ~~~~ this literal may run later, so it holds a copy of `row`
+   |                       ~~~~~~~~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `row = f(row)`
+help: or give the literal the variable when it is called: a parameter `row inout [3]int`, and `&row` at the call
+
+error[E0818]: `n` is read by a deferred call after a function literal that changes its own copy of it was made
+  at fail/literal_copy_made_late_read_through_earlier_borrow.cb:43:2
+   |
+42 |     show := func() { println(n) }
+   |                              ~ it calls the function value that is made here, which uses the `n` of the function, not a copy
+43 |     defer show()
+   |     ^^^^^ this runs when the function returns: it reads the `n` of the function, which the literal never changes
+44 |     defer func() {
+45 |         once(func() { n = 7 })
+   |              ~~~~ this literal may run later, so it holds a copy of `n`
+   |                       ~~~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `n = f(n)`
+help: or give the literal the variable when it is called: a parameter `n inout int`, and `&n` at the call
+
+error[E0818]: `m` is changed by a deferred call after a function literal that holds a copy of it was made
+  at fail/literal_copy_made_late_read_through_earlier_borrow.cb:54:2
+   |
+52 |     inc := func() { m++ }
+   |                     ~ it calls the function value that is made here, which uses the `m` of the function, not a copy
+53 |     defer func() { println(fs[0]()) }()
+54 |     defer func() { inc() }()
+   |     ^^^^^ this runs when the function returns: what it does to `m` does not reach the copy the literal holds
+55 |     defer func() { fs = append(fs, func() int { return m }) }()
+   |                                    ~~~~ this literal may run later, so it holds a copy of `m`
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `m`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `m int`
+
+error[E0818]: `y.a` is read by a deferred call after a function literal that changes its own copy of it was made
+  at fail/literal_copy_made_late_read_through_earlier_borrow.cb:62:3
+   |
+61 |         s := &y
+   |              ~~ it reaches `y.a` through the borrow that is made here
+62 |         defer func() { println(s.a) }()
+   |         ^^^^^ this runs when the function returns: it reads the `y.a` of the function, which the literal never changes
+  ...
+65 |         once(func() { y.a = 7 })
+   |              ~~~~ this literal may run later, so it holds a copy of `y.a`
+   |                       ~~~~~~~ and it changes that copy here
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: let the literal return the new value, and assign it where the literal is called, as in `y.a = f(y.a)`
+help: or give the literal the variable when it is called: a parameter `a inout int`, and `&y.a` at the call
+
+cb: found 6 errors; run `cb explain E0818` to read more about the first

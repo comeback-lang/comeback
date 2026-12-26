@@ -9,6 +9,7 @@ error[E0701]: `f` cannot be captured by a function literal that escapes: that wo
    |
 note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
 note: a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called
+help: to give the function a copy of what it uses of `f`, make it before the literal and use that inside, as in `mine := f.fd`
 help: to take the caller's value over, declare the parameter `sink`
 help: say in the signature that what `mk` returns borrows from `f`
    |

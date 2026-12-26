@@ -1,0 +1,97 @@
+package main
+
+// A deferred literal takes a value over when the function returns. One that changes a field which
+// another literal holds a copy of changes the variable, in Go, and what holds the copy sees it.
+
+type Tally struct{ n int }
+
+func (t inout Tally) add() { t.n++ }
+
+type Page struct {
+	n, m  int
+	tally Tally
+	lines []string
+}
+
+func (p inout Page) add() {
+	p.n++
+	p.lines = append(p.lines, "a")
+}
+
+func keep(p sink Page) { println("kept", p.n, p.m, p.tally.n) }
+
+func once(f sink once func()) { f() }
+
+func changesAndGives() {
+	first := Page{n: 1}
+	fs := []func() int{func() int { return first.n }}
+	defer func() {
+		first.n = 3
+		keep(first)
+	}()
+	println(len(fs))
+}
+
+func besideTheOneThatGives() {
+	second := Page{n: 1}
+	fs := []func() int{func() int { return second.n }}
+	defer func() { println(fs[0]()) }()
+	defer func() { keep(second) }()
+	defer func() { second.n = 5 }()
+}
+
+func copyMadeAfter() {
+	third := Page{n: 1}
+	defer func() {
+		once(func() { third.n = 3 })
+		third.n = 4
+		keep(third)
+	}()
+	fs := []func() int{func() int { return third.n }}
+	println(fs[0]())
+}
+
+func copyMadeLate() {
+	fourth := Page{n: 1}
+	fs := []func() int{}
+	defer func() { println(fs[0]()) }()
+	defer func() {
+		fourth.n = 4
+		keep(fourth)
+	}()
+	defer func() { fs = append(fs, func() int { return fourth.n }) }()
+}
+
+func copyChangedLate() {
+	fifth := Page{n: 1}
+	defer func() { keep(fifth) }()
+	defer func() {
+		once(func() { fifth.m = 5 })
+	}()
+}
+
+func methodValueMadeLate() {
+	sixth := Page{n: 1}
+	fs := []mutating func(){}
+	defer func() { fs[0]() }()
+	defer func() { keep(sixth) }()
+	defer func() { fs = append(fs, sixth.tally.add) }()
+}
+
+// A kept method value takes the value over just as well, and changes it at every call.
+func methodValueAfterGoroutine() {
+	seventh := Page{n: 1}
+	go func() { println(seventh.n) }()
+	adds := []mutating func(){seventh.add}
+	adds[0]()
+}
+
+func main() {
+	changesAndGives()
+	besideTheOneThatGives()
+	copyMadeAfter()
+	copyMadeLate()
+	copyChangedLate()
+	methodValueMadeLate()
+	methodValueAfterGoroutine()
+}

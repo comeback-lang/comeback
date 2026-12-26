@@ -1,0 +1,88 @@
+package main
+
+import "runtime"
+
+type Page struct {
+	n     int
+	lines []string
+}
+
+func (p inout Page) add(s string) {
+	p.lines = append(p.lines, s)
+	p.n++
+}
+
+func once(f sink once func()) { f() }
+
+func lend(f once func()) { f() }
+
+func pageOf(n int) Page { return Page{n: n} }
+
+type Handle struct {
+	count func() int
+	add   mutating func(s string)
+}
+
+// The value is moved into a function value that changes it: in Go that is the variable, which the
+// literal that was made before sees.
+func open() Handle {
+	p := Page{n: 1}
+	return Handle{count: func() int { return p.n }, add: func(s string) { p.add(s) }}
+}
+
+func called() {
+	p := Page{n: 1}
+	count := []func() int{func() int { return p.n }}
+	once(func() { p.add("x") })
+	println(count[0]())
+}
+
+func lent() {
+	p := Page{n: 1}
+	count := []func() int{func() int { return p.n }}
+	lend(func() {
+		p.n = 8
+		q := p
+		println(q.n)
+	})
+	println(count[0]())
+}
+
+func replaced() {
+	p := Page{n: 1}
+	count := []func() int{func() int { return p.n }}
+	once(func() { p = pageOf(2) })
+	println(count[0]())
+}
+
+func nested() {
+	p := Page{n: 1}
+	count := []func() int{func() int { return p.n }}
+	once(func() { once(func() { p.add("y") }) })
+	println(count[0]())
+}
+
+func started() {
+	p := Page{n: 1}
+	count := []func() int{func() int { return p.n }}
+	go p.add("z")
+	runtime.Yield()
+	println(count[0]())
+}
+
+func kept() {
+	p := Page{n: 1}
+	count := []func() int{func() int { return p.n }}
+	adds := []mutating func(s string){p.add}
+	println(count[0](), len(adds))
+}
+
+func main() {
+	open()
+	called()
+	lent()
+	replaced()
+	nested()
+	started()
+	kept()
+}

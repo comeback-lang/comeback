@@ -1,6 +1,8 @@
 package own
 
 import (
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -23,7 +25,9 @@ import (
 //
 // A use counts when it is made through something that was given the variable before
 // the literal was made: a borrow, a window, a function value that borrows, a deferred
-// call. A named result is read where the function returns. And a function literal that
+// call. A copy that a deferred literal makes is made when the function ends, so only an earlier
+// `defer` can use the variable later. A named result is read where the function returns. And a
+// function literal that
 // is held as a value may run again with the same variables, so in its body the end
 // leads back to the start for what it captured: a literal made inside it that changes
 // a copy of a captured variable is made several times, as in a loop.
@@ -48,6 +52,45 @@ type kept struct {
 	// goroutine is given in another way.
 	started bool
 	shipped bool
+	// late is set for a copy that a deferred literal makes, of a variable that it borrows: it is made
+	// when the function ends, so only what runs or is read later than that can tell. again is the
+	// place in the list of the same copy as the next run of the function that is checked finds it,
+	// which comes after it, or 0.
+	late  bool
+	again int
+}
+
+// A holding is what a function hands to its deferred literals in place of a variable that one of them
+// takes over: the local that has the variable while they run, and the place that is moved into it.
+type holding struct {
+	local int32
+	place mir.Place
+}
+
+// holdings returns the holders of the variables that deferred literals take over.
+func (c *checker) holdings() []holding {
+	out := []holding{}
+	for _, fill := range fillsOf(c.f) {
+		if at := assigned(fill); c.f.Locals[at].Slot {
+			out = append(out, holding{local: at, place: fill.Args[0].Place})
+		}
+	}
+	return out
+}
+
+// standsFor returns the place of the function that a place of a holder stands for, and whether it is one
+// of a holder: the program names the variable, wherever its value is.
+func standsFor(list []holding, p mir.Place) (mir.Place, bool) {
+	for _, h := range list {
+		if p.Global || p.Root != h.local {
+			continue
+		}
+		if len(p.Proj) == 0 {
+			return h.place, true
+		}
+		return under(h.place, mir.Place{Proj: steps(mir.Payload(h.local, mir.AltPresent), p)}), true
+	}
+	return p, false
 }
 
 // what names the function value that holds a copy: a literal or a method value.
@@ -98,6 +141,8 @@ type strayed struct {
 	made   source.Span
 	user   int32
 	bound  bool // the use is a method value that is made
+	runs   bool // the use is a goroutine that is started, whose method changes its receiver
+	gone   bool // the variable is given away there, so nothing uses it later
 }
 
 // firstWrite returns where a function assigns one of its parameters, or no span.
@@ -135,6 +180,17 @@ func under(outer mir.Place, inner mir.Place) mir.Place {
 	return mir.Place{Global: outer.Global, Root: outer.Root, Proj: proj}
 }
 
+// nested is how many literals deep, one inside the other, it is followed what they do. Every step goes
+// to a literal that is written in the one before, so the walk ends by itself, and the limit is only
+// there for a program that a program wrote.
+const nested = 1000
+
+// usedIn names a parameter of a function, for what within found there.
+type usedIn struct {
+	fn    int32
+	param int32
+}
+
 // held returns the copies that function values take of the places a function passes
 // along: the copies of an owning literal, and those made inside a literal that borrows,
 // or that is called where it is written, which reach the variable of the function
@@ -142,7 +198,7 @@ func under(outer mir.Place, inner mir.Place) mir.Place {
 // with the function and how many of its first parameters are captures.
 func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span, depth int) []kept {
 	out := []kept{}
-	if fn < 0 || int(fn) >= len(c.p.Funcs) || depth > 8 {
+	if fn < 0 || int(fn) >= len(c.p.Funcs) || depth > nested {
 		return out
 	}
 	callee := c.p.Funcs[fn]
@@ -162,7 +218,8 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 		return out
 	}
 	for i, arg := range passed {
-		if i >= int(callee.Captures) || i >= len(callee.Params) {
+		// What cb makes for a deferred call hands all that it is given to the literal.
+		if i >= len(callee.Params) || i >= int(callee.Captures) && !callee.Made {
 			break
 		}
 		place, ok := rooted(arg.Value)
@@ -173,9 +230,20 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 		switch arg.Pass {
 		case mir.PassCopy:
 			if owning {
-				// A literal made inside this one that changes a copy of the copy is
-				// reported where it is made: this one may run more than once.
-				out = append(out, kept{place: place, writes: !callee.Locals[param].ReadOnly, lit: span, assign: firstWrite(callee, param), stored: callee.Kept, started: callee.Started, shipped: callee.Shipped})
+				mine := kept{place: place, writes: !callee.Locals[param].ReadOnly, lit: span, assign: firstWrite(callee, param), stored: callee.Kept, started: callee.Started, shipped: callee.Shipped}
+				if callee.Once && !mine.writes {
+					// This one runs once, so nothing is wrong where a literal inside it
+					// changes a copy of the copy: the change is lost here. Of one that may
+					// run more than once it is reported there.
+					for _, k := range c.within(fn, param, depth+1) {
+						if k.writes {
+							inner := mine
+							inner.place, inner.writes, inner.assign = under(place, k.place), true, k.assign
+							out = append(out, inner)
+						}
+					}
+				}
+				out = append(out, mine)
 			}
 		case mir.PassRef, mir.PassInout:
 			// The literal reaches the variable where it is: a copy that is made inside
@@ -193,6 +261,9 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 // one of its parameters stands for. The places are those of the parameter, without its
 // root.
 func (c *checker) within(fn int32, param int32, depth int) []kept {
+	if found, known := c.copied[usedIn{fn: fn, param: param}]; known {
+		return found
+	}
 	out := []kept{}
 	f := c.p.Funcs[fn]
 	add := func(found []kept) {
@@ -213,6 +284,7 @@ func (c *checker) within(fn int32, param int32, depth int) []kept {
 			add(c.held(t.Func, t.Args, false, t.Span, depth))
 		}
 	}
+	c.copied[usedIn{fn: fn, param: param}] = out
 	return out
 }
 
@@ -220,22 +292,24 @@ func (c *checker) within(fn int32, param int32, depth int) []kept {
 // holds a copy of it.
 func (c *checker) copies() {
 	ls := borrows(c.p, c.f)
+	holders := c.holdings()
 	list := []kept{}
 	made := [][][]int{}
 	callers := map[int32]bool{}
 	for b, block := range c.f.Blocks {
 		at := [][]int{}
 		for j := 0; j <= len(block.Stmts); j++ {
-			found := []kept{}
+			found, late := []kept{}, false
 			if s, ok := ls.stmtAt(b, j); ok {
 				if s.Kind == mir.StmtAssign && (s.Rv == mir.RvClosure || s.Rv == mir.RvDefer) {
-					found = c.held(s.Func, s.Passed(), s.Rv == mir.RvClosure && s.Flag, s.Span, 0)
+					found, late = c.held(s.Func, s.Passed(), s.Rv == mir.RvClosure && s.Flag, s.Span, 0), s.Rv == mir.RvDefer
 				}
 			} else if t := block.Term; t.Kind == mir.TermCall {
 				found = c.held(t.Func, t.Args, false, t.Span, 0)
 			}
 			ids := []int{}
 			for _, k := range found {
+				k.place, _ = standsFor(holders, k.place)
 				if _, _, ok := c.name(k.place); !ok {
 					continue // a temporary of the compiler: no variable of the program
 				}
@@ -248,9 +322,16 @@ func (c *checker) copies() {
 					}
 					continue
 				}
-				k.block, k.stmt = int32(b), int32(j)
+				k.block, k.stmt, k.late = int32(b), int32(j), late
 				ids = append(ids, len(list))
+				if late && c.again && c.capture(k.place.Root) {
+					k.again = len(list) + 1
+				}
 				list = append(list, k)
+				if k.again > 0 {
+					k.late, k.again = false, 0
+					list = append(list, k)
+				}
 			}
 			at = append(at, ids)
 		}
@@ -310,8 +391,12 @@ func (c *checker) copies() {
 				// The literal may run again: what a function value made in this run
 				// holds of a captured variable is held when the next run starts.
 				for id := range st {
-					if st[id] && c.capture(list[id].place.Root) && !in[0][id] {
-						in[0][id] = true
+					next := id
+					if list[id].again > 0 {
+						next = list[id].again
+					}
+					if st[id] && c.capture(list[id].place.Root) && !in[0][next] {
+						in[0][next] = true
 						changed = true
 					}
 				}
@@ -344,24 +429,41 @@ func (c *checker) copies() {
 			}
 		}
 		for j := 0; j <= len(block.Stmts); j++ {
-			if lent.words > 0 {
+			if lent.words > 0 && len(made[b][j]) > 0 {
+				pending := c.pending(ls, &lent, later[j])
 				for _, id := range made[b][j] {
 					k := list[id]
 					for lid, l := range ls.list {
-						if l.place.Global || relate(l.place, k.place) == apart {
+						at, holder := standsFor(holders, l.place)
+						if at.Global || relate(at, k.place) == apart {
 							continue
 						}
-						writes := l.kind == loanExcl || l.mut
+						writes, gone := l.kind == loanExcl || l.mut, false
+						if writes && (l.via == viaDefer || l.via == viaClosure) {
+							writes, gone = c.changedBehind(l, holder, steps(at, k.place))
+						}
 						if !k.writes && !writes {
 							continue // a copy that is only read, and a variable that is only read
 						}
-						span, user, _ := ls.next(&lent, later[j], ls.defines(b, j), int32(lid), b, j)
+						span, user := source.Span{}, int32(-1)
+						if !k.late {
+							span, user, _ = ls.next(&lent, later[j], ls.defines(b, j), int32(lid), b, j)
+						}
+						for h := 0; h < len(pending) && user < 0; h++ {
+							if pending[h] >= 0 && ls.holds(&lent, int32(h), int32(lid)) {
+								// For a copy that a deferred literal makes this is all: of what was
+								// lent before, only an earlier deferred call runs later.
+								span, user = c.deferredAt(pending[h]), pending[h]
+							}
+						}
 						if user < 0 {
 							continue
 						}
-						found = append(found, strayed{copy: id, how: useThrough, span: span, via: l.via, writes: writes, made: l.span, user: user})
+						found = append(found, strayed{copy: id, how: useThrough, span: span, via: l.via, writes: writes, made: l.span, user: user, gone: gone})
 					}
 				}
+			}
+			if lent.words > 0 {
 				ls.step(&lent, b, j)
 			}
 			if j == len(block.Stmts) && block.Term.Kind == mir.TermReturn {
@@ -378,19 +480,51 @@ func (c *checker) copies() {
 				bound = s.Func >= 0 && int(s.Func) < len(c.p.Funcs) && c.p.Funcs[s.Func].Bound
 				value = s.Span
 			}
-			for _, a := range ls.accesses(b, j) {
+			uses := ls.accesses(b, j)
+			if j < len(block.Stmts) && c.handsLate(block.Stmts, j, holders) {
+				uses = []access{} // what the deferred literals do is looked at where they are deferred
+			}
+			for _, a := range uses {
 				if a.how == accFree || a.place.Global {
 					continue
 				}
+				at, holder := standsFor(holders, a.place)
+				if holder && (j == len(block.Stmts) || block.Stmts[j].Rv != mir.RvDefer) {
+					continue
+				}
 				for id, k := range list {
-					if !st[id] || relate(a.place, k.place) == apart {
+					if !st[id] || k.late || relate(at, k.place) == apart {
 						continue
 					}
-					how := useRead
+					if holder {
+						// A deferred literal that is handed the variable, because it or another one
+						// takes it over.
+						s := block.Stmts[j]
+						x := strayed{copy: id, how: useRead, span: a.span}
+						if i := passedAt(s, a.place.Root); i >= 0 && c.changesTaken(s.Func, i, steps(at, k.place), true, 0) {
+							x.how, x.gone = useAssigned, c.takesAt(s, i)
+							if text, _, _ := c.name(k.place); x.gone || !strings.HasPrefix(text, c.p.File.Slice(a.span)) {
+								// The literal names something else of the variable first.
+								x.how, x.span = useChanged, deferring(c.p, s).Span
+							}
+						}
+						if k.writes || x.how != useRead {
+							found = append(found, x)
+						}
+						continue
+					}
+					// A value that is moved away is read, and nothing is assigned: whoever has
+					// it now has what a copy holds of it. A function value that changes what it
+					// takes over does so to the variable, in Go.
+					how, changes := useRead, a.how.changes() && a.how != accMove
+					if a.how == accBorrowMut || a.how == accLendMut {
+						changes = c.changesLent(c.f, b, j, a.place, steps(a.place, k.place), 0)
+					}
+					given := a.how == accMove && c.givenToChange(c.f, b, j, a.place, steps(a.place, k.place), 0)
 					switch {
-					case a.how.changes() && (making || a.captured):
+					case given, changes && (making || a.captured):
 						how = useChanged
-					case a.how.changes():
+					case changes:
 						how = useAssigned
 					case making || a.captured:
 						how = useHeld
@@ -400,20 +534,29 @@ func (c *checker) copies() {
 					}
 					if bound && (how == useHeld || how == useChanged) {
 						// A method value that is made: the use is all of it.
-						found = append(found, strayed{copy: id, how: how, span: value, bound: true})
+						found = append(found, strayed{copy: id, how: how, span: value, bound: true, gone: given})
 						continue
 					}
-					found = append(found, strayed{copy: id, how: how, span: a.span})
+					runs, by := false, a.span
+					if given && j < len(block.Stmts) {
+						as, _ := c.startedWith(site{block: int32(b), stmt: int32(j), span: a.span}, a.place)
+						if runs = as == startedOwned; !runs {
+							by = block.Stmts[j].Span // the literal, and not where it uses the value
+						}
+					}
+					found = append(found, strayed{copy: id, how: how, span: by, runs: runs, gone: given})
 				}
 			}
-			// A literal that changes its copy, made while another holds one.
+			// A literal that changes its copy, made while another holds one. Of two deferred calls the
+			// one that comes first in the function runs last.
 			for _, id := range made[b][j] {
-				if !list[id].writes {
-					continue
-				}
 				for other, k := range list {
-					if other != id && st[other] && !k.writes && relate(list[id].place, k.place) != apart {
-						found = append(found, strayed{copy: other, how: useChanged, span: list[id].lit})
+					first, last := other, id
+					if k.late {
+						first, last = id, other
+					}
+					if other != id && st[other] && list[last].writes && !list[first].writes && relate(list[id].place, k.place) != apart {
+						found = append(found, strayed{copy: first, how: useChanged, span: list[last].lit})
 					}
 				}
 			}
@@ -438,6 +581,186 @@ func (c *checker) copies() {
 	for _, root := range roots {
 		c.strays(list, found[first[root]])
 	}
+}
+
+// pending returns, for each holder, the local that stands for the deferred call which reaches it when
+// it runs, or -1: the holder of the call, and the borrows, views and function values that the call
+// was lent where they are.
+func (c *checker) pending(ls loans, lent *held, later []bool) []int32 {
+	out := []int32{}
+	for h, on := range later {
+		if on && c.isDeferHolder(ls.holders[h]) {
+			out = append(out, ls.holders[h])
+		} else {
+			out = append(out, -1)
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for id, l := range ls.list {
+			if l.place.Global || ls.number[l.place.Root] < 0 || out[ls.number[l.place.Root]] >= 0 {
+				continue
+			}
+			for h, call := range out {
+				if call >= 0 && ls.holds(lent, int32(h), int32(id)) {
+					out[ls.number[l.place.Root]] = call
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// passedAt returns which of the values that a `defer` statement hands to its function is a local, as a
+// whole, or -1.
+func passedAt(s mir.Stmt, local int32) int {
+	for i, arg := range s.Args {
+		if whole(arg) == local {
+			return i
+		}
+	}
+	return -1
+}
+
+// changedBehind reports whether the function value or the deferred call that a loan was made for
+// changes a part of what it was lent for writing, whose steps from there are given. holder says that
+// it was lent the holder of a variable that deferred literals take over, and gone that it is the
+// literal which takes the variable.
+func (c *checker) changedBehind(l loan, holder bool, part []mir.Proj) (changes bool, gone bool) {
+	for b, block := range c.f.Blocks {
+		for j, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvDefer && s.Rv != mir.RvClosure || s.Dest.Global || s.Dest.Root != l.holder {
+				continue
+			}
+			if !holder {
+				return c.changesLent(c.f, b, j, l.place, part, 0), false
+			}
+			if i := passedAt(s, l.place.Root); i >= 0 {
+				changes = c.changesTaken(s.Func, i, part, true, 0)
+				return changes, changes && c.takesAt(s, i)
+			}
+		}
+	}
+	return true, false
+}
+
+// changesLent reports whether what is made or called at a position of a function changes a part of a
+// place that it is lent for writing: a function literal may write to other parts of it alone.
+func (c *checker) changesLent(f mir.Func, b int, j int, lent mir.Place, part []mir.Proj, depth int) bool {
+	if depth > nested {
+		return true
+	}
+	fn, passed := int32(-1), []mir.Arg{}
+	if block := f.Blocks[b]; j == len(block.Stmts) {
+		if block.Term.Kind == mir.TermCall {
+			fn, passed = block.Term.Func, block.Term.Args
+		}
+	} else if s := block.Stmts[j]; s.Kind == mir.StmtAssign && (s.Rv == mir.RvClosure || s.Rv == mir.RvDefer) {
+		fn, passed = s.Func, s.Passed()
+	}
+	at := -1
+	for i, arg := range passed {
+		if arg.Value.Reads() && relate(arg.Value.Place, lent) != apart {
+			if at >= 0 || arg.Pass != mir.PassInout || relate(arg.Value.Place, lent) != same {
+				return true // it reaches the place in more than one way
+			}
+			at = i
+		}
+	}
+	if fn < 0 || int(fn) >= len(c.p.Funcs) {
+		return true
+	}
+	if at < 0 {
+		found, changes := c.changesThrough(f, passed, lent, part, depth)
+		return changes || !found
+	}
+	if callee := c.p.Funcs[fn]; callee.Made && at < len(callee.Params) {
+		// What cb makes for a deferred call hands what it is lent on to the literal.
+		for i, block := range callee.Blocks {
+			for _, arg := range block.Term.Args {
+				if block.Term.Kind == mir.TermCall && whole(arg.Value) == callee.Params[at] {
+					return c.changesLent(callee, i, len(block.Stmts), mir.LocalPlace(callee.Params[at]), part, depth+1)
+				}
+			}
+		}
+		return true
+	}
+	if at >= int(c.p.Funcs[fn].Captures) || c.p.Funcs[fn].Bound {
+		return true // a function that is called with the place
+	}
+	return c.changesTaken(fn, at, part, false, depth+1)
+}
+
+// changesThrough follows a place that was lent for writing to a function value, as to the variable of
+// `h := func() { p.n++ }`, into a statement that is passed the function value: `defer h()`, or a
+// literal that calls it. It reports whether what is passed leads to the place, and whether it can
+// change the part.
+func (c *checker) changesThrough(f mir.Func, passed []mir.Arg, lent mir.Place, part []mir.Proj, depth int) (found bool, changes bool) {
+	if depth > nested {
+		return true, true
+	}
+	T := c.p.Types
+	ls := borrows(c.p, f)
+	for _, arg := range passed {
+		if !arg.Value.Reads() || arg.Value.Place.Global {
+			continue
+		}
+		by := f.Locals[arg.Value.Place.Root]
+		if by.Kind == mir.LocalParam || !by.Ref && !by.Dependent && !by.Carried && !T.HoldsBorrow(by.Type) {
+			continue // it borrows nothing of this function
+		}
+		made, b, j, known := ls.literal(arg.Value.Place.Root)
+		if !known {
+			return true, true
+		}
+		leads := false
+		for _, taken := range made.Passed() {
+			leads = leads || taken.Value.Reads() && relate(taken.Value.Place, lent) != apart
+		}
+		if leads {
+			changes = c.changesLent(f, b, j, lent, part, depth+1)
+		} else {
+			leads, changes = c.changesThrough(f, made.Passed(), lent, part, depth+1)
+		}
+		found = found || leads
+		if changes {
+			return true, true
+		}
+	}
+	return found, false
+}
+
+// handsLate reports whether a statement is one of the two that hand a variable to the deferred
+// literals which take it over: the one that moves it into its holder, where the function is left, and
+// the one in front of a `defer` statement that asks for a value in it.
+func (c *checker) handsLate(stmts []mir.Stmt, j int, holders []holding) bool {
+	s := stmts[j]
+	if s.Kind != mir.StmtAssign && s.Kind != mir.StmtBorrow || s.Dest.Global {
+		return false
+	}
+	for _, h := range holders {
+		if s.Kind == mir.StmtAssign {
+			if s.Dest.Root == h.local && fills(c.f, s) {
+				return true
+			}
+			continue
+		}
+		if c.f.Locals[s.Dest.Root].Name != "" || relate(s.Base, h.place) == apart {
+			continue
+		}
+		for _, next := range stmts[j+1:] {
+			if next.Kind != mir.StmtAssign || next.Rv != mir.RvDefer {
+				continue
+			}
+			if i := passedAt(next, h.local); i >= 0 && next.Args[i].Span == s.Span {
+				return true
+			}
+			break
+		}
+	}
+	return false
 }
 
 // lent reports whether a local is a parameter that the caller lent for writing: an
@@ -560,6 +883,167 @@ func (c *checker) callers(k kept) {
 	c.diags = append(c.diags, d)
 }
 
+// givenToChange reports whether the move of a place at a position of a function gives it to a function
+// value that changes a part of it, whose steps from the place are given: a literal that writes to the
+// part, or gives it away to be written, or a kept method value or a goroutine whose method takes it
+// as `inout`.
+func (c *checker) givenToChange(f mir.Func, b int, j int, moved mir.Place, part []mir.Proj, depth int) bool {
+	if depth > nested {
+		return true // what is not known is reported, as an assignment is
+	}
+	block := f.Blocks[b]
+	given := func(args []mir.Arg) int {
+		for i, arg := range args {
+			if arg.Value.Kind == mir.OperandMove && !arg.Value.Place.Global && relate(arg.Value.Place, moved) != apart {
+				return i
+			}
+		}
+		return -1
+	}
+	if j == len(block.Stmts) {
+		t := block.Term
+		i := given(t.Args)
+		return i >= 0 && t.Kind == mir.TermCall && c.changesTaken(t.Func, i, part, false, depth)
+	}
+	s := block.Stmts[j]
+	switch {
+	case s.Kind != mir.StmtAssign:
+		return false
+	case s.Rv == mir.RvClosure || s.Rv == mir.RvDefer:
+		i := given(s.Passed())
+		return i >= 0 && c.changesTaken(s.Func, i, part, false, depth)
+	case s.Rv != mir.RvBuild || s.Dest.Global || !f.Locals[s.Dest.Root].Slot:
+		return false
+	}
+	// The slot goes into the function value, or into the call of the literal, a little later. That of a
+	// variable which deferred literals take over goes to each literal that uses the variable: one of
+	// them takes it, and any of them may change it before.
+	handed := func(args []mir.Arg) int {
+		for i, arg := range args {
+			if arg.Value.Reads() && !arg.Value.Place.Global && arg.Value.Place.Root == s.Dest.Root {
+				return i
+			}
+		}
+		return -1
+	}
+	found := false
+	for _, block := range f.Blocks {
+		for _, next := range block.Stmts {
+			if next.Kind != mir.StmtAssign || next.Rv != mir.RvClosure && next.Rv != mir.RvDefer {
+				continue
+			}
+			if i := handed(next.Passed()); i >= 0 {
+				if c.changesTaken(next.Func, i, part, true, depth) {
+					return true
+				}
+				found = true
+			}
+		}
+		if i := handed(block.Term.Args); i >= 0 && block.Term.Kind == mir.TermCall {
+			if c.changesTaken(block.Term.Func, i, part, true, depth) {
+				return true
+			}
+			found = true
+		}
+	}
+	return !found
+}
+
+// changesTaken reports whether a function changes a part of what it takes over with one of its
+// captures. slot says that it is handed the value in a slot, and takes it out of there into a variable
+// of its own. Of the deferred literals that are handed a variable, only one takes it, and the others
+// use it in the slot.
+func (c *checker) changesTaken(fn int32, i int, part []mir.Proj, slot bool, depth int) bool {
+	if fn < 0 || int(fn) >= len(c.p.Funcs) || i >= len(c.p.Funcs[fn].Params) {
+		return true
+	}
+	f := c.p.Funcs[fn]
+	if slot && f.Made {
+		// What cb makes for a deferred call hands the slot on to the literal.
+		for _, block := range f.Blocks {
+			if block.Term.Kind != mir.TermCall {
+				continue
+			}
+			for k, arg := range block.Term.Args {
+				if whole(arg.Value) == f.Params[i] {
+					return c.changesTaken(block.Term.Func, k, part, slot, depth+1)
+				}
+			}
+		}
+	}
+	taken, own := int32(-1), f.Params[i]
+	if !slot && i >= int(f.Captures) {
+		return false
+	}
+	if slot {
+		own = -1
+		for _, block := range f.Blocks {
+			for _, s := range block.Stmts {
+				switch {
+				case s.Kind != mir.StmtAssign || s.Dest.Global:
+				case s.Rv == mir.RvReplace && !s.Base.Global && s.Base.Root == f.Params[i] && len(s.Base.Proj) == 0:
+					taken = s.Dest.Root // the slot itself: `replace(&p.list, v)` takes a part of what is in it
+				case s.Rv == mir.RvUse && taken >= 0 && s.A.Kind == mir.OperandMove && !s.A.Place.Global && s.A.Place.Root == taken:
+					own = s.Dest.Root
+				}
+			}
+		}
+		if own < 0 && f.Locals[f.Params[i]].Holder == mir.NotHolder {
+			return true
+		}
+	}
+	asked := mir.Place{Root: own, Proj: part}
+	if own < 0 {
+		own = f.Params[i]
+		asked = under(mir.Payload(own, mir.AltPresent), asked)
+	}
+	if slot || f.Once {
+		// It runs once, so a literal inside it that changes a copy of the part is not reported where
+		// this one is checked.
+		for _, k := range c.within(fn, own, depth+1) {
+			if k.writes && relate(mir.Place{Root: own, Proj: k.place.Proj}, asked) != apart {
+				return true
+			}
+		}
+	}
+	ls := borrows(c.p, f)
+	for b, block := range f.Blocks {
+		for j := 0; j <= len(block.Stmts); j++ {
+			for _, a := range ls.accesses(b, j) {
+				if a.how == accFree || relate(a.place, asked) == apart {
+					continue
+				}
+				if a.how == accMove {
+					if c.givenToChange(f, b, j, a.place, steps(a.place, asked), depth+1) {
+						return true
+					}
+					continue
+				}
+				if (a.how == accBorrowMut || a.how == accLendMut) && !c.changesLent(f, b, j, a.place, steps(a.place, asked), depth+1) {
+					continue
+				}
+				first := slot && len(a.place.Proj) == 0 && j < len(block.Stmts) && block.Stmts[j].Rv == mir.RvUse && block.Stmts[j].A.Reads() && block.Stmts[j].A.Place.Root == taken
+				if a.how.changes() && !first {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// steps returns what leads from a place to a part of it, and nothing where the second is all of the
+// first, or more.
+func steps(from mir.Place, to mir.Place) []mir.Proj {
+	out := []mir.Proj{}
+	for i, p := range to.Proj {
+		if i >= len(from.Proj) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // capture reports whether a local is a parameter that stands for a variable the
 // function literal captured.
 func (c *checker) capture(local int32) bool {
@@ -593,6 +1077,9 @@ func (c *checker) word(lit source.Span) source.Span {
 // strays reports one use of a variable that a function literal holds a copy of.
 func (c *checker) strays(list []kept, x strayed) {
 	k := list[x.copy]
+	if x.how == useHeld && covers(k.lit, x.span) || x.how == useThrough && covers(k.lit, x.made) {
+		x.how, x.span = useHeld, k.lit // what this literal uses itself, when it is made once more
+	}
 	text, _, _ := c.name(k.place)
 	name := "`" + text + "`"
 	t := c.p.Types.String(mir.PlaceType(c.p, c.f, k.place))
@@ -613,10 +1100,18 @@ func (c *checker) strays(list []kept, x strayed) {
 	// The use, when it is a function value that is made: a literal or a method value.
 	user, another, at := "literal", "another function literal", c.word(x.span)
 	switch {
+	case x.runs:
+		user, another, at = "goroutine", "a goroutine", x.span
+		if k.method == "" && !k.started {
+			other = "the literal"
+		}
 	case x.bound && k.method != "":
 		user, another, other, at = "method value", "another method value", "the other one", x.span
 	case x.bound:
-		user, another, other, at = "method value", "a method value", "the literal", x.span
+		user, another, at = "method value", "a method value", x.span
+		if !k.started {
+			other = "the literal"
+		}
 	case k.method != "":
 		another = "a function literal"
 	}
@@ -704,6 +1199,15 @@ func (c *checker) strays(list []kept, x strayed) {
 	notes = append(notes, d.Notes...)
 	d.Notes = notes
 	switch {
+	case x.gone:
+		before := "the literal is made"
+		switch {
+		case k.method != "":
+			before = "the method value is made"
+		case k.started:
+			before = "the `go` statement"
+		}
+		d.Help = []string{"nothing can use " + name + " once it is given away: copy it before " + before + ", and use the copy there: `mine := " + text + "`"}
 	case (k.started || k.shipped) && k.writes:
 		alone := "then nothing else uses " + name + " once it is started"
 		switch {
@@ -750,6 +1254,11 @@ func (c *checker) strays(list []kept, x strayed) {
 	c.diags = append(c.diags, d)
 }
 
+// covers reports whether a span is a part of another one.
+func covers(all source.Span, part source.Span) bool {
+	return all.Start <= part.Start && part.End <= all.End && part.End > part.Start
+}
+
 // through writes the words for a variable that is reached, after a literal took a copy
 // of it, through something that was given the variable before: a borrow, a window, a
 // function value that borrows it, or a deferred call.
@@ -757,15 +1266,26 @@ func (c *checker) through(d *diag.Diagnostic, x strayed, name string, holds stri
 	holder, _, named := c.name(mir.LocalPlace(x.user))
 	reads := "this reads the " + name + " of the function, which the " + what + " never changes"
 	changes := "what this does to " + name + " does not reach the copy the " + what + " holds"
-	switch x.via {
-	case viaDefer:
+	if at := c.deferredAt(x.user); x.via == viaDefer || at.End > at.Start {
 		d.Message = name + " is read by a deferred call after " + holds
 		d.Primary = diag.Label{Span: x.made, Text: "this runs when the function returns: it reads the " + name + " of the function, which the " + what + " never changes"}
 		if x.writes {
 			d.Message = name + " is changed by a deferred call after " + holds
 			d.Primary.Text = "this runs when the function returns: what it does to " + name + " does not reach the copy the " + what + " holds"
 		}
+		if x.via == viaDefer {
+			return
+		}
+		// The call reaches the variable through something that was made before it.
+		d.Primary.Span = at
+		label := diag.Label{Span: x.made, Text: "it reaches " + name + " through the borrow that is made here"}
+		if x.via == viaClosure || x.via == viaMethod {
+			label.Text = "it calls the function value that is made here, which uses the " + name + " of the function, not a copy"
+		}
+		d.Related = append(d.Related, label)
 		return
+	}
+	switch x.via {
 	case viaClosure, viaMethod:
 		when, label := "a function value made before is called", "a function value is made here, before the "+what+": it uses the "+name+" of the function, not a copy"
 		if named {
@@ -791,6 +1311,21 @@ func (c *checker) through(d *diag.Diagnostic, x strayed, name string, holds stri
 		d.Primary.Text = changes
 	}
 	d.Related = append(d.Related, diag.Label{Span: x.made, Text: label})
+}
+
+// deferredAt returns the word `defer` of the statement whose call a local stands for, or no span.
+func (c *checker) deferredAt(local int32) source.Span {
+	if !c.isDeferHolder(local) {
+		return source.Span{}
+	}
+	for _, block := range c.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvDefer && !s.Dest.Global && s.Dest.Root == local {
+				return source.Span{Start: s.Span.Start, End: s.Span.Start + len("defer")}
+			}
+		}
+	}
+	return source.Span{}
 }
 
 // parameterFor returns a name for the parameter that would take a place of the

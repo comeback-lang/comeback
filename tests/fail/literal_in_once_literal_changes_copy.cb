@@ -1,0 +1,25 @@
+package main
+
+type Num struct{ a, b int }
+
+func call(f sink once func()) { f() }
+
+// Each literal runs once, so nothing is wrong inside: what the innermost one changes is lost for the
+// function around them all.
+func main() {
+	n := 0
+	call(func() { call(func() { n++ }) })
+	println(n)
+
+	p := Num{a: 1}
+	go func() {
+		println(p.b)
+		go func() { p.a = 9 }()
+	}()
+	println(p.a)
+
+	m := 0
+	get := []func() int{func() int { return m }}
+	call(func() { call(func() { call(func() { m = 5 }) }) })
+	println(get[0]())
+}

@@ -488,7 +488,7 @@ func (c *checker) loopBody(node int32) operand {
 		// part of its text.
 		list, seen := f.Captures, map[string]bool{}
 		for _, held := range list {
-			seen[c.text(held.Node)] = true
+			seen[c.placeKey(held.Node)] = true
 		}
 		for i := 0; i < count; i++ {
 			c.capturesIn(c.tree.ListAt(r.A, i), fi, &list, seen)

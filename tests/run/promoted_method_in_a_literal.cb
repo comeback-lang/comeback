@@ -1,0 +1,134 @@
+package main
+
+import "runtime"
+
+// A method of an embedded value is called on that value, and a function literal that calls one
+// takes the value that the method is reached through as it takes any other: a struct field by
+// field, and what a pointer owns or a shared value leads to with the pointer.
+
+type File struct{ fd int }
+
+func (f inout File) cleanup() { println("closed", f.fd) }
+
+func (f File) read() int { return f.fd }
+
+type Conn struct {
+	File
+	id int
+}
+
+func (c inout Conn) cleanup() { println("connection", c.id, "ends") }
+
+type Buffer struct{ lines []string }
+
+func (b inout Buffer) add(line string) { b.lines = append(b.lines, line) }
+
+func (b Buffer) has(line string) bool {
+	for _, l := range b.lines {
+		if l == line {
+			return true
+		}
+	}
+	return false
+}
+
+func (b Buffer) size() int { return len(b.lines) }
+
+type Connection struct {
+	Buffer
+	retries int
+}
+
+type Settings struct {
+	primaryConnection   Connection
+	secondaryConnection Connection
+}
+
+type Point struct{ x, y int }
+
+func (p Point) sum() int { return p.x + p.y }
+
+func (p Point) show(word string) { println(word, p.x, p.y) }
+
+type Pixel struct {
+	Point
+	color int
+}
+
+func once(f sink once func()) { f() }
+
+func now(f func()) { f() }
+
+func reader() func() int {
+	c := new(Conn{File: File{fd: 4}, id: 1})
+	return func() int { return c.read() }
+}
+
+func sizeOf(c *Connection) (func() int) from c {
+	return func() int { return c.size() }
+}
+
+// pointers holds what a pointer owns until the literal is freed.
+func pointers() {
+	r := reader()
+	println("made", r())
+	c := new(Conn{File: File{fd: 5}, id: 2})
+	once(func() { println(c.read()) })
+	println("after")
+	d := new(Connection{retries: 3})
+	size := sizeOf(d)
+	println(size(), d.retries)
+}
+
+func shares() {
+	app := shared(Connection{Buffer: Buffer{lines: []string{"x"}}, retries: 3})
+	tests := []func(line string) bool{func(line string) bool { return app.has(line) }}
+	println(tests[0]("x"), tests[0]("y"), app.retries, app.size())
+}
+
+// fields calls the method on a part of a variable whose name is long: two places are never taken for
+// one.
+func fields() {
+	currentServerSettings := Settings{primaryConnection: Connection{retries: 2}, secondaryConnection: Connection{retries: 7}}
+	now(func() {
+		currentServerSettings.primaryConnection.add("x")
+		currentServerSettings.secondaryConnection.add("y")
+		currentServerSettings.secondaryConnection.add("z")
+		println(currentServerSettings.primaryConnection.retries, currentServerSettings.secondaryConnection.retries)
+	})
+	println(currentServerSettings.primaryConnection.size(), currentServerSettings.secondaryConnection.size())
+	// The buffer is taken, and the count that stands beside it stays.
+	once(func() { currentServerSettings.primaryConnection.add("w") })
+	println(currentServerSettings.primaryConnection.retries, currentServerSettings.secondaryConnection.size())
+	once(func() {
+		add := currentServerSettings.secondaryConnection.add
+		add("v")
+	})
+	println(currentServerSettings.secondaryConnection.retries)
+}
+
+// later calls or keeps the method where it is given to somebody.
+func later() {
+	px := Pixel{Point: Point{x: 1, y: 2}, color: 3}
+	now(func() { go px.show("goroutine") })
+	now(func() { defer px.show("deferred") })
+	now(func() {
+		sums := []func() int{px.sum}
+		println(sums[0](), px.color)
+	})
+	for i := range 2 {
+		now(func() { println((px.sum)() + i) })
+	}
+	runtime.Yield()
+	dots := shared(px)
+	now(func() { go dots.show("shared") })
+	runtime.Yield()
+	println(px.color)
+}
+
+func main() {
+	pointers()
+	shares()
+	fields()
+	later()
+}

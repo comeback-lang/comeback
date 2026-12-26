@@ -1,0 +1,78 @@
+package main
+
+type Runs struct{ tasks []mutating func() }
+
+func once(f sink once func()) { f() }
+
+// What a literal inside a deferred one changes is a copy of the variable around both.
+func kept() {
+	hits := 0
+	func() {
+		defer func() {
+			tasks := []mutating func(){func() { hits++ }}
+			tasks[0]()
+		}()
+	}()
+	println(hits)
+}
+
+func given() {
+	hits := 0
+	defer func() { println(hits) }()
+	defer func() {
+		once(func() { hits++ })
+	}()
+}
+
+func result() (n int) {
+	defer func() {
+		runs := Runs{tasks: []mutating func(){func() { n = 7 }}}
+		runs.tasks[0]()
+	}()
+	return 1
+}
+
+// The literal around the deferred one runs twice, and the second run reads what the first one left.
+func runs() {
+	n := 0
+	twice := []mutating func(){func() {
+		defer func() {
+			once(func() { n++ })
+		}()
+		println(n)
+	}}
+	twice[0]()
+	twice[0]()
+}
+
+// The deferred call that comes last in the function runs first.
+func two() {
+	all := []func() int{}
+	n := 0
+	defer func() { println(all[0]()) }()
+	defer func() {
+		once(func() { n++ })
+	}()
+	defer func() {
+		all = append(all, func() int { return n })
+	}()
+}
+
+func loop() {
+	n := 0
+	println(n)
+	for range 3 {
+		defer func() {
+			once(func() { n++ })
+		}()
+	}
+}
+
+func main() {
+	kept()
+	given()
+	println(result())
+	runs()
+	two()
+	loop()
+}

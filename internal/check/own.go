@@ -3319,6 +3319,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	} else if c.cloneable(x.typ) {
 		help = append(help, "to store a copy of its own, write `clone("+place+")`")
 	}
+	if how == capturing && c.partCopied != "" && !c.cloneable(x.typ) {
+		help = append(help, "to give the "+pick(c.started != "", "goroutine", "function")+" a copy of what it uses of `"+text+"`, make it before the literal and use that inside, as in `mine := "+c.partCopied+"`")
+	}
 	if strings.HasPrefix(how, methodHeld) && o.call != 0 && c.cursorRead(o.call) != 0 {
 		help = append(help, "or write a function literal that calls the method: it holds the cursor, and borrows the graph as that does")
 	}
@@ -3365,9 +3368,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	if strings.Contains(from, "`, whose type `") {
 		d.Notes = append(d.Notes, "the cleanup method runs when the owner of the value dies, and it must find every field in place")
 	}
-	if how == capturing && c.partUsed != 0 {
-		d.Related = append(d.Related, diag.Label{Span: c.span(c.partUsed), Text: "the literal uses `" + c.text(c.partUsed) + "`, a part of `" + text + "`"})
-		d.Notes = append(d.Notes, "a function literal that escapes takes a value with a cleanup method whole, also where it uses only a part of it: the value is then cleaned up with the literal, and not while the literal can still be called")
+	if how == capturing && c.partly.Part != 0 {
+		d.Related = append(d.Related, c.usedPart(c.partly))
+		d.Notes = append(d.Notes, takesWhole)
 	}
 	if how == capturing && c.escapesAt != 0 {
 		text := "the function literal is not only called here: it is stored, returned or given away, so it owns what it captures"
@@ -3836,6 +3839,11 @@ func (c *checker) changes(obj int32, node int32, how uint8) {
 			continue
 		}
 		for fi := c.fn; fi >= 0 && fi != at.Func && c.info.Funcs[fi].Lit; fi = c.info.Funcs[fi].Outer {
+			part := node
+			if root != obj {
+				part = 0
+			}
+			c.litParts[fi] = append(c.litParts[fi], part)
 			if !c.info.Funcs[fi].Mutates {
 				c.info.Funcs[fi].Mutates = true
 				c.info.Funcs[fi].MutatesAt, c.info.Funcs[fi].MutatesWhat, c.info.Funcs[fi].MutatesHow = node, root, how

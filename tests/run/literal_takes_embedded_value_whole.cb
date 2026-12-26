@@ -1,0 +1,66 @@
+package main
+
+// A field of an embedded value is reached without naming that value. A function literal that
+// outlives the call takes the value whole all the same when it has a cleanup method, as where the
+// program writes each step.
+
+type File struct {
+	fd    int
+	lines []string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.fd, len(f.lines))
+	f.fd = -1
+}
+
+func (f inout File) add(line string) { f.lines = append(f.lines, line) }
+
+type Conn struct {
+	File
+	k int
+}
+
+// Outer embeds a value that embeds the one with the cleanup method.
+type Outer struct {
+	Conn
+	name string
+}
+
+func call(f sink once func()) { f() }
+
+func size(f File) int { return len(f.lines) }
+
+func reads(fd int) func() int {
+	c := Conn{File: File{fd: fd}, k: 1}
+	return func() int { return c.fd }
+}
+
+func writes() mutating func() int {
+	o := Outer{Conn: Conn{File: File{fd: 10}, k: 1}, name: "o"}
+	return func() int {
+		o.fd++
+		return o.fd
+	}
+}
+
+func main() {
+	f := reads(3)
+	println("made", f(), f())
+
+	g := writes()
+	println(g(), g(), g())
+
+	// What is not a part of the embedded value stays, and so does what stands beside it.
+	o := Outer{Conn: Conn{File: File{fd: 20}, k: 5}, name: "left"}
+	call(func() {
+		o.add("x")
+		o.lines = append(o.lines, "y")
+		println(o.fd, len(o.lines), size(o.File))
+	})
+	println(o.name)
+
+	c := Conn{File: File{fd: 30}, k: 6}
+	call(func() { c.fd = 31 })
+	println("the rest", c.k)
+}

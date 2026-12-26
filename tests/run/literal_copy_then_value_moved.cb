@@ -1,0 +1,58 @@
+package main
+
+import "runtime"
+
+// A function literal holds a copy of a field. Moving the value away afterwards assigns nothing, so
+// the copy is what the value has, wherever it went.
+
+type Page struct {
+	n     int
+	lines []string
+}
+
+func (p Page) size() int { return len(p.lines) }
+
+func once(f sink once func()) { f() }
+
+func keep(p sink Page) { println("kept", p.n, len(p.lines)) }
+
+func main() {
+	p := Page{n: 1, lines: []string{"a"}}
+	f := func() int { return p.n }
+	fs := []func() int{f}
+	q := p
+	println(fs[0](), q.n)
+
+	r := Page{n: 2, lines: []string{"b", "c"}}
+	gs := []func() int{func() int { return r.n }}
+	keep(r)
+	println(gs[0]())
+
+	// The change of the one that has the value now is no change of the copy, as in Go.
+	s := Page{n: 3}
+	hs := []func() int{func() int { return s.n }}
+	t := s
+	t.n = 4
+	println(hs[0](), t.n)
+
+	// A function value that takes it over and only reads it, or gives it on, changes nothing.
+	u := Page{n: 5, lines: []string{"d"}}
+	us := []func() int{func() int { return u.n }}
+	once(func() {
+		v := u
+		v.n = 6
+		println(v.n)
+	})
+	w := Page{n: 7, lines: []string{"e", "f"}}
+	ws := []func() int{func() int { return w.n }}
+	sizes := []func() int{w.size}
+	println(us[0](), ws[0](), sizes[0]())
+	x := Page{n: 8}
+	xs := []func() int{func() int { return x.n }}
+	go keep(x)
+	y := Page{n: 9}
+	ys := []func() int{func() int { return y.n }}
+	go func() { println("goroutine", y.n, y.size()) }()
+	runtime.Yield()
+	println(xs[0](), ys[0]())
+}
