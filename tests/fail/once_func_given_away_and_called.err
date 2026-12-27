@@ -7,7 +7,7 @@ error[E0703]: `j.run` is called a second time, and a `once func` is called at mo
   |     ^^^^^ this calls `j.run` again
   |
 note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
-help: remove one of the two calls, or declare the type without `once` where the function has to be called more than once: what is stored there then gives away nothing that it captured
+help: remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured
 
 error[E0703]: `f` is used after it was moved
   at fail/once_func_given_away_and_called.cb:14:2
@@ -64,7 +64,7 @@ error[E0703]: `f` is called a second time, and a `once func` is called at most o
    |     ^ this calls `f` again
    |
 note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
-help: remove one of the two calls, or declare the type without `once` where the function has to be called more than once: what is stored there then gives away nothing that it captured
+help: remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured
 
 error[E0703]: `f` is called again in a later turn of the loop, and a `once func` is called at most once
   at fail/once_func_given_away_and_called.cb:42:3

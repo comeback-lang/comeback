@@ -7,7 +7,7 @@ error[E0703]: `f` is called a second time, and a `once func` is called at most o
    |         ^ the function that `f` is given to here calls it again
    |
 note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
-help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+help: remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured
 
 error[E0703]: `f` is called a second time, and a `once func` is called at most once
   at fail/once_func_owned_and_given_twice.cb:18:2
@@ -18,7 +18,7 @@ error[E0703]: `f` is called a second time, and a `once func` is called at most o
    |     ^ this calls `f` again
    |
 note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
-help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+help: remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured
 
 error[E0703]: `f` is given away after it was called, and a `once func` is called at most once
   at fail/once_func_owned_and_given_twice.cb:23:7

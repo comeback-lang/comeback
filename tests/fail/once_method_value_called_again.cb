@@ -1,0 +1,31 @@
+package main
+
+// A variable of the type `once func()` that holds a method value is used up by a call, and borrows the
+// receiver until then.
+type Name struct {
+	text  string
+	parts []int
+}
+
+func (n Name) Say() { println(n.text, len(n.parts)) }
+
+func run(f once func()) { f() }
+
+func eat(f sink once func()) { f() }
+
+func main() {
+	n := Name{text: "n", parts: []int{1}}
+	var a once func() = n.Say
+	a()
+	a()
+	var b once func() = n.Say
+	run(b)
+	b()
+	var c once func() = n.Say
+	for range 3 {
+		c()
+	}
+	var d once func() = n.Say
+	eat(d)
+	println(n.text)
+}

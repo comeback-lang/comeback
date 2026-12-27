@@ -54,13 +54,13 @@ var onceRules = []bodyRule{
 	},
 	{
 		section: onceType, rule: "Any function of the same parameters and results can be given for it: a named one, a method value, one that a variable holds. In the type of another function the word is a part of that type",
-		accepts: []use{{"once_called_and_given_on", "run(inc)\n\tinc()"}, {"once_called_and_given_on", "run(plain)"}, {"once_called_and_given_on", "run(f.Show)"}, {"once_called_and_given_on", "hold(func(f once func()) { f() })"}},
+		accepts: []use{{"once_called_and_given_on", "run(inc)\n\tinc()"}, {"once_called_and_given_on", "run(plain)"}, {"once_called_and_given_on", "run(f.Show)"}, {"once_method_value_in_a_variable", "var a once func() = t.Say"}, {"once_method_value_in_a_variable", "var h once func() = file.Say"}, {"once_called_and_given_on", "hold(func(f once func()) { f() })"}},
 		fails:   []string{"once_func_type_differs", "once_func_type_under_a_name", "once_func_missing_in_interface"},
 	},
 	{
 		section: onceUse, rule: "A call uses the parameter up, and so does giving it to a function that calls it at most once. A second use on any way through the function is refused",
 		accepts: []use{{"once_called_and_given_on", "if first {\n\t\tf()\n\t\treturn\n\t}"}, {"once_called_and_given_on", "run(f)"}, {"once_called_and_given_on", "return f(&m.v)"}, {"once_owned_and_lent_on", "func lent(f sink once func()) {\n\trun(f)"}, {"once_owned_and_lent_on", "r.Run(f)"}},
-		fails:   []string{"once_func_called_twice", "once_func_owned_and_given_twice", "once_func_twice_in_one_call", "once_func_given_away_and_called", "once_literal_called_twice"},
+		fails:   []string{"once_func_called_twice", "once_func_owned_and_given_twice", "once_func_twice_in_one_call", "once_func_given_away_and_called", "once_literal_called_twice", "once_method_value_called_again", "once_method_value_receiver_changed"},
 	},
 	{
 		section: onceUse, rule: "It is given to a function that calls it at most once from any place that can give it away, also under another name for its type. A value that it was a part of is whole again once it is given another one",

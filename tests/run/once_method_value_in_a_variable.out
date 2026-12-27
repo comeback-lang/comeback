@@ -1,0 +1,18 @@
+1
+tag 1
+say called 1
+2
+say called 2
+5
+say plain 1
+own 7
+say file 1
+say called 2
+1
+say returned 1
+tag 1
+say generic 1
+2
+left
+say never called 2
+closed file

@@ -1,0 +1,21 @@
+package main
+
+// A method value in a variable of the type `once func()` borrows its receiver until it is called.
+type Name struct {
+	parts []int
+}
+
+func (n Name) Say() { println(len(n.parts)) }
+
+func (n inout Name) Grow() { n.parts = append(n.parts, 1) }
+
+func main() {
+	n := Name{parts: []int{1}}
+	var a once func() = n.Say
+	n.Grow()
+	a()
+	n.Grow()
+	var b once func() = n.Grow
+	println(len(n.parts))
+	b()
+}

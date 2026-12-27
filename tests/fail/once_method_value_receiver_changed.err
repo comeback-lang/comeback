@@ -1,0 +1,30 @@
+error[E0810]: `n` is lent for writing while `a` holds it as its receiver
+  at fail/once_method_value_receiver_changed.cb:15:2
+   |
+14 |     var a once func() = n.Say
+   |                         ~ the method value borrows `n` here
+15 |     n.Grow()
+   |     ^ `n` is lent for writing here: the call may change it
+16 |     a()
+   |     ~~~ `a` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `a` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `n.parts` is read while `b` holds `n` as its receiver for writing
+  at fail/once_method_value_receiver_changed.cb:19:14
+   |
+18 |     var b once func() = n.Grow
+   |                         ~ the method value borrows `n` here, and its method changes it
+19 |     println(len(n.parts))
+   |                 ^^^^^^^ `n.parts` is read here
+20 |     b()
+   |     ~~~ `b` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `b` for the last time before this, or reach the value through `b` until then
+
+cb: found 2 errors; run `cb explain E0810` to read more about the first

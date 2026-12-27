@@ -1,0 +1,100 @@
+package main
+
+// A method value that a variable holds as a `once func`: it borrows its receiver for as long as the
+// variable is only called or lent, and owns it where the variable is given away.
+type Name struct {
+	text  string
+	parts []int
+}
+
+func (n Name) Say() { println("say", n.text, len(n.parts)) }
+
+func (n inout Name) Grow() { n.parts = append(n.parts, 1) }
+
+func (n Name) Count(more int) int { return len(n.parts) + more }
+
+type Tag struct {
+	id int
+}
+
+func (t Tag) Say() { println("tag", t.id) }
+
+type Plain struct {
+	Name
+	n int
+}
+
+type File struct {
+	Name
+	n int
+}
+
+func (f inout File) cleanup() { println("closed", f.text) }
+
+func (f File) Own() { println("own", f.n) }
+
+func named(text string) Name { return Name{text: text, parts: []int{1}} }
+
+func run(f once func()) { f() }
+
+func eat(f sink once func()) { f() }
+
+func leave(f sink once func()) { println("left") }
+
+func held() (once func()) {
+	n := named("returned")
+	g := (once func())(n.Say)
+	return g
+}
+
+func generic[T interface { Say() }](x T) {
+	var g once func() = x.Say
+	g()
+}
+
+func main() {
+	t := Tag{id: 1}
+	var a once func() = t.Say
+	println(t.id)
+	a()
+	n := named("called")
+	var b once func() = n.Say
+	b()
+	var c once func() = n.Grow
+	c()
+	println(len(n.parts))
+	var d once func() = n.Say
+	run(d)
+	var e once func(int) int = n.Count
+	println(e(3))
+	p := Plain{Name: named("plain"), n: 1}
+	var f once func() = p.Say
+	f()
+	file := File{Name: named("file"), n: 7}
+	var g once func() = file.Own
+	g()
+	var h once func() = file.Say
+	h()
+	var i once func() = n.Say
+	eat(i)
+	m := named("never called")
+	var j once func() = m.Say
+	println(len(m.parts))
+	if len(m.parts) > 1 {
+		j()
+	}
+	held()()
+	generic(t)
+	generic(named("generic"))
+	for k := range 2 {
+		var l once func() = m.Grow
+		if k == 0 {
+			l()
+		}
+	}
+	println(len(m.parts))
+	var q once func() = m.Say
+	defer q()
+	var r once func() = t.Say
+	leave(r)
+}

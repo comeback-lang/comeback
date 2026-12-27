@@ -681,10 +681,9 @@ func (c *checker) calledTwice(facts Facts, pr problem, name string, again bool, 
 		d.Help = []string{"give " + name + " its next function in the function that declares it: `" + strings.Trim(name, "`") + " = ...`"}
 	case len(gives) > 0:
 		d.Help = []string{"remove one of the two calls"}
-	case move.place.Global || c.f.Locals[move.place.Root].Kind != mir.LocalParam && c.f.Locals[move.place.Root].Once == 0 || len(move.place.Proj) > 0:
-		d.Help = []string{"remove one of the two calls, or declare the type without `once` where the function has to be called more than once: what is stored there then gives away nothing that it captured"}
 	default:
-		d.Help = []string{"remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured"}
+		// The function is one that a parameter, a variable or a field holds, also seen from a literal.
+		d.Help = []string{"remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured"}
 	}
 	d.Help = append(d.Help, keep...)
 	c.diags = append(c.diags, d)

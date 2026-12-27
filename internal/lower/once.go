@@ -29,7 +29,8 @@ import (
 
 // calledOnce reports whether a variable holds a `once func` that it does not own, and may
 // call: a parameter in the default mode, or a variable with a literal that borrows what it
-// captured. A parameter that generic code declares with a type parameter is only read.
+// captured or with a method value that borrows its receiver. A parameter that generic code
+// declares with a type parameter is only read.
 func (l *lowerer) calledOnce(obj int32) bool {
 	if obj == 0 {
 		return false
@@ -38,7 +39,7 @@ func (l *lowerer) calledOnce(obj int32) bool {
 	if o.Kind != check.ObjVar || !l.info.Types.IsOnce(o.Type) {
 		return false
 	}
-	return o.Param && o.Mode == types.ModeDefault && !o.NoCall || o.Lit != 0 && !l.info.Funcs[o.Lit-1].Escapes
+	return o.Param && o.Mode == types.ModeDefault && !o.NoCall || o.Lit != 0 && !l.info.Funcs[o.Lit-1].Escapes || l.lendsReceiver(o)
 }
 
 // oneCall is the type of the temporary that stands for the one call: an array of no

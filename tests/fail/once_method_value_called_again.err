@@ -1,0 +1,45 @@
+error[E0703]: `a` is called a second time, and a `once func` is called at most once
+  at fail/once_method_value_called_again.cb:20:2
+   |
+19 |     a()
+   |     ~ `a` is called here
+20 |     a()
+   |     ^ this calls `a` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `b` is called a second time, and a `once func` is called at most once
+  at fail/once_method_value_called_again.cb:23:2
+   |
+22 |     run(b)
+   |         ~ `b` is given here to a function that calls it
+23 |     b()
+   |     ^ this calls `b` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `c` is called again in a later turn of the loop, and a `once func` is called at most once
+  at fail/once_method_value_called_again.cb:26:3
+   |
+26 |         c()
+   |         ^ a later turn of the loop comes here again, and would call `c` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: call `c` outside the loop, or leave the loop right after the call
+
+error[E0703]: `n.text` is used after `n` was moved
+  at fail/once_method_value_called_again.cb:30:10
+   |
+28 |     var d once func() = n.Say
+   |                         ~ `n` is moved here, into the method value, which may be called later and so owns what it holds
+29 |     eat(d)
+30 |     println(n.text)
+   |             ^^^^^^ `n` holds no value here
+   |
+note: a `Name` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `n`, move a copy of it: `clone(n)`
+help: use `n` before it is moved, or read the value afterwards from where it went
+
+cb: found 4 errors; run `cb explain E0703` to read more about the first

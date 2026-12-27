@@ -1386,6 +1386,12 @@ func (l *lowerer) blank(node int32) bool {
 	return l.tree.Node(node).Kind == syntax.NodeIdent && l.tree.Name(node) == "_"
 }
 
+// lendsReceiver reports whether a variable holds a method value that is only called or lent, and so
+// borrows its receiver.
+func (l *lowerer) lendsReceiver(o check.Object) bool {
+	return o.Bound != 0 && l.info.Aux[o.Bound-1] == check.ValueLent
+}
+
 // variable returns the place of the variable an object is.
 func (l *lowerer) variable(obj int32) mir.Place {
 	if l.foreign(obj) {
@@ -1412,8 +1418,7 @@ func (l *lowerer) variable(obj int32) mir.Place {
 		// variable holds it without owning anything.
 		local.Dependent = true
 	}
-	if o.Bound != 0 && l.info.Aux[o.Bound-1] == check.ValueLent {
-		// A method value that is only called or lent borrows its receiver.
+	if l.lendsReceiver(o) {
 		local.Dependent = true
 	}
 	if l.carries(o) {
