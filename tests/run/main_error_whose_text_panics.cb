@@ -1,0 +1,22 @@
+package main
+
+// The method `Error` of what `main` returned panics: the program ends by that panic, and the error
+// is cleaned up first, as everything else is that a panic passes.
+
+type Broken struct {
+	name string
+	rows []int
+}
+
+func (b inout Broken) cleanup() { println("cleanup", b.name) }
+
+func (b Broken) Error() string {
+	if b.rows[3] > 0 {
+		return "never"
+	}
+	return b.name
+}
+
+func main() ! error {
+	return Broken{name: "broken", rows: []int{1, 2, 3}}
+}

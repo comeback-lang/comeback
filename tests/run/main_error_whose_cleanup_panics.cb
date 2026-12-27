@@ -1,0 +1,16 @@
+package main
+
+// A panic that leaves the cleanup method of what `main` returned is a fatal error, as everywhere.
+
+type Broken struct {
+	name string
+	rows []int
+}
+
+func (b inout Broken) cleanup() { println("cleanup", b.name, b.rows[3]) }
+
+func (b Broken) Error() string { return b.name }
+
+func main() ! error {
+	return Broken{name: "broken", rows: []int{1, 2, 3}}
+}

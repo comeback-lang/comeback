@@ -440,6 +440,32 @@ note: a value of this type has no text: .*
 (  .*\n)*note: a function of C .*
 the program was about to end by the panic above, and a cleanup method of what it held did not return in time
 `, 1, true},
+	{"an overflow in C while the error of main is cleaned up", `type Held struct{ turns int }
+
+func (h Held) Error() string { return "held" }
+
+func (h inout Held) cleanup() {
+	for range h.turns {
+		runtime.Yield()
+	}
+}
+
+func main() (! error) {
+	at := counter()
+	go func() {
+		meet(at, 2)
+		for range 20 {
+			runtime.Yield()
+		}
+		beyond()
+	}()
+	meet(at, 2)
+	return Held{turns: 100}
+}`, 2, ``, `error: held
+fatal error: stack overflow: a goroutine may use 1 MB of stack
+(  .*\n)*note: a function of C .*
+the program was about to end with the error above, which .main. returned, and a cleanup method of what it held did not return in time
+`, 1, true},
 	{"main returns while a panic is searched for again", `func main() {
 	at := counter()
 	go recovers(at, 20)

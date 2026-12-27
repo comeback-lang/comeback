@@ -114,11 +114,12 @@ const (
 	textLeft   = 3 // the goroutine that called it was relieved of the end of the program
 )
 
-// What the method is called for. The compiler knows the first two numbers.
+// What the method is called for. The compiler knows the numbers but the third.
 const (
 	forPanic   = 1 // the text of a panic
 	forError   = 2 // the text of the error that `main` returned
 	forCleanup = 3 // the cleanup methods of what a panic held, once it is reported
+	forFailed  = 4 // those of the error that `main` returned, once its text is written
 )
 
 // What the unwinder and personality say to each other.
@@ -461,6 +462,8 @@ func writeEarlier() {
 			writeTrace(r.first, false, 0)
 		case forError:
 			write("the program was about to end with the error that `main` returned, and its method `Error` did not return in time\n")
+		case forFailed:
+			write("the program was about to end with the error above, which `main` returned, and a cleanup method of what it held did not return in time\n")
 		default:
 			write("the program was about to end by the panic above, and a cleanup method of what it held did not return in time\n")
 		}

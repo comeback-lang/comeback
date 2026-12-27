@@ -1,0 +1,29 @@
+package main
+
+// The error that `main` returns belongs to nobody else, so it is cleaned up once its text is
+// written.
+
+type Unsaved struct {
+	name  string
+	lines []string
+}
+
+func (u inout Unsaved) cleanup() { println("cleanup", u.name, len(u.lines)) }
+
+func (u Unsaved) Error() string { return u.name + " was not saved" }
+
+type Batch struct {
+	first Unsaved
+	next  Unsaved
+}
+
+func (b Batch) Error() string { return b.first.Error() + ", " + b.next.Error() }
+
+func save(name string) ! error {
+	return Unsaved{name: name, lines: []string{name + " 1", name + " 2"}}
+}
+
+func main() ! error {
+	save("a") or { println("goes on after:", err.Error()) }
+	return Batch{first: Unsaved{name: "b", lines: []string{}}, next: Unsaved{name: "c", lines: []string{"c 1"}}}
+}

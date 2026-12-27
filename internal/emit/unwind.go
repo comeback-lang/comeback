@@ -54,11 +54,12 @@ const (
 	markValue    = 256
 )
 
-// What the package `runtime` is told that a method `Error` is called for at the end of the
-// program. The file unwind.cb has the same numbers.
+// What the package `runtime` is told that a method of the program is called for at its end.
+// The file unwind.cb has the same numbers.
 const (
-	forPanic = 1
-	forError = 2
+	forPanic  = 1
+	forError  = 2
+	forFailed = 4
 )
 
 // padType is what a pad is given: the panic, and a number that nothing reads.

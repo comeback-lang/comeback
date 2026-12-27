@@ -1,0 +1,4 @@
+error: broken
+fatal error: a panic left the cleanup method `main.Broken.cleanup`
+panic: runtime error: index out of range [3] with length 3
+  at main_error_whose_cleanup_panics.cb:10:69, in main.Broken.cleanup

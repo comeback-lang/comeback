@@ -130,7 +130,7 @@ var rules = []rule{
 	},
 	{
 		section: absence, rule: "Errors from main: `func main() ! error` only; the error goes to standard error and the status is 1",
-		runs:  []use{{"main_returns_error", "func main() ! error"}, {"main_returns_success", "func main() ! error"}, {"config", "first := load(good) or return"}},
+		runs:  []use{{"main_returns_error", "func main() ! error"}, {"main_returns_success", "func main() ! error"}, {"main_error_is_cleaned_up", "return Batch{"}, {"main_error_whose_text_panics", "b.rows[3] > 0"}, {"main_error_whose_cleanup_panics", "b.rows[3])"}, {"config", "first := load(good) or return"}},
 		fails: []string{"main_with_error", "main_with_own_error_type", "init_with_error", "init_with_error_interface", "or_return_in_main"},
 	},
 

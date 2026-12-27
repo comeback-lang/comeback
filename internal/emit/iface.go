@@ -534,7 +534,7 @@ const roomsHere = "  ; the rooms"
 
 // entryPoint returns the function the C runtime calls: it runs what must run before
 // main, then the program's main, and reports success. An error that main returns
-// ends the program with its text and the status 1.
+// ends the program with its text and the status 1, and is cleaned up once the text is written.
 //
 // It stops every panic: see reported. Where a panic can come out of one of the functions it
 // calls, every one of the calls has a pad: none then is a call without a record.
@@ -556,7 +556,7 @@ func (e *emitter) entryPoint() string {
 			e.line("call " + call)
 			return
 		}
-		e.reported(call)
+		e.reported(call, func() {})
 	}
 	for _, f := range p.Start {
 		run("void " + e.symbol(f) + "(" + strings.TrimPrefix(e.nothing(f), ", ") + ")")
@@ -579,22 +579,47 @@ func (e *emitter) entryPoint() string {
 			broken("a main that returns " + T.String(rt))
 		}
 		result := e.slot(e.ty(rt))
+		failure := ""
+		// frees cleans up the error, which nobody else owns. A cleanup method that panics ends the
+		// program with a fatal error, whose trace ends at this call.
+		frees := func() {
+			call := "void " + e.dropping(T.Err(rt)) + "(ptr " + failure + ")"
+			if !e.flight.unwinds || !e.flight.crossing.Crossed(p, T.Err(rt)) {
+				e.line("call " + call)
+				return
+			}
+			e.invoke("", call, e.record("", "", 0, 0, markEntry|markHidden), func(string) {
+				e.mistaken("a panic came out of the code that frees a value")
+			})
+		}
 		run("void " + e.symbol(p.Main) + "(" + strings.TrimPrefix(e.nothing(p.Main)+", ptr "+result, ", ") + ")")
 		returned()
 		e.line("br i1 " + e.def("icmp eq i8 "+e.tag(result, rt)+", "+strconv.Itoa(mir.AltAbsent)) + ", label %failed, label %fine")
 		e.mark("failed")
-		function, self := e.method(e.payload(result, rt), slot)
+		failure = e.payload(result, rt)
+		function, self := e.method(failure, slot)
 		text := e.slot(stringType)
 		if starts {
 			e.line("call void " + e.runtime("asks") + "(i64 " + strconv.Itoa(forError) + ")")
 		}
-		run("void " + function + "(ptr " + self + ", ptr " + text + ")")
+		if may && e.flight.unwinds {
+			e.reported("void "+function+"(ptr "+self+", ptr "+text+")", frees)
+		} else {
+			e.line("call void " + function + "(ptr " + self + ", ptr " + text + ")")
+		}
 		if starts {
 			e.line("call void " + e.runtime("answered") + "()")
 		}
 		v := e.def("load " + stringType + ", ptr " + text)
 		e.line("call void " + e.rt("cb.error.main") + "(ptr " + e.part(stringType, v, 0) + ", i64 " + e.part(stringType, v, 1) + ")")
+		e.dropAt(text, types.String)
+		e.line("call void " + e.rt("cb.out.normal") + "()")
 		if starts {
+			e.line("call void " + e.runtime("asks") + "(i64 " + strconv.Itoa(forFailed) + ")")
+		}
+		frees()
+		if starts {
+			e.line("call void " + e.runtime("answered") + "()")
 			e.line("call void " + e.runtime("quit") + "(i32 1)")
 		} else {
 			e.line("call void " + e.rt("cb.error.exit") + "()")
@@ -622,7 +647,7 @@ func (e *emitter) entryPoint() string {
 func (e *emitter) goroutineEntry() string {
 	e.fromNothing()
 	e.line("call void " + e.rt("cb.go.land") + "()")
-	e.reported("void " + e.runtime("enter") + "()")
+	e.reported("void "+e.runtime("enter")+"()", func() {})
 	e.line("unreachable")
 	e.close()
 	lines := []string{"define internal void @cb.go.enter()" + e.attributes() + e.announced() + e.personality() + " {", "entry:"}
@@ -642,10 +667,11 @@ func (e *emitter) fromNothing() {
 
 // reported emits a call at the start of a stack, which stops every panic that comes out of it.
 // What ran on the stack has been unwound by then, and the package `runtime` reports the panic
-// and ends the program.
-func (e *emitter) reported(call string) {
+// and ends the program. held frees what the start of the stack itself holds during the call.
+func (e *emitter) reported(call string, held func()) {
 	entry := e.record("", "", 0, 0, markEntry|markHidden)
 	e.invoke("", call, entry, func(panicked string) {
+		held()
 		// What the panic held dies there, and a cleanup method can meet a fatal
 		// error, whose trace ends at this call as any other does.
 		e.invoke("", "void "+e.runtime("unrecovered")+"(ptr "+panicked+")", entry, func(string) {
