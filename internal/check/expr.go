@@ -3028,7 +3028,11 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		return invalid()
 	}
 	arg := c.tree.ListAt(n.B, 0)
+	if T.Under(target) == types.KindString {
+		c.onlyLooks(arg) // a string has a copy of the bytes, and what holds them keeps them
+	}
 	x := c.argumentOnce(arg)
+	c.partRead = 0
 	// Whether the value is read from a variable or from a part of one.
 	held := x.mode == modeVar || x.place || x.mode == modeMapEntry
 	if at := c.strip(arg); c.copiedPlace[at] && (c.tree.Node(at).Kind == syntax.NodeTypeAssert || c.tree.Node(at).Kind == syntax.NodeCall && c.info.Calls[at].Kind != CallConversion) {

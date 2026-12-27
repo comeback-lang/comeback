@@ -1,0 +1,32 @@
+package main
+
+type Page struct {
+	rows  []int
+	count int
+}
+
+type Sheet Page
+
+type Ints []int
+
+func first() []int? { return []int{1, 2, 3} }
+
+func main() {
+	var xs ([]int)? = []int{1, 2, 3}
+	var ys ([]int)? = []int{1, 2, 3}
+	var sizes (map[string]int)? = map[string]int{"a": 1}
+	var names (map[string]int)? = map[string]int{"a": 1}
+	var page Page? = Page{rows: []int{1}}
+	copy(xs or { return }, []int{7, 8})
+	clear(ys or { return })
+	clear(sizes or { return })
+	delete(names or { return }, "a")
+	copy((page or { return }).rows, []int{2})
+	var zs ([]int)? = []int{1, 2, 3}
+	clear(Ints(zs or { return })) // another name for the same slice
+	var sheet Page? = Page{rows: []int{1}, count: 1}
+	Sheet(sheet or { return }).count = 2
+	Sheet(sheet or { return }).rows[0]++
+	// What a call returned is in no variable, and may be written into.
+	println(copy(first() or { return }, []int{7, 8}))
+}

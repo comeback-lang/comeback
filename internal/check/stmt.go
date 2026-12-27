@@ -434,6 +434,11 @@ func (c *checker) notAssignable(node int32, x operand) {
 	case n.Kind == syntax.NodeCall:
 		d.Primary.Text = "the result of a call is a value, not a place"
 	case n.Kind == syntax.NodeSelector || n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeOr:
+		if or := c.foundOn(inner); or != 0 {
+			// Under another name of its type, which makes it no place.
+			c.foundWritten(node, or, "`"+c.text(node)+"` is assigned")
+			return
+		}
 		d.Primary.Text = "this is part of a value that no variable holds"
 		if n.Kind == syntax.NodeOr {
 			d.Primary.Text = "this is a value that no variable holds"

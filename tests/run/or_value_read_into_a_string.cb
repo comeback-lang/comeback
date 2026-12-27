@@ -1,0 +1,26 @@
+package main
+
+// A string has a copy of the bytes it is made from, so an `or` leaves them where they are.
+
+type Name string
+
+func (n Name) Say() { println("I am", string(n)) }
+
+func shown(b ([]byte)?) string { return string(b or { return "nothing" }) }
+
+func main() {
+	var o ([]byte)? = []byte("abc")
+	println(string(o or { return }))
+	Name(o or { return }).Say()
+	t := string(o or { return }) + "d"
+	if string(o or { return }) == "abc" {
+		println(t)
+	}
+	sizes := map[string]int{string(o or { return }): 1}
+	println(sizes["abc"] or { 0 }, shown(o), shown(none))
+	b := &o or { return }
+	b = append(b, 'x')
+	println(string(o or { return }))
+	var r []rune ! string = []rune("één")
+	println(string(r or { return }), len(r or { return }))
+}

@@ -1,0 +1,21 @@
+package main
+
+type Names []string
+
+func keep(names sink Names) { println(len(names)) }
+
+type Page struct {
+	names []string
+	more  ([]string)?
+}
+
+// The help puts the `clone` where the place is, and leaves the conversion around it.
+func work(p inout Page) {
+	keep(Names(p.names))
+	keep(Names(p.more or { return }))
+}
+
+func main() {
+	p := Page{names: []string{"a"}, more: []string{"b"}}
+	work(&p)
+}

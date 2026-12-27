@@ -1,0 +1,114 @@
+package main
+
+// A conversion that only gives a value another name shows the same place, so what an `or` finds
+// stays there as long as it is only read, with the conversion or without it.
+
+type Ints []int
+
+func (xs Ints) sum() int {
+	n := 0
+	for _, x := range xs {
+		n += x
+	}
+	return n
+}
+
+type Text []byte
+
+type File struct {
+	name string
+	fd   []int
+}
+
+func (f inout File) cleanup() { println("cleanup", f.name) }
+
+type Page struct {
+	name string
+	rows []int
+	file File
+}
+
+type Sheet Page
+
+func (s sink Sheet) done() { println("done", s.name) }
+
+// The same name in both types: which of them takes the page over is up to the type it is called on.
+func (p sink Page) size() int { return -len(p.rows) }
+
+func (s Sheet) size() int { return len(s.rows) }
+
+func (p Page) lines() int { return len(p.rows) }
+
+func (s sink Sheet) lines() int { return -len(s.rows) }
+
+type Shown func()
+
+func page(name string) Page {
+	return Page{name: name, rows: []int{1, 2}, file: File{name: name, fd: []int{1}}}
+}
+
+func look(s Sheet) { println("looks at", s.name, len(s.rows)) }
+
+func eat(f sink File) { println("eats", f.name) }
+
+func sum[T ~[]int](v sink T?) int { return Ints(v or { return -1 }).sum() + len(Ints(v or { return -1 })) }
+
+func read() {
+	var o Page? = page("a")
+	look(Sheet(o or { return }))
+	look(Sheet(o or { return }))
+	println(Sheet(o or { return }).rows[1], Sheet(o or { return }).size(), Sheet(o or { return }).size())
+	println((struct {
+		name string
+		rows []int
+		file File
+	})(o or { return }).name)
+	f := func() { look(Sheet(o or { return })) }
+	f()
+	eat(Sheet(o or { return }).file)
+	println("after")
+}
+
+func given() {
+	var o Page? = page("b")
+	Sheet(o or { return }).done()
+	println("after")
+}
+
+func givenBySize() {
+	var o Page? = page("c")
+	println(Page(o or { return }).size())
+	println("after")
+}
+
+func givenByLines() {
+	var o Page? = page("d")
+	println(Sheet(o or { return }).lines())
+	println("after")
+}
+
+func twice(f func()) {
+	f()
+	f()
+}
+
+func shown() {
+	rows := []int{1, 2, 3}
+	var o Shown? = Shown(func() { println("shows", len(rows)) })
+	twice((func())(o or { return }))
+	twice((func())(o or { return }))
+}
+
+func main() {
+	read()
+	given()
+	givenBySize()
+	givenByLines()
+	shown()
+	var text ([]byte)? = []byte("abc")
+	println(string(Text(text or { return })), len(Text(text or { return })))
+	// A slice that is made from a string lies in no variable, and may be written into.
+	println(copy([]byte(string(text or { return })), "xy"), string(text or { return }))
+	var xs ([]int)? = []int{4, 5}
+	println(sum(xs))
+}

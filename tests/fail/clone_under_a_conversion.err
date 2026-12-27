@@ -1,0 +1,26 @@
+error[E0701]: `Names(p.names)` cannot be passed to parameter `names` of `keep`, which is `sink`: that would move it out of the parameter `p`, which the caller lent for writing
+  at fail/clone_under_a_conversion.cb:14:7
+   |
+13 | func work(p inout Page) {
+   |           ~ `p` is declared in the mode `inout`, which borrows it from the caller
+14 |     keep(Names(p.names))
+   |          ^^^^^^^^^^^^^^ a `Names` is moved, not copied
+   |
+note: a `Names` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `Names(clone(p.names))`
+help: to take the value and leave another in its place, write `replace(&p.names, ...)`
+
+error[E0701]: `p.more` cannot be unwrapped as a value: that would move what it holds out of the parameter `p`, which the caller lent for writing
+  at fail/clone_under_a_conversion.cb:15:13
+   |
+13 | func work(p inout Page) {
+   |           ~ `p` is declared in the mode `inout`, which borrows it from the caller
+14 |     keep(Names(p.names))
+15 |     keep(Names(p.more or { return }))
+   |                ^^^^^^ a `[]string?` is moved, not copied
+   |
+note: a `[]string?` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(p.more)`
+help: to look at the value where it is, borrow it in a variable of its own, `v := &p.more or { ... }`, and use `v`
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

@@ -20,7 +20,7 @@ error[E0701]: `Names(h.names)` cannot be taken over by `append`: that would move
    |                    ^^^^^^^^^^^^^^ a `Names` is moved, not copied
    |
 note: a `Names` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to store a copy of its own, write `clone(h.names)`
+help: to store a copy of its own, write `Names(clone(h.names))`
 help: to take the value and leave another in its place, write `replace(&h.names, ...)`
 
 cb: found 2 errors; run `cb explain E0701` to read more about the first

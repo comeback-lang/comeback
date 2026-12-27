@@ -7,7 +7,7 @@ error[E0701]: `Bytes(p.data)` cannot be returned: that would move it out of the 
   |            ^^^^^^^^^^^^^ a `Bytes` is moved, not copied
   |
 note: a `Bytes` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-help: to store a copy of its own, write `clone(p.data)`
+help: to store a copy of its own, write `Bytes(clone(p.data))`
 help: to take the caller's value over, declare the parameter `sink`
 help: to lend the caller elements that stay in `p`, say so in the signature
   |

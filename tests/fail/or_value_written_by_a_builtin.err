@@ -1,0 +1,81 @@
+error[E0410]: `copy` writes into `xs or { return }`, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:20:7
+   |
+20 |     copy(xs or { return }, []int{7, 8})
+   |          ^^^^^^^^^^^^^^^^ this would change what `xs` holds
+   |          ~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &xs or { ... }`, and change `v`
+
+error[E0410]: `clear` writes to `ys or { return }`, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:21:8
+   |
+21 |     clear(ys or { return })
+   |           ^^^^^^^^^^^^^^^^ this would change what `ys` holds
+   |           ~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &ys or { ... }`, and change `v`
+
+error[E0410]: `clear` writes to `sizes or { return }`, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:22:8
+   |
+22 |     clear(sizes or { return })
+   |           ^^^^^^^^^^^^^^^^^^^ this would change what `sizes` holds
+   |           ~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &sizes or { ... }`, and change `v`
+
+error[E0410]: `delete` removes an entry from `names or { return }`, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:23:9
+   |
+23 |     delete(names or { return }, "a")
+   |            ^^^^^^^^^^^^^^^^^^^ this would change what `names` holds
+   |            ~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &names or { ... }`, and change `v`
+
+error[E0410]: `copy` writes into `(page or { return }).rows`, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:24:7
+   |
+24 |     copy((page or { return }).rows, []int{2})
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `page` holds
+   |           ~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &page or { ... }`, and change `v`
+
+error[E0410]: `clear` writes to `Ints(zs or { return })`, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:26:8
+   |
+26 |     clear(Ints(zs or { return })) // another name for the same slice
+   |           ^^^^^^^^^^^^^^^^^^^^^^ this would change what `zs` holds
+   |                ~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &zs or { ... }`, and change `v`
+
+error[E0410]: `Sheet(sheet or { return }).count` is assigned, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:28:2
+   |
+28 |     Sheet(sheet or { return }).count = 2
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `sheet` holds
+   |           ~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &sheet or { ... }`, and change `v`
+
+error[E0410]: `Sheet(sheet or { return }).rows[0]` is changed, but what an `or` without an `&` finds is only read
+  at fail/or_value_written_by_a_builtin.cb:29:2
+   |
+29 |     Sheet(sheet or { return }).rows[0]++
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this would change what `sheet` holds
+   |           ~~~~~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &sheet or { ... }`, and change `v`
+
+cb: found 8 errors; run `cb explain E0410` to read more about the first

@@ -62,13 +62,17 @@ func (c *checker) readPart(node int32) operand {
 // takes the whole of it all the same: a call of a `once func`, and of a method with a `sink`
 // receiver.
 type partUse struct {
-	called bool   // it is called, or lent to a function that may call it
-	method string // the method of this name is called on it
+	called bool       // it is called, or lent to a function that may call it
+	method string     // the method of this name is called on it
+	as     types.Type // the type that a conversion around it gives, or the invalid type
 }
 
 // usesUpWhole reports whether a use of a value of the type t takes the value from where it is.
 func (c *checker) usesUpWhole(t types.Type, use partUse) bool {
 	T := &c.info.Types
+	if use.as != types.Invalid {
+		t = use.as
+	}
 	if use.method != "" {
 		sel := T.LookupFrom(t, use.method, c.at)
 		return sel.Kind == types.MethodSel && len(sel.Path) == 0 && sel.Method.Mode == types.ModeSink
@@ -79,6 +83,7 @@ func (c *checker) usesUpWhole(t types.Type, use partUse) bool {
 // readPartFor is readPart where the part is a method that is called.
 func (c *checker) readPartFor(node int32, use partUse) operand {
 	c.onlyLooks(node)
+	use.as = c.partUse.as
 	c.partUse = use
 	x := c.expr(node)
 	c.partRead = 0
@@ -86,10 +91,22 @@ func (c *checker) readPartFor(node int32, use partUse) operand {
 }
 
 // onlyLooks notes that what an expression gives is only read, by a parameter in the default
-// mode, by `len` or by a loop, so that an `or` there need not take it out (see readPart).
+// mode, by `len` or by a loop, so that an `or` there need not take it out (see readPart). A
+// conversion that gives the value another name alone is looked through: it shows the same place.
 func (c *checker) onlyLooks(node int32) {
 	c.partUse = partUse{}
-	if at := c.strip(node); c.tree.Node(at).Kind == syntax.NodeOr {
+	at := c.strip(node)
+	for c.tree.Node(at).Kind == syntax.NodeCall && c.unwrapsIn(at) {
+		x := c.ahead(at)
+		if !x.place {
+			break
+		}
+		if c.partUse.as == types.Invalid {
+			c.partUse.as = x.typ
+		}
+		at = c.strip(c.tree.ListAt(c.tree.Node(at).B, 0))
+	}
+	if c.tree.Node(at).Kind == syntax.NodeOr {
 		c.partRead = at
 	}
 }
@@ -220,7 +237,7 @@ func (c *checker) foundOn(node int32) int32 {
 
 // orOn finds, in a place, the `or` of a set that it is reached through, or returns 0.
 func (c *checker) orOn(node int32, set map[int32]bool) int32 {
-	for node = c.bare(node); node != 0; {
+	for node = c.underNames(node); node != 0; {
 		if set[node] {
 			return node
 		}
@@ -230,17 +247,29 @@ func (c *checker) orOn(node int32, set map[int32]bool) int32 {
 			if c.lentAt(node) != 0 || c.leadsOn(c.info.TypeOf[c.strip(n.A)]) {
 				return 0 // what a view, a raw pointer or a shared value refers to
 			}
-			node = c.bare(n.A)
+			node = c.underNames(n.A)
 		case n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeOr, n.Kind == syntax.NodeTypeAssert,
 			n.Kind == syntax.NodeUnary && n.Op == syntax.And:
-			node = c.bare(n.A)
-		case n.Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallConversion && c.tree.ListLen(n.B) == 1:
-			node = c.bare(c.tree.ListAt(n.B, 0))
+			node = c.underNames(n.A)
 		default:
 			return 0
 		}
 	}
 	return 0
+}
+
+// underNames is bare for a place: it stops, with 0, at a conversion that copies what it is given, as
+// one from a string to a slice of bytes does. What that makes lies in no place of the program.
+func (c *checker) underNames(node int32) int32 {
+	for node = c.strip(node); c.tree.Node(node).Kind == syntax.NodeCall && c.info.Calls[node].Kind == CallConversion && c.tree.ListLen(c.tree.Node(node).B) == 1; {
+		arg := c.tree.ListAt(c.tree.Node(node).B, 0)
+		from, to := c.info.TypeOf[c.strip(arg)], c.info.TypeOf[node]
+		if T := &c.info.Types; (T.IsCopy(from) || T.IsCopy(to)) && !T.Relabels(from, to) {
+			return 0
+		}
+		node = c.strip(arg)
+	}
+	return node
 }
 
 // foundWritten reports a write through an `or` that only looks at what it finds.
@@ -549,7 +578,7 @@ func (c *checker) convertedAhead(node int32) types.Type {
 		if !c.namesGenericType(at.A) {
 			return types.Invalid
 		}
-	case syntax.NodeSliceType, syntax.NodeArrayType, syntax.NodeMapType, syntax.NodeChanType, syntax.NodeOptionalType:
+	case syntax.NodeSliceType, syntax.NodeArrayType, syntax.NodeMapType, syntax.NodeChanType, syntax.NodeOptionalType, syntax.NodeFuncType, syntax.NodeStructType:
 	default:
 		return types.Invalid
 	}

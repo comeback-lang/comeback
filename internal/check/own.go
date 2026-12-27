@@ -3270,6 +3270,17 @@ func (c *checker) keptFirst(x operand) (declared string, part string, ok bool) {
 	return name + " := " + c.text(whole), text[in.Start:at.Start] + name + text[at.End:in.End], true
 }
 
+// clonedText is the source text of a node with a `clone` around the place that it leads to, which the
+// text place names: the conversions on the way stay as they are, as in `Names(clone(b.names))`.
+func (c *checker) clonedText(node int32, place string) string {
+	at := c.bare(node)
+	if at == c.strip(node) {
+		return "clone(" + place + ")"
+	}
+	all, inner := c.span(node), c.span(at)
+	return c.tree.File.Text[all.Start:inner.Start] + "clone(" + place + ")" + c.tree.File.Text[inner.End:all.End]
+}
+
 // cannotMove reports a value of a move type taken out of a place that cannot be left
 // empty, with the three choices of the place table.
 func (c *checker) cannotMove(x operand, how string, from string) {
@@ -3355,9 +3366,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	if c.cloneable(x.typ) && how == capturing {
 		help = append(help, "to give the "+pick(c.started != "", "goroutine", "function")+" a copy of its own, make it before the literal and use that inside: `mine := clone("+place+")`")
 	} else if how == toGoroutine && c.cloneable(x.typ) {
-		help = append(help, "to give the goroutine a copy, write `clone("+place+")` in the call")
+		help = append(help, "to give the goroutine a copy, write `"+c.clonedText(x.node, place)+"` in the call")
 	} else if c.cloneable(x.typ) {
-		help = append(help, "to store a copy of its own, write `clone("+place+")`")
+		help = append(help, "to store a copy of its own, write `"+c.clonedText(x.node, place)+"`")
 	}
 	if how == capturing && c.partCopied != "" && !c.cloneable(x.typ) {
 		help = append(help, "to give the "+pick(c.started != "", "goroutine", "function")+" a copy of what it uses of `"+text+"`, make it before the literal and use that inside, as in `mine := "+c.partCopied+"`")

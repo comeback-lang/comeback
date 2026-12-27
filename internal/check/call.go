@@ -81,6 +81,7 @@ func (c *checker) call(node int32) operand {
 	// How the value of the call is used, for a call whose result borrows.
 	use := c.usedAs(node)
 	opened := c.opens == node || use == useDropped
+	read, readAs := c.partRead, c.partUse
 	c.expect(n.A, useCalled)
 	if c.starts(node) {
 		c.expect(n.A, useStarted)
@@ -90,6 +91,9 @@ func (c *checker) call(node int32) operand {
 	}
 	f := c.expr(n.A)
 	c.useNode, c.partRead = 0, 0
+	if f.mode == modeType {
+		c.partRead, c.partUse = read, readAs // an `or` that is only read under another name
+	}
 	if c.starts(node) && f.mode == modeMethod && !c.receiverStarted(node) {
 		c.rest(n.B, 0)
 		return invalid()
@@ -1252,7 +1256,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if !c.builtinCount(node, 2, 2) {
 			return invalid()
 		}
+		c.onlyLooks(arg(0)) // an `or` leaves it where it is, and the write is refused there
 		dst := c.argument(arg(0))
+		c.partRead = 0
 		c.single(&dst)
 		c.onlyLooks(arg(1))
 		src := c.argument(arg(1))
@@ -1291,7 +1297,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if !c.builtinCount(node, 2, 2) {
 			return invalid()
 		}
+		c.onlyLooks(arg(0))
 		m := c.argument(arg(0))
+		c.partRead = 0
 		c.single(&m)
 		if m.mode == modeInvalid {
 			c.rest(n.B, 1)
@@ -1320,7 +1328,9 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if !c.builtinCount(node, 1, 1) {
 			return invalid()
 		}
+		c.onlyLooks(arg(0))
 		x := c.argument(arg(0))
+		c.partRead = 0
 		c.single(&x)
 		if x.mode == modeInvalid {
 			return invalid()
