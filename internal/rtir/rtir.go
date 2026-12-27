@@ -762,16 +762,24 @@ done:
 }
 
 ; One owner less of the shared value at p, and whether it was the last: what every owner did
-; to the value is then done, and the caller frees it. The null pointer has no owner.
+; to the value is then done, and the caller frees it. The null pointer has no owner. Where
+; there is one owner, nobody else can change the number: it is only read then, which takes
+; far less time than to change it in one step.
 define internal i1 @cb.shared.drop(ptr %p) {
 entry:
   %none = icmp eq ptr %p, null
-  br i1 %none, label %done, label %count
-count:
+  br i1 %none, label %done, label %look
+look:
   %c = getelementptr inbounds i8, ptr %p, i64 -8
+  %n = load atomic i64, ptr %c acquire, align 8
+  %only = icmp eq i64 %n, 1
+  br i1 %only, label %free, label %count
+count:
   %old = atomicrmw sub ptr %c, i64 1 acq_rel
   %last = icmp eq i64 %old, 1
   ret i1 %last
+free:
+  ret i1 true
 done:
   ret i1 false
 }
@@ -809,11 +817,16 @@ done:
   ret void
 }
 
-; One string less shares the bytes: the last one gives them back.
+; One string less shares the bytes: the last one gives them back. Where there is one, the
+; count is only read, since nobody else can change it, and that takes far less time.
 define internal void @cb.string.drop(ptr %o) {
 entry:
   %none = icmp eq ptr %o, null
-  br i1 %none, label %done, label %count
+  br i1 %none, label %done, label %look
+look:
+  %n = load atomic i64, ptr %o acquire, align 8
+  %only = icmp eq i64 %n, 1
+  br i1 %only, label %free, label %count
 count:
   %old = atomicrmw sub ptr %o, i64 1 acq_rel
   %last = icmp eq i64 %old, 1

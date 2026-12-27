@@ -77,9 +77,9 @@ func TestWhatCountsAnOwner(t *testing.T) {
 			t.Errorf("%s takes %d counts and gives back %d, want %d and %d:\n%s", c.name, keeps, drops, c.keeps, c.drops, text)
 		}
 	}
-	for _, line := range []string{"atomicrmw add ptr %c, i64 1 monotonic", "atomicrmw sub ptr %c, i64 1 acq_rel"} {
+	for _, line := range []string{"atomicrmw add ptr %c, i64 1 monotonic", "load atomic i64, ptr %c acquire, align 8", "atomicrmw sub ptr %c, i64 1 acq_rel"} {
 		if !strings.Contains(ir, line) {
-			t.Errorf("the IR changes the number of the owners without %q", line)
+			t.Errorf("the IR counts the owners without %q", line)
 		}
 	}
 }
