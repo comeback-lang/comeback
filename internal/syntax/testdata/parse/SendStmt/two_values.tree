@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a send gives one value
+  at SendStmt/two_values.cb:4:8
+  |
+4 |     a <- 1, 2
+  |           ^ expected the end of the statement here
+  |
+help: send the values one after the other, or a struct that holds them

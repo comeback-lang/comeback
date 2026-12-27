@@ -14,6 +14,9 @@ type File struct {
 	Text string
 }
 
+//go:embed chan.cb
+var chanText string
+
 //go:embed error.cb
 var errorText string
 
@@ -42,6 +45,7 @@ var unwindText string
 // names.
 func Files() []File {
 	return []File{
+		{Name: "chan.cb", Text: chanText},
 		{Name: "error.cb", Text: errorText},
 		{Name: "panic.cb", Text: panicText},
 		{Name: "sched.cb", Text: schedText},

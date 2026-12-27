@@ -25,7 +25,7 @@ error[E0421]: `kids` is of type `arena.Span[Node]`, which a loop cannot range ov
   at fail/arena_log_by_the_habits_of_go.cb:20:20
    |
 20 |     for _, n := range kids {
-   |                       ^^^^ not a number, a string, an array, a slice, a map or a function
+   |                       ^^^^ not a number, a string, an array, a slice, a map, a channel or a function
    |
 help: `range kids.Refs()` gives the Ref of each value and borrows nothing, so the loop may call what changes the Log
 help: `Items` of the Log that gave the Span lends the values as a slice

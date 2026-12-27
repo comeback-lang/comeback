@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	ch := make(chan int, 2)
+	defer ch <- 1
+	go ch <- 2 + 3
+	println(len(ch))
+}

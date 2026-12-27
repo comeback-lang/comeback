@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	a := <-*p or return
+	b := <-h.in
+	c := <-chans[i]
+	d := <-timer(1)
+}

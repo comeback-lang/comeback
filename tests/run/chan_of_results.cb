@@ -1,0 +1,59 @@
+package main
+
+// A channel carries results: the one that receives handles the error.
+
+type Broken struct{ at int }
+
+func (b Broken) Error() string { return "broken" }
+
+type Page struct{ words []string }
+
+func load(n int) (Page ! Broken) {
+	if n%3 == 0 {
+		return Broken{at: n}
+	}
+	return Page{words: make([]string, n)}
+}
+
+func parse(n int) (int ! error) {
+	if n < 0 {
+		return Broken{at: n}
+	}
+	return n * 2
+}
+
+func first() (int ! Broken) {
+	ch := make(chan (Page ! Broken), 1)
+	ch <- load(3)
+	page := <-ch or { return 0 } or return
+	return len(page.words)
+}
+
+func main() {
+	pages := make(chan (Page ! Broken))
+	go func() {
+		for i := range 5 {
+			pages <- load(i + 1)
+		}
+		close(pages)
+	}()
+	for r := range pages {
+		if page := r {
+			println("page", len(page.words))
+		} else {
+			println("error at", err.at)
+		}
+	}
+	numbers := make(chan (int ! error), 2)
+	numbers <- parse(4)
+	numbers <- parse(-4)
+	close(numbers)
+	println(<-numbers or { -1 } or { -2 })
+	println(<-numbers or { -1 } or { -2 })
+	println(<-numbers or { -1 } or { -2 })
+	n := first() or {
+		println("first:", err.at)
+		0
+	}
+	println(n)
+}

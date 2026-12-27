@@ -399,7 +399,7 @@ func (c *checker) taken(name string) bool {
 		list := n.A
 		switch n.Kind {
 		case syntax.NodeBlock:
-		case syntax.NodeCase:
+		case syntax.NodeCase, syntax.NodeCommCase:
 			list = n.B
 		default:
 			continue
@@ -677,10 +677,10 @@ func (c *checker) copiedUnder(node int32) int32 {
 }
 
 // leadsOn reports whether a value of a type refers to another, which its copies refer to as
-// well: a raw pointer and an owner of a shared value.
+// well: a raw pointer, an owner of a shared value and a channel.
 func (c *checker) leadsOn(t types.Type) bool {
 	k := c.info.Types.Under(t)
-	return k == types.KindRaw || k == types.KindShared
+	return k == types.KindRaw || k == types.KindShared || k == types.KindChan
 }
 
 // copyShape describes where the copy that copiedUnder found stands in what the program
@@ -2230,6 +2230,10 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 			Notes:   []string{"`&` lends the place itself, so that the function can change it; a value wrapped for the call would be a new one, and what the function did to it would be lost"},
 			Help:    []string{"declare a variable of type `" + c.typeName(t) + "`, and lend that"},
 		}
+		if len(w.steps) == 1 && w.steps[0].Kind == ConvChan {
+			d.Primary.Text = "what is lent with `&` can be assigned: `" + c.text(inner) + "` could be given a channel that is used one way only"
+			d.Notes = []string{c.a(x.typ) + " can be stored where " + c.a(t) + " is asked for, but a variable that holds one cannot be lent for writing as if it held the other: what comes back through `" + c.typeName(t) + "` may do less than `" + c.text(inner) + "` promises"}
+		}
 		if len(w.steps) == 1 && w.steps[0].Kind == ConvRaw {
 			// The same address either way, but what is stored through the borrow
 			// would no longer say what it points at.
@@ -2712,7 +2716,7 @@ func (c *checker) listedToo(obj int32, mode types.Mode) string {
 // that asks its callers for more.
 func (c *checker) wrapped(node int32) bool {
 	for step := c.info.Conv[node]; step != 0; step = c.info.Convs[step].Next {
-		if k := c.info.Convs[step].Kind; k != ConvInterface && k != ConvFunc && k != ConvRaw {
+		if k := c.info.Convs[step].Kind; k != ConvInterface && k != ConvFunc && k != ConvRaw && k != ConvChan {
 			return true
 		}
 	}

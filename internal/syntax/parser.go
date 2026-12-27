@@ -833,7 +833,7 @@ func (p *parser) importSpec(keyword Token, grouped bool) (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
 	name := int32(0)
-	flag := uint16(0)
+	flag := uint32(0)
 	example := "`import \"app/store\"`"
 	switch {
 	case tok.Kind == String:

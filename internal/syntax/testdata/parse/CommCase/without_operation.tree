@@ -1,0 +1,21 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Select
+        cases:
+          CommCase
+            body:
+              ExprStmt
+                Call
+                  function: Ident idle
+
+error[E0101]: expected a send or a receive, found `:`
+  at CommCase/without_operation.cb:5:6
+  |
+5 |     case:
+  |     ~~~~ a `case` of a `select` sends, as in `case ch <- v:`, or receives, as in `case v := <-ch:`
+  |         ^ what this case waits for goes here
+  |
+help: for the statements to run when no case can go on at once, write `default:`

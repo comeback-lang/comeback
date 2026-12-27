@@ -114,6 +114,8 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 			return false
 		case t.sameStructure(x, y):
 			return true
+		case t.Narrows(y, x):
+			return true
 		case n.kind != KindFunc || m.kind != KindFunc:
 			return false
 		}
@@ -155,6 +157,9 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 		return t.unify(a, b, params, bound, fixed, open, inner)
 	case KindSlice, KindPointer, KindShared, KindRaw, KindBorrow:
 		return t.unify(n.elem, m.elem, params, bound, fixed, open, false)
+	case KindChan:
+		// A channel that is used both ways is given for one that is used one way.
+		return (n.dir == m.dir || loose && m.dir == ChanBoth) && t.unify(n.elem, m.elem, params, bound, fixed, open, false)
 	case KindMap, KindResult:
 		return t.unify(n.key, m.key, params, bound, fixed, open, false) && t.unify(n.elem, m.elem, params, bound, fixed, open, false)
 	case KindTuple:
@@ -329,7 +334,7 @@ func (t Table) MentionsParam(x Type, p Type) bool {
 	}
 	n := t.types[x]
 	switch n.kind {
-	case KindArray, KindSlice, KindPointer, KindShared, KindRaw, KindOptional, KindBorrow:
+	case KindArray, KindSlice, KindPointer, KindShared, KindChan, KindRaw, KindOptional, KindBorrow:
 		return t.MentionsParam(n.elem, p)
 	case KindMap, KindResult:
 		return t.MentionsParam(n.key, p) || t.MentionsParam(n.elem, p)

@@ -1,0 +1,14 @@
+package main
+
+// Before `main` runs no other goroutine does, so a function `init` that waits for one waits for ever.
+
+var answers = []int{1, 2}
+
+func init() {
+	ch := make(chan int)
+	go func() { ch <- len(answers) }()
+	println("init asks")
+	println(<-ch or { 0 })
+}
+
+func main() { println("never runs") }

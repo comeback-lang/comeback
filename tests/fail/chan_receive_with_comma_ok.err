@@ -1,0 +1,39 @@
+error[E0411]: comeback has no two value form of `<-ch`
+  at fail/chan_receive_with_comma_ok.cb:5:11
+  |
+5 |     v, ok := <-ch
+  |     ~~~~~ 2 variables
+  |              ^^^^ this yields one value of type `int?`, which may be absent
+  |
+note: in Go the second value is false once the channel is closed and empty; in comeback the optional type `int?` says so: it is `none` then
+help: `if v := <-ch { ... } else { ... }` runs the first block when a value came, and `<-ch or { ... }` gives a value to use when the channel is closed
+
+error[E0411]: comeback has no two value form of `<-ch`
+  at fail/chan_receive_with_comma_ok.cb:7:17
+  |
+7 |     var w, there = <-ch
+  |         ~~~~~~~~ 2 variables
+  |                    ^^^^ this yields one value of type `int?`, which may be absent
+  |
+note: in Go the second value is false once the channel is closed and empty; in comeback the optional type `int?` says so: it is `none` then
+help: `if w := <-ch { ... } else { ... }` runs the first block when a value came, and `<-ch or { ... }` gives a value to use when the channel is closed
+
+error[E0411]: comeback has no two value form of `<-ch`
+  at fail/chan_receive_with_comma_ok.cb:9:14
+  |
+9 |     if x, ok := <-ch; ok {
+  |        ~~~~~ 2 variables
+  |                 ^^^^ this yields one value of type `int?`, which may be absent
+  |
+note: in Go the second value is false once the channel is closed and empty; in comeback the optional type `int?` says so: it is `none` then
+help: `if x := <-ch { ... } else { ... }` runs the first block when a value came, and `<-ch or { ... }` gives a value to use when the channel is closed
+
+error[E0421]: a loop over a channel yields one value, and this loop has 2 variables
+  at fail/chan_receive_with_comma_ok.cb:12:9
+   |
+12 |     for i, x := range ch {
+   |            ^ there is nothing for this variable
+   |
+note: `for v := range ch` receives until the channel is closed and empty; what comes has no index
+
+cb: found 4 errors; run `cb explain E0411` to read more about the first

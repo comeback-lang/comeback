@@ -146,7 +146,7 @@ func (c *checker) builtinStarted(node int32, call int32, b Builtin, keyword sour
 		if copied {
 			return true
 		}
-	case BuiltinClear, BuiltinCopy, BuiltinDelete, BuiltinPop, BuiltinSwap, BuiltinWrite,
+	case BuiltinClear, BuiltinClose, BuiltinCopy, BuiltinDelete, BuiltinPop, BuiltinSwap, BuiltinWrite,
 		BuiltinAtomicStore, BuiltinAtomicSwap, BuiltinAtomicCompareAndSwap, BuiltinAtomicAdd, BuiltinAtomicAnd, BuiltinAtomicOr:
 	default:
 		c.nothingStarted(node, keyword, "`go` cannot start "+name)

@@ -1,0 +1,26 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Select
+        cases:
+          CommCase
+            operation: Send
+              channel: Ident out
+              value: Binary +
+                Call
+                  function: Ident pop
+                  arguments:
+                    Unary &
+                      Ident xs
+                Int 1
+          CommCase
+            operation: Assign =
+              left:
+                Unary *
+                  Ident p
+              right:
+                Unary <-
+                  Ident in
+          CommCase default

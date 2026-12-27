@@ -1,0 +1,71 @@
+package main
+
+type Feed struct {
+	out chan int
+}
+
+func (f Feed) run(n int) {
+	defer close(f.out)
+	for i := range n {
+		f.out <- i
+	}
+}
+
+func produce(out chan<- string, words []string) {
+	defer close(out)
+	for i := range words {
+		out <- words[i]
+	}
+}
+
+func each[T cloneable](xs []T) <-chan T {
+	out := make(chan T, len(xs))
+	defer close(out)
+	for i := range xs {
+		out <- clone(xs[i])
+	}
+	return out
+}
+
+func early(done chan bool, stop bool) {
+	defer close(done)
+	if stop {
+		return
+	}
+	done <- true
+}
+
+func twice() {
+	defer func() {
+		println(recover() != none)
+	}()
+	ch := make(chan int)
+	defer close(ch)
+	close(ch)
+}
+
+func main() {
+	f := Feed{out: make(chan int)}
+	go f.run(3)
+	for v := range f.out {
+		println(v)
+	}
+	words := make(chan string)
+	go produce(words, []string{"one", "two"})
+	for w := range words {
+		println(w)
+	}
+	for x := range each([]int{7, 8}) {
+		println(x)
+	}
+	done := make(chan bool, 1)
+	early(done, false)
+	println(<-done or { false }, <-done == none)
+	stopped := make(chan bool)
+	go func() {
+		defer close(stopped)
+		println("in the goroutine")
+	}()
+	println(<-stopped == none)
+	twice()
+}

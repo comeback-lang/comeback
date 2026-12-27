@@ -7,6 +7,6 @@ error[E0415]: `break first` is not inside the statement that `first` labels
 10 |             break first
    |             ^^^^^^^^^^^ outside the statement labelled `first`
    |
-note: a label names the loop or `switch` written after it, and `break` can refer to it only from inside that statement
+note: a label names the loop, the `switch` or the `select` written after it, and `break` can refer to it only from inside that statement
 
 cb: found 1 error; run `cb explain E0415` to read more about it

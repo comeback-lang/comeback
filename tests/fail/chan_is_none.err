@@ -1,0 +1,101 @@
+error[E0403]: `<-` sends on a channel, and `n` is of type `int`
+  at fail/chan_is_none.cb:9:2
+  |
+9 |     n <- 1
+  |     ^ not a channel
+
+error[E0403]: `<-` receives from a channel, and `n` is of type `int`
+  at fail/chan_is_none.cb:10:12
+   |
+10 |     println(<-n or { 0 })
+   |               ^ not a channel
+
+error[E0403]: `close` closes a channel, and `n` is of type `int`
+  at fail/chan_is_none.cb:11:8
+   |
+11 |     close(n)
+   |           ^ not a channel
+
+error[E0403]: `<-` sends on a channel, and `h` is of type `Hub`
+  at fail/chan_is_none.cb:12:2
+   |
+12 |     h <- 2
+   |     ^ not a channel
+
+error[E0502]: `<-` sends on a channel, and `h.out` may be absent
+  at fail/chan_is_none.cb:13:2
+   |
+13 |     h.out <- 3
+   |     ^^^^^ this is a `chan int?`: a `chan int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `h.out or { ... }` gives a value to use in its place, and `if v := h.out { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+13 |     (h.out or return) <- 3
+   |     +      ++++++++++
+
+error[E0502]: `<-` receives from a channel, and `ch` may be absent
+  at fail/chan_is_none.cb:14:12
+   |
+ 8 | func send(n int, h Hub, ch (chan int)?) {
+   |                         ~~ `ch` is declared here, as a `chan int?`
+  ...
+14 |     println(<-ch or { 0 })
+   |               ^^ this is a `chan int?`: a `chan int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `ch or { ... }` gives a value to use in its place, and `if v := ch { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+14 |     println(<-(ch or return) or { 0 })
+   |               +   ++++++++++
+
+error[E0502]: `close` closes a channel, and `h.out` may be absent
+  at fail/chan_is_none.cb:15:8
+   |
+15 |     close(h.out)
+   |           ^^^^^ this is a `chan int?`: a `chan int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `h.out or { ... }` gives a value to use in its place, and `if v := h.out { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+15 |     close(h.out or return)
+   |                 +++++++++
+
+error[E0502]: a loop cannot range over `ch`, which may be absent
+  at fail/chan_is_none.cb:16:17
+   |
+ 8 | func send(n int, h Hub, ch (chan int)?) {
+   |                         ~~ `ch` is declared here, as a `chan int?`
+  ...
+16 |     for v := range ch {
+   |                    ^^ this is a `chan int?`: a `chan int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `ch or { ... }` gives a value to use in its place, and `if v := ch { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+16 |     for v := range ch or return {
+   |                       +++++++++
+
+error[E0403]: `<-` sends on a channel, and `p` is of type `*chan int`
+  at fail/chan_is_none.cb:24:2
+   |
+24 |     p <- 4
+   |     ^ not a channel
+   |
+note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
+help: use the value that the pointer owns
+   |
+24 |     *p <- 4
+   |     +
+
+error[E0403]: `close` closes a channel, and `[]int{1}` is of type `[]int`
+  at fail/chan_is_none.cb:25:8
+   |
+25 |     close([]int{1})
+   |           ^^^^^^^^ not a channel
+
+cb: found 10 errors; run `cb explain E0403` to read more about the first

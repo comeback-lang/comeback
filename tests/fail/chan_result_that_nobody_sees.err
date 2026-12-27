@@ -1,0 +1,25 @@
+error[E0504]: the error of `<-ch` is ignored
+  at fail/chan_result_that_nobody_sees.cb:18:2
+   |
+18 |     <-ch
+   |     ^^^^ this is a `(int ! Broken)?`: when it is there it can hold a `Broken`, and nothing looks at it
+   |
+note: an error is handled, passed on to the caller, or discarded in writing; it is never dropped without a trace
+help: to handle both, write one `or` for the absence and a second one for the error: `<-ch or { ... } or { ... }`
+help: to discard the error on purpose, assign the result to `_`
+   |
+18 |     _ = <-ch
+   |     +++
+
+error[E0502]: `println` cannot write `n`, which may hold an error
+  at fail/chan_result_that_nobody_sees.cb:20:10
+   |
+19 |     n := <-ch or { return }
+   |     ~ `n` is declared here, as an `int ! Broken`
+20 |     println(n)
+   |             ^ this is an `int ! Broken`: an `int`, or an error of type `Broken`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+
+cb: found 2 errors; run `cb explain E0504` to read more about the first

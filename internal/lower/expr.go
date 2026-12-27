@@ -94,6 +94,9 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 	case syntax.NodeTypeAssert:
 		return l.typeAssert(node)
 	case syntax.NodeUnary:
+		if n.Op == syntax.Arrow {
+			return l.receiveExpr(node)
+		}
 		return l.unary(node)
 	case syntax.NodeBinary:
 		return l.binary(node)

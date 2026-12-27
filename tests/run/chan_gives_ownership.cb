@@ -1,0 +1,124 @@
+package main
+
+// What is sent belongs to the one that receives it. Nothing is copied, and each value is freed
+// once.
+
+type File struct {
+	name  string
+	lines []string
+}
+
+func (f inout File) cleanup() { println("closes", f.name) }
+
+type Request struct {
+	lines []string
+	reply chan int
+}
+
+func read(names []string) <-chan File {
+	out := make(chan File)
+	for _, name := range names {
+		mine := string([]byte(name))
+		_ = mine
+	}
+	go func(names sink []string) {
+		for _, name := range names {
+			out <- File{name: name, lines: []string{name, "x"}}
+		}
+		close(out)
+	}(clone(names))
+	return out
+}
+
+func nameOf(f *File) string { return f.name }
+
+func count(in <-chan File, out chan<- int) {
+	total := 0
+	for f := range in {
+		f.lines = append(f.lines, "counted")
+		total += len(f.lines)
+	}
+	out <- total
+	close(out)
+}
+
+func serve(in <-chan Request) {
+	for r := range in {
+		r.reply <- len(r.lines)
+	}
+	println("no more requests")
+}
+
+func main() {
+	counts := make(chan int)
+	go count(read([]string{"a", "b", "c"}), counts)
+	for n := range counts {
+		println("lines", n)
+	}
+
+	requests := make(chan Request)
+	ended := make(chan bool)
+	go func() {
+		serve(requests)
+		ended <- true
+	}()
+	for i := range 3 {
+		reply := make(chan int, 1)
+		lines := make([]string, i)
+		requests <- Request{lines: lines, reply: reply}
+		println("reply", <-reply or { -1 })
+	}
+	close(requests)
+	<-ended
+
+	// A pointer, a map, an interface value, a function and an optional.
+	nodes := make(chan *File, 1)
+	p := new(File{name: "behind a pointer", lines: []string{}})
+	nodes <- p
+	if q := <-nodes {
+		q.name = "after a pointer"
+		println(nameOf(q))
+	}
+	maps := make(chan map[string][]int, 1)
+	maps <- map[string][]int{"a": []int{1, 2}}
+	if m := <-maps {
+		if xs := &m["a"] {
+			println("map", len(xs))
+		}
+	}
+	any1 := make(chan any, 2)
+	any1 <- File{name: "in an any", lines: []string{}}
+	any1 <- 3
+	for range 2 {
+		x := <-any1 or { return }
+		if n := x.(int) {
+			println("a number", n)
+		}
+	}
+	calls := make(chan func(int) int, 1)
+	base := []int{40}
+	calls <- func(n int) int { return base[0] + n }
+	if f := <-calls {
+		println("called", f(2))
+	}
+	maybe := make(chan (File?), 2)
+	maybe <- File{name: "maybe", lines: []string{}}
+	maybe <- none
+	for f := range maybe {
+		if g := f {
+			println("there:", g.name)
+		} else {
+			println("sent as none")
+			break
+		}
+	}
+	// Channels of channels.
+	outer := make(chan chan []int, 1)
+	inner := make(chan []int, 1)
+	outer <- inner
+	inner <- []int{1, 2, 3}
+	if c := <-outer {
+		println("through two", len(<-c or { return }))
+	}
+	println("end")
+}

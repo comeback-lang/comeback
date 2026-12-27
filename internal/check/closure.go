@@ -293,14 +293,17 @@ type frame struct {
 	unwrapOf  int32
 	written   []int32
 	self      string
+	comm      int32
+	sending   offer
 }
 
 func (c *checker) enter(fi int32) frame {
-	f := frame{c.fn, c.targets, c.labels, c.pending, c.fallOK, c.skipUse, c.appendFor, c.appendTo, c.appendStmt, c.orStmt, c.orWhole, c.orOperand, c.caseNode, c.caseTag, c.ampFor, c.unwrapOf, c.written, c.selfName}
+	f := frame{c.fn, c.targets, c.labels, c.pending, c.fallOK, c.skipUse, c.appendFor, c.appendTo, c.appendStmt, c.orStmt, c.orWhole, c.orOperand, c.caseNode, c.caseTag, c.ampFor, c.unwrapOf, c.written, c.selfName, c.comm, c.sending}
 	c.fn, c.targets, c.labels, c.pending = fi, []target{}, []label{}, ""
 	c.fallOK, c.skipUse, c.appendFor, c.appendTo, c.appendStmt = 0, 0, 0, 0, 0
 	c.orStmt, c.orWhole, c.orOperand, c.caseNode, c.caseTag, c.ampFor, c.unwrapOf = 0, 0, 0, 0, 0, 0, 0
 	c.written = []int32{}
+	c.comm, c.sending = 0, offer{}
 	return f
 }
 
@@ -309,6 +312,7 @@ func (c *checker) leaveFunc(f frame) {
 	c.fallOK, c.skipUse, c.appendFor, c.appendTo, c.appendStmt = f.fallOK, f.skipUse, f.appendFor, f.appendTo, f.appendSt
 	c.orStmt, c.orWhole, c.orOperand, c.caseNode, c.caseTag, c.ampFor, c.unwrapOf = f.orStmt, f.orWhole, f.orOperand, f.caseNode, f.caseTag, f.ampFor, f.unwrapOf
 	c.written, c.selfName = f.written, f.self
+	c.comm, c.sending = f.comm, f.sending
 }
 
 // funcLit checks a function literal: its signature, its body in the scope it is

@@ -20,9 +20,12 @@ import (
 // reached through an address, in an `unsafe` block, and is for the author of that to get right.
 
 // sharing reports whether a program has shared values at all.
-func sharing(T types.Table) bool {
+func sharing(T types.Table) bool { return holdsKind(T, types.KindShared) }
+
+// holdsKind reports whether a program has a type of a kind at all.
+func holdsKind(T types.Table, kind types.Kind) bool {
 	for i := 0; i < T.NumTypes(); i++ {
-		if T.Kind(types.Type(i)) == types.KindShared {
+		if T.Kind(types.Type(i)) == kind {
 			return true
 		}
 	}

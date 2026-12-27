@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a value, found `}`
+  at SendStmt/without_value.cb:5:1
+  |
+4 |     ch <-
+  |        ~~ `<-` sends the value on its right on the channel on its left, as in `ch <- v`
+5 | }
+  | ^ the value to send goes here

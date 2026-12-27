@@ -1098,6 +1098,7 @@ type heldCall struct {
 	union  types.Type   // when valid: the method `name` is called on a value of this union, the first argument
 	name   string
 	pkg    int32 // the package whose name `name` is, when it is not exported
+	closes bool  // a call of `close`: term.Args holds the channel
 	print  bool  // a call of `print` or `println`: term.Args are what it prints, newline says which
 	line   bool
 	// quiet is set for a call that the template writes through a type parameter: the
@@ -1153,6 +1154,9 @@ func (l *lowerer) deferStmt(node int32) {
 				}
 				held.term.Args = append(held.term.Args, mir.Arg{Value: v, Pass: pass})
 			}
+		case check.BuiltinClose:
+			held.closes = true
+			held.term.Args = []mir.Arg{{Value: l.looked(l.tree.ListAt(c.B, 0), types.Invalid), Pass: mir.PassCopy}}
 		case check.BuiltinPanic:
 			// The value is the deferred call's from here on.
 			v, pass := l.thrown(l.tree.ListAt(c.B, 0)), mir.PassCopy
@@ -1270,6 +1274,9 @@ func (l *lowerer) deferStmt(node int32) {
 				shown = append(shown, mir.Copy(mir.LocalPlace(p), l.f.Locals[p].Type))
 			}
 			l.emit(mir.Stmt{Kind: mir.StmtPrint, Args: shown, Flag: held.line, Span: span})
+		case held.closes:
+			was := l.compute(types.Bool, mir.Stmt{Rv: mir.RvClose, A: mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type)}, span)
+			l.check(mir.PanicClose, was, mir.Operand{}, span)
 		case held.term.Kind == mir.TermPanic:
 			l.end(mir.Term{Kind: mir.TermPanic, A: l.give(mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type)), Span: span})
 			l.dead()
@@ -1294,7 +1301,7 @@ func (l *lowerer) deferStmt(node int32) {
 // is not called. A function value that is called comes first among the pieces.
 func (l *lowerer) onlyReads(held heldCall, i int) bool {
 	t := held.term
-	if held.print || held.union != types.Invalid {
+	if held.print || held.closes || held.union != types.Invalid {
 		return false
 	}
 	// The program gets its types when lowering ends; the question needs them now.
@@ -1313,7 +1320,7 @@ func (l *lowerer) takesWhole(held heldCall, i int) bool {
 	T := &l.info.Types
 	t := held.term
 	switch {
-	case held.print || t.Kind == mir.TermPanic:
+	case held.print || held.closes || t.Kind == mir.TermPanic:
 		return false
 	case i >= 1 && i-1 < len(held.listed) && held.listed[i-1]:
 		// As the constraint of a type parameter lists it.

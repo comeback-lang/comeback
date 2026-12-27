@@ -1,0 +1,14 @@
+package main
+
+func main() {
+	select {
+	case v := <-ch or return:
+	case v := <-ch or break loop:
+	case v := <-ch or {
+		closed()
+		return
+	}:
+		use(v)
+	case xs[0] = <-ch or { 1 }:
+	}
+}

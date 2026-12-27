@@ -63,6 +63,10 @@ const (
 	// through each of them, changed through none, and freed with the last. A value of it
 	// is copied, and its copies are counted.
 	KindShared
+	// KindChan is a channel of values of type T: `chan T`, or one that is only sent on or only
+	// received from (see ChanDir). A value of it is one of the handles of the channel, which is
+	// copied, and whose copies are counted.
+	KindChan
 	// KindRaw is a raw pointer: `unsafe.Ptr[T]`, whose element is T, and `unsafe.Pointer`,
 	// which has no element. It is an address and owns nothing.
 	KindRaw
@@ -126,6 +130,16 @@ const (
 	ModeDefault Mode = iota
 	ModeInout
 	ModeSink
+)
+
+// ChanDir says what a channel type lets a program do with the channel.
+type ChanDir uint8
+
+// The directions.
+const (
+	ChanBoth     ChanDir = iota // `chan T`: values are sent and received
+	ChanSends                   // `chan<- T`: values are sent
+	ChanReceives                // `<-chan T`: values are received
 )
 
 // Field is one field of a struct type.
@@ -228,33 +242,34 @@ type IMethod struct {
 
 type info struct {
 	kind     Kind
-	elem     Type   // Array, Slice and Optional: the element; Map: the value; Named: the underlying type; Result: the value; Borrow: what is borrowed
-	key      Type   // Map: the key; Result: the error
-	length   int64  // Array
-	first    int32  // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
-	count    int32  // how many of them
-	mfirst   int32  // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
-	mcount   int32  // how many of them
-	results  Type   // Func: a tuple
-	variadic bool   // Func: the last parameter is `...T`; its type here is the slice
-	mutating bool   // Func: the type is written `mutating func` or `once func`
-	once     bool   // Func: the type is written `once func`
-	reads    int32  // Func: where its marks of parameters that are only read start in Table.reads, plus one
-	plain    Type   // Func: for a `mutating func` or `once func` type, the same type without the word
-	clause   int32  // Func: what its `from` clause says, by its place in Table.clauses, plus one; 0 for a type without one
-	owning   Type   // Func: for a type with a clause, the same type without it
-	writes   bool   // Borrow: what is borrowed may be written
-	bits     bool   // Borrow: it is a window, which holds the bits of a slice and no address
-	name     string // Named
-	decl     int32  // Named: the syntax node of the declaration
-	pkg      int32  // Named: the package that declares it, plus one; 0 for a predeclared type
-	methods  int32  // Named: the first method in Table.methods, or -1
-	cell     bool   // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
-	view     bool   // Struct: it is a `view struct`, which may hold borrows
-	filled   bool   // Struct: its one field is an integer that is never 0 (see Filled)
-	ofC      uint8  // Named: a type of package `c`, or a type defined over one (see OfC)
-	tildes   int32  // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
-	cflags   uint8  // Interface: what it says as a constraint (ConsComparable and the others)
+	elem     Type    // Array, Slice, Optional and Chan: the element; Map: the value; Named: the underlying type; Result: the value; Borrow: what is borrowed
+	key      Type    // Map: the key; Result: the error
+	length   int64   // Array
+	first    int32   // Struct: its fields in Table.fields; Tuple, Func and Interface: its types in Table.elems; Named: its type arguments there
+	count    int32   // how many of them
+	mfirst   int32   // Interface: its methods in Table.imethods; Func: the modes of its parameters in Table.modes
+	mcount   int32   // how many of them
+	results  Type    // Func: a tuple
+	variadic bool    // Func: the last parameter is `...T`; its type here is the slice
+	mutating bool    // Func: the type is written `mutating func` or `once func`
+	once     bool    // Func: the type is written `once func`
+	reads    int32   // Func: where its marks of parameters that are only read start in Table.reads, plus one
+	plain    Type    // Func: for a `mutating func` or `once func` type, the same type without the word
+	clause   int32   // Func: what its `from` clause says, by its place in Table.clauses, plus one; 0 for a type without one
+	owning   Type    // Func: for a type with a clause, the same type without it
+	writes   bool    // Borrow: what is borrowed may be written
+	dir      ChanDir // Chan: what the channel is used for
+	bits     bool    // Borrow: it is a window, which holds the bits of a slice and no address
+	name     string  // Named
+	decl     int32   // Named: the syntax node of the declaration
+	pkg      int32   // Named: the package that declares it, plus one; 0 for a predeclared type
+	methods  int32   // Named: the first method in Table.methods, or -1
+	cell     bool    // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
+	view     bool    // Struct: it is a `view struct`, which may hold borrows
+	filled   bool    // Struct: its one field is an integer that is never 0 (see Filled)
+	ofC      uint8   // Named: a type of package `c`, or a type defined over one (see OfC)
+	tildes   int32   // Interface: one more than where the `~` marks of its terms start in Table.tildes; 0 when no term has one
+	cflags   uint8   // Interface: what it says as a constraint (ConsComparable and the others)
 	// origin is, for a named type, the declaration with type parameters that it is an
 	// instance of: the type itself for such a declaration, and Invalid for a named
 	// type without type parameters.
@@ -843,7 +858,7 @@ func (t Table) holdsReading(x Type, depth int) bool {
 	}
 	n := t.types[x]
 	switch n.kind {
-	case KindArray, KindSlice, KindPointer, KindShared, KindOptional, KindRaw, KindBorrow:
+	case KindArray, KindSlice, KindPointer, KindShared, KindChan, KindOptional, KindRaw, KindBorrow:
 		return t.holdsReading(n.elem, depth+1)
 	case KindMap, KindResult:
 		return t.holdsReading(n.elem, depth+1) || t.holdsReading(n.key, depth+1)
@@ -1134,7 +1149,7 @@ func (t Table) LentToWrite(x Type) bool {
 }
 
 // Null reports whether x is an optional of what is never 0: an address, as a pointer, a shared
-// value or a borrow is, or a struct of an integer that is never 0 (see Filled). The null pointer,
+// value, a channel or a borrow is, or a struct of an integer that is never 0 (see Filled). The null pointer,
 // or the number 0, stands for none then, and the optional is as large as what it holds.
 func (t Table) Null(x Type) bool {
 	n := t.types[t.Underlying(x)]
@@ -1143,7 +1158,7 @@ func (t Table) Null(x Type) bool {
 	}
 	held := t.Underlying(n.elem)
 	switch t.types[held].kind {
-	case KindPointer, KindShared:
+	case KindPointer, KindShared, KindChan:
 		return true
 	case KindBorrow:
 		return !t.types[held].bits
@@ -1161,6 +1176,22 @@ func (t *Table) Pointer(elem Type) Type {
 // Shared returns the type `shared T`: one of the owners of a T that lives on the heap.
 func (t *Table) Shared(elem Type) Type {
 	return t.add(info{kind: KindShared, elem: elem}, "shared"+id(elem))
+}
+
+// Chan returns the type of a channel of values of type elem: `chan T`, `chan<- T` or
+// `<-chan T`.
+func (t *Table) Chan(elem Type, dir ChanDir) Type {
+	return t.add(info{kind: KindChan, elem: elem, dir: dir}, "chan"+strconv.Itoa(int(dir))+" "+id(elem))
+}
+
+// IsChan reports whether x is a channel type, or a type declared as one.
+func (t Table) IsChan(x Type) bool {
+	return x != Invalid && t.Under(x) == KindChan
+}
+
+// ChanDir returns what a channel type lets a program do.
+func (t Table) ChanDir(x Type) ChanDir {
+	return t.types[t.Underlying(x)].dir
 }
 
 // Points reports whether x is an owning pointer or a shared value: what it owns lies on the
@@ -1222,7 +1253,8 @@ func (t Table) MayHoldString(x Type) bool {
 
 // LeadsOut reports whether a function that is lent a value of a type for reading may change
 // something through it, or reach something that lies outside of it: a function value, a shared
-// value, a raw pointer or a cell lies in it or behind it, or its type does not say what does.
+// value, a channel, a raw pointer or a cell lies in it or behind it, or its type does not say
+// what does.
 func (t Table) LeadsOut(x Type) bool {
 	return t.leadsOut(x, map[Type]bool{})
 }
@@ -1233,7 +1265,7 @@ func (t Table) leadsOut(x Type, seen map[Type]bool) bool {
 	}
 	return t.leadsTo(x, seen, func(at Type) bool {
 		switch t.Under(at) {
-		case KindFunc, KindShared, KindRaw:
+		case KindFunc, KindShared, KindChan, KindRaw:
 			return true
 		case KindParam:
 			set, known := t.StandsFor(at)
@@ -1568,7 +1600,7 @@ func (t Table) Under(x Type) Kind {
 }
 
 // Elem returns the element type of an array, a slice or an optional, the value type
-// of a map, or the type of what a pointer owns.
+// of a map, the type of what a pointer owns, or of what goes through a channel.
 func (t Table) Elem(x Type) Type {
 	return t.types[t.shaped(x)].elem
 }
@@ -1808,6 +1840,19 @@ func (t Table) text(x Type, brief bool) string {
 			return "shared (" + t.part(n.elem, brief) + ")"
 		}
 		return "shared " + t.inner(n.elem, brief)
+	case KindChan:
+		word := "chan "
+		switch n.dir {
+		case ChanSends:
+			word = "chan<- "
+		case ChanReceives:
+			word = "<-chan "
+		}
+		if e := t.types[n.elem]; n.dir == ChanBoth && e.kind == KindChan && e.dir == ChanReceives {
+			// `chan <-chan T` would be read as `chan<- chan T`.
+			return word + "(" + t.part(n.elem, brief) + ")"
+		}
+		return word + t.inner(n.elem, brief)
 	case KindBorrow:
 		if n.writes {
 			return "&inout " + t.part(n.elem, brief)
@@ -1827,7 +1872,7 @@ func (t Table) text(x Type, brief bool) string {
 	case KindOptional:
 		// The signature of a function type takes what follows it, so a function that may
 		// be missing is written in parentheses.
-		if k := t.types[n.elem].kind; k == KindResult || k == KindFunc {
+		if k := t.types[n.elem].kind; k == KindResult || k == KindFunc || k == KindChan && t.endsInFunc(n.elem) {
 			return "(" + t.part(n.elem, brief) + ")?"
 		}
 		return t.part(n.elem, brief) + "?"
@@ -2029,7 +2074,7 @@ func (t Table) endsInFunc(x Type) bool {
 	switch t.Kind(x) {
 	case KindFunc:
 		return true
-	case KindSlice, KindArray, KindPointer, KindMap:
+	case KindSlice, KindArray, KindPointer, KindMap, KindChan:
 		return t.endsInFunc(t.Elem(x))
 	}
 	return false
@@ -2439,7 +2484,7 @@ func (t Table) hasZero(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindInvalid, KindResult, KindInterface, KindPointer, KindShared, KindFunc:
+	case KindInvalid, KindResult, KindInterface, KindPointer, KindShared, KindChan, KindFunc:
 		return false
 	case KindBorrow:
 		return n.bits || t.Under(n.elem) == KindOptional
@@ -2636,6 +2681,22 @@ func (t Table) Forgets(v Type, target Type) bool {
 	return t.IsRawTyped(v) && t.Kind(target) == KindRaw && t.types[target].elem == Invalid
 }
 
+// Narrows reports whether a channel of type v can stand where one of type target is asked for,
+// though the two are different types: v is used both ways, target one way, and one of the two
+// has no name of its own, which is Go's rule. It is the same channel, and who holds it as a
+// target does less with it. The other way round is never true.
+func (t Table) Narrows(v Type, target Type) bool {
+	if t.types[v].kind == KindParam || t.types[target].kind == KindParam {
+		// A value takes no step into or out of a type parameter: it has that type.
+		return false
+	}
+	if t.IsDefined(v) && t.IsDefined(target) || t.HasCleanup(v) || t.HasCleanup(target) {
+		return false
+	}
+	a, b := t.types[t.Underlying(v)], t.types[t.Underlying(target)]
+	return a.kind == KindChan && b.kind == KindChan && a.elem == b.elem && a.dir == ChanBoth && b.dir != ChanBoth
+}
+
 // Widens reports whether a function of type v can stand where one of type target is
 // asked for, though the two are different types. They differ in one or both of two
 // ways. Target takes by `inout var` a parameter that v takes by `inout`: a caller of
@@ -2795,6 +2856,8 @@ func (t Table) convertible(v Type, target Type, step bool) bool {
 	case t.Underlying(v) == t.Underlying(target) || t.sameViews(t.Underlying(v), t.Underlying(target)):
 		return true
 	case step && t.Widens(v, target):
+		return true
+	case step && t.Narrows(t.Underlying(v), t.Underlying(target)):
 		return true
 	case t.Under(v) == KindOptional && t.Under(target) == KindOptional && t.relabels(v, target, step):
 		// An optional converts where what it holds is only seen under another type

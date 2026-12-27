@@ -55,6 +55,7 @@ func VerifyEach(p Program) Findings {
 		}
 	}
 	shares := sharing(p.Types)
+	channels := holdsKind(p.Types, types.KindChan)
 	for i := range p.Funcs {
 		v.f = p.Funcs[i]
 		before := len(v.problems)
@@ -87,6 +88,9 @@ func VerifyEach(p Program) Findings {
 			v.lends(i)
 			if shares {
 				v.shares()
+			}
+			if channels {
+				v.outcomes()
 			}
 			v.unwinding()
 			if !starts[i] {
@@ -946,6 +950,8 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("a value of type " + v.name(a) + " is converted to the closed enum " + v.name(dest) + " without the test of its members")
 		case v.kind(a) == types.KindEnum && !T.IsInteger(T.Underlying(dest)):
 			v.fail("a value of the closed enum " + v.name(a) + " is converted to the type " + v.name(dest) + ", which is no integer")
+		case v.kind(a) == types.KindChan || v.kind(dest) == types.KindChan:
+			v.narrowed(a, dest)
 		}
 	case RvMember:
 		a := v.operand(s.A)
@@ -957,13 +963,13 @@ func (v *verifier) stmt(s Stmt) {
 		}
 	case RvLen:
 		if t := v.operand(s.A); t != types.Invalid {
-			if k := v.kind(t); k != types.KindString && k != types.KindSlice && k != types.KindMap {
+			if k := v.kind(t); k != types.KindString && k != types.KindSlice && k != types.KindMap && k != types.KindChan {
 				v.fail("the length of a " + v.name(t))
 			}
 		}
 		agree(types.Int, "a length")
 	case RvCap:
-		if t := v.operand(s.A); t != types.Invalid && v.kind(t) != types.KindSlice {
+		if t := v.operand(s.A); t != types.Invalid && v.kind(t) != types.KindSlice && v.kind(t) != types.KindChan {
 			v.fail("the capacity of a " + v.name(t))
 		}
 		agree(types.Int, "a capacity")
@@ -974,6 +980,8 @@ func (v *verifier) stmt(s Stmt) {
 			// A map finds an entry by comparing keys.
 			v.fail("a new map of type " + v.name(dest) + ", whose keys hold a cell")
 		}
+	case RvMakeChan, RvSend, RvReceive, RvClose:
+		v.channel(s, dest)
 	case RvMakeSlice:
 		v.integer(s.A, "the length of a new slice")
 		v.integer(s.B, "the capacity of a new slice")
@@ -1760,6 +1768,18 @@ func (v *verifier) term(t Term) {
 		case PanicDivide, PanicShift, PanicMakeLen:
 			if x != types.Invalid && !T.IsInteger(T.Underlying(x)) {
 				v.fail("a checked value has the type " + v.name(x))
+			}
+		case PanicMakeChan:
+			if x != types.Invalid && x != types.Int {
+				v.fail("the room of a new channel has the type " + v.name(x) + ", not int")
+			}
+		case PanicSend:
+			if local := wholeLocal(t.X); local < 0 || t.X.Kind != OperandCopy || x != types.Invalid && v.kind(x) != types.KindOptional {
+				v.fail("a check that a channel took a value looks at something that is not a local with an optional")
+			}
+		case PanicClose:
+			if local := wholeLocal(t.X); local < 0 || t.X.Kind != OperandCopy || x != types.Invalid && !T.IsBoolean(T.Underlying(x)) {
+				v.fail("a check that a channel was open looks at something that is not a local with a boolean")
 			}
 		default:
 			v.fail("a check of an unknown kind")

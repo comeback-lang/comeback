@@ -14,7 +14,7 @@ func (p *parser) isMode(tok Token) bool {
 
 // mode consumes a mode and returns its flags: `inout`, `inout var` or `sink`. `var`
 // after `sink` is reported and left where it is: the caller gives up when it finds it.
-func (p *parser) mode() uint16 {
+func (p *parser) mode() uint32 {
 	flag := FlagInout
 	if p.isWord(p.tok(), "sink") {
 		flag = FlagSink
@@ -193,7 +193,7 @@ func (p *parser) declaration() (int32, bool) {
 		what = "type"
 	}
 	specs := []int32{}
-	flag := uint16(0)
+	flag := uint32(0)
 	if p.tok().Kind != LeftParen {
 		spec, ok := p.spec(keyword, false)
 		if !ok {
@@ -425,7 +425,7 @@ func (p *parser) startsTypeParameters() bool {
 		return false
 	}
 	switch p.peekAt(2).Kind {
-	case Ident, Comma, Interface, Tilde, Map, Func, Chan, Struct, LeftBracket:
+	case Ident, Comma, Interface, Tilde, Map, Func, Chan, Arrow, Struct, LeftBracket:
 		return true
 	case Mul, LeftParen:
 		end := p.closing(p.pos)
@@ -525,7 +525,7 @@ func (p *parser) typeTermIn(i int, end int) bool {
 		switch p.toks[i].Kind {
 		case Tilde:
 			return true
-		case LeftBracket, Map, Func, Chan, Struct, Interface:
+		case LeftBracket, Map, Func, Chan, Arrow, Struct, Interface:
 			if p.typeEnd(i, 0) == stop {
 				return true
 			}
@@ -557,8 +557,18 @@ func (p *parser) typeEnd(i int, depth int) int {
 		if p.kindAt(i) == LeftBracket && p.toks[i].Span.Start == p.toks[i-1].Span.End {
 			i = p.closing(i) + 1
 		}
-	case Mul, Chan:
+	case Mul:
 		i = p.typeEnd(i+1, depth+1)
+	case Chan:
+		if p.kindAt(i+1) == Arrow {
+			i++
+		}
+		i = p.typeEnd(i+1, depth+1)
+	case Arrow:
+		if p.kindAt(i+1) != Chan {
+			return -1
+		}
+		i = p.typeEnd(i+2, depth+1)
 	case LeftBracket:
 		i = p.closing(i)
 		if i >= 0 {
@@ -752,7 +762,7 @@ func (p *parser) startsEnum() bool {
 	// taken for the keyword, so that the message is about the enum. `enum[` is left
 	// alone: it could be a type named enum with its type arguments.
 	switch k := p.peek().Kind; {
-	case k == Mul || k == Struct || k == Map || k == Func || k == Chan || k == Interface:
+	case k == Mul || k == Struct || k == Map || k == Func || k == Chan || k == Arrow || k == Interface:
 		return true
 	case k == LeftBracket && p.peekAt(2).Kind == RightBracket:
 		return true
@@ -969,7 +979,7 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 	}
 	start := p.tok().Span.Start
 	name := p.ident()
-	flag := uint16(0)
+	flag := uint32(0)
 	tparams := int32(0)
 	if p.startsTypeParameters() {
 		list := p.group()
@@ -1051,7 +1061,7 @@ func (p *parser) typeSpec(keyword Token, grouped bool) (int32, bool) {
 //
 // The declaration starts at start: at `func`, or at the `unsafe` before it, which the
 // caller has consumed and which flag says.
-func (p *parser) funcDecl(start int, flag uint16) (int32, bool) {
+func (p *parser) funcDecl(start int, flag uint32) (int32, bool) {
 	keyword := p.tok()
 	p.advance()
 	receiver := int32(0)
@@ -1163,7 +1173,7 @@ func (p *parser) receiver() (int32, bool) {
 		return 0, false
 	}
 	name := int32(0)
-	flag := uint16(0)
+	flag := uint32(0)
 	// A name comes first unless the receiver is a type alone: `(T)`, `(pkg.T)` or
 	// `(T[A])`. In `(s []int)` the bracket starts a slice type, not type arguments.
 	if next := p.peek().Kind; p.tok().Kind == Ident && next != RightParen && next != Period && (next != LeftBracket || p.peekAt(2).Kind == RightBracket) {
@@ -1213,7 +1223,7 @@ func (p *parser) receiver() (int32, bool) {
 }
 
 // pointerReceiver reports Go's `(c *Counter)`. comeback writes `(c inout Counter)`.
-func (p *parser) pointerReceiver(name int32, flag uint16) {
+func (p *parser) pointerReceiver(name int32, flag uint32) {
 	star := p.tok()
 	d := diag.Diagnostic{
 		Code:    diag.PointerReceiver,
@@ -1332,7 +1342,7 @@ func (p *parser) fromClause(declared bool) (int32, bool) {
 	names := []int32{}
 	first, commas := p.tok().Span, false
 	for {
-		lent := uint16(0)
+		lent := uint32(0)
 		if p.tok().Kind == And && p.peek().Kind == Ident {
 			lent = FlagView
 			p.mark(ClassBorrow)
@@ -1537,7 +1547,7 @@ func (p *parser) resultMode() {
 type paramEntry struct {
 	name int32 // 0 when the entry is a type alone, or a name that waits for its type
 	typ  int32
-	flag uint16 // FlagVariadic, FlagInout or FlagSink, and FlagVar
+	flag uint32 // FlagVariadic, FlagInout or FlagSink, and FlagVar
 }
 
 // Parameters    = "(" [ ParameterList [ "," ] ] ")" .

@@ -1,0 +1,20 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      For
+        init: Send
+          channel: Ident ch
+          value: Int 1
+        condition: Ident ok
+        post: Send
+          channel: Ident ch
+          value: Int 2
+        body: Block
+      If
+        init: Send
+          channel: Ident ch
+          value: Int 3
+        condition: Ident ok
+        then: Block

@@ -1,4 +1,4 @@
-error[E0415]: `break` is not inside a loop or a `switch`
+error[E0415]: `break` is not inside a loop, a `switch` or a `select`
   at fail/or_break_outside_loop.cb:12:18
    |
 12 |     v := find(3) or break

@@ -62,6 +62,9 @@ func (c *checker) nilStored(node int32, target types.Type, context string, decl 
 		d.Fixes = []diag.Fix{{Span: span, Replacement: "none", Text: "the absent value of an optional type is written `none`"}}
 	case T.IsRaw(target):
 		c.nullPointer(&d)
+	case T.IsChan(target):
+		d.Notes = []string{c.a(target) + " is always there: it is made with `make`. In Go every send and every receive on a nil channel waits for ever"}
+		d.Help = []string{"a channel that may be absent has the type `" + c.typeName(T.Optional(target)) + "`, and is `none` where Go has nil: a case of a `select` whose channel is `none` is never taken"}
 	default:
 		d.Notes = []string{c.a(target) + " is always there: a value that may be absent has an optional type, written `T?`, and the compiler checks every use of it"}
 		if decl != 0 {

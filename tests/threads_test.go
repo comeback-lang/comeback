@@ -19,8 +19,8 @@ import (
 	"github.com/comeback-lang/comeback/tests/golden"
 )
 
-// goroutines are how the names of the run cases begin that start goroutines.
-var goroutines = regexp.MustCompile(`^go_`)
+// goroutines are how the names of the run cases begin that start goroutines, or wait for others.
+var goroutines = regexp.MustCompile(`^(go|chan)_`)
 
 // onOneThread names the cases of these whose output is that of goroutines that take turns on one
 // thread, and says what depends on it. They are left to the suites that run on one.
@@ -953,6 +953,23 @@ func main() {
 	}
 	println("all have ended")
 }`, "all have ended\n"},
+	// More of them than threads can stand in for: each has to give its turn away.
+	{"channels at which nobody waits", `func spin(c chan int) {
+	c <- 1
+	for {
+		v := <-c or return
+		c <- v
+	}
+}
+
+func main() {
+	done := make(chan int)
+	for range 100 {
+		go spin(make(chan int, 1))
+	}
+	go func() { done <- 1 }()
+	println("came", <-done or { 0 })
+}`, "came 1\n"},
 }
 
 // TestTurnsOfThreads: a goroutine that waits is given a turn also where all that run keep theirs.

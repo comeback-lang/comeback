@@ -1,0 +1,37 @@
+error[E0511]: field `in` of `Hub` needs a value: `chan int` has no zero value
+  at fail/chan_without_make.cb:13:18
+   |
+13 | var hubs = []Hub{{name: "a"}}
+   |                  ^^^^^^^^^^^ this literal leaves `in` out
+   |
+note: a channel is made with `make`, and none can be chosen for the program: in Go this would be a nil channel, on which every send and every receive waits for ever
+help: make one in the literal: `in: make(chan int)`
+
+error[E0511]: field `in` of `Hub` needs a value: `chan int` has no zero value
+  at fail/chan_without_make.cb:16:7
+   |
+16 |     h := Hub{name: "a"}
+   |          ^^^^^^^^^^^^^^ this literal leaves `in` out
+   |
+note: a channel is made with `make`, and none can be chosen for the program: in Go this would be a nil channel, on which every send and every receive waits for ever
+help: make one in the literal: `in: make(chan int)`
+
+error[E0511]: field `hub` of `Pair` needs a value: `Hub` has no zero value
+  at fail/chan_without_make.cb:17:7
+   |
+17 |     p := Pair{size: 2}
+   |          ^^^^^^^^^^^^^ this literal leaves `hub` out
+   |
+note: its field `in` is a `chan int`, which has no zero value
+help: give it a value in the literal: `hub: ...`
+
+error[E0511]: each element of this slice needs a value: `chan int` has no zero value
+  at fail/chan_without_make.cb:18:25
+   |
+18 |     in := make([]chan int, 2)
+   |                            ^ `make` fills the slice with zero values
+   |
+note: a channel is made with `make`, and none can be chosen for the program: in Go this would be a nil channel, on which every send and every receive waits for ever
+help: make the slice empty and `append` its values: `make([]chan int, 0, 2)`
+
+cb: found 4 errors; run `cb explain E0511` to read more about the first

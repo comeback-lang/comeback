@@ -33,6 +33,12 @@ inductive Mode
   | byDefault | inout | sink
   deriving Repr, BEq, Inhabited
 
+/-- What may be done with a channel through a handle of its type: `chan T` is `both`,
+`chan<- T` is `sends` and `<-chan T` is `receives`. -/
+inductive ChanDir
+  | both | sends | receives
+  deriving Repr, BEq, Inhabited
+
 /-- One field of a struct type. -/
 structure Field where
   name : String
@@ -108,7 +114,7 @@ is written `mutating func`. A `borrow` is a borrow of a value that something els
 a function with a `from` clause returns when it lends its caller a place. It is written
 through where `writes` is set, and it is a window, the bits of a slice, where `bits` is set,
 and otherwise the address of the place. A `shared` is one owner of a value that any number of
-owners read. -/
+owners read, and a `chan` is one handle of a channel, which any number of handles lead to. -/
 inductive TypeEntry
   | basic (kind : BasicKind)
   | array (elem : Int) (len : Int)
@@ -127,6 +133,7 @@ inductive TypeEntry
   | enum (base : Int) (members : Array EnumMember)
   | borrow (elem : Int) (writes : Bool) (bits : Bool)
   | shared (elem : Int)
+  | chan (elem : Int) (dir : ChanDir)
   deriving Repr, BEq, Inhabited
 
 /-- What a local of a function is. -/
@@ -199,7 +206,7 @@ inductive RvalueKind
   | append | copy | mapEntry | mapEnd | mapNext | mapKey | mapValue | mapLookup | mapTake | pop
   | build | tag | interface | «as» | decode | new | share | replace | clone | closure | defer
   | runDefers | addr | data | offset | pointee | read | rawSlice | atomic | extern | errno
-  | member
+  | member | makeChan | send | receive | close | select | sent | received
   deriving Repr, BEq, Inhabited
 
 /-- An operator of a unary or binary rvalue, or of a comparison. -/
@@ -237,10 +244,11 @@ structure Stmt where
 
 /-- Which check of an assertion failed. `deferred` follows the running of the deferred calls,
 `injected` is the panic a build for tests puts at the start of every function, and `held`
-needs a holder to hold a value. -/
+needs a holder to hold a value. The last three are those of channels: the room of a new one,
+a send and a `close`. -/
 inductive PanicKind
   | none | index | sliceHigh | sliceLow | divide | shift | makeLen | makeCap | hash
-  | deferred | injected | held
+  | deferred | injected | held | makeChan | send | close
   deriving Repr, BEq, Inhabited
 
 /-- How a block ends. -/

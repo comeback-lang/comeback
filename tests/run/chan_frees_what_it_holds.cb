@@ -1,0 +1,95 @@
+package main
+
+// What is left in a channel is freed with its last handle, the oldest value first.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closes", f.name) }
+
+type Box struct {
+	files chan File
+	spare File
+}
+
+func (b inout Box) cleanup() { println("the box, with", len(b.files), "left") }
+
+func drop(ch sink chan File) { println("a handle goes") }
+
+func fill(ch chan<- File, names ...string) {
+	for _, name := range names {
+		ch <- File{name: name}
+	}
+}
+
+func inside() {
+	ch := make(chan File, 4)
+	fill(ch, "one", "two", "three")
+	<-ch // freed here
+	println("received and dropped")
+	fill(ch, "four", "five") // around the end of the ring
+	other := ch
+	drop(ch)
+	println("still", len(other))
+}
+
+func closed() {
+	ch := make(chan File, 2)
+	fill(ch, "left in a closed one")
+	close(ch)
+	println("closed with", len(ch))
+}
+
+func nested() {
+	outer := make(chan chan File, 2)
+	inner := make(chan File, 1)
+	fill(inner, "in the inner one")
+	outer <- inner
+	println("the inner one has two handles")
+}
+
+func boxes() {
+	b := Box{files: make(chan File, 2), spare: File{name: "spare"}}
+	fill(b.files, "in the box")
+	println("made")
+}
+
+func replaced() {
+	ch := make(chan File, 1)
+	fill(ch, "in the first")
+	ch = make(chan File, 1)
+	fill(ch, "in the second")
+	println("replaced")
+}
+
+func strings() {
+	ch := make(chan string, 3)
+	word := "a word"
+	ch <- word + " that is made"
+	ch <- word
+	println(len(ch), "strings")
+}
+
+func early(n int) int {
+	ch := make(chan File, 1)
+	fill(ch, "left by a return")
+	if n > 0 {
+		return n
+	}
+	fill(ch, "never")
+	return 0
+}
+
+func main() {
+	inside()
+	println("--")
+	closed()
+	println("--")
+	nested()
+	println("--")
+	boxes()
+	println("--")
+	replaced()
+	println("--")
+	strings()
+	println(early(1))
+}

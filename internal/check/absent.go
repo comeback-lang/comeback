@@ -115,6 +115,10 @@ func (c *checker) way(x operand, target types.Type) way {
 		// A raw pointer that says what it points at, where `unsafe.Pointer` is asked for.
 		return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvRaw, To: target}}}
 	}
+	if x.mode != modeNone && !untyped && T.Narrows(x.typ, target) {
+		// A channel that sends and receives, where one that does one of the two is asked for.
+		return way{state: wayFound, leaf: x.typ, steps: []Conv{{Kind: ConvChan, To: target}}}
+	}
 	switch T.Under(target) {
 	case types.KindOptional:
 		if x.mode == modeNone {
@@ -542,6 +546,10 @@ func (c *checker) origin(d *diag.Diagnostic, node int32, t types.Type) {
 		if of := c.info.TypeOf[n.A]; of != types.Invalid && c.info.Types.Under(of) == types.KindMap {
 			d.Notes = append(d.Notes, "reading a map yields an optional, because the key may be missing")
 		}
+	case syntax.NodeUnary:
+		if n.Op == syntax.Arrow {
+			d.Notes = append(d.Notes, "a receive yields an optional, because the channel may be closed, with nothing left in it")
+		}
 	case syntax.NodeTypeAssert:
 		d.Notes = append(d.Notes, "a type assertion yields an optional, because the value may hold another type")
 	}
@@ -791,7 +799,7 @@ func (c *checker) alwaysRead(at int32, node int32) (bool, bool) {
 			always = always && child == n.A
 		case syntax.NodeFor:
 			always = always && child == n.A
-		case syntax.NodeCase, syntax.NodeFuncLit:
+		case syntax.NodeCase, syntax.NodeCommCase, syntax.NodeFuncLit:
 			always = false
 		}
 		return true, always
@@ -921,7 +929,7 @@ func (c *checker) rangesAbsent(node int32, x operand) {
 	case each:
 		d.Help = []string{"to make the call for each turn, until it yields no value, write `for " + name + " := " + place + " { ... }`"}
 	default:
-		d.Notes = append(d.Notes, "a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and "+pick(T.Under(elem) == types.KindParam, "what `"+c.typeName(elem)+"` stands for need be none of these", c.a(elem)+" is none of these"))
+		d.Notes = append(d.Notes, "a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and "+pick(T.Under(elem) == types.KindParam, "what `"+c.typeName(elem)+"` stands for need be none of these", c.a(elem)+" is none of these"))
 		d.Help = []string{once}
 		if T.Under(x.typ) == types.KindResult && c.orReturn(0, x, true) {
 			d.Help = append(d.Help, "to pass the error on to the caller, write `"+name+" := "+place+" or return` in place of the loop, and use `"+name+"` after it")
@@ -938,7 +946,7 @@ func (c *checker) holdsMany(t types.Type) bool {
 	}
 	t = c.leading(t)
 	switch T.Under(t) {
-	case types.KindArray, types.KindSlice, types.KindMap:
+	case types.KindArray, types.KindSlice, types.KindMap, types.KindChan:
 		return true
 	case types.KindFunc:
 		return c.rangeable(T.Underlying(t))
@@ -1074,8 +1082,8 @@ func (c *checker) fixAtDeclarations() {
 			help := []string{"to test for the value instead, write `if " + name + " := " + c.text(u.value) + " { ... }` where `" + name + "` is declared: it runs only when the value is there"}
 			help = append(help, d.Help[u.held:]...)
 			d.Help = help
-		} else if k := c.tree.Node(u.value).Kind; k == syntax.NodeUnary || k == syntax.NodeBinary {
-			// `or` binds tighter than an operator: `<-ch or return` would handle `ch`.
+		} else if v := c.tree.Node(u.value); v.Kind == syntax.NodeUnary && v.Op != syntax.Arrow || v.Kind == syntax.NodeBinary {
+			// `or` binds tighter than an operator, but for the `<-` of a receive.
 			fix.Span = span
 			fix.Replacement = "(" + c.tree.Text(u.value) + ") or return"
 		}
@@ -2358,6 +2366,8 @@ func (c *checker) noZero(at int32, t types.Type, what string, label string, help
 		why = "an owning pointer always points at a value on the heap, and none can be chosen for the program"
 	case k == types.KindShared:
 		why = "a shared value always leads to the value that it shares, and none can be chosen for the program"
+	case k == types.KindChan:
+		why = "a channel is made with `make`, and none can be chosen for the program: in Go this would be a nil channel, on which every send and every receive waits for ever"
 	case k == types.KindFunc:
 		why = "a function value always refers to a function, and none can be chosen for the program"
 	}
@@ -2401,7 +2411,7 @@ func (c *checker) entryFromZero(node int32, place int32, x operand) bool {
 		return false
 	}
 	switch c.info.Types.Under(x.typ) {
-	case types.KindStruct, types.KindShared, types.KindArray, types.KindFunc:
+	case types.KindStruct, types.KindShared, types.KindArray, types.KindFunc, types.KindChan:
 		return false
 	}
 	entry := c.text(place)

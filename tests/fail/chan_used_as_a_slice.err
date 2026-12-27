@@ -1,0 +1,63 @@
+error[E0418]: `ch` is of type `chan int` and has no elements to index
+  at fail/chan_used_as_a_slice.cb:5:10
+  |
+5 |     println(ch[0], ch.len)
+  |             ^^ not a string, an array, a slice or a map
+
+error[E0219]: `chan int` has no field or method `len`
+  at fail/chan_used_as_a_slice.cb:5:20
+  |
+5 |     println(ch[0], ch.len)
+  |                       ^^^ nothing in `chan int` has this name
+  |
+note: `chan int` has no fields and no methods
+
+error[E0422]: `append` adds to a slice, and `ch` is of type `chan int`
+  at fail/chan_used_as_a_slice.cb:6:14
+  |
+6 |     ch = append(ch, 1)
+  |                 ^^ not a slice
+
+error[E0422]: `delete` removes an entry from a map, and `ch` is of type `chan int`
+  at fail/chan_used_as_a_slice.cb:7:9
+  |
+7 |     delete(ch, 0)
+  |            ^^ not a map
+
+error[E0403]: the operator `+` is not defined on `chan int`
+  at fail/chan_used_as_a_slice.cb:8:13
+  |
+8 |     println(ch + ch, ch < ch, !ch)
+  |             ~~ this is `chan int`
+  |                ^ `+` works on numbers and strings
+
+error[E0403]: the operator `<` is not defined on `chan int`
+  at fail/chan_used_as_a_slice.cb:8:22
+  |
+8 |     println(ch + ch, ch < ch, !ch)
+  |                      ~~ this is `chan int`
+  |                         ^ `<` works on numbers and strings
+
+error[E0403]: `!` needs a boolean, and `ch` is of type `chan int`
+  at fail/chan_used_as_a_slice.cb:8:28
+  |
+8 |     println(ch + ch, ch < ch, !ch)
+  |                               ^^^ `!` cannot be applied to `chan int`
+
+error[E0401]: `1 + "a"` mixes two types: an integer constant and a string
+  at fail/chan_used_as_a_slice.cb:9:10
+  |
+9 |     ch <- 1 + "a"
+  |           ~ this is an integer constant
+  |             ^ `+` needs both sides to be of one type
+  |               ~~~ this is a string
+  |
+note: comeback, like Go, never converts between types by itself
+
+error[E0422]: `copy` writes into a slice, and `ch` is of type `chan int`
+  at fail/chan_used_as_a_slice.cb:10:15
+   |
+10 |     println(copy(ch, ch), clone(ch) == ch)
+   |                  ^^ not a slice
+
+cb: found 9 errors; run `cb explain E0418` to read more about the first

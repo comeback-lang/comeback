@@ -1,0 +1,23 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      VarDecl
+        VarSpec
+          names:
+            Ident a
+          type: ChanType
+            element: Ident int
+      VarDecl
+        VarSpec
+          names:
+            Ident b
+          type: ChanType sends
+            element: Ident int
+      VarDecl
+        VarSpec
+          names:
+            Ident c
+          type: ChanType receives
+            element: Ident int

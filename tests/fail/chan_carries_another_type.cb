@@ -1,0 +1,27 @@
+package main
+
+type Job struct {
+	lines []string
+}
+
+type Shape interface {
+	Area() int
+}
+
+func main() {
+	ch := make(chan Job, 1)
+	ch <- []string{"a"}
+	ch <- "a"
+	n := make(chan int32, 1)
+	wide := int64(4)
+	n <- wide
+	n <- 5000000000
+	s := make(chan Shape, 1)
+	s <- Job{lines: []string{}}
+	var strings chan string = n
+	println(len(strings))
+	x := <-ch
+	println(len(x.lines))
+	var y int32 = <-n
+	println(y)
+}

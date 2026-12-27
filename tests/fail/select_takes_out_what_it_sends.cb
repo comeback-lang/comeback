@@ -1,0 +1,44 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func deal(queue inout var []File, slot inout File?, out chan File, in chan File, stop chan struct{}) {
+	select {
+	case out <- pop(&queue) or { return }:
+		println("sent")
+	case <-stop:
+	}
+	select {
+	case out <- take(&slot) or return:
+	case out <- <-in or return:
+	case <-stop:
+	}
+}
+
+func made(name string) File? {
+	if name == "" {
+		return none
+	}
+	return File{name: name}
+}
+
+func wrapped(f sink File) File { return f }
+
+func others(out chan File, stop chan struct{}) {
+	f := File{name: "f"}
+	select {
+	case out <- made("g"):
+	case out <- wrapped(f):
+	case <-stop:
+	}
+}
+
+func main() {
+	queue, slot := []File{}, File?(none)
+	deal(&queue, &slot, make(chan File, 1), make(chan File), make(chan struct{}))
+	others(make(chan File, 2), make(chan struct{}))
+}

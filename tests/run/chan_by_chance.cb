@@ -1,0 +1,200 @@
+package main
+
+import (
+	"c"
+	"runtime"
+	"unsafe"
+)
+
+// Rounds of goroutines that send, pass on and receive, by chance: every value comes to one
+// goroutine once, those of one sender in their order, and each is freed once.
+
+extern func calloc(n c.size_t, size c.size_t) unsafe.Pointer
+
+type counts struct {
+	made  int64
+	freed int64
+}
+
+// What is counted is still there where a panic ends `main` and the others run on.
+var counted = zeros()
+
+func zeros() unsafe.Ptr[counts] {
+	unsafe { return unsafe.Ptr[counts](calloc(1, 64)) }
+}
+
+type Item struct {
+	from int
+	nr   int
+	text []byte
+	all  unsafe.Ptr[counts]
+}
+
+func (i inout Item) cleanup() {
+	unsafe { unsafe.AtomicAdd(unsafe.Addr(&i.all.freed), 1) }
+}
+
+type chance struct{ x uint64 }
+
+func (r inout chance) below(n int) int {
+	r.x ^= r.x << 13
+	r.x ^= r.x >> 7
+	r.x ^= r.x << 17
+	return int((r.x >> 9) % uint64(n))
+}
+
+func made(all unsafe.Ptr[counts], from int, nr int) Item {
+	unsafe { unsafe.AtomicAdd(unsafe.Addr(&all.made), 1) }
+	return Item{from: from, nr: nr, text: []byte{byte(from), byte(nr), byte(from + nr)}, all: all}
+}
+
+func pause(r inout chance) {
+	switch r.below(12) {
+	case 0:
+		runtime.Yield()
+	case 1:
+		x := 0
+		for i := range 2000 {
+			x += i * x
+		}
+		if x == 77 {
+			println("never")
+		}
+	}
+}
+
+func send(all unsafe.Ptr[counts], out chan<- Item, done chan<- struct{}, from int, n int, seed uint64) {
+	r := chance{x: seed}
+	for i := range n {
+		pause(&r)
+		out <- made(all, from, i)
+	}
+	done <- struct{}{}
+}
+
+func pass(in <-chan Item, out chan<- Item, done chan<- struct{}, seed uint64) {
+	r := chance{x: seed}
+	for item := range in {
+		pause(&r)
+		out <- item
+	}
+	done <- struct{}{}
+}
+
+func take(in <-chan Item, sums chan<- (int ! wrong), senders int, ordered bool, most int, seed uint64) {
+	r := chance{x: seed}
+	last := make([]int, senders)
+	for i := range last {
+		last[i] = -1
+	}
+	n := 0
+	for n < most {
+		item := <-in or break
+		pause(&r)
+		if ordered && item.nr <= last[item.from] {
+			sums <- wrong{what: "order", from: item.from, nr: item.nr}
+			return
+		}
+		if len(item.text) != 3 || item.text[2] != byte(item.from+item.nr) || item.text[0] != byte(item.from) {
+			sums <- wrong{what: "text", from: item.from, nr: item.nr}
+			return
+		}
+		last[item.from] = item.nr
+		n++
+	}
+	sums <- n
+}
+
+type wrong struct {
+	what string
+	from int
+	nr   int
+}
+
+func (w wrong) Error() string { return w.what }
+
+// after closes a channel once so many goroutines are done.
+func after[T any](done <-chan struct{}, n int, ch chan<- T) {
+	for range n {
+		<-done
+	}
+	close(ch)
+}
+
+func round(all unsafe.Ptr[counts], seed uint64) bool {
+	r := chance{x: seed}
+	senders, middle, takers := r.below(6)+1, r.below(4), r.below(5)+1
+	each := r.below(40)
+	rooms := []int{0, 0, 1, 2, 3, 7, 64}
+	in, out := make(chan Item, rooms[r.below(7)]), make(chan Item, rooms[r.below(7)])
+	sent, passed := make(chan struct{}, r.below(3)), make(chan struct{}, r.below(3))
+	sums := make(chan (int ! wrong), r.below(2))
+	for s := range senders {
+		go send(all, in, sent, s, each, uint64(r.below(1<<40)+1))
+	}
+	go after(sent, senders, in)
+	source := in
+	if middle > 0 {
+		for range middle {
+			go pass(in, out, passed, uint64(r.below(1<<40)+1))
+		}
+		go after(passed, middle, out)
+		source = out
+	}
+	// Now and then one more goroutine takes a few and goes.
+	total, answers := 0, takers
+	if r.below(3) == 0 {
+		answers++
+		go take(source, sums, senders, middle < 2, r.below(5), uint64(r.below(1<<40)+1))
+	}
+	for range takers {
+		go take(source, sums, senders, middle < 2, 1<<40, uint64(r.below(1<<40)+1))
+	}
+	for range answers {
+		n := <-sums or { return false } or err {
+			println("seed", seed, err.what, err.from, err.nr)
+			return false
+		}
+		total += n
+	}
+	if total != senders*each {
+		println("seed", seed, "came", total, "of", senders*each)
+		return false
+	}
+	return true
+}
+
+// left leaves values in a channel that nobody takes: they are freed with it.
+func left(all unsafe.Ptr[counts], seed uint64) {
+	r := chance{x: seed}
+	n := r.below(9)
+	ch := make(chan Item, n)
+	done := make(chan struct{})
+	go send(all, ch, done, 1, n, seed)
+	<-done
+	for range r.below(n + 1) {
+		<-ch
+	}
+	if r.below(2) == 0 {
+		close(ch)
+	}
+}
+
+func main() {
+	const rounds = 40
+	unsafe {
+		all := counted
+		bad := 0
+		for i := range rounds {
+			at := uint64(1000003+i)*2654435761 + 1
+			if !round(all, at) {
+				bad++
+			}
+			left(all, at)
+		}
+		for tries := 0; tries < 100000 && unsafe.AtomicLoad(unsafe.Addr(&all.freed)) != unsafe.AtomicLoad(unsafe.Addr(&all.made)); tries++ {
+			runtime.Yield()
+		}
+		println("rounds", rounds, "bad", bad, "still held", unsafe.AtomicLoad(unsafe.Addr(&all.made))-unsafe.AtomicLoad(unsafe.Addr(&all.freed)))
+	}
+}

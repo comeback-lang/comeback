@@ -6,7 +6,7 @@ error[E0422]: `len` cannot be applied to `a`, which is of type `A`
 14 |     return len(a)
    |                ^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 note: `A` may stand for any type that its constraint admits, and nothing says how those types are built
 note: the function is checked once, for every type `A` may stand for: `len` is allowed when all of them have one underlying type, and that type allows it
 help: give `A` a constraint that says how its types are built, such as `~[]int`
@@ -19,7 +19,7 @@ error[E0422]: `cap` cannot be applied to `b`, which is of type `B`
 18 |     return cap(b)
    |                ^ this has no capacity
    |
-note: arrays and slices have a capacity
+note: arrays, slices and channels have a capacity
 note: `B` may stand for a `string`, which has no capacity: the function is checked once, for every type `B` may stand for
 
 error[E0422]: `len` cannot be applied to `c`, which is of type `C`
@@ -30,7 +30,7 @@ error[E0422]: `len` cannot be applied to `c`, which is of type `C`
 22 |     return len(c)
    |                ^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 note: `C` may stand for an `int`, which has no length: the function is checked once, for every type `C` may stand for
 
 error[E0422]: `len` cannot be applied to `d`, which is of type `D`
@@ -41,7 +41,7 @@ error[E0422]: `len` cannot be applied to `d`, which is of type `D`
 26 |     return len(d)
    |                ^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 note: every type that `D` may stand for has the underlying type `int`
 
 cb: found 4 errors; run `cb explain E0422` to read more about the first

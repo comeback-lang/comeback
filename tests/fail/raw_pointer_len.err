@@ -4,7 +4,7 @@ error[E0422]: `len` cannot be applied to `p`, which is of type `unsafe.Ptr[int]`
 7 |     println(len(p))
   |                 ^ this has no length
   |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 note: a raw pointer is an address and nothing more: it does not know how many elements lie there
 help: keep the count in a variable beside the pointer, as C does
 

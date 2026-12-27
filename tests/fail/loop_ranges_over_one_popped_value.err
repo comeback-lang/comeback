@@ -38,7 +38,7 @@ error[E0502]: a loop cannot range over `find(r, 3)`, which may be absent
     |      ~~~~ `find` is declared to return `Line?`
     |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+note: a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and a `Line` is none of these
 help: to run the body once, where there is a value, write `if l := find(r, 3) { ... }`
 
 error[E0502]: a loop cannot range over `count()`, which may be absent
@@ -94,7 +94,7 @@ error[E0502]: a loop cannot range over `s.peek()`, which may be absent
    |                    ^^^^^^^^ this is a `Line?`: a `Line`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+note: a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and a `Line` is none of these
 help: to run the body once, where there is a value, write `if l := s.peek() { ... }`
 
 error[E0502]: a loop cannot range over `delete(m, "a")`, which may be absent
@@ -133,7 +133,7 @@ error[E0502]: a loop cannot range over `page`, which may be absent
    |                    ^^^^ this is a `Page?`: a `Page`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Page` is none of these
+note: a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and a `Page` is none of these
 help: to run the body once, where there is a value, write `if p := &page { ... }`
 
 error[E0502]: a loop cannot range over `line`, which may be absent
@@ -146,7 +146,7 @@ error[E0502]: a loop cannot range over `line`, which may be absent
    |               ^^^^ this is a `Line?`: a `Line`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+note: a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and a `Line` is none of these
 help: to run the body once, where there is a value, write `if v := line { ... }`
 
 error[E0502]: a loop cannot range over `load()`, which may hold an error
@@ -159,7 +159,7 @@ error[E0502]: a loop cannot range over `load()`, which may hold an error
    |                    ^^^^^^ this is a `Line ! error`: a `Line`, or an error of type `error`
    |
 note: a result is handled before its value is used: the program says what happens when it holds an error
-note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `Line` is none of these
+note: a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and a `Line` is none of these
 help: to run the body once, where there is a value, write `if l := load() { ... } else { ... }`, whose `else` block sees the error as `err`
 help: to pass the error on to the caller, write `l := load() or return` in place of the loop, and use `l` after it
 
@@ -184,7 +184,7 @@ error[E0502]: a loop cannot range over `v`, which may be absent
    |                    ^ this is a `T?`: a `T`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and what `T` stands for need be none of these
+note: a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and what `T` stands for need be none of these
 help: to run the body once, where there is a value, write `if x := &v { ... }`
 
 error[E0502]: a loop cannot range over `f`, which may be absent
@@ -196,7 +196,7 @@ error[E0502]: a loop cannot range over `f`, which may be absent
    |                    ^ this is a `(mutating func() int)?`: a `mutating func() int`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-note: a `range` loop goes over a number, a string, an array, a slice, a map or a function that has a `yield`, and a `mutating func() int` is none of these
+note: a `range` loop goes over a number, a string, an array, a slice, a map, a channel or a function that has a `yield`, and a `mutating func() int` is none of these
 help: to run the body once, where there is a value, write `if n := &f { ... }`
 
 cb: found 15 errors; run `cb explain E0502` to read more about the first

@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `go` needs a call
+  at GoStmt/not_a_call.cb:4:5
+  |
+4 |     go serve
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^ this is not a call
+  |
+help: call it
+  |
+4 |     go serve()
+  |             ++

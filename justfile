@@ -87,9 +87,9 @@ race shard="": build
     CB_SHARD="{{shard}}" CB_THREADS=1 CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestStacksOfThreads|TestTurnsOfThreads|TestGoneFramesAreFound|TestWhoAnswersIsNotReplaced|TestUnusedStacks|TestRacesAreFound|TestNumberOfThreads)$' -count=1 -timeout 30m -v
 
 # The same programs without the sanitizers, again and again for a number of seconds, on 1 to 16
-# threads and with a new seed each time.
+# threads and with a new seed each time; then the whole walk of the model in which goroutines wait.
 stress seconds="60": build
-    CB_THREADS=1 CB_STRESS="{{seconds}}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads)$' -count=1 -timeout 60m -v
+    CB_THREADS=1 CB_STRESS="{{seconds}}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestThreads|TestEndsOfThreads|TestTheProgramEndsWhereAllWait|TestOneMoreStandsInWhereOneIsHeldUp)$' -count=1 -timeout 60m -v
 
 # Every run case built for wasm32-wasip1 and run under Node's WASI, without and with -O,
 # against the expected files of the native run; then the limits of the target and the

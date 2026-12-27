@@ -1,6 +1,8 @@
 package syntax
 
 import (
+	"strings"
+
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
 )
@@ -66,17 +68,20 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 	}
 }
 
-// UnaryExpr = OrExpr | unary_op UnaryExpr .
-// OrExpr    = PrimaryExpr { "or" OrHandler } .
-// OrHandler = "return" | "break" | "continue" | [ identifier ] Block .
+// UnaryExpr      = OrExpr | unary_op UnaryExpr .
+// OrExpr         = ( PrimaryExpr | ReceiveExpr ) { "or" OrHandler } .
+// ReceiveExpr    = "<-" ChannelOperand .
+// ChannelOperand = PrimaryExpr | ReceiveExpr | unary_op ChannelOperand .
+// OrHandler      = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
 //
 // `or` handles the primary expression on its left and binds tighter than every
 // operator, the prefix operators included: in `-count(k) or { 0 }` the `-` negates
-// what the `or` yields. A handler always shows where it ends, so `or` can stand inside
+// what the `or` yields. Only a receive is handled as a whole: in `<-ch or return` the `or`
+// handles what is received. A handler always shows where it ends, so `or` can stand inside
 // any expression. Two operands never stand side by side, so after an operand `or` is
 // the keyword and not a name.
 func (p *parser) unary(what string) (int32, bool) {
-	node, ok := p.prefixed(what)
+	node, ok := p.prefixed(what, false)
 	if !ok {
 		return 0, false
 	}
@@ -223,8 +228,9 @@ func (p *parser) handlerBlock() int32 {
 }
 
 // prefixed parses a prefix operator with its operand, or a primary expression. The
-// operand of a prefix operator is a unary expression with the `or` that follows it.
-func (p *parser) prefixed(what string) (int32, bool) {
+// operand of a prefix operator is a unary expression with the `or` that follows it, but
+// behind a `<-`, where received is set: the `or` then handles what is received.
+func (p *parser) prefixed(what string, received bool) (int32, bool) {
 	tok := p.tok()
 	switch tok.Kind {
 	case Add, Sub, Not, Xor, And, Mul:
@@ -238,15 +244,35 @@ func (p *parser) prefixed(what string) (int32, bool) {
 			p.noValueAfter(tok)
 			return 0, false
 		}
-		operand, ok := p.unary("an expression")
+		operand, ok := int32(0), false
+		if received {
+			operand, ok = p.prefixed("an expression", true)
+		} else {
+			operand, ok = p.unary("an expression")
+		}
 		if !ok {
 			return 0, false
 		}
 		span := source.Span{Start: tok.Span.Start, End: p.tree.Nodes[operand].Span.End}
 		return p.add(Node{Kind: NodeUnary, Op: tok.Kind, Span: span, A: operand}), true
 	case Arrow:
-		p.unsupported(tok.Span, "channel operations")
-		return 0, false
+		if p.peek().Kind == Chan {
+			return p.receiveType()
+		}
+		p.advance()
+		if !p.startsExpression(p.tok()) {
+			d := p.expected("a channel", "the channel to receive from goes here")
+			d.Related = []diag.Label{{Span: tok.Span, Text: "`<-` receives a value from the channel that follows, as in `<-ch`"}}
+			p.fail(d)
+			return 0, false
+		}
+		// The `or` that follows handles what is received, not the channel.
+		operand, ok := p.prefixed("a channel", true)
+		if !ok {
+			return 0, false
+		}
+		span := source.Span{Start: tok.Span.Start, End: p.tree.Nodes[operand].Span.End}
+		return p.add(Node{Kind: NodeUnary, Op: tok.Kind, Span: span, A: operand}), true
 	case Tilde:
 		p.fail(diag.Diagnostic{
 			Code:    diag.UnexpectedToken,
@@ -258,6 +284,30 @@ func (p *parser) prefixed(what string) (int32, bool) {
 		return 0, false
 	}
 	return p.primary(what)
+}
+
+// receiveType parses what starts with `<-chan` where an expression is expected: the type of a
+// channel to receive from, as in `make(<-chan int)` or in a type argument. A conversion to such
+// a type has parentheses: `<-chan int(c)` would be a receive in Go.
+func (p *parser) receiveType() (int32, bool) {
+	start := p.tok().Span.Start
+	typ, ok := p.coreType()
+	if !ok {
+		return 0, false
+	}
+	open := p.tok()
+	if open.Kind == LeftParen {
+		written := p.file.Slice(p.tree.Nodes[typ].Span)
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "`" + written + "(...)` can be read in two ways",
+			Primary: diag.Label{Span: source.Span{Start: start, End: open.Span.End}, Text: "a conversion to `" + written + "`, or a receive from a `" + strings.TrimSpace(strings.TrimPrefix(written, "<-")) + "`"},
+			Fixes:   []diag.Fix{{Span: p.tree.Nodes[typ].Span, Replacement: "(" + written + ")", Text: "to convert, put the type in parentheses"}},
+			Help:    []string{"a value that has the type `chan T` needs no conversion where a `<-chan T` is expected"},
+		})
+		return 0, false
+	}
+	return p.suffixes(typ)
 }
 
 // PrimaryExpr = Operand | Conversion | PrimaryExpr Selector | PrimaryExpr Index |
@@ -357,8 +407,11 @@ func (p *parser) primary(what string) (int32, bool) {
 		}
 		node = lit
 	case Chan:
-		p.unsupported(tok.Span, "channel types")
-		return 0, false
+		typ, ok := p.chanType()
+		if !ok {
+			return 0, false
+		}
+		node = typ
 	default:
 		d := p.expected(what, "this cannot start "+what)
 		switch tok.Kind {
@@ -366,13 +419,19 @@ func (p *parser) primary(what string) (int32, bool) {
 			d.Primary.Text = "`range` can only stand in the header of a `for` statement"
 			d.Help = []string{"to loop over the elements, write `for i, v := range x { ... }`"}
 		case Case, Default:
-			d.Primary.Text = "`" + tok.Kind.String() + "` can only stand in the body of a `switch` statement"
+			d.Primary.Text = "`" + tok.Kind.String() + "` can only stand in the body of a `switch` or a `select` statement"
 		case Else:
 			d.Primary.Text = "`else` can only follow the `}` that ends the block of an `if`"
 		}
 		p.fail(d)
 		return 0, false
 	}
+	return p.suffixes(node)
+}
+
+// suffixes parses what follows an operand and belongs to it: calls, selectors, indices, the
+// elements of a composite literal and the `?` of an optional type.
+func (p *parser) suffixes(node int32) (int32, bool) {
 	for {
 		tok := p.tok()
 		ok := true
@@ -481,7 +540,7 @@ func (p *parser) primary(what string) (int32, bool) {
 
 // funcWord returns the flag of a word that stands before `func` in a type, FlagMutating or
 // FlagOnce, and 0 for every other token.
-func (p *parser) funcWord(tok Token) uint16 {
+func (p *parser) funcWord(tok Token) uint32 {
 	switch {
 	case p.isWord(tok, "mutating"):
 		return FlagMutating
@@ -502,7 +561,7 @@ func (p *parser) startsMarkedFunc() bool {
 
 // markedFunc reads the word before `func` and returns its flag. The words are keywords only
 // there. The answer is false for two of them, which it reports.
-func (p *parser) markedFunc() (uint16, bool) {
+func (p *parser) markedFunc() (uint32, bool) {
 	word, flag := p.tok(), p.funcWord(p.tok())
 	p.mark(ClassOwnership)
 	p.advance()
@@ -998,7 +1057,7 @@ func (p *parser) arguments(callee int32) (int32, bool) {
 	outer := p.noLit
 	p.noLit = false
 	args := []int32{}
-	flag := uint16(0)
+	flag := uint32(0)
 	for p.tok().Kind != RightParen {
 		arg, ok := p.expression("an expression")
 		if !ok {

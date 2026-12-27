@@ -14,6 +14,12 @@ func failed(check int, x int64, above bool, y int64) {
 		raise(shiftError{})
 	case checkMake, checkMakeRoom:
 		raise(makeError{check: check, length: x, capacity: y, above: above})
+	case checkMakeChannel:
+		raise(makeError{check: check, length: 0, capacity: x, above: above})
+	case checkSend:
+		raise(channelError{})
+	case checkClose:
+		raise(channelError{twice: true})
 	case checkTurn:
 		raise("the turn of this check has come")
 	}

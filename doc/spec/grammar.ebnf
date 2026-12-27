@@ -242,7 +242,7 @@ TypeArgs  = "[" Type { "," Type } [ "," ] "]" .
 QualifiedIdent = PackageName "." identifier .
 
 TypeLit   = ArrayType | SliceType | MapType | StructType | InterfaceType |
-            PointerType | SharedType | FunctionType .
+            PointerType | SharedType | FunctionType | ChannelType .
 
 ArrayType = "[" ( Expression | "..." ) "]" CoreType .
 SliceType = "[" "]" CoreType .
@@ -278,6 +278,14 @@ PointerType  = "*" CoreType .
 SharedType   = "shared" CoreType .
 FunctionType = [ "mutating" | "once" ] "func" Signature .
 
+// chan T is a channel that values of the type T go through, chan<- T one that is only sent
+// on, and <-chan T one that is only received from. A "<-" belongs to the leftmost "chan" it
+// may: chan<- chan int sends channels. The "?" of an optional type and the "!" of a result
+// belong to the channel: chan int? is a channel or nothing, and a channel of results is
+// chan (int ! error).
+
+ChannelType  = ( "chan" [ "<-" ] | "<-" "chan" ) CoreType .
+
 // An interface lists methods, or the member types of a closed union, or both. The mode
 // before the name of a method is the mode of its receiver.
 
@@ -307,11 +315,12 @@ Block         = "{" StatementList "}" .
 StatementList = { Statement ";" } .
 
 Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
-            ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt |
-            DeferStmt | UnsafeStmt .
+            ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | SelectStmt |
+            ForStmt | GoStmt | DeferStmt | UnsafeStmt .
 
-SimpleStmt     = ExpressionStmt | IncDecStmt | Assignment | ShortVarDecl .
+SimpleStmt     = ExpressionStmt | SendStmt | IncDecStmt | Assignment | ShortVarDecl .
 ExpressionStmt = Expression .
+SendStmt       = Expression "<-" Expression .
 IncDecStmt     = Expression ( "++" | "--" ) .
 Assignment     = ExpressionList assign_op ExpressionList .
 ShortVarDecl   = IdentifierList ":=" ExpressionList .
@@ -322,9 +331,11 @@ BreakStmt       = "break" [ identifier ] .
 ContinueStmt    = "continue" [ identifier ] .
 FallthroughStmt = "fallthrough" .
 
-// The expression of a "defer" must be a call. Its function and its arguments are
-// computed where the statement stands; the call runs when the function returns.
+// The expression of a "go" and of a "defer" must be a call. Its function and its arguments
+// are computed where the statement stands. The call of a "go" runs in a goroutine of its own,
+// that of a "defer" when the function returns.
 
+GoStmt    = "go" Expression .
 DeferStmt = "defer" Expression .
 
 // In an unsafe block the operations that the compiler cannot check are allowed: reading
@@ -351,6 +362,15 @@ TypeCaseClause  = TypeSwitchCase ":" StatementList .
 TypeSwitchCase  = "case" TypeList | "default" .
 TypeList        = PlainType { "," PlainType } .
 
+// A "select" waits until one of its cases can send or receive, and runs that one. The
+// Expression of a receive is a ReceiveExpr, with an "or" that handles what is received or
+// without one.
+
+SelectStmt = "select" "{" { CommClause } "}" .
+CommClause = CommCase ":" StatementList .
+CommCase   = "case" ( SendStmt | RecvStmt ) | "default" .
+RecvStmt   = [ ExpressionList "=" | IdentifierList ":=" ] Expression .
+
 // With a short declaration as its whole header, a "for" runs while an optional holds a
 // value: the declaration is made anew before each turn, and the loop ends at the
 // first turn that finds nothing.
@@ -368,7 +388,8 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 //
 // "or" handles the primary expression on its left when that is absent or an error, and
 // binds tighter than every operator, the prefix operators included: in -n(k) or { 0 }
-// the "-" negates what the "or" yields. Its handler always shows where it ends.
+// the "-" negates what the "or" yields. Only a receive is handled as a whole: in
+// <-ch or return the "or" handles what is received. Its handler always shows where it ends.
 //
 // As a prefix, "&" borrows a place and "*" reaches the value a pointer owns. Before an
 // "or" or a type assertion, "&" borrows what that form takes out of its operand. With
@@ -376,8 +397,14 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 
 Expression = UnaryExpr | Expression binary_op Expression .
 UnaryExpr  = OrExpr | unary_op UnaryExpr .
-OrExpr     = PrimaryExpr { "or" OrHandler } .
+OrExpr     = ( PrimaryExpr | ReceiveExpr ) { "or" OrHandler } .
 OrHandler  = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
+
+// <-ch receives from a channel. <-chan starts a type, so a conversion to one has
+// parentheses: (<-chan int)(ch).
+
+ReceiveExpr    = "<-" ChannelOperand .
+ChannelOperand = PrimaryExpr | ReceiveExpr | unary_op ChannelOperand .
 
 binary_op = "||" | "&&" | rel_op | add_op | mul_op .
 rel_op    = "==" | "!=" | "<" | "<=" | ">" | ">=" .

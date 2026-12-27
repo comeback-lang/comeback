@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	ch := make(chan int, 1)
+	println(ch[0], ch.len)
+	ch = append(ch, 1)
+	delete(ch, 0)
+	println(ch + ch, ch < ch, !ch)
+	ch <- 1 + "a"
+	println(copy(ch, ch), clone(ch) == ch)
+}

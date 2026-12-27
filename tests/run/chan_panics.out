@@ -1,0 +1,10 @@
+closes never sent
+a send is refused: runtime error: send on closed channel
+a second close is refused: runtime error: close of closed channel
+a negative room is refused: runtime error: make: capacity -1 out of range
+too much room is refused: runtime error: make: capacity 18446744073709551615 out of range
+a send without a value is refused: runtime error: send on closed channel
+a close went through
+closes waited
+a send that waited is refused: runtime error: send on closed channel
+end

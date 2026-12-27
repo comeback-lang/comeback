@@ -90,6 +90,8 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 	case types.KindSlice, types.KindOptional, types.KindPointer, types.KindShared, types.KindRaw:
 		// The element of a raw pointer is the invalid type for `unsafe.Pointer`.
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)))
+	case types.KindChan:
+		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)) + ",\"dir\":" + quoteJSON(nameOf(chanDirNames, int(t.ChanDir(x)))))
 	case types.KindBorrow:
 		b.WriteString(",\"elem\":" + typeJSON(t.Elem(x)) + ",\"writes\":" + boolJSON(t.Writes(x)) + ",\"bits\":" + boolJSON(t.HoldsBits(x)))
 	case types.KindMap:
@@ -408,8 +410,10 @@ var typeKindNames = []string{
 	types.KindMap: "map", types.KindStruct: "struct", types.KindNamed: "named", types.KindTuple: "tuple",
 	types.KindFunc: "func", types.KindOptional: "optional", types.KindResult: "result",
 	types.KindInterface: "interface", types.KindPointer: "pointer", types.KindRaw: "raw",
-	types.KindEnum: "enum", types.KindBorrow: "borrow", types.KindShared: "shared",
+	types.KindEnum: "enum", types.KindBorrow: "borrow", types.KindShared: "shared", types.KindChan: "chan",
 }
+
+var chanDirNames = []string{types.ChanBoth: "both", types.ChanSends: "sends", types.ChanReceives: "receives"}
 
 var modeNames = []string{types.ModeDefault: "default", types.ModeInout: "inout", types.ModeSink: "sink"}
 
@@ -437,7 +441,8 @@ var rvalueKindNames = []string{
 	RvInterface: "interface", RvAs: "as", RvDecode: "decode", RvNew: "new", RvShare: "share", RvReplace: "replace",
 	RvClone: "clone", RvClosure: "closure", RvDefer: "defer", RvRunDefers: "runDefers", RvAddr: "addr",
 	RvData: "data", RvOffset: "offset", RvPointee: "pointee", RvRead: "read", RvRawSlice: "rawSlice",
-	RvAtomic: "atomic", RvExtern: "extern", RvErrno: "errno", RvMember: "member",
+	RvAtomic: "atomic", RvExtern: "extern", RvErrno: "errno", RvMember: "member", RvMakeChan: "makeChan",
+	RvSend: "send", RvReceive: "receive", RvClose: "close",
 }
 
 var termKindNames = []string{
@@ -458,6 +463,7 @@ var panicKindNames = []string{
 	PanicNone: "none", PanicIndex: "index", PanicSliceHigh: "sliceHigh", PanicSliceLow: "sliceLow",
 	PanicDivide: "divide", PanicShift: "shift", PanicMakeLen: "makeLen", PanicMakeCap: "makeCap",
 	PanicHash: "hash", PanicDeferred: "deferred", PanicInjected: "injected", PanicHeld: "held",
+	PanicMakeChan: "makeChan", PanicSend: "send", PanicClose: "close",
 }
 
 var atomicNames = []string{

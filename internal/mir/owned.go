@@ -377,6 +377,11 @@ func (v *verifier) ownership(index int) {
 				exchanged(s.Base)
 			case RvPop:
 				exchanged(s.Base)
+			case RvSend:
+				v.shown(s.A, "read to be sent to")
+				v.stored(s.B, "in a channel")
+			case RvReceive, RvClose:
+				v.shown(s.A, "read to be received from, or closed")
 			case RvConvert:
 				// A slice of bytes or of code points that becomes a string is read:
 				// the string gets bytes of its own. A value that keeps what it

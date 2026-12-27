@@ -492,7 +492,7 @@ func (c *checker) argsAt(node int32) []types.Type {
 }
 
 // modeWords returns the mode of a receiver as it is written, with a space before it.
-func modeWords(flag uint16) string {
+func modeWords(flag uint32) string {
 	switch {
 	case flag&syntax.FlagSink != 0:
 		return " sink"

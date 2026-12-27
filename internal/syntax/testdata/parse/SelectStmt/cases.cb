@@ -1,0 +1,15 @@
+package main
+
+func main() {
+	select {
+	case ch <- v:
+		sent()
+	case v := <-ch:
+		use(v)
+	case v = <-ch:
+	case <-stop:
+		return
+	default:
+		idle()
+	}
+}

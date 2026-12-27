@@ -73,11 +73,11 @@ help: make the value, and share it
 37 |     h := Handle(shared(Point{x: 2}))
    |                ~~~~~~~~~~~~~~~~~~~~~
 
-error[E0422]: `make` builds slices and maps, and `shared Point` is neither
+error[E0422]: `make` builds slices, maps and channels, and `shared Point` is none of them
   at fail/shared_by_the_habits_of_go.cb:38:15
    |
 38 |     made := make(shared Point)
-   |                  ^^^^^^^^^^^^ not a slice or map type
+   |                  ^^^^^^^^^^^^ not the type of a slice, a map or a channel
    |
 help: make the value, and share it: `shared(Point{ ... })`
 

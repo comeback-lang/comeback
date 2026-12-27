@@ -33,10 +33,10 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 		{"operand kinds", operandKindNames, int(OperandMove), nil},
 		{"passes", passNames, int(PassRef), nil},
 		{"statement kinds", stmtKindNames, int(StmtHeld), nil},
-		{"rvalue kinds", rvalueKindNames, int(RvMember), nil},
+		{"rvalue kinds", rvalueKindNames, int(RvClose), nil},
 		{"terminator kinds", termKindNames, int(TermTrap), nil},
 		{"operators", opNames, int(OpMax), nil},
-		{"panic kinds", panicKindNames, int(PanicHeld), nil},
+		{"panic kinds", panicKindNames, int(PanicClose), nil},
 		{"atomic operations", atomicNames, int(AtomicOr), nil},
 	}
 	for _, table := range tables {
@@ -58,7 +58,7 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 			seen[name] = true
 		}
 	}
-	if got := rvalueKindJSON(RvMember + 1); got != "?" {
+	if got := rvalueKindJSON(RvClose + 1); got != "?" {
 		t.Errorf("a kind with no name is written %q, want \"?\"", got)
 	}
 }
@@ -136,6 +136,7 @@ func typeKinds() map[string]*shape {
 		"shared":   {what: "shared type", fields: []string{"elem"}},
 		"raw":      {what: "raw pointer type", fields: []string{"elem"}},
 		"borrow":   {what: "borrow type", fields: []string{"elem", "writes", "bits"}},
+		"chan":     {what: "channel type", fields: []string{"elem", "dir"}},
 		"map":      {what: "map type", fields: []string{"key", "value"}},
 		"result":   {what: "result type", fields: []string{"value", "err"}},
 		"tuple":    {what: "tuple type", fields: []string{"elems"}},
@@ -343,6 +344,7 @@ func everyRecord() Program {
 	table.Raw(types.Invalid)
 	table.Borrow(named, true, false)
 	table.Map(types.String, ints)
+	table.Chan(ints, types.ChanSends)
 	table.Result(types.Int, shaped)
 	table.Enum(types.Uint8, []types.EnumMember{{Name: "Red", Value: 0}, {Name: "Green", Value: 1}})
 	f := Func{

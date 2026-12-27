@@ -51,8 +51,8 @@ func (p *parser) statementList(open Token, clauses bool) []int32 {
 
 // Statement = Declaration | LabeledStmt | SimpleStmt | ReturnStmt | BreakStmt |
 //
-//	ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | ForStmt | DeferStmt |
-//	UnsafeStmt .
+//	ContinueStmt | FallthroughStmt | Block | IfStmt | SwitchStmt | SelectStmt | ForStmt |
+//	GoStmt | DeferStmt | UnsafeStmt .
 //
 // FallthroughStmt = "fallthrough" .
 func (p *parser) statement() int32 {
@@ -95,7 +95,7 @@ func (p *parser) statement() int32 {
 		node, ok = p.goStmt()
 	case Select:
 		lineEndOnly = true
-		p.unsupported(tok.Span, "`"+tok.Kind.String()+"` statements")
+		node, ok = p.selectStmt()
 	case Func:
 		lineEndOnly = true
 		if p.peek().Kind == Ident {
@@ -160,7 +160,7 @@ func (p *parser) unsafeStmt() int32 {
 // The kinds of simple statement that simple tells apart for its callers.
 const (
 	simpleExpr  = iota // an expression; the node is the expression itself
-	simpleOther        // an assignment, a short declaration, `x++` or `x--`
+	simpleOther        // an assignment, a short declaration, `x++`, `x--` or a send
 	simpleRange        // the range clause of a `for` statement: a NodeRange without its body
 )
 
@@ -181,8 +181,9 @@ func isAssignOp(k Kind) bool {
 	return false
 }
 
-// SimpleStmt     = ExpressionStmt | IncDecStmt | Assignment | ShortVarDecl .
+// SimpleStmt     = ExpressionStmt | SendStmt | IncDecStmt | Assignment | ShortVarDecl .
 // ExpressionStmt = Expression .
+// SendStmt       = Expression "<-" Expression .
 // IncDecStmt     = Expression ( "++" | "--" ) .
 // Assignment     = ExpressionList assign_op ExpressionList .
 // ShortVarDecl   = IdentifierList ":=" ExpressionList .
@@ -245,8 +246,37 @@ func (p *parser) simple(rangeOK bool) (int32, int, bool) {
 		p.advance()
 		return p.add(Node{Kind: NodeIncDec, Op: k, Span: p.span(start), A: left[0]}), simpleOther, true
 	case k == Arrow:
-		p.unsupported(op.Span, "channel operations")
-		return 0, 0, false
+		if len(left) != 1 {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "`<-` sends on one channel, not on a list",
+				Primary: diag.Label{Span: op.Span, Text: "this follows a list of " + count(len(left)) + " expressions"},
+				Help:    []string{"write one statement for each channel"},
+			})
+			return 0, 0, false
+		}
+		p.assignAt = op.Span
+		p.advance()
+		if !p.startsExpression(p.tok()) {
+			d := p.expected("a value", "the value to send goes here")
+			d.Related = []diag.Label{{Span: op.Span, Text: "`<-` sends the value on its right on the channel on its left, as in `ch <- v`"}}
+			p.fail(d)
+			return 0, 0, false
+		}
+		value, ok := p.expression("a value")
+		if !ok {
+			return 0, 0, false
+		}
+		if next := p.tok(); next.Kind == Comma {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a send gives one value",
+				Primary: diag.Label{Span: next.Span, Text: "expected the end of the statement here"},
+				Help:    []string{"send the values one after the other, or a struct that holds them"},
+			})
+			return 0, 0, false
+		}
+		return p.add(Node{Kind: NodeSend, Span: p.span(start), A: left[0], B: value}), simpleOther, true
 	}
 	if len(left) > 1 {
 		d := p.expected("`=` or `:=`", "a list of expressions must be assigned to, or declared")
@@ -346,6 +376,17 @@ func (p *parser) callAfter(kind NodeKind, says laterCall) (int32, bool) {
 			Message: word + " needs a call",
 			Primary: diag.Label{Span: n.Span, Text: "this is not a call"},
 			Related: []diag.Label{{Span: keyword.Span, Text: says.does}},
+		}
+		if p.tok().Kind == Arrow {
+			// `defer ch <- v`: a send is a statement, and stands in the body of a function.
+			p.advance()
+			if value, ok := p.expression("the value to send"); ok {
+				n.Span.End = p.tree.Nodes[value].Span.End
+				d.Primary = diag.Label{Span: n.Span, Text: "this is a send, which is a statement and no call"}
+				d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "func() { " + p.file.Slice(n.Span) + " }()", Text: "write a function literal that sends, and call it"}}
+				p.failParsed(d)
+			}
+			return 0, false
 		}
 		switch {
 		case n.Kind == NodeIdent || n.Kind == NodeSelector:
@@ -452,6 +493,17 @@ func (p *parser) tested(init int32, expr int32, kind int) (int32, int32, bool) {
 		last = p.tree.ListAt(n.B, p.tree.ListLen(n.B)-1)
 	}
 	switch {
+	case n.Kind == NodeSend && p.tok().Kind == LeftBrace:
+		d := diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "expected a condition, found a send",
+			Primary: diag.Label{Span: p.assignAt, Text: "`<-` sends the value on its right on a channel"},
+			Help:    []string{"to test what a channel gives, receive from it: `if v := <-ch { ... }`"},
+		}
+		if p.file.Text[p.assignAt.End] != ' ' {
+			d.Fixes = []diag.Fix{{Span: p.assignAt, Replacement: "< -", Text: "to compare with a negative value, put a space between `<` and `-`"}}
+		}
+		p.fail(d)
 	case p.tok().Kind == LeftBrace && last != 0 && (p.tree.Nodes[last].Kind == NodeIdent || p.tree.Nodes[last].Kind == NodeInstance) && p.literalInHeader(last, true):
 	case n.Kind == NodeAssign && n.Op == Define && p.tok().Kind == LeftBrace:
 		return init, expr, true
@@ -798,7 +850,7 @@ func (p *parser) switchStmt() (int32, bool) {
 			continue
 		}
 		p.advance()
-		flag := uint16(0)
+		flag := uint32(0)
 		values := []int32{}
 		good := true
 		switch {
@@ -821,27 +873,7 @@ func (p *parser) switchStmt() (int32, bool) {
 		default:
 			values, good = p.expressionList("a value")
 		}
-		if good && p.tok().Kind != Colon {
-			label := "the values of a case end with `:`"
-			if tok.Kind == Default {
-				label = "`default` is followed by `:`"
-			}
-			d := p.expected("`:`", label)
-			after := p.previousEnd(0)
-			if lineEnd(p.tok()) || p.file.LineOf(p.tok().Span.Start) != p.file.LineOf(after) {
-				// Only the `:` is missing: the statements of the case follow as they are.
-				d.Primary = diag.Label{Span: source.Span{Start: after, End: after}, Text: label}
-				d.Fixes = []diag.Fix{{Span: source.Span{Start: after, End: after}, Replacement: ":", Text: "add the `:`"}}
-				p.fail(d)
-			} else {
-				p.fail(d)
-				p.syncCase()
-			}
-		} else if good {
-			p.advance()
-		} else {
-			p.syncCase()
-		}
+		p.caseColon(tok, good, "the values of a case end with `:`")
 		body := p.statementList(open, true)
 		cases = append(cases, p.add(Node{Kind: NodeCase, Flag: flag, Span: p.span(tok.Span.Start), A: p.addList(values), B: p.addList(body)}))
 	}
@@ -852,6 +884,112 @@ func (p *parser) switchStmt() (int32, bool) {
 		return p.add(Node{Kind: NodeTypeSwitch, Span: p.span(start), A: init, B: tag, C: p.addList(cases)}), true
 	}
 	return p.add(Node{Kind: NodeSwitch, Span: p.span(start), A: init, B: tag, C: p.addList(cases)}), true
+}
+
+// caseColon parses the `:` that ends the header of a case, whose first token is given. good
+// says whether what stands before it was parsed, and label what the `:` ends.
+func (p *parser) caseColon(first Token, good bool, label string) {
+	switch {
+	case !good:
+		p.syncCase()
+	case p.tok().Kind == Colon:
+		p.advance()
+	default:
+		if first.Kind == Default {
+			label = "`default` is followed by `:`"
+		}
+		d := p.expected("`:`", label)
+		after := p.previousEnd(0)
+		if lineEnd(p.tok()) || p.file.LineOf(p.tok().Span.Start) != p.file.LineOf(after) {
+			// Only the `:` is missing: the statements of the case follow as they are.
+			d.Primary = diag.Label{Span: source.Span{Start: after, End: after}, Text: label}
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: after, End: after}, Replacement: ":", Text: "add the `:`"}}
+			p.fail(d)
+		} else {
+			p.fail(d)
+			p.syncCase()
+		}
+	}
+}
+
+// SelectStmt = "select" "{" { CommClause } "}" .
+// CommClause = CommCase ":" StatementList .
+// CommCase   = "case" ( SendStmt | RecvStmt ) | "default" .
+// RecvStmt   = [ ExpressionList "=" | IdentifierList ":=" ] Expression .
+//
+// The expression of a receive is `<-ch`, with an `or` behind it or without. What else stands
+// there is told by the checker, which knows what is a channel.
+func (p *parser) selectStmt() (int32, bool) {
+	keyword := p.tok()
+	start := keyword.Span.Start
+	p.advance()
+	if !p.openBrace(start, "a `select` statement", "`select`", "statement") {
+		if p.startsExpression(p.tok()) {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a `select` has no value to choose by",
+				Primary: diag.Label{Span: p.tok().Span, Text: "expected `{` here"},
+				Notes:   []string{"a `select` waits until one of its cases can send or receive, and runs that one"},
+				Help:    []string{"name the channels in the cases: `select { case v := <-ch: ... }`", "to choose by a value, write `switch`"},
+			})
+			return 0, false
+		}
+		p.fail(p.expected("`{`", "the cases of the `select` must start here"))
+		return 0, false
+	}
+	open := p.tok()
+	p.advance()
+	cases := []int32{}
+	for p.tok().Kind != RightBrace {
+		p.quiet = false
+		p.lexical = false
+		p.parens = 0
+		p.braces = 0
+		p.noLit = false
+		tok := p.tok()
+		if tok.Kind == EOF {
+			p.unclosedBlock(open)
+			break
+		}
+		if tok.Kind == Semicolon {
+			p.advance()
+			continue
+		}
+		if tok.Kind != Case && tok.Kind != Default {
+			d := p.expected("`case` or `default`", "a statement of a `select` must belong to a case")
+			d.Related = []diag.Label{{Span: keyword.Span, Text: "the body of this `select` starts without one"}}
+			p.fail(d)
+			p.syncStatement(false)
+			continue
+		}
+		p.advance()
+		flag := uint32(0)
+		operation := int32(0)
+		good := true
+		switch {
+		case tok.Kind == Default:
+			flag = FlagDefault
+		case p.tok().Kind == Colon:
+			d := p.expected("a send or a receive", "what this case waits for goes here")
+			d.Related = []diag.Label{{Span: tok.Span, Text: "a `case` of a `select` sends, as in `case ch <- v:`, or receives, as in `case v := <-ch:`"}}
+			d.Help = []string{"for the statements to run when no case can go on at once, write `default:`"}
+			p.fail(d)
+			good = false
+		default:
+			expr, kind, ok := p.simple(false)
+			good = ok
+			if ok {
+				operation = p.wrap(expr, kind)
+			}
+		}
+		p.caseColon(tok, good, "the operation of a case ends with `:`")
+		body := p.statementList(open, true)
+		cases = append(cases, p.add(Node{Kind: NodeCommCase, Flag: flag, Span: p.span(tok.Span.Start), A: operation, B: p.addList(body)}))
+	}
+	if p.tok().Kind == RightBrace {
+		p.advance()
+	}
+	return p.add(Node{Kind: NodeSelect, Span: p.span(start), A: p.addList(cases)}), true
 }
 
 // typeList parses the types of one case of a type switch.

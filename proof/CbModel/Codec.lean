@@ -158,6 +158,13 @@ def Mode.ofName? : String → Option Mode
   | "default" => some .byDefault | "inout" => some .inout | "sink" => some .sink
   | _ => Option.none
 
+def ChanDir.name : ChanDir → String
+  | .both => "both" | .sends => "sends" | .receives => "receives"
+
+def ChanDir.ofName? : String → Option ChanDir
+  | "both" => some .both | "sends" => some .sends | "receives" => some .receives
+  | _ => Option.none
+
 def LocalKind.name : LocalKind → String
   | .param => "param" | .result => "result" | .var => "var" | .temp => "temp"
 
@@ -213,6 +220,8 @@ def RvalueKind.name : RvalueKind → String
   | .runDefers => "runDefers" | .addr => "addr" | .data => "data" | .offset => "offset"
   | .pointee => "pointee" | .read => "read" | .rawSlice => "rawSlice"
   | .atomic => "atomic" | .extern => "extern" | .errno => "errno" | .member => "member"
+  | .makeChan => "makeChan" | .send => "send" | .receive => "receive" | .close => "close"
+  | .select => "select" | .sent => "sent" | .received => "received"
 
 def RvalueKind.ofName? : String → Option RvalueKind
   | "use" => some .use | "unary" => some .unary | "binary" => some .binary
@@ -230,7 +239,10 @@ def RvalueKind.ofName? : String → Option RvalueKind
   | "runDefers" => some .runDefers | "addr" => some .addr | "data" => some .data
   | "offset" => some .offset | "pointee" => some .pointee | "read" => some .read
   | "rawSlice" => some .rawSlice | "atomic" => some .atomic | "extern" => some .extern
-  | "errno" => some .errno | "member" => some .member | _ => Option.none
+  | "errno" => some .errno | "member" => some .member | "makeChan" => some .makeChan
+  | "send" => some .send | "receive" => some .receive | "close" => some .close
+  | "select" => some .select | "sent" => some .sent | "received" => some .received
+  | _ => Option.none
 
 def Op.name : Op → String
   | .none => "none" | .neg => "neg" | .not => "not" | .compl => "compl" | .add => "add"
@@ -262,12 +274,14 @@ def PanicKind.name : PanicKind → String
   | .sliceLow => "sliceLow" | .divide => "divide" | .shift => "shift"
   | .makeLen => "makeLen" | .makeCap => "makeCap" | .hash => "hash"
   | .deferred => "deferred" | .injected => "injected" | .held => "held"
+  | .makeChan => "makeChan" | .send => "send" | .close => "close"
 
 def PanicKind.ofName? : String → Option PanicKind
   | "none" => some .none | "index" => some .index | "sliceHigh" => some .sliceHigh
   | "sliceLow" => some .sliceLow | "divide" => some .divide | "shift" => some .shift
   | "makeLen" => some .makeLen | "makeCap" => some .makeCap | "hash" => some .hash
   | "deferred" => some .deferred | "injected" => some .injected | "held" => some .held
+  | "makeChan" => some .makeChan | "send" => some .send | "close" => some .close
   | _ => Option.none
 
 def HolderKind.name : HolderKind → String
@@ -299,7 +313,7 @@ def TermKind.ofName? : String → Option TermKind
   (StmtKind.ofName? "?").isNone && (RvalueKind.ofName? "?").isNone &&
   (Op.ofName? "?").isNone && (AtomicOp.ofName? "?").isNone &&
   (PanicKind.ofName? "?").isNone && (TermKind.ofName? "?").isNone &&
-  (HolderKind.ofName? "?").isNone
+  (HolderKind.ofName? "?").isNone && (ChanDir.ofName? "?").isNone
 
 end CbModel.Mir
 
@@ -389,6 +403,9 @@ def readTypeEntry (j : Json) : Read TypeEntry := do
   | "pointer" => return .pointer (← get j "elem" readInt)
   | "raw" => return .raw (← get j "elem" readInt)
   | "shared" => return .shared (← get j "elem" readInt)
+  | "chan" =>
+    return .chan (← get j "elem" readInt)
+      (← get j "dir" (readName ChanDir.ofName? "direction of a channel"))
   | "borrow" =>
     return .borrow (← get j "elem" readInt) (← get j "writes" readBool) (← get j "bits" readBool)
   | "map" => return .map (← get j "key" readInt) (← get j "value" readInt)
@@ -421,6 +438,8 @@ def writeTypeEntry : TypeEntry → Json
   | .pointer elem => Json.mkObj [("kind", .str "pointer"), ("elem", int elem)]
   | .raw elem => Json.mkObj [("kind", .str "raw"), ("elem", int elem)]
   | .shared elem => Json.mkObj [("kind", .str "shared"), ("elem", int elem)]
+  | .chan elem dir =>
+    Json.mkObj [("kind", .str "chan"), ("elem", int elem), ("dir", .str dir.name)]
   | .borrow elem writes bits =>
     Json.mkObj [("kind", .str "borrow"), ("elem", int elem), ("writes", .bool writes),
       ("bits", .bool bits)]

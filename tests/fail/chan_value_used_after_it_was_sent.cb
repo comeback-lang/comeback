@@ -1,0 +1,32 @@
+package main
+
+type Job struct {
+	id    int
+	lines []string
+}
+
+func work(ch <-chan Job) {
+	for j := range ch {
+		println(j.id, len(j.lines))
+	}
+}
+
+func main() {
+	ch := make(chan Job, 4)
+	go work(ch)
+	j := Job{id: 1, lines: []string{"a"}}
+	ch <- j
+	println(j.id)
+	all := make(chan []int, 2)
+	xs := []int{1, 2}
+	for range 2 {
+		all <- xs
+	}
+	k := Job{id: 1, lines: []string{"a"}}
+	ch <- Job{id: 2, lines: k.lines}
+	println(len(k.lines))
+	e := []string{"x"}
+	var out chan<- any = make(chan any, 1)
+	out <- e
+	println(len(e))
+}

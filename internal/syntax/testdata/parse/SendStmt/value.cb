@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	ch <- 1
+	h.out <- Job{id: 1}
+	<-chans <- 2
+	ch <- <-other or { 0 }
+	ch <- a + b
+}

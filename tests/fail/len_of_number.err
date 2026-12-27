@@ -4,6 +4,6 @@ error[E0422]: `len` cannot be applied to `n`, which is of type `int`
 5 |     println(len(n))
   |                 ^ this has no length
   |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 
 cb: found 1 error; run `cb explain E0422` to read more about it

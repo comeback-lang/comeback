@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a channel, found `}`
+  at ReceiveExpr/without_channel.cb:5:1
+  |
+4 |     x := <-
+  |          ~~ `<-` receives a value from the channel that follows, as in `<-ch`
+5 | }
+  | ^ the channel to receive from goes here

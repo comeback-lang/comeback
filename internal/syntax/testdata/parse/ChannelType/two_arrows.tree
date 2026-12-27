@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a channel type has one `<-`
+  at ChannelType/two_arrows.cb:4:14
+  |
+4 |     var a <-chan<- int
+  |           ~~ this one says that the channel is only received from
+  |                 ^^ a second `<-` cannot follow here
+  |
+note: `<-chan T` is a channel to receive from, `chan<- T` one to send on, and `chan T` is for both
+help: for a channel that is used both ways, write `chan` alone
+  |
+4 |     var a chan int
+  |           ~~~~

@@ -29,8 +29,7 @@
 // the compiler reads; it reports the other forms of the language as valid comeback that
 // it does not compile yet (E0199). They are read here too, so that a file that holds
 // one is colored as the language has it. Some are Go's, which the specification keeps
-// unchanged: goroutines, channels, select, goto and struct tags. One
-// is comeback's own: extern blocking declarations. The comment above each such rule
+// unchanged: goto and struct tags. One is comeback's own: extern blocking declarations. The comment above each such rule
 // says which.
 
 /* eslint-disable arrow-parens, camelcase, max-len */
@@ -46,6 +45,7 @@ const PREC = {
   composite_literal: -1,
 };
 
+const unaryOperators = ['+', '-', '!', '^', '&', '*'];
 const multiplyOperators = ['*', '/', '%', '<<', '>>', '&', '&^'];
 const addOperators = ['+', '-', '|', '^'];
 const compareOperators = ['==', '!=', '<', '<=', '>', '>='];
@@ -438,14 +438,17 @@ module.exports = grammar({
       prec.dynamic(10, seq(prec(1, seq(choice('mutating', 'once'), 'func')), ...signature($, $._typed_parameter_list))),
     )),
 
-    // Go's ChannelType = ( "chan" [ "<-" ] | "<-" "chan" ) ElementType .
+    // ChannelType = ( "chan" [ "<-" ] | "<-" "chan" ) CoreType .
     // The element is a CoreType, as that of a pointer or a slice is: a "?" after it makes
     // the channel optional, and chan (int?) carries optional values. As in Go, a "<-"
     // belongs to the leftmost "chan" it may: chan<- chan int sends channels.
     channel_type: $ => choice(
+      $._chan_type,
+      seq('<-', 'chan', field('value', $._core_type)),
+    ),
+    _chan_type: $ => choice(
       prec.left(1, seq('chan', field('value', $._core_type))),
       prec.left(1, seq('chan', '<-', field('value', $._core_type))),
-      seq('<-', 'chan', field('value', $._core_type)),
     ),
 
     // InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
@@ -542,7 +545,7 @@ module.exports = grammar({
     // ExpressionStmt = Expression .
     expression_statement: $ => $._expression,
 
-    // Go's SendStmt = Channel "<-" Expression .
+    // SendStmt = Expression "<-" Expression .
     send_statement: $ => seq(field('channel', $._expression), '<-', field('value', $._expression)),
 
     // IncDecStmt = Expression ( "++" | "--" ) .
@@ -588,13 +591,13 @@ module.exports = grammar({
     // a statement it is a name, as in unsafe.Write(p, v) or unsafe := 3.
     unsafe_statement: $ => prec(1, seq('unsafe', field('body', $.block))),
 
-    // Go's GoStmt = "go" Expression .
+    // GoStmt = "go" Expression .
     go_statement: $ => seq('go', $._expression),
 
     // Go's GotoStmt = "goto" Label .
     goto_statement: $ => seq('goto', field('label', $._label_name)),
 
-    // Go's SelectStmt = "select" "{" { CommClause } "}" .
+    // SelectStmt = "select" "{" { CommClause } "}" .
     select_statement: $ => seq(
       'select',
       '{',
@@ -602,7 +605,7 @@ module.exports = grammar({
       '}',
     ),
 
-    // Go's CommClause = CommCase ":" StatementList .
+    // CommClause = CommCase ":" StatementList .
     // CommCase = "case" ( SendStmt | RecvStmt ) | "default" .
     communication_case: $ => seq(
       'case',
@@ -611,7 +614,7 @@ module.exports = grammar({
       optional($._statement_list),
     ),
 
-    // Go's RecvStmt = [ ExpressionList "=" | IdentifierList ":=" ] RecvExpr .
+    // RecvStmt = [ ExpressionList "=" | IdentifierList ":=" ] Expression .
     receive_statement: $ => seq(
       optional(seq(field('left', $.expression_list), choice('=', ':='))),
       field('right', $._expression),
@@ -714,6 +717,7 @@ module.exports = grammar({
     // colored while the compiler explains that a conversion needs a value.
     _expression: $ => choice(
       $.unary_expression,
+      $.receive_expression,
       $.binary_expression,
       $.or_expression,
       $._primary_expression,
@@ -721,10 +725,24 @@ module.exports = grammar({
     ),
 
     // unary_op = "+" | "-" | "!" | "^" | "&" | "*" .
-    // Go's receive operator "<-" is read too.
     unary_expression: $ => prec(PREC.unary, seq(
-      field('operator', choice('+', '-', '!', '^', '&', '*', '<-')),
+      field('operator', choice(...unaryOperators)),
       field('operand', $._expression),
+    )),
+
+    // ReceiveExpr = "<-" ChannelOperand .
+    // ChannelOperand = PrimaryExpr | ReceiveExpr | unary_op ChannelOperand .
+    // An "or" after it handles what is received, so the operand is no OrExpr: <-ch or return
+    // is (<-ch) or return, while -f() or return is -(f() or return).
+    receive_expression: $ => prec(PREC.unary, seq('<-', field('operand', $._channel_operand))),
+    _channel_operand: $ => choice(
+      $._primary_expression,
+      $.receive_expression,
+      alias($.unary_channel_operand, $.unary_expression),
+    ),
+    unary_channel_operand: $ => prec(PREC.unary, seq(
+      field('operator', choice(...unaryOperators)),
+      field('operand', $._channel_operand),
     )),
 
     // binary_op = "||" | "&&" | rel_op | add_op | mul_op .
@@ -743,10 +761,10 @@ module.exports = grammar({
       ))));
     },
 
-    // OrExpr = PrimaryExpr { "or" OrHandler } .
+    // OrExpr = ( PrimaryExpr | ReceiveExpr ) { "or" OrHandler } .
     // OrHandler = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
     or_expression: $ => seq(
-      field('operand', choice($._primary_expression, $.or_expression)),
+      field('operand', choice($._primary_expression, $.receive_expression, $.or_expression)),
       'or',
       choice(
         'return',
@@ -890,12 +908,14 @@ module.exports = grammar({
     // A function type in parentheses is no operand, so (func() int)(f) is read here;
     // where both readings stand, as for (T)(x), the call wins by its dynamic precedence.
     // So does shared (v), which is the builtin. x[0]?(v) is written as a conversion to an
-    // optional type is, and the compiler explains what it is.
+    // optional type is, and the compiler explains what it is. A conversion to a type that
+    // starts with <-chan has parentheses, since the arrow would receive.
     type_conversion_expression: $ => prec(PREC.primary, seq(
       field('type', choice(
         $.array_type,
         $.slice_type,
         $.map_type,
+        alias($._chan_type, $.channel_type),
         $.optional_type,
         prec.dynamic(-1, alias($.optional_index, $.optional_type)),
         $.interface_type,

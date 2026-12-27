@@ -1,0 +1,26 @@
+package main
+
+type Hub struct {
+	in  chan int
+	out (chan int)?
+}
+
+func send(n int, h Hub, ch (chan int)?) {
+	n <- 1
+	println(<-n or { 0 })
+	close(n)
+	h <- 2
+	h.out <- 3
+	println(<-ch or { 0 })
+	close(h.out)
+	for v := range ch {
+		println(v)
+	}
+}
+
+func main() {
+	send(1, Hub{in: make(chan int), out: none}, none)
+	p := new(make(chan int, 1))
+	p <- 4
+	close([]int{1})
+}

@@ -1,8 +1,8 @@
-error[E0422]: `make` builds slices and maps, and `int` is neither
+error[E0422]: `make` builds slices, maps and channels, and `int` is none of them
   at fail/make_of_number_type.cb:4:12
   |
 4 |     n := make(int, 3)
-  |               ^^^ not a slice or map type
+  |               ^^^ not the type of a slice, a map or a channel
   |
 help: a variable of this type starts at its zero value: `var x int`
 

@@ -198,10 +198,16 @@ func (e *emitter) assign(s mir.Stmt) {
 			return
 		}
 		set(e.convert(s.A, dt))
+		if e.kind(dt) == types.KindChan {
+			shares() // one more handle of the channel
+		}
 	case mir.RvMember:
 		e.member(s)
 	case mir.RvLen:
 		switch e.kind(s.A.Type) {
+		case types.KindChan:
+			at, _ := e.address(s.Dest)
+			e.line("call void " + e.runtime("waitIn") + "(ptr " + e.value(s.A) + ", ptr " + at + ")")
 		case types.KindMap:
 			m := e.def("call ptr " + e.rt("cb.map.view") + "(ptr " + e.value(s.A) + ")")
 			live := e.def("getelementptr inbounds " + mapType + ", ptr " + m + ", i32 0, i32 3")
@@ -210,7 +216,14 @@ func (e *emitter) assign(s mir.Stmt) {
 			set(e.part(e.ty(s.A.Type), e.value(s.A), 1))
 		}
 	case mir.RvCap:
+		if e.kind(s.A.Type) == types.KindChan {
+			at, _ := e.address(s.Dest)
+			e.line("call void " + e.runtime("roomOf") + "(ptr " + e.value(s.A) + ", ptr " + at + ")")
+			return
+		}
 		set(e.part(sliceType, e.value(s.A), 2))
+	case mir.RvMakeChan, mir.RvSend, mir.RvReceive, mir.RvClose:
+		e.channel(s)
 	case mir.RvMakeMap:
 		set(e.def("call ptr " + e.rt("cb.map.make") + "()"))
 	case mir.RvMakeSlice:
@@ -693,7 +706,7 @@ func (e *emitter) convert(o mir.Operand, to types.Type) string {
 		v = e.value(o)
 	}
 	switch {
-	case fromKind == types.KindRaw && toKind == types.KindRaw:
+	case fromKind == types.KindRaw && toKind == types.KindRaw, fromKind == types.KindChan && toKind == types.KindChan:
 		// One address under another type.
 		return v
 	case fromKind == types.KindRaw:
@@ -880,7 +893,7 @@ func (e *emitter) arguments(t mir.Term, first int) []string {
 				switch e.kind(arg.Value.Type) {
 				case types.KindString:
 					e.line("call void " + e.rt("cb.string.keep") + "(ptr " + e.part(stringType, v, 2) + ")")
-				case types.KindShared:
+				case types.KindShared, types.KindChan:
 					e.line("call void " + e.rt("cb.shared.keep") + "(ptr " + v + ")")
 				}
 			}
@@ -1022,6 +1035,14 @@ func (e *emitter) term(t mir.Term) {
 		case mir.PanicInjected:
 			e.failing(t, "true", "0", false, "0")
 			return
+		case mir.PanicSend:
+			// The value is still there where the channel was closed.
+			at, xt := e.address(t.X.Place)
+			e.failing(t, e.def("icmp eq i8 "+e.tag(at, xt)+", "+strconv.Itoa(mir.AltAbsent)), "0", false, "0")
+			return
+		case mir.PanicClose:
+			e.failing(t, e.def("icmp ne i8 "+e.value(t.X)+", 0"), "0", false, "0")
+			return
 		case mir.PanicHash:
 			// Hashing the key finds a value that cannot be compared, and the hash is
 			// then dropped: the statement that uses the key computes it again.
@@ -1048,7 +1069,7 @@ func (e *emitter) term(t mir.Term) {
 			ok = e.def("icmp sle i64 " + x + ", " + y)
 		case mir.PanicDivide:
 			ok = e.def("icmp ne " + xt + " " + x + ", 0")
-		case mir.PanicShift, mir.PanicMakeLen:
+		case mir.PanicShift, mir.PanicMakeLen, mir.PanicMakeChan:
 			ok = e.def("icmp sge " + xt + " " + x + ", 0")
 		default:
 			broken("a check of an unknown kind")

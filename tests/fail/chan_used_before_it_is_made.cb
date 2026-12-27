@@ -1,0 +1,28 @@
+package main
+
+type Hub struct {
+	name string
+	in   chan int
+}
+
+func first() chan int {
+	var ch chan int
+	return ch
+}
+
+func main() {
+	var ch chan int
+	go func() { ch <- 1 }()
+	var in chan int
+	println(<-in or { 0 })
+	var both [2]chan int
+	println(len(both[0]), len(first()))
+	var h Hub
+	h.name = "a"
+	close(h.in)
+	var out chan int
+	if len(h.name) > 0 {
+		out = make(chan int, 1)
+	}
+	out <- 1
+}

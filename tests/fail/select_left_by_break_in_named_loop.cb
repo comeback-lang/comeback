@@ -1,0 +1,25 @@
+package main
+
+func named(jobs chan int, tick chan struct{}) {
+all:
+	for {
+		select {
+		case job := <-jobs or { break }:
+			println(job)
+		case <-tick:
+		}
+	}
+}
+
+func once(jobs chan int) {
+	select {
+	case job := <-jobs or break:
+		println(job)
+	default:
+	}
+}
+
+func main() {
+	named(make(chan int), make(chan struct{}))
+	once(make(chan int))
+}

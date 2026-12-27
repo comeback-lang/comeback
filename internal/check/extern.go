@@ -312,6 +312,9 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 	case k == types.KindShared:
 		d.Primary.Text = "a shared value counts its owners, and C knows nothing of that"
 		d.Help = []string{"declare `" + u + ".Ptr[" + c.typeName(T.Elem(t)) + "]`, and pass the address of what is shared: `" + u + ".Addr(&*s)`; C must not write to it"}
+	case k == types.KindChan:
+		d.Primary.Text = "a channel is kept by the runtime of comeback, and C cannot send or receive on it"
+		d.Help = []string{"pass the values, and let the function that is declared around the call send them"}
 	case k == types.KindFunc:
 		d.Primary.Text = "a function value of comeback is not a function pointer of C"
 		d.Notes = append(d.Notes, "a function value holds what it captured beside its code and is called in comeback's own way: C could not call it")

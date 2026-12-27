@@ -1,0 +1,51 @@
+error[E1503]: a channel cannot carry a view
+  at fail/chan_of_what_only_borrows.cb:9:16
+  |
+5 | type Row view struct {
+  |      ~~~ `Row` is declared here, as a `view struct`
+ ...
+9 | type Rows chan Row
+  |                ^^^ a `Row` refers to values that live elsewhere
+  |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; one goroutine may read what it receives when the one that sent it has long returned
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: send a struct that owns its parts, or a copy of what the view leads to
+
+error[E1503]: a channel cannot carry a view
+  at fail/chan_of_what_only_borrows.cb:26:18
+   |
+ 5 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+26 |     ch := make(chan Row, 1)
+   |                     ^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; one goroutine may read what it receives when the one that sent it has long returned
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+help: send a struct that owns its parts, or a copy of what the view leads to
+
+error[E0804]: `xs[1:]` is a window and cannot be sent
+  at fail/chan_of_what_only_borrows.cb:29:11
+   |
+29 |     parts <- xs[1:]
+   |              ^^^^^^ this refers to elements that `xs` owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+29 |     parts <- clone(xs[1:])
+   |              ++++++      +
+
+error[E0804]: `b.All()` borrows from `b`, and cannot be stored or given away
+  at fail/chan_of_what_only_borrows.cb:32:10
+   |
+15 | func (b Bag) All() iter.Seq[int] from b {
+   |                                  ~~~~~~ what `All` returns borrows from `b`
+  ...
+32 |     each <- b.All()
+   |             ^^^^^^^ this function value borrows from `b`
+   |
+note: a function value that borrows is ranged over, called, passed for a function parameter or a receiver in the default mode, lent to one that is `inout` without `var`, held in a new local variable, or given to a function whose `from` clause takes it over. It is never stored in a field, an element, a package variable, an interface value or an optional, and never given away otherwise: it must not outlive what it borrows from
+help: to keep the items, gather them into a slice of their own while what they are read from is there: `for v := range b.All() { items = append(items, v) }`
+
+cb: found 4 errors; run `cb explain E1503` to read more about the first

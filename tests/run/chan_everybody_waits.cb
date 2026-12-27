@@ -1,0 +1,30 @@
+package main
+
+// Every goroutine waits for another one: the program ends with a report that says who waits, for
+// what, where, and where it was started.
+
+type Hub struct {
+	in  chan int
+	out chan []string
+}
+
+func (h Hub) serve() {
+	for n := range h.in {
+		println("got", n)
+		h.out <- []string{"an answer"}
+	}
+}
+
+func take[T any](ch <-chan T) T? { return <-ch }
+
+func main() {
+	h := Hub{in: make(chan int), out: make(chan []string)}
+	for range 2 {
+		go h.serve()
+	}
+	h.in <- 1
+	h.in <- 2
+	never := make(chan bool)
+	go func() { println(take(never) or { false }) }()
+	h.in <- 3
+}

@@ -407,7 +407,7 @@ func (c *checker) mayBeType(node int32) bool {
 		return obj == 0 || c.info.Objects[obj].Kind == ObjType || c.info.Objects[obj].Kind == ObjGeneric
 	case syntax.NodeSelector:
 		return c.tree.Node(n.A).Kind == syntax.NodeIdent
-	case syntax.NodeArrayType, syntax.NodeSliceType, syntax.NodeMapType, syntax.NodeStructType, syntax.NodeInterfaceType,
+	case syntax.NodeArrayType, syntax.NodeSliceType, syntax.NodeMapType, syntax.NodeChanType, syntax.NodeStructType, syntax.NodeInterfaceType,
 		syntax.NodeFuncType, syntax.NodePointerType, syntax.NodeSharedType, syntax.NodeOptionalType, syntax.NodeInstance, syntax.NodeIndex:
 		return true
 	case syntax.NodeCall:

@@ -1,0 +1,11 @@
+package main
+
+// The report shows the first twenty.
+
+func main() {
+	gate := make(chan struct{})
+	for range 30 {
+		go func() { <-gate }()
+	}
+	<-gate
+}

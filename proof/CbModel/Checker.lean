@@ -877,6 +877,7 @@ def rvalue (c : Ctx) (s : Stmt) : AM AMade := do
     pure .value
   | .interface | .as => throw (.outside "an interface value")
   | .share => throw (.outside "what a shared value leads to")
+  | .makeChan | .send | .receive | .close | .select | .sent | .received => throw (.outside "a channel")
   | .closure => throw (.outside "a function literal")
   | .defer | .runDefers => throw (.outside "a deferred call")
   | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>
@@ -1374,6 +1375,7 @@ def stmtOutside (s : Stmt) : Option String :=
     match s.rv with
     | .interface | .as => some "an interface value"
     | .share => some "what a shared value leads to"
+    | .makeChan | .send | .receive | .close | .select | .sent | .received => some "a channel"
     | .closure => some "a function literal"
     | .defer | .runDefers => some "a deferred call"
     | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>

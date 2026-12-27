@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a condition, found a send
+  at SendStmt/as_condition.cb:4:7
+  |
+4 |     if x <-1 {
+  |          ^^ `<-` sends the value on its right on a channel
+  |
+help: to test what a channel gives, receive from it: `if v := <-ch { ... }`
+help: to compare with a negative value, put a space between `<` and `-`
+  |
+4 |     if x < -1 {
+  |           +

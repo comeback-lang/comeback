@@ -290,7 +290,7 @@ func sortedLines(text string) string {
 // at module, runs the module with exec, and returns every way in which it missed its
 // expectations: those of the native run, which a program must meet on every target. Every
 // panic is fatal there and nothing unwinds, so a case that panics is held to what that
-// leaves of them; see panicsOnWASI. A case that starts a goroutine is refused there, and with
+// leaves of them; see panicsOnWASI. A case that starts a goroutine or makes a channel is refused there, and with
 // nothing but the message that says so.
 func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string) []string {
 	args := append([]string{"build", "--target=wasm32-wasip1", "-o", module}, flags...)
@@ -298,7 +298,7 @@ func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string
 	if err != nil {
 		return []string{"running cb: " + err.Error()}
 	}
-	if built.Exit == 1 && onlyGoroutines(built.Stderr) {
+	if built.Exit == 1 && onlyThreads(built.Stderr) {
 		return nil
 	}
 	if built.Exit != 0 {
@@ -315,15 +315,19 @@ func CheckRunWASI(c Case, run Runner, exec Runner, flags []string, module string
 	return panicsOnWASI(c, want, res.Stdout).missed(res)
 }
 
-// onlyGoroutines reports whether what cb wrote has errors, and each says that the target has no
-// goroutines.
-func onlyGoroutines(report string) bool {
+// notThere is the error of a statement that starts a goroutine, or that waits for one, where the
+// target has none.
+var notThere = regexp.MustCompile("^error\\[E0199\\]: (goroutines|channels|`select` statements) are not supported on wasm32-wasip1 yet$")
+
+// onlyThreads reports whether what cb wrote has errors, and each says that the target has no
+// goroutines, or nothing that waits for them.
+func onlyThreads(report string) bool {
 	found := 0
 	for _, line := range strings.Split(report, "\n") {
 		if !strings.HasPrefix(line, "error") {
 			continue
 		}
-		if line != "error[E0199]: goroutines are not supported on wasm32-wasip1 yet" {
+		if !notThere.MatchString(line) {
 			return false
 		}
 		found++

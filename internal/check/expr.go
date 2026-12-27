@@ -220,7 +220,7 @@ func (c *checker) exprNode(node int32) operand {
 		x := c.composite(node, types.Invalid)
 		c.forNode, c.forType, c.forWhat = wanted, as, what
 		return x
-	case syntax.NodeArrayType, syntax.NodeSliceType, syntax.NodeMapType, syntax.NodeStructType:
+	case syntax.NodeArrayType, syntax.NodeSliceType, syntax.NodeMapType, syntax.NodeChanType, syntax.NodeStructType:
 		t := c.typ(node)
 		if t == types.Invalid {
 			return invalid()
@@ -867,6 +867,8 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		d.Notes = []string{c.a(target) + " takes " + c.a(T.Value(target)) + " as its value, or " + c.a(T.Err(target)) + " as its error"}
 	case T.Under(target) == types.KindResult:
 		d.Notes = []string{"one value can only be the error here: " + c.a(T.Err(target))}
+	case c.oneWay(c.info.TypeOf[node], target):
+		d.Notes = []string{oneWayOnly}
 	}
 	switch {
 	case c.cursorWanted(&d, node, target):
@@ -2001,9 +2003,7 @@ func (c *checker) unaryOf(node int32) operand {
 	case syntax.Mul:
 		return c.deref(node)
 	case syntax.Arrow:
-		c.expr(n.A)
-		c.notYet(n.Span, "channels", []string{})
-		return invalid()
+		return c.receive(node)
 	}
 	if n.Op == syntax.Not {
 		c.ask(n.A, askNot, node)
@@ -3033,7 +3033,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			Code:    diag.InvalidConversion,
 			Message: "`" + c.text(arg) + "`, which is " + c.describe(x) + ", cannot be converted to `" + c.typeName(target) + "`",
 			Primary: diag.Label{Span: n.Span, Text: "no conversion from " + c.kindOf(x) + " to `" + c.typeName(target) + "`"},
-			Notes:   []string{"conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way"},
+			Notes:   []string{pick(c.oneWay(x.typ, target), oneWayOnly, "conversions exist between the numeric types, between a string and a slice of bytes or of runes, and between types that are built the same way")},
 			Help:    []string{},
 		}
 		if in := (diag.Diagnostic{}); c.constantInUnion(&in, arg, target, bare) {

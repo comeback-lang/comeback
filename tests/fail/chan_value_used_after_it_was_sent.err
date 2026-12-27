@@ -1,0 +1,46 @@
+error[E0703]: `j.id` is used after `j` was moved
+  at fail/chan_value_used_after_it_was_sent.cb:19:10
+   |
+18 |     ch <- j
+   |           ~ `j` is sent here, and belongs to the goroutine that receives it
+19 |     println(j.id)
+   |             ^^^^ `j` holds no value here
+   |
+note: a `Job` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `j`, move a copy of it: `clone(j)`
+help: use `j` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `xs` is used after it was moved in an earlier turn of the loop
+  at fail/chan_value_used_after_it_was_sent.cb:23:10
+   |
+23 |         all <- xs
+   |                ^^ `xs` is moved here, and a later turn of the loop comes here again
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: give `xs` a new value before the turn ends, or move it once, outside the loop
+
+error[E0703]: `k.lines` is used after it was moved
+  at fail/chan_value_used_after_it_was_sent.cb:27:14
+   |
+26 |     ch <- Job{id: 2, lines: k.lines}
+   |                             ~~~~~~~ `k.lines` is moved here
+27 |     println(len(k.lines))
+   |                 ^^^^^^^ `k.lines` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `k.lines`, move a copy of it: `clone(k.lines)`
+help: use `k.lines` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `e` is used after it was moved
+  at fail/chan_value_used_after_it_was_sent.cb:31:14
+   |
+30 |     out <- e
+   |            ~ `e` is moved here, into the `any` that is made of it
+31 |     println(len(e))
+   |                 ^ `e` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `e`, move a copy of it: `clone(e)`
+help: use `e` before it is moved, or read the value afterwards from where it went
+
+cb: found 4 errors; run `cb explain E0703` to read more about the first

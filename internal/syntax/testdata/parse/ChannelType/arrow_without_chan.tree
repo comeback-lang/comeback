@@ -1,0 +1,13 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected `chan`, found identifier `int`
+  at ChannelType/arrow_without_chan.cb:4:10
+  |
+4 |     var a <-int
+  |           ~~ `<-chan T` is a channel to receive from
+  |             ^^^ a type that starts with `<-` goes on with `chan`

@@ -31,7 +31,7 @@ error[E0421]: `t` is of type `Tree`, which a loop cannot range over
   at fail/arena_of_the_programs_own.cb:76:17
    |
 76 |     for v := range t {
-   |                    ^ not a number, a string, an array, a slice, a map or a function
+   |                    ^ not a number, a string, an array, a slice, a map, a channel or a function
 
 error[E0701]: `t.Get(id) or { return }` cannot be stored in `kept`: that would move it out of `t`, which `t.Get(id)` only lends
   at fail/arena_of_the_programs_own.cb:80:22
@@ -48,7 +48,7 @@ error[E0422]: `len` cannot be applied to `*p`, which is of type `Tree`
 84 |     println(len(*p), p[ID{at: 0}].n)
    |                 ^^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 help: `p.Len()` is the number of values that it holds
 
 error[E0418]: `p` is of type `*Tree` and has no elements to index

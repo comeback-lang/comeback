@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+        right:
+          Call
+            function: Paren
+              ChanType receives
+                element: Ident int
+            arguments:
+              Ident c

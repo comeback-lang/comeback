@@ -1,0 +1,15 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `go` needs a call
+  at GoStmt/with_or.cb:4:5
+  |
+4 |     go serve() or {
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^^^^^^^^ this is a call with an `or`, which yields a value
+  |
+help: to handle what the call returns, start a function literal that does: `go func() { ... }()`

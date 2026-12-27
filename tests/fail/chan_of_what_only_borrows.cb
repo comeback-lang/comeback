@@ -1,0 +1,34 @@
+package main
+
+import "iter"
+
+type Row view struct {
+	cells []int
+}
+
+type Rows chan Row
+
+type Bag struct {
+	items []int
+}
+
+func (b Bag) All() iter.Seq[int] from b {
+	return func(yield func(int) bool) {
+		for _, x := range b.items {
+			if !yield(x) {
+				return
+			}
+		}
+	}
+}
+
+func main() {
+	ch := make(chan Row, 1)
+	xs := []int{1, 2, 3}
+	parts := make(chan []int, 1)
+	parts <- xs[1:]
+	each := make(chan iter.Seq[int], 1)
+	b := Bag{items: []int{1}}
+	each <- b.All()
+	println(len(ch), len(parts), len(xs), len(each))
+}

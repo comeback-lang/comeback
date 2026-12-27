@@ -1,0 +1,57 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+        right:
+          Call
+            function: Ident make
+            arguments:
+              ChanType
+                element: Ident int
+              Int 3
+      Assign :=
+        left:
+          Ident b
+        right:
+          Call
+            function: Ident make
+            arguments:
+              ChanType receives
+                element: Ident int
+      Assign :=
+        left:
+          Ident c
+        right:
+          Call
+            function: Ident make
+            arguments:
+              ChanType sends
+                element: Ident int
+      Assign :=
+        left:
+          Ident d
+        right:
+          Call
+            function: Instance
+              type: Ident pair
+              arguments:
+                ChanType
+                  element: Ident int
+                ChanType receives
+                  element: Ident int
+            arguments:
+              Ident a
+              Ident b
+      Assign :=
+        left:
+          Ident e
+        right:
+          Call
+            function: ChanType sends
+              element: Ident int
+            arguments:
+              Ident a

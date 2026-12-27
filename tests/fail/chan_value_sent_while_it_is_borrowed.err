@@ -1,0 +1,27 @@
+error[E0811]: `n` is moved while `name` borrows from it
+  at fail/chan_value_sent_while_it_is_borrowed.cb:12:8
+   |
+11 |     name := &n.name
+   |             ~~~~~~~ `name` borrows `n` here
+12 |     ch <- n
+   |           ^ `n` is moved here
+13 |     println(name)
+   |             ~~~~ `name` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `name` for the last time before `n` is moved: a borrow ends where it is last used
+
+error[E0811]: `xs` is moved while `x` borrows from it
+  at fail/chan_value_sent_while_it_is_borrowed.cb:20:10
+   |
+19 |     for _, x := range &xs {
+   |                       ~~~ `x` borrows `xs` here
+20 |         all <- xs
+   |                ^^ `xs` is moved here
+21 |         println(x)
+   |                 ~ `x` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `x` for the last time before `xs` is moved: a borrow ends where it is last used
+
+cb: found 2 errors; run `cb explain E0811` to read more about the first

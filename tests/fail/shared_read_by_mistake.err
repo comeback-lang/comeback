@@ -48,7 +48,7 @@ error[E0422]: `len` cannot be applied to `x`, which is of type `S`
 20 |     return len(x)
    |                ^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
 help: let `S` stand for what is shared, `S ~[]byte | ~string`, and declare the value as `shared S`
 
@@ -60,7 +60,7 @@ error[E0422]: `cap` cannot be applied to `x`, which is of type `S`
 24 |     return cap(x) + cap(y)
    |                ^ this has no capacity
    |
-note: arrays and slices have a capacity
+note: arrays, slices and channels have a capacity
 note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
 help: let `S` stand for what is shared, `S ~[]byte | ~[4]int`, and declare the value as `shared S`
 
@@ -72,7 +72,7 @@ error[E0422]: `cap` cannot be applied to `y`, which is of type `shared S`
 24 |     return cap(x) + cap(y)
    |                         ^ this has no capacity
    |
-note: arrays and slices have a capacity
+note: arrays, slices and channels have a capacity
 note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
 help: let `S` stand for what is shared, `S ~[]byte | ~[4]int`, and declare the value as `shared S`
 
@@ -84,7 +84,7 @@ error[E0422]: `len` cannot be applied to `x`, which is of type `S`
 28 |     return len(x)
    |                ^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 note: `S` may stand for a `shared []byte`, and a value of a type parameter is not read through a shared value: the function is checked once, for every type `S` may stand for
 
 error[E0421]: `x` is of type `shared T`, which a loop cannot range over
@@ -93,7 +93,7 @@ error[E0421]: `x` is of type `shared T`, which a loop cannot range over
 31 | func unknown[T any](x shared T) int {
    |              ~ `T` is declared here, with the constraint `any`
 32 |     for range x {
-   |               ^ not a number, a string, an array, a slice, a map or a function
+   |               ^ not a number, a string, an array, a slice, a map, a channel or a function
    |
 note: `T` may stand for any type that its constraint admits, and nothing says how those types are built
 note: the function is checked once, for every type `T` may stand for: a loop over a value is allowed when all of them have one underlying type, and that type allows it
@@ -108,7 +108,7 @@ error[E0422]: `len` cannot be applied to `x`, which is of type `shared T`
 34 |     return len(x)
    |                ^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 note: `T` may stand for any type that its constraint admits, and nothing says how those types are built
 note: the function is checked once, for every type `T` may stand for: `len` is allowed when all of them have one underlying type, and that type allows it
 help: give `T` a constraint that says how its types are built, such as `~[]int`
@@ -141,7 +141,7 @@ error[E0421]: `r` is of type `*shared []int`, which a loop cannot range over
   at fail/shared_read_by_mistake.cb:39:12
    |
 39 |     for range r {
-   |               ^ not a number, a string, an array, a slice, a map or a function
+   |               ^ not a number, a string, an array, a slice, a map, a channel or a function
    |
 note: fields and methods are reached through a pointer by themselves; everything else is done with the value it leads to, which `*` names
 help: use the value that the pointer owns

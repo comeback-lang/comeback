@@ -1,0 +1,87 @@
+package main
+
+// Goroutines that work on one thing after the other: each value has one owner at a time.
+
+func generate(ch chan<- int) {
+	for i := 2; ; i++ {
+		ch <- i
+	}
+}
+
+func filter(in <-chan int, out chan<- int, prime int) {
+	for i := range in {
+		if i%prime != 0 {
+			out <- i
+		}
+	}
+}
+
+func worker(id int, jobs <-chan []int, results chan<- int) {
+	for job := range jobs {
+		total := 0
+		for _, n := range job {
+			total += n
+		}
+		results <- total
+	}
+	results <- -1
+}
+
+func main() {
+	// The sieve of Go's own tests.
+	ch := make(chan int)
+	go generate(ch)
+	for range 30 {
+		prime := <-ch or { return }
+		print(prime, " ")
+		next := make(chan int)
+		go filter(ch, next, prime)
+		ch = next
+	}
+	println()
+
+	jobs, results := make(chan []int, 8), make(chan int)
+	const workers, rounds = 6, 400
+	for id := range workers {
+		go worker(id, jobs, results)
+	}
+	go func() {
+		for i := range rounds {
+			jobs <- []int{i, i, 1}
+		}
+		close(jobs)
+	}()
+	total, left := 0, workers
+	for left > 0 {
+		n := <-results or { return }
+		if n < 0 {
+			left--
+		} else {
+			total += n
+		}
+	}
+	println("total", total)
+
+	// Many that send to one, and one that closes when all are done.
+	const senders, each = 50, 40
+	in, done := make(chan string, 3), make(chan struct{})
+	for s := range senders {
+		go func() {
+			for range each {
+				in <- "word" + string([]byte{byte(65 + s%26)})
+			}
+			done <- struct{}{}
+		}()
+	}
+	go func() {
+		for range senders {
+			<-done
+		}
+		close(in)
+	}()
+	letters := 0
+	for word := range in {
+		letters += len(word)
+	}
+	println("letters", letters)
+}

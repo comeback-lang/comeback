@@ -1,0 +1,21 @@
+package main
+
+type Broken struct{}
+
+func (b Broken) Error() string { return "broken" }
+
+func load(n int) (int ! Broken) {
+	if n > 1 {
+		return Broken{}
+	}
+	return n
+}
+
+func main() {
+	ch := make(chan (int ! Broken), 2)
+	ch <- load(1)
+	ch <- load(2)
+	<-ch
+	n := <-ch or { return }
+	println(n)
+}

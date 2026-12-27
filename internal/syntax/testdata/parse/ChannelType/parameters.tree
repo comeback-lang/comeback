@@ -1,0 +1,42 @@
+File package=main
+  FuncDecl
+    name: Ident worker
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident jobs
+          type: ChanType receives
+            element: Ident Job
+        Param
+          names:
+            Ident done
+          type: ChanType sends
+            element: Ident int
+      results:
+        Param
+          type: ChanType receives
+            element: Ident int
+    body: Block
+      Return
+        Ident done
+  TypeDecl
+    TypeSpec
+      name: Ident T
+      type: StructType
+      typeparams:
+        TypeParam
+          names:
+            Ident P
+          constraint: ChanType receives
+            element: Ident int
+  TypeDecl
+    TypeSpec
+      name: Ident U
+      type: StructType
+      typeparams:
+        TypeParam
+          names:
+            Ident P
+          constraint: ChanType
+            element: Ident int

@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a `select` has no value to choose by
+  at SelectStmt/with_value.cb:4:9
+  |
+4 |     select ch {
+  |            ^^ expected `{` here
+  |
+note: a `select` waits until one of its cases can send or receive, and runs that one
+help: name the channels in the cases: `select { case v := <-ch: ... }`
+help: to choose by a value, write `switch`

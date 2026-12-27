@@ -1,0 +1,8 @@
+package main
+
+func worker(jobs <-chan Job, done chan<- int) <-chan int {
+	return done
+}
+
+type T[P <-chan int] struct{}
+type U[P chan int] struct{}

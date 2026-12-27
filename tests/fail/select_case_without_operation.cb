@@ -1,0 +1,18 @@
+package main
+
+func main() {
+	in, queue := make(chan int), []int{}
+	select {
+	case len(queue) > 0:
+		println("work")
+	case v := 2 * (<-in or { 0 }):
+		println(v)
+	case println(<-in or { 0 }):
+	default:
+	default:
+	}
+	select {
+	case v, ok := <-in:
+		println(v, ok)
+	}
+}

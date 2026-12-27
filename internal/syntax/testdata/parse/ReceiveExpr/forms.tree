@@ -1,0 +1,56 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      ExprStmt
+        Unary <-
+          Ident ch
+      Assign :=
+        left:
+          Ident v
+        right:
+          Unary <-
+            Ident ch
+      Assign :=
+        left:
+          Ident x
+        right:
+          Binary +
+            Unary <-
+              Ident ch
+            Unary <-
+              Ident other
+      Assign :=
+        left:
+          Ident y
+        right:
+          Unary -
+            Unary <-
+              Ident ch
+      Assign :=
+        left:
+          Ident z
+        right:
+          Unary <-
+            Unary <-
+              Ident chans
+      If
+        condition: Assign :=
+          left:
+            Ident v
+          right:
+            Unary <-
+              Ident ch
+        then: Block
+      For loop
+        body: If loop
+          condition: Assign :=
+            left:
+              Ident v
+            right:
+              Unary <-
+                Ident ch
+          then: Block
+          else: Block
+            Break

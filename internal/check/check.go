@@ -53,6 +53,7 @@ const (
 	BuiltinCap
 	BuiltinClear
 	BuiltinClone
+	BuiltinClose
 	BuiltinCopy
 	BuiltinDelete
 	BuiltinLen
@@ -109,7 +110,7 @@ const (
 
 var builtinNames = []string{
 	BuiltinNone: "", BuiltinAppend: "append", BuiltinCap: "cap", BuiltinClear: "clear",
-	BuiltinClone: "clone", BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len",
+	BuiltinClone: "clone", BuiltinClose: "close", BuiltinCopy: "copy", BuiltinDelete: "delete", BuiltinLen: "len",
 	BuiltinMake: "make", BuiltinMax: "max", BuiltinMin: "min", BuiltinNew: "new",
 	BuiltinPanic: "panic", BuiltinPop: "pop", BuiltinPrint: "print", BuiltinPrintln: "println",
 	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinSame: "same", BuiltinShared: "shared",
@@ -492,6 +493,9 @@ const (
 	// ConvRaw is no change of the value either: an `unsafe.Ptr[T]` is seen as an
 	// `unsafe.Pointer`, the same address that no longer says what it points at.
 	ConvRaw
+	// ConvChan is no change of the value: a `chan T` is seen as a `chan<- T` or as a
+	// `<-chan T`, the same channel with less that may be done with it.
+	ConvChan
 )
 
 // Conv is one step of the implicit conversions an expression goes through where it is
@@ -757,8 +761,9 @@ type scope struct {
 type target struct {
 	node  int32 // the statement
 	label string
-	loop  bool  // a `for` statement; otherwise a `switch`
+	loop  bool  // a `for` statement; otherwise a `switch` or a `select`
 	fn    int32 // the function the statement is written in
+	asks  int32 // of a `select`: the operation of the case that is being checked, or 0
 }
 
 type label struct {
@@ -780,6 +785,11 @@ type checker struct {
 	tree  syntax.Tree
 	info  Info
 	diags []diag.Diagnostic
+
+	// comm is the `<-ch` that the operation of a case of a `select` waits for, until it is
+	// checked, and sending the value that such an operation sends (see chan.go).
+	comm    int32
+	sending offer
 
 	scopes   []scope
 	universe int32
@@ -1780,7 +1790,7 @@ func (c *checker) scopeOf(ident int32) source.Span {
 		// leaveOut), and has its type parameters all the same.
 		function := n.Kind == syntax.NodeFuncDecl || n.Kind == syntax.NodeFuncLit || n.Kind == syntax.NodeFuncType || n.Kind == syntax.NodeMethodSpec || n.Kind == syntax.NodeBad
 		switch n.Kind {
-		case syntax.NodeBlock, syntax.NodeCase, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch, syntax.NodeOr:
+		case syntax.NodeBlock, syntax.NodeCase, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch, syntax.NodeSelect, syntax.NodeCommCase, syntax.NodeOr:
 		default:
 			if !function {
 				continue
@@ -2103,7 +2113,7 @@ func (c *checker) declareError() {
 // the compiler does not implement. A program that uses one is not misspelling anything.
 func later(name string) (string, bool) {
 	switch name {
-	case "close", "complex", "imag", "real":
+	case "complex", "imag", "real":
 		return "builtin function", true
 	case "complex64", "complex128":
 		return "predeclared type", true

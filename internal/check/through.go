@@ -130,5 +130,5 @@ func (c *checker) counts(t types.Type, capacity bool) bool {
 		has, _ := c.lengthy(t, capacity)
 		return has
 	}
-	return c.oneKind(t, types.KindArray, types.KindSlice) || !capacity && c.oneKind(t, types.KindString, types.KindMap)
+	return c.oneKind(t, types.KindArray, types.KindSlice, types.KindChan) || !capacity && c.oneKind(t, types.KindString, types.KindMap)
 }

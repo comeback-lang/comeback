@@ -1,0 +1,39 @@
+======================
+CommClause: statements
+======================
+
+package main
+
+func main() {
+	select {
+	case <-done:
+		close(out)
+		return
+	case <-tick:
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (select_statement
+        (communication_case
+          (receive_statement
+            (receive_expression
+              (identifier)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier))))
+          (return_statement))
+        (communication_case
+          (receive_statement
+            (receive_expression
+              (identifier))))))))

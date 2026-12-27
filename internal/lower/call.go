@@ -1304,6 +1304,14 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 			}
 			return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvMakeMap}, span)}
 		}
+		if T.Under(t) == types.KindChan {
+			room := mir.Int(0)
+			if count > 1 {
+				room = l.index(arg(1))
+				l.check(mir.PanicMakeChan, room, mir.Operand{}, l.span(arg(1)))
+			}
+			return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvMakeChan, A: room}, span)}
+		}
 		size := l.index(arg(1))
 		l.check(mir.PanicMakeLen, size, mir.Operand{}, l.span(arg(1)))
 		room := size
@@ -1312,6 +1320,10 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 			l.check(mir.PanicMakeCap, size, room, l.span(arg(2)))
 		}
 		return []mir.Operand{l.compute(t, mir.Stmt{Rv: mir.RvMakeSlice, A: size, B: room}, span)}
+	case check.BuiltinClose:
+		was := l.compute(types.Bool, mir.Stmt{Rv: mir.RvClose, A: l.looked(arg(0), types.Invalid)}, span)
+		l.check(mir.PanicClose, was, mir.Operand{}, span)
+		return none
 	case check.BuiltinMin, check.BuiltinMax:
 		t := l.typeOf(node)
 		op := mir.OpMin

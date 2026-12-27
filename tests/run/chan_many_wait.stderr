@@ -1,0 +1,42 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits to receive, at chan_many_wait.cb:10:2, in main.main
+goroutine 2 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 3 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 4 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 5 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 6 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 7 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 8 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 9 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 10 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 11 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 12 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 13 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 14 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 15 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 16 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 17 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 18 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 19 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+goroutine 20 waits to receive, at chan_many_wait.cb:8:15, in main.main.func1
+  started at chan_many_wait.cb:8:3, in main.main
+(and 11 more)

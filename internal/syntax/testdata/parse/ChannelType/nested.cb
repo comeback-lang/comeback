@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	var a chan<- chan int
+	var b chan (<-chan int)
+	var c <-chan chan<- int
+	var d chan<- <-chan int
+}

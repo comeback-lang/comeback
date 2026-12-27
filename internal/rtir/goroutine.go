@@ -19,15 +19,16 @@ const ScheduleStorage = 512
 func routineGroup(on target.Target) Group {
 	g := Group{
 		Name:     "routine",
-		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after"},
+		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after", "cb.go.ready"},
 		Declares: []string{"ptr @llvm.frameaddress.p0(i32)", ErrnoFunction(on)},
 
 		Unwatched: true,
 	}
-	leave, output, drain := "", "", "  ret i8 1\n"
+	leave, ready, output, drain := "", "", "", "  ret i8 1\n"
 	if on.Threads {
-		g.Calls = append(g.Calls, "leave")
+		g.Calls = append(g.Calls, "leave", "ready")
 		leave = "  call void @runtime.leave(i32 %then)\n"
+		ready = "  call void @runtime.ready(ptr %waiter)\n"
 		name := "stdout"
 		if on.System == "darwin" {
 			name = "__stdoutp"
@@ -100,6 +101,12 @@ entry:
 define internal void @cb.go.leave(i32 %then) {
 entry:
 ` + leave + `  ret void
+}
+
+; Has a goroutine go on that waits, as ready of the package runtime does.
+define internal void @cb.go.ready(ptr %waiter) {
+entry:
+` + ready + `  ret void
 }
 
 ; Whether the program is built with the address sanitizer.

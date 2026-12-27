@@ -1075,9 +1075,9 @@ func (c *checker) size(node int32, what string) int64 {
 }
 
 // pure reports whether evaluating an expression does nothing but yield its value: it has no
-// call in it, and no assignment, which the block of an `or` may have.
+// call in it, no receive, and no assignment, which the block of an `or` may have.
 func (c *checker) pure(node int32) bool {
-	return !c.has(node, c.callWritten) && !c.has(node, c.givesAgain)
+	return !c.has(node, c.callWritten) && !c.has(node, c.givesAgain) && !c.has(node, c.receives)
 }
 
 // has reports whether an expression, or a part of it, is what a function asks for.
@@ -1203,16 +1203,16 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				return operand{mode: modeConst, typ: types.Int, val: constant.MakeInt(constant.FromInt64(T.Len(T.Underlying(x.typ))))}
 			}
 			return operand{mode: modeValue, typ: types.Int}
-		case types.KindSlice:
+		case types.KindSlice, types.KindChan:
 			return operand{mode: modeValue, typ: types.Int}
 		case types.KindMap:
 			if b == BuiltinLen {
 				return operand{mode: modeValue, typ: types.Int}
 			}
 		}
-		has, lacks := "strings, arrays, slices and maps have a length", "this has no length"
+		has, lacks := "strings, arrays, slices, maps and channels have a length", "this has no length"
 		if b == BuiltinCap {
-			has, lacks = "arrays and slices have a capacity", "this has no capacity"
+			has, lacks = "arrays, slices and channels have a capacity", "this has no capacity"
 		}
 		if T.IsRaw(x.typ) {
 			return c.badArgument(arg(0), "`"+name+"` cannot be applied to `"+c.text(arg(0))+"`, which is "+c.describe(x), lacks,
@@ -1344,10 +1344,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		}
 		if t.mode != modeType {
 			c.rest(n.B, 1)
-			return c.badArgument(arg(0), "the first argument of `make` is a type, and `"+c.text(arg(0))+"` is not one", "a slice or map type is expected here", []string{}, []string{"as in `make([]int, 10)` or `make(map[string]int)`"})
+			return c.badArgument(arg(0), "the first argument of `make` is a type, and `"+c.text(arg(0))+"` is not one", "the type of a slice, a map or a channel is expected here", []string{}, []string{"as in `make([]int, 10)`, `make(map[string]int)` or `make(chan int)`"})
 		}
 		made := t.typ
-		if k := T.Under(t.typ); k == types.KindSlice || k == types.KindMap {
+		if k := T.Under(t.typ); k == types.KindSlice || k == types.KindMap || k == types.KindChan {
 			if pkg := c.elsewhere(t.typ); pkg >= 0 {
 				// Outside its package, a value of a type with a cleanup method is
 				// made by what the package exports (ruling of 2026-12-13).
@@ -1392,6 +1392,16 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			if count == 2 {
 				c.size(arg(1), "size")
 			}
+		case types.KindChan:
+			if !c.builtinCount(node, 1, 2) {
+				return invalid()
+			}
+			if count == 2 {
+				c.size(arg(1), "size")
+			}
+			if c.on.WASI {
+				c.noGoroutines(n.Span, "channels", "this makes a channel")
+			}
 		default:
 			c.rest(n.B, 1)
 			help := []string{"a variable of this type starts at its zero value: `var x " + c.text(arg(0)) + "`"}
@@ -1402,13 +1412,16 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 				elem := c.typeName(T.Elem(made))
 				help = []string{"make the value, and " + pick(T.IsShared(made), "share it: `shared("+elem+"{ ... })`", "put it on the heap: `new("+elem+"{ ... })`")}
 			}
-			headline, label := "`make` builds slices and maps, and `"+c.typeName(made)+"` is neither", "not a slice or map type"
+			headline, label := "`make` builds slices, maps and channels, and `"+c.typeName(made)+"` is none of them", "not the type of a slice, a map or a channel"
 			if T.Under(made) == types.KindParam {
 				headline, label = "`make` cannot build a `"+c.typeName(made)+"`: the types it may stand for are not built in one way", "a type parameter without one underlying type"
 			}
 			return c.badShape(arg(0), made, headline, label, []string{}, help, "`make`", "~[]int")
 		}
 		return operand{mode: modeValue, typ: t.typ}
+
+	case BuiltinClose:
+		return c.closeCall(node)
 
 	case BuiltinMin, BuiltinMax:
 		if !c.builtinCount(node, 1, -1) {

@@ -1,0 +1,10 @@
+error[E0199]: `select` statements are not supported yet
+  at fail/select_not_compiled_yet.cb:5:2
+  |
+5 |     select {
+  |     ^^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: give each thing that is waited for a goroutine that sends what comes to one channel, and receive from that one
+
+cb: found 1 error; run `cb explain E0199` to read more about it

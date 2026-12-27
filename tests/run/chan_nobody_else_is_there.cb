@@ -1,0 +1,16 @@
+package main
+
+// A program without a `go` statement that waits: nobody will ever send.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closes", f.name) }
+
+func main() {
+	f := File{name: "never closed"}
+	ch := make(chan int, 1)
+	ch <- len(f.name)
+	println("sent")
+	defer println("never runs")
+	ch <- 2
+}

@@ -201,7 +201,7 @@ func (t Table) Mentions(x Type) bool {
 	switch n.kind {
 	case KindParam:
 		return true
-	case KindArray, KindSlice, KindPointer, KindShared, KindOptional, KindRaw, KindBorrow:
+	case KindArray, KindSlice, KindPointer, KindShared, KindChan, KindOptional, KindRaw, KindBorrow:
 		return t.Mentions(n.elem)
 	case KindMap, KindResult:
 		return t.Mentions(n.elem) || t.Mentions(n.key)
@@ -327,7 +327,7 @@ func (t Table) writtenWith(x Type) []Type {
 	n := t.types[x]
 	held := []Type{}
 	switch n.kind {
-	case KindArray, KindSlice, KindPointer, KindShared, KindOptional, KindRaw, KindBorrow:
+	case KindArray, KindSlice, KindPointer, KindShared, KindChan, KindOptional, KindRaw, KindBorrow:
 		held = append(held, n.elem)
 	case KindMap, KindResult:
 		held = append(held, n.elem, n.key)
@@ -410,6 +410,8 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 		return t.Pointer(t.remake(n.elem, params, args, plainly))
 	case KindShared:
 		return t.Shared(t.remake(n.elem, params, args, plainly))
+	case KindChan:
+		return t.Chan(t.remake(n.elem, params, args, plainly), n.dir)
 	case KindRaw:
 		return t.Raw(t.remake(n.elem, params, args, plainly))
 	case KindOptional:

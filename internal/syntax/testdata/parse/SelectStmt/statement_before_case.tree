@@ -1,0 +1,19 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Select
+        cases:
+          CommCase
+            operation: ExprStmt
+              Unary <-
+                Ident ch
+
+error[E0101]: expected `case` or `default`, found identifier `use`
+  at SelectStmt/statement_before_case.cb:5:3
+  |
+4 |     select {
+  |     ~~~~~~ the body of this `select` starts without one
+5 |         use(v)
+  |         ^^^ a statement of a `select` must belong to a case

@@ -1,0 +1,566 @@
+//cb:build unix
+
+package runtime
+
+import "unsafe"
+
+// This file holds channels, and what a goroutine does that waits for another one.
+//
+// Every operation works on bytes: the compiler hands it the address of a value, and says when the
+// channel is made how many bytes one takes. A value is moved by copying them. Whoever has it
+// afterwards owns what is in it, so nothing is counted or freed here. A handle of a channel is the
+// address of its record, with the number of the handles in the eight bytes before it, as for a
+// shared value: the program counts them, and frees what is left in a channel with the last one.
+//
+// These rules hold it together, and are named where they are used:
+//
+//	C1  What a channel holds, and who waits at it, is read and changed under its lock alone.
+//	C2  A goroutine that is about to wait keeps the lock until it has left its stack. The worker gives
+//	    it back then (settle). So whoever finds the goroutine in a line can have it run again.
+//	C3  A goroutine that waits stands still, and so does its waiter, which lies in the frame of the
+//	    function that waits. Whoever takes the waiter out of its line is the only one that wakes the
+//	    goroutine, and does not touch the waiter any more once it has.
+
+// A channel is its record. The values that wait in it lie behind the record, in a ring.
+type channel struct {
+	lock    uint32
+	closed  bool
+	size    int64 // how many bytes a value takes
+	room    int64 // how many values can wait in the channel
+	count   int64 // how many do
+	in      int64 // the place for the next one
+	out     int64 // the place of the oldest one
+	ring    unsafe.Pointer
+	senders line
+	takers  line
+}
+
+// A line holds the goroutines that wait at a channel for the same thing, the first one first.
+type line struct {
+	first unsafe.Ptr[waiter]
+	last  unsafe.Ptr[waiter]
+}
+
+// A waiter is a goroutine that waits at one channel.
+type waiter struct {
+	g      unsafe.Ptr[routine]
+	guard  unsafe.Ptr[uint32] // the lock of what it waits at
+	value  unsafe.Pointer     // where the value is that it gives, or where the one goes that it takes
+	next   unsafe.Ptr[waiter] // in the line
+	before unsafe.Ptr[waiter]
+	then   unsafe.Ptr[waiter] // another one of the same goroutine, whose lock is the same or a later one
+	inLine bool
+	done   bool // a value was given or taken; else the channel was closed
+}
+
+// What a goroutine waits for, as routine.waitsTo says it.
+const (
+	toSend uint32 = iota
+	toReceive
+)
+
+// The storage of a channel begins with room for the number of its handles, and then has the record,
+// whose size is a multiple of 16 so that any value may begin behind it.
+const (
+	headroom    = 16
+	channelSize = 96
+	mostBytes   = 1 << 48 // more than the system gives any program
+)
+
+extern func memcpy(to unsafe.Pointer, from unsafe.Pointer, n uint64) unsafe.Pointer
+
+// wakes is ready, and does nothing in a program that starts no goroutine: nobody waits there.
+//
+//cb:support cb.go.ready
+extern func wakes(x unsafe.Ptr[waiter])
+
+// ---- Making and freeing
+
+// newChannel makes a channel with room for so many values, and returns its first handle.
+//
+//cb:nopanic
+func newChannel(size int64, room int64) unsafe.Ptr[channel] {
+	unsafe {
+		p := newStorage(headroom + channelSize + bytesFor(size, room))
+		c := unsafe.Ptr[channel](unsafe.Add(p, headroom))
+		c.size, c.room = size, room
+		c.ring = unsafe.Add(p, headroom+channelSize)
+		*unsafe.Add(unsafe.Ptr[int64](c), -1) = 1
+		return c
+	}
+}
+
+// bytesFor returns how many bytes so many values take, or a number that no storage has where they
+// take more than that.
+//
+//cb:nopanic
+func bytesFor(size int64, room int64) int64 {
+	small, large := uint64(min(size, room)), uint64(max(size, room))
+	if small>>31 != 0 || small*(large>>32)>>31 != 0 || small*large > mostBytes {
+		return mostBytes
+	}
+	return int64(small * large)
+}
+
+// nextLeft returns the address of a value that is left in a channel without a handle, or null: the
+// program frees each before it gives the channel back.
+//
+//cb:nopanic
+func nextLeft(c unsafe.Ptr[channel]) unsafe.Pointer {
+	unsafe {
+		if c.count == 0 {
+			return unsafe.Null
+		}
+		v := placeOf(c, c.out)
+		c.out = nextPlace(c, c.out)
+		c.count--
+		return v
+	}
+}
+
+// freeChannel gives the storage of a channel back.
+//
+//cb:nopanic
+func freeChannel(c unsafe.Ptr[channel]) {
+	unsafe { free(unsafe.Add(unsafe.Pointer(c), -headroom)) }
+}
+
+// ---- Sending and receiving
+
+// send gives a value to a channel, and waits where nobody takes it and there is no room. It returns
+// false where the channel is closed: the value is still the caller's then. at says where in the
+// program that is.
+//
+//cb:nopanic
+func send(c unsafe.Ptr[channel], v unsafe.Pointer, at unsafe.Ptr[record]) bool {
+	heed()
+	unsafe {
+		lock(unsafe.Addr(&c.lock))
+		if c.closed {
+			comesAfter(c)
+			unlock(unsafe.Addr(&c.lock))
+			return false
+		}
+		done, other := offer(c, v)
+		if done {
+			unlock(unsafe.Addr(&c.lock))
+			wakes(other)
+			return true
+		}
+		x := waiter{g: self(), guard: unsafe.Addr(&c.lock), value: v}
+		here := unsafe.Addr(&x)
+		join(unsafe.Addr(&c.senders), here)
+		wait(here, toSend, at)
+		return here.done
+	}
+}
+
+// receive takes a value out of a channel, and waits where there is none. It returns false where the
+// channel is closed and nothing is left in it.
+//
+//cb:nopanic
+func receive(c unsafe.Ptr[channel], v unsafe.Pointer, at unsafe.Ptr[record]) bool {
+	heed()
+	unsafe {
+		lock(unsafe.Addr(&c.lock))
+		done, other := accept(c, v)
+		if done || c.closed {
+			if !done {
+				comesAfter(c)
+			}
+			unlock(unsafe.Addr(&c.lock))
+			wakes(other)
+			return done
+		}
+		x := waiter{g: self(), guard: unsafe.Addr(&c.lock), value: v}
+		here := unsafe.Addr(&x)
+		join(unsafe.Addr(&c.takers), here)
+		wait(here, toReceive, at)
+		return here.done
+	}
+}
+
+// shut closes a channel, and returns false where it was closed already. Whoever waits at it goes on.
+//
+//cb:nopanic
+func shut(c unsafe.Ptr[channel]) bool {
+	unsafe {
+		lock(unsafe.Addr(&c.lock))
+		if c.closed {
+			comesAfter(c)
+			unlock(unsafe.Addr(&c.lock))
+			return false
+		}
+		c.closed = true
+		comesBefore(c)
+		// The goroutines are made ready once the lock is given back. Until then their waiters stand
+		// still, and are strung together by the word that a line needed (C3).
+		all := unsafe.Ptr[waiter](unsafe.Null)
+		for x := pick(unsafe.Addr(&c.takers)); x != unsafe.Null; x = pick(unsafe.Addr(&c.takers)) {
+			comesBefore(x)
+			x.next = all
+			all = x
+		}
+		for x := pick(unsafe.Addr(&c.senders)); x != unsafe.Null; x = pick(unsafe.Addr(&c.senders)) {
+			comesBefore(x)
+			x.next = all
+			all = x
+		}
+		unlock(unsafe.Addr(&c.lock))
+		for all != unsafe.Null {
+			x := all
+			all = x.next
+			wakes(x)
+		}
+		return true
+	}
+}
+
+// waitIn returns how many values wait in a channel, and roomOf how many can.
+//
+//cb:nopanic
+func waitIn(c unsafe.Ptr[channel]) int64 {
+	unsafe {
+		lock(unsafe.Addr(&c.lock))
+		n := c.count
+		unlock(unsafe.Addr(&c.lock))
+		return n
+	}
+}
+
+//cb:nopanic
+func roomOf(c unsafe.Ptr[channel]) int64 {
+	unsafe { return c.room } // it never changes
+}
+
+// offer gives the value at v to a channel where nothing has to be waited for, and says whether it
+// did. other is the goroutine that got it, which is to be made ready once the lock is given back
+// (C1).
+//
+//cb:nopanic
+func offer(c unsafe.Ptr[channel], v unsafe.Pointer) (done bool, other unsafe.Ptr[waiter]) {
+	unsafe {
+		x := pick(unsafe.Addr(&c.takers))
+		if x != unsafe.Null {
+			comesAfter(x)
+			if c.room != 0 {
+				// The value would have gone through the ring, had the other one come later. What the
+				// order of the values promises holds for this one too.
+				at := placeOf(c, c.in)
+				comesAfter(at)
+				comesBefore(at)
+				c.in = nextPlace(c, c.in)
+				c.out = c.in
+			}
+			carry(x.value, v, c.size)
+			x.done = true
+			comesBefore(x)
+			return true, x
+		}
+		if c.count < c.room {
+			store(c, v)
+			return true, unsafe.Null
+		}
+		return false, unsafe.Null
+	}
+}
+
+// accept takes a value out of a channel, to v, where nothing has to be waited for, and says whether
+// it did. other is a goroutine whose value was taken or has room now (C1).
+//
+//cb:nopanic
+func accept(c unsafe.Ptr[channel], v unsafe.Pointer) (done bool, other unsafe.Ptr[waiter]) {
+	unsafe {
+		if c.count != 0 {
+			at := placeOf(c, c.out)
+			comesAfter(at)
+			carry(v, at, c.size)
+			comesBefore(at)
+			c.out = nextPlace(c, c.out)
+			c.count--
+			x := pick(unsafe.Addr(&c.senders))
+			if x != unsafe.Null {
+				comesAfter(x)
+				store(c, x.value)
+				x.done = true
+				comesBefore(x)
+			}
+			return true, x
+		}
+		x := pick(unsafe.Addr(&c.senders))
+		if x != unsafe.Null {
+			comesAfter(x)
+			carry(v, x.value, c.size)
+			x.done = true
+			comesBefore(x)
+			return true, x
+		}
+		return false, unsafe.Null
+	}
+}
+
+// store puts the value at v behind all others in the ring of a channel, which has room for it.
+//
+//cb:nopanic
+func store(c unsafe.Ptr[channel], v unsafe.Pointer) {
+	unsafe {
+		at := placeOf(c, c.in)
+		comesAfter(at)
+		carry(at, v, c.size)
+		comesBefore(at)
+		c.in = nextPlace(c, c.in)
+		c.count++
+	}
+}
+
+// placeOf returns the address of a place in the ring of a channel. Those of values without a size
+// are all one.
+//
+//cb:nopanic
+func placeOf(c unsafe.Ptr[channel], i int64) unsafe.Pointer {
+	unsafe { return unsafe.Add(c.ring, int(i*c.size)) }
+}
+
+// nextPlace returns the place behind another one in the ring of a channel.
+//
+//cb:nopanic
+func nextPlace(c unsafe.Ptr[channel], i int64) int64 {
+	unsafe {
+		if i+1 == c.room {
+			return 0
+		}
+		return i + 1
+	}
+}
+
+// carry copies the bytes of a value. Most values have one of the sizes named here, for which no
+// function is called.
+//
+//cb:nopanic
+func carry(to unsafe.Pointer, from unsafe.Pointer, n int64) {
+	unsafe {
+		switch n {
+		case 0:
+		case 8:
+			memcpy(to, from, 8)
+		case 16:
+			memcpy(to, from, 16)
+		case 24:
+			memcpy(to, from, 24)
+		default:
+			memcpy(to, from, uint64(n))
+		}
+	}
+}
+
+// ---- Waiting
+
+// join puts a waiter at the end of a line.
+//
+//cb:nopanic
+func join(l unsafe.Ptr[line], x unsafe.Ptr[waiter]) {
+	unsafe {
+		x.next = unsafe.Null
+		x.before = l.last
+		if l.last == unsafe.Null {
+			l.first = x
+		} else {
+			l.last.next = x
+		}
+		l.last = x
+		x.inLine = true
+	}
+}
+
+// unjoin takes a waiter out of its line, wherever it stands there.
+//
+//cb:nopanic
+func unjoin(l unsafe.Ptr[line], x unsafe.Ptr[waiter]) {
+	unsafe {
+		if !x.inLine {
+			return
+		}
+		x.inLine = false
+		if x.before == unsafe.Null {
+			l.first = x.next
+		} else {
+			x.before.next = x.next
+		}
+		if x.next == unsafe.Null {
+			l.last = x.before
+		} else {
+			x.next.before = x.before
+		}
+	}
+}
+
+// pick takes the first waiter out of a line, or returns null. Its goroutine is to be made ready by
+// the one that calls this, and by nobody else (C3).
+//
+//cb:nopanic
+func pick(l unsafe.Ptr[line]) unsafe.Ptr[waiter] {
+	unsafe {
+		x := l.first
+		if x != unsafe.Null {
+			unjoin(l, x)
+		}
+		return x
+	}
+}
+
+// wait has this goroutine stand still until another one makes it ready. first is its waiter, or the
+// first of several, each in the line of what it waits at. Their locks are held, and are given back once
+// the goroutine has left its stack (C2).
+//
+//cb:nopanic
+func wait(first unsafe.Ptr[waiter], to uint32, at unsafe.Ptr[record]) {
+	unsafe {
+		s, g := goroutines(), self()
+		g.waitsTo, g.waitsAt = to, at
+		if s.n == 0 || unsafe.AtomicLoad(unsafe.Addr(&s.open)) == 0 {
+			allAsleep(s) // there is no other goroutine, or none that runs before `main`
+		}
+		for x := first; x != unsafe.Null; x = x.then {
+			comesBefore(x)
+		}
+		g.w.unlocks = first
+		giveTurn(waits)
+		for x := first; x != unsafe.Null; x = x.then {
+			comesAfter(x)
+		}
+	}
+}
+
+// unlockAll gives the locks back that a goroutine held when it began to wait. Its waiters may be gone
+// as soon as the last lock is given back, and not before.
+//
+//cb:nopanic
+func unlockAll(first unsafe.Ptr[waiter]) {
+	unsafe {
+		held := first.guard
+		for x := first.then; x != unsafe.Null; x = x.then {
+			if x.guard != held {
+				unlock(held)
+				held = x.guard
+			}
+		}
+		unlock(held)
+	}
+}
+
+// ready has a goroutine run again that waits. Its waiter was taken out of its line by the one that
+// calls this. x may be null, which stands for nobody.
+//
+//cb:nopanic
+func ready(x unsafe.Ptr[waiter]) {
+	unsafe {
+		if x == unsafe.Null {
+			return
+		}
+		s, g := goroutines(), x.g
+		become(g, waits, waiting)
+		if s.seeded {
+			putAll(s, g, g, 1)
+			return
+		}
+		put(s, self().w, g)
+		wakeOne(s)
+	}
+}
+
+// ---- When everybody waits
+
+// shownAsleep is how many goroutines the report of allAsleep shows.
+const shownAsleep = 20
+
+// allAsleep ends the program where every goroutine waits for another one, and none can go on. It is
+// called by the goroutine that is the only one, or by the last worker that has found nothing to do.
+// Two can find that at the same time, where one comes back from its sleep, or begins to stand in for
+// another, while the last goroutine begins to wait. The report is made by the first of them.
+//
+//cb:nopanic
+func allAsleep(s unsafe.Ptr[scheduler]) {
+	unsafe {
+		if unsafe.AtomicSwap(unsafe.Addr(&s.told), 1) != 0 {
+			for {
+				nap(1000000)
+			}
+		}
+		me := self()
+		// Where the program was about to end already, what it called for that waits as well.
+		asked := unsafe.Addr(&spareStorage().asked)
+		unsafe.AtomicCompareAndSwap(asked, textAsked, textLeft)
+		unsafe.AtomicStore(unsafe.Addr(&s.ends), me)
+		toErrorOutput()
+		write("fatal error: every goroutine is asleep\n\n")
+		if s.n == 0 {
+			writeWaits(me, 1)
+		} else {
+			last, left := int64(0), int64(0)
+			for shown := 0; ; shown++ {
+				// The next one is the one with the lowest number above the last.
+				g := unsafe.Ptr[routine](unsafe.Null)
+				left = 0
+				for i := int64(-1); i < unsafe.AtomicLoad(unsafe.Addr(&s.used)); i++ {
+					each := s.main
+					if i >= 0 {
+						each = routineAt(s, i)
+					}
+					if each != me && unsafe.AtomicLoad(unsafe.Addr(&each.state)) != waits || each.number <= last {
+						continue
+					}
+					left++
+					if g == unsafe.Null || each.number < g.number {
+						g = each
+					}
+				}
+				if g == unsafe.Null || shown == shownAsleep {
+					break
+				}
+				writeWaits(g, g.number)
+				last = g.number
+			}
+			if left != 0 {
+				write("(and ")
+				writeNumber(uint64(left))
+				write(" more)\n")
+			}
+			if unsafe.AtomicLoad(unsafe.Addr(&s.open)) == 0 {
+				write("a goroutine that is started before `main` runs once `main` does\n")
+			}
+		}
+		writeEarlier()
+		flushOutput()
+		_exit(2)
+	}
+}
+
+// writeWaits writes what a goroutine waits for, where, and where it was started.
+//
+//cb:nopanic
+func writeWaits(g unsafe.Ptr[routine], number int64) {
+	unsafe {
+		write("goroutine ")
+		writeNumber(uint64(number))
+		switch g.waitsTo {
+		case toSend:
+			write(" waits to send")
+		case toReceive:
+			write(" waits to receive")
+		}
+		if at := g.waitsAt; at != unsafe.Null && at.marks&markHidden == 0 {
+			write(", at ")
+			writePlaceOf(at)
+			write(", in ")
+			writeText(at, at.function)
+		}
+		write("\n")
+		if at := g.origin; at != unsafe.Null && at.marks&markHidden == 0 {
+			write("  started at ")
+			writePlaceOf(at)
+			write(", in ")
+			writeText(at, at.function)
+			write("\n")
+		}
+	}
+}

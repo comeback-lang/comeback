@@ -31,9 +31,9 @@ func main() {
           (int_literal))
         (block)))))
 
-==========================
-SimpleStmt: send, as in Go
-==========================
+================
+SimpleStmt: send
+================
 
 package main
 

@@ -1,0 +1,62 @@
+============
+GoStmt: call
+============
+
+package main
+
+func main() {
+	go serve(conn, 3)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (go_statement
+        (call_expression
+          (identifier)
+          (argument_list
+            (identifier)
+            (int_literal)))))))
+
+===============
+GoStmt: literal
+===============
+
+package main
+
+func main() {
+	go func(n int) {
+		println(n)
+	}(1)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (go_statement
+        (call_expression
+          (func_literal
+            (parameter_list
+              (parameter_declaration
+                (identifier)
+                (type_identifier)))
+            (block
+              (expression_statement
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier))))))
+          (argument_list
+            (int_literal)))))))

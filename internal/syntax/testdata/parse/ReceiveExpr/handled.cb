@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	a := <-ch or return
+	b := <-ch or { 0 }
+	c := <-ch or break outer
+	d := <-find(k) or { 0 }
+	e := (<-ch) or { 0 }
+}

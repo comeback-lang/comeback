@@ -1,0 +1,39 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+        right:
+          Or
+            operand: Unary <-
+              Unary *
+                Ident p
+            handler: Return
+      Assign :=
+        left:
+          Ident b
+        right:
+          Unary <-
+            Selector
+              operand: Ident h
+              name: Ident in
+      Assign :=
+        left:
+          Ident c
+        right:
+          Unary <-
+            Index
+              operand: Ident chans
+              index: Ident i
+      Assign :=
+        left:
+          Ident d
+        right:
+          Unary <-
+            Call
+              function: Ident timer
+              arguments:
+                Int 1

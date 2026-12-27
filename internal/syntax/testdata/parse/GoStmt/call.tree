@@ -1,0 +1,23 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Go
+        Call
+          function: Ident serve
+          arguments:
+            Ident conn
+      Go
+        Call
+          function: Selector
+            operand: Ident c
+            name: Ident run
+      Go
+        Call
+          function: FuncLit
+            signature: Signature
+            body: Block
+              ExprStmt
+                Call
+                  function: Ident done

@@ -127,13 +127,21 @@ func main() {
 	unsafe { *unsafe.Ptr[int](unsafe.Addr(&s)) = 7 }
 	println(name(s))
 	go println(name(s))
+	ch := make(chan []int, 2)
+	ch <- []int{len(ch), cap(ch)}
+	close(ch)
+	for v := range ch {
+		println(len(v))
+	}
 	panic(1)
 }
 `
 	for _, on := range every {
 		text := whole
 		if on.WASI {
+			// There are no goroutines, and nothing makes a channel. A function may be given one.
 			text = strings.Replace(text, "\tgo println(name(s))\n", "", 1)
+			text = strings.Replace(text, "ch := make(chan []int, 2)", "var none (chan []int)? = none\n\tch := none or { return }", 1)
 		}
 		program, held := withRuntime(t, text, on)
 		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots())), emit.Options{Target: on})
@@ -210,6 +218,11 @@ func TestRecordsOfGoroutines(t *testing.T) {
 		}
 		if size := T.Size(structs["scheduler"], on.Layout); size == 0 || size > rtir.ScheduleStorage {
 			t.Errorf("%s/%s: the `scheduler` takes %d bytes, and the storage has %d", on.System, on.Processor, size, rtir.ScheduleStorage)
+		}
+		// The values of a channel begin behind its record, in the same storage.
+		const channelSize = 96
+		if size := T.Size(structs["channel"], on.Layout); (size+15)&^15 != channelSize {
+			t.Errorf("%s/%s: a `channel` takes %d bytes, and channelSize says %d", on.System, on.Processor, size, channelSize)
 		}
 		// The routines and the emitter find these fields by where they stand.
 		for _, field := range []struct {

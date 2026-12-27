@@ -1383,12 +1383,8 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 			return result, kinds, roots, values
 		}
 		if x.mode != modeValue || c.info.Types.Kind(x.typ) != types.KindTuple || c.info.Types.Count(x.typ) != nl {
-			if T := &c.info.Types; x.mode == modeValue && T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) == types.KindTuple && T.Count(T.Value(x.typ)) == nl {
-				c.mayBeAbsent(x, "`"+c.text(value)+"` may hold an error instead of its "+strconv.Itoa(nl)+" values", false)
-			} else {
-				c.countMismatch(names, values, what, false)
-				c.discard(&x)
-			}
+			c.several(&x, names, value, what) // which says why there is one value and not nl
+			c.discard(&x)
 			for i := 0; i < nl; i++ {
 				if !typed {
 					result[i] = types.Invalid
@@ -2139,6 +2135,8 @@ func (c *checker) typeOf(node int32) types.Type {
 			return types.Invalid
 		}
 		return c.info.Types.Pointer(elem)
+	case syntax.NodeChanType:
+		return c.chanType(node)
 	case syntax.NodeSharedType:
 		return c.sharedType(n.A)
 	case syntax.NodeCall:

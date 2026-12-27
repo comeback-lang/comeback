@@ -1,0 +1,25 @@
+package main
+
+type Node struct {
+	name string
+	next *Node?
+}
+
+func put(ch chan *Node, n *Node) {
+	ch <- n
+}
+
+func grow(ch chan []int, xs inout []int) {
+	ch <- xs
+	ch <- xs[1:]
+}
+
+func main() {
+	ch := make(chan *Node, 1)
+	put(ch, new(Node{name: "b", next: none}))
+	xs := []int{1}
+	all := make(chan []int, 3)
+	grow(all, &xs)
+	each := []func(){func() { all <- xs }}
+	each[0]()
+}

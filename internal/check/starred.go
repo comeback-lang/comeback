@@ -85,7 +85,7 @@ func (c *checker) starConverted(d *diag.Diagnostic, node int32, arg int32, t typ
 
 // rangedOver is a test for starWanted: whether a loop ranges over a value of the type.
 func (c *checker) rangedOver(elem types.Type) bool {
-	return c.info.Types.IsInteger(elem) || c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice, types.KindMap, types.KindFunc)
+	return c.info.Types.IsInteger(elem) || c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice, types.KindMap, types.KindChan, types.KindFunc)
 }
 
 // starShape is starWanted for an argument of a builtin function, which op names. such is how the

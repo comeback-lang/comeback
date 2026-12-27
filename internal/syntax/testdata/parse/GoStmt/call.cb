@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	go serve(conn)
+	go c.run()
+	go func() {
+		done()
+	}()
+}

@@ -1202,6 +1202,8 @@ func (c *checker) sameForm(want types.Type, have types.Type, params []types.Type
 			inner = marksExact
 		}
 		return c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, inner)
+	case types.KindChan:
+		return T.ChanDir(a) == T.ChanDir(b) && c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, below)
 	case types.KindSlice, types.KindPointer, types.KindShared:
 		return c.sameForm(T.Elem(a), T.Elem(b), params, bound, depth+1, below)
 	case types.KindArray:

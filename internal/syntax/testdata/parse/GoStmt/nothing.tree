@@ -1,0 +1,14 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: expected a call, found `}`
+  at GoStmt/nothing.cb:5:1
+  |
+4 |     go
+  |     ~~ `go` is followed by a call, as in `go serve(conn)`
+5 | }
+  | ^ the call that the goroutine makes goes here

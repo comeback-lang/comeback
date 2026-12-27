@@ -1,0 +1,16 @@
+package main
+
+func pass(in <-chan int, out chan<- int) {
+	for v := range in {
+		out <- v
+	}
+}
+
+func main() {
+	a, b := make(chan int, 1), make(chan int, 1)
+	pass(a, b)
+	select {
+	case <-a:
+	default:
+	}
+}

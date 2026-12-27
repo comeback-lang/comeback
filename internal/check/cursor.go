@@ -424,6 +424,8 @@ func (c *checker) madeOne(a types.Type, b types.Type, said *paramsSaid, depth in
 			}
 		}
 		return true
+	case types.KindChan:
+		return T.ChanDir(a) == T.ChanDir(b) && c.madeOne(T.Elem(a), T.Elem(b), said, depth+1)
 	case types.KindOptional, types.KindSlice, types.KindPointer, types.KindShared:
 		return c.madeOne(T.Elem(a), T.Elem(b), said, depth+1)
 	case types.KindArray:

@@ -1632,6 +1632,9 @@ func (c *checker) unset(node int32, t types.Type, set map[int]int32) bool {
 			continue
 		}
 		help := "give it a value in the literal: `" + f.Name + ": ...`"
+		if T.IsChan(f.Type) {
+			help = "make one in the literal: `" + f.Name + ": make(" + c.typeName(f.Type) + ")`"
+		}
 		if c.hidden(f.Name, f.Pkg) {
 			// The field cannot be named here: only its package makes such a value.
 			help = "`" + f.Name + "` is not exported, so a literal of `" + c.typeName(t) + "` cannot be written outside package `" + c.info.Packages[f.Pkg].Name + "`: use what that package offers to make the value"

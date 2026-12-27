@@ -325,9 +325,9 @@ func main() {
           (argument_list
             (identifier)))))))
 
-=======================
-Statement: go, as in Go
-=======================
+=============
+Statement: go
+=============
 
 package main
 
@@ -387,9 +387,9 @@ end:
       (labeled_statement
         (label_name)))))
 
-===========================
-Statement: select, as in Go
-===========================
+=================
+Statement: select
+=================
 
 package main
 
@@ -418,7 +418,7 @@ func main() {
           (receive_statement
             (expression_list
               (identifier))
-            (unary_expression
+            (receive_expression
               (identifier)))
           (expression_statement
             (call_expression
@@ -431,7 +431,7 @@ func main() {
             (int_literal)))
         (communication_case
           (receive_statement
-            (unary_expression
+            (receive_expression
               (identifier)))
           (return_statement))
         (default_case)))))

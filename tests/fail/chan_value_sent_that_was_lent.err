@@ -1,0 +1,49 @@
+error[E0701]: `n` cannot be sent on `ch`: that would move it out of the parameter `n`, which the caller lent
+  at fail/chan_value_sent_that_was_lent.cb:9:8
+  |
+8 | func put(ch chan *Node, n *Node) {
+  |                         ~ `n` is declared in the default mode, which borrows it from the caller
+9 |     ch <- n
+  |           ^ a `*Node` is moved, not copied
+  |
+note: an owning pointer is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(n)`
+help: to take the caller's value over, declare the parameter `sink`
+help: for one value that several owners read and none of them changes, declare the parameter as `n shared Node`: each copy of it is one more owner
+
+error[E0701]: `xs` cannot be sent: that would move it out of the parameter `xs`, which the caller lent for writing
+  at fail/chan_value_sent_that_was_lent.cb:13:8
+   |
+12 | func grow(ch chan []int, xs inout []int) {
+   |                          ~~ `xs` is declared in the mode `inout`, which borrows it from the caller
+13 |     ch <- xs
+   |           ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(xs)`
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0804]: `xs[1:]` is a window and cannot be sent
+  at fail/chan_value_sent_that_was_lent.cb:14:8
+   |
+14 |     ch <- xs[1:]
+   |           ^^^^^^ this refers to elements that the caller of this function owns
+   |
+note: a window borrows part of a slice or an array: it can be read, passed as an argument, held in a local variable and in a field of a `view struct`, and a function that says so with `from` returns it. It is never given away, or stored in another struct, a slice, a map or a package variable, since it must not outlive what it borrows from
+help: to keep the elements, copy them into a slice of their own
+   |
+14 |     ch <- clone(xs[1:])
+   |           ++++++      +
+
+error[E0701]: `xs` cannot be sent on `all`: that would move it out of the variable `xs`, which the function literal captured
+  at fail/chan_value_sent_that_was_lent.cb:23:35
+   |
+23 |     each := []func(){func() { all <- xs }}
+   |                                      ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: to store a copy of its own, write `clone(xs)`
+help: to take the value and leave another in its place, write `replace(&xs, ...)`
+
+cb: found 4 errors; run `cb explain E0701` to read more about the first

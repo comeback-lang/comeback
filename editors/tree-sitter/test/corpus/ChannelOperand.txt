@@ -1,0 +1,93 @@
+====================================
+ChannelOperand: a primary expression
+====================================
+
+package main
+
+func main() {
+	x := <-hubs[i].out
+	y := <-items(3)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (receive_expression
+            (selector_expression
+              (index_expression
+                (identifier)
+                (identifier))
+              (field_identifier)))))
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (receive_expression
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal)))))))))
+
+===============================
+ChannelOperand: another receive
+===============================
+
+package main
+
+func main() {
+	x := <-<-chans
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (receive_expression
+            (receive_expression
+              (identifier))))))))
+
+=================================
+ChannelOperand: after an operator
+=================================
+
+package main
+
+func main() {
+	x := <-*p
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (short_var_declaration
+        (expression_list
+          (identifier))
+        (expression_list
+          (receive_expression
+            (unary_expression
+              (identifier))))))))

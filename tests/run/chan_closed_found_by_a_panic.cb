@@ -1,0 +1,64 @@
+// What a goroutine did before it closed a channel is done for the one whose send or whose second
+// `close` panics since the channel is closed. The values are written through a pointer here, which
+// nothing but the channel puts in order: the thread sanitizer looks at that.
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// fails reports whether what panics. Where it does not, a value that it sent is taken back.
+func fails(ch chan int, what func(ch chan int)) (yes bool) {
+	defer func() {
+		if recover() != none {
+			yes = true
+		}
+	}()
+	what(ch)
+	if len(ch) != 0 {
+		<-ch
+	}
+	return false
+}
+
+// closes writes, closes the channel, and stays until it has been looked at.
+func closes(at unsafe.Ptr[int], ch chan int, done chan int) {
+	unsafe { *at += 1 }
+	close(ch)
+	<-done
+}
+
+// closesToo is one of two that close a channel. The second one finds what the first one wrote.
+func closesToo(mine unsafe.Ptr[int], other unsafe.Ptr[int], ch chan int, found chan int, done chan int) {
+	unsafe { *mine += 1 }
+	if fails(ch, func(ch chan int) { close(ch) }) {
+		unsafe { found <- *other }
+	}
+	<-done
+}
+
+func main() {
+	unsafe {
+		cells := [3]int{}
+		sent, one, two := unsafe.Addr(&cells[0]), unsafe.Addr(&cells[1]), unsafe.Addr(&cells[2])
+		for i := range 40 {
+			ch, done := make(chan int, 1), make(chan int)
+			go closes(sent, ch, done)
+			for !fails(ch, func(ch chan int) { ch <- 1 }) {
+				runtime.Yield()
+			}
+			*sent += 10
+			close(done)
+
+			ch, found, stay := make(chan int), make(chan int), make(chan int)
+			go closesToo(one, two, ch, found, stay)
+			go closesToo(two, one, ch, found, stay)
+			if (<-found or { 0 }) != i+1 {
+				println("the second one found something else")
+			}
+			close(stay)
+		}
+		println(*sent)
+	}
+}

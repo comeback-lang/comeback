@@ -1,0 +1,9 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits to send, at chan_everybody_waits.cb:29:2, in main.main
+goroutine 2 waits to send, at chan_everybody_waits.cb:14:3, in main.Hub.serve
+  started at chan_everybody_waits.cb:23:3, in main.main
+goroutine 3 waits to send, at chan_everybody_waits.cb:14:3, in main.Hub.serve
+  started at chan_everybody_waits.cb:23:3, in main.main
+goroutine 4 waits to receive, at chan_everybody_waits.cb:18:43, in main.take[bool]
+  started at chan_everybody_waits.cb:28:2, in main.main

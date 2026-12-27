@@ -1,0 +1,13 @@
+package main
+
+type Room int
+
+func main() {
+	a := make(chan int, "2")
+	b := make(chan int, 1, 2)
+	c := make(chan int, -1)
+	d := make(chan int, 1.5)
+	e := make(int)
+	f := make(chan string, Room(3))
+	println(cap(a), cap(b), cap(c), cap(d), e, cap(f))
+}

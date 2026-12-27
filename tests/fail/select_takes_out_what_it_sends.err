@@ -1,0 +1,46 @@
+error[E1603]: what `pop` takes out of `queue` would be lost where another case is taken
+  at fail/select_takes_out_what_it_sends.cb:11:14
+   |
+11 |     case out <- pop(&queue) or { return }:
+   |                 ^^^^^^^^^^^ worked out before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken: with every other case it holds its value
+help: take it out before the `select`, and send the variable, which may be absent: `next := pop(&queue)`, then `case ... <- next:`. Where `next` is `none` the case is left out
+
+error[E1603]: what `take` takes out of `slot` would be lost where another case is taken
+  at fail/select_takes_out_what_it_sends.cb:16:14
+   |
+16 |     case out <- take(&slot) or return:
+   |                 ^^^^^^^^^^^ worked out before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken: with every other case it holds its value
+help: take it out before the `select`, and send the variable, which may be absent: `next := take(&slot)`, then `case ... <- next:`. Where `next` is `none` the case is left out
+
+error[E1603]: what `<-in` receives would be lost where another case is taken
+  at fail/select_takes_out_what_it_sends.cb:17:14
+   |
+17 |     case out <- <-in or return:
+   |                 ^^^^ worked out before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken: with every other case it holds its value
+help: take it out before the `select`, and send the variable, which may be absent: `next := <-in`, then `case ... <- next:`. Where `next` is `none` the case is left out
+
+error[E1603]: `made("g")` may be absent, and no variable holds it
+  at fail/select_takes_out_what_it_sends.cb:34:14
+   |
+34 |     case out <- made("g"):
+   |                 ^^^^^^^^^ this is a `File?`, worked out before the choice
+   |
+note: a case that sends an optional is left out where that holds nothing. Where the case is taken the value goes and leaves `none` behind, so a variable is sent, or a part of one
+help: hold it in a variable before the `select`: `next := made("g")`, then `case ... <- next:`
+
+error[E1603]: `f` would be lost where another case is taken
+  at fail/select_takes_out_what_it_sends.cb:35:22
+   |
+35 |     case out <- wrapped(f):
+   |                         ^ worked out before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken: with every other case it holds its value
+help: work it out before the `select`, and send the variable: `next := wrapped(f)`, then `case ... <- next:`
+
+cb: found 5 errors; run `cb explain E1603` to read more about the first

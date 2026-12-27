@@ -1,0 +1,60 @@
+===============
+RecvStmt: forms
+===============
+
+package main
+
+func main() {
+	select {
+	case <-a:
+	case v := <-b:
+		println(v)
+	case x = <-c:
+	case w := <-d or return:
+		println(w)
+	}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (select_statement
+        (communication_case
+          (receive_statement
+            (receive_expression
+              (identifier))))
+        (communication_case
+          (receive_statement
+            (expression_list
+              (identifier))
+            (receive_expression
+              (identifier)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))
+        (communication_case
+          (receive_statement
+            (expression_list
+              (identifier))
+            (receive_expression
+              (identifier))))
+        (communication_case
+          (receive_statement
+            (expression_list
+              (identifier))
+            (or_expression
+              (receive_expression
+                (identifier))))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (argument_list
+                (identifier)))))))))

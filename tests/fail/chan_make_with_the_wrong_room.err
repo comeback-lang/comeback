@@ -1,0 +1,33 @@
+error[E0422]: the size given to `make` must be an integer, and `"2"` is a string
+  at fail/chan_make_with_the_wrong_room.cb:6:22
+  |
+6 |     a := make(chan int, "2")
+  |                         ^^^ not an integer
+
+error[E0206]: `make` takes 1 or 2 arguments, but 3 were given
+  at fail/chan_make_with_the_wrong_room.cb:7:25
+  |
+7 |     b := make(chan int, 1, 2)
+  |                            ^ unexpected
+
+error[E0422]: the size given to `make` cannot be negative, and this is -1
+  at fail/chan_make_with_the_wrong_room.cb:8:22
+  |
+8 |     c := make(chan int, -1)
+  |                         ^^ negative
+
+error[E0422]: the size given to `make` must be a whole number, and this is 1.5
+  at fail/chan_make_with_the_wrong_room.cb:9:22
+  |
+9 |     d := make(chan int, 1.5)
+  |                         ^^^ not a whole number
+
+error[E0422]: `make` builds slices, maps and channels, and `int` is none of them
+  at fail/chan_make_with_the_wrong_room.cb:10:12
+   |
+10 |     e := make(int)
+   |               ^^^ not the type of a slice, a map or a channel
+   |
+help: a variable of this type starts at its zero value: `var x int`
+
+cb: found 5 errors; run `cb explain E0422` to read more about the first

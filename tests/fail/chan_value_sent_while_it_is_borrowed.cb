@@ -1,0 +1,24 @@
+package main
+
+type Node struct {
+	name string
+	next []int
+}
+
+func main() {
+	ch := make(chan *Node, 1)
+	n := new(Node{name: "a", next: []int{1}})
+	name := &n.name
+	ch <- n
+	println(name)
+	each([]int{1, 2})
+}
+
+func each(xs sink []int) {
+	all := make(chan []int, 2)
+	for _, x := range &xs {
+		all <- xs
+		println(x)
+		break
+	}
+}

@@ -78,9 +78,9 @@ var x [](int ! ParseError)
             (type_identifier)
             (type_identifier)))))))
 
-=================================
-CoreType: channel types, as in Go
-=================================
+=======================
+CoreType: channel types
+=======================
 
 package main
 

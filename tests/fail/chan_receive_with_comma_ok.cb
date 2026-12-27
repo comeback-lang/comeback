@@ -1,0 +1,15 @@
+package main
+
+func main() {
+	ch := make(chan int, 1)
+	v, ok := <-ch
+	println(v, ok)
+	var w, there = <-ch
+	println(w, there)
+	if x, ok := <-ch; ok {
+		println(x)
+	}
+	for i, x := range ch {
+		println(i, x)
+	}
+}

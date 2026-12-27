@@ -30,14 +30,14 @@ error[E0422]: `len` cannot be applied to `nodes`, which is of type `arena.Arena[
 18 |     println(len(nodes))
    |                 ^^^^^ this has no length
    |
-note: strings, arrays, slices and maps have a length
+note: strings, arrays, slices, maps and channels have a length
 help: `nodes.Len()` is the number of values that it holds
 
 error[E0421]: `nodes` is of type `arena.Arena[Node]`, which a loop cannot range over
   at fail/arena_used_as_a_map.cb:19:20
    |
 19 |     for _, m := range nodes {
-   |                       ^^^^^ not a number, a string, an array, a slice, a map or a function
+   |                       ^^^^^ not a number, a string, an array, a slice, a map, a channel or a function
    |
 help: `for handle, v := range nodes.All()` gives each `arena.Handle[Node]`, and lends the value there to read it
 help: `range nodes.Each` lends each value to change it

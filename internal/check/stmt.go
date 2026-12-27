@@ -61,11 +61,11 @@ func (c *checker) statement(node int32) {
 	label := c.pending
 	c.pending = ""
 	switch n.Kind {
-	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec:
+	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeSend:
 		c.stmtEnd = n.Span.End
 	}
 	switch n.Kind {
-	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeReturn, syntax.NodeDefer, syntax.NodeGo, syntax.NodeVarDecl, syntax.NodeConstDecl:
+	case syntax.NodeExprStmt, syntax.NodeAssign, syntax.NodeIncDec, syntax.NodeSend, syntax.NodeReturn, syntax.NodeDefer, syntax.NodeGo, syntax.NodeVarDecl, syntax.NodeConstDecl:
 		// The names of other packages in a statement without blocks are found
 		// before anything asks what the statement is made of.
 		c.qualify(node)
@@ -214,6 +214,10 @@ func (c *checker) statement(node int32) {
 		c.switchStmt(node, label)
 	case syntax.NodeTypeSwitch:
 		c.typeSwitch(node, label)
+	case syntax.NodeSend:
+		c.sendStmt(node, false)
+	case syntax.NodeSelect:
+		c.selectStmt(node, label)
 	case syntax.NodeReturn:
 		returned := c.returned
 		c.returned = 0
@@ -244,14 +248,14 @@ func (c *checker) statement(node int32) {
 			return
 		}
 		switch c.tree.Node(n.B).Kind {
-		case syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
+		case syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch, syntax.NodeSelect:
 			c.pending = c.tree.Name(n.A)
 		}
 		c.stmt(n.B)
 	}
 }
 
-// leaveTarget takes the innermost loop or switch off the list of statements that a
+// leaveTarget takes the innermost loop, `switch` or `select` off the list of statements that a
 // `break` can leave.
 func (c *checker) leaveTarget() {
 	kept := []target{}
@@ -859,7 +863,7 @@ func (c *checker) settledPlace(node int32) bool {
 			return false
 		}
 	}
-	return true
+	return !c.receives(node)
 }
 
 // writtenAlike reports whether two expressions are written alike: the same operations
@@ -1227,10 +1231,10 @@ func (c *checker) named(node int32, out map[int32]bool) {
 	}
 }
 
-// calls counts the calls below a node, itself included.
+// calls counts the calls and the receives below a node, itself included.
 func (c *checker) calls(node int32) int {
 	count := 0
-	if c.tree.Node(node).Kind == syntax.NodeCall {
+	if c.tree.Node(node).Kind == syntax.NodeCall || c.receives(node) {
 		count = 1
 	}
 	for _, child := range c.tree.Children(node) {
@@ -1285,6 +1289,9 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 			Notes:   []string{"in Go the second value says whether the assertion held; in comeback the optional type `" + c.typeName(x.typ) + "` does that"},
 			Help:    []string{"`if v := " + c.text(value) + " { ... } else { ... }` runs the first block when the assertion holds, and `" + c.text(value) + " or { ... }` gives a value to use when it does not"},
 		})
+		return false
+	case x.mode == modeValue && c.receives(c.strip(value)):
+		c.noSecondResult(*x, names, value, left, what)
 		return false
 	case x.mode == modeValue && c.yieldsOptional(value) != "":
 		c.report(diag.Diagnostic{
@@ -1738,6 +1745,13 @@ func (c *checker) exprStmt(node int32) {
 			Help:    help,
 		})
 	}
+	if in.Kind == syntax.NodeUnary && in.Op == syntax.Arrow {
+		// What comes is not needed, or that it came is: `<-done`.
+		if x := c.expr(n.A); x.mode != modeInvalid && c.carried(x.typ) != types.Invalid {
+			c.ignoredError(n.A, x)
+		}
+		return
+	}
 	switch in.Kind {
 	case syntax.NodeCall:
 		c.appendStmt = inner
@@ -1927,6 +1941,10 @@ func (c *checker) rangeStmt(node int32, label string) {
 			key, value = types.Int, T.Elem(x.typ)
 		case T.Under(x.typ) == types.KindMap:
 			key, value = T.Key(x.typ), T.Elem(x.typ)
+		case T.Under(x.typ) == types.KindChan:
+			if elem, ok := c.carries(over, &x, chanRanges, false); ok && !c.rangesOver(n.A, count) {
+				key = elem
+			}
 		case c.wraps(x.typ):
 			c.rangesAbsent(node, x)
 		case c.enumAsNumber(x, over, diag.InvalidRange, "the count of a loop"):
@@ -1944,7 +1962,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 			d := diag.Diagnostic{
 				Code:    diag.InvalidRange,
 				Message: "`" + c.text(over) + "` is " + c.describe(x) + ", which a loop cannot range over",
-				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice, a map or a function"},
+				Primary: diag.Label{Span: c.span(over), Text: "not a number, a string, an array, a slice, a map, a channel or a function"},
 				Help:    c.loopHelp(x.typ, over),
 			}
 			leads := func(elem types.Type) bool { return c.rangedOver(c.leading(elem)) }
@@ -1956,10 +1974,14 @@ func (c *checker) rangeStmt(node int32, label string) {
 	}
 	lends := x.mode != modeInvalid && (T.Under(x.typ) == types.KindArray || T.Under(x.typ) == types.KindSlice || T.Under(x.typ) == types.KindMap)
 	if borrowing && x.mode != modeInvalid && key != types.Invalid && !lends {
-		// A number or a string: the loop makes its values, and there is nothing to lend.
+		// A number, a string or a channel: the loop makes its values or receives them, and there
+		// is nothing to lend.
 		what := "the loop counts, and a number holds nothing to lend"
 		if T.IsString(x.typ) {
 			what = "the loop decodes each character from the bytes of the string, and has no element to lend"
+		}
+		if T.IsChan(x.typ) {
+			what = "each value that the loop receives belongs to the loop from then on: it is used as it is, and is no part of the channel"
 		}
 		c.report(diag.Diagnostic{
 			Code:    diag.BorrowMisplaced,
@@ -2055,6 +2077,9 @@ func (c *checker) rangeStmt(node int32, label string) {
 		t, what := key, "the index of this loop"
 		if i == 1 {
 			t, what = value, "the element of this loop"
+		}
+		if x.mode != modeInvalid && T.IsChan(x.typ) {
+			what = "what this loop receives"
 		}
 		isMap := x.mode != modeInvalid && T.Under(x.typ) == types.KindMap
 		if isMap && i == 0 {
@@ -2621,6 +2646,9 @@ func (c *checker) branch(node int32) {
 	if n.A == 0 {
 		for i := len(c.targets) - 1; i >= 0; i-- {
 			if n.Kind == syntax.NodeBreak || c.targets[i].loop {
+				if c.targets[i].asks != 0 && n.Kind == syntax.NodeBreak {
+					c.staysInside(node, i)
+				}
 				leave(c.targets[i])
 				return
 			}
@@ -2631,7 +2659,7 @@ func (c *checker) branch(node int32) {
 			Primary: diag.Label{Span: n.Span, Text: "there is no loop here to go on with"},
 		}
 		if n.Kind == syntax.NodeBreak {
-			d.Message = "`break` is not inside a loop or a `switch`"
+			d.Message = "`break` is not inside a loop, a `switch` or a `select`"
 			d.Primary.Text = "there is nothing here to leave"
 			if c.fn >= 0 && len(c.info.Funcs[c.fn].Results) == 0 {
 				d.Help = []string{"to leave the function, write `return`"}
@@ -2678,11 +2706,12 @@ func (c *checker) branch(node int32) {
 			continue
 		}
 		if n.Kind == syntax.NodeContinue && !c.targets[i].loop {
+			kind := pick(c.tree.Node(c.targets[i].node).Kind == syntax.NodeSelect, "a `select`", "a `switch`")
 			c.report(diag.Diagnostic{
 				Code:    diag.MisplacedBranch,
-				Message: "`continue` goes on with a loop, and label `" + name + "` names a `switch`",
+				Message: "`continue` goes on with a loop, and label `" + name + "` names " + kind,
 				Primary: diag.Label{Span: c.span(n.A), Text: "not the label of a loop"},
-				Related: []diag.Label{{Span: c.span(l.ident), Text: "`" + name + "` labels a `switch`"}},
+				Related: []diag.Label{{Span: c.span(l.ident), Text: "`" + name + "` labels " + kind}},
 			})
 			return
 		}
@@ -2690,14 +2719,14 @@ func (c *checker) branch(node int32) {
 		return
 	}
 	switch c.tree.Node(l.on).Kind {
-	case syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
+	case syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch, syntax.NodeSelect:
 	default:
 		d := diag.Diagnostic{
 			Code:    diag.MisplacedBranch,
-			Message: "label `" + name + "` stands before a statement that is no loop and no `switch`",
+			Message: "label `" + name + "` stands before a statement that is no loop, no `switch` and no `select`",
 			Primary: diag.Label{Span: c.span(n.A), Text: "not the label of something that `break` can leave"},
 			Related: []diag.Label{{Span: c.span(l.ident), Text: "`" + name + "` is declared here"}},
-			Help:    []string{"write the label on the line above the loop or the `switch` that is meant"},
+			Help:    []string{"write the label on the line above the loop, the `switch` or the `select` that is meant"},
 		}
 		if word == "continue" {
 			d.Primary.Text = "not the label of a loop"
@@ -2711,7 +2740,7 @@ func (c *checker) branch(node int32) {
 		Message: "`" + word + " " + name + "` is not inside the statement that `" + name + "` labels",
 		Primary: diag.Label{Span: n.Span, Text: "outside the statement labelled `" + name + "`"},
 		Related: []diag.Label{{Span: c.span(l.ident), Text: "`" + name + "` is declared here"}},
-		Notes:   []string{"a label names the loop or `switch` written after it, and `" + word + "` can refer to it only from inside that statement"},
+		Notes:   []string{"a label names the loop, the `switch` or the `select` written after it, and `" + word + "` can refer to it only from inside that statement"},
 	})
 }
 
@@ -2987,6 +3016,19 @@ func (c *checker) terminates(node int32) bool {
 		// is taken to name them here: the message about the missing cases is the only
 		// one.
 		return hasDefault || c.info.Aux[node] != 0
+	case syntax.NodeSelect:
+		// A `select` goes on in one of its clauses only, and one that has none waits for ever.
+		if c.broken[node] {
+			return false
+		}
+		for i := 0; i < c.tree.ListLen(n.A); i++ {
+			clause := c.tree.Node(c.tree.ListAt(n.A, i))
+			length := c.tree.ListLen(clause.B)
+			if length == 0 || !c.terminates(c.tree.ListAt(clause.B, length-1)) {
+				return false
+			}
+		}
+		return true
 	case syntax.NodeTypeSwitch:
 		// A type switch that covers every member of a union has a clause for every value.
 		// One that does not was reported, and is taken to cover them here: the message

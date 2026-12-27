@@ -372,39 +372,3 @@ func main() {
                       (identifier))
                     (literal_element
                       (int_literal))))))))))))
-
-============================
-UnaryExpr: receive, as in Go
-============================
-
-package main
-
-func main() {
-	x = <-ch
-	println(<-ch, <-<-chs)
-}
-
----
-
-(source_file
-  (package_clause
-    (package_identifier))
-  (function_declaration
-    (identifier)
-    (parameter_list)
-    (block
-      (assignment_statement
-        (expression_list
-          (identifier))
-        (expression_list
-          (unary_expression
-            (identifier))))
-      (expression_statement
-        (call_expression
-          (identifier)
-          (argument_list
-            (unary_expression
-              (identifier))
-            (unary_expression
-              (unary_expression
-                (identifier)))))))))

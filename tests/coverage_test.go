@@ -180,7 +180,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "Ignoring a `T ! E` or `! E` result is a compile error; the discard is written `_ = f()`",
 		runs:  []use{{"result_basics", "_ = check(-5)"}},
-		fails: []string{"ignored_error", "ignored_error_in_failing_function", "ignored_error_among_values", "ignored_error_in_optional", "ignored_error_after_or", "defer_ignores_error", "defer_ignores_error_among_values", "defer_ignores_error_of_cleaned_value", "defer_ignores_error_of_sink_method"},
+		fails: []string{"ignored_error", "ignored_error_in_failing_function", "ignored_error_among_values", "ignored_error_in_optional", "chan_result_that_nobody_sees", "ignored_error_after_or", "defer_ignores_error", "defer_ignores_error_among_values", "defer_ignores_error_of_cleaned_value", "defer_ignores_error_of_sink_method"},
 	},
 	{
 		section: absence, rule: "A function cannot return a value and an error together",
@@ -289,7 +289,7 @@ var rules = []rule{
 		// first assignment; what cannot be followed still takes its value at once.
 		section: limits, rule: "A package variable, a field or an element of a type with no zero value is given a value where it is declared, and a local variable or a named result before it is used",
 		runs:  []use{{"interface_values", "var "}, {"union_basics", "var "}, {"moves_followed", "var s Shape"}, {"cleanup_type_without_zero_value", "cs := make([]Count, 0, 2)"}, {"cleanup_type_without_zero_value", "if e := &m[k] {\n\t\te++\n\t} else {\n\t\tm[k] = Count(1)\n\t}"}},
-		fails: []string{"variable_used_before_value", "variable_without_value_on_one_path", "interface_variable_without_value", "package_variable_without_zero_value", "result_never_assigned", "result_without_value", "result_named_blank_without_value", "field_assigned_before_value", "struct_without_zero_value", "struct_literal_without_union_field", "array_literal_without_all_elements", "make_without_zero_value", "clear_without_zero_value", "pointer_without_value", "new_of_type_without_zero", "function_type_without_zero", "make_of_cleanup_type", "clear_of_cleanup_type", "literal_leaves_out_field_of_cleanup_type", "array_literal_leaves_out_element_of_cleanup_type", "new_of_cleanup_type", "package_variable_of_cleanup_type_without_value", "map_entry_of_cleanup_type_incremented", "map_entry_of_cleanup_type_added_to", "map_entry_of_cleanup_type_grown_by_append", "clear_of_cleanup_elements_through_parameter_and_array_window"},
+		fails: []string{"variable_used_before_value", "chan_without_make", "variable_without_value_on_one_path", "interface_variable_without_value", "package_variable_without_zero_value", "result_never_assigned", "result_without_value", "result_named_blank_without_value", "field_assigned_before_value", "struct_without_zero_value", "struct_literal_without_union_field", "array_literal_without_all_elements", "make_without_zero_value", "clear_without_zero_value", "pointer_without_value", "new_of_type_without_zero", "function_type_without_zero", "make_of_cleanup_type", "clear_of_cleanup_type", "literal_leaves_out_field_of_cleanup_type", "array_literal_leaves_out_element_of_cleanup_type", "new_of_cleanup_type", "package_variable_of_cleanup_type_without_value", "map_entry_of_cleanup_type_incremented", "map_entry_of_cleanup_type_added_to", "map_entry_of_cleanup_type_grown_by_append", "clear_of_cleanup_elements_through_parameter_and_array_window"},
 	},
 	{
 		section: limits, rule: "Interface values are move types: no copy by a loop, and `m[k]` reads copy types only",

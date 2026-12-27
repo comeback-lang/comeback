@@ -1,0 +1,80 @@
+error[E0402]: `[]string{"a"}` is of type `[]string`, but what `ch` carries is `Job`
+  at fail/chan_carries_another_type.cb:13:8
+   |
+13 |     ch <- []string{"a"}
+   |           ^^^^^^^^^^^^^ expected `Job`, found `[]string`
+
+error[E0402]: `"a"` is a string, but what `ch` carries is `Job`
+  at fail/chan_carries_another_type.cb:14:8
+   |
+14 |     ch <- "a"
+   |           ^^^ expected `Job`, found a string
+
+error[E0402]: `wide` is of type `int64`, but what `n` carries is `int32`
+  at fail/chan_carries_another_type.cb:17:7
+   |
+17 |     n <- wide
+   |          ^^^^ expected `int32`, found `int64`
+   |
+note: comeback, like Go, never converts between types by itself
+help: convert the value
+   |
+17 |     n <- int32(wide)
+   |          ++++++    +
+
+error[E0404]: the constant `5000000000` does not fit in `int32`
+  at fail/chan_carries_another_type.cb:18:7
+   |
+18 |     n <- 5000000000
+   |          ^^^^^^^^^^ `int32` cannot hold 5000000000
+   |
+note: `int32` holds whole numbers from -2147483648 to 2147483647
+
+error[E0606]: `Job` does not implement `Shape`: it has no method `Area`
+  at fail/chan_carries_another_type.cb:20:7
+   |
+ 8 |     Area() int
+   |     ~~~~~~~~~~ the interface asks for `Area() int`
+  ...
+20 |     s <- Job{lines: []string{}}
+   |          ^^^^^^^^^^^^^^^^^^^^^^ this is of type `Job`, and what `s` carries is a `Shape`
+   |
+help: declare the method on `Job`: `func (x Job) Area() int { ... }`
+
+error[E0402]: `n` is of type `chan int32`, but variable `strings` is `chan string`
+  at fail/chan_carries_another_type.cb:21:28
+   |
+21 |     var strings chan string = n
+   |                 ~~~~~~~~~~~ variable `strings` is declared here
+   |                               ^ expected `chan string`, found `chan int32`
+
+error[E0502]: `x.lines` reads from `x`, which may be absent
+  at fail/chan_carries_another_type.cb:24:14
+   |
+23 |     x := <-ch
+   |     ~ `x` is declared here, as a `Job?`
+24 |     println(len(x.lines))
+   |                 ^ this is a `Job?`: a `Job`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `x or { ... }` gives a value to use in its place, and `if v := x { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `x` is declared
+   |
+23 |     x := <-ch or return
+   |               +++++++++
+
+error[E0502]: `<-n` may be absent, but variable `y` is `int32`
+  at fail/chan_carries_another_type.cb:25:16
+   |
+25 |     var y int32 = <-n
+   |                   ^^^ this is an `int32?`: an `int32`, or nothing
+   |
+note: a receive yields an optional, because the channel may be closed, with nothing left in it
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `<-n or { ... }` gives a value to use in its place, and `if v := <-n { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+25 |     var y int32 = <-n or return
+   |                       +++++++++
+
+cb: found 8 errors; run `cb explain E0402` to read more about the first

@@ -1,0 +1,46 @@
+error[E1605]: a case of a `select` sends or receives, and `len(queue) > 0` does neither
+  at fail/select_case_without_operation.cb:6:7
+  |
+6 |     case len(queue) > 0:
+  |          ^^^^^^^^^^^^^^ nothing here is waited for
+  |
+note: a `select` waits until one of its cases can send or receive, and runs that one
+help: a case is written `case ch <- v:`, `case <-ch:`, `case v := <-ch:` or `case v = <-ch:`
+
+error[E1605]: a case of a `select` receives and does nothing else, and `<-in` is a part of `v := 2 * (<-in or { 0 })`
+  at fail/select_case_without_operation.cb:8:17
+  |
+8 |     case v := 2 * (<-in or { 0 }):
+  |                    ^^^^ the receive that this case would wait for
+  |
+note: a `select` waits until one of its cases can send or receive, and runs that one
+help: name what comes, and use it in the case: `case v := <-in:`
+
+error[E1605]: a case of a `select` receives and does nothing else, and `<-in` is a part of `println(<-in or { 0 })`
+  at fail/select_case_without_operation.cb:10:15
+   |
+10 |     case println(<-in or { 0 }):
+   |                  ^^^^ the receive that this case would wait for
+   |
+note: a `select` waits until one of its cases can send or receive, and runs that one
+help: name what comes, and use it in the case: `case v := <-in:`
+
+error[E0416]: this `select` has two `default` clauses
+  at fail/select_case_without_operation.cb:12:2
+   |
+11 |     default:
+   |     ~~~~~~~ the first one is here
+12 |     default:
+   |     ^^^^^^^ a second `default`
+
+error[E0411]: comeback has no two value form of `<-in`
+  at fail/select_case_without_operation.cb:15:16
+   |
+15 |     case v, ok := <-in:
+   |          ~~~~~ 2 variables
+   |                   ^^^^ this yields one value of type `int?`, which may be absent
+   |
+note: in Go the second value is false once the channel is closed and empty; in comeback the optional type `int?` says so: it is `none` then
+help: take the optional in the case, and ask in it: `case v := <-in:`, then `if x := v { ... } else { ... }`
+
+cb: found 5 errors; run `cb explain E1605` to read more about the first

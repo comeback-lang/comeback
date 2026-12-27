@@ -49,6 +49,10 @@ func (l *lowerer) statement(node int32) {
 			// `&x or { ... }`: x is looked at where it is.
 			l.orPlace(l.strip(in.A), true)
 			return
+		} else if in.Kind == syntax.NodeUnary && in.Op == syntax.Arrow {
+			// `<-ch`: what comes ends with the statement.
+			l.receiveExpr(l.strip(n.A))
+			return
 		}
 		l.unused = l.strip(n.A)
 		l.call(n.A)
@@ -77,6 +81,8 @@ func (l *lowerer) statement(node int32) {
 		l.deferStmt(node)
 	case syntax.NodeGo:
 		l.goStmt(node)
+	case syntax.NodeSend:
+		l.sendStmt(node)
 	case syntax.NodeSwitch:
 		l.switchStmt(node)
 	case syntax.NodeTypeSwitch:
@@ -1065,6 +1071,27 @@ func (l *lowerer) rangeStmt(node int32) {
 			give(keyNode, key)
 		case !valueLent:
 			give(valueNode, value)
+		}
+		l.stmt(n.C)
+		l.close(turn)
+		l.jump(post, span)
+		l.cur = post
+	case T.Kind(u) == types.KindChan:
+		// for v := range ch: each turn receives, until the channel is closed and empty. The
+		// loop has a handle of its own, as the body may give the variable another channel.
+		ch := l.read(l.looked(n.B, types.Invalid), l.span(n.B))
+		l.jump(header, span)
+		l.cur = header
+		l.open(true)
+		came := l.compute(T.Optional(T.Elem(u)), mir.Stmt{Rv: mir.RvReceive, A: ch}, l.span(n.B))
+		over := l.block()
+		l.split(came.Place.Root, came.Type, []int32{mir.AltAbsent: over, mir.AltPresent: body}, span)
+		l.cur = over
+		l.ends(l.jumps[node].depth, span)
+		l.jump(exit, span)
+		l.cur = body
+		if used(keyNode) {
+			give(keyNode, l.taken(came.Place.Root, came.Type, mir.AltPresent, l.span(keyNode))[0])
 		}
 		l.stmt(n.C)
 		l.close(turn)

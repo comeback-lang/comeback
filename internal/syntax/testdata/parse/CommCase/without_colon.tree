@@ -1,0 +1,46 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Select
+        cases:
+          CommCase
+            operation: ExprStmt
+              Unary <-
+                Ident ch
+            body:
+              ExprStmt
+                Call
+                  function: Ident use
+                  arguments:
+                    Int 1
+          CommCase default
+            body:
+              ExprStmt
+                Call
+                  function: Ident use
+                  arguments:
+                    Int 2
+
+error[E0101]: expected `:`, found end of line
+  at CommCase/without_colon.cb:5:11
+  |
+5 |     case <-ch
+  |              ^ the operation of a case ends with `:`
+  |
+help: add the `:`
+  |
+5 |     case <-ch:
+  |              +
+
+error[E0101]: expected `:`, found identifier `use`
+  at CommCase/without_colon.cb:7:9
+  |
+7 |     default
+  |            ^ `default` is followed by `:`
+  |
+help: add the `:`
+  |
+7 |     default:
+  |            +

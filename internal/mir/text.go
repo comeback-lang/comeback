@@ -20,6 +20,7 @@ var panicText = []string{
 	PanicNone: "?", PanicIndex: "index", PanicSliceHigh: "high bound", PanicSliceLow: "low bound",
 	PanicDivide: "divisor", PanicShift: "shift count", PanicMakeLen: "length", PanicMakeCap: "capacity",
 	PanicHash: "key", PanicDeferred: "deferred calls", PanicInjected: "turn", PanicHeld: "holder",
+	PanicMakeChan: "room", PanicSend: "sent", PanicClose: "closed",
 }
 
 // Text returns a program in the text form of MIR, which `cb build --emit-mir` writes
@@ -307,6 +308,14 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "make(" + p.Types.String(PlaceType(p, f, s.Dest)) + ")"
 	case RvMakeSlice:
 		value = "make(" + p.Types.String(PlaceType(p, f, s.Dest)) + ", " + a + ", " + b + ")"
+	case RvMakeChan:
+		value = "make(" + p.Types.String(PlaceType(p, f, s.Dest)) + ", " + a + ")"
+	case RvSend:
+		value = "send " + a + " <- " + b
+	case RvReceive:
+		value = "receive " + a
+	case RvClose:
+		value = "close " + a
 	case RvWindow:
 		value = base + "[" + a + ":" + b + "]"
 		if s.Mut {
@@ -531,7 +540,7 @@ func termText(p Program, f Func, t Term) string {
 			need = x + " <= " + y
 		case PanicDivide:
 			need = x + " != 0"
-		case PanicShift, PanicMakeLen:
+		case PanicShift, PanicMakeLen, PanicMakeChan:
 			need = x + " >= 0"
 		case PanicHash:
 			need = x + " can be hashed"
@@ -539,6 +548,10 @@ func termText(p Program, f Func, t Term) string {
 			need = "returned"
 		case PanicInjected:
 			need = "has not come"
+		case PanicSend:
+			need = x + " is empty"
+		case PanicClose:
+			need = x
 		case PanicHeld:
 			need = x + " is full"
 		}

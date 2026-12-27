@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	select {
+		use(v)
+	case <-ch:
+	}
+}

@@ -1099,7 +1099,7 @@ func (c *checker) toldApart(x types.Type, y types.Type) (string, int32, int32) {
 				}
 			}
 			return "", 0, 0
-		case types.KindSlice, types.KindArray, types.KindPointer, types.KindShared, types.KindOptional:
+		case types.KindSlice, types.KindArray, types.KindPointer, types.KindShared, types.KindOptional, types.KindChan:
 			x, y = T.Elem(x), T.Elem(y)
 		default:
 			return "", 0, 0

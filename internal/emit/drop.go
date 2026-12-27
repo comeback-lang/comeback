@@ -63,7 +63,7 @@ func (e *emitter) keepAt(at string, t types.Type) {
 		e.line("call void " + e.rt("cb.string.keep") + "(ptr " + owner + ")")
 		return
 	}
-	if e.kind(t) == types.KindShared {
+	if e.kind(t) == types.KindShared || e.kind(t) == types.KindChan {
 		e.line("call void " + e.rt("cb.shared.keep") + "(ptr " + e.def("load ptr, ptr "+at) + ")")
 		return
 	}
@@ -318,6 +318,28 @@ func (e *emitter) dropping(t types.Type) string {
 		e.mark("owned")
 		e.dropAt(q, T.Elem(u))
 		e.unshare(q, T.Elem(u))
+		e.line("br label %nothing")
+		e.mark("nothing")
+	case types.KindChan:
+		// One handle less. The last one frees the values that nobody has received, the oldest
+		// first, and then the channel.
+		q := e.def("load ptr, ptr %p")
+		e.line("br i1 " + e.lastOwner(q) + ", label %owned, label %nothing")
+		e.mark("owned")
+		if elem := T.Elem(u); T.NeedsDrop(elem) {
+			left := e.slot("ptr")
+			e.takes(e.layout.Pointer)
+			e.line("br label %look")
+			e.mark("look")
+			e.line("call void " + e.runtime("nextLeft") + "(ptr " + q + ", ptr " + left + ")")
+			at := e.def("load ptr, ptr " + left)
+			e.line("br i1 " + e.def("icmp eq ptr "+at+", null") + ", label %empty, label %value")
+			e.mark("value")
+			e.dropAt(at, elem)
+			e.line("br label %look")
+			e.mark("empty")
+		}
+		e.line("call void " + e.runtime("freeChannel") + "(ptr " + q + ")")
 		e.line("br label %nothing")
 		e.mark("nothing")
 	case types.KindStruct, types.KindTuple, types.KindArray, types.KindOptional, types.KindResult, types.KindInterface:

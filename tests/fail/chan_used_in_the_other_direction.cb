@@ -1,0 +1,26 @@
+package main
+
+type Jobs chan<- int
+
+func out(ch chan<- int) {
+	println(<-ch or { 0 })
+	for v := range ch {
+		println(v)
+	}
+}
+
+func in(ch <-chan int) {
+	ch <- 1
+	close(ch)
+}
+
+func both(ch <-chan int) chan int { return ch }
+
+func open() <-chan int { return make(chan int) }
+
+func main() {
+	open() <- 2
+	jobs := Jobs(make(chan int, 1))
+	println(<-jobs or { 0 })
+	in(jobs)
+}

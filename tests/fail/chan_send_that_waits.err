@@ -1,0 +1,25 @@
+error[E0101]: `defer` needs a call
+  at fail/chan_send_that_waits.cb:5:8
+  |
+5 |     defer ch <- 1
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^ this is a send, which is a statement and no call
+  |
+help: write a function literal that sends, and call it
+  |
+5 |     defer func() { ch <- 1 }()
+  |           ++++++++         +++
+
+error[E0101]: `go` needs a call
+  at fail/chan_send_that_waits.cb:6:5
+  |
+6 |     go ch <- 2 + 3
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^^^^^^^ this is a send, which is a statement and no call
+  |
+help: write a function literal that sends, and call it
+  |
+6 |     go func() { ch <- 2 + 3 }()
+  |        ++++++++             +++
+
+cb: found 2 errors; run `cb explain E0101` to read more about the first

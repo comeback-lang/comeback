@@ -1,0 +1,34 @@
+// What a goroutine did before it closed a channel is done for whoever finds the channel closed
+// later, without having waited for it. A value is written through a pointer here, which nothing
+// but the channel puts in order: the thread sanitizer looks at that.
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+func finish(at unsafe.Ptr[int], done chan struct{}) {
+	unsafe { *at = 42 }
+	close(done)
+}
+
+func main() {
+	unsafe {
+		written := 0
+		p := unsafe.Addr(&written)
+		total := 0
+		for range 50 {
+			done := make(chan struct{})
+			go finish(p, done)
+			for range 100 {
+				runtime.Yield() // as a rule the channel is closed after these
+			}
+			if <-done == none {
+				total += *p
+			}
+			*p = 0
+		}
+		println(total)
+	}
+}

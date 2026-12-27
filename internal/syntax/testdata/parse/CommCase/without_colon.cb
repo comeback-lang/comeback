@@ -1,0 +1,10 @@
+package main
+
+func main() {
+	select {
+	case <-ch
+		use(1)
+	default
+		use(2)
+	}
+}

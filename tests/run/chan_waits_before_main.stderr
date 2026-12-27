@@ -1,0 +1,4 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits to receive, at chan_waits_before_main.cb:11:10, in main.init
+a goroutine that is started before `main` runs once `main` does

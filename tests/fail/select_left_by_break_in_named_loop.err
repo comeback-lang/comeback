@@ -1,0 +1,26 @@
+error[E1604]: this `break` leaves the `select`, and the loop goes on
+  at fail/select_left_by_break_in_named_loop.cb:7:27
+  |
+5 |     for {
+  |     ~~~ the loop around the `select`
+6 |         select {
+7 |         case job := <-jobs or { break }:
+  |                                 ^^^^^ taken in each round once the channel is closed: a closed channel is always ready
+  |
+note: as in Go, a `break` without a label leaves the innermost `for`, `switch` or `select`
+help: to go on without this case, hold the channel in an optional, `var in chan int? = jobs`, wait for `<-in`, and write `or { in = none; continue }`: a case whose channel is absent is never taken
+help: to leave the loop, name its label
+  |
+7 |         case job := <-jobs or { break all }:
+  |                                       +++
+
+error[E1604]: this `break` leaves the `select`, and nothing around it
+  at fail/select_left_by_break_in_named_loop.cb:16:24
+   |
+16 |     case job := <-jobs or break:
+   |                           ^^^^^ taken where the channel is closed, and does what an empty case does
+   |
+note: as in Go, a `break` without a label leaves the innermost `for`, `switch` or `select`
+help: to do nothing where the channel is closed, take the optional, `case v := <-jobs:`, and ask in the case: `if x := v { ... }`
+
+cb: found 2 errors; run `cb explain E1604` to read more about the first

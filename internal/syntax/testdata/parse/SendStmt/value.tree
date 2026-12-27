@@ -1,0 +1,35 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Send
+        channel: Ident ch
+        value: Int 1
+      Send
+        channel: Selector
+          operand: Ident h
+          name: Ident out
+        value: CompositeLit
+          type: Ident Job
+          elements:
+            KeyValue
+              key: Ident id
+              value: Int 1
+      Send
+        channel: Unary <-
+          Ident chans
+        value: Int 2
+      Send
+        channel: Ident ch
+        value: Or
+          operand: Unary <-
+            Ident other
+          handler: Block
+            ExprStmt
+              Int 0
+      Send
+        channel: Ident ch
+        value: Binary +
+          Ident a
+          Ident b

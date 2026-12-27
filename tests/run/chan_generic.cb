@@ -1,0 +1,73 @@
+package main
+
+// Channels in generic code: one body for every type of element.
+
+type Pool[T any] struct {
+	free chan T
+	made int
+}
+
+func NewPool[T any](room int) Pool[T] { return Pool[T]{free: make(chan T, room), made: 0} }
+
+func (p inout Pool[T]) Get(fresh func() T) T {
+	if len(p.free) > 0 {
+		return <-p.free or { fresh() }
+	}
+	p.made++
+	return fresh()
+}
+
+func (p Pool[T]) Put(v sink T) { p.free <- v }
+
+func pass[T any](in <-chan T, out chan<- T) int {
+	n := 0
+	for v := range in {
+		out <- v
+		n++
+	}
+	close(out)
+	return n
+}
+
+func gather[T any](in <-chan T) []T {
+	out := []T{}
+	for v := <-in {
+		out = append(out, v)
+	}
+	return out
+}
+
+func both[K comparable, V any](keys chan K, values chan V) int { return cap(keys) + len(values) }
+
+func first[C ~chan int](ch C) int { return <-ch or { 0 } }
+
+type Ints chan int
+
+func main() {
+	p := NewPool[[]byte](2)
+	a := p.Get(func() []byte { return make([]byte, 4) })
+	b := p.Get(func() []byte { return make([]byte, 8) })
+	p.Put(a)
+	p.Put(b)
+	c := p.Get(func() []byte { return []byte{} })
+	println(len(c), p.made, len(p.free))
+
+	in, out := make(chan string, 3), make(chan string, 3)
+	in <- "a"
+	in <- "b"
+	close(in)
+	n := pass(in, out)
+	all := gather(out)
+	println(n, len(all), all[0]+all[1])
+
+	files := make(chan []int, 2)
+	files <- []int{1}
+	files <- []int{2, 3}
+	println(both(in, files))
+	close(files)
+	lists := gather(files)
+	println(len(lists), len(lists[1]))
+	ints := Ints(make(chan int, 1))
+	ints <- 9
+	println(first(ints))
+}

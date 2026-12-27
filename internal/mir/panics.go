@@ -193,8 +193,9 @@ func (c Crossing) holds(p Program, t types.Type, seen map[types.Type]bool) bool 
 	switch p.Types.Kind(u) {
 	case types.KindFunc:
 		return true
-	case types.KindSlice, types.KindPointer, types.KindShared, types.KindArray:
-		// The last owner of a shared value frees it, and any owner may be the last.
+	case types.KindSlice, types.KindPointer, types.KindShared, types.KindChan, types.KindArray:
+		// The last owner of a shared value frees it, and any owner may be the last. The
+		// last handle of a channel frees the values that wait there.
 		return c.holds(p, p.Types.Elem(u), seen)
 	case types.KindMap:
 		return c.holds(p, p.Types.Key(u), seen) || c.holds(p, p.Types.Elem(u), seen)
@@ -238,6 +239,10 @@ func checked(kind PanicKind) string {
 		return "the size of a new slice"
 	case PanicHash:
 		return "a key"
+	case PanicMakeChan:
+		return "the size of a new channel"
+	case PanicSend, PanicClose:
+		return "whether a channel is closed"
 	case PanicInjected:
 		return "whether its turn has come"
 	}

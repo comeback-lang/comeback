@@ -426,7 +426,7 @@ func (c *checker) convertedAhead(node int32) types.Type {
 		if !c.namesGenericType(at.A) {
 			return types.Invalid
 		}
-	case syntax.NodeSliceType, syntax.NodeArrayType, syntax.NodeMapType, syntax.NodeOptionalType:
+	case syntax.NodeSliceType, syntax.NodeArrayType, syntax.NodeMapType, syntax.NodeChanType, syntax.NodeOptionalType:
 	default:
 		return types.Invalid
 	}

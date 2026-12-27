@@ -9,4 +9,4 @@ error[E0101]: expected a statement, found keyword `case`
   at Statement/case_outside_switch.cb:4:2
   |
 4 |     case 1:
-  |     ^^^^ `case` can only stand in the body of a `switch` statement
+  |     ^^^^ `case` can only stand in the body of a `switch` or a `select` statement

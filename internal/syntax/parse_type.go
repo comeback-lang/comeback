@@ -88,13 +88,16 @@ func (p *parser) plainType() (int32, bool) {
 // TypeName      = identifier .
 // TypeLit       = ArrayType | SliceType | MapType | StructType | InterfaceType |
 //
-//	PointerType | SharedType | FunctionType .
+//	PointerType | SharedType | FunctionType | ChannelType .
 //
 // ArrayType     = "[" ( Expression | "..." ) "]" CoreType .
 // SliceType     = "[" "]" CoreType .
 // MapType       = "map" "[" PlainType "]" CoreType .
 // PointerType   = "*" CoreType .
 // FunctionType  = "func" Signature .
+// ChannelType   = ( "chan" [ "<-" ] | "<-" "chan" ) CoreType .
+//
+// As in Go, a `<-` belongs to the leftmost `chan` it may: `chan<- chan int` sends channels.
 //
 // A function type reaches as far as its signature does: `func() int?` returns an
 // optional number, and a function that may be missing is written `(func() int)?`.
@@ -104,7 +107,7 @@ func (p *parser) coreType() (int32, bool) {
 	node := int32(0)
 	// `mutating func(...)` and `once func(...)`: the types of a function that may change what
 	// it captured, and of one that is called at most once.
-	marked := uint16(0)
+	marked := uint32(0)
 	if p.startsMarkedFunc() {
 		flag, ok := p.markedFunc()
 		if !ok {
@@ -147,7 +150,7 @@ func (p *parser) coreType() (int32, bool) {
 		p.advance()
 		p.parens++
 		kind := NodeArrayType
-		flag := uint16(0)
+		flag := uint32(0)
 		length := int32(0)
 		switch {
 		case p.tok().Kind == RightBracket:
@@ -296,13 +299,60 @@ func (p *parser) coreType() (int32, bool) {
 		}
 		node = i
 	case Chan, Arrow:
-		p.unsupported(tok.Span, "channel types")
-		return 0, false
+		c, ok := p.chanType()
+		if !ok {
+			return 0, false
+		}
+		node = c
 	default:
 		p.fail(p.expected("a type", "this cannot start a type"))
 		return 0, false
 	}
 	return node, true
+}
+
+// chanType parses a channel type, from its first token on: `chan` or `<-`.
+func (p *parser) chanType() (int32, bool) {
+	first := p.tok()
+	start := first.Span.Start
+	flag := uint32(0)
+	p.advance()
+	switch {
+	case first.Kind == Arrow:
+		if p.tok().Kind != Chan {
+			d := p.expected("`chan`", "a type that starts with `<-` goes on with `chan`")
+			d.Related = []diag.Label{{Span: first.Span, Text: "`<-chan T` is a channel to receive from"}}
+			p.fail(d)
+			return 0, false
+		}
+		flag = FlagReceives
+		p.advance()
+		if second := p.tok(); second.Kind == Arrow && second.Span.Start == p.previousEnd(0) {
+			p.fail(diag.Diagnostic{
+				Code:    diag.UnexpectedToken,
+				Message: "a channel type has one `<-`",
+				Primary: diag.Label{Span: second.Span, Text: "a second `<-` cannot follow here"},
+				Related: []diag.Label{{Span: first.Span, Text: "this one says that the channel is only received from"}},
+				Notes:   []string{"`<-chan T` is a channel to receive from, `chan<- T` one to send on, and `chan T` is for both"},
+				Fixes:   []diag.Fix{{Span: source.Span{Start: start, End: second.Span.End}, Replacement: "chan", Text: "for a channel that is used both ways, write `chan` alone"}},
+			})
+			return 0, false
+		}
+	case p.tok().Kind == Arrow:
+		flag = FlagSends
+		p.advance()
+	}
+	if !p.startsType(p.tok()) {
+		d := p.expected("a type", "the type of the values that go through the channel goes here")
+		d.Related = []diag.Label{{Span: source.Span{Start: start, End: p.previousEnd(start)}, Text: "this starts a channel type, as in `" + p.file.Slice(source.Span{Start: start, End: p.previousEnd(start)}) + " int`"}}
+		p.fail(d)
+		return 0, false
+	}
+	element, ok := p.coreType()
+	if !ok {
+		return 0, false
+	}
+	return p.add(Node{Kind: NodeChanType, Flag: flag, Span: p.span(start), A: element}), true
 }
 
 // InterfaceType = "interface" "{" { InterfaceElem ";" } "}" .
@@ -398,7 +448,7 @@ func (p *parser) interfaceType() (int32, bool) {
 func (p *parser) interfaceElement() (int32, bool) {
 	tok := p.tok()
 	start := tok.Span.Start
-	flag := uint16(0)
+	flag := uint32(0)
 	if p.isMode(tok) && (p.peek().Kind == Ident && p.peekAt(2).Kind == LeftParen || p.peek().Kind == Var && p.peekAt(2).Kind == Ident && p.peekAt(3).Kind == LeftParen) {
 		flag = p.mode()
 		if p.tok().Kind == Var {
@@ -471,7 +521,7 @@ func (p *parser) interfaceElement() (int32, bool) {
 // The semicolon before the closing brace may be left out.
 //
 // flag is FlagView for a `view struct`. The parser stands at `struct`.
-func (p *parser) structType(flag uint16) (int32, bool) {
+func (p *parser) structType(flag uint32) (int32, bool) {
 	keyword := p.tok()
 	start := keyword.Span.Start
 	p.advance()
@@ -620,7 +670,7 @@ func (p *parser) field(view bool) (int32, bool) {
 		if !ok {
 			return 0, false
 		}
-		flag := uint16(0)
+		flag := uint32(0)
 		if p.modeOfField() {
 			word := p.tok()
 			flag = p.mode()
@@ -661,7 +711,7 @@ func (p *parser) modeOfField() bool {
 
 // fieldMode reports a mode on a field that takes none: every mode in an ordinary struct,
 // and `inout` in a `view struct`. word is the mode, and the parser stands behind it.
-func (p *parser) fieldMode(names []int32, word Token, flag uint16, view bool) {
+func (p *parser) fieldMode(names []int32, word Token, flag uint32, view bool) {
 	field := "`" + p.tree.Name(names[0]) + "`"
 	mode := source.Span{Start: word.Span.Start, End: p.previousEnd(word.Span.Start)}
 	fix := diag.Fix{Span: source.Span{Start: word.Span.Start, End: p.tok().Span.Start}, Replacement: ""}

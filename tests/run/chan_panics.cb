@@ -1,0 +1,58 @@
+package main
+
+import "runtime"
+
+// What cannot be done with a channel is a panic, and a value that was not sent is freed.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closes", f.name) }
+
+func tries(what string, f func()) {
+	defer func() {
+		if r := recover() {
+			if e := r.(error) {
+				println(what, "is refused:", e.Error())
+			}
+		}
+	}()
+	f()
+	println(what, "went through")
+}
+
+func room(n int) int { return n }
+
+func main() {
+	ch := make(chan File, 1)
+	close(ch)
+	tries("a send", func() { ch <- File{name: "never sent"} })
+	tries("a second close", func() { close(ch) })
+	tries("a negative room", func() {
+		c := make(chan int, room(-1))
+		println(cap(c))
+	})
+	tries("too much room", func() {
+		c := make(chan int, uint64(room(-1)))
+		println(cap(c))
+	})
+	tries("a send without a value", func() {
+		signal := make(chan struct{}, 1)
+		close(signal)
+		signal <- struct{}{}
+	})
+	tries("a close", func() { close(make(chan int)) })
+
+	// One that waits to send when the channel is closed.
+	full := make(chan File)
+	ended := make(chan bool)
+	go func() {
+		tries("a send that waited", func() { full <- File{name: "waited"} })
+		ended <- true
+	}()
+	for range 100 {
+		runtime.Yield()
+	}
+	close(full)
+	<-ended
+	println("end")
+}

@@ -1,0 +1,3 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits to send, at chan_nobody_else_is_there.cb:15:2, in main.main

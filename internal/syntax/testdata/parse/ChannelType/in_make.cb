@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	a := make(chan int, 3)
+	b := make(<-chan int)
+	c := make(chan<- int)
+	d := pair[chan int, <-chan int](a, b)
+	e := chan<- int(a)
+}

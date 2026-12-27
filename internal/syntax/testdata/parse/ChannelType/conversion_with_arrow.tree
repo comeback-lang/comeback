@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `<-chan int(...)` can be read in two ways
+  at ChannelType/conversion_with_arrow.cb:4:7
+  |
+4 |     a := <-chan int(c)
+  |          ^^^^^^^^^^^ a conversion to `<-chan int`, or a receive from a `chan int`
+  |
+help: a value that has the type `chan T` needs no conversion where a `<-chan T` is expected
+help: to convert, put the type in parentheses
+  |
+4 |     a := (<-chan int)(c)
+  |          +          +

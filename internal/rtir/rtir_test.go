@@ -191,6 +191,7 @@ var ofRuntime = map[string]string{
 	"uncomparable": "void @runtime.uncomparable({ ptr, i64, ptr }, i8)",
 	"exhausted":    "void @runtime.exhausted()",
 	"leave":        "void @runtime.leave(i32)",
+	"ready":        "void @runtime.ready(ptr)",
 	"alone":        "void @runtime.alone()",
 	"answer":       "void @runtime.answer(i64)",
 	"overflowed":   "void @runtime.overflowed(ptr, i64, i64, i64, i64, i64, i64, i64, ptr)",

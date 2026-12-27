@@ -264,9 +264,9 @@ func main() {
           (argument_list
             (identifier)))))))
 
-===================================
-Arguments: a channel type, as in Go
-===================================
+=========================
+Arguments: a channel type
+=========================
 
 package main
 

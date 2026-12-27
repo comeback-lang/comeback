@@ -370,6 +370,11 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is moved here, into the `" + T.String(mir.PlaceType(c.p, c.f, s.Dest)) + "` that is made of it"
 		}
 	}
+	if move.stmt >= 0 && !goneHeld {
+		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvSend {
+			label.Text = "`" + goneName + "` is sent here, and belongs to the goroutine that receives it"
+		}
+	}
 	slot := false
 	if move.stmt >= 0 {
 		// A function literal that is called at most once takes over what its body gives away.
@@ -776,6 +781,15 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 			break
 		}
 	}
+	where := " a value where it is declared"
+	if T.IsChan(local.Type) {
+		d.Notes[0] += ". In Go it would be a nil channel, on which every send and every receive waits for ever"
+		made := T.String(local.Type)
+		if T.Kind(local.Type) == types.KindChan {
+			made = "chan " + T.String(T.Elem(local.Type))
+		}
+		where += ", as in `" + local.Name + " := make(" + made + ")`"
+	}
 	if maybe {
 		d.Notes = append(d.Notes, "the compiler follows every way through the function, and one that leaves "+root+" without a value is enough")
 	}
@@ -794,12 +808,12 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 		d.Message = root + " is captured by a function literal before it has a value"
 		d.Primary.Text = "the function literal uses " + root + " here, and " + root + " has no value yet"
 		d.Notes = append(d.Notes, "a function literal borrows the variables it uses where it is written, also one that it only assigns: the variable has to hold a value there")
-		d.Help = []string{"give " + root + " a value where it is declared, or let the function literal return the value and assign " + root + " from the call"}
+		d.Help = []string{"give " + root + where + ", or let the function literal return the value and assign " + root + " from the call"}
 		if loop {
 			d.Message = root + " is used by the body of a loop over a function before it has a value"
 			d.Primary.Text = "the body of the loop uses " + root + " here, and " + root + " has no value yet"
 			d.Notes[len(d.Notes)-1] = "the body of a loop over a function borrows the variables it uses for the whole loop, also one that it only assigns: the variable has to hold a value where the loop starts"
-			d.Help = []string{"give " + root + " a value where it is declared"}
+			d.Help = []string{"give " + root + where}
 		}
 		return d
 	}
@@ -817,7 +831,7 @@ func (c *checker) neverGiven(pr problem, local mir.Local, root string, maybe boo
 	case result:
 		d.Help = []string{"assign " + root + " on every way to a `return`, or name the value there: `return ...`"}
 	default:
-		d.Help = []string{"assign " + root + " on every way that leads here, or give it a value where it is declared"}
+		d.Help = []string{"assign " + root + " on every way that leads here, or give it" + where}
 	}
 	return d
 }

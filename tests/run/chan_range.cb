@@ -1,0 +1,111 @@
+package main
+
+// A loop over a channel ends when the channel is closed and empty, or where the body leaves it. It
+// goes over the channel that was there when it began.
+
+type Item struct {
+	n    int
+	tags []string
+}
+
+func (i inout Item) cleanup() { println("item", i.n, "goes") }
+
+func items(n int) chan Item {
+	ch := make(chan Item, n)
+	for i := range n {
+		ch <- Item{n: i, tags: []string{"a"}}
+	}
+	close(ch)
+	return ch
+}
+
+func find(ch <-chan Item, n int) Item? {
+	for i := range ch {
+		if i.n == n {
+			return i
+		}
+		println("looked at", i.n)
+	}
+	return none
+}
+
+func firstError(ch <-chan int) (int ! error) {
+	for n := range ch {
+		if n < 0 {
+			return Negative{n: n}
+		}
+	}
+	return 0
+}
+
+type Negative struct{ n int }
+
+func (n Negative) Error() string { return "negative" }
+
+func main() {
+	for i := range items(2) { // what the call returns is held for the loop
+		println("in the loop", i.n)
+	}
+	println("--")
+	if i := find(items(4), 2) {
+		println("found", i.n)
+	}
+	println("--")
+	ch := items(4)
+	for i := range ch {
+		if i.n == 0 {
+			continue
+		}
+		if i.n == 2 {
+			break
+		}
+		println("kept", i.n)
+	}
+	println("left", len(ch))
+	println("--")
+	ch = items(2)
+	for i := range ch {
+		ch = items(0) // the loop goes on over the first one
+		println("round", i.n)
+	}
+	println(len(ch), "--")
+outer:
+	for i := range 3 {
+		for j := range items(2) {
+			if j.n == 1 {
+				continue outer
+			}
+			if i == 1 {
+				break outer
+			}
+			println("pair", i, j.n)
+		}
+	}
+	println("--")
+	count := make(chan int, 3)
+	count <- 1
+	count <- 2
+	close(count)
+	turns := 0
+	for range count {
+		turns++
+	}
+	println("turns", turns)
+	fs := []func() int{}
+	more := make(chan int, 3)
+	more <- 5
+	more <- 6
+	close(more)
+	for n := range more {
+		fs = append(fs, func() int { return n }) // a variable of its own in each turn
+	}
+	println(fs[0](), fs[1]())
+	neg := make(chan int, 2)
+	neg <- 1
+	neg <- -1
+	n := firstError(neg) or {
+		println(err.Error())
+		7
+	}
+	println(n)
+}

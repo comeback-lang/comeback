@@ -565,8 +565,8 @@ const (
 	RvUnary                       // Op A
 	RvBinary                      // A Op B
 	RvConvert                     // A converted to the type of the destination
-	RvLen                         // the length of A: a string, a slice or a map
-	RvCap                         // the capacity of A, a slice
+	RvLen                         // the length of A: a string, a slice, a map or a channel
+	RvCap                         // the capacity of A, a slice or a channel
 	RvMakeSlice                   // a new slice of length A and capacity B, all zero
 	RvMakeMap                     // a new, empty map
 	RvWindow                      // Base[A:B], Base being a slice, an array or a string; Flag keeps the capacity (a truncation in place)
@@ -707,6 +707,20 @@ const (
 	// enum of bytes though its low byte may be. It is the one statement that makes a
 	// value of a closed enum out of a number.
 	RvMember
+	// RvMakeChan is a new channel with room for A values: an int that PanicMakeChan was
+	// asked about. The destination is its first handle, and each copy of that is one more.
+	RvMakeChan
+	// RvSend gives B to the channel A, and waits until a goroutine takes it or the channel
+	// has room. The destination, a temporary, is an optional of what B is: nothing where the
+	// value was given away, and the value itself where the channel is closed. The check
+	// PanicSend comes right after it, so that a value nobody took is freed on the way out.
+	RvSend
+	// RvReceive takes the next value out of the channel A, and waits until there is one: an
+	// optional, nothing where the channel is closed and every value was taken.
+	RvReceive
+	// RvClose closes the channel A. The destination, a temporary, says whether it was open,
+	// which the check PanicClose asks right after it.
+	RvClose
 )
 
 // StmtKind says what a statement does.
@@ -864,6 +878,15 @@ const (
 	// checker finds each that may not hold, and what follows is then a use like that of any
 	// alternative, where the emitter compares the tag.
 	PanicHeld
+	// PanicMakeChan needs X >= 0: the room X of a new channel, in values. What a channel of
+	// so many values takes is checked where it is made.
+	PanicMakeChan
+	// PanicSend needs X, the whole local that the RvSend right before it filled, to hold
+	// nothing: the channel took the value.
+	PanicSend
+	// PanicClose needs X, which the RvClose right before it filled, to be true: the channel
+	// was open.
+	PanicClose
 )
 
 // MayPanic reports whether a panic may come out of a terminator, which then has a block to

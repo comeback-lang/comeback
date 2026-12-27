@@ -1,0 +1,107 @@
+package main
+
+// What a channel holds comes out in the order in which it went in, and a send waits only where
+// there is no room.
+
+type Big struct {
+	n     int
+	table [40]int
+}
+
+type Jobs chan string
+
+type Hub struct {
+	in   chan int
+	out  chan<- int
+	from <-chan int
+}
+
+func fill(ch chan<- int, n int) {
+	for i := range n {
+		ch <- i * i
+	}
+	close(ch)
+}
+
+func sum(ch <-chan int) int {
+	total := 0
+	for v := range ch {
+		total += v
+	}
+	return total
+}
+
+func main() {
+	ch := make(chan int, 3)
+	println("empty", len(ch), cap(ch))
+	ch <- 1
+	ch <- 2
+	println("two", len(ch), cap(ch))
+	println(<-ch or { 0 }, <-ch or { 0 }, len(ch))
+	for i := range 10 { // goes around the ring
+		ch <- i
+		ch <- i + 100
+		println(<-ch or { 0 }, <-ch or { 0 })
+	}
+	fill(ch, 3)
+	println(sum(ch), <-ch or { -1 })
+
+	// With no room at all the two meet.
+	meet := make(chan int)
+	go fill(meet, 5)
+	println("met", sum(meet), len(meet), cap(meet))
+
+	// A value of any size, also of none.
+	big := make(chan Big, 2)
+	b := Big{n: 7}
+	b.table[39] = 39
+	big <- b
+	b.table[39] = 0 // what was sent is a copy
+	if c := <-big {
+		println(c.n, c.table[39], b.table[39])
+	}
+	done := make(chan struct{}, 2)
+	done <- struct{}{}
+	done <- struct{}{}
+	println("signals", len(done))
+	<-done
+	if s := <-done {
+		_ = s
+		println("a signal")
+	}
+	small := make(chan bool, 1)
+	small <- true
+	println(<-small or { false })
+	f := make(chan float64, 1)
+	f <- 2.5
+	println(<-f or { 0 })
+
+	// Types of its own, and the directions.
+	jobs := Jobs(make(chan string, 2))
+	jobs <- "a job"
+	println(<-jobs or { "none" }, cap(jobs))
+	h := Hub{in: ch, out: meet, from: meet}
+	same := h.in
+	println(same == ch, h.from == meet, meet == h.out, h.from == ch, ch == meet)
+	seen := map[chan int]string{ch: "ch", meet: "meet"}
+	println(seen[ch] or { "?" }, seen[h.in] or { "?" }, seen[make(chan int)] or { "a new one" })
+
+	// How a receive is unwrapped.
+	opt := make(chan int, 4)
+	opt <- 10
+	opt <- 20
+	opt <- 30
+	if v := <-opt {
+		println("if", v)
+	}
+	v := <-opt or { return }
+	println("or", v)
+	w := <-opt
+	println("held", w or { 0 })
+	close(opt)
+	x := <-opt
+	println("closed", x == none)
+	for v := <-opt {
+		println("never", v)
+	}
+}

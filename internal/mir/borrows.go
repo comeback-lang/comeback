@@ -79,7 +79,7 @@ func (v *verifier) borrowTypes() {
 	for i := 0; i < T.NumTypes(); i++ {
 		x := types.Type(i)
 		switch T.Kind(x) {
-		case types.KindPointer, types.KindShared, types.KindRaw:
+		case types.KindPointer, types.KindShared, types.KindChan, types.KindRaw:
 			refuse(x, T.Elem(x))
 		case types.KindArray, types.KindSlice, types.KindBorrow:
 			bare(x, T.Elem(x))

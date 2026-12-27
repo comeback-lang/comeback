@@ -1,0 +1,31 @@
+package main
+
+import "runtime"
+
+// `close` lets everybody go on who waits at a channel, and a receive then finds nothing.
+
+func main() {
+	const waiting = 40
+	gate, ended := make(chan struct{}), make(chan int, waiting)
+	for i := range waiting {
+		go func() {
+			if v := <-gate {
+				_ = v
+				println("nothing was sent")
+			}
+			ended <- i
+		}()
+	}
+	for range 200 {
+		runtime.Yield()
+	}
+	close(gate)
+	total := 0
+	for range waiting {
+		total += <-ended or { 0 }
+	}
+	println("all went on", total)
+
+	// Those that come later do not wait at all.
+	println(<-gate == none, <-gate == none)
+}

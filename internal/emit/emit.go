@@ -564,7 +564,7 @@ func (e *emitter) shape(u types.Type) string {
 		return stringType
 	case types.KindSlice:
 		return sliceType
-	case types.KindMap, types.KindPointer, types.KindShared, types.KindRaw:
+	case types.KindMap, types.KindPointer, types.KindShared, types.KindChan, types.KindRaw:
 		return "ptr"
 	case types.KindBorrow:
 		if T.HoldsBits(u) {
@@ -920,7 +920,7 @@ func (e *emitter) value(o mir.Operand) string {
 			return "0.0"
 		case e.isInt(o.Type) || e.kind(o.Type) == types.KindBool:
 			return "0"
-		case e.kind(o.Type) == types.KindMap || e.kind(o.Type) == types.KindPointer || e.kind(o.Type) == types.KindShared || e.kind(o.Type) == types.KindRaw:
+		case e.ty(o.Type) == "ptr" && e.kind(o.Type) != types.KindBorrow:
 			return "null"
 		case e.kind(o.Type) == types.KindBorrow && !e.p.Types.HoldsBits(o.Type):
 			return e.none(e.p.Types.Elem(e.under(o.Type)))

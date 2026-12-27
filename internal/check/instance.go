@@ -657,7 +657,7 @@ func (c *checker) malformed(t types.Type, depth int) unformed {
 	parts := []types.Type{}
 	bad := unformed{}
 	switch T.Kind(t) {
-	case types.KindArray, types.KindSlice, types.KindPointer, types.KindShared, types.KindOptional, types.KindRaw:
+	case types.KindArray, types.KindSlice, types.KindPointer, types.KindShared, types.KindOptional, types.KindRaw, types.KindChan:
 		parts = append(parts, T.Elem(t))
 	case types.KindMap:
 		parts = append(parts, T.Key(t), T.Elem(t))

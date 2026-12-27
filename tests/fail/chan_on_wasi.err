@@ -1,0 +1,28 @@
+error[E0199]: channels are not supported on wasm32-wasip1 yet
+  at fail/chan_on_wasi.cb:10:10
+   |
+10 |     a, b := make(chan int, 1), make(chan int, 1)
+   |             ^^^^^^^^^^^^^^^^^ this makes a channel
+   |
+note: goroutines wait for each other on stacks of their own, and a WebAssembly module has one stack, which this version of cb does not divide
+help: build the program for a system such as Linux or macOS
+
+error[E0199]: channels are not supported on wasm32-wasip1 yet
+  at fail/chan_on_wasi.cb:10:29
+   |
+10 |     a, b := make(chan int, 1), make(chan int, 1)
+   |                                ^^^^^^^^^^^^^^^^^ this makes a channel
+   |
+note: goroutines wait for each other on stacks of their own, and a WebAssembly module has one stack, which this version of cb does not divide
+help: build the program for a system such as Linux or macOS
+
+error[E0199]: `select` statements are not supported on wasm32-wasip1 yet
+  at fail/chan_on_wasi.cb:12:2
+   |
+12 |     select {
+   |     ^^^^^^ this waits for other goroutines
+   |
+note: goroutines wait for each other on stacks of their own, and a WebAssembly module has one stack, which this version of cb does not divide
+help: build the program for a system such as Linux or macOS
+
+cb: found 3 errors; run `cb explain E0199` to read more about the first

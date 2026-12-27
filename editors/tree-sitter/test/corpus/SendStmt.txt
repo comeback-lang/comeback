@@ -1,0 +1,60 @@
+===============
+SendStmt: value
+===============
+
+package main
+
+func main() {
+	ch <- 1
+	h.out <- Page{n: 1}
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (send_statement
+        (identifier)
+        (int_literal))
+      (send_statement
+        (selector_expression
+          (identifier)
+          (field_identifier))
+        (composite_literal
+          (type_identifier)
+          (literal_value
+            (keyed_element
+              (literal_element
+                (identifier))
+              (literal_element
+                (int_literal)))))))))
+
+=======================================
+SendStmt: of what another channel gives
+=======================================
+
+package main
+
+func main() {
+	out <- <-in or return
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (send_statement
+        (identifier)
+        (or_expression
+          (receive_expression
+            (identifier)))))))

@@ -6,9 +6,9 @@ package types
 
 // NeedsDrop reports whether a value of x may own something that has to be given back
 // when the owner of the value dies: the bytes of a string, the buffer of a slice, a
-// map, what a pointer owns, the count of a shared value, what an interface value holds, a
-// function value with what it captured, and anything that holds one of them. A value of a type with a cleanup
-// method needs the call of that method. Numbers and booleans own nothing, nor does
+// map, what a pointer owns, the count of a shared value or of a channel, what an interface
+// value holds, a function value with what it captured, and anything that holds one of them. A
+// value of a type with a cleanup method needs the call of that method. Numbers and booleans own nothing, nor does
 // what is made only of them.
 func (t Table) NeedsDrop(x Type) bool {
 	if t.comesBack(x) {
@@ -24,7 +24,7 @@ func (t Table) needsDrop(x Type) bool {
 	u := t.Underlying(x)
 	n := t.types[u]
 	switch n.kind {
-	case KindString, KindSlice, KindMap, KindPointer, KindShared, KindFunc:
+	case KindString, KindSlice, KindMap, KindPointer, KindShared, KindChan, KindFunc:
 		return true
 	case KindParam:
 		// A copy type may own memory, as a string does.
@@ -509,4 +509,50 @@ func (t Table) wayToCell(x Type, seen map[Type]bool) ([]string, string) {
 func (t Table) ReachesCell(x Type) bool {
 	_, end := t.WayToCell(x)
 	return end != ""
+}
+
+// MayOwnChan reports whether a value of type x may own a handle of a channel that carries
+// values of type elem. What a function value or an interface value holds is not known.
+func (t Table) MayOwnChan(x Type, elem Type) bool {
+	seen := map[Type]bool{}
+	held := []Type{x}
+	for next := 0; next < len(held); next++ {
+		at := held[next]
+		if at == Invalid || seen[at] {
+			continue
+		}
+		seen[at] = true
+		u := t.Stored(at)
+		switch t.Kind(u) {
+		case KindChan:
+			if t.Elem(u) == elem {
+				return true
+			}
+			held = append(held, t.Elem(u))
+		case KindFunc, KindParam:
+			return true
+		case KindInterface:
+			if t.IsDynamic(u) {
+				return true
+			}
+			for i := 0; i < t.NumMembers(u); i++ {
+				held = append(held, t.Member(u, i))
+			}
+		case KindPointer, KindShared, KindSlice, KindArray, KindOptional:
+			held = append(held, t.Elem(u))
+		case KindMap:
+			held = append(held, t.Key(u), t.Elem(u))
+		case KindResult:
+			held = append(held, t.Value(u), t.Err(u))
+		case KindTuple:
+			for i := 0; i < t.Count(u); i++ {
+				held = append(held, t.At(u, i))
+			}
+		case KindStruct:
+			for i := 0; i < t.NumFields(u); i++ {
+				held = append(held, t.Field(u, i).Type)
+			}
+		}
+	}
+	return false
 }

@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	var a chan int?
+	var b chan (int?)
+	var c chan (int ! error)
+	var d []chan int
+	var e map[string]<-chan once func()
+}

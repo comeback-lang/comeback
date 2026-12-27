@@ -1,0 +1,28 @@
+error[E0201]: undefined name `nil`
+  at fail/chan_compared_with_nil.cb:8:13
+  |
+8 |     if h.in != nil {
+  |                ^^^ comeback has no `nil`
+  |
+note: `h.in` is a `chan int`, which is always there, so there is nothing to ask
+help: leave the comparison out; what may be absent is declared with an optional type, `chan int?`, and compared with `none`
+
+error[E0201]: undefined name `nil`
+  at fail/chan_compared_with_nil.cb:11:9
+   |
+11 |     h.in = nil
+   |            ^^^ comeback has no `nil`
+   |
+note: a `chan int` is always there: it is made with `make`. In Go every send and every receive on a nil channel waits for ever
+help: a channel that may be absent has the type `chan int?`, and is `none` where Go has nil: a case of a `select` whose channel is `none` is never taken
+
+error[E0201]: undefined name `nil`
+  at fail/chan_compared_with_nil.cb:17:20
+   |
+17 |     var ch chan int = nil
+   |                       ^^^ comeback has no `nil`
+   |
+note: a `chan int` is always there: it is made with `make`. In Go every send and every receive on a nil channel waits for ever
+help: a channel that may be absent has the type `chan int?`, and is `none` where Go has nil: a case of a `select` whose channel is `none` is never taken
+
+cb: found 3 errors; run `cb explain E0201` to read more about the first

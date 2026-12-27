@@ -6,7 +6,9 @@ package diag
 // E05xx about absence and errors, E06xx about interfaces and unions, E07xx about
 // ownership and moves, E08xx about borrows and the aliasing rule, E09xx about
 // packages, imports and `cb.mod`, E10xx about `unsafe`, raw pointers, cells and atomic
-// operations, and E11xx about `extern`, the package `c` and directives.
+// operations, E11xx about `extern`, the package `c` and directives, E12xx about enums, E13xx
+// about panics and `recover`, E14xx about type parameters, E15xx about views and shared
+// values, and E16xx about goroutines, channels and `select`.
 const (
 	UnexpectedCharacter   = "E0001"
 	UnterminatedString    = "E0002"
@@ -214,6 +216,10 @@ const (
 	SharedWritten         = "E1509"
 	NoLogInGraph          = "E1510"
 	GoLends               = "E1601"
+	ChannelDirection      = "E1602"
+	SelectLoses           = "E1603"
+	SelectBreak           = "E1604"
+	SelectCase            = "E1605"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -8400,6 +8406,106 @@ literal makes a view of what it owns:
 
 What the function needs as well is copied first, with clone, or shared: shared(cells) is a
 value that both read, and that is freed when the last of them is done with it.
+`},
+	{ChannelDirection, "a channel is used in the direction that its type leaves out", `
+The type of a channel says what may be done with it. A chan T sends and receives, a
+chan<- T only sends, and a <-chan T only receives. A function that takes one of the last two
+promises its callers to do no more than that.
+
+Example of the mistake:
+
+    func produce(out chan<- int) {
+        out <- 1
+        println(<-out or { 0 })  nothing is received from a chan<- int
+    }
+
+A chan T is given for either of the other two, and neither of them for a chan T. Closing a
+channel belongs to those who send on it, so a <-chan T is not closed.
+
+Declare the parameter with the direction that it needs, or as a chan T, which has both.
+`},
+	{SelectLoses, "a case would take out a value that another case leaves unsent", `
+A select works out what every one of its cases needs before it waits: the channels, and the
+values to send. Then one case is taken. A variable that a case sends is given away only
+where that case is taken, and holds its value with every other one. What is taken out of a
+place on the way, or received there, has no such place to stay in.
+
+Example of the mistake:
+
+    select {
+    case out <- pop(&queue) or { return }:   the job is off the queue, sent or not
+        println("sent")
+    case <-stop:
+        println(len(queue))
+    }
+
+Take it out before the select, and send the variable:
+
+    next := pop(&queue)
+    select {
+    case out <- next:
+        println("sent")
+    case <-stop:
+        println(len(queue))
+    }
+
+The variable next is an optional here. Where it is none its case is left out, and where the
+case is taken the value goes and leaves none in it.
+`},
+	{SelectBreak, "a break without a label leaves only the select", `
+A break without a label leaves the innermost for, switch or select around it, as in Go. In
+the operation of a case, where a receive finds its channel closed, it leaves the select, and
+a loop around that goes on. A closed channel is always ready, so the loop would go round
+without end.
+
+Example of the mistake:
+
+    for {
+        select {
+        case job := <-jobs or break:   the loop goes on once jobs is closed
+            run(job)
+        case <-tick:
+            println("still here")
+        }
+    }
+
+Give the loop a label, and name that:
+
+    loop: for {
+        select {
+        case job := <-jobs or { break loop }:
+            run(job)
+        case <-tick:
+            println("still here")
+        }
+    }
+
+To go on without the case, hold the channel in an optional variable and set that to none: a
+case whose channel is absent is never taken.
+`},
+	{SelectCase, "a case of a select neither sends nor receives", `
+A select waits until one of its cases can send or receive, and runs that one. So each case
+is one send or one receive, whose value may be named, stored or handled where the channel is
+closed:
+
+    case out <- v:
+    case <-stop:
+    case v := <-in:
+    case v = <-in:
+    case v := <-in or { return }:
+
+Example of the mistake:
+
+    select {
+    case len(queue) > 0:   this is a condition, and nothing waits for one
+        run(queue)
+    case v := 2 * (<-in or { 0 }):   the receive is only a part of the value
+        println(v)
+    }
+
+A condition is asked with an if before the select, or by a channel that may be absent: a
+case whose channel is none is never taken. What is done with a value that was received is
+written in the statements of the case.
 `},
 }
 

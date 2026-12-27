@@ -122,7 +122,8 @@ types. Slices, maps, owning pointers, owned interface values and values of funct
 are move types, and so is a struct or array that contains one, a struct with a field of
 type `nocopy`, and a type with a cleanup method. A closed enum is a number and a copy type
 (Enums), and a raw pointer is copied as an assignment copies it (Escape hatches). So is a
-shared value, whatever it leads to: the copy is one more owner.
+shared value, whatever it leads to: the copy is one more owner. So is a channel, whatever it
+carries: the copy is one more handle.
 
 A type the table does not have, the invalid type, and a type nested deeper than the table
 is long are taken to be move types: whatever is unclear is held to the stricter rule. So is a
@@ -142,6 +143,7 @@ def isMoveWithin : Nat → Array TypeEntry → Int → Bool
     | some (.enum _ _) => false
     | some (.borrow _ _ _) => true
     | some (.shared _) => false
+    | some (.chan _ _) => false
     | some (.struct _ fields) => fields.any fun fd => isMoveWithin depth types fd.type
     | some (.tuple elems) => elems.any (isMoveWithin depth types)
     | some (.optional elem) => isMoveWithin depth types elem
@@ -246,6 +248,7 @@ def sameKind (types : Array TypeEntry) (a b : Int) : Bool :=
   | some (.pointer _), some (.pointer _) => true
   | some (.raw _), some (.raw _) => true
   | some (.shared _), some (.shared _) => true
+  | some (.chan _ _), some (.chan _ _) => true
   | some (.enum _ _), some (.enum _ _) => true
   | _, _ => false
 
@@ -708,6 +711,7 @@ def rvalue (prog : Program) (f : Func) (s : Stmt) : M Made := do
     pure .value
   | .interface | .as => throw (.outside "an interface value")
   | .share => throw (.outside "what a shared value leads to")
+  | .makeChan | .send | .receive | .close | .select | .sent | .received => throw (.outside "a channel")
   | .closure => throw (.outside "a function literal")
   | .defer | .runDefers => throw (.outside "a deferred call")
   | .addr | .data | .offset | .pointee | .read | .rawSlice | .atomic | .extern | .errno =>

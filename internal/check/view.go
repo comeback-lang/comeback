@@ -40,7 +40,7 @@ type viewLater struct {
 func (c *checker) composed(node int32) {
 	n := c.tree.Node(node)
 	switch n.Kind {
-	case syntax.NodeInstance, syntax.NodeIndex, syntax.NodeMapType, syntax.NodePointerType, syntax.NodeSharedType, syntax.NodeResultType, syntax.NodeStructType, syntax.NodeInterfaceType, syntax.NodeFuncType, syntax.NodeMethodSpec, syntax.NodeFuncLit, syntax.NodeSignature:
+	case syntax.NodeInstance, syntax.NodeIndex, syntax.NodeMapType, syntax.NodeChanType, syntax.NodePointerType, syntax.NodeSharedType, syntax.NodeResultType, syntax.NodeStructType, syntax.NodeInterfaceType, syntax.NodeFuncType, syntax.NodeMethodSpec, syntax.NodeFuncLit, syntax.NodeSignature:
 	case syntax.NodeUnary:
 		if n.Op != syntax.Mul && n.Op != syntax.Not {
 			return
@@ -104,6 +104,10 @@ func (c *checker) madeOfViews(node int32) {
 		}
 		if t := held(n.B); t != types.Invalid {
 			c.viewRefused(c.span(n.B), t, "a map cannot hold views", "a map can be kept anywhere, and for any time", "or keep the views in a slice, and in the map the number that each has there")
+		}
+	case syntax.NodeChanType:
+		if t := held(n.A); t != types.Invalid {
+			c.viewRefused(c.span(n.A), t, "a channel cannot carry a view", "one goroutine may read what it receives when the one that sent it has long returned", "send a struct that owns its parts, or a copy of what the view leads to")
 		}
 	case syntax.NodePointerType, syntax.NodeUnary:
 		if t := held(n.A); t != types.Invalid && n.Kind == syntax.NodeUnary && n.Op == syntax.Not {

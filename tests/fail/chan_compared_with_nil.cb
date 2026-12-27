@@ -1,0 +1,19 @@
+package main
+
+type Hub struct {
+	in chan int
+}
+
+func stop(h inout Hub) {
+	if h.in != nil {
+		close(h.in)
+	}
+	h.in = nil
+}
+
+func main() {
+	h := Hub{in: make(chan int)}
+	stop(&h)
+	var ch chan int = nil
+	println(cap(ch))
+}

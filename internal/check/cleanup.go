@@ -559,7 +559,7 @@ func (c *checker) cleaned(t types.Type, inCells bool, seen map[types.Type]bool, 
 	}
 	u := T.Underlying(t)
 	switch T.Kind(u) {
-	case types.KindSlice, types.KindArray, types.KindOptional, types.KindPointer, types.KindShared:
+	case types.KindSlice, types.KindArray, types.KindOptional, types.KindPointer, types.KindShared, types.KindChan:
 		found = c.cleaned(T.Elem(u), inCells, seen, found)
 	case types.KindMap:
 		found = c.cleaned(T.Key(u), inCells, seen, found)
@@ -1112,11 +1112,11 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 	c.report(d)
 }
 
-// convName writes a type as a conversion to it is written: an unnamed function type or
-// a pointer or shared type takes parentheses there, as in `(func() int)(f)`.
+// convName writes a type as a conversion to it is written: an unnamed type of a function, a
+// pointer, a shared value or a channel takes parentheses there, as in `(func() int)(f)`.
 func (c *checker) convName(t types.Type) string {
 	T := &c.info.Types
-	if !T.IsDefined(t) && (T.Kind(t) == types.KindFunc || T.Kind(t) == types.KindPointer || T.Kind(t) == types.KindShared) {
+	if !T.IsDefined(t) && (T.Kind(t) == types.KindFunc || T.Kind(t) == types.KindPointer || T.Kind(t) == types.KindShared || T.Kind(t) == types.KindChan) {
 		return "(" + c.typeName(t) + ")"
 	}
 	e, depth := t, 0

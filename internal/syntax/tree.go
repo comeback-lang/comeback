@@ -51,6 +51,7 @@ const (
 	NodeUnion         // `A | B | C` in an interface; also one type alone, embedded or a single member
 	NodePointerType   // `*T`
 	NodeSharedType    // `shared T`
+	NodeChanType      // `chan T`; Flag: FlagSends for `chan<- T`, FlagReceives for `<-chan T`
 	NodeFuncType      // `func` and a signature; Flag: FlagMutating for `mutating func`, FlagOnce for `once func`
 	NodeInstance      // a type name with type arguments, as in `unsafe.Ptr[int]`; in an expression, an operand with a list in brackets that is no index, as in `Pair[string, int]`
 	NodeTypeParam     // names that share one constraint, in the list of type parameters of a declaration
@@ -86,8 +87,14 @@ const (
 	NodeContinue
 	NodeFallthrough
 	NodeLabeled
-	NodeDefer // the call is a NodeCall
-	NodeGo    // the call is a NodeCall
+	NodeDefer  // the call is a NodeCall
+	NodeGo     // the call is a NodeCall
+	NodeSend   // `ch <- v`
+	NodeSelect // its cases are NodeCommCase
+	// NodeCommCase is one case of a `select`: the statement that sends or receives, which is a
+	// NodeSend, a NodeExprStmt or a NodeAssign, and the statements that run when it was chosen.
+	// Flag: FlagDefault for the default clause, which has no such statement.
+	NodeCommCase
 	// `unsafe { ... }`: a block in which the operations the compiler cannot check are
 	// allowed.
 	NodeUnsafe
@@ -99,7 +106,7 @@ const (
 	NodeRune   //
 	NodeString //
 	NodeParen
-	NodeUnary  // Op: the operator; `&` for a borrow and `*` for what a pointer owns
+	NodeUnary  // Op: the operator; `&` for a borrow, `*` for what a pointer owns, `<-` for a receive
 	NodeBinary // Op: the operator
 	NodeCall   // also a conversion, when the callee is a type; Flag: FlagVariadic for `f(xs...)`
 	NodeSelector
@@ -126,7 +133,7 @@ const (
 
 // Flags of a node. Each kind uses the ones named in its comment above.
 const (
-	FlagVariadic uint16 = 1 << iota
+	FlagVariadic uint32 = 1 << iota
 	FlagGrouped
 	FlagAlias
 	FlagEllipsis
@@ -143,15 +150,17 @@ const (
 	// FlagView is set for a `view struct`, and for a name in a `from` clause that is written
 	// with `&`: the result then borrows the parameter itself, also where that is a view.
 	FlagView
-	FlagOnce // a function type written `once func`
+	FlagOnce     // a function type written `once func`
+	FlagSends    // a channel type written `chan<- T`
+	FlagReceives // a channel type written `<-chan T`
 )
 
 // Node is one node of the syntax tree. Nodes refer to each other by index, never by
 // pointer, and every node keeps the exact span of the source it was parsed from.
 type Node struct {
 	Kind NodeKind
-	Flag uint16
 	Op   Kind // the operator of the kinds that have one
+	Flag uint32
 	Span source.Span
 	Name int32 // id of an identifier in Tree.Names
 	A    int32
@@ -179,7 +188,7 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"l:names", "n:constraint"}
 	case NodeTilde:
 		return [5]string{"n:type"}
-	case NodeOptionalType, NodePointerType, NodeSharedType:
+	case NodeOptionalType, NodePointerType, NodeSharedType, NodeChanType:
 		return [5]string{"n:element"}
 	case NodeInstance:
 		return [5]string{"n:type", "l:arguments"}
@@ -236,6 +245,12 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"n:init", "n:tag", "l:cases", "n:value"}
 	case NodeCase:
 		return [5]string{"l:values", "l:body"}
+	case NodeSend:
+		return [5]string{"n:channel", "n:value"}
+	case NodeSelect:
+		return [5]string{"l:cases"}
+	case NodeCommCase:
+		return [5]string{"n:operation", "l:body"}
 	case NodeBreak, NodeContinue:
 		return [5]string{"n:label"}
 	case NodeLabeled:
@@ -269,6 +284,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeOptionalType: "OptionalType", NodeResultType: "ResultType", NodeInterfaceType: "InterfaceType",
 	NodeMethodSpec: "MethodSpec", NodeUnion: "Union",
 	NodePointerType: "PointerType", NodeSharedType: "SharedType", NodeFuncType: "FuncType", NodeInstance: "Instance",
+	NodeChanType:  "ChanType",
 	NodeTypeParam: "TypeParam", NodeTilde: "Tilde",
 	NodeEnumType: "EnumType",
 	NodeBlock:    "Block", NodeExprStmt: "ExprStmt", NodeAssign: "Assign", NodeIncDec: "IncDec",
@@ -276,6 +292,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeTypeSwitch: "TypeSwitch",
 	NodeReturn:     "Return", NodeBreak: "Break", NodeContinue: "Continue",
 	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer", NodeGo: "Go", NodeUnsafe: "Unsafe",
+	NodeSend: "Send", NodeSelect: "Select", NodeCommCase: "CommCase",
 	NodeIdent: "Ident", NodeInt: "Int", NodeFloat: "Float", NodeRune: "Rune", NodeString: "String",
 	NodeParen: "Paren", NodeUnary: "Unary", NodeBinary: "Binary", NodeCall: "Call",
 	NodeSelector: "Selector", NodeIndex: "Index", NodeSlice: "Slice",
@@ -447,14 +464,14 @@ func dumpNode(b *strings.Builder, t Tree, index int32, depth int, label string) 
 		}
 	}
 	for _, flag := range []struct {
-		bit  uint16
+		bit  uint32
 		text string
 	}{
 		{FlagVariadic, "variadic"}, {FlagGrouped, "grouped"}, {FlagAlias, "alias"},
 		{FlagEllipsis, "ellipsis"}, {FlagEmbedded, "embedded"}, {FlagDefault, "default"},
 		{FlagInout, "inout"}, {FlagSink, "sink"}, {FlagVar, "var"}, {FlagDot, "dot"},
 		{FlagUnsafe, "unsafe"}, {FlagExtern, "extern"}, {FlagMutating, "mutating"}, {FlagLoop, "loop"},
-		{FlagView, "view"}, {FlagOnce, "once"},
+		{FlagView, "view"}, {FlagOnce, "once"}, {FlagSends, "sends"}, {FlagReceives, "receives"},
 	} {
 		if n.Flag&flag.bit != 0 {
 			b.WriteString(" " + flag.text)

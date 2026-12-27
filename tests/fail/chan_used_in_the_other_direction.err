@@ -1,0 +1,85 @@
+error[E1602]: `ch` is a channel to send on, and nothing is received from it
+  at fail/chan_used_in_the_other_direction.cb:6:12
+  |
+5 | func out(ch chan<- int) {
+  |          ~~ `ch` is declared here
+6 |     println(<-ch or { 0 })
+  |               ^^ this is a `chan<- int`
+  |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+help: to do it here, declare the parameter `<-chan int`, or `chan int` to do both
+
+error[E1602]: `ch` is a channel to send on, and nothing is received from it
+  at fail/chan_used_in_the_other_direction.cb:7:17
+  |
+5 | func out(ch chan<- int) {
+  |          ~~ `ch` is declared here
+6 |     println(<-ch or { 0 })
+7 |     for v := range ch {
+  |                    ^^ this is a `chan<- int`
+  |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+help: to do it here, declare the parameter `<-chan int`, or `chan int` to do both
+
+error[E1602]: `ch` is a channel to receive from, and nothing is sent on it
+  at fail/chan_used_in_the_other_direction.cb:13:2
+   |
+12 | func in(ch <-chan int) {
+   |         ~~ `ch` is declared here
+13 |     ch <- 1
+   |     ^^ this is a `<-chan int`
+   |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+help: to do it here, declare the parameter `chan<- int`, or `chan int` to do both
+
+error[E1602]: `ch` is a channel to receive from, and it is closed by one who sends on it
+  at fail/chan_used_in_the_other_direction.cb:14:8
+   |
+12 | func in(ch <-chan int) {
+   |         ~~ `ch` is declared here
+13 |     ch <- 1
+14 |     close(ch)
+   |           ^^ this is a `<-chan int`
+   |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+help: to do it here, declare the parameter `chan<- int`, or `chan int` to do both
+
+error[E0402]: `ch` is of type `<-chan int`, but the result of `both` is `chan int`
+  at fail/chan_used_in_the_other_direction.cb:17:44
+   |
+17 | func both(ch <-chan int) chan int { return ch }
+   |                          ~~~~~~~~ the result of `both` is declared here
+   |                                            ^^ expected `chan int`, found `<-chan int`
+   |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+
+error[E1602]: `open()` is a channel to receive from, and nothing is sent on it
+  at fail/chan_used_in_the_other_direction.cb:22:2
+   |
+22 |     open() <- 2
+   |     ^^^^^^ this is a `<-chan int`
+   |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+
+error[E1602]: `jobs` is a channel to send on, and nothing is received from it
+  at fail/chan_used_in_the_other_direction.cb:24:12
+   |
+23 |     jobs := Jobs(make(chan int, 1))
+   |     ~~~~ `jobs` is declared here
+24 |     println(<-jobs or { 0 })
+   |               ^^^^ this is a `Jobs`
+   |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+
+error[E0402]: `jobs` is of type `Jobs`, but parameter `ch` of `in` is `<-chan int`
+  at fail/chan_used_in_the_other_direction.cb:25:5
+   |
+12 | func in(ch <-chan int) {
+   |         ~~ parameter `ch` of `in` is declared here
+  ...
+25 |     in(jobs)
+   |        ^^^^ expected `<-chan int`, found `Jobs`
+   |
+note: a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that
+
+cb: found 8 errors; run `cb explain E1602` to read more about the first

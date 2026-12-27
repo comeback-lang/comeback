@@ -100,3 +100,38 @@ func strayed(name string, number int64, above bool) {
 		_exit(2)
 	}
 }
+
+// ---- Channels
+//
+// No program makes a channel here, since nobody could wait at one. A function that is given one is
+// compiled all the same, and calls these. None of the calls is ever reached.
+
+type channel struct {
+	room int64
+}
+
+//cb:nopanic
+func send(c unsafe.Ptr[channel], v unsafe.Pointer, at unsafe.Pointer) bool { return shut(c) }
+
+//cb:nopanic
+func receive(c unsafe.Ptr[channel], v unsafe.Pointer, at unsafe.Pointer) bool { return shut(c) }
+
+//cb:nopanic
+func shut(c unsafe.Ptr[channel]) bool { return roomOf(c) != 0 }
+
+//cb:nopanic
+func waitIn(c unsafe.Ptr[channel]) int64 { return roomOf(c) }
+
+//cb:nopanic
+func roomOf(c unsafe.Ptr[channel]) int64 {
+	unsafe {
+		_exit(2)
+		return c.room
+	}
+}
+
+//cb:nopanic
+func nextLeft(c unsafe.Ptr[channel]) unsafe.Pointer { return unsafe.Null }
+
+//cb:nopanic
+func freeChannel(c unsafe.Ptr[channel]) {}

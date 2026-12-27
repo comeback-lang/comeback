@@ -1,0 +1,9 @@
+package main
+
+func main() {
+	select {
+	case out <- pop(&xs) + 1:
+	case *p = <-in:
+	default:
+	}
+}

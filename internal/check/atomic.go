@@ -170,6 +170,9 @@ func (c *checker) atomicType(pointer int32, b Builtin, name string, elem types.T
 	case k == types.KindShared:
 		d.Notes = append(d.Notes, "a shared value counts its owners, and an atomic operation would copy the address and count nothing")
 		d.Help = []string{"keep a raw pointer in the storage: `" + u + ".Ptr[" + c.typeName(T.Elem(T.Underlying(elem))) + "]`"}
+	case k == types.KindChan:
+		d.Notes = append(d.Notes, "a channel counts those who hold it, and an atomic operation would copy the address and count nothing")
+		d.Help = []string{"send the channel on another channel, or keep it behind a lock"}
 	case T.IsCell(elem):
 		d.Help = []string{"point at what the cell holds: `" + u + ".CellData(&c)` yields `" + u + ".Ptr[" + c.typeName(T.CellElem(elem)) + "]`"}
 	default:

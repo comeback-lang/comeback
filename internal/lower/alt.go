@@ -58,8 +58,9 @@ func (l *lowerer) wrapStep(o mir.Operand, conv check.Conv, lend bool, called boo
 		// The same function under a type that asks its callers for more.
 		o.Type = conv.To
 		return o
-	case check.ConvRaw:
-		// The same address, which no longer says what it points at.
+	case check.ConvRaw, check.ConvChan:
+		// The same address, which no longer says what it points at; or one more handle of the
+		// same channel, which does less.
 		return l.compute(conv.To, mir.Stmt{Rv: mir.RvConvert, A: o}, span)
 	default:
 		broken("an implicit conversion of an unknown kind")

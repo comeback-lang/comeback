@@ -1,0 +1,13 @@
+package main
+
+func main() {
+	<-ch
+	v := <-ch
+	x := <-ch + <-other
+	y := -<-ch
+	z := <-<-chans
+	if v := <-ch {
+	}
+	for v := <-ch {
+	}
+}

@@ -201,7 +201,7 @@ func (t Table) lay(u Type, l Layout) extent {
 		return row([]extent{pointer, word, pointer})
 	case KindSlice:
 		return row([]extent{pointer, word, word})
-	case KindMap, KindPointer, KindShared, KindRaw:
+	case KindMap, KindPointer, KindShared, KindChan, KindRaw:
 		return pointer
 	case KindBorrow:
 		if n.bits {

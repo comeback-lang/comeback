@@ -1,0 +1,70 @@
+error[E0704]: `ch` is used before it has a value
+  at fail/chan_used_before_it_is_made.cb:10:9
+   |
+ 9 |     var ch chan int
+   |         ~~ `ch` is declared here without a value
+10 |     return ch
+   |            ^^ `ch` has no value here
+   |
+note: `chan int` has no zero value, so `ch` holds nothing until it is assigned. In Go it would be a nil channel, on which every send and every receive waits for ever
+help: assign `ch` on every way that leads here, or give it a value where it is declared, as in `ch := make(chan int)`
+
+error[E0704]: `ch` is captured by a function literal before it has a value
+  at fail/chan_used_before_it_is_made.cb:15:5
+   |
+14 |     var ch chan int
+   |         ~~ `ch` is declared here without a value
+15 |     go func() { ch <- 1 }()
+   |        ^^^^^^^^^^^^^^^^^^ the function literal uses `ch` here, and `ch` has no value yet
+   |
+note: `chan int` has no zero value, so `ch` holds nothing until it is assigned. In Go it would be a nil channel, on which every send and every receive waits for ever
+note: a function literal borrows the variables it uses where it is written, also one that it only assigns: the variable has to hold a value there
+help: give `ch` a value where it is declared, as in `ch := make(chan int)`, or let the function literal return the value and assign `ch` from the call
+
+error[E0704]: `in` is used before it has a value
+  at fail/chan_used_before_it_is_made.cb:17:12
+   |
+16 |     var in chan int
+   |         ~~ `in` is declared here without a value
+17 |     println(<-in or { 0 })
+   |               ^^ `in` has no value here
+   |
+note: `chan int` has no zero value, so `in` holds nothing until it is assigned. In Go it would be a nil channel, on which every send and every receive waits for ever
+help: assign `in` on every way that leads here, or give it a value where it is declared, as in `in := make(chan int)`
+
+error[E0704]: `both` is used before it has a value
+  at fail/chan_used_before_it_is_made.cb:19:14
+   |
+18 |     var both [2]chan int
+   |         ~~~~ `both` is declared here without a value
+19 |     println(len(both[0]), len(first()))
+   |                 ^^^^^^^ `both` has no value here
+   |
+note: `[2]chan int` has no zero value, so `both` holds nothing until it is assigned
+help: assign `both` on every way that leads here, or give it a value where it is declared
+
+error[E0704]: `h.name` is assigned before `h` has a value
+  at fail/chan_used_before_it_is_made.cb:21:2
+   |
+20 |     var h Hub
+   |         ~ `h` is declared here without a value
+21 |     h.name = "a"
+   |     ^^^^^^^^^^^^ `h` holds no value to store a part in
+   |
+note: `Hub` has no zero value: its field `in` is a `chan int`, which has no zero value. So `h` holds nothing until it is assigned, and a part of it cannot be stored before the whole
+help: give `h` a whole value first, with every part in it: `h = Hub{...}`
+
+error[E0704]: `out` is used where it may have no value yet
+  at fail/chan_used_before_it_is_made.cb:27:2
+   |
+23 |     var out chan int
+   |         ~~~ `out` is declared here without a value
+  ...
+27 |     out <- 1
+   |     ^^^ `out` has no value on some of the ways to this point
+   |
+note: `chan int` has no zero value, so `out` holds nothing until it is assigned. In Go it would be a nil channel, on which every send and every receive waits for ever
+note: the compiler follows every way through the function, and one that leaves `out` without a value is enough
+help: assign `out` on every way that leads here, or give it a value where it is declared, as in `out := make(chan int)`
+
+cb: found 6 errors; run `cb explain E0704` to read more about the first

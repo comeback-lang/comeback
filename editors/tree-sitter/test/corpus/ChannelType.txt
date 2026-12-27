@@ -1,0 +1,111 @@
+=====================================
+ChannelType: both directions, and one
+=====================================
+
+package main
+
+var both chan int
+
+var in chan<- string
+
+var out <-chan []byte
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (type_identifier))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (type_identifier))))
+  (var_declaration
+    (var_spec
+      (identifier)
+      (channel_type
+        (slice_type
+          (type_identifier))))))
+
+============================================================
+ChannelType: an optional channel, and a channel of optionals
+============================================================
+
+package main
+
+type Hub struct {
+	next chan int?
+	gaps chan (int?)
+	pages chan (Page ! error)
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (field_identifier)
+            (optional_type
+              (channel_type
+                (type_identifier))))
+          (field_declaration
+            (field_identifier)
+            (channel_type
+              (parenthesized_type
+                (optional_type
+                  (type_identifier)))))
+          (field_declaration
+            (field_identifier)
+            (channel_type
+              (parenthesized_type
+                (result_type
+                  (type_identifier)
+                  (type_identifier))))))))))
+
+==================================
+ChannelType: a channel of channels
+==================================
+
+package main
+
+func serve(in <-chan chan<- int, all chan<- chan int, list []chan int) <-chan int? {
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (channel_type
+          (channel_type
+            (type_identifier))))
+      (parameter_declaration
+        (identifier)
+        (channel_type
+          (channel_type
+            (type_identifier))))
+      (parameter_declaration
+        (identifier)
+        (slice_type
+          (channel_type
+            (type_identifier)))))
+    (optional_type
+      (channel_type
+        (type_identifier)))
+    (block)))
