@@ -199,16 +199,19 @@ type group struct {
 // group returns one more owner of the group, which is made at the first use.
 func (g WaitGroup) group() shared group {
 	unsafe {
-		at := unsafe.CellData(&g.at)
-		word := unsafe.Ptr[unsafe.Pointer](at) // none is null
-		if unsafe.AtomicLoad(word) == unsafe.Null {
+		word := unsafe.Ptr[unsafe.Pointer](unsafe.CellData(&g.at)) // none is null
+		found := unsafe.AtomicLoad(word)
+		if found == unsafe.Null {
 			var made (shared group)? = shared(group{})
 			mine := unsafe.Ptr[unsafe.Pointer](unsafe.Addr(&made))
 			if unsafe.AtomicCompareAndSwap(word, unsafe.Null, *mine) {
 				*mine = unsafe.Null // the group owns it now
 			}
+			found = unsafe.AtomicLoad(word)
 		}
-		return (*at) or { panic("a WaitGroup without a group") }
+		// The cell itself is only reached by atomic operations: ThreadSanitizer takes a CompareAndSwap of another
+		// goroutine for a write, also where it finds a group and writes nothing.
+		return (*unsafe.Ptr[(shared group)?](unsafe.Addr(&found))) or { panic("a WaitGroup without a group") }
 	}
 }
 

@@ -1,0 +1,24 @@
+package main
+
+import "sync"
+
+// The group that a WaitGroup shares with its goroutines is made at the first use, and here
+// many goroutines are the first at once.
+func main() {
+	ended := make(chan int, 8)
+	for range 200 {
+		wg := shared(sync.WaitGroup{})
+		for range 8 {
+			go func() {
+				wg.Add(1)
+				wg.Done()
+				ended <- 1
+			}()
+		}
+		for range 8 {
+			<-ended
+		}
+		wg.Wait()
+	}
+	println("every group was one")
+}

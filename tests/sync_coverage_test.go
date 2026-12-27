@@ -58,7 +58,7 @@ var syncRules = []bodyRule{
 	},
 	{
 		section: syncGroups, rule: "The number of a group never falls below 0: what would bring it there panics and leaves the number. `Wait` returns at 0, for all that wait, and the group is used again after that",
-		accepts:     []use{{"sync_group_counts", "wg.Add(n)"}, {"sync_group_counts", "wg.Wait() // for none"}, {"sync_group_counts", "all.Wait()"}, {"sync_add_that_panics", "wg.Add(-1000)"}},
+		accepts:     []use{{"sync_group_counts", "wg.Add(n)"}, {"sync_group_counts", "wg.Wait() // for none"}, {"sync_group_counts", "all.Wait()"}, {"sync_add_that_panics", "wg.Add(-1000)"}, {"sync_group_used_first_by_many", "wg.Add(1)"}},
 		onlyAccepts: "it is found while the program runs",
 	},
 
