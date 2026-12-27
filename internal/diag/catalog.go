@@ -1682,6 +1682,18 @@ happens when the key is not there, and write through the borrow:
     }
 
 or build the new value and store it whole with points["a"] = v.
+
+An or takes the value out of its variable where its block gives a value to use instead,
+and where the error of the result is moved. The value is then gone when the statement ends,
+and with it what is written into it:
+
+    var o ([]int)? = []int{1, 2}
+    (o or { []int{0} })[0] = 7
+
+Borrow the value where it is, with a block that leaves, or give it a name first:
+
+    v := &o or { return }        v := o or { []int{0} }
+    v[0] = 7                     v[0] = 7
 `},
 	{ReadOnly, "something that is read only is changed, kept or given away: a parameter, a receiver, or a package variable after initialization", `
 A parameter or receiver in the default mode is borrowed from the caller for reading,

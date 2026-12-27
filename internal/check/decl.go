@@ -459,6 +459,7 @@ type saved struct {
 	block       int32
 	crossed     bool
 	inStmt      int32
+	inHeader    int32
 	unevaluated bool
 	// The aliases that are being read: another declaration ends the chain of them.
 	inPlaceOf int32
@@ -469,10 +470,10 @@ type saved struct {
 // enterPackage leaves the declaration being checked for a package level declaration
 // that it needs: the names of that one are looked up from its own file.
 func (c *checker) enterPackage(decl int32) saved {
-	s := saved{file: c.file, current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends, block: c.block, crossed: c.crossed, inStmt: c.inStmt, unevaluated: c.unevaluated, inPlaceOf: c.inPlaceOf, reading: c.reading, readFrom: c.readFrom}
+	s := saved{file: c.file, current: c.current, fn: c.fn, iota: c.iota, iotaOK: c.iotaOK, indirect: c.indirect, depends: c.depends, block: c.block, crossed: c.crossed, inStmt: c.inStmt, inHeader: c.inHeader, unevaluated: c.unevaluated, inPlaceOf: c.inPlaceOf, reading: c.reading, readFrom: c.readFrom}
 	c.enterFile(c.fileOf(decl))
 	c.current, c.fn, c.iotaOK, c.indirect, c.depends = c.home(), -1, false, 0, 0
-	c.block, c.crossed, c.inStmt, c.unevaluated, c.inPlaceOf = 0, false, 0, false, 0
+	c.block, c.crossed, c.inStmt, c.inHeader, c.unevaluated, c.inPlaceOf = 0, false, 0, 0, false, 0
 	c.reading, c.readFrom = []int32{}, 0
 	return s
 }
@@ -480,7 +481,7 @@ func (c *checker) enterPackage(decl int32) saved {
 func (c *checker) leave(s saved) {
 	c.enterFile(s.file)
 	c.current, c.fn, c.iota, c.iotaOK, c.indirect, c.depends = s.current, s.fn, s.iota, s.iotaOK, s.indirect, s.depends
-	c.block, c.crossed, c.inStmt, c.unevaluated, c.inPlaceOf = s.block, s.crossed, s.inStmt, s.unevaluated, s.inPlaceOf
+	c.block, c.crossed, c.inStmt, c.inHeader, c.unevaluated, c.inPlaceOf = s.block, s.crossed, s.inStmt, s.inHeader, s.unevaluated, s.inPlaceOf
 	c.reading, c.readFrom = s.reading, s.readFrom
 }
 

@@ -847,11 +847,13 @@ type checker struct {
 	unevaluated bool
 	// block is the innermost `unsafe` block around what is being checked, or 0, and
 	// crossed says whether something in it needs a block. inStmt is the statement
-	// being checked, the innermost one that is no block, and crossedIn the statement
-	// in which an operation outside a block was last reported.
+	// being checked, the innermost one that is no block, inHeader the simple one in its
+	// header that is being checked, or 0, and crossedIn the statement in which an
+	// operation outside a block was last reported.
 	block       int32
 	crossed     bool
 	inStmt      int32
+	inHeader    int32
 	crossedIn   int32
 	refusedName map[int32]bool
 	// after is the statement that follows the one being checked in its list, or 0.

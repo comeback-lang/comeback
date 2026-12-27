@@ -483,6 +483,11 @@ var ownershipRules = []rule{
 		fails: []string{"or_value_used_after_it_was_taken_out", "or_value_of_a_local_assigned", "or_kept_method_of_a_part"},
 	},
 	{
+		section: values, rule: "What an `or` takes out of a variable is gone when the statement ends, so nothing is assigned in it, and no builtin writes into it. It is taken out where the block gives a value to use instead, and where the error of the result is moved. A method may be called on it, `delete` may yield an entry of it, and what a call returned may be written into",
+		runs:  []use{{"or_value_taken_out_stays_usable", "println((b or { page(3) }).Close())"}, {"or_value_taken_out_stays_usable", "e := delete((c or { page(5) }).seen, \"a\") or { 0 }"}, {"or_value_taken_out_stays_usable", "(find(6) or { return }).rows[0] = 7"}},
+		fails: []string{"or_value_taken_out_is_written", "assign_behind_or"},
+	},
+	{
 		section: values, rule: "What a type assertion finds as an interface type, under an `&`, only lends what the value holds, also where another assertion asks it on the same way: that one's slice or function value is not lent as a variable, given a new value or asked for a method that grows",
 		runs:  []use{{"what_or_finds_lent_in_place", "inc(&((h.shape.(Shape) or { return }).(Point) or { return }).x)"}},
 		fails: []string{"what_or_finds_asked_again"},

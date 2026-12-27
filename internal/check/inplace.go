@@ -237,25 +237,86 @@ func (c *checker) foundOn(node int32) int32 {
 
 // orOn finds, in a place, the `or` of a set that it is reached through, or returns 0.
 func (c *checker) orOn(node int32, set map[int32]bool) int32 {
-	for node = c.underNames(node); node != 0; {
+	for node = c.underNames(node); node != 0; node = c.outward(node) {
 		if set[node] {
 			return node
 		}
-		n := c.tree.Node(node)
-		switch {
-		case n.Kind == syntax.NodeSelector && c.info.Sel[node] != 0, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
-			if c.lentAt(node) != 0 || c.leadsOn(c.info.TypeOf[c.strip(n.A)]) {
-				return 0 // what a view, a raw pointer or a shared value refers to
-			}
-			node = c.underNames(n.A)
-		case n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeOr, n.Kind == syntax.NodeTypeAssert,
-			n.Kind == syntax.NodeUnary && n.Op == syntax.And:
-			node = c.underNames(n.A)
-		default:
-			return 0
-		}
 	}
 	return 0
+}
+
+// outward returns the place that the one at a node is a part of, or that an `or` or an `&` there
+// looks into, and 0 where it is a part of nothing that is written there.
+func (c *checker) outward(node int32) int32 {
+	n := c.tree.Node(node)
+	switch {
+	case n.Kind == syntax.NodeSelector && c.info.Sel[node] != 0, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
+		if c.lentAt(node) != 0 || c.leadsOn(c.info.TypeOf[c.strip(n.A)]) {
+			return 0 // what a view, a raw pointer or a shared value refers to
+		}
+		return c.underNames(n.A)
+	case n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeSlice, n.Kind == syntax.NodeOr, n.Kind == syntax.NodeTypeAssert,
+		n.Kind == syntax.NodeUnary && n.Op == syntax.And:
+		return c.underNames(n.A)
+	}
+	return 0
+}
+
+// lostOn finds, in a place, the `or` that it is reached through and that took what it found out of
+// a variable: the value is gone when the statement ends, and with it what is written there. Of
+// several it is the first that did, the one that stands next to the variable: the others look into
+// what is gone already. It returns 0 where there is none, as in what a call returned.
+func (c *checker) lostOn(node int32) int32 {
+	first := int32(0)
+	for node = c.underNames(node); node != 0; node = c.outward(node) {
+		n := c.tree.Node(node)
+		if n.Kind != syntax.NodeOr || c.info.InPlace[node] || c.info.Types.IsCopy(c.info.TypeOf[node]) {
+			continue
+		}
+		if c.inVariable(c.askedPlace(node)) {
+			first = node
+		}
+	}
+	return first
+}
+
+// inVariable reports whether a place is a variable or lies in one, and is not reached through a
+// call that lends it: nothing is taken out of what such a call lends.
+func (c *checker) inVariable(node int32) bool {
+	for node = c.underNames(node); node != 0; node = c.outward(node) {
+		if c.tree.Node(node).Kind == syntax.NodeIdent {
+			return c.info.Objects[c.info.Ref[node]].Kind == ObjVar
+		}
+	}
+	return false
+}
+
+// askedPlace returns what an `or` looks into: the place before it, or the one whose type is asserted
+// there.
+func (c *checker) askedPlace(or int32) int32 {
+	at := c.strip(c.tree.Node(or).A)
+	if n := c.tree.Node(at); n.Kind == syntax.NodeTypeAssert {
+		at = c.strip(n.A)
+	}
+	return at
+}
+
+// lostWritten reports a write into what an `or` took out of a variable (see lostOn).
+func (c *checker) lostWritten(node int32, or int32, action string) {
+	n := c.tree.Node(or)
+	v, from := c.spare("v", "w", "found"), c.text(c.askedPlace(or))
+	d := diag.Diagnostic{
+		Code:    diag.NotAssignable,
+		Message: action + ", but that value is gone when the statement ends",
+		Primary: diag.Label{Span: c.span(node), Text: "no variable holds what is changed here"},
+		Related: []diag.Label{{Span: c.span(or), Text: "this `or` takes the value out of `" + from + "`"}},
+		Notes:   c.whyOut(or, c.info.TypeOf[c.strip(n.A)]),
+		Help:    []string{"to change the value where it is, borrow it first, `" + v + " := &" + c.text(n.A) + " or { ... }` with a block that leaves, and change `" + v + "`"},
+	}
+	if !c.leavesAhead(n.C) {
+		d.Help = append(d.Help, "to use the changed value, give it a name first, `"+v+" := "+shortened(c.text(or))+"`, and change `"+v+"`")
+	}
+	c.report(d)
 }
 
 // underNames is bare for a place: it stops, with 0, at a conversion that copies what it is given, as
@@ -337,7 +398,6 @@ func (c *checker) takenOnWay(node int32) []string {
 // whyTaken returns the note that says why an `or` on the way to a place that is lent takes what
 // it finds out of a place of type t, where another one would leave it there, or nothing.
 func (c *checker) whyTaken(or int32, t types.Type) []string {
-	T := &c.info.Types
 	if or == 0 {
 		return []string{}
 	}
@@ -347,12 +407,21 @@ func (c *checker) whyTaken(or int32, t types.Type) []string {
 		}
 		return []string{}
 	}
+	return c.whyOut(or, t)
+}
+
+// whyOut is whyTaken for an `or` that is known to take what it finds out.
+func (c *checker) whyOut(or int32, t types.Type) []string {
+	T := &c.info.Types
 	n := c.tree.Node(or)
 	held := "what `" + c.text(n.A) + "` holds"
+	moved := T.Under(t) == types.KindResult && !T.IsCopy(T.Err(t))
 	switch {
+	case !c.leavesAhead(n.C) && moved:
+		return []string{"the block of this `or` gives a value to use instead, and that is in no place: so " + held + " is taken out as well. It stays where it is in `v := &" + c.text(n.A) + " or { ... }`, with a block that leaves with `return`, `break`, `continue` or a call of `panic`"}
 	case !c.leavesAhead(n.C):
 		return []string{"the block of this `or` gives a value to use instead, and that is in no place: so " + held + " is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`"}
-	case T.Under(t) == types.KindResult && !T.IsCopy(T.Err(t)):
+	case moved:
 		does := "gives the error to its block"
 		if c.tree.Node(n.C).Kind == syntax.NodeReturn {
 			does = "passes the error on"

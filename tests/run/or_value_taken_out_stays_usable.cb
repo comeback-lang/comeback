@@ -1,0 +1,47 @@
+package main
+
+// What an `or` takes out of a variable may be changed where something is made of the change: a
+// method is called on it, or the call yields what the change took out. What a call returned
+// belongs to nobody else, and may be written into as well.
+
+type Page struct {
+	rows []int
+	seen map[string]int
+}
+
+func (p inout Page) Close() int {
+	n := len(p.rows)
+	clear(p.rows)
+	return n
+}
+
+func (p inout Page) cleanup() { println("closed", len(p.rows)) }
+
+func page(n int) Page { return Page{rows: make([]int, n), seen: map[string]int{"a": n}} }
+
+func find(n int) (Page ! error) { return page(n) }
+
+func numbers() ([]int ! error) { return []int{1, 2, 3} }
+
+func main() {
+	var a Page ! error = page(1)
+	println((a or { return }).Close())
+	var b Page? = page(2)
+	println((b or { page(3) }).Close())
+	// The entry leaves the map, and is used.
+	var c Page? = page(4)
+	e := delete((c or { page(5) }).seen, "a") or { 0 }
+	println(e)
+	println(copy(numbers() or { return }, []int{7, 8}))
+	(find(6) or { return }).rows[0] = 7
+	// The two ways that the message offers.
+	var d Page ! error = page(7)
+	v := &d or { return }
+	v.rows[0] = 8
+	w := &d or { return }
+	println(w.rows[0])
+	var f Page? = page(8)
+	x := f or { page(9) }
+	x.rows[0] = 9
+	println(x.rows[0])
+}

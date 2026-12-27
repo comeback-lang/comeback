@@ -1050,10 +1050,27 @@ func (c *checker) frozenGlobal(node int32, root int32, action string) {
 	c.report(d)
 }
 
-// writable checks that a builtin may write through its argument.
-func (c *checker) writable(x operand, action string) bool {
+// dropped reports whether a call is a statement of its own, also one in the header of another
+// statement, or a deferred one, so that nothing uses what it yields.
+func (c *checker) dropped(call int32) bool {
+	for _, at := range []int32{c.inStmt, c.inHeader} {
+		n := c.tree.Node(at)
+		if at != 0 && (n.Kind == syntax.NodeExprStmt || n.Kind == syntax.NodeDefer) && c.strip(n.A) == call {
+			return true
+		}
+	}
+	return false
+}
+
+// writable checks that a builtin may write through its argument. yields says that the call is a
+// value which the write brings about, as the entry that `delete` takes out of a map.
+func (c *checker) writable(x operand, action string, yields bool) bool {
 	if c.sealed(x.root, x.node) {
 		c.frozen(x.node, x.root, action)
+		return false
+	}
+	if or := c.lostOn(x.node); or != 0 && !yields {
+		c.lostWritten(x.node, or, action)
 		return false
 	}
 	c.wrote(x.root, x.node)
@@ -1275,7 +1292,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		if T.Under(dst.typ) != types.KindSlice {
 			return c.badShape(arg(0), into, "`copy` writes into a slice, and `"+c.text(arg(0))+"` is "+c.describe(dst), "not a slice", []string{}, []string{}, "`copy`", "~[]int")
 		}
-		if !c.writable(dst, "`copy` writes into `"+c.text(arg(0))+"`") {
+		if !c.writable(dst, "`copy` writes into `"+c.text(arg(0))+"`", false) {
 			return invalid()
 		}
 		elem := T.Elem(dst.typ)
@@ -1317,7 +1334,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 		// The key is only compared with those of the map: it is lent.
 		k := c.argument(arg(1))
 		c.assign(&k, T.Key(m.typ), "the key of `"+c.typeName(m.typ)+"`", 0)
-		if !c.writable(m, "`delete` removes an entry from `"+c.text(arg(0))+"`") {
+		if !c.writable(m, "`delete` removes an entry from `"+c.text(arg(0))+"`", !c.dropped(node)) {
 			return invalid()
 		}
 		// `delete` yields the entry it removed, as an optional: the key may be missing.
@@ -1340,7 +1357,7 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 			notes, help := c.clearHelp(x.typ, arg(0))
 			return c.badShape(arg(0), cleared, "`clear` empties a map or zeroes a slice, and `"+c.text(arg(0))+"` is "+c.describe(x), "neither a map nor a slice", notes, help, "`clear`", "~[]int")
 		}
-		if !c.writable(x, "`clear` writes to `"+c.text(arg(0))+"`") {
+		if !c.writable(x, "`clear` writes to `"+c.text(arg(0))+"`", false) {
 			return invalid()
 		}
 		if T.Under(x.typ) == types.KindSlice && c.needsValue(T.Elem(x.typ)) {

@@ -1,0 +1,71 @@
+package main
+
+// What an `or` takes out of a variable is gone when the statement ends. A write into it would be
+// lost, and nobody would know.
+
+type Page struct {
+	rows  []int
+	seen  map[string]int
+	inner ([]int)?
+	count int
+}
+
+type Rows []int
+
+func page() Page { return Page{rows: []int{1, 2}, seen: map[string]int{"a": 1}, inner: none, count: 1} }
+
+// The error of the result is moved, so the whole result is.
+func ofResults(src []int) {
+	var a []int ! error = []int{1, 2}
+	copy(a or { return }, src)
+	var b []int ! error = []int{1, 2}
+	(b or { return })[0]++
+	var c []int ! error = []int{1, 2}
+	clear((c or { return })[1:])
+	var d Page ! error = page()
+	(d or err { println(err.Error()); return }).rows[1] += 2
+	var e []int ! error = []int{1, 2}
+	Rows(e or { return })[0] = 7 // another name for the same slice
+}
+
+// A block that gives a value has no place to give.
+func withAnother(src []int) {
+	var a Page? = page()
+	(a or { page() }).rows[0] = 7
+	var b ([]int)? = []int{1, 2}
+	copy(b or { []int{0} }, src)
+	var c Page? = page()
+	n := 0
+	n, (c or { page() }).seen["b"] = 1, 2
+	var d Page? = page()
+	delete((d or { page() }).seen, "a")
+	var e Page? = page()
+	(e or { page() }).count = n
+	var f Page? = page()
+	((f or { page() }).inner or { return })[0] = 7 // the first of the two is to blame
+	var g any = page()
+	(g.(Page) or { page() }).rows[0] = 7
+	var h Page ! error = page()
+	(h or { page() }).rows[0] = 7
+	var i (Page?) ! error = page()
+	((i or { return }) or { return }).rows[0] = 7
+}
+
+// A `delete` in a header is a statement as well.
+func inHeaders() {
+	var a Page? = page()
+	for i := 0; i < 1; delete((a or { page() }).seen, "a") {
+		i++
+		a = page()
+	}
+	var b Page? = page()
+	if delete((b or { page() }).seen, "a"); true {
+		println("deleted")
+	}
+}
+
+func main() {
+	ofResults([]int{7, 8})
+	withAnother([]int{7, 8})
+	inHeaders()
+}

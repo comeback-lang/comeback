@@ -46,7 +46,10 @@ func (c *checker) stmt(node int32) {
 // checked stays the one whose header it is: a block cannot stand in a header, so the
 // fix for an operation there puts the whole statement in the block.
 func (c *checker) header(node int32) {
+	outer := c.inHeader
+	c.inHeader = node
 	c.statement(node)
+	c.inHeader = outer
 }
 
 // repeats records that a loop runs again from a part of it on, unless a loop around it does.
@@ -346,6 +349,11 @@ func (c *checker) place(x *operand, node int32, action string) bool {
 			x.mode = modeInvalid
 			return false
 		}
+		if or := c.lostOn(node); or != 0 {
+			c.lostWritten(node, or, action)
+			x.mode = modeInvalid
+			return false
+		}
 		if c.ofCopy(x.root) {
 			c.receiverWritten(node, 0)
 		}
@@ -437,6 +445,10 @@ func (c *checker) notAssignable(node int32, x operand) {
 		if or := c.foundOn(inner); or != 0 {
 			// Under another name of its type, which makes it no place.
 			c.foundWritten(node, or, "`"+c.text(node)+"` is assigned")
+			return
+		}
+		if or := c.lostOn(inner); or != 0 {
+			c.lostWritten(node, or, "`"+c.text(node)+"` is assigned")
 			return
 		}
 		d.Primary.Text = "this is part of a value that no variable holds"

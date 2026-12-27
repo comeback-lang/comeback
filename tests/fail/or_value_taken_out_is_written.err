@@ -1,0 +1,171 @@
+error[E0409]: `copy` writes into `a or { return }`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:20:7
+   |
+20 |     copy(a or { return }, src)
+   |          ^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |          ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &a or { ... }` the block borrows the error, and what `a` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `(b or { return })[0]` is changed, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:22:2
+   |
+22 |     (b or { return })[0]++
+   |     ^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &b or { ... }` the block borrows the error, and what `b` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `clear` writes to `(c or { return })[1:]`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:24:8
+   |
+24 |     clear((c or { return })[1:])
+   |           ^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |            ~~~~~~~~~~~~~~~ this `or` takes the value out of `c`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &c or { ... }` the block borrows the error, and what `c` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &c or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `(d or err { println(err.Error()); ret...` is changed, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:26:2
+   |
+26 |     (d or err { println(err.Error()); return }).rows[1] += 2
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ this `or` takes the value out of `d`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &d or { ... }` the block borrows the error, and what `d` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &d or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `Rows(e or { return })[0]` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:28:2
+   |
+28 |     Rows(e or { return })[0] = 7 // another name for the same slice
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |          ~~~~~~~~~~~~~~~ this `or` takes the value out of `e`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &e or { ... }` the block borrows the error, and what `e` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &e or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `(a or { page() }).rows[0]` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:34:2
+   |
+34 |     (a or { page() }).rows[0] = 7
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `a` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := a or { page() }`, and change `v`
+
+error[E0409]: `copy` writes into `b or { []int{0} }`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:36:7
+   |
+36 |     copy(b or { []int{0} }, src)
+   |          ^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |          ~~~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `b` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := b or { []int{0} }`, and change `v`
+
+error[E0409]: `(c or { page() }).seen["b"]` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:39:5
+   |
+39 |     n, (c or { page() }).seen["b"] = 1, 2
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |         ~~~~~~~~~~~~~~~ this `or` takes the value out of `c`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `c` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &c or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := c or { page() }`, and change `v`
+
+error[E0409]: `delete` removes an entry from `(d or { page() }).seen`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:41:9
+   |
+41 |     delete((d or { page() }).seen, "a")
+   |            ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |             ~~~~~~~~~~~~~~~ this `or` takes the value out of `d`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `d` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &d or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := d or { page() }`, and change `v`
+
+error[E0409]: `(e or { page() }).count` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:43:2
+   |
+43 |     (e or { page() }).count = n
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `e`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `e` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &e or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := e or { page() }`, and change `v`
+
+error[E0409]: `((f or { page() }).inner or { return ...` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:45:2
+   |
+45 |     ((f or { page() }).inner or { return })[0] = 7 // the first of the two is to blame
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |       ~~~~~~~~~~~~~~~ this `or` takes the value out of `f`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `f` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &f or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := f or { page() }`, and change `v`
+
+error[E0409]: `(g.(Page) or { page() }).rows[0]` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:47:2
+   |
+47 |     (g.(Page) or { page() }).rows[0] = 7
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |      ~~~~~~~~~~~~~~~~~~~~~~ this `or` takes the value out of `g`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `g.(Page)` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &g.(Page) or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := g.(Page) or { page() }`, and change `v`
+
+error[E0409]: `(h or { page() }).rows[0]` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:49:2
+   |
+49 |     (h or { page() }).rows[0] = 7
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |      ~~~~~~~~~~~~~~~ this `or` takes the value out of `h`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `h` holds is taken out as well. It stays where it is in `v := &h or { ... }`, with a block that leaves with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &h or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := h or { page() }`, and change `v`
+
+error[E0409]: `((i or { return }) or { return }).row...` is assigned, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:51:2
+   |
+51 |     ((i or { return }) or { return }).rows[0] = 7
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |       ~~~~~~~~~~~~~~~ this `or` takes the value out of `i`
+   |
+note: this `or` gives the error to its block, and an `error` is moved: so the whole result is taken out. In `v := &i or { ... }` the block borrows the error, and what `i` holds stays where it is
+help: to change the value where it is, borrow it first, `v := &i or { ... }` with a block that leaves, and change `v`
+
+error[E0409]: `delete` removes an entry from `(a or { page() }).seen`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:57:28
+   |
+57 |     for i := 0; i < 1; delete((a or { page() }).seen, "a") {
+   |                               ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |                                ~~~~~~~~~~~~~~~ this `or` takes the value out of `a`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `a` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &a or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := a or { page() }`, and change `v`
+
+error[E0409]: `delete` removes an entry from `(b or { page() }).seen`, but that value is gone when the statement ends
+  at fail/or_value_taken_out_is_written.cb:62:12
+   |
+62 |     if delete((b or { page() }).seen, "a"); true {
+   |               ^^^^^^^^^^^^^^^^^^^^^^ no variable holds what is changed here
+   |                ~~~~~~~~~~~~~~~ this `or` takes the value out of `b`
+   |
+note: the block of this `or` gives a value to use instead, and that is in no place: so what `b` holds is taken out as well. It stays where it is, and can be lent, when the block leaves, with `return`, `break`, `continue` or a call of `panic`
+help: to change the value where it is, borrow it first, `v := &b or { ... }` with a block that leaves, and change `v`
+help: to use the changed value, give it a name first, `v := b or { page() }`, and change `v`
+
+cb: found 16 errors; run `cb explain E0409` to read more about the first
