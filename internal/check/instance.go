@@ -938,6 +938,12 @@ func (c *checker) depending(index int32) {
 	g := c.info.Funcs[inst.Of-1]
 	from := c.gdecls[g.generic-1].params
 	c.uses[inst.Object] = added(c.uses[inst.Object], g.Object)
+	for _, call := range c.paramCalls {
+		if call.from == g.Object {
+			c.callsOn(inst.Object, T.Subst(call.iface, from, inst.TArgs), call.name, call.pkg, false)
+		}
+	}
+	known := len(c.uses[inst.Object])
 	for i, p := range from {
 		constraint, arg := T.ParamConstraint(p), inst.TArgs[i]
 		if constraint == types.Invalid {
@@ -946,25 +952,11 @@ func (c *checker) depending(index int32) {
 		constraint = T.Subst(constraint, from, inst.TArgs)
 		for m := 0; m < T.NumIMethods(constraint); m++ {
 			asked := T.IMethod(constraint, m)
-			if T.IsDynamic(arg) {
-				// Which methods a call through the interface reaches is known when
-				// the whole program is checked.
-				c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: inst.Object, iface: arg, name: asked.Name, pkg: asked.Pkg})
-				continue
-			}
-			if sel := T.MethodOf(arg, asked.Name, asked.Pkg); sel.Kind == types.MethodSel {
-				c.uses[inst.Object] = added(c.uses[inst.Object], c.info.Funcs[sel.Method.Func].Object)
-				c.want(sel)
-			}
-			// A union that lists the method: the call goes to the method of the
-			// member the value holds, so the instance depends on each of them.
-			for k := 0; k < T.NumMembers(arg); k++ {
-				if own := T.LookupFrom(T.Member(arg, k), asked.Name, asked.Pkg); own.Kind == types.MethodSel {
-					c.uses[inst.Object] = added(c.uses[inst.Object], c.info.Funcs[own.Method.Func].Object)
-					c.want(own)
-				}
-			}
+			c.callsOn(inst.Object, arg, asked.Name, asked.Pkg, true)
 		}
+	}
+	for _, may := range c.uses[inst.Object][known:] {
+		c.boundUse[edge{from: inst.Object, to: may}] = true
 	}
 	saved := c.depends
 	c.depends = inst.Object
@@ -988,6 +980,47 @@ func (c *checker) depending(index int32) {
 			c.following = index + 1
 			c.stores(held)
 			c.following = 0
+		}
+	}
+	for _, kept := range c.paramAsks {
+		if kept.from != g.Object {
+			continue
+		}
+		holder, asked := T.Subst(kept.holder, from, inst.TArgs), T.Subst(kept.asked, from, inst.TArgs)
+		if T.Deep() != types.Invalid {
+			return
+		}
+		c.following = index + 1
+		if T.IsUnion(holder) {
+			c.foundAs(holder, asked)
+		} else {
+			c.looksFor(holder, asked)
+		}
+		c.following = 0
+	}
+}
+
+// callsOn records that an instance calls a method on a value of a type that its type arguments
+// made, and asks for the method where the type has one. bound is set for a call that only the
+// constraint of a type parameter suggests.
+func (c *checker) callsOn(from int32, t types.Type, name string, pkg int32, bound bool) {
+	T := &c.info.Types
+	if T.IsDynamic(t) {
+		// Which methods a call through the interface reaches is known when the whole program is
+		// checked.
+		c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: from, iface: t, name: name, pkg: pkg, bound: bound})
+		return
+	}
+	if sel := T.MethodOf(t, name, pkg); sel.Kind == types.MethodSel {
+		c.uses[from] = added(c.uses[from], c.info.Funcs[sel.Method.Func].Object)
+		c.want(sel)
+	}
+	// A union that lists the method: the call goes to the method of the member the value holds, so
+	// the instance depends on each of them.
+	for i := 0; i < T.NumMembers(t); i++ {
+		if own := T.LookupFrom(T.Member(t, i), name, pkg); own.Kind == types.MethodSel {
+			c.uses[from] = added(c.uses[from], c.info.Funcs[own.Method.Func].Object)
+			c.want(own)
 		}
 	}
 }

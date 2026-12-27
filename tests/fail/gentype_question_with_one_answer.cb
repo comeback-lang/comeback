@@ -1,0 +1,99 @@
+package main
+
+type Adder[T copyable] interface {
+	Add() T
+}
+
+type Both[T copyable] interface {
+	Add() T
+	Name() string
+}
+
+type A struct {
+	v int
+}
+
+func (a A) Add(more int) int { return a.v + more }
+
+type B struct {
+	v string
+}
+
+type C struct {
+	v string
+}
+
+func (c C) Add() string { return c.v }
+
+type AorB interface { A | B }
+
+type CorA interface { C | A }
+
+func union[T copyable](u AorB) bool { return u.(Adder[T]) != none }
+
+func second[T copyable](u CorA) bool { return u.(Both[T]) != none }
+
+func missing[T copyable](a Adder[T]) bool { return a.(B) != none }
+
+func differs[T copyable](a Adder[T]) bool { return a.(A) != none }
+
+func whole[T copyable](a Adder[T]) bool { return a.(AorB) != none }
+
+func another[T copyable](a Adder[T]) bool { return a.(interface { Add(more int) int }) != none }
+
+// Nothing says that T is one of these types.
+func itself[T copyable](a Adder[int]) bool { return a.(T) != none }
+
+func member[T copyable](u CorA) bool { return u.(T) != none }
+
+// These have another answer for some types than for others. What follows such a question would be
+// checked for none of them.
+type Pair[T copyable] struct {
+	first, second T
+}
+
+type Pairs interface { Pair[int] | Pair[string] | A }
+
+func some[T copyable](u CorA) bool { return u.(Adder[T]) != none }
+
+func only[T copyable](a Adder[T]) string {
+	c := &a.(C) or { return "" }
+	return c.v
+}
+
+func either[T copyable](a Adder[T]) bool { return a.(CorA) != none }
+
+func pairs[T copyable](p Pairs) int {
+	switch p.(type) {
+	case Pair[T]:
+		return 1
+	}
+	return 0
+}
+
+// A type with a type parameter of its own can have the method.
+type Bare[U copyable] struct {
+	value U
+}
+
+type Mixed[U copyable] struct {
+	value U
+}
+
+func bare[T copyable](a Adder[T]) bool { return a.(Bare[T]) != none }
+
+func mixed[T copyable](a Adder[T]) bool { return a.(Mixed[int]) != none }
+
+func turned[T copyable, U copyable](u interface { Pair[T] | A }) bool { return u.(Pair[U]) != none }
+
+// A `C` is an Adder[string], and this T never stands for a string.
+func numbers[T int | float64](a Adder[T]) bool { return a.(C) != none }
+
+// What an interface value may hold is not known of a type parameter by itself.
+func result[T returnable](a any) bool { return a.(T) != none }
+
+func owned[T Adder[int]](a Adder[int]) bool { return a.(shared T) != none }
+
+func main() {
+	println(union[int](A{v: 1}), second[int](A{v: 1}), some[string](C{v: "c"}))
+}

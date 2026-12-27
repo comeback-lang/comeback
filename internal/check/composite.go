@@ -267,6 +267,9 @@ func (c *checker) selector(node int32) operand {
 			// Which methods the call may reach is known when the whole file is checked.
 			c.dynamicCalls = append(c.dynamicCalls, dynamicCall{from: c.depends, iface: x.typ, name: name, pkg: sel.Pkg})
 		}
+		if T.Mentions(x.typ) && c.depends != 0 {
+			c.paramCalls = append(c.paramCalls, dynamicCall{from: c.depends, iface: x.typ, name: name, pkg: sel.Pkg})
+		}
 		if lend && !c.lentToMethod(n.A, &x, sel.Asked.Mode, sel.Asked.Whole, sel.Asked.Func) {
 			return invalid()
 		}

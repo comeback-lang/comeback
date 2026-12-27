@@ -384,8 +384,8 @@ var instanceRules = []bodyRule{
 	},
 	{
 		section: instances, rule: "A package variable is initialized after what an instance in its value reads",
-		accepts: []use{{"instance_initialization_order", "var total = Sum[int](1, 2)"}, {"instance_initialization_order", "var dropped = Drop[Res](Res{id: 1})"}, {"instance_in_packages", "var shown = shows[Marked](\"n\")"}, {"instance_initialization_order_through_union", "var first = viaParam[U](M(1))"}},
-		fails:   []string{"instance_initialization_cycle", "instance_initialization_cycle_through_method"},
+		accepts: []use{{"instance_initialization_order", "var total = Sum[int](1, 2)"}, {"instance_initialization_order", "var dropped = Drop[Res](Res{id: 1})"}, {"instance_in_packages", "var shown = shows[Marked](\"n\")"}, {"instance_initialization_order_through_union", "var first = viaParam[U](M(1))"}, {"instance_answers_what_is_asked", "three = through[int](Whole{n: 3})"}},
+		fails:   []string{"instance_initialization_cycle", "instance_initialization_cycle_through_method", "instance_initialization_cycle_by_constraint"},
 	},
 }
 
@@ -571,6 +571,11 @@ var typeRules = []bodyRule{
 		section: gentypes, rule: "A method of an instance that is reached through an interface, a constraint or a union is compiled for that instance, also where the instance is made inside a function with type parameters",
 		accepts:     []use{{"gentype_shapes", "Total[int](v)"}, {"gentype_union_embedding_and_moves", "println(s.Name())"}, {"gentype_union_embedding_and_moves", "return Vec[T]{x}"}, {"gentype_constraints", "println(AsLener(\"x\").Len(), AsLener(Res{id: 9}).Len())"}},
 		onlyAccepts: "which methods of an instance are compiled is the compiler's own business: no program can ask for one that is not made",
+	},
+	{
+		section: gentypes, rule: "Whether a value is of a type that a type parameter stands in is answered for each instance; a question that can succeed for no type argument is refused, and so is one that can succeed for some of them only, but for one from an interface type to another",
+		accepts: []use{{"instance_answers_what_is_asked", "if a := &u.(Adder[T]) {"}, {"instance_answers_what_is_asked", "case Adder[T]:"}, {"instance_answers_what_is_asked", "if n := &a.(interface { Add() int }) {"}, {"instance_answers_what_is_asked", "return nameOf(a)"}, {"gentype_asked_for_and_never_stored", "case Pair[T]:"}, {"gentype_asked_for_and_never_stored", "return v.(Listed[T]) != none"}},
+		fails:   []string{"gentype_question_with_one_answer"},
 	},
 	{
 		section: gentypes, rule: "An instance may be embedded in a struct; a type parameter may not",

@@ -166,6 +166,11 @@ func (t *Table) Implements(x Type, iface Type) Flaw {
 	return Flaw{}
 }
 
+// Lacks is Implements for one method that an interface asks for, and a type that is no interface.
+func (t *Table) Lacks(x Type, asked IMethod) Flaw {
+	return t.has(x, asked)
+}
+
 // has reports whether a type that is not an interface has a method an interface asks
 // for, declared on it or promoted from an embedded field.
 func (t *Table) has(x Type, asked IMethod) Flaw {

@@ -8,7 +8,7 @@ error[E1407]: `B` is asked for with a type argument that is more than 64 types d
    |          ^^^^^^ this asks for the method `Wrap` of an instance of `A`, which asks for the same method of a deeper one each time
    |
 note: the instance that passed the limit is `B[B[A[B[A[B[A[B[A[B[A[B[A[B[ ... ]]]]]]]]]]]]]]]]]]]]]]]]]]]]`
-note: one `Wrap` is made for each instance of `A` that is stored in an interface, since a call through the interface may reach it; a body that makes a deeper instance then asks for the method of that one, and so on without end
+note: one `Wrap` is made for each instance of `A` that is stored in an interface value, or that one is asked for, since a call through the interface may reach it; a body that makes a deeper instance then asks for the method of that one, and so on without end
 help: make no instance of `B` in `Wrap` whose type argument is the type of the receiver or holds it
 
 cb: found 1 error; run `cb explain E1407` to read more about it

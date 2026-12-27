@@ -1,0 +1,141 @@
+package main
+
+// An interface type with a type parameter is asked for, and called through. Which other types have
+// its method is known for each instance: `Pair[T]` always has it, `Whole` where T is int, and `Word`
+// where T is string. The package variables come before what the methods read.
+type Adder[T copyable] interface {
+	Add() T
+}
+
+type Pair[T copyable] struct {
+	value T
+}
+
+func (p Pair[T]) Add() T { return p.value }
+
+type Whole struct {
+	n int
+}
+
+func (w Whole) Add() int { return w.n + base }
+
+type Word struct {
+	text string
+}
+
+func (w Word) Add() string { return w.text + suffix }
+
+type Of[T copyable] interface { Pair[T] | Whole }
+
+type Plain interface { Whole | Word }
+
+type Holder[T copyable] struct {
+	of Of[T]
+}
+
+func (h Holder[T]) Number() int {
+	switch x := &h.of.(type) {
+	case Adder[int]:
+		return x.Add()
+	case Pair[T]:
+		return -1
+	}
+}
+
+func ask[T copyable](u Of[T], other T) T {
+	if a := &u.(Adder[T]) {
+		return a.Add()
+	}
+	return other
+}
+
+func plain[T copyable](u sink any, other T) T {
+	switch x := u.(type) {
+	case Adder[T]:
+		return x.Add()
+	case Whole:
+		println("a number")
+	case Word:
+		println("a word")
+	}
+	return other
+}
+
+func through[T copyable](a Adder[T]) T { return a.Add() }
+
+// The other way round: what an interface value holds.
+func name[T copyable](a Adder[T]) string { return nameOf(a) }
+
+func nameOf(v any) string {
+	switch v.(type) {
+	case Whole:
+		return "Whole"
+	case Word:
+		return "Word"
+	}
+	return "other"
+}
+
+func number[T copyable](a Adder[T]) int {
+	if n := &a.(interface { Add() int }) {
+		return n.Add()
+	}
+	return -1
+}
+
+func isPlain[T copyable](a sink Adder[T]) bool { return plainly(a) }
+
+func plainly(v sink any) bool { return v.(Plain) != none }
+
+// A method that a union lists: the one of a member may call a method of a type argument.
+type Getter interface {
+	Get() int
+}
+
+type Keeps[T Getter] struct {
+	value T
+}
+
+func (k Keeps[T]) Total() int { return k.value.Get() }
+
+type Fixed struct{}
+
+func (f Fixed) Total() int { return base * 2 }
+
+type Totals[T Getter] interface {
+	Keeps[T] | Fixed
+	Total() int
+}
+
+type Late struct {
+	n int
+}
+
+func (l Late) Get() int { return l.n + base }
+
+func total[T Getter](t Totals[T]) int { return t.Total() }
+
+var (
+	one   = ask[int](Whole{n: 1}, 0)
+	two   = ask[string](Whole{n: 2}, "none")
+	three = through[int](Whole{n: 3})
+	four  = plain(Word{text: "four"}, "none")
+	five  = total[Late](Keeps[Late]{value: Late{n: 5}})
+	six   = Holder[string]{of: Whole{n: 6}}.Number()
+)
+
+var base, suffix = hundred(), dot()
+
+func hundred() int { return 100 }
+
+func dot() string { return "." }
+
+func main() {
+	println(one, two, three, four, five, six)
+	println(ask[int](Pair[int]{value: 7}, 0), ask[string](Pair[string]{value: "seven"}, "none"))
+	println(plain(Whole{n: 8}, 0), plain(Whole{n: 8}, "none"), plain(Word{text: "eight"}, 0), plain(Word{text: "eight"}, 1.5))
+	println(name[int](Whole{n: 9}), name[string](Word{text: "nine"}), name[int](Pair[int]{value: 9}), name[float64](Pair[float64]{value: 9.5}))
+	println(number[int](Whole{n: 10}), number[int](Pair[int]{value: 10}), number[string](Word{text: "ten"}))
+	println(isPlain[int](Whole{n: 11}), isPlain[string](Pair[string]{value: "eleven"}), isPlain[float64](Pair[float64]{value: 11.5}))
+	println(Holder[int]{of: Pair[int]{value: 12}}.Number(), Holder[string]{of: Pair[string]{value: "twelve"}}.Number(), total[Late](Fixed{}))
+}

@@ -3272,6 +3272,13 @@ holds. An interface value holds a value of a type that implements the interface.
 for a type that does not implement it has only one answer, so the question is a mistake.
 The same goes for asking a union for an interface that none of its members implements.
 
+A function with type parameters is checked once, for all the types that they may stand for.
+So it asks only what can succeed for each of them: an Adder[T] is not asked for a type whose
+method returns an int, since it holds one only where T is int. Give the value to a function
+with a parameter of the type any, which may hold every type, and ask there. One interface
+type may be asked for another whose methods differ by a type parameter alone: what follows
+that question is checked, and the answer is no where the two are not the same.
+
 Example of the mistake:
 
     type Shape interface {

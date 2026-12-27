@@ -36,7 +36,7 @@ error[E0606]: `R?` does not implement `any`: it may hold a result, with an error
 note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
 help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
 
-error[E0608]: `a` never holds an `R`: `R` does not implement `any`
+error[E0608]: nothing says that `R` implements `any`, so `a` cannot be asked for an `R`
   at fail/generic_returnable_stored_in_interface.cb:22:12
    |
 21 | func back[R returnable](a any) R? {
@@ -45,11 +45,11 @@ error[E0608]: `a` never holds an `R`: `R` does not implement `any`
    |            ~ this is an `any`
    |               ^ `R` may stand for a result type, which may hold an error that nothing has handled
    |
-note: an `any` holds a value of a type that implements it; this type assertion can never succeed because no such value is an `R`
+note: an `any` holds a value of a type that implements it
 note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
-help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
+help: if no result type has to be asked for, give `R` the constraint `any`: it then stands for none
 
-error[E0608]: `a` never holds an `R`: `R` does not implement `any`
+error[E0608]: nothing says that `R` implements `any`, so `a` cannot be asked for an `R`
   at fail/generic_returnable_stored_in_interface.cb:27:7
    |
 25 | func which[R returnable](a any) int {
@@ -59,8 +59,8 @@ error[E0608]: `a` never holds an `R`: `R` does not implement `any`
 27 |     case R:
    |          ^ `R` may stand for a result type, which may hold an error that nothing has handled
    |
-note: an `any` holds a value of a type that implements it; this case can never be chosen because no such value is an `R`
+note: an `any` holds a value of a type that implements it
 note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
-help: where the value has to be stored in an interface value, give `R` the constraint `any`: it then stands for no result type
+help: if no result type has to be asked for, give `R` the constraint `any`: it then stands for none
 
 cb: found 5 errors; run `cb explain E0606` to read more about the first

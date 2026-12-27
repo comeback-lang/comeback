@@ -181,7 +181,7 @@ func (c *checker) seenAsMethods(xt types.Type, t types.Type, at int32, value int
 		return false
 	}
 	for i := 0; i < T.NumMembers(xt); i++ {
-		if m := T.Member(xt, i); c.isA(m, t) && T.OfOneGoroutine(m) {
+		if m := T.Member(xt, i); T.OfOneGoroutine(m) && (c.isA(m, t) || c.onlyFor(m, t) != "") {
 			c.oneAtATime(c.span(at), m, "`"+c.text(value)+"` may hold "+c.a(m)+", and "+c.a(t)+" cannot", notSaid, "ask for the types that the union lists, one by one: `"+c.typeName(m)+"` in place of `"+c.typeName(t)+"`")
 			return true
 		}

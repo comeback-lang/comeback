@@ -1,0 +1,158 @@
+package main
+
+// A type is asked for that no value in an interface has: an instance that is stored nowhere, and a
+// type that does not fit in some instances of the function that asks. The answer is `none`, with a
+// value and with a borrow.
+type Adder[T copyable] interface {
+	Add() T
+}
+
+type Text struct {
+	parts []string
+}
+
+func (t Text) Add() string { return t.parts[0] }
+
+type Count struct {
+	n int
+}
+
+func (c Count) Add() int { return c.n }
+
+type Pair[T copyable] struct {
+	value T
+}
+
+func (p Pair[T]) Add() T { return p.value }
+
+type Named interface {
+	Name() string
+}
+
+type Tag[T copyable] struct {
+	value T
+}
+
+func (t Tag[T]) Name() string { return "tag" }
+
+type Tom struct{}
+
+func (t Tom) Name() string { return "Tom" }
+
+func tagged(n Named) bool { return n.(Tag[int]) != none }
+
+type Either interface { Tag[string] | Tom }
+
+func either(n Named) bool { return n.(Either) != none }
+
+// A type that has the method for one type argument only is asked of an `any`.
+func borrowed[T copyable](a Adder[T]) string { return textOf(a) }
+
+func textOf(v any) string {
+	if t := &v.(Text) {
+		return t.parts[0]
+	}
+	return "no text"
+}
+
+func changed[T copyable](a inout Adder[T]) { change(&a) }
+
+func change(v inout any) {
+	switch x := &v.(type) {
+	case Count:
+		x.n++
+	case Text:
+		x.parts[0] = "changed"
+	default:
+		println("neither")
+	}
+}
+
+func pair[T copyable](v any) string {
+	switch v.(type) {
+	case Pair[int]:
+		return "a pair of numbers"
+	case Pair[T]:
+		return "a pair"
+	}
+	return "no pair"
+}
+
+// Which member a type is may depend on the type argument, and so may what a function parameter is
+// allowed to do: where T is a slice, an `inout T` is an `inout var []int`.
+type Listed[T copyable] interface { Pair[T] | string }
+
+func listed[T copyable](v any) bool { return v.(Listed[T]) != none }
+
+func same[T copyable](v any) bool { return v.(Pair[T]) != none }
+
+type Editor[T any] interface {
+	inout Edit(f func(x inout T))
+}
+
+type Lines struct {
+	all []int
+}
+
+func (l inout Lines) Edit(f func(x inout var []int)) { f(&l.all) }
+
+func edits[T any](v inout any, f func(x inout T)) bool {
+	x := &v.(Editor[T]) or { return false }
+	x.Edit(f)
+	return true
+}
+
+func do[F ~func(x inout E), E any](f F, x inout E) { f(&x) }
+
+func grow(x inout var []int) { x = append(x, 9) }
+
+// A case that names several types looks at the value and leaves it where it is.
+func several(v sink any) int {
+	switch x := v.(type) {
+	case Named, Adder[int]:
+		y := x
+		return pickOne(&y)
+	default:
+		return 0
+	}
+}
+
+func pickOne(v inout any) int {
+	switch v.(type) {
+	case Named:
+		return 1
+	}
+	return 2
+}
+
+// A type that is asked of an `any` needs no method for that, so this one asks for no method of a
+// deeper type, and that one for none of a deeper type still.
+type Level[T any] struct {
+	n int
+}
+
+func (l Level[T]) Deeper(v any) bool { return v.(Level[Level[T]]) != none }
+
+func main() {
+	println(tagged(Tom{}), either(Tom{}))
+	println(borrowed[string](Text{parts: []string{"text"}}), borrowed[int](Count{n: 1}), borrowed[bool](Pair[bool]{value: true}))
+	var number Adder[int] = Count{n: 3}
+	var text Adder[string] = Text{parts: []string{"text"}}
+	var half Adder[float64] = Pair[float64]{value: 0.5}
+	changed(&number)
+	changed(&text)
+	changed(&half)
+	println(number.Add(), text.Add(), half.Add())
+	println(pair[int](Pair[int]{value: 4}), pair[float64](Pair[float64]{value: 4.5}), pair[int](Count{n: 4}))
+	println(listed[int](Pair[int]{value: 5}), listed[string](Pair[int]{value: 5}), same[int](Pair[int]{value: 5}), same[int](Count{n: 5}))
+	var lines any = Lines{all: []int{6}}
+	println(edits(&lines, func(x inout var []int) { x = append(x, 7) }), edits(&lines, func(x inout string) { x = "" }))
+	if l := &lines.(Lines) {
+		println(len(l.all), l.all[1])
+	}
+	s := []int{1}
+	do(grow, &s)
+	println(len(s), s[1])
+	println(Level[int]{n: 1}.Deeper(1), Level[int]{n: 1}.Deeper(Level[Level[int]]{n: 2}))
+	println(several(Tom{}), several(Count{n: 8}), several("neither"))
+}

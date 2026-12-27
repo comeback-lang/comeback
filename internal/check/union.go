@@ -58,6 +58,35 @@ func (c *checker) declaring(t types.Type) types.Type {
 	return t
 }
 
+// whereDeclared returns a method that an interface asks for as it is declared for the type t: with the
+// type parameters of the declaration in place of those that t is an instance of. It says whether that
+// is all, since where a method is declared no type parameter of the function being checked has a meaning.
+func (c *checker) whereDeclared(t types.Type, m types.IMethod) (types.IMethod, bool) {
+	T := &c.info.Types
+	if c.depends == 0 || c.info.Objects[c.depends].Kind != ObjFunc || !T.Mentions(m.Sig) {
+		return m, true
+	}
+	from, to := []types.Type{}, []types.Type{}
+	own := T.TypeArgs(c.declaring(t))
+	for i, arg := range T.TypeArgs(t) {
+		if T.IsParam(arg) {
+			from = append(from, arg)
+			to = append(to, own[i])
+		}
+	}
+	m.Sig = T.Subst(m.Sig, from, to)
+	for _, p := range c.info.Funcs[c.info.Objects[c.depends].Func].TParams {
+		mine := false
+		for _, o := range own {
+			mine = mine || o == p
+		}
+		if !mine && T.MentionsParam(m.Sig, p) {
+			return m, false
+		}
+	}
+	return m, true
+}
+
 // declaredOn names the type that a method of t is declared on, as a message says it.
 func (c *checker) declaredOn(t types.Type) string {
 	T := &c.info.Types
@@ -727,7 +756,12 @@ func (c *checker) lack(v types.Type, iface types.Type, f types.Flaw) lack {
 		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0 && c.declaredElsewhere(v):
 			l.notes = append(l.notes, "`"+c.typeName(v)+"` is a type of another package, and its methods are declared there")
 		case T.Kind(v) == types.KindNamed && T.Decl(v) != 0:
-			l.help = append(l.help, "declare the method on "+c.declaredOn(v)+": `"+c.methodLine(v, f.Asked)+" { ... }`")
+			asked, says := c.whereDeclared(v, f.Asked)
+			if !says {
+				l.help = append(l.help, "a method of `"+c.typeName(c.declaring(v))+"` cannot name a type parameter of this function: only a type with a type parameter that stands for the same type can have `"+c.asked(f.Asked)+"` for all of them")
+				break
+			}
+			l.help = append(l.help, "declare the method on "+c.declaredOn(v)+": `"+c.methodLine(v, asked)+" { ... }`")
 		case T.Under(v) == types.KindPointer:
 			l.notes = append(l.notes, "a pointer has no methods of its own: the methods of `"+c.typeName(T.Elem(v))+"` are called through it, and it is what the pointer owns that implements an interface")
 			if T.LookupFrom(T.Elem(v), name, f.Asked.Pkg).Kind == types.MethodSel {
@@ -1281,6 +1315,30 @@ func (c *checker) stores(v types.Type) {
 	c.wantMethods(v, map[types.Type]bool{})
 }
 
+// looksFor notes that the program asks whether a value of the interface type holder holds a v, or a
+// member of the union v. The question names the table with the methods of a v that the interface lists,
+// so those are made. The value is not stored by that: no call through an interface finds a method of it.
+func (c *checker) looksFor(holder types.Type, v types.Type) {
+	T := &c.info.Types
+	switch {
+	case v == types.Invalid || holder == types.Invalid:
+	case T.Mentions(v) || T.Mentions(holder):
+		if c.depends != 0 {
+			c.paramAsks = append(c.paramAsks, memberAsk{from: c.depends, holder: holder, asked: v})
+		}
+	case T.IsUnion(v):
+		for i := 0; i < T.NumMembers(v); i++ {
+			c.looksFor(holder, T.Member(v, i))
+		}
+	case !T.IsInterface(v) && !c.stored[v]:
+		for i := 0; i < T.NumIMethods(holder); i++ {
+			if sel := T.MethodOf(v, T.IMethod(holder, i).Name, T.IMethod(holder, i).Pkg); sel.Kind == types.MethodSel {
+				c.want(sel)
+			}
+		}
+	}
+}
+
 // throughInterfaces gives every call through an interface the functions it may reach:
 // the method of each type that implements the interface and is stored in an interface
 // somewhere in the program. No other method can be what such a call finds. The order
@@ -1308,7 +1366,11 @@ func (c *checker) throughInterfaces() {
 			list := c.uses[call.from]
 			list = append(list, obj)
 			c.uses[call.from] = list
-			c.indirectUse[edge{from: call.from, to: obj}] = true
+			if call.bound {
+				c.boundUse[edge{from: call.from, to: obj}] = true
+			} else {
+				c.indirectUse[edge{from: call.from, to: obj}] = true
+			}
 		}
 	}
 	c.dynamicCalls = []dynamicCall{}
@@ -1330,8 +1392,185 @@ func (c *checker) isA(m types.Type, t types.Type) bool {
 	return false
 }
 
+// foundAs reports whether a value of a union is found where t is asked for. Where t is an interface
+// type, what is found is a value of it that holds the member, whose methods may be called through it.
+func (c *checker) foundAs(union types.Type, t types.Type) bool {
+	T := &c.info.Types
+	found := false
+	for i := 0; i < T.NumMembers(union); i++ {
+		m := T.Member(union, i)
+		if !c.isA(m, t) {
+			continue
+		}
+		found = true
+		if T.IsDynamic(t) {
+			c.stores(m)
+		}
+	}
+	return found
+}
+
+// onlyFor says for which types a type that is no interface has the methods of iface, as in "only where
+// `T` is `int`", where the answer hangs on what the type parameters of the function being checked stand
+// for. It says nothing where the answer is the same for every type.
+func (c *checker) onlyFor(v types.Type, iface types.Type) string {
+	T := &c.info.Types
+	if c.flaw(v, iface).Kind != types.MethodDiffers {
+		return ""
+	}
+	asked, have := []types.Type{}, []types.Type{}
+	for i := 0; i < T.NumIMethods(iface); i++ {
+		f := T.Lacks(v, T.IMethod(iface, i))
+		if f.Kind == types.NoFlaw {
+			continue
+		}
+		if f.Kind != types.MethodDiffers {
+			return ""
+		}
+		asked = append(asked, f.Asked.Sig)
+		have = append(have, f.Have)
+	}
+	return c.sameWhere(asked, have)
+}
+
+// lasting is flaw for a type that implements iface for no type arguments. A method that differs for
+// some of them only is passed over for one that the type lacks for all.
+func (c *checker) lasting(v types.Type, iface types.Type) types.Flaw {
+	T := &c.info.Types
+	first := c.flaw(v, iface)
+	if first.Kind != types.MethodDiffers || T.IsInterface(v) {
+		return first
+	}
+	for i := 0; i < T.NumIMethods(iface); i++ {
+		f := T.Lacks(v, T.IMethod(iface, i))
+		if f.Kind != types.NoFlaw && (f.Kind != types.MethodDiffers || c.sameWhere([]types.Type{f.Asked.Sig}, []types.Type{f.Have}) == "") {
+			return f
+		}
+	}
+	return first
+}
+
+// sameWhere says for which types that the type parameters of the function being checked may stand for
+// the types of two lists are the same, one by one: see onlyFor.
+func (c *checker) sameWhere(some []types.Type, others []types.Type) string {
+	T := &c.info.Types
+	if c.depends == 0 || c.info.Objects[c.depends].Kind != ObjFunc {
+		return ""
+	}
+	params := c.info.Funcs[c.info.Objects[c.depends].Func].TParams
+	bound, fixed := nothingSaid(len(params))
+	open := false // both name a type parameter, and no one type can be told
+	for i, x := range some {
+		y := others[i]
+		if x == y {
+			continue
+		}
+		if !T.Mentions(x) {
+			x, y = y, x
+		}
+		if T.Mentions(y) {
+			open = true
+			said, set := nothingSaid(len(params))
+			back, reset := nothingSaid(len(params))
+			if !T.Unify(x, y, params, said, set, true) && !T.Unify(y, x, params, back, reset, true) {
+				return ""
+			}
+			continue
+		}
+		if !T.Mentions(x) || !T.Unify(x, y, params, bound, fixed, true) {
+			return ""
+		}
+	}
+	names := []string{}
+	for i, t := range bound {
+		if t == types.Invalid {
+			continue
+		}
+		if constraint := T.ParamConstraint(params[i]); constraint != types.Invalid && !T.Mentions(constraint) && T.Satisfies(t, constraint).Kind != types.Met {
+			return "" // the type parameter never stands for this type
+		}
+		names = append(names, "`"+c.typeName(params[i])+"` is `"+c.typeName(t)+"`")
+	}
+	if open || len(names) == 0 {
+		return forSome
+	}
+	return "only where " + list(names)
+}
+
+// sameForSome reports whether two signatures are the same for some types that the type parameters of
+// the function being checked may stand for. Where both name one, nothing more is asked.
+func (c *checker) sameForSome(a types.Type, b types.Type) bool {
+	T := &c.info.Types
+	return T.SameButWhole(a, b) || T.Mentions(a) && T.Mentions(b) || c.sameWhere([]types.Type{a}, []types.Type{b}) != ""
+}
+
+// memberOnlyFor is onlyFor for the members of a union, and for a type that one of them may be, or a
+// union that may list one of them. A type parameter by itself is no such type: nothing says that it
+// stands for a member.
+func (c *checker) memberOnlyFor(union types.Type, t types.Type) string {
+	T := &c.info.Types
+	asked := []types.Type{t}
+	if T.IsUnion(t) {
+		asked = []types.Type{}
+		for i := 0; i < T.NumMembers(t); i++ {
+			asked = append(asked, T.Member(t, i))
+		}
+	}
+	first := ""
+	for i := 0; i < T.NumMembers(union); i++ {
+		m := T.Member(union, i)
+		for _, a := range asked {
+			if T.IsDynamic(a) {
+				first = either(first, c.onlyFor(m, a))
+			} else if !T.IsParam(a) && !T.IsParam(m) {
+				first = either(first, c.sameWhere([]types.Type{m}, []types.Type{a}))
+			}
+		}
+	}
+	return first
+}
+
+const forSome = "only for some type arguments"
+
+// either joins what onlyFor says of two types of which one is enough.
+func either(one string, other string) string {
+	if one == "" || one == other {
+		return other
+	}
+	if other == "" {
+		return one
+	}
+	return forSome
+}
+
+const checkedOnce = "a function is checked once, for all the types that its type parameters may stand for: a question that can succeed for some of them only would leave the code that follows it unchecked"
+
+// askedOfAny offers another way to ask the value of the type xt for a t, where the type of the one or
+// the other says too little: an `any` holds a value of every type.
+func (c *checker) askedOfAny(xt types.Type, t types.Type, value int32) []string {
+	T := &c.info.Types
+	for _, x := range []types.Type{xt, t} {
+		if c.flaw(x, c.info.Any).Kind != types.NoFlaw || T.HoldsBorrow(x) || T.OfOneGoroutine(x) {
+			return []string{}
+		}
+	}
+	return []string{"ask a value of the type `any`, which may hold every type: give `" + c.text(value) + "` to a function with a parameter `v any`, and write `v.(" + c.typeName(t) + ")` there"}
+}
+
+// answeredForSome reports a question that can succeed for some type arguments only: says is what is
+// asked, only for which types it is so, and where says what can never happen for the others.
+func (c *checker) answeredForSome(d diag.Diagnostic, says string, only string, xt types.Type, t types.Type, value int32, where string) {
+	d.Message = says + " " + only
+	d.Primary.Text = "for any other type argument, " + where
+	d.Notes = append(d.Notes, checkedOnce)
+	d.Help = c.askedOfAny(xt, t, value)
+	c.report(d)
+}
+
 // canHold checks that a value of the interface type xt may hold what a type assertion
 // or a case of a type switch asks for, and reports a question that has only one answer.
+// In a function with type parameters that is so for a question that can succeed for some
+// types only: the code that follows it would be checked in no form of the function.
 // at is the type that is asked for, value the expression that is asked, and where says
 // what can never happen.
 func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, where string) bool {
@@ -1360,19 +1599,16 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		return false
 	}
 	if T.IsUnion(xt) {
-		found := false
-		for i := 0; i < T.NumMembers(xt); i++ {
-			m := T.Member(xt, i)
-			if !c.isA(m, t) {
-				continue
-			}
-			found = true
-			if T.IsDynamic(t) {
-				c.stores(m) // what is found is an interface value that holds it
-			}
+		found := c.foundAs(xt, t)
+		if T.IsDynamic(t) && c.depends != 0 && (T.Mentions(xt) || T.Mentions(t)) {
+			c.paramAsks = append(c.paramAsks, memberAsk{from: c.depends, holder: xt, asked: t})
 		}
 		if found {
 			return !c.seenAsMethods(xt, t, at, value)
+		}
+		if only := c.memberOnlyFor(xt, t); only != "" {
+			c.answeredForSome(d, "a member of `"+c.typeName(xt)+"` "+pick(T.IsDynamic(t), "implements `"+c.typeName(t)+"`", "is "+c.a(t)), only, xt, t, value, where)
+			return false
 		}
 		if !T.IsInterface(t) {
 			c.notAMember(at, t, xt, value, where)
@@ -1385,11 +1621,12 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		} else {
 			d.Message = "no member of `" + c.typeName(xt) + "` implements `" + c.typeName(t) + "`"
 			first := T.Member(xt, 0)
-			d.Notes = append(d.Notes, "for one, `"+c.typeName(first)+"` "+c.lack(first, t, c.flaw(first, t)).reason)
+			d.Notes = append(d.Notes, "for one, `"+c.typeName(first)+"` "+c.lack(first, t, c.lasting(first, t)).reason)
 		}
 		c.report(d)
 		return false
 	}
+	c.looksFor(xt, t)
 	switch {
 	case T.IsUnion(t):
 		for i := 0; i < T.NumMembers(t); i++ {
@@ -1397,11 +1634,19 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 				return true
 			}
 		}
+		only := ""
+		for i := 0; i < T.NumMembers(t); i++ {
+			only = either(only, c.onlyFor(T.Member(t, i), xt))
+		}
+		if only != "" {
+			c.answeredForSome(d, "a member of `"+c.typeName(t)+"` implements `"+c.typeName(xt)+"`", only, xt, t, value, where)
+			return false
+		}
 		first := T.Member(t, 0)
 		d.Message = "no member of `" + c.typeName(t) + "` implements `" + c.typeName(xt) + "`"
 		d.Notes = []string{
 			c.a(xt) + " holds a value of a type that implements it, and " + c.a(t) + " holds exactly one of: " + c.members(t),
-			"for one, `" + c.typeName(first) + "` " + c.lack(first, xt, c.flaw(first, xt)).reason,
+			"for one, `" + c.typeName(first) + "` " + c.lack(first, xt, c.lasting(first, xt)).reason,
 		}
 		c.report(d)
 		return false
@@ -1409,9 +1654,10 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		for i := 0; i < T.NumIMethods(t); i++ {
 			m := T.IMethod(t, i)
 			k := T.IMethodIndex(xt, m.Name, m.Pkg)
-			if k < 0 || T.SameButWhole(T.IMethod(xt, k).Sig, m.Sig) {
+			if k < 0 || c.sameForSome(T.IMethod(xt, k).Sig, m.Sig) {
 				// One method stands for both where the two differ only in which
-				// parameters are the caller's variable: one that takes `inout`.
+				// parameters are the caller's variable: one that takes `inout`. Where a
+				// type parameter stands in one of them, they may be the same for some type.
 				continue
 			}
 			d.Message = "no type implements both `" + c.typeName(xt) + "` and `" + c.typeName(t) + "`"
@@ -1421,9 +1667,13 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		}
 		return true
 	}
-	f := c.flaw(t, xt)
+	f := c.lasting(t, xt)
 	if f.Kind == types.NoFlaw {
 		return true
+	}
+	if only := c.onlyFor(t, xt); only != "" {
+		c.answeredForSome(d, "`"+c.text(value)+"` holds "+c.a(t), only, xt, t, value, where)
+		return false
 	}
 	l := c.lack(t, xt, f)
 	if l.told {
@@ -1431,24 +1681,45 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 	}
 	d.Message = "`" + c.text(value) + "` never holds " + c.a(t) + ": `" + c.typeName(t) + "` does not implement `" + c.typeName(xt) + "`"
 	d.Primary.Text = "`" + c.typeName(t) + "` " + l.reason
+	if l.reason == "" {
+		d.Primary.Text = l.limit
+	}
 	d.Related = append(d.Related, l.related...)
 	notes := []string{c.a(xt) + " holds a value of a type that implements it; " + strings.ToLower(where[:1]) + where[1:] + " because no such value is " + c.a(t)}
 	notes = append(notes, l.notes...)
 	d.Notes = notes
 	d.Help, d.Fixes = l.help, l.fixes
+	if p := T.Elem(t); T.IsParam(t) || T.IsShared(t) && T.IsParam(p) {
+		// The type arguments decide, and here nothing is known of them.
+		d.Message = "nothing says that `" + c.typeName(t) + "` implements `" + c.typeName(xt) + "`, so `" + c.text(value) + "` cannot be asked for " + c.a(t)
+		d.Notes[0] = c.a(xt) + " holds a value of a type that implements it"
+		switch {
+		case f.Kind == types.HoldsError:
+			d.Help = []string{"if no result type has to be asked for, give `" + c.typeName(t) + "` the constraint `any`: it then stands for none"}
+		case T.IsShared(t):
+			d.Help = c.askedOfAny(xt, t, value)
+		}
+	}
 	c.report(d)
 	return false
 }
 
 // notAMember reports a type that a union can never hold.
 func (c *checker) notAMember(at int32, t types.Type, union types.Type, value int32, where string) {
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.NotAMember,
 		Message: "`" + c.typeName(t) + "` is not a member of `" + c.typeName(union) + "`",
 		Primary: diag.Label{Span: c.span(at), Text: where},
 		Related: []diag.Label{{Span: c.span(value), Text: "this is " + c.a(union)}},
 		Notes:   []string{c.a(union) + " holds exactly one of: " + c.members(union)},
-	})
+	}
+	if c.info.Types.IsParam(t) {
+		d.Message = "`" + c.text(value) + "` cannot be asked for " + c.a(t) + ", which is a type parameter"
+		d.Primary.Text = "nothing says which member of `" + c.typeName(union) + "` this is"
+		d.Notes = append(d.Notes, checkedOnce)
+		d.Help = c.askedOfAny(union, t, value)
+	}
+	c.report(d)
 }
 
 // notAUnion reports a type assertion or a type switch on a value whose type is known

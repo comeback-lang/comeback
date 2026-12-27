@@ -1,0 +1,15 @@
+error[E0216]: the value of `other` depends on itself
+  at fail/instance_initialization_cycle_by_constraint.cb:15:5
+   |
+ 7 | func (l Late) Name() string {
+   |               ~~~~ `Late.Name` reads `other`
+  ...
+15 | var other = quiet[Late]("o")
+   |     ^^^^^ to compute `other`, `quiet[Late]` is called
+16 |
+17 | func quiet[T Namer](x T) string {
+   |      ~~~~~ `quiet[Late]` may call `Late.Name`, which the constraint of a type parameter asks for
+   |
+note: a package variable is initialized after the variables its value uses, directly or through the functions it calls; here that order has no start
+
+cb: found 1 error; run `cb explain E0216` to read more about it

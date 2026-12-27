@@ -193,7 +193,8 @@ func (t Table) unify(x Type, y Type, params []Type, bound []Type, fixed []bool, 
 			if t.ParamMode(x, i) != t.ParamMode(y, i) {
 				return false
 			}
-			if !loose && t.ParamWhole(x, i) != t.ParamWhole(y, i) {
+			if !loose && t.ParamWhole(x, i) != t.ParamWhole(y, i) && (t.ParamWhole(x, i) || !t.WholeFor(t.elems[int(n.first)+i], t.ParamMode(x, i), t.elems[int(m.first)+i])) {
+				// An `inout T` is an `inout var` parameter where `T` stands for a slice.
 				return false
 			}
 			if !loose && t.ParamReads(x, i) != t.ParamReads(y, i) && !t.Mentions(t.elems[int(n.first)+i]) {

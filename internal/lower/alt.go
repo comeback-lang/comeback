@@ -796,6 +796,12 @@ type found struct {
 // is set when what is found is borrowed to be written: an interface value that is seen
 // as another interface type then holds the address of what the first holds.
 func (l *lowerer) ask(held int32, xt types.Type, t types.Type, write bool, span source.Span) []found {
+	return l.waysTo(held, xt, t, write, false, span)
+}
+
+// waysTo is ask, and with look set only the answer is wanted: what is found stays in held, and the
+// value of a way is not to be used.
+func (l *lowerer) waysTo(held int32, xt types.Type, t types.Type, write bool, look bool, span source.Span) []found {
 	T := &l.info.Types
 	ways := []found{}
 	if T.IsUnion(xt) {
@@ -827,6 +833,11 @@ func (l *lowerer) ask(held int32, xt types.Type, t types.Type, write bool, span 
 		}
 		hit, miss := l.block(), l.block()
 		l.end(mir.Term{Kind: mir.TermIs, A: mir.Copy(mir.LocalPlace(held), xt), Type: t, Then: hit, Else: miss, Span: span})
+		if look {
+			l.cur = miss
+			ways = append(ways, found{block: hit})
+			return ways
+		}
 		l.cur = hit
 		local := l.temp(t, span)
 		a := mir.Move(mir.LocalPlace(held), xt)
@@ -1013,7 +1024,7 @@ func (l *lowerer) typeSwitch(node int32) {
 		for j := 0; j < l.tree.ListLen(c.A); j++ {
 			t := l.nodeType(l.tree.ListAt(c.A, j))
 			if !T.IsUnion(xt) {
-				ways := l.ask(held, xt, t, obj != 0 && amp && l.obj(obj).Written, c.Span)
+				ways := l.waysTo(held, xt, t, obj != 0 && amp && l.obj(obj).Written, !narrowed, c.Span)
 				next := l.cur
 				for _, way := range ways {
 					l.cur = way.block

@@ -236,7 +236,7 @@ func (c *checker) tooDeepOnce(at int32, by types.Selection, in int32) {
 		if recv := c.gdecls[g.generic-1].recv; recv != 0 && c.gdecls[recv-1].name != name {
 			owner, makes = c.gdecls[recv-1].name, "whose type argument holds the type the method belongs to"
 		}
-		every := "one `" + g.Name + "` is made for each instance of `" + owner + "` that is stored in an interface, since a call through the interface may reach it"
+		every := "one `" + g.Name + "` is made for each instance of `" + owner + "` that is stored in an interface value, or that one is asked for, since a call through the interface may reach it"
 		if g.Name == "cleanup" {
 			every = "one `cleanup` is made for each instance of `" + owner + "` that the program makes a value of, since it runs wherever such a value dies"
 		}

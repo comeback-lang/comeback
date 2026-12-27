@@ -1,0 +1,23 @@
+package main
+
+// The constraint of T asks for a method, and an instance is taken to call it, whether it does or not.
+// The message says no more than that.
+type Late string
+
+func (l Late) Name() string {
+	return string(l) + other
+}
+
+type Namer interface {
+	Name() string
+}
+
+var other = quiet[Late]("o")
+
+func quiet[T Namer](x T) string {
+	return "quiet"
+}
+
+func main() {
+	println(other)
+}

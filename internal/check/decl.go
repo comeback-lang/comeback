@@ -2781,6 +2781,9 @@ func (c *checker) initCycle(specs []int32, needs [][]int, done []bool, start int
 			}
 			return "`" + this.Name + "` calls a method through an interface, and it may be `" + next.Name + "`"
 		}
+		if c.boundUse[edge{from: path[i], to: path[(i+1)%len(path)]}] {
+			return "`" + this.Name + "` may call `" + next.Name + "`, which the constraint of a type parameter asks for"
+		}
 		switch {
 		case this.Kind == ObjVar && next.Kind == ObjVar && path[i] == path[(i+1)%len(path)]:
 			return "`" + this.Name + "` is read to compute its own value"

@@ -1,0 +1,219 @@
+error[E0608]: no member of `AorB` implements `Adder[T]`
+  at fail/gentype_question_with_one_answer.cb:32:49
+   |
+32 | func union[T copyable](u AorB) bool { return u.(Adder[T]) != none }
+   |                                              ~ this is an `AorB`
+   |                                                 ^^^^^^^^ this type assertion can never succeed
+   |
+note: an `AorB` holds exactly one of: `A`, `B`
+note: for one, `A` has the method `Add` with another signature
+
+error[E0608]: no member of `CorA` implements `Both[T]`
+  at fail/gentype_question_with_one_answer.cb:34:50
+   |
+34 | func second[T copyable](u CorA) bool { return u.(Both[T]) != none }
+   |                                               ~ this is a `CorA`
+   |                                                  ^^^^^^^ this type assertion can never succeed
+   |
+note: a `CorA` holds exactly one of: `C`, `A`
+note: for one, `C` has no method `Name`
+
+error[E0608]: `a` never holds a `B`: `B` does not implement `Adder[T]`
+  at fail/gentype_question_with_one_answer.cb:36:55
+   |
+ 4 |     Add() T
+   |     ~~~~~~~ the interface asks for `Add() T`
+  ...
+36 | func missing[T copyable](a Adder[T]) bool { return a.(B) != none }
+   |                                                    ~ this is an `Adder[T]`
+   |                                                       ^ `B` has no method `Add`
+   |
+note: an `Adder[T]` holds a value of a type that implements it; this type assertion can never succeed because no such value is a `B`
+help: a method of `B` cannot name a type parameter of this function: only a type with a type parameter that stands for the same type can have `Add() T` for all of them
+
+error[E0608]: `a` never holds an `A`: `A` does not implement `Adder[T]`
+  at fail/gentype_question_with_one_answer.cb:38:55
+   |
+ 4 |     Add() T
+   |     ~~~~~~~ the interface asks for `Add() T`
+  ...
+16 | func (a A) Add(more int) int { return a.v + more }
+   |            ~~~~~~~~~~~~~~~~~ `A` has `Add(int) int`
+  ...
+38 | func differs[T copyable](a Adder[T]) bool { return a.(A) != none }
+   |                                                    ~ this is an `Adder[T]`
+   |                                                       ^ `A` has the method `Add` with another signature
+   |
+note: an `Adder[T]` holds a value of a type that implements it; this type assertion can never succeed because no such value is an `A`
+
+error[E0608]: no member of `AorB` implements `Adder[T]`
+  at fail/gentype_question_with_one_answer.cb:40:53
+   |
+40 | func whole[T copyable](a Adder[T]) bool { return a.(AorB) != none }
+   |                                                  ~ this is an `Adder[T]`
+   |                                                     ^^^^ this type assertion can never succeed
+   |
+note: an `Adder[T]` holds a value of a type that implements it, and an `AorB` holds exactly one of: `A`, `B`
+note: for one, `A` has the method `Add` with another signature
+
+error[E0608]: no type implements both `Adder[T]` and `interface{ Add(int) int }`
+  at fail/gentype_question_with_one_answer.cb:42:55
+   |
+42 | func another[T copyable](a Adder[T]) bool { return a.(interface { Add(more int) int }) != none }
+   |                                                    ~ this is an `Adder[T]`
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this type assertion can never succeed
+   |
+note: `Adder[T]` asks for `Add() T`, and `interface{ Add(int) int }` for `Add(int) int`; a type has one method of each name
+
+error[E0608]: nothing says that `T` implements `Adder[int]`, so `a` cannot be asked for a `T`
+  at fail/gentype_question_with_one_answer.cb:45:56
+   |
+ 4 |     Add() T
+   |     ~~~~~~~ the interface asks for `Add() int`
+  ...
+45 | func itself[T copyable](a Adder[int]) bool { return a.(T) != none }
+   |                                                     ~ this is an `Adder[int]`
+   |                                                        ^ `T` has no method `Add`
+   |
+note: an `Adder[int]` holds a value of a type that implements it
+note: a value of the type parameter `T` has the methods its constraint lists, and no others: the function is checked once, for every type it may stand for
+help: list `Add` in the constraint of `T`, as the interface asks for it
+
+error[E0601]: `u` cannot be asked for a `T`, which is a type parameter
+  at fail/gentype_question_with_one_answer.cb:47:50
+   |
+47 | func member[T copyable](u CorA) bool { return u.(T) != none }
+   |                                               ~ this is a `CorA`
+   |                                                  ^ nothing says which member of `CorA` this is
+   |
+note: a `CorA` holds exactly one of: `C`, `A`
+note: a function is checked once, for all the types that its type parameters may stand for: a question that can succeed for some of them only would leave the code that follows it unchecked
+help: ask a value of the type `any`, which may hold every type: give `u` to a function with a parameter `v any`, and write `v.(T)` there
+
+error[E0608]: a member of `CorA` implements `Adder[T]` only where `T` is `string`
+  at fail/gentype_question_with_one_answer.cb:57:48
+   |
+57 | func some[T copyable](u CorA) bool { return u.(Adder[T]) != none }
+   |                                             ~ this is a `CorA`
+   |                                                ^^^^^^^^ for any other type argument, this type assertion can never succeed
+   |
+note: a function is checked once, for all the types that its type parameters may stand for: a question that can succeed for some of them only would leave the code that follows it unchecked
+help: ask a value of the type `any`, which may hold every type: give `u` to a function with a parameter `v any`, and write `v.(Adder[T])` there
+
+error[E0608]: `a` holds a `C` only where `T` is `string`
+  at fail/gentype_question_with_one_answer.cb:60:11
+   |
+60 |     c := &a.(C) or { return "" }
+   |           ~ this is an `Adder[T]`
+   |              ^ for any other type argument, this type assertion can never succeed
+   |
+note: a function is checked once, for all the types that its type parameters may stand for: a question that can succeed for some of them only would leave the code that follows it unchecked
+help: ask a value of the type `any`, which may hold every type: give `a` to a function with a parameter `v any`, and write `v.(C)` there
+
+error[E0608]: a member of `CorA` implements `Adder[T]` only where `T` is `string`
+  at fail/gentype_question_with_one_answer.cb:64:54
+   |
+64 | func either[T copyable](a Adder[T]) bool { return a.(CorA) != none }
+   |                                                   ~ this is an `Adder[T]`
+   |                                                      ^^^^ for any other type argument, this type assertion can never succeed
+   |
+note: a function is checked once, for all the types that its type parameters may stand for: a question that can succeed for some of them only would leave the code that follows it unchecked
+help: ask a value of the type `any`, which may hold every type: give `a` to a function with a parameter `v any`, and write `v.(CorA)` there
+
+error[E0602]: this type switch does not cover every member of `Pairs`
+  at fail/gentype_question_with_one_answer.cb:67:9
+   |
+67 |     switch p.(type) {
+   |            ^^^^^^^^ no case for `Pair[int]`, `Pair[string]` and `A`
+   |
+note: a type switch over a union has a case for every member, or a `default`; that is how the compiler shows every place a new member has to be dealt with
+help: add a case for `Pair[int]`, `Pair[string]` and `A`, or a `default:`
+
+error[E0608]: a member of `Pairs` is a `Pair[T]` only for some type arguments
+  at fail/gentype_question_with_one_answer.cb:68:7
+   |
+67 |     switch p.(type) {
+   |            ~ this is a `Pairs`
+68 |     case Pair[T]:
+   |          ^^^^^^^ for any other type argument, this case can never be chosen
+   |
+note: a function is checked once, for all the types that its type parameters may stand for: a question that can succeed for some of them only would leave the code that follows it unchecked
+help: ask a value of the type `any`, which may hold every type: give `p` to a function with a parameter `v any`, and write `v.(Pair[T])` there
+
+error[E0608]: `a` never holds a `Bare[T]`: `Bare[T]` does not implement `Adder[T]`
+  at fail/gentype_question_with_one_answer.cb:83:52
+   |
+ 4 |     Add() T
+   |     ~~~~~~~ the interface asks for `Add() T`
+  ...
+83 | func bare[T copyable](a Adder[T]) bool { return a.(Bare[T]) != none }
+   |                                                 ~ this is an `Adder[T]`
+   |                                                    ^^^^^^^ `Bare[T]` has no method `Add`
+   |
+note: an `Adder[T]` holds a value of a type that implements it; this type assertion can never succeed because no such value is a `Bare[T]`
+help: declare the method on `Bare`, for every instance of it: `func (x Bare[U]) Add() U { ... }`
+
+error[E0608]: `a` never holds a `Mixed[int]`: `Mixed[int]` does not implement `Adder[T]`
+  at fail/gentype_question_with_one_answer.cb:85:53
+   |
+ 4 |     Add() T
+   |     ~~~~~~~ the interface asks for `Add() T`
+  ...
+85 | func mixed[T copyable](a Adder[T]) bool { return a.(Mixed[int]) != none }
+   |                                                  ~ this is an `Adder[T]`
+   |                                                     ^^^^^^^^^^ `Mixed[int]` has no method `Add`
+   |
+note: an `Adder[T]` holds a value of a type that implements it; this type assertion can never succeed because no such value is a `Mixed[int]`
+help: a method of `Mixed[U]` cannot name a type parameter of this function: only a type with a type parameter that stands for the same type can have `Add() T` for all of them
+
+error[E0608]: a member of `interface{ Pair[T] | A }` is a `Pair[U]` only for some type arguments
+  at fail/gentype_question_with_one_answer.cb:87:83
+   |
+87 | func turned[T copyable, U copyable](u interface { Pair[T] | A }) bool { return u.(Pair[U]) != none }
+   |                                                                                ~ this is an `interface{ Pair[T] | A }`
+   |                                                                                   ^^^^^^^ for any other type argument, this type assertion can never succeed
+   |
+note: a function is checked once, for all the types that its type parameters may stand for: a question that can succeed for some of them only would leave the code that follows it unchecked
+help: ask a value of the type `any`, which may hold every type: give `u` to a function with a parameter `v any`, and write `v.(Pair[U])` there
+
+error[E0608]: `a` never holds a `C`: `C` does not implement `Adder[T]`
+  at fail/gentype_question_with_one_answer.cb:90:60
+   |
+ 4 |     Add() T
+   |     ~~~~~~~ the interface asks for `Add() T`
+  ...
+26 | func (c C) Add() string { return c.v }
+   |            ~~~~~~~~~~~~ `C` has `Add() string`
+  ...
+90 | func numbers[T int | float64](a Adder[T]) bool { return a.(C) != none }
+   |                                                         ~ this is an `Adder[T]`
+   |                                                            ^ `C` has the method `Add` with another signature
+   |
+note: an `Adder[T]` holds a value of a type that implements it; this type assertion can never succeed because no such value is a `C`
+
+error[E0608]: nothing says that `T` implements `any`, so `a` cannot be asked for a `T`
+  at fail/gentype_question_with_one_answer.cb:93:51
+   |
+93 | func result[T returnable](a any) bool { return a.(T) != none }
+   |             ~ `T` is declared here, with the constraint `returnable`
+   |                                                ~ this is an `any`
+   |                                                   ^ `T` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: an `any` holds a value of a type that implements it
+note: `returnable` admits result types such as `int ! error`; an interface value holds a value that is there, and a result stored in one would look like any other value
+help: if no result type has to be asked for, give `T` the constraint `any`: it then stands for none
+
+error[E0608]: nothing says that `shared T` implements `Adder[int]`, so `a` cannot be asked for a `shared T`
+  at fail/gentype_question_with_one_answer.cb:95:57
+   |
+ 4 |     Add() T
+   |     ~~~~~~~ the interface asks for `Add() int`
+  ...
+95 | func owned[T Adder[int]](a Adder[int]) bool { return a.(shared T) != none }
+   |                                                      ~ this is an `Adder[int]`
+   |                                                         ^^^^^^^^ its method `Add` is one of a `T`, which may stand for an interface type
+   |
+note: an `Adder[int]` holds a value of a type that implements it
+help: ask a value of the type `any`, which may hold every type: give `a` to a function with a parameter `v any`, and write `v.(shared T)` there
+
+cb: found 19 errors; run `cb explain E0608` to read more about the first
