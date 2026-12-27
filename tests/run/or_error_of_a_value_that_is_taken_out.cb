@@ -1,0 +1,93 @@
+package main
+
+// An `or` that only looks at a value turns out to take it out where a part of it is given
+// away. The block has the error under its name either way.
+
+type Leaf struct {
+	name string
+	xs   []int
+}
+
+func (l inout Leaf) Grow() { l.xs = append(l.xs, len(l.xs)) }
+
+type Pair struct {
+	a Leaf
+	b Leaf
+}
+
+type Code int
+
+func pair(name string, fails bool) Pair ! string {
+	if fails {
+		return name + " is missing"
+	}
+	return Pair{a: Leaf{name: name + ".a", xs: []int{1}}, b: Leaf{name: name + ".b", xs: []int{1, 2}}}
+}
+
+func coded(fails bool) Pair ! Code {
+	if fails {
+		return Code(7)
+	}
+	return Pair{a: Leaf{name: "coded", xs: []int{}}, b: Leaf{name: "coded", xs: []int{}}}
+}
+
+func eat(l sink Leaf) { println("eat", l.name, len(l.xs)) }
+
+func look(l Leaf) int { return len(l.xs) }
+
+func inLiteral(fails bool) {
+	o := pair("literal", fails)
+	g := func() {
+		eat((o or { println("err", err); return }).b)
+	}
+	g()
+}
+
+func named(fails bool) {
+	o := coded(fails)
+	g := func() int {
+		eat((o or e { println("code", int(e)); return int(e) }).a)
+		return 0
+	}
+	println(g())
+}
+
+func written(fails bool) {
+	o := pair("written", fails)
+	g := func() {
+		eat((o or { err = err + "!"; println("err", err); return }).a)
+	}
+	g()
+}
+
+func kept(fails bool) func() {
+	o := pair("kept", fails)
+	n := look((o or { return func() { println("kept err", err) } }).a)
+	return func() { println("kept", n) }
+}
+
+func lent(o Pair ! string) {
+	println((o or { println("lent err", err); return }).a.name)
+}
+
+func passed(fails bool) int ! string {
+	o := pair("passed", fails)
+	g := func() int ! string {
+		l := (o or return).b
+		return len(l.xs)
+	}
+	return g()
+}
+
+func main() {
+	for _, fails := range []bool{false, true} {
+		inLiteral(fails)
+		named(fails)
+		written(fails)
+		f := kept(fails)
+		f()
+		o := pair("lent", fails)
+		lent(o)
+		println(passed(fails) or { println("passed err", err); -1 })
+	}
+}

@@ -1,0 +1,15 @@
+eat literal.b 2
+eat coded 0
+0
+eat written.a 1
+kept 1
+lent.a
+2
+err literal is missing
+code 7
+7
+err written is missing!
+kept err kept is missing
+lent err lent is missing
+passed err passed is missing
+-1

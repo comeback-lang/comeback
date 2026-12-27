@@ -1637,8 +1637,10 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		if failing {
 			o.Type = T.Err(x.typ)
 		}
-		if x.amp && x.called == 0 && x.mode != modeInvalid {
-			// The error stays where it is: the block sees it through a borrow.
+		if x.amp && x.called == 0 && x.mode != modeInvalid && !(c.lookedInto[node] && T.IsCopy(o.Type)) {
+			// The error stays where it is: the block sees it through a borrow. An `or` that only
+			// looks, where the program wrote no `&`, copies an error of a copy type: it may turn
+			// out later to take the value out of its place all the same (see takeOut).
 			o.Borrow, o.ReadOnly, o.Source, o.From = true, c.sealed(x.root, n.A), x.root, n.A
 		}
 		if n.B != 0 {

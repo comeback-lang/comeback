@@ -227,7 +227,7 @@ func growersOf(table types.Table, ints types.Type) (Program, types.Type) {
 		},
 		Blocks: []Block{
 			{Stmts: []Stmt{spare}, Term: lend(growFill, 0, 1)},
-			{Stmts: []Stmt{spare}, Term: lend(growPut, 1, 2)},
+			{Stmts: []Stmt{spare, {Kind: StmtBorrow, Dest: LocalPlace(1), Base: LocalPlace(0), Mut: true}}, Term: lend(growPut, 1, 2)},
 			{Stmts: []Stmt{}, Term: Term{Kind: TermReturn}},
 		},
 	}

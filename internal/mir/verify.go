@@ -87,6 +87,7 @@ func VerifyEach(p Program) Findings {
 			// Only a function that is well formed can be followed along its paths.
 			v.once()
 			v.fresh()
+			v.bound()
 			v.alive()
 			v.ownership(i)
 			v.borrowing()
