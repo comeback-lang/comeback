@@ -14,14 +14,12 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/build"
-	"github.com/comeback-lang/comeback/internal/diag"
-	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 )
 
-// mutantBatch is how many mutants are given to the model at once. The JSON of a program
-// takes about 65 KB, so a batch keeps what is on disk small however many mutants run.
+// mutantBatch is how many mutants are lowered and judged at once: enough to keep every
+// processor at work, and few enough that the programs of a batch fit in memory.
 const mutantBatch = 250
 
 // mutable is a run program of one file, with its syntax tree, that mutants are made from.
@@ -75,19 +73,19 @@ type mutation struct {
 // mutant is written as one file, and so is a must fail case the type checker rejects.
 func mutableRuns(t *testing.T, model string) []mutable {
 	t.Helper()
-	dir := t.TempDir()
-	programs := []mutable{}
+	corpus := []proofCase{}
 	for _, c := range proofCorpus(t) {
-		if len(c.targets) != 1 || !strings.HasSuffix(c.targets[0], ".cb") {
-			continue
+		if len(c.targets) == 1 && strings.HasSuffix(c.targets[0], ".cb") {
+			corpus = append(corpus, c)
 		}
-		lowered, diags := build.Lowered(c.targets)
-		if len(diags) > 0 {
-			if c.expected == "" {
-				t.Fatalf("%s does not lower", c.name)
-			}
-			continue
-		}
+	}
+	_, lowered := lowerCorpus(t, corpus)
+	if len(lowered) == 0 {
+		t.Fatal("the corpus gives the mutator no program")
+	}
+	verdicts := modelVerdicts(t, model, lowered)
+	programs := []mutable{}
+	for _, c := range lowered {
 		data, err := os.ReadFile(c.targets[0])
 		if err != nil {
 			t.Fatal(err)
@@ -98,21 +96,13 @@ func mutableRuns(t *testing.T, model string) []mutable {
 		if len(diags)+len(parseDiags) > 0 {
 			t.Fatalf("%s does not parse", c.name)
 		}
-		if err := os.WriteFile(filepath.Join(dir, c.name+".json"), []byte(mir.JSON(lowered)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		programs = append(programs, mutable{name: c.name, text: string(data), file: file, tree: tree, inScope: map[string]bool{}})
-	}
-	if len(programs) == 0 {
-		t.Fatal("the corpus gives the mutator no program")
-	}
-	verdicts := modelVerdicts(t, model, dir)
-	for _, p := range programs {
-		for _, v := range verdicts[p.name+".json"] {
+		p := mutable{name: c.name, text: string(data), file: file, tree: tree, inScope: map[string]bool{}}
+		for _, v := range verdicts[c.name] {
 			if v.kind != "outside" {
 				p.inScope[v.name] = true
 			}
 		}
+		programs = append(programs, p)
 	}
 	return programs
 }
@@ -390,25 +380,35 @@ func envCount(t *testing.T, name string, def int) int {
 	return n
 }
 
-// lowerMutant lowers the program in path as cb build does. A panic of the compiler is a
-// finding of its own, and fails the test with the mutant that caused it.
-func lowerMutant(t *testing.T, path string, what string, text string) (program mir.Program, diags []diag.Diagnostic) {
-	t.Helper()
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("cb panics on a mutant (%s): %v\n%s", what, r, text)
-		}
-	}()
-	return build.Lowered([]string{path})
+// mutant is a program that one change was made to, with the change, and with the MIR that it
+// lowers to.
+type mutant struct {
+	loweredCase // named as run.clone.cb#17, the program and the number of the mutant
+	kind        mutationKind
+	what        string
+	text        string
+	refused     bool   // a pass before the ownership checker refuses it
+	problem     string // what kept it from being lowered at all, and "" otherwise
 }
 
-// mutant is a mutant that lowered, with what it changes.
-type mutant struct {
-	name    string // as run.clone.cb#17, the program and the number of the mutant
-	kind    mutationKind
-	what    string
-	text    string
-	program mir.Program
+// lower lowers the mutant as cb build does, from a file in dir. A panic of the compiler is a
+// finding of its own.
+func (m *mutant) lower(dir string) {
+	defer func() {
+		if r := recover(); r != nil {
+			m.problem = fmt.Sprintf("cb panics on a mutant (%s: %s): %v\n%s", m.name, m.what, r, m.text)
+		}
+	}()
+	path := filepath.Join(dir, m.name+".cb")
+	if err := os.WriteFile(path, []byte(m.text), 0o644); err != nil {
+		m.problem = err.Error()
+		return
+	}
+	program, diags := build.Lowered([]string{path})
+	m.program, m.refused = program, len(diags) > 0
+	if err := os.Remove(path); err != nil {
+		m.problem = err.Error()
+	}
 }
 
 // TestProofMutants gives the model the mutants of decision 12 of the plan of the proof.
@@ -433,76 +433,72 @@ func TestProofMutants(t *testing.T) {
 	}
 	shuffle(candidates, uint64(seed))
 
-	src := filepath.Join(t.TempDir(), "mutant.cb")
 	dir := t.TempDir()
 	seen := map[uint64]bool{}
 	tally := newOracleTally()
-	tried, refused, rejecting, rejectingInScope, judged := 0, 0, 0, 0, 0
-	batch := []mutant{}
+	drawn, tried, refused, rejecting, rejectingInScope, judged := 0, 0, 0, 0, 0, 0
 	failed := []mutant{}
 	kinds := map[mutationKind]*kindTally{}
 	for k := dropStatement; k < mutationKinds; k++ {
 		kinds[k] = &kindTally{}
 	}
-	flush := func() {
-		if len(batch) == 0 {
-			return
+	for judged < want && drawn < len(candidates) {
+		// What is drawn, and what is judged, does not depend on the size of a batch.
+		batch := []mutant{}
+		for drawn < len(candidates) && len(batch) < mutantBatch {
+			c := candidates[drawn]
+			drawn++
+			p := programs[c.program]
+			text, what := p.apply(c)
+			h := fnv.New64a()
+			h.Write([]byte(text))
+			if seen[h.Sum64()] {
+				continue
+			}
+			seen[h.Sum64()] = true
+			tried++
+			m := mutant{kind: c.kind, what: what, text: text}
+			m.name = p.name + "#" + strconv.Itoa(tried)
+			batch = append(batch, m)
 		}
-		verdicts := modelVerdicts(t, model, dir)
-		for i, m := range batch {
-			before := len(tally.disagreements)
-			inScope, rejects := tally.judge(t, m.name+" ("+m.what+")", m.program, verdicts["m"+strconv.Itoa(i)+".json"])
+		sideBySide(len(batch), func(i int) { batch[i].lower(dir) })
+		mutants := []mutant{}
+		lowered := []loweredCase{}
+		for _, m := range batch {
+			if judged+len(mutants) == want {
+				break
+			}
+			if m.problem != "" {
+				t.Fatal(m.problem)
+			}
+			if m.refused {
+				kinds[m.kind].refused++
+				refused++
+				continue
+			}
+			mutants = append(mutants, m)
+			lowered = append(lowered, m.loweredCase)
+		}
+		if len(mutants) == 0 {
+			continue
+		}
+		for i, j := range judgeAll(t, model, lowered) {
+			m := mutants[i]
 			kinds[m.kind].judged++
-			if rejects {
+			if j.rejects {
 				kinds[m.kind].rejecting++
 				rejecting++
-				if inScope {
+				if j.inScope {
 					rejectingInScope++
 				}
 			}
-			if len(tally.disagreements) > before {
+			tally.add(j.tally)
+			if len(j.tally.disagreements) > 0 {
 				failed = append(failed, m)
 			}
-			if err := os.Remove(filepath.Join(dir, "m"+strconv.Itoa(i)+".json")); err != nil {
-				t.Fatal(err)
-			}
 		}
-		judged += len(batch)
-		batch = batch[:0]
+		judged += len(mutants)
 	}
-	for _, c := range candidates {
-		if judged+len(batch) == want {
-			break
-		}
-		p := programs[c.program]
-		text, what := p.apply(c)
-		h := fnv.New64a()
-		h.Write([]byte(text))
-		if seen[h.Sum64()] {
-			continue
-		}
-		seen[h.Sum64()] = true
-		tried++
-		if err := os.WriteFile(src, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		lowered, diags := lowerMutant(t, src, p.name+": "+what, text)
-		if len(diags) > 0 {
-			kinds[c.kind].refused++
-			refused++
-			continue
-		}
-		name := p.name + "#" + strconv.Itoa(tried)
-		path := filepath.Join(dir, "m"+strconv.Itoa(len(batch))+".json")
-		if err := os.WriteFile(path, []byte(mir.JSON(lowered)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		batch = append(batch, mutant{name: name, kind: c.kind, what: what, text: text, program: lowered})
-		if len(batch) == mutantBatch {
-			flush()
-		}
-	}
-	flush()
 
 	report := []string{
 		fmt.Sprintf("seed %d: %d mutants judged; %d more were refused before the ownership checker, of %d changes the mutator can make",

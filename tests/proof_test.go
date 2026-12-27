@@ -12,9 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/build"
@@ -119,43 +122,105 @@ func expectsOwnershipError(expected string) bool {
 	return false
 }
 
+// sideBySide calls do once with each number below n, as many at a time as there are
+// processors, and returns when all the calls have. The order of the calls is not fixed, so
+// a call leaves what it finds in a place of its own.
+func sideBySide(n int, do func(i int)) {
+	var next atomic.Int64
+	var workers sync.WaitGroup
+	for range min(n, runtime.GOMAXPROCS(0)) {
+		workers.Go(func() {
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				do(i)
+			}
+		})
+	}
+	workers.Wait()
+}
+
 // loweredCase is a program of the corpus with the MIR that cb lowers it to.
 type loweredCase struct {
 	proofCase
 	program mir.Program
 }
 
-// writeCorpusJSON lowers every program of the corpus and writes its MIR as JSON into
-// dir, one file a program, named as the case with .json added. It returns the must fail
-// cases that the type checker rejects before there is MIR, with the error they expect:
-// E0809, for one, is raised there for a range over a map or a growing slice. Their error
-// does not come from the ownership checker, so they are not in the corpus. Any other
-// program that does not lower fails the test. It also returns the programs it wrote.
-func writeCorpusJSON(t *testing.T, corpus []proofCase, dir string) ([]string, []loweredCase) {
+// lowerCorpus lowers every program of the corpus. It returns the must fail cases that the
+// type checker rejects before there is MIR, with the error they expect: E0809, for one, is
+// raised there for a range over a map or a growing slice. Their error does not come from
+// the ownership checker, so they are not in the corpus. Any other program that does not
+// lower fails the test. It also returns the programs that lowered, in the order of the
+// corpus.
+func lowerCorpus(t *testing.T, corpus []proofCase) ([]string, []loweredCase) {
 	t.Helper()
+	programs := make([]mir.Program, len(corpus))
+	found := make([][]diag.Diagnostic, len(corpus))
+	sideBySide(len(corpus), func(i int) {
+		programs[i], found[i] = build.Lowered(corpus[i].targets)
+	})
 	early := []string{}
-	written := []loweredCase{}
-	for _, c := range corpus {
-		lowered, diags := build.Lowered(c.targets)
-		if len(diags) > 0 {
-			problems := []string{}
-			expected := c.expected != ""
-			for _, d := range diags {
-				problems = append(problems, "error["+d.Code+"]: "+d.Message)
-				expected = expected && strings.Contains(c.expected, "error["+d.Code+"]")
-			}
-			if !expected {
-				t.Fatalf("%s does not lower:\n%s", c.name, strings.Join(problems, "\n"))
-			}
-			early = append(early, c.name)
+	lowered := []loweredCase{}
+	for i, c := range corpus {
+		if len(found[i]) == 0 {
+			lowered = append(lowered, loweredCase{proofCase: c, program: programs[i]})
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(dir, c.name+".json"), []byte(mir.JSON(lowered)), 0o644); err != nil {
-			t.Fatal(err)
+		problems := []string{}
+		expected := c.expected != ""
+		for _, d := range found[i] {
+			problems = append(problems, "error["+d.Code+"]: "+d.Message)
+			expected = expected && strings.Contains(c.expected, "error["+d.Code+"]")
 		}
-		written = append(written, loweredCase{proofCase: c, program: lowered})
+		if !expected {
+			t.Fatalf("%s does not lower:\n%s", c.name, strings.Join(problems, "\n"))
+		}
+		early = append(early, c.name)
 	}
-	return early, written
+	return early, lowered
+}
+
+// overModel gives programs to the command of cbmodel, as JSON files named as the programs
+// are. As many processes run at a time as there are processors, each over a folder with its
+// share of the programs. It returns what each of them printed, and fails the test where one
+// of them fails.
+func overModel(t *testing.T, model, command string, programs []loweredCase) []string {
+	t.Helper()
+	shares := min(len(programs), runtime.GOMAXPROCS(0))
+	printed := make([]string, shares)
+	problems := make([]string, shares)
+	sideBySide(shares, func(share int) {
+		dir, err := os.MkdirTemp("", "cbmodel")
+		if err != nil {
+			problems[share] = err.Error()
+			return
+		}
+		// What is on disk stays small, however many programs a test gives to the model.
+		defer os.RemoveAll(dir)
+		for i := share; i < len(programs); i += shares {
+			p := programs[i]
+			if err := os.WriteFile(filepath.Join(dir, p.name+".json"), []byte(mir.JSON(p.program)), 0o644); err != nil {
+				problems[share] = err.Error()
+				return
+			}
+		}
+		cmd := exec.Command(model, command, dir)
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		printed[share] = strings.TrimSpace(string(out))
+		if err != nil {
+			lines := strings.Split(strings.TrimSpace(printed[share]+"\n"+stderr.String()), "\n")
+			if len(lines) > 40 {
+				lines = append(lines[:40], "...")
+			}
+			problems[share] = err.Error() + "\n" + strings.Join(lines, "\n")
+		}
+	})
+	for _, problem := range problems {
+		if problem != "" {
+			t.Fatalf("cbmodel %s over %d programs: %s", command, len(programs), problem)
+		}
+	}
+	return printed
 }
 
 // TestProofRoundTrip checks the pair of decision 9 of the plan of the proof: the model
@@ -165,20 +230,22 @@ func writeCorpusJSON(t *testing.T, corpus []proofCase, dir string) ([]string, []
 func TestProofRoundTrip(t *testing.T) {
 	model := proofModel(t)
 	corpus := proofCorpus(t)
-	dir := t.TempDir()
-	early, _ := writeCorpusJSON(t, corpus, dir)
+	early, lowered := lowerCorpus(t, corpus)
 	if len(early) > 0 {
 		t.Logf("%d must fail cases are rejected before lowering, not by the ownership checker: %s", len(early), strings.Join(early, ", "))
 	}
-	out, err := exec.Command(model, "roundtrip", dir).CombinedOutput()
-	if err != nil {
-		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		if len(lines) > 40 {
-			lines = append(lines[:40], "...")
+	programs, funcs, blocks, stmts := 0, 0, 0, 0
+	for _, line := range overModel(t, model, "roundtrip", lowered) {
+		var p, f, b, s int
+		if _, err := fmt.Sscanf(line, "cbmodel roundtrip: %d programs came back unchanged: %d functions, %d blocks, %d statements", &p, &f, &b, &s); err != nil {
+			t.Fatalf("cbmodel roundtrip printed %q: %v", line, err)
 		}
-		t.Fatalf("cbmodel roundtrip over %d programs: %v\n%s", len(corpus)-len(early), err, strings.Join(lines, "\n"))
+		programs, funcs, blocks, stmts = programs+p, funcs+f, blocks+b, stmts+s
 	}
-	t.Log(strings.TrimSpace(string(out)))
+	if programs != len(lowered) {
+		t.Fatalf("cbmodel roundtrip read %d programs of %d", programs, len(lowered))
+	}
+	t.Logf("%d programs came back unchanged: %d functions, %d blocks, %d statements", programs, funcs, blocks, stmts)
 }
 
 // modelVerdict is the verdict of the model's checker on one function, as cbmodel check
@@ -190,30 +257,26 @@ type modelVerdict struct {
 	detail string
 }
 
-// modelVerdicts runs cbmodel check over the JSON files in dir, and returns the verdicts
-// of each file, in the order of its functions.
-func modelVerdicts(t *testing.T, model, dir string) map[string][]modelVerdict {
+// modelVerdicts runs cbmodel check over programs, whose names differ, and returns the
+// verdicts of each by its name, in the order of its functions.
+func modelVerdicts(t *testing.T, model string, programs []loweredCase) map[string][]modelVerdict {
 	t.Helper()
-	cmd := exec.Command(model, "check", dir)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("cbmodel check: %v\n%s", err, stderr.String())
-	}
 	verdicts := map[string][]modelVerdict{}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		fields := strings.Split(line, "\t")
-		if len(fields) < 4 {
-			t.Fatalf("cbmodel check printed a line with too few fields: %q", line)
+	for _, printed := range overModel(t, model, "check", programs) {
+		for _, line := range strings.Split(printed, "\n") {
+			fields := strings.Split(line, "\t")
+			if len(fields) < 4 {
+				t.Fatalf("cbmodel check printed a line with too few fields: %q", line)
+			}
+			name := strings.TrimSuffix(fields[0], ".json")
+			index, err := strconv.Atoi(fields[1])
+			if err != nil || index != len(verdicts[name]) {
+				t.Fatalf("cbmodel check printed the functions of %s out of order: %q", name, line)
+			}
+			verdicts[name] = append(verdicts[name], modelVerdict{
+				name: fields[2], kind: fields[3], detail: strings.Join(fields[4:], " at "),
+			})
 		}
-		index, err := strconv.Atoi(fields[1])
-		if err != nil || index != len(verdicts[fields[0]]) {
-			t.Fatalf("cbmodel check printed the functions of %s out of order: %q", fields[0], line)
-		}
-		verdicts[fields[0]] = append(verdicts[fields[0]], modelVerdict{
-			name: fields[2], kind: fields[3], detail: strings.Join(fields[4:], " at "),
-		})
 	}
 	return verdicts
 }
@@ -258,22 +321,59 @@ func newOracleTally() *oracleTally {
 	return &oracleTally{outside: map[string]int{}}
 }
 
-// judge compares cb's verdict and the model's on every function of the program p, which
-// the report calls name, given the model's verdicts mv. It returns whether the model judges
-// every function that cb rejects, and whether cb rejects any.
-func (o *oracleTally) judge(t *testing.T, name string, p mir.Program, mv []modelVerdict) (bool, bool) {
+// add puts what the oracle found over other programs into the tally.
+func (o *oracleTally) add(other *oracleTally) {
+	o.funcs += other.funcs
+	o.inScope += other.inScope
+	o.bothAccept += other.bothAccept
+	o.bothReject += other.bothReject
+	for what, n := range other.outside {
+		o.outside[what] += n
+	}
+	o.disagreements = append(o.disagreements, other.disagreements...)
+}
+
+// judgement is what the oracle finds over one program: the tally of its functions, whether
+// the model judges every function that cb rejects, and whether cb rejects any. problem says
+// what kept the oracle from judging it, and is "" otherwise.
+type judgement struct {
+	tally            *oracleTally
+	inScope, rejects bool
+	problem          string
+}
+
+// judgeAll gives programs to the model, and judges each of them as judge does. A program that
+// cannot be judged fails the test.
+func judgeAll(t *testing.T, model string, programs []loweredCase) []judgement {
 	t.Helper()
+	verdicts := modelVerdicts(t, model, programs)
+	judged := make([]judgement, len(programs))
+	sideBySide(len(programs), func(i int) {
+		judged[i] = judge(programs[i].name, programs[i].program, verdicts[programs[i].name])
+	})
+	for _, j := range judged {
+		if j.problem != "" {
+			t.Fatal(j.problem)
+		}
+	}
+	return judged
+}
+
+// judge compares cb's verdict and the model's on every function of the program p, which
+// the report calls name, given the model's verdicts mv.
+func judge(name string, p mir.Program, mv []modelVerdict) judgement {
 	if len(mv) != len(p.Funcs) {
-		t.Fatalf("%s: cbmodel check gave %d verdicts for %d functions", name, len(mv), len(p.Funcs))
+		return judgement{problem: fmt.Sprintf("%s: cbmodel check gave %d verdicts for %d functions", name, len(mv), len(p.Funcs))}
 	}
 	before := mir.JSON(p)
+	o := newOracleTally()
 	inScope, rejects := true, false
 	for i, f := range p.Funcs {
 		o.funcs++
 		codes := cbVerdict(p, i)
 		m := mv[i]
 		if m.name != f.Name {
-			t.Fatalf("%s: function %d is %s for cb and %s for the model", name, i, f.Name, m.name)
+			return judgement{problem: fmt.Sprintf("%s: function %d is %s for cb and %s for the model", name, i, f.Name, m.name)}
 		}
 		if m.kind == "accept" && len(codes) == 1 && codes[0] == diag.CopyHeldApart {
 			// The model has no rule for a change that a function literal does not see. A program
@@ -309,13 +409,13 @@ func (o *oracleTally) judge(t *testing.T, name string, p mir.Program, mv []model
 				o.bothReject++
 			}
 		default:
-			t.Fatalf("%s: %s: cbmodel check gave the verdict %q", name, f.Name, m.kind)
+			return judgement{problem: fmt.Sprintf("%s: %s: cbmodel check gave the verdict %q", name, f.Name, m.kind)}
 		}
 	}
 	if mir.JSON(p) != before {
-		t.Fatalf("%s: the ownership checker changed the MIR it was given", name)
+		return judgement{problem: name + ": the ownership checker changed the MIR it was given"}
 	}
-	return inScope, rejects
+	return judgement{tally: o, inScope: inScope, rejects: rejects}
 }
 
 // counts returns the first lines of a report: the share of functions in scope, and how
@@ -361,9 +461,8 @@ func (o *oracleTally) reasons() []string {
 func TestProofOracle(t *testing.T) {
 	model := proofModel(t)
 	corpus := proofCorpus(t)
-	dir := t.TempDir()
-	_, lowered := writeCorpusJSON(t, corpus, dir)
-	verdicts := modelVerdicts(t, model, dir)
+	_, lowered := lowerCorpus(t, corpus)
+	judged := judgeAll(t, model, lowered)
 
 	type tally struct{ cases, inScope int }
 	byCode := map[string]*tally{}
@@ -371,12 +470,12 @@ func TestProofOracle(t *testing.T) {
 		byCode[code] = &tally{}
 	}
 	o := newOracleTally()
-	for _, c := range lowered {
-		caseInScope, _ := o.judge(t, c.name, c.program, verdicts[c.name+".json"])
+	for i, c := range lowered {
+		o.add(judged[i].tally)
 		for _, code := range ownershipCodes {
 			if c.expected != "" && strings.Contains(c.expected, "error["+code+"]") {
 				byCode[code].cases++
-				if caseInScope {
+				if judged[i].inScope {
 					byCode[code].inScope++
 				}
 			}
