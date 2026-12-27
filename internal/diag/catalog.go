@@ -593,6 +593,15 @@ returns, assign the result to the blank name:
 
     _ = compute()
 
+A variable that is given a value of a copied type is a copy. What is written to it changes
+nothing else, so where nothing reads it the write is lost:
+
+    for _, p := range points {
+        p.x = 0
+    }
+
+Borrow the place with & to change it: for _, p := range &points, or p := &points[0].
+
 One kind of variable needs no use: a variable that owns a value of a type with a cleanup
 method, by itself or in a field, an element of an array or an optional. The end of its
 scope runs the cleanup, which is what it was declared for:

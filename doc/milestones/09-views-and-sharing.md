@@ -50,7 +50,7 @@ type Bank struct {
 
 func (b inout Bank) Open(name string) {
 	b.byName[name] = len(b.accounts)
-	b.accounts = append(b.accounts, Account{name: clone(name), balance: 0})
+	b.accounts = append(b.accounts, Account{name: name, balance: 0})
 }
 
 // At lends one account of the bank: the caller reads it and writes to it where it is.
@@ -418,7 +418,7 @@ type Queue struct {
 }
 
 func (q inout Queue) Add(name string) arena.Handle[Task] {
-	h := q.tasks.Insert(Task{name: clone(name), prev: q.last})
+	h := q.tasks.Insert(Task{name: name, prev: q.last})
 	if last := q.last {
 		(q.tasks.At(last) or { return h }).next = h
 	} else {

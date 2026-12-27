@@ -1,0 +1,62 @@
+error[E0209]: what is written to `p` is lost: it is a copy of `ps[0]`, and nothing reads it
+  at fail/copy_that_is_only_written.cb:15:2
+   |
+14 |     p := ps[0]
+   |     ~ `p` is declared here
+15 |     p.x = 5
+   |     ^^^ this changes the copy, and `ps[0]` stays as it is
+   |
+note: a `Point` is copied where a variable is given one, as numbers are
+help: to change `ps[0]`, borrow it with `&`
+   |
+14 |     p := &ps[0]
+   |          +
+
+error[E0209]: what is written to `q` is lost: it is a copy of each element of `out` in turn, and nothing reads it
+  at fail/copy_that_is_only_written.cb:21:3
+   |
+20 |     for _, q := range out {
+   |            ~ `q` is declared here
+21 |         q.x = 7
+   |         ^^^ this changes the copy, and the elements of `out` stay as they are
+   |
+note: a `Point` is copied where a variable is given one, as numbers are
+help: to change the elements of `out`, borrow them with `&`
+   |
+20 |     for _, q := range &out {
+   |                       +
+
+error[E0209]: what is written to `at` is lost: it is a copy of `s.at`, and nothing reads it
+  at fail/copy_that_is_only_written.cb:29:2
+   |
+28 |     at := s.at
+   |     ~~ `at` is declared here
+29 |     at.y = 3
+   |     ^^^^ this changes the copy, and `s.at` stays as it is
+   |
+note: a `Point` is copied where a variable is given one, as numbers are
+help: remove `at`, or read what was written to it
+
+error[E0209]: what is written to `row` is lost: it is a copy of `a[1]`, and nothing reads it
+  at fail/copy_that_is_only_written.cb:35:2
+   |
+34 |     row, n := a[1], 2
+   |     ~~~ `row` is declared here
+35 |     row[0] = n
+   |     ^^^^^^ this changes the copy, and `a[1]` stays as it is
+   |
+note: a `[2]int` is copied where a variable is given one, as numbers are
+help: to change `a[1]`, borrow it with `&`
+   |
+34 |     row, n := &a[1], 2
+   |               +
+
+error[E0209]: variable `made` is declared and never used
+  at fail/copy_that_is_only_written.cb:40:2
+   |
+40 |     made := Point{x: 1}
+   |     ^^^^ nothing reads `made`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+cb: found 5 errors; run `cb explain E0209` to read more about the first

@@ -2539,6 +2539,9 @@ func (c *checker) closeScope() {
 		if c.keptToBeFreed(o) {
 			continue
 		}
+		if c.copyWritten(o) {
+			continue
+		}
 		c.report(diag.Diagnostic{
 			Code:    diag.UnusedVariable,
 			Message: "variable `" + o.Name + "` is declared and never used",
@@ -2547,6 +2550,62 @@ func (c *checker) closeScope() {
 		})
 	}
 	c.close()
+}
+
+// copyWritten reports a local that is declared as a copy of another place, and that is only
+// written, a part at a time: `p := ps[0]`, then `p.x = 5`. Whoever writes that means the place.
+func (c *checker) copyWritten(o Object) bool {
+	T := &c.info.Types
+	if o.partAt == 0 || o.Borrow || o.Window || !T.IsCopy(o.Type) {
+		return false
+	}
+	of, elements := int32(0), false
+	for _, n := range c.tree.Nodes {
+		if n.Kind == syntax.NodeAssign && n.Op == syntax.Define && c.tree.ListLen(n.A) == c.tree.ListLen(n.B) {
+			for i := 0; i < c.tree.ListLen(n.A); i++ {
+				if c.tree.ListAt(n.A, i) == o.Ident {
+					of = c.tree.ListAt(n.B, i)
+				}
+			}
+		} else if n.Kind == syntax.NodeRange && n.Op == syntax.Define && c.tree.ListLen(n.A) == 2 && c.tree.ListAt(n.A, 1) == o.Ident {
+			of, elements = n.B, true
+		}
+	}
+	if of == 0 || c.info.TypeOf[of] == types.Invalid {
+		return false
+	}
+	switch k := c.tree.Node(c.bare(of)).Kind; k {
+	case syntax.NodeIdent, syntax.NodeSelector, syntax.NodeIndex:
+	default:
+		return false
+	}
+	if k := T.Under(c.info.TypeOf[of]); elements && k != types.KindSlice && k != types.KindArray {
+		return false
+	}
+	root := c.rootOf(of)
+	if root == 0 || c.info.Objects[root].Kind != ObjVar {
+		return false
+	}
+	name, place := "`"+o.Name+"`", "`"+c.text(of)+"`"
+	made, whole := "a copy of "+place, place
+	if elements {
+		made, whole = "a copy of each element of "+place+" in turn", "the elements of "+place
+	}
+	d := diag.Diagnostic{
+		Code:    diag.UnusedVariable,
+		Message: "what is written to " + name + " is lost: it is " + made + ", and nothing reads it",
+		Primary: diag.Label{Span: c.span(o.partAt), Text: "this changes the copy, and " + whole + pick(elements, " stay as they are", " stays as it is")},
+		Related: []diag.Label{{Span: c.span(o.Ident), Text: name + " is declared here"}},
+		Notes:   []string{c.a(o.Type) + " is copied where a variable is given one, as numbers are"},
+	}
+	if o.Func >= 0 && o.Func == c.info.Objects[root].Func && !c.sealed(root, of) || c.info.Objects[root].Mode == types.ModeInout && !c.sealed(root, of) {
+		at := c.span(of).Start
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to change " + whole + ", borrow " + pick(elements, "them", "it") + " with `&`"}}
+	} else {
+		d.Help = []string{"remove " + name + ", or read what was written to it"}
+	}
+	c.report(d)
+	return true
 }
 
 // ---- Order of initialization

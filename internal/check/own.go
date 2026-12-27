@@ -3963,6 +3963,9 @@ func (c *checker) wrote(obj int32, node int32) {
 	if o.Borrow || o.Window || o.undecided {
 		c.info.Objects[obj].Written = true
 	}
+	if o.partAt == 0 && c.tree.Node(c.bare(node)).Kind != syntax.NodeIdent {
+		c.info.Objects[obj].partAt = node
+	}
 	if o.Borrow || (o.Loop && o.Mode == types.ModeInout) {
 		// The write reaches what the variable borrows, so the variable is of use. So
 		// is a variable of a loop over a function that lends each value for writing.

@@ -250,6 +250,9 @@ type Object struct {
 	reads      bool
 	consumedAt int32
 	writtenAt  int32
+	// partAt is, for a local that owns its value, where a part of it was first written: the
+	// place, a node, or 0.
+	partAt int32
 	// sealed is set for a borrow that was given a place which cannot be written, when
 	// nothing had been written through it before: see sealedBorrows.
 	sealed bool

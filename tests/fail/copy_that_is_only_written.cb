@@ -1,0 +1,49 @@
+package main
+
+type Point struct {
+	x int
+	y int
+}
+
+type Shape struct {
+	at    Point
+	marks []Point
+}
+
+func first(ps inout []Point) {
+	p := ps[0]
+	p.x = 5
+}
+
+func each(ps []Point) []Point {
+	out := clone(ps)
+	for _, q := range out {
+		q.x = 7
+		q.y++
+	}
+	return out
+}
+
+func corner(s Shape) int {
+	at := s.at
+	at.y = 3
+	return len(s.marks)
+}
+
+func inPairs(a [2][2]int) int {
+	row, n := a[1], 2
+	row[0] = n
+	return n
+}
+
+func made() {
+	made := Point{x: 1}
+	made.y = 2
+}
+
+func main() {
+	ps := []Point{Point{x: 1, y: 2}}
+	first(&ps)
+	println(len(each(ps)), corner(Shape{}), inPairs([2][2]int{}))
+	made()
+}
