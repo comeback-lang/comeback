@@ -151,7 +151,7 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 7 | [Panics and recover](doc/milestones/07-panics-and-recover.md) | done |
 | 8 | [Generics](doc/milestones/08-generics.md), with range over functions and iterators that borrow | done |
 | 9 | [Views and sharing](doc/milestones/09-views-and-sharing.md), with arenas, logs and cursors | done |
-| 10 | Runtime | |
+| 10 | [Goroutines and channels](doc/milestones/10-goroutines.md), with `select`, locks and atomics | done |
 | 11 | C interop and stack protection | |
 | 12 | Netpoller and timers | |
 | 13 | Standard library core | |
@@ -160,12 +160,11 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 | 16 | `cb convert` | |
 | 17 | Self hosting | |
 
-Not there yet: a standard library, of which only the packages `iter` and `arena` are here,
-the packages of other modules, and channels, `select` and locks. Goroutines are started with
-`go`, and all of them run on one thread so far. Smaller limits of this version: a `clear`,
-`delete`, `copy`, `pop` or `swap` that is deferred, or started with `go`, has to be wrapped
-in a function literal, and a function of C takes no struct by value, has no `...` parameters
-and is not declared `extern blocking` yet. `print` and `println` write no member of a closed
+Not there yet: a standard library, of which only the packages `iter`, `arena`, `sync` and
+`sync/atomic` are here, the packages of other modules, timers and the network. Smaller limits
+of this version: a `clear`, `delete`, `copy`, `pop` or `swap` that is deferred, or started
+with `go`, has to be wrapped in a function literal, and a function of C takes no struct by
+value, has no `...` parameters and is not declared `extern blocking` yet. `print` and `println` write no member of a closed
 enum, whose name `fmt` will write: `println(int(s))` writes its number.
 
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own

@@ -519,8 +519,8 @@ func TestSanitize(t *testing.T) {
 
 // TestDocs runs what the README and the documentation in doc/ show. Every program in a
 // block marked go is followed by a block that says what cb does with it: `$ cb run
-// name.cb` and the exact output of the program, or `$ cb build name.cb` and the exact
-// messages with which the compiler rejects it. So an example that stops compiling, or a
+// name.cb` and the exact output of the program, with the report where it ends with an
+// error, or `$ cb build name.cb` and the exact messages with which the compiler rejects it. So an example that stops compiling, or a
 // message that is quoted wrong, is caught here.
 func TestDocs(t *testing.T) {
 	whole(t)
@@ -601,7 +601,7 @@ func fences(text string) ([]fence, error) {
 }
 
 // checkShown holds a program of the documentation to the session shown after it: a
-// program that is run prints exactly what the session says, and one that is built is
+// program that is run writes exactly what the session says, and one that is built is
 // rejected with exactly the messages the session quotes.
 func checkShown(t *testing.T, run golden.Runner, doc string, program fence, session fence) {
 	command, want, _ := strings.Cut(session.text, "\n")
@@ -621,7 +621,9 @@ func checkShown(t *testing.T, run golden.Runner, doc string, program fence, sess
 			t.Errorf("%s:%d: %s: %v", doc, program.line, name, err)
 			return
 		}
-		if res.Exit != 0 || res.Stderr != "" || res.Stdout != want {
+		// A program that ends with an error writes to both streams, and the session shows
+		// the one after the other.
+		if (res.Exit == 0) != (res.Stderr == "") || res.Stdout+res.Stderr != want {
 			t.Errorf("%s:%d: the program %s: exit code %d\nstdout:\n%s\nstderr:\n%s\nthe documentation says:\n%s", doc, program.line, name, res.Exit, res.Stdout, res.Stderr, want)
 		}
 		return
