@@ -1,0 +1,71 @@
+package main
+
+// A member of a union that is asked for as an interface value is stored in one: a call through
+// it may reach every method of the member, also where the member is an instance of a type with
+// type parameters that nothing else stores.
+type Adder interface {
+	Add() int
+}
+
+type Pair[T any] struct {
+	value T
+	n     int
+}
+
+func (p Pair[T]) Add() int { return p.n + base }
+
+type Plain struct {
+	n int
+}
+
+func (p Plain) Add() int { return p.n + base }
+
+type Either interface {
+	Pair[string] | int
+}
+
+type Other interface {
+	Plain | bool
+}
+
+type Of[T any] interface {
+	Pair[T] | bool
+}
+
+func either(e Either) int {
+	if a := &e.(Adder) {
+		return a.Add()
+	}
+	return -1
+}
+
+func other(o Other) int {
+	switch x := o.(type) {
+	case Adder:
+		return x.Add()
+	case bool:
+		return -2
+	}
+}
+
+func of[T any](v sink T) int {
+	var e Of[T] = Pair[T]{value: v, n: 3}
+	if a := e.(Adder) {
+		return a.Add()
+	}
+	return -3
+}
+
+// The package variables are given their values in an order that knows of these calls: base has
+// its value first, though it is declared last.
+var one = either(Pair[string]{value: "a", n: 1})
+var two = other(Plain{n: 2})
+var three = of([]int{1})
+var base = hundred()
+
+func hundred() int { return 100 }
+
+func main() {
+	println(one, two, three)
+	println(either(4), other(true))
+}

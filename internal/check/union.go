@@ -1349,10 +1349,19 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		return false
 	}
 	if T.IsUnion(xt) {
+		found := false
 		for i := 0; i < T.NumMembers(xt); i++ {
-			if c.isA(T.Member(xt, i), t) {
-				return true
+			m := T.Member(xt, i)
+			if !c.isA(m, t) {
+				continue
 			}
+			found = true
+			if T.IsDynamic(t) {
+				c.stores(m) // what is found is an interface value that holds it
+			}
+		}
+		if found {
+			return true
 		}
 		if !T.IsInterface(t) {
 			c.notAMember(at, t, xt, value, where)

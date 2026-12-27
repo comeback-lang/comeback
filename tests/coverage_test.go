@@ -221,7 +221,7 @@ var rules = []rule{
 	},
 	{
 		section: sums, rule: "A union stored in another interface is stored as its member; an optional stored in any stays an optional",
-		runs:  []use{{"calc", "if zero := err.(DivideByZero) {"}, {"calc", "} else if failed := err.(EvalError) {"}, {"shapes_iface", "case int?:"}, {"interface_assertions", "any"}, {"interface_optional_equality", "println(held == a, a == held)"}, {"union_into_interface_by_members", "var s Stringer = t"}},
+		runs:  []use{{"calc", "if zero := err.(DivideByZero) {"}, {"calc", "} else if failed := err.(EvalError) {"}, {"shapes_iface", "case int?:"}, {"interface_assertions", "any"}, {"interface_optional_equality", "println(held == a, a == held)"}, {"union_into_interface_by_members", "var s Stringer = t"}, {"union_member_seen_as_interface", "if a := &e.(Adder) {"}},
 		fails: []string{"type_assertion_interface_to_union", "type_assertion_union_to_interface", "union_member_lacks_method", "optional_into_optional_interface", "switch_case_ambiguous_wrap"},
 	},
 	{
