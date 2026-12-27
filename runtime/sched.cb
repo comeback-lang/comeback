@@ -896,11 +896,11 @@ func putAll(s unsafe.Ptr[scheduler], first unsafe.Ptr[routine], last unsafe.Ptr[
 	}
 }
 
-// takeShared takes a goroutine from the queue of all, and with it the share of w, which goes to
-// the queue of w.
+// takeShared takes a goroutine from the queue of all, and with it the share of w, but at most `most`
+// of them. The others go to the queue of w.
 //
 //cb:nopanic
-func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routine] {
+func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], most int64) unsafe.Ptr[routine] {
 	unsafe {
 		if unsafe.AtomicLoad(unsafe.Addr(&s.waits)) == 0 {
 			return unsafe.Null
@@ -911,7 +911,7 @@ func takeShared(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routin
 			unlock(unsafe.Addr(&s.lock))
 			return unsafe.Null
 		}
-		n := min(s.waits>>s.shares+1, s.waits, ring/4)
+		n := min(s.waits>>s.shares+1, s.waits, most)
 		last := g
 		for i := int64(1); i < n; i++ {
 			last = last.next
@@ -996,12 +996,13 @@ func nextOf(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routine] {
 		}
 		// A goroutine in the queue of all does not wait until this one is empty, the oldest one in this
 		// queue does not wait until few are left, and one that waits at a worker which computes does not
-		// wait until the others have nothing to do.
+		// wait until the others have nothing to do. Only one is taken from the queue of all: with a share
+		// of it this queue would never become short, and the newest would always run first.
 		unsafe.AtomicStore(unsafe.Addr(&w.turns), w.turns+1) // the monitor looks at it
 		turn := w.turns % 61
 		switch turn {
 		case 0:
-			if g := takeShared(s, w); g != unsafe.Null {
+			if g := takeShared(s, w, 1); g != unsafe.Null {
 				return g
 			}
 		case 2:
@@ -1012,7 +1013,7 @@ func nextOf(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routine] {
 		if g := take(w, turn == 1); g != unsafe.Null {
 			return g
 		}
-		return takeShared(s, w)
+		return takeShared(s, w, ring/4)
 	}
 }
 

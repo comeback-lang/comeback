@@ -815,6 +815,30 @@ func main() {
 	waits(ended, 150)
 	println("all have ended")
 }`, "it has its turn\nall have ended\n"},
+	// Beyond 128 that wait at a worker the newest runs first, and the oldest have their turn as well.
+	{"calls, on so many goroutines that the newest runs first", `func fib(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+
+func main() {
+	begun, ended := numbers[0], numbers[1]
+	for range 230 {
+		go func() {
+			unsafe {
+				unsafe.AtomicAdd(begun, 1)
+				for unsafe.AtomicLoad(begun) < 230 {
+					_ = fib(15)
+				}
+				unsafe.AtomicAdd(ended, 1)
+			}
+		}()
+	}
+	waits(ended, 230)
+	println("all have ended")
+}`, "all have ended\n"},
 	// Nobody can be asked here, so other threads run the ones that wait.
 	{"loops without a call", `func main() {
 	stop, ended := numbers[0], numbers[1]
