@@ -70,6 +70,10 @@ jobs:
             part: '2/2'
           - suite: wasi
             part: '2/2'
+    defaults:
+      run:
+        # Named like this, the shell ends a step where any part of a pipe fails.
+        shell: bash
     steps:
       - uses: actions/checkout@v5
 
@@ -102,15 +106,15 @@ jobs:
       # `just check` is these recipes and `just golden`, which the jobs of its parts run.
       - name: Unit tests
         if: matrix.suite == 'unit'
-        run: just fmt-check vet test
+        run: just fmt-check vet test 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
 
       - name: Compare with Go
         if: matrix.suite == 'unit'
-        run: just compat
+        run: just compat 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
 
       - name: Golden suite
         if: matrix.suite == 'golden'
-        run: just golden ${{ matrix.part }}
+        run: just golden ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
 
       - name: Sanitizer suite
         if: matrix.suite == 'sanitize'
@@ -118,13 +122,13 @@ jobs:
           # AddressSanitizer needs its runtime library, which a clang package may lack.
           printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/probe.c"
           if "$CB_CLANG" -fsanitize=address -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"; then
-            just sanitize ${{ matrix.part }}
-            just panics ${{ matrix.part }}
+            just sanitize ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
+            just panics ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
           else
             echo "::warning::this clang has no AddressSanitizer runtime; the sanitizer suites did not run"
           fi
           if "$CB_CLANG" -fsanitize=thread -o "$RUNNER_TEMP/probe" "$RUNNER_TEMP/probe.c"; then
-            just race ${{ matrix.part }}
+            just race ${{ matrix.part }} 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
           else
             echo "::warning::this clang has no ThreadSanitizer runtime; the suite of threads did not run"
           fi
@@ -140,7 +144,23 @@ jobs:
         env:
           # A missing part of the toolchain fails the job rather than skip the suite.
           CB_WASI: required
-        run: just wasi
+        run: just wasi 2>&1 | tee -a "$RUNNER_TEMP/suite.log"
+
+      # A log is shown only to who is signed in, and an annotation to everybody.
+      - name: Name what failed
+        if: failure()
+        run: |
+          touch "$RUNNER_TEMP/suite.log"
+          awk '
+            { gsub(/%/, "%25"); gsub(/\r/, "") }
+            /^ *--- FAIL: / { names = names $0 "%0A"; next }
+            /_test\.go:[0-9]+: / && !/ is not split into parts/ { left = 30 }
+            left > 0 { said = said $0 "%0A"; left-- }
+            END {
+              print "::error title=Tests that failed::" substr(names, 1, 3500)
+              for (at = 1; at <= length(said) && at < 24000; at += 3000)
+                print "::error title=What they say, from " at "::" substr(said, at, 3000)
+            }' "$RUNNER_TEMP/suite.log"
 
   # The grammars and the VS Code extension (step 5c), on Linux x86-64 only: nothing in
   # them depends on the platform, and VS Code runs under the runner's virtual display.
