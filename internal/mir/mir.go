@@ -32,6 +32,9 @@ type Program struct {
 	// may leave them empty.
 	Packages []Package
 	Files    []File
+	// Libraries has the libraries of C that the program names, in the order in which a linker
+	// wants them: those of a package before those of the packages that it imports.
+	Libraries []Library
 	// Hides says where the program hides a predeclared function, for the helps of the
 	// ownership checker. No pass reads anything else from it.
 	Hides []diag.Hidden
@@ -42,6 +45,13 @@ type Package struct {
 	Prefix string // what its symbols start with, before the dot
 	Name   string // the name in its package clause
 	Held   bool   // cb holds it: the package `runtime`, which is compiled with every program, or another that comes with cb
+}
+
+// Library is a library of C that a package names with the directive `//cb:link`.
+type Library struct {
+	Name string      // as the linker is given it, `sqlite3` for `libsqlite3.so`
+	Pkg  int32       // the package that names it
+	Span source.Span // the name in the directive
 }
 
 // Known says, for each function, whether it is the same in every program: a declaration or a function

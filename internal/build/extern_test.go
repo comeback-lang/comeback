@@ -55,6 +55,29 @@ func TestUndefinedReadsEveryLinker(t *testing.T) {
 	}
 }
 
+// TestAbsentReadsEveryLinker holds the reading of what the linkers say of a library that they do not
+// find to the four forms that they write it in.
+func TestAbsentReadsEveryLinker(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stderr string
+		want   string
+	}{
+		{"GNU ld", "/usr/bin/ld: cannot find -lsqlite3: No such file or directory\nclang: error: linker command failed with exit code 1 (use -v to see invocation)\n", "sqlite3"},
+		{"GNU ld, two of them, one twice", "/usr/bin/ld: cannot find -lz\n/usr/bin/ld: cannot find -lssl\n/usr/bin/ld: cannot find -lz\n", "z ssl"},
+		{"lld", "ld.lld: error: unable to find library -lsqlite3\n", "sqlite3"},
+		{"wasm-ld", "wasm-ld: error: unable to find library -lsqlite3\n", "sqlite3"},
+		{"the linker of macOS", "ld: library 'sqlite3' not found\nclang: error: linker command failed with exit code 1 (use -v to see invocation)\n", "sqlite3"},
+		{"the older linker of macOS", "ld: library not found for -lsqlite3\n", "sqlite3"},
+		{"another failure", "x.o: undefined reference to `library'\n", ""},
+	} {
+		names, lines := absent(tc.stderr)
+		if got := strings.Join(names, " "); got != tc.want || len(lines) != len(names) {
+			t.Errorf("%s: got the libraries %q with %d lines, want %q", tc.name, got, len(lines), tc.want)
+		}
+	}
+}
+
 // TestExternNotFound checks what cb says when the linker finds no function for an
 // `extern` declaration: the declaration, and the linker's own words.
 func TestExternNotFound(t *testing.T) {
@@ -71,8 +94,9 @@ func TestExternNotFound(t *testing.T) {
 		"  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here as a function of C\n" +
 		"  |\n" +
 		"note: the linker said: calling.cb:(.text+0x2e0): undefined reference to `get_pid'\n" +
-		"note: the name of an `extern` function is the name the function has in C, letter for letter, and the program is linked with the C library of this machine only: a function of another library cannot be called yet\n" +
+		"note: the name of an `extern` function is the name the function has in C, letter for letter, unless `//cb:symbol` gives another one, and the program is linked with the C library of this machine only\n" +
 		"help: check the name against the C header that declares the function\n" +
+		"help: a function of another library needs that library, which a directive above the import of `c` names, as in `//cb:link sqlite3`\n" +
 		"\ncb: found 1 error; run `cb explain E0308` to read more about it\n"
 	if ok || !strings.HasSuffix(text, want[strings.Index(want, "  |\n"):]) || !strings.HasPrefix(text, "error[E0308]: the linker found no function `get_pid` in the C library\n") {
 		t.Errorf("got ok=%v and\n%s\nwant\n%s", ok, text, want)

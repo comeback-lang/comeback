@@ -45,6 +45,9 @@ type Options struct {
 	// Target is what the program is built for; the zero Target is the machine cb runs
 	// on.
 	Target target.Target
+	// Folders are the directories in which the linker looks for libraries of C before those of the
+	// system.
+	Folders []string
 }
 
 // Middle runs the passes that understand the program, on one file, and returns its
@@ -172,10 +175,42 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 			lowered = mir.Reached(lowered, int32(i), roots)
 		}
 	}
+	lowered.Libraries = libraries(tree, prog)
 	// A library has no function main to start at: cb check checks it, and nothing
 	// builds it.
 	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"
 	return lowered, prog.File, []diag.Diagnostic{}
+}
+
+// libraries returns the libraries of C that the packages of a program name, each once, in the order
+// in which a linker wants them. One that reads archives takes from each what the files before it lack.
+// So the libraries of a package stand before those of the packages that it imports, and one that
+// several packages name stands where the last of them needs it.
+func libraries(tree syntax.Tree, prog load.Program) []mir.Library {
+	found := []mir.Library{}
+	// The packages are in the order of their initialization, each after those that it imports.
+	for p := len(prog.Packages) - 1; p >= 0; p-- {
+		for _, d := range tree.Directives {
+			if d.Name != "link" || prog.PackageOf(prog.File.Index(d.Span.Start)) != p {
+				continue
+			}
+			names, spans := d.Words(prog.File)
+			for i, name := range names {
+				found = append(found, mir.Library{Name: name, Pkg: int32(p), Span: spans[i]})
+			}
+		}
+	}
+	once := []mir.Library{}
+	for i, l := range found {
+		again := false
+		for _, later := range found[i+1:] {
+			again = again || later.Name == l.Name
+		}
+		if !again {
+			once = append(once, l)
+		}
+	}
+	return once
 }
 
 // checked runs the passes on MIR that follow lowering.
@@ -405,7 +440,7 @@ func Build(opts Options) (string, bool) {
 		}
 	}
 	if opts.Manifest != "" {
-		diags = manifest(opts, ir, output)
+		diags = manifest(opts, ir, output, program.Libraries)
 		return Report(file, diags, opts), len(diags) == 0
 	}
 	dir, err := host.MakeTempDir("cb-build-")
@@ -498,14 +533,29 @@ func joined(lists ...[]string) []string {
 
 // oneStep returns the arguments with which clang builds an executable from the LLVM IR
 // beside it, both and linker being what clangFlags returns.
-func oneStep(opts Options, both []string, linker []string, output string) []string {
-	return joined(irFlags(opts), both, linker, []string{"-o", output, output + ".ll", "-lm"})
+func oneStep(opts Options, both []string, linker []string, output string, libraries []mir.Library) []string {
+	return joined(irFlags(opts), both, linker, []string{"-o", output, output + ".ll"}, libraryFlags(opts, libraries))
+}
+
+// libraryFlags returns the arguments for the linker that name the libraries of C, which stand behind
+// the object files. The math library comes last: on some targets LLVM turns an operation on floating
+// point numbers into a call of it.
+func libraryFlags(opts Options, libraries []mir.Library) []string {
+	args := []string{}
+	for _, folder := range opts.Folders {
+		args = append(args, "-L"+folder)
+	}
+	for _, l := range libraries {
+		args = append(args, "-l"+l.Name)
+	}
+	args = append(args, "-lm")
+	return args
 }
 
 // manifest writes the LLVM IR beside the executable to be, and the clang command that
 // builds the executable from it. Nothing compares the frames that this makes with what the
 // checks of the stack leave for them: see measured.
-func manifest(opts Options, ir string, output string) []diag.Diagnostic {
+func manifest(opts Options, ir string, output string, libraries []mir.Library) []diag.Diagnostic {
 	llPath := output + ".ll"
 	if err := host.WriteFile(llPath, ir); err != nil {
 		return fileError("cannot write `"+llPath+"`", err)
@@ -514,7 +564,7 @@ func manifest(opts Options, ir string, output string) []diag.Diagnostic {
 	if len(diags) > 0 {
 		return diags
 	}
-	args := oneStep(opts, both, linker, output)
+	args := oneStep(opts, both, linker, output, libraries)
 	name, _ := toolchain.ClangName()
 	if err := host.WriteFile(opts.Manifest, CommandLine(name, args)+"\n"); err != nil {
 		return fileError("cannot write `"+opts.Manifest+"`", err)
@@ -552,7 +602,7 @@ func link(opts Options, program mir.Program, how emit.Options, ir string, tempor
 	}
 	how.Frames = map[string]int64{}
 	for round, done := 1, false; !done; round++ {
-		frames, diags := compile(opts, clang, args, ir, temporary, output)
+		frames, diags := compile(opts, clang, args, ir, temporary, output, program.Libraries)
 		if len(diags) > 0 {
 			return diags
 		}
@@ -579,18 +629,19 @@ func link(opts Options, program mir.Program, how emit.Options, ir string, tempor
 		}
 	}
 
-	// The math library last: on some targets LLVM turns an operation on floating
-	// point numbers into a call of it.
-	args = joined(both, linker, []string{"-o", output, objectPath, "-lm"})
+	args = joined(both, linker, []string{"-o", output, objectPath}, libraryFlags(opts, program.Libraries))
 	out, err := host.Run(clang.Path, args)
 	if err != nil || out.Code != 0 {
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
 			return missing
 		}
+		if missing := noLibrary(opts, clang, both, program, out.Stderr); len(missing) > 0 {
+			return missing
+		}
 		if missing := notFound(program, out.Stderr, opts.Target); len(missing) > 0 {
 			return missing
 		}
-		return clangFailed(opts, clang, args, out, err, output)
+		return clangFailed(opts, clang, args, out, err, output, program.Libraries)
 	}
 	// The linker of WebAssembly links a call that cannot work, and says so in a
 	// warning. That is an error of the program, and no module is left behind.
@@ -622,8 +673,9 @@ func measured(opts Options) bool {
 // returns what clang reports of the frames, when it was asked for that.
 // An object that is kept for the same IR and the same arguments is taken as it is, and
 // one that clang made without a word is kept. temporary is the path of the files, without
-// an extension, and output is the executable to be, which a message names.
-func compile(opts Options, clang toolchain.Clang, args []string, ir string, temporary string, output string) (string, []diag.Diagnostic) {
+// an extension, output is the executable to be, and libraries are those that it is linked with: a
+// message names them.
+func compile(opts Options, clang toolchain.Clang, args []string, ir string, temporary string, output string, libraries []mir.Library) (string, []diag.Diagnostic) {
 	llPath, objectPath := temporary+".ll", temporary+".o"
 	kept, diags := keptObjects()
 	if len(diags) > 0 {
@@ -656,7 +708,7 @@ func compile(opts Options, clang toolchain.Clang, args []string, ir string, temp
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
 			return "", missing
 		}
-		return "", clangFailed(opts, clang, args, out, err, output)
+		return "", clangFailed(opts, clang, args, out, err, output, libraries)
 	}
 	if lost := dropped(out.Stderr); lost != "" {
 		return "", mistake([]string{"clang left the debug line information out: " + lost})
@@ -691,7 +743,7 @@ func missingForWASI(opts Options, clang toolchain.Clang) []diag.Diagnostic {
 
 // clangFailed returns the diagnostic for a run of clang that failed for a reason that is
 // not in the program. err is set when clang did not start.
-func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Output, err error, output string) []diag.Diagnostic {
+func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Output, err error, output string, libraries []mir.Library) []diag.Diagnostic {
 	d := diag.Diagnostic{
 		Code:      diag.ClangFailed,
 		Message:   "clang could not build the program",
@@ -714,7 +766,7 @@ func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Ou
 	}
 	d.Notes = append(d.Notes, "cb found nothing wrong with the program, so the cause is a defect in cb, or the installation of clang or of the system linker")
 	if both, linker, diags := clangFlags(opts); opts.EmitLL && len(diags) == 0 {
-		d.Help = append(d.Help, "the LLVM IR is kept in `"+output+".ll`; to build from it by hand, run: "+CommandLine(clang.Path, oneStep(opts, both, linker, output)))
+		d.Help = append(d.Help, "the LLVM IR is kept in `"+output+".ll`; to build from it by hand, run: "+CommandLine(clang.Path, oneStep(opts, both, linker, output, libraries)))
 	}
 	if !opts.EmitLL {
 		d.Help = append(d.Help, "build again with `cb build --emit-ll` to keep the LLVM IR that clang was given")

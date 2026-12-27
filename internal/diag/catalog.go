@@ -56,6 +56,7 @@ const (
 	WASIToolMissing       = "E0307"
 	ExternNotFound        = "E0308"
 	ExternMismatch        = "E0309"
+	LibraryNotFound       = "E0310"
 	MismatchedTypes       = "E0401"
 	WrongType             = "E0402"
 	InvalidOperation      = "E0403"
@@ -1226,7 +1227,8 @@ library of routines the generated code calls. Both must belong to the same LLVM 
 clang. The message says which one is missing and names its package.
 `},
 	{ExternNotFound, "the linker found no function for an extern declaration", `
-An extern declaration promises that the C library has a function of that name. The
+An extern declaration promises that C has a function of that name, in the C library or in
+a library that the program names. The
 compiler cannot look: the promise is checked last, by the linker, when it puts the
 program together. This message is the linker saying that it found no such function,
 shown at the declaration that named it.
@@ -1245,12 +1247,18 @@ The name of an extern function is the name the function has in C, letter for let
 
     extern func getpid() c.int
 
+A directive says which function of C is meant where the name in comeback is another one:
+
+    //cb:symbol getpid
+    extern func processID() c.int
+
 Things to check:
 
   * the spelling, against the C header that declares the function;
   * that the name is a function. Much of a C header is macros, which exist only for the
     C compiler: errno is one, and c.Errno() is how comeback reads it;
-  * that the function is in the C library. This version of cb links nothing else;
+  * that the function is in the C library. The program names every other library that it
+    needs, above the import of what the library holds, as with //cb:link sqlite3;
   * the target. wasi-libc leaves out what WebAssembly cannot do, such as processes and
     signals.
 
@@ -1285,6 +1293,30 @@ The same declaration links without a word on the other systems cb builds for, wh
 symbol is a name and nothing more, and the call is then wrong in ways the compiler
 cannot see. The types of package c are what keeps one declaration right on every
 target.
+`},
+	{LibraryNotFound, "a library of C that the linker does not find", `
+A directive above an import names the libraries of C that a package needs, and the linker
+looks for each in the folders of the system. This message is the linker saying that none
+of them holds the library.
+
+Example of the mistake, on a machine that has no SQLite for building programs:
+
+    //cb:link sqlite3
+    import "c"
+
+The name is right when the file is called libsqlite3.so, libsqlite3.a, libsqlite3.dylib or
+libsqlite3.tbd: the directive has it without lib in front and without the ending.
+
+Many systems pack a library in two parts: the file that programs load when they run, and
+what is needed to build one. A machine on which programs with SQLite run may lack the
+second part, which Debian and Ubuntu call libsqlite3-dev and Fedora calls sqlite-devel.
+
+A library that lies in a folder of its own is found when the folder is named:
+
+    cb build --c-lib=/opt/sqlite/lib
+
+The folder is given by whoever builds, and never by the source: a package that is taken
+from elsewhere cannot say from where the machine takes its libraries.
 `},
 	{MismatchedTypes, "an operation on values of two different types", `
 Both sides of an operator must be of one type. comeback, like Go, never converts a value
@@ -6732,12 +6764,22 @@ Example of the mistake:
 
     package net
 
-Write the directive as the compiler knows it. The one that a program writes says for which
-targets a file is built:
+Write the directive as the compiler knows it. A program writes three. One stands above the
+package clause and says for which targets the file is built:
 
     //cb:build linux
 
     package net
+
+One stands above the import of c or of a C header, and names the libraries of C that the
+program is linked with. One stands above an extern function, and says which function of C
+it is, where that one has another name:
+
+    //cb:link sqlite3
+    import "c"
+
+    //cb:symbol sqlite3_libversion_number
+    extern func version() c.int
 
 A comment that only happens to start this way gets a space after the slashes, as every
 comment has by convention:
@@ -6759,11 +6801,31 @@ Move the line to the top of the file:
     //cb:build linux && amd64
 
     package net
+
+Every other directive stands directly above what it is about: //cb:link above the import,
+also inside of the parentheses of a group, and //cb:symbol above the extern function.
 `},
-	{DirectiveMisused, "a directive that a program cannot write, or one that is written twice", `
+	{DirectiveMisused, "a directive on what it does not apply to, or one that is written wrongly", `
 A file has one //cb:build line. Two conditions are written as one:
 
     //cb:build unix && !arm64
+
+//cb:link applies to the import of c or of a C header, and takes the names of one or more
+libraries: without lib in front and without the ending, and never a flag of the linker or
+a path. An import has one such line. //cb:symbol applies to an extern function, and takes
+the one name that the function has in C.
+
+Example of the mistake:
+
+    //cb:link -lssl -L/opt/ssl/lib
+    import "c"
+
+A flag could have the linker read or write any file of the machine that builds the
+program. The source names the libraries, and whoever builds the program says where they
+lie, with cb build --c-lib=/opt/ssl/lib:
+
+    //cb:link ssl crypto
+    import "c"
 
 //cb:nopreempt is for the packages that come with cb. It says that a goroutine is not asked
 for its turn inside a function, as the steps of the scheduler itself need.

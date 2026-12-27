@@ -42,6 +42,13 @@ func Text(p Program) string {
 		}
 		b.WriteString("start " + strings.Join(names, ", ") + "\n\n")
 	}
+	if len(p.Libraries) > 0 {
+		names := []string{}
+		for _, l := range p.Libraries {
+			names = append(names, l.Name)
+		}
+		b.WriteString("link " + strings.Join(names, ", ") + "\n\n")
+	}
 	first := true
 	for _, f := range p.Funcs {
 		if int(f.Pkg) < len(p.Packages) && p.Packages[f.Pkg].Held {

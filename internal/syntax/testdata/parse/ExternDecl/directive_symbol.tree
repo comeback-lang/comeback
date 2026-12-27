@@ -1,0 +1,16 @@
+File package=main
+  FuncDecl extern //cb:symbol select
+    name: Ident selected
+    signature: Signature
+      parameters:
+        Param
+          names:
+            Ident n
+          type: Selector
+            operand: Ident c
+            name: Ident int
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident int

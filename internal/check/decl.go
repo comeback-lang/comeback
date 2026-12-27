@@ -2830,4 +2830,7 @@ func (c *checker) directed(f *Func, decl int32) {
 			f.Unwinds = true
 		}
 	}
+	if f.Extern {
+		f.Symbol, _ = c.symbolOf(decl)
+	}
 }

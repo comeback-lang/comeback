@@ -13,8 +13,8 @@ import (
 
 // This file holds `extern func`: the declaration of a function that is written in C.
 //
-// Such a function has a name, which is its symbol in C letter for letter, and a
-// signature, and nothing else. The signature names only types that C has too: the
+// Such a function has a name, which is its symbol in C letter for letter unless the
+// directive `//cb:symbol` gives another one, and a signature, and nothing else. The signature names only types that C has too: the
 // types of package `c`, raw pointers, and the numbers whose width the name fixes. The
 // compiler believes the declaration: nothing can check it against the C function, so a
 // call is one of the operations that only an `unsafe` block may hold, and the function
@@ -30,16 +30,31 @@ func (c *checker) externWord(decl int32) source.Span {
 	return source.Span{Start: at, End: at + len("extern")}
 }
 
+// symbolOf returns the name that an `extern` function has in C, and where the declaration
+// writes it: behind the directive `//cb:symbol`, or as the name of the function.
+func (c *checker) symbolOf(decl int32) (string, source.Span) {
+	for _, d := range c.tree.DirectivesOf(decl) {
+		if words, spans := d.Words(c.tree.File); d.Name == "symbol" && len(words) == 1 {
+			return words[0], spans[0]
+		}
+	}
+	name := c.tree.Node(decl).A
+	return c.tree.Name(name), c.span(name)
+}
+
 // externReserved reports an `extern` declaration of a name that no program can
 // declare, and says whether it did: `main`, which every program has, `init`, which is
 // no name in comeback, and what the module of every program holds under a name of C.
 func (c *checker) externReserved(decl int32) bool {
 	n := c.tree.Node(decl)
-	name := c.tree.Name(n.A)
+	name, at := c.symbolOf(decl)
+	if own := c.tree.Name(n.A); own == "_" || own == "init" || own == "main" {
+		name, at = own, c.span(n.A)
+	}
 	d := diag.Diagnostic{
 		Code:    diag.ExternReserved,
 		Message: "`" + name + "` cannot be declared with `extern`",
-		Primary: diag.Label{Span: c.span(n.A)},
+		Primary: diag.Label{Span: at},
 		Related: []diag.Label{{Span: c.externWord(decl), Text: "`extern` declares a function that is written in C"}},
 	}
 	switch name {
@@ -59,8 +74,8 @@ func (c *checker) externReserved(decl int32) bool {
 		d.Primary.Text = "`init` is no name that code can call"
 		d.Notes = []string{"in comeback `init` names the functions of a package that run by themselves before `main`: nothing can call one, so a C function of that name could not be called either"}
 	case "_":
-		d.Primary.Text = "`_` is no name of a function of C"
-		d.Notes = []string{"the name of an `extern` function is the name the function has in C, letter for letter"}
+		d.Primary.Text = "`_` is no name that code can call"
+		d.Notes = []string{"the name of an `extern` function is the name the function has in C, letter for letter, or another one below the directive `//cb:symbol`; it is what the program calls the function by"}
 	default:
 		if !rtir.Reserved(name) {
 			return false
@@ -412,12 +427,12 @@ func (c *checker) externSymbol(fi int32) {
 		}
 		return "the result", otherResult != result
 	}
-	if own, known := rtir.CFunctions(c.on)[f.Name]; known {
+	if own, known := rtir.CFunctions(c.on)[f.Symbol]; known {
 		if own.Variadic {
 			// The C library declares the function with `...`, which no declaration
 			// can write yet: "declare it as the C library does" would be advice
 			// that cannot be followed.
-			c.notYet(source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, "`extern` functions that take any number of arguments", []string{"`" + f.Name + "` ends in `...` in C, which cannot be declared yet, and every program built by cb already calls it that way in its own support routines: declare and call a function of C that takes a fixed list"})
+			c.notYet(source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, "`extern` functions that take any number of arguments", []string{"`" + f.Symbol + "` ends in `...` in C, which cannot be declared yet, and every program built by cb already calls it that way in its own support routines: declare and call a function of C that takes a fixed list"})
 			return
 		}
 		if what, differ := differs(own.Params, own.Result); differ {
@@ -425,14 +440,13 @@ func (c *checker) externSymbol(fi int32) {
 			return
 		}
 	}
-	first, seen := c.externs[f.Name]
+	first, seen := c.externs[f.Symbol]
 	if !seen {
-		c.externs[f.Name] = fi
+		c.externs[f.Symbol] = fi
 		return
 	}
-	if first == fi || c.info.Funcs[first].Pkg == f.Pkg {
-		// Two declarations in one package are one name declared twice, which is
-		// reported as that.
+	if first == fi || c.info.Funcs[first].Pkg == f.Pkg && c.info.Funcs[first].Name == f.Name {
+		// One name declared twice in a package is reported as that.
 		return
 	}
 	otherParams, otherResult := c.externValues(first)
@@ -450,16 +464,20 @@ func (c *checker) externSymbol(fi int32) {
 		return
 	}
 	otherDecl := c.tree.Node(other.Decl)
+	there := "in package `" + c.info.Packages[other.Pkg].Name + "` it "
+	if other.Pkg == f.Pkg {
+		there = "as `" + other.Name + "` it "
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.ExternDiffers,
-		Message: "the C function `" + f.Name + "` is declared in two ways",
+		Message: "the C function `" + f.Symbol + "` is declared in two ways",
 		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "here it " + passed(params, result)},
-		Related: []diag.Label{{Span: source.Span{Start: c.span(otherDecl.A).Start, End: c.span(otherDecl.B).End}, Text: "in package `" + c.info.Packages[other.Pkg].Name + "` it " + passed(otherParams, otherResult)}},
+		Related: []diag.Label{{Span: source.Span{Start: c.span(otherDecl.A).Start, End: c.span(otherDecl.B).End}, Text: there + passed(otherParams, otherResult)}},
 		Notes: []string{
 			"a symbol is one function for the linker, wherever the program declares it: both declarations name the same function of C, so both pass the same values; " + what + " differs",
 			"two declarations may write a value in two ways that pass the same, as `c.int` and `int32` do, or two raw pointer types",
 		},
-		Help: []string{"read the declaration of `" + f.Name + "` in its C header, and correct the one that differs; a package that both import can declare the function once and export a function of comeback around it"},
+		Help: []string{"read the declaration of `" + f.Symbol + "` in its C header, and correct the one that differs; a package that both import can declare the function once and export a function of comeback around it"},
 	})
 }
 
@@ -472,17 +490,17 @@ func (c *checker) differsFromRuntime(fi int32, own []string, gives string, what 
 	params, result := c.externValues(fi)
 	d := diag.Diagnostic{
 		Code:    diag.ExternDiffers,
-		Message: "this declaration of `" + f.Name + "` does not pass what cb itself passes to that function",
+		Message: "this declaration of `" + f.Symbol + "` does not pass what cb itself passes to that function",
 		Primary: diag.Label{Span: source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, Text: "declared here as a function that " + passed(params, result)},
 		Notes: []string{
-			"the support routines of cb call `" + f.Name + "`, as a function of C that " + passed(own, gives) + "; " + what + " differs",
+			"the support routines of cb call `" + f.Symbol + "`, as a function of C that " + passed(own, gives) + "; " + what + " differs",
 			"a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean",
 		},
 	}
 	if c.on.Name != "" {
 		d.Notes = append(d.Notes, "the types of package `c` have the widths of "+c.on.Shown()+" in this build")
 	}
-	d.Help = []string{"declare `" + f.Name + "` as the C library of the target does, with the types of package `c` where it names a type of C"}
+	d.Help = []string{"declare `" + f.Symbol + "` as the C library of the target does, with the types of package `c` where it names a type of C"}
 	c.report(d)
 }
 

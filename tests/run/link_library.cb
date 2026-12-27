@@ -1,0 +1,35 @@
+package main
+
+import (
+	// The math library is a library of its own on some systems.
+	//cb:link m
+	"c"
+	"unsafe"
+)
+
+//cb:symbol fmod
+extern func rest(x c.double, y c.double) c.double
+
+// One function of C may have several names here.
+//
+//cb:symbol abs
+extern func Magnitude(n c.int) c.int
+
+//cb:symbol abs
+extern func distance(n int32) int32
+
+// `select` is a keyword of comeback, and the name of a function of C.
+//
+//cb:symbol select
+extern func ready(n c.int, reading unsafe.Pointer, writing unsafe.Pointer, failing unsafe.Pointer, wait unsafe.Pointer) c.int
+
+// The directive may say what the name says already.
+//
+//cb:symbol labs
+extern func labs(n c.long) c.long
+
+func main() {
+	unsafe {
+		println(float64(rest(7.5, 2)), int(Magnitude(-3)), distance(-4), int(labs(-5)))
+	}
+}

@@ -1,0 +1,6 @@
+package main
+
+//cb:lnk m
+import "c"
+
+func main() { println(c.int(1)) }

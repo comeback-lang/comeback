@@ -1,0 +1,11 @@
+package main
+
+//cb:link sqlite3
+import "c"
+
+import (
+	"sync"
+	// The two libraries of OpenSSL.
+	//cb:link  ssl crypto
+	tls "openssl/ssl.h"
+)

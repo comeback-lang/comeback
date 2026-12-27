@@ -132,6 +132,8 @@ Flags:
                           build a WebAssembly module for WASI instead, named as the
                           executable with .wasm added; it needs wasi-libc (see
                           cb explain E0306)
+    --c-lib=folder        look for the libraries of C that the program names in this folder
+                          too, before those of the system; it may be given several times
     --emit-ll             keep the generated LLVM IR, in a file named as the
                           executable with .ll added
     --emit-mir            write the middle representation of the program, in a file
@@ -162,6 +164,8 @@ Flags:
     -O                    optimize the program
     --stack-size=8MB      give every goroutine a stack of this size instead of 1MB: a
                           power of two from 256KB to 1GB
+    --c-lib=folder        look for the libraries of C that the program names in this folder
+                          too, before those of the system; it may be given several times
     --sanitize=address    build with AddressSanitizer, which stops the program at the
                           first memory error and says where; for work on cb itself
     --sanitize=thread     build with ThreadSanitizer, which stops the program where two
@@ -270,6 +274,14 @@ func parseRequest(name string, args []string) (request, string) {
 				return request{}, problem
 			}
 			stack = size
+		case arg == "--c-lib":
+			return request{}, "the folder is part of the flag: write --c-lib=FOLDER"
+		case strings.HasPrefix(arg, "--c-lib="):
+			folder := strings.TrimPrefix(arg, "--c-lib=")
+			if !host.IsDirectory(folder) {
+				return request{}, "--c-lib names a folder that holds libraries of C, and " + strconv.Quote(folder) + " is none"
+			}
+			req.opts.Folders = append(req.opts.Folders, folder)
 		case arg == "--sanitize=address":
 			req.opts.Sanitize = true
 		case arg == "--sanitize=thread":
@@ -414,7 +426,7 @@ func buildsSomething(arg string) bool {
 	case arg == "-O", arg == "-o", arg == "--emit-ll", arg == "--emit-mir":
 		return true
 	}
-	return arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
+	return arg == "--c-lib" || strings.HasPrefix(arg, "--c-lib=") || arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
 }
 
 // checkRefuses says why cb check takes no such flag, and which command does.
@@ -423,6 +435,8 @@ func checkRefuses(arg string) string {
 	switch flag {
 	case "-O":
 		return "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"
+	case "--c-lib":
+		return "cb check links nothing, so it looks for no library: --c-lib belongs to cb build and cb run"
 	case "--stack-size":
 		return "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"
 	case "--sanitize":

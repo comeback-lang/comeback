@@ -679,7 +679,7 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 func (l *lowerer) extern(fi int32) {
 	cf := l.info.Funcs[fi]
 	f := l.prog.Funcs[l.funcAt[fi]]
-	f.Extern = cf.Name
+	f.Extern = cf.Symbol
 	if cf.Support != "" {
 		f.Extern = cf.Support
 	}

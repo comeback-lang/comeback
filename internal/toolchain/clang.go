@@ -149,6 +149,25 @@ func FindClang() (Clang, []diag.Diagnostic) {
 	return Clang{Path: path, Major: version.Major, Report: out.Stdout}, []diag.Diagnostic{}
 }
 
+// LibraryFolders returns the folders of the system in which clang has the linker look for libraries,
+// for the target that the arguments name. It returns none when clang does not say.
+func (c Clang) LibraryFolders(args []string) []string {
+	asked := []string{}
+	asked = append(asked, args...)
+	asked = append(asked, "-print-search-dirs")
+	out, err := host.Run(c.Path, asked)
+	if err != nil || out.Code != 0 {
+		return []string{}
+	}
+	folders := []string{}
+	for _, line := range strings.Split(out.Stdout, "\n") {
+		if list, found := strings.CutPrefix(line, "libraries: ="); found {
+			folders = append(folders, strings.Split(strings.TrimSpace(list), ":")...)
+		}
+	}
+	return folders
+}
+
 // Identity returns a text that is the same for two runs only when clang makes the same
 // object file of the same LLVM IR with the given arguments in both: which file clang is,
 // and the command that it says it would run, which it is asked for and does not run. The

@@ -1,0 +1,17 @@
+package main
+
+import "c"
+
+//cb:symbol main
+extern func start() c.int
+
+//cb:symbol stdout
+extern func output() c.int
+
+//cb:symbol getpid
+extern func _() c.int
+
+//cb:symbol getpid
+extern func init() c.int
+
+func main() { println(c.int(1)) }

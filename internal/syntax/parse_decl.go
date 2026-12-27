@@ -1853,15 +1853,22 @@ func (p *parser) externDecl() (int32, bool) {
 	}
 	if tok := p.tok(); tok.Kind.IsKeyword() && p.peek().Kind == LeftParen {
 		// The name of the function is its name in C, so the usual advice, to choose
-		// another name, would declare another function.
-		p.fail(diag.Diagnostic{
+		// another name, would declare another function. A directive says which one is meant.
+		text := tok.Kind.String()
+		free := "c" + string(text[0]-'a'+'A') + text[1:]
+		d := diag.Diagnostic{
 			Code:    diag.UnexpectedToken,
-			Message: "a function of C named `" + tok.Kind.String() + "` cannot be declared yet",
-			Primary: diag.Label{Span: tok.Span, Text: "`" + tok.Kind.String() + "` is a keyword of comeback"},
+			Message: "a function of C named `" + text + "` needs another name in comeback",
+			Primary: diag.Label{Span: tok.Span, Text: "`" + text + "` is a keyword of comeback"},
 			Related: []diag.Label{{Span: word.Span, Text: "`extern` declares a function under the name it has in C"}},
-			Notes:   []string{"the name of an `extern` function is the name the function has in C, letter for letter, so another name would declare another function; this version of cb has no way to give such a function a name of its own in comeback"},
-			Help:    []string{"until it has, call a function of C that does the same work under a name comeback can write"},
-		})
+			Notes:   []string{"the directive `//cb:symbol " + text + "`, on the line above, says which function of C is meant; the name in the declaration is then free"},
+		}
+		if p.symbolAbove(start) {
+			d.Fixes = []diag.Fix{{Span: tok.Span, Replacement: free, Text: "give the function a name that comeback can write"}}
+		} else {
+			d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: tok.Span.End}, Replacement: "//cb:symbol " + text + "\nextern func " + free, Text: "name the function of C in a directive, and give the function another name"}}
+		}
+		p.fail(d)
 		return 0, false
 	}
 	if p.tok().Kind != Ident {
@@ -1907,12 +1914,34 @@ func (p *parser) externDecl() (int32, bool) {
 	return p.add(Node{Kind: NodeFuncDecl, Flag: FlagExtern, Span: p.span(start), A: name, B: signature}), true
 }
 
+// symbolAbove reports whether the line above a declaration that starts at an offset is a
+// `//cb:symbol` directive.
+func (p *parser) symbolAbove(start int) bool {
+	text := p.file.Text
+	end := start
+	for end > 0 && text[end-1] != '\n' {
+		end--
+	}
+	if end == 0 {
+		return false
+	}
+	from := end - 1
+	for from > 0 && text[from-1] != '\n' {
+		from--
+	}
+	return hasPrefix(trimBlanks(text[from:end-1]), "//cb:symbol")
+}
+
 // ---- Directives
 
 // knownDirectives lists the directives this version of cb knows, by what follows
-// `//cb:`. A program writes the first one. The second is for the packages that come with cb: it says
+// `//cb:`. A program writes the first three. The last is for the packages that come with cb: it says
 // that a goroutine is not asked for its turn inside a function.
-var knownDirectives = []string{"build", "nopreempt"}
+//
+//	build condition   the file is built for the targets that the condition holds for
+//	link name...      the program is linked with these libraries of C
+//	symbol name       the `extern` function is the function of C of that name
+var knownDirectives = []string{"build", "link", "symbol", "nopreempt"}
 
 // heldDirectives lists the ones that only the package `runtime` may write, which cb
 // holds. They are tools of the compiler and no part of the language: in a file of a
@@ -1929,14 +1958,21 @@ var heldDirectives = []string{"support", "unwinds", "nopanic", "starts", "waits"
 // the declaration it stands above.
 //
 // A directive is a line comment that starts with `//cb:`, with no space, on a line of
-// its own. It stands in the lines directly above a top level declaration: between it
-// and the declaration there are only other directives. Comments are no tokens, so the
+// its own. It stands in the lines directly above a top level declaration, or above one
+// import of a group: between it and what it is about there are only other directives. Comments are no tokens, so the
 // text between the tokens is read again here.
 func (p *parser) directives(decls []int32) {
 	text := p.file.Text
 	starts := map[int]int32{}
 	for _, decl := range decls {
-		starts[p.tree.Nodes[decl].Span.Start] = decl
+		n := p.tree.Nodes[decl]
+		starts[n.Span.Start] = decl
+		if n.Kind == NodeImportDecl && n.Flag&FlagGrouped != 0 {
+			for i := 0; i < p.tree.ListLen(n.A); i++ {
+				spec := p.tree.ListAt(n.A, i)
+				starts[p.tree.Nodes[spec].Span.Start] = spec
+			}
+		}
 	}
 	from := p.file.Part(p.toks[0].Span.Start).Start
 	for _, tok := range p.toks {
@@ -1997,11 +2033,11 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 			Primary: diag.Label{Span: span, Text: "this version of cb knows no directive of this name"},
 			Notes:   []string{"a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it"},
 		}
-		if near, ok := nearDirective(name, atHead(text, p.file.Part(span.Start).Start, span.Start) == span.Start, ours); ok {
+		if near, ok := nearDirective(name, p.fitting(span, next, starts, ours)); ok {
 			d.Primary.Span = nameSpan
 			d.Fixes = []diag.Fix{{Span: nameSpan, Replacement: near, Text: "write `//cb:" + near + "`"}}
 		} else {
-			d.Help = []string{"the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`"}
+			d.Help = []string{"a program writes `//cb:build` above the `package` clause, `//cb:link` above an import, and `//cb:symbol` above an `extern` function; a comment that is no directive has a space after `//`"}
 		}
 		p.directiveFailed(d)
 		return
@@ -2010,7 +2046,7 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 		p.buildLine(span, next, remove)
 		return
 	}
-	if !ours {
+	if name == "nopreempt" && !ours {
 		d := diag.Diagnostic{
 			Code:    diag.DirectiveMisused,
 			Message: shown + " is for the packages that come with cb",
@@ -2041,6 +2077,9 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 		}
 	}
 	decl, found := starts[next.Span.Start]
+	if direct && !found && p.unread(next, starts) {
+		return
+	}
 	if !direct || !found || next.Kind == EOF {
 		d := diag.Diagnostic{
 			Code:    diag.MisplacedDirective,
@@ -2048,6 +2087,12 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 			Primary: diag.Label{Span: span, Text: "a directive applies to the declaration directly below it"},
 			Notes:   []string{"a directive stands on a line of its own, in the lines directly above a declaration at the top level of a file, after the doc comment of that declaration"},
 			Help:    []string{"move it to the line directly above the function it is meant for; a comment that is no directive has a space after `//`"},
+		}
+		if name == "link" {
+			d.Message = "the directive " + shown + " stands above no import"
+			d.Primary.Text = "a library is named directly above the import of `c` or of a C header"
+			d.Notes = []string{"a directive stands on a line of its own, directly above what it is about, also inside of the parentheses of an `import (`"}
+			d.Help = []string{"move it to the line directly above the import of what the library holds; a comment that is no directive has a space after `//`"}
 		}
 		if found && next.Kind != EOF {
 			d.Related = []diag.Label{{Span: next.Span, Text: "the next declaration starts here, and other lines stand in between"}}
@@ -2057,24 +2102,19 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 	}
 	node := p.tree.Nodes[decl]
 	extern := node.Kind == NodeFuncDecl && node.Flag&FlagExtern != 0
+	if name == "link" || name == "symbol" {
+		p.namesOfC(Directive{Span: span, Name: name, Decl: decl}, next, remove)
+		return
+	}
 	if held && extern != (name == "nopanic" || name == "starts" || name == "waits") {
 		p.heldDirective(span, name, end, decl)
 		return
 	}
 	applies := node.Kind == NodeFuncDecl && !extern
 	if !applies {
-		what := "a declaration of another kind"
-		switch {
-		case node.Kind == NodeFuncDecl:
+		what := p.kindOf(decl)
+		if extern {
 			what = "an `extern` function, which has no body"
-		case node.Kind == NodeTypeDecl:
-			what = "a type declaration"
-		case node.Kind == NodeVarDecl:
-			what = "a variable declaration"
-		case node.Kind == NodeConstDecl:
-			what = "a constant declaration"
-		case node.Kind == NodeImportDecl:
-			what = "an import"
 		}
 		p.directiveFailed(diag.Diagnostic{
 			Code:    diag.DirectiveMisused,
@@ -2107,6 +2147,292 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 		}
 	}
 	p.tree.Directives = append(p.tree.Directives, Directive{Span: span, Name: name, Decl: decl})
+}
+
+// unread reports whether a token starts something that could not be read as a declaration, and that a
+// message is about: a directive above it stands where it should.
+func (p *parser) unread(next Token, starts map[int]int32) bool {
+	for _, d := range p.diags {
+		inside := d.Primary.Span.Start >= next.Span.Start
+		for at := next.Span.Start; inside && at <= d.Primary.Span.Start; at++ {
+			_, another := starts[at]
+			inside = !another
+		}
+		if inside {
+			return true
+		}
+	}
+	return false
+}
+
+// kindOf says in words what a declaration is, for a directive that stands above it and does not
+// apply to it.
+func (p *parser) kindOf(decl int32) string {
+	node := p.tree.Nodes[decl]
+	switch node.Kind {
+	case NodeFuncDecl:
+		switch {
+		case node.Flag&FlagExtern != 0:
+			return "an `extern` function"
+		case node.D != 0:
+			return "a method"
+		}
+		return "a function with a body"
+	case NodeTypeDecl:
+		return "a type declaration"
+	case NodeVarDecl:
+		return "a variable declaration"
+	case NodeConstDecl:
+		return "a constant declaration"
+	case NodeImportDecl:
+		if node.Flag&FlagGrouped != 0 {
+			return "a group of imports"
+		}
+		return "an import"
+	case NodeImportSpec:
+		return "an import"
+	}
+	return "a declaration of another kind"
+}
+
+// fitting returns the directives that could stand where one with an unknown name stands: a fix that
+// wrote another one would lead to another error.
+func (p *parser) fitting(span source.Span, next Token, starts map[int]int32, ours bool) []string {
+	if atHead(p.file.Text, p.file.Part(span.Start).Start, span.Start) == span.Start {
+		return []string{"build"}
+	}
+	names := []string{}
+	if ours {
+		names = append(names, "nopreempt")
+	}
+	decl, found := starts[next.Span.Start]
+	if !found || next.Kind == EOF {
+		return names
+	}
+	switch node := p.tree.Nodes[decl]; {
+	case node.Kind == NodeImportDecl || node.Kind == NodeImportSpec:
+		names = append(names, "link")
+	case node.Kind == NodeFuncDecl && node.Flag&FlagExtern != 0:
+		names = append(names, "symbol")
+	}
+	return names
+}
+
+// Words returns the parts of what stands behind the name of a directive, which blanks keep apart,
+// with the place of each.
+func (d Directive) Words(file source.File) ([]string, []source.Span) {
+	words, spans := []string{}, []source.Span{}
+	at := d.Span.Start + len("//cb:") + len(d.Name)
+	for at < d.Span.End {
+		if blank := file.Text[at] == ' ' || file.Text[at] == '\t' || file.Text[at] == '\r'; blank {
+			at++
+			continue
+		}
+		start := at
+		for at < d.Span.End && file.Text[at] != ' ' && file.Text[at] != '\t' && file.Text[at] != '\r' {
+			at++
+		}
+		words = append(words, file.Text[start:at])
+		spans = append(spans, source.Span{Start: start, End: at})
+	}
+	return words, spans
+}
+
+// namesOfC checks and records a directive that names something of C: `//cb:link` the libraries that
+// the program is linked with, above the import of `c` or of a header, and `//cb:symbol` the function
+// that an `extern` function is.
+func (p *parser) namesOfC(d Directive, next Token, remove []diag.Fix) {
+	shown := "`//cb:" + d.Name + "`"
+	node := p.tree.Nodes[d.Decl]
+	link := d.Name == "link"
+	applies := !link && node.Kind == NodeFuncDecl && node.Flag&FlagExtern != 0
+	what := "this is " + p.kindOf(d.Decl)
+	if link && node.Kind == NodeImportDecl && node.Flag&FlagGrouped == 0 && p.tree.ListLen(node.A) == 1 {
+		d.Decl = p.tree.ListAt(node.A, 0)
+		node = p.tree.Nodes[d.Decl]
+	}
+	if link && node.Kind == NodeImportSpec {
+		path := p.file.Slice(p.tree.Nodes[node.B].Span)
+		applies = path == "\"c\"" || path == "`c`" || len(path) > 4 && path[len(path)-3:len(path)-1] == ".h"
+		what = "this imports a package of comeback"
+	}
+	if !applies {
+		out := diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: shown + " applies to an `extern` function",
+			Primary: diag.Label{Span: d.Span, Text: "this directive says which function of C a function is"},
+			Related: []diag.Label{{Span: next.Span, Text: what}},
+			Fixes:   remove,
+		}
+		if link {
+			out.Message = shown + " applies to the import of `c` or of a C header"
+			out.Primary.Text = "this directive names a library of C that the program is linked with"
+			if node.Kind == NodeImportDecl {
+				out.Fixes = []diag.Fix{}
+				out.Help = []string{"move it into the parentheses, to the line directly above the import of what the library holds"}
+			}
+		}
+		p.directiveFailed(out)
+		return
+	}
+	words, spans := d.Words(p.file)
+	if len(words) == 0 {
+		out := diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: shown + " names no function of C",
+			Primary: diag.Label{Span: d.Span, Text: "the name of the function in C is missing"},
+			Help:    []string{"write the name that the C header declares behind the directive, as in `//cb:symbol select`"},
+		}
+		if link {
+			out.Message = shown + " names no library"
+			out.Primary.Text = "the name of the library is missing"
+			out.Help = []string{"write its name behind the directive, without the `lib` in front and the ending, as in `//cb:link sqlite3` for `libsqlite3.so`"}
+		}
+		p.directiveFailed(out)
+		return
+	}
+	if !link && len(words) > 1 {
+		p.directiveFailed(diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: shown + " takes one name",
+			Primary: diag.Label{Span: source.Span{Start: spans[1].Start, End: spans[len(spans)-1].End}, Text: "the directive ends before this"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: spans[0].End, End: d.Span.End}, Replacement: "", Text: "remove what follows the name"}},
+		})
+		return
+	}
+	for i, word := range words {
+		wrong := ""
+		out := diag.Diagnostic{Code: diag.DirectiveMisused, Primary: diag.Label{Span: spans[i]}}
+		if link {
+			wrong = p.wrongLibrary(word, &out)
+			for k := 0; k < i && wrong == ""; k++ {
+				if words[k] == word {
+					wrong = "the library `" + word + "` is named twice"
+					out.Primary.Text = "the second one says nothing new"
+					out.Related = []diag.Label{{Span: spans[k], Text: "the first one"}}
+					out.Fixes = []diag.Fix{{Span: source.Span{Start: spans[i-1].End, End: spans[i].End}, Replacement: "", Text: "remove the second one"}}
+				}
+			}
+		} else if !isNameOfC(word) {
+			wrong = "`" + word + "` is no name of a function of C"
+			out.Primary.Text = "a name of C has letters, digits and `_`, and starts with no digit"
+			out.Help = []string{"write the name as the C header has it, as in `//cb:symbol select`"}
+		}
+		if wrong != "" {
+			out.Message = wrong
+			p.directiveFailed(out)
+			return
+		}
+		if i > 0 {
+			d.Arg += " "
+		}
+		d.Arg += word
+	}
+	for _, other := range p.tree.Directives {
+		if other.Decl != d.Decl || other.Name != d.Name {
+			continue
+		}
+		out := diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: shown + " is written twice above one function",
+			Primary: diag.Label{Span: d.Span, Text: "a function is one function of C"},
+			Related: []diag.Label{{Span: other.Span, Text: "the first one"}},
+			Fixes:   remove,
+		}
+		if link {
+			out.Message = shown + " is written twice above one import"
+			out.Primary.Text = "the libraries of an import stand in one line"
+			out.Fixes = []diag.Fix{}
+			out.Help = []string{"write all of them behind one directive: `//cb:link " + other.Arg + " " + d.Arg + "`"}
+		}
+		p.directiveFailed(out)
+		return
+	}
+	p.tree.Directives = append(p.tree.Directives, d)
+}
+
+// wrongLibrary says what is wrong with the name of a library, or "", and fills in the rest of the
+// message. A name is all that a program can say: a flag of the linker or a path in its source could
+// make the build do what the one who builds did not ask for.
+func (p *parser) wrongLibrary(word string, d *diag.Diagnostic) string {
+	name := word
+	if hasPrefix(name, "-l") {
+		name = name[2:]
+	}
+	stem := name
+	for _, ending := range []string{".a", ".so", ".dylib", ".tbd"} {
+		at := indexOf(stem, ending)
+		if at > 3 && hasPrefix(stem, "lib") && (at+len(ending) == len(stem) || ending == ".so" && stem[at+len(ending)] == '.') {
+			stem = stem[3:at]
+		}
+	}
+	switch {
+	case stem != word && isLibraryName(stem):
+		d.Primary.Text = "the linker looks for `lib" + stem + "` with the ending of the system"
+		d.Fixes = []diag.Fix{{Span: d.Primary.Span, Replacement: stem, Text: "write the name alone"}}
+		if hasPrefix(word, "-l") {
+			d.Primary.Text = "the flag of the linker is written by cb"
+		}
+		return "a library is named without `lib` in front and without its ending"
+	case hasPrefix(word, "-"):
+		d.Primary.Text = "this is a flag of the linker"
+		d.Notes = []string{"a program names the libraries that it needs, and nothing else about its linking: a flag could have the linker read or write any file of the machine that builds it"}
+		return "`//cb:link` takes names of libraries, and no flags"
+	case indexOf(word, "/") >= 0 || indexOf(word, "\\") >= 0:
+		d.Primary.Text = "this is a path"
+		d.Help = []string{"write the name of the library alone; the one who builds the program says in which folder it lies, with `cb build --c-lib=FOLDER`"}
+		return "`//cb:link` takes the name of a library, and no path"
+	case indexOf(word, ",") > 0:
+		apart := ""
+		for i := 0; i < len(word); i++ {
+			switch {
+			case word[i] != ',':
+				apart += word[i : i+1]
+			case i+1 < len(word):
+				apart += " "
+			}
+		}
+		d.Primary.Text = "the libraries of a line are kept apart by blanks"
+		d.Fixes = []diag.Fix{{Span: d.Primary.Span, Replacement: apart, Text: "write a blank in place of the comma"}}
+		return "`" + word + "` is no name of a library"
+	case !isLibraryName(word):
+		d.Primary.Text = "the name of a library has letters, digits and the characters `_`, `+`, `-` and `.`"
+		return "`" + word + "` is no name of a library"
+	}
+	return ""
+}
+
+// isLibraryName reports whether a word can name a library behind the `-l` of a linker.
+func isLibraryName(word string) bool {
+	for i := 0; i < len(word); i++ {
+		ch := word[i]
+		plain := isNameOfC(word[i:i+1]) || ch >= '0' && ch <= '9'
+		if !plain && (i == 0 || ch != '+' && ch != '-' && ch != '.') {
+			return false
+		}
+	}
+	return word != ""
+}
+
+// isNameOfC reports whether a word is an identifier of C.
+func isNameOfC(word string) bool {
+	for i := 0; i < len(word); i++ {
+		ch := word[i]
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch == '_' || i > 0 && ch >= '0' && ch <= '9') {
+			return false
+		}
+	}
+	return word != ""
+}
+
+// indexOf returns where a text holds another one first, or -1.
+func indexOf(text string, part string) int {
+	for i := 0; i+len(part) <= len(text); i++ {
+		if text[i:i+len(part)] == part {
+			return i
+		}
+	}
+	return -1
 }
 
 // heldDirective records a directive of the package `runtime` on a declaration it applies
@@ -2206,17 +2532,12 @@ func (p *parser) directiveFailed(d diag.Diagnostic) {
 	p.diags = append(p.diags, d)
 }
 
-// nearDirective returns the directive of this version that a name most likely stands
-// for, when one is at most two letters away. head says that it stands at the head of its
-// file, the one place where `//cb:build` stands, and ours that cb holds the file: elsewhere
-// a fix that wrote the name would lead to another error.
-func nearDirective(name string, head bool, ours bool) (string, bool) {
+// nearDirective returns the one of some directives that a name most likely stands for, when one is
+// at most two letters away.
+func nearDirective(name string, among []string) (string, bool) {
 	best := ""
 	least := 3
-	for _, k := range knownDirectives {
-		if k == "build" && !head || k == "nopreempt" && !ours {
-			continue
-		}
+	for _, k := range among {
 		if d := editDistance(name, k); d < least {
 			best, least = k, d
 		}

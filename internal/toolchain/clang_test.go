@@ -41,6 +41,34 @@ func TestSupportedText(t *testing.T) {
 	}
 }
 
+// TestLibraryFolders checks, with the clang of this machine, that the folders of the system in which
+// the linker looks for libraries are told, and that one of them holds the library of C itself.
+func TestLibraryFolders(t *testing.T) {
+	clang, diags := FindClang()
+	if len(diags) > 0 {
+		t.Skip("no clang that cb supports")
+	}
+	folders := clang.LibraryFolders([]string{})
+	if runtime.GOOS == "linux" {
+		found := false
+		for _, folder := range folders {
+			if _, err := os.Stat(filepath.Join(folder, "libc.so")); err == nil {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("none of %q holds libc.so", folders)
+		}
+	}
+	if got := clang.LibraryFolders([]string{"--no-such-flag"}); len(got) > 0 {
+		t.Errorf("a clang that refuses its arguments told %q", got)
+	}
+	none := Clang{Path: filepath.Join(t.TempDir(), "clang")}
+	if got := none.LibraryFolders([]string{}); len(got) > 0 {
+		t.Errorf("a clang that is not there told %q", got)
+	}
+}
+
 // TestIdentity checks, with the clang of this machine, that what it makes its objects by
 // is in its identity, wherever clang has it from, and that nothing else is.
 func TestIdentity(t *testing.T) {

@@ -1,0 +1,13 @@
+error[E1110]: unknown directive `//cb:lnk`
+  at fail/directive_link_misspelled.cb:3:6
+  |
+3 | //cb:lnk m
+  |      ^^^ this version of cb knows no directive of this name
+  |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
+help: write `//cb:link`
+  |
+3 | //cb:link m
+  |       +
+
+cb: found 1 error; run `cb explain E1110` to read more about it

@@ -316,6 +316,9 @@ type Func struct {
 	// Name is its symbol there. It has a signature and no body, only an `unsafe`
 	// block may call it, and it is never a value.
 	Extern bool
+	// Symbol is the name that an `extern` function has in C: its own, or the one that the
+	// directive `//cb:symbol` gives.
+	Symbol string
 	// Through is the node of the result type of a function that can fail without a
 	// `!` of its own: `func load() Loaded`, with `type Loaded = Config ! error`.
 	Through int32

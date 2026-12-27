@@ -1,0 +1,20 @@
+package main
+
+import "c"
+
+//cb:symbol abs
+extern func magnitude(n c.int) c.int
+
+//cb:symbol abs
+extern func distance(n c.long) c.long
+
+// A function that cb calls itself.
+//
+//cb:symbol write
+extern func put(fd c.int) c.int
+
+func main() {
+	unsafe {
+		println(magnitude(-1), distance(-1), put(1))
+	}
+}

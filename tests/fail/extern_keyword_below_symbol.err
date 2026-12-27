@@ -1,0 +1,14 @@
+error[E0101]: a function of C named `select` needs another name in comeback
+  at fail/extern_keyword_below_symbol.cb:6:13
+  |
+6 | extern func select(n c.int) c.int
+  | ~~~~~~ `extern` declares a function under the name it has in C
+  |             ^^^^^^ `select` is a keyword of comeback
+  |
+note: the directive `//cb:symbol select`, on the line above, says which function of C is meant; the name in the declaration is then free
+help: give the function a name that comeback can write
+  |
+6 | extern func cSelect(n c.int) c.int
+  |             ~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

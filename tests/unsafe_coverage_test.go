@@ -285,7 +285,19 @@ var unsafeRules = []rule{
 		section:   directives,
 		rule:      "Decision 22: a directive is a `//cb:` comment directly above a declaration, after its doc comment; one that is unknown, misplaced or misused is an error; `//cb:nopreempt` is for the packages that come with cb, and no program may write it",
 		fails:     []string{"directive_unknown", "directive_unknown_far", "directive_inside_function", "directive_behind_a_statement", "directive_for_the_packages_of_cb", "directive_build", "directive_near_one_not_built"},
-		onlyFails: "a program writes one directive, `//cb:build`, which is a rule of its own",
+		onlyFails: "the directives that a program writes, `//cb:build`, `//cb:link` and `//cb:symbol`, are rules of their own",
+	},
+	{
+		section: directives,
+		rule:    "Milestone 11, decision 18: `//cb:link` above the import of `c` or of a header, also inside of a group, names the libraries of C that the program is linked with: names only, and no flag and no path (a library that the linker does not find is E0310, held by TestLibraries)",
+		runs:    []use{{"link_library", "//cb:link m"}},
+		fails:   []string{"directive_link_misused", "directive_link_misspelled"},
+	},
+	{
+		section: directives,
+		rule:    "Milestone 11, decision 19: `//cb:symbol` above an `extern` function says which function of C it is, so that one whose name is a keyword can be declared, and one function may have several names; the rules of a symbol hold for the one that is given",
+		runs:    []use{{"link_library", "//cb:symbol select"}, {"link_library", "extern func Magnitude(n c.int) c.int"}, {"link_library", "extern func distance(n int32) int32"}},
+		fails:   []string{"directive_symbol_misused", "extern_named_as_keyword", "extern_keyword_below_symbol", "extern_symbol_reserved", "extern_symbol_in_two_ways"},
 	},
 	{
 		section: sinkMethods,

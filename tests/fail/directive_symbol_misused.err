@@ -1,0 +1,96 @@
+error[E1112]: `//cb:symbol` names no function of C
+  at fail/directive_symbol_misused.cb:5:1
+  |
+5 | //cb:symbol
+  | ^^^^^^^^^^^ the name of the function in C is missing
+  |
+help: write the name that the C header declares behind the directive, as in `//cb:symbol select`
+
+error[E1112]: `//cb:symbol` takes one name
+  at fail/directive_symbol_misused.cb:8:20
+  |
+8 | //cb:symbol getpid getppid
+  |                    ^^^^^^^ the directive ends before this
+  |
+help: remove what follows the name
+  |
+8 | //cb:symbol getpid getppid
+  |                    -------
+
+error[E1112]: `get-pid` is no name of a function of C
+  at fail/directive_symbol_misused.cb:11:13
+   |
+11 | //cb:symbol get-pid
+   |             ^^^^^^^ a name of C has letters, digits and `_`, and starts with no digit
+   |
+help: write the name as the C header has it, as in `//cb:symbol select`
+
+error[E1112]: `2pid` is no name of a function of C
+  at fail/directive_symbol_misused.cb:14:13
+   |
+14 | //cb:symbol 2pid
+   |             ^^^^ a name of C has letters, digits and `_`, and starts with no digit
+   |
+help: write the name as the C header has it, as in `//cb:symbol select`
+
+error[E1112]: `//cb:symbol` is written twice above one function
+  at fail/directive_symbol_misused.cb:18:1
+   |
+17 | //cb:symbol getpid
+   | ~~~~~~~~~~~~~~~~~~ the first one
+18 | //cb:symbol getppid
+   | ^^^^^^^^^^^^^^^^^^^ a function is one function of C
+   |
+help: remove the directive
+   |
+18 | //cb:symbol getppid
+   | -------------------
+
+error[E1112]: `//cb:symbol` applies to an `extern` function
+  at fail/directive_symbol_misused.cb:21:1
+   |
+21 | //cb:symbol getpid
+   | ^^^^^^^^^^^^^^^^^^ this directive says which function of C a function is
+22 | func six() {}
+   | ~~~~ this is a function with a body
+   |
+help: remove the directive
+   |
+21 | //cb:symbol getpid
+   | ------------------
+
+error[E1112]: `//cb:symbol` applies to an `extern` function
+  at fail/directive_symbol_misused.cb:24:1
+   |
+24 | //cb:symbol getpid
+   | ^^^^^^^^^^^^^^^^^^ this directive says which function of C a function is
+25 | type Seven struct{}
+   | ~~~~ this is a type declaration
+   |
+help: remove the directive
+   |
+24 | //cb:symbol getpid
+   | ------------------
+
+error[E1110]: unknown directive `//cb:symbo`
+  at fail/directive_symbol_misused.cb:27:6
+   |
+27 | //cb:symbo getpid
+   |      ^^^^^ this version of cb knows no directive of this name
+   |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
+help: write `//cb:symbol`
+   |
+27 | //cb:symbol getpid
+   |           +
+
+error[E1110]: unknown directive `//cb:lnk`
+  at fail/directive_symbol_misused.cb:30:1
+   |
+30 | //cb:lnk m
+   | ^^^^^^^^^^ this version of cb knows no directive of this name
+   |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
+help: a program writes `//cb:build` above the `package` clause, `//cb:link` above an import, and `//cb:symbol` above an `extern` function; a comment that is no directive has a space after `//`
+
+cb: found 9 errors; run `cb explain E1112` to read more about the first

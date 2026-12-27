@@ -5,6 +5,6 @@ error[E1110]: unknown directive `//cb:inline`
   | ^^^^^^^^^^^ this version of cb knows no directive of this name
   |
 note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
-help: the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`
+help: a program writes `//cb:build` above the `package` clause, `//cb:link` above an import, and `//cb:symbol` above an `extern` function; a comment that is no directive has a space after `//`
 
 cb: found 1 error; run `cb explain E1110` to read more about it

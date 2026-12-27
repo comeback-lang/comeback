@@ -1,0 +1,10 @@
+File package=main
+  ImportDecl
+    ImportSpec //cb:link sqlite3
+      path: String "c"
+  ImportDecl grouped
+    ImportSpec
+      path: String "sync"
+    ImportSpec //cb:link ssl crypto
+      name: Ident tls
+      path: String "openssl/ssl.h"

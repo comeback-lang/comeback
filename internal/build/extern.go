@@ -73,16 +73,32 @@ func notFound(program mir.Program, stderr string, on target.Target) []diag.Diagn
 				continue
 			}
 			word := source.Span{Start: f.Span.Start, End: f.Span.Start + len("extern")}
+			where := "in the C library"
+			linked := "with the C library of " + target.Or(on).Shown()
+			more := "a function of another library needs that library, which a directive above the import of `c` names, as in `//cb:link sqlite3`"
+			if len(program.Libraries) > 0 {
+				list := []string{}
+				for _, l := range program.Libraries {
+					list = append(list, l.Name)
+				}
+				if where += " or in a library that the program names"; len(list) == 1 {
+					where = "in the C library or in `" + list[0] + "`"
+				}
+				linked += " and with " + quoted(list)
+				more = "a function of another library needs that library, which the directive `//cb:link` names"
+			} else {
+				linked += " only"
+			}
 			d := diag.Diagnostic{
 				Code:    diag.ExternNotFound,
-				Message: "the linker found no function `" + f.Extern + "` in the C library",
+				Message: "the linker found no function `" + f.Extern + "` " + where,
 				Primary: diag.Label{Span: f.Span, Text: "declared here as a function of C"},
 				Related: []diag.Label{},
 				Notes: []string{
 					"the linker said: " + lines[i],
-					"the name of an `extern` function is the name the function has in C, letter for letter, and the program is linked with the C library of " + target.Or(on).Shown() + " only: a function of another library cannot be called yet",
+					"the name of an `extern` function is the name the function has in C, letter for letter, unless `//cb:symbol` gives another one, and the program is linked " + linked,
 				},
-				Help: []string{"check the name against the C header that declares the function"},
+				Help: []string{"check the name against the C header that declares the function", more},
 			}
 			if f.Span.End-f.Span.Start < len("extern") {
 				d.Primary.Span = word

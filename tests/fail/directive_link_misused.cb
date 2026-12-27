@@ -1,0 +1,36 @@
+package main
+
+//cb:link sqlite3
+import (
+	//cb:link m
+	"sync"
+	//cb:link
+	"c"
+)
+
+//cb:link -lz
+import "c"
+
+//cb:link ssl -L/opt/ssl/lib
+import "c"
+
+//cb:link libcurl.so.4
+import "c"
+
+//cb:link ../lib/png
+import "c"
+
+//cb:link z,png
+import "c"
+
+//cb:link z png z
+import "c"
+
+//cb:link ssl
+//cb:link crypto
+import "c"
+
+//cb:link m
+func main() {}
+
+//cb:link sqlite3

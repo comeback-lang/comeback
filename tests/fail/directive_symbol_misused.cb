@@ -1,0 +1,33 @@
+package main
+
+import "c"
+
+//cb:symbol
+extern func one() c.int
+
+//cb:symbol getpid getppid
+extern func two() c.int
+
+//cb:symbol get-pid
+extern func three() c.int
+
+//cb:symbol 2pid
+extern func four() c.int
+
+//cb:symbol getpid
+//cb:symbol getppid
+extern func five() c.int
+
+//cb:symbol getpid
+func six() {}
+
+//cb:symbol getpid
+type Seven struct{}
+
+//cb:symbo getpid
+extern func eight() c.int
+
+//cb:lnk m
+func nine() {}
+
+func main() {}

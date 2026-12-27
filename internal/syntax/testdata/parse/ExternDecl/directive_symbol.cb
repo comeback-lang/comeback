@@ -1,0 +1,6 @@
+package main
+
+// selected waits for one of the files.
+//
+//cb:symbol select
+extern func selected(n c.int) c.int
