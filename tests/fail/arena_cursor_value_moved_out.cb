@@ -10,10 +10,6 @@ type Node struct {
 	next arena.Ref[Node]?
 }
 
-func (n Node) Title() string {
-	return "the " + n.name
-}
-
 type File struct {
 	nodes arena.Log[Node]
 }
@@ -38,9 +34,9 @@ func kept(n At) {
 	println(len(tags))
 }
 
-func held(n At) {
-	title := n.Title
-	println(title(), (n.next or return).tags[0])
+func far(n At) {
+	tags := (n.next or return).tags
+	println(len(tags))
 }
 
 func main() {
@@ -49,5 +45,5 @@ func main() {
 	println(returned(n).name, len(part(n)))
 	stored(n)
 	kept(n)
-	held(n)
+	far(n)
 }

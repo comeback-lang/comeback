@@ -1,0 +1,33 @@
+package main
+
+// A method value of an element borrows what the element lies in, also where a call works out the index
+// or lends the element.
+type Name struct {
+	parts []int
+}
+
+func (n Name) Say() { println(len(n.parts)) }
+
+func (n inout Name) Grow() { n.parts = append(n.parts, 1) }
+
+type Box struct {
+	names []Name
+}
+
+func (b inout Box) at(i int) Name from b.names { return b.names[i] }
+
+func last(names []Name) int { return len(names) - 1 }
+
+func main() {
+	names := []Name{{parts: []int{1}}, {parts: []int{2}}}
+	say := names[last(names)].Say
+	names = append(names, Name{parts: []int{3}})
+	say()
+	grow := names[last(names)].Grow
+	println(len(names))
+	grow()
+	b := Box{names: names}
+	first := b.at(0).Grow
+	b.names[1].Say()
+	first()
+}

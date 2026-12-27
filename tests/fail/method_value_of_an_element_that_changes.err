@@ -1,0 +1,44 @@
+error[E0810]: `names` is changed while `say` holds an element of it as its receiver
+  at fail/method_value_of_an_element_that_changes.cb:24:2
+   |
+23 |     say := names[last(names)].Say
+   |            ~~~~~~~~~~~~~~~~~~ the method value borrows `names` here
+24 |     names = append(names, Name{parts: []int{3}})
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `names` is changed here
+25 |     say()
+   |     ~~~~~ `say` is used here, after that
+   |
+note: while a borrow is in use, what it borrows from may be read, and may not be changed, moved or freed: the borrow would be left with storage that is gone, or that holds another value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `say` for the last time before this: a borrow ends where it is last used
+help: or borrow again after the change
+
+error[E0812]: `names` is read while `grow` holds an element of it as its receiver for writing
+  at fail/method_value_of_an_element_that_changes.cb:27:14
+   |
+26 |     grow := names[last(names)].Grow
+   |             ~~~~~~~~~~~~~~~~~~ the method value borrows `names` here, and its method changes it
+27 |     println(len(names))
+   |                 ^^^^^ `names` is read here
+28 |     grow()
+   |     ~~~~~~ `grow` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a method value that is only called, or lent to a call, borrows its receiver: from where it is written to the last use of the function value
+help: use `grow` for the last time before this, or reach the value through `grow` until then
+
+error[E0812]: `b.names` is read while `first` borrows from it for writing
+  at fail/method_value_of_an_element_that_changes.cb:31:2
+   |
+30 |     first := b.at(0).Grow
+   |              ~ the result of `b.at(0)` borrows `b.names` here, to write through it
+31 |     b.names[1].Say()
+   |     ^^^^^^^^^^ `b.names` is read here
+32 |     first()
+   |     ~~~~~~~ `first` is used here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: the function that is called there is declared with a `from` clause: it returns a place of `b.names`, and which place is not known here, so that all of `b.names` stays lent from the call to the last use of what is returned
+help: use `first` for the last time before this, or reach the value through `first` until then
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first

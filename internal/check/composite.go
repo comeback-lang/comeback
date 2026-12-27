@@ -13,6 +13,30 @@ import (
 
 // ---- Selectors
 
+// receiverStays reports whether the receiver of a method value that is lent is borrowed: a place
+// that a variable holds, one behind a raw pointer, a window, which owns nothing, and a value of a
+// move type, which cannot be copied. Of a copied value that no variable holds the method value has a
+// copy, which is there for as long as it is.
+func (c *checker) receiverStays(node int32, x operand, name string) bool {
+	T := &c.info.Types
+	t := x.typ
+	if t != types.Invalid && T.Under(t) == types.KindRaw {
+		own := T.LookupFrom(t, name, c.at)
+		return own.Kind != types.MethodSel || len(own.Path) > 0
+	}
+	if x.mode != modeVar {
+		return x.window
+	}
+	if T.Points(t) {
+		t = T.Elem(T.Underlying(t))
+	}
+	if !T.IsCopy(t) {
+		return true
+	}
+	_, held := c.placeRoot(node)
+	return held || c.behindRaw(node) != 0
+}
+
 // selector checks `x.name`: a field or a method.
 func (c *checker) selector(node int32) operand {
 	T := &c.info.Types
@@ -30,7 +54,7 @@ func (c *checker) selector(node int32) operand {
 	// after its list of type arguments.
 	lend := called || listed && c.listedCalled
 	c.listed, c.listedCalled = 0, false
-	useNode, useKind := c.useNode, c.useKind
+	useNode, useKind, onceArg := c.useNode, c.useKind, c.onceArg
 	if lend {
 		// What a method is called on is lent for the call where the receiver is in
 		// the default mode, as an argument is for a function parameter: a function
@@ -50,9 +74,11 @@ func (c *checker) selector(node int32) operand {
 	}
 	x := c.readPartFor(n.A, use)
 	c.selecting, c.selectedAt = 0, 0
-	if lend || x.typ != types.Invalid && T.HoldsBorrow(x.typ) {
-		// A method value of a view is lent, also of one that no variable holds: it could not
-		// own the view.
+	c.onceArg = onceArg
+	if lend || c.receiverStays(n.A, x, name) || x.typ != types.Invalid && T.HoldsBorrow(x.typ) {
+		// What is known of the use of a method value is so whatever was read on the way to its
+		// receiver, as the call in `xs[len(xs)-1].Show`. A method value of a view is lent, also of
+		// one that no variable holds: it could not own the view.
 		c.useNode, c.useKind = useNode, useKind
 	}
 	if x.mode == modeInvalid {

@@ -1,0 +1,151 @@
+package main
+
+import (
+	"arena"
+	"unsafe"
+)
+
+// A method value of an element borrows it for as long as the variable is only called or lent, also
+// where the index is worked out by a call, and where a function or a cursor lends the receiver. Of
+// a copied value that no variable holds it has a copy.
+type Name struct {
+	text  string
+	parts []int
+}
+
+func (n Name) Say() { println("say", n.text, len(n.parts)) }
+
+func (n inout Name) Grow() { n.parts = append(n.parts, 1) }
+
+type Tag struct {
+	id int
+}
+
+func (t Tag) Say() { println("tag", t.id) }
+
+func (t inout Tag) Next() { t.id++ }
+
+type Box struct {
+	names []Name
+}
+
+func (b inout Box) at(i int) Name from b.names { return b.names[i] }
+
+func (b Box) see(i int) Name from b.names { return b.names[i] }
+
+type Row struct {
+	names []Name
+	tags  [2]Tag
+}
+
+type Tags struct {
+	all []Tag
+}
+
+func (t Tags) see(i int) Tag from t.all { return t.all[i] }
+
+func tags() Tags { return Tags{all: []Tag{{id: 11}, {id: 12}}} }
+
+type File struct {
+	names arena.Log[Name]
+}
+
+func cursor(n arena.Cursor[File, Name]) {
+	say := n.Say
+	say()
+	run(n.Say)
+}
+
+func named(text string) Name { return Name{text: text, parts: []int{1}} }
+
+func last(n int) int { return n - 1 }
+
+func run(f func()) { f(); f() }
+
+func one(f once func()) { f() }
+
+func reads(b inout Box) {
+	say := b.at(1).Say
+	say()
+	run(b.at(0).Say)
+	run(b.see(0).Say)
+}
+
+func grows(b inout Box) {
+	grow := b.at(1).Grow
+	grow()
+	run(b.at(0).Grow)
+	println(len(b.names[0].parts), len(b.names[1].parts))
+}
+
+// A window owns nothing, so it is lent like an element, whatever its bounds are.
+type Stack []int
+
+func (s Stack) Say() { println("stack", len(s)) }
+
+func made() Stack { return Stack{4, 5, 6} }
+
+func tail(s Stack, i int) Stack from s { return s[i:] }
+
+func windows(s Stack) {
+	run(s[last(2):].Say)
+	run(made()[last(3):].Say)
+	run(tail(s, last(2)).Say)
+	for i := range s { defer one(s[last(i+1):].Say) }
+}
+
+func seen(b Box) {
+	say := b.see(len(b.names) - 1).Say
+	say()
+}
+
+func main() {
+	names := []Name{named("a"), named("b")}
+	say := names[len(names)-1].Say
+	say()
+	run(names[last(len(names))].Say)
+	one(names[last(2)].Say)
+	var once1 once func() = names[len(names)-1].Say
+	once1()
+	grow := names[len(names)-1].Grow
+	grow()
+	grow()
+	println(len(names[1].parts))
+	run(names[last(1)].Grow)
+	println(len(names[0].parts))
+	row := Row{names: []Name{named("c")}, tags: [2]Tag{{id: 1}, {id: 2}}}
+	next := row.tags[last(2)].Next
+	next()
+	next()
+	println(row.tags[1].id)
+	show := row.names[last(1)].Say
+	show()
+	by := map[string]Tag{"t": Tag{id: 7}}
+	if t := &by[string("t")] {
+		up := t.Next
+		up()
+	}
+	println((by["t"] or { return }).id)
+	defer names[last(2)].Say()
+	made := named("made").Say
+	made()
+	held := tags().see(1).Say
+	held()
+	defer run(tags().see(0).Say)
+	f := File{}
+	r := f.names.Push(named("in a log"))
+	cursor(arena.CursorOf(f, r))
+	raw := []Tag{{id: 20}, {id: 30}}
+	p := unsafe.SliceData(&raw)
+	unsafe {
+		behind := unsafe.Add(p, last(2)).Next
+		behind()
+		run(unsafe.Add(p, 1).Next)
+	}
+	println(raw[1].id)
+	b := Box{names: []Name{named("d"), named("e")}}
+	reads(&b)
+	grows(&b)
+	seen(b)
+	windows(Stack{1, 2, 3})
+}

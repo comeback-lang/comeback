@@ -11,57 +11,69 @@ note: a method value is a function that holds its receiver, and may be called an
 help: take the value over first, as a `sink` parameter does, and write a function literal that calls the method
 
 error[E0701]: `all[0].send` cannot be used as a value: `send` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:32:29
+  at fail/once_method_value_that_consumes.cb:35:6
    |
 30 | func (n sink Note) send() { println(len(n.words)) }
    |              ~~~~ `send` takes its receiver by `sink`
-31 |
-32 | func post(all []Note) { run(all[0].send) }
-   |                             ^^^^^^^^^^^ a method value would keep `all[0]`, and the call needs to take it
+  ...
+35 |     run(all[0].send)
+   |         ^^^^^^^^^^^ a method value would keep `all[0]`, and the call needs to take it
    |
 note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
 help: write a function literal that calls the method on a copy: `func() { clone(all[0]).send() }`
 
-error[E0701]: `j.start` cannot be used as a value: `start` consumes its receiver, and a method value never gives away what it holds
+error[E0701]: `all[last(all)].send` cannot be used as a value: `send` consumes its receiver, and a method value never gives away what it holds
   at fail/once_method_value_that_consumes.cb:36:6
+   |
+30 | func (n sink Note) send() { println(len(n.words)) }
+   |              ~~~~ `send` takes its receiver by `sink`
+  ...
+36 |     run(all[last(all)].send)
+   |         ^^^^^^^^^^^^^^^^^^^ a method value would keep `all[last(all)]`, and the call needs to take it
+   |
+note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
+help: write a function literal that calls the method on a copy: `func() { clone(all[last(all)]).send() }`
+
+error[E0701]: `j.start` cannot be used as a value: `start` consumes its receiver, and a method value never gives away what it holds
+  at fail/once_method_value_that_consumes.cb:41:6
    |
 20 | func (j sink Job) start() { eat(j.file) }
    |              ~~~ `start` takes its receiver by `sink`
   ...
-36 |     run(j.start)
+41 |     run(j.start)
    |         ^^^^^^^ a method value would keep `j`, and the call needs to take it
    |
 note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
 help: write a function literal that calls the method: it takes `j` over
    |
-36 |     run(func() { j.start() })
+41 |     run(func() { j.start() })
    |         ++++++++        ++++
 
 error[E0701]: `k.start` cannot be used as a value: `start` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:38:22
+  at fail/once_method_value_that_consumes.cb:43:22
    |
 20 | func (j sink Job) start() { eat(j.file) }
    |              ~~~ `start` takes its receiver by `sink`
   ...
-38 |     var f once func() = k.start
+43 |     var f once func() = k.start
    |                         ^^^^^^^ a method value would keep `k`, and the call needs to take it
    |
 note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
 help: write a function literal that calls the method: it takes `k` over
    |
-38 |     var f once func() = func() { k.start() }
+43 |     var f once func() = func() { k.start() }
    |                         ++++++++        ++++
 
 error[E0701]: `m.stop` cannot be used as a value: `stop` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:41:6
+  at fail/once_method_value_that_consumes.cb:46:6
    |
 22 | func (j sink Job) stop(why string) int { return len(why) }
    |              ~~~ `stop` takes its receiver by `sink`
   ...
-41 |     ask(m.stop)
+46 |     ask(m.stop)
    |         ^^^^^^ a method value would keep `m`, and the call needs to take it
    |
 note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
 help: write a function literal that calls the method: it takes `m` over
 
-cb: found 5 errors; run `cb explain E0701` to read more about the first
+cb: found 6 errors; run `cb explain E0701` to read more about the first

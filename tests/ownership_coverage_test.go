@@ -624,8 +624,8 @@ var ownershipRules = []rule{
 	},
 	{
 		section: functions, rule: "A method value holds its receiver by the rules for function literals; a method with a `sink` receiver has none",
-		runs:  []use{{"callbacks", "first := players[0].Describe"}, {"method_values_held", "defer push(2)"}},
-		fails: []string{"method_value_moves_receiver", "method_value_kept_of_an_embedded_field", "method_value_kept_of_a_hidden_embedded_field", "method_value_of_sink_method", "method_value_receiver_changed", "method_value_receiver_moved", "interface_method_value_holds_for_writing"},
+		runs:  []use{{"callbacks", "first := players[0].Describe"}, {"method_value_of_an_element", "say := names[len(names)-1].Say"}, {"method_value_of_an_element", "run(b.at(0).Grow)"}, {"method_values_held", "defer push(2)"}},
+		fails: []string{"method_value_moves_receiver", "method_value_kept_of_an_embedded_field", "method_value_kept_of_a_hidden_embedded_field", "method_value_of_sink_method", "method_value_receiver_changed", "method_value_receiver_moved", "method_value_of_an_element_that_changes", "interface_method_value_holds_for_writing"},
 	},
 	{
 		section: functions, rule: "A local that is declared with an interface type from `&place` is an interface value that is lent the place, as a parameter declared `inout` with an interface type is: its methods are called on the place, it is passed on, and it is never stored, returned, given another value or given another place; a window is not held that way",

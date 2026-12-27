@@ -29,7 +29,12 @@ type Note struct{ words []string }
 
 func (n sink Note) send() { println(len(n.words)) }
 
-func post(all []Note) { run(all[0].send) }
+func last(all []Note) int { return len(all) - 1 }
+
+func post(all []Note) {
+	run(all[0].send)
+	run(all[last(all)].send)
+}
 
 func main() {
 	j := Job{file: File{name: "j"}}
