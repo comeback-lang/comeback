@@ -1,0 +1,34 @@
+error[E0812]: a deferred call changes `t`, which the same call is lent as well
+  at fail/deferred_call_that_is_lent_a_value_twice.cb:19:21
+   |
+19 |     defer both(t.Next, &t)
+   |                ~ `t` is lent to the same call here, until it has run
+   |                        ^^ the deferred call changes `t` here, when it runs
+   |
+note: what a call is lent for writing, nothing else in it reaches until it has run, and what it is lent for reading, nothing in it changes
+help: give the call `t` once, and let it do both through that
+help: or give it a value of its own for what is only read: a copy or a `clone`
+
+error[E0810]: a deferred call changes `u`, which the same call is lent as well
+  at fail/deferred_call_that_is_lent_a_value_twice.cb:24:21
+   |
+24 |     defer reads(u.Say, &u)
+   |                 ~ `u` is lent to the same call here, until it has run
+   |                        ^^ the deferred call changes `u` here, when it runs
+   |
+note: what a call is lent for writing, nothing else in it reaches until it has run, and what it is lent for reading, nothing in it changes
+help: give the call `u` once, and let it do both through that
+help: or give it a value of its own for what is only read: a copy or a `clone`
+
+error[E0812]: a deferred call changes `v.id`, which the same call is lent as well
+  at fail/deferred_call_that_is_lent_a_value_twice.cb:29:39
+   |
+29 |     defer func(f mutating func()) { f(); v.id++ }(v.Next)
+   |                                          ^^^^ the deferred call changes `v.id` here, when it runs
+   |                                                   ~ `v` is lent to the same call here, until it has run
+   |
+note: what a call is lent for writing, nothing else in it reaches until it has run, and what it is lent for reading, nothing in it changes
+help: give the call `v` once, and let it do both through that
+help: or give it a value of its own for what is only read: a copy or a `clone`
+
+cb: found 3 errors; run `cb explain E0812` to read more about the first

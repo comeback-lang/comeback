@@ -640,7 +640,7 @@ var ownershipRules = []rule{
 	{
 		section: functions, rule: "A deferred call that is given a method value finds the receiver as it was, where the method only reads it: nothing changes, moves or ends the receiver before the function returns. Where the method changes it, the call finds the variable as it is then",
 		runs:  []use{{"method_value_of_an_element_deferred", "m := cs[1].inc\n\tdefer drive(m)\n\tm()"}, {"method_value_of_an_element_deferred", "m := p.inc\n\tdefer drive(m)\n\tm()"}, {"method_value_given_to_a_deferred_call", "c.n = 2\n\tshow := c.show\n\tdefer run(show, \"held\")"}, {"method_value_given_to_a_deferred_call", "show := then.show\n\tdefer run(show, \"then\")\n\tc.n = 5"}, {"method_value_given_to_a_deferred_call", "defer drive(bump)\n\tbump()\n\tc.n = 10"}, {"deferred_method_values_in_a_loop", "defer run(names[i].Say)"}, {"deferred_method_values_in_a_loop", "defer run(first.Say)\n\t\tfirst = &names[i]"}, {"deferred_method_values_in_a_loop", "defer run(third)"}},
-		fails: []string{"method_value_given_to_a_deferred_call", "deferred_method_value_of_a_turn"},
+		fails: []string{"method_value_given_to_a_deferred_call", "deferred_method_value_of_a_turn", "deferred_call_that_is_lent_a_value_twice"},
 	},
 	{
 		section: functions, rule: "A deferred call holds what it was given until it runs, and deferred calls run last in, first out, each to its end before the next one begins, before the frees",

@@ -64,7 +64,7 @@ var runtimeRules = []bodyRule{
 	{
 		section: goCall, rule: "The statement has a call, not in parentheses and not a conversion. Of the builtins, `print`, `println` and `panic` are started",
 		accepts: []use{{"go_takes_over_what_the_call_needs", "go println(\"a builtin\", 1+2, \"x\")"}, {"go_takes_over_what_the_call_needs", "go pair([]int{1}, 6)"}},
-		fails:   []string{"go_starts_a_builtin", "go_without_a_call"},
+		fails:   []string{"go_starts_a_builtin", "go_without_a_call", "go_receives"},
 	},
 	{
 		section: goCall, rule: "What the call returns is dropped, but an error is not: it is handled in a function literal, or discarded there in writing",

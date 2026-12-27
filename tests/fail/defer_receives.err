@@ -1,0 +1,13 @@
+error[E0101]: `defer` needs a call
+  at fail/defer_receives.cb:7:8
+  |
+7 |     defer <-done
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^ this receives a value, and is no call
+  |
+help: write a function literal that receives, and call it
+  |
+7 |     defer func() { <-done }()
+  |           ++++++++        +++
+
+cb: found 1 error; run `cb explain E0101` to read more about it

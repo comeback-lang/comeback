@@ -412,6 +412,11 @@ func (p *parser) callAfter(kind NodeKind, operand func() (int32, bool), says lat
 		case n.Kind == NodeFuncLit:
 			d.Primary.Text = "this function literal is never called"
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.End, End: n.Span.End}, Replacement: "()", Text: "call the literal"}}
+		case n.Kind == NodeUnary && n.Op == Arrow:
+			d.Primary.Text = "this receives a value, and is no call"
+			if kind != NodeGoValue {
+				d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "func() { " + p.file.Slice(n.Span) + " }()", Text: "write a function literal that receives, and call it"}}
+			}
 		case n.Kind == NodeParen && p.tree.Nodes[n.A].Kind == NodeCall:
 			d.Primary.Text = "the call stands in parentheses"
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: p.file.Slice(p.tree.Nodes[n.A].Span), Text: "remove the parentheses"}}

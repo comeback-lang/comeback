@@ -1,0 +1,36 @@
+package main
+
+// The arguments of one deferred call reach the same value, as those of a call that runs at once
+// may not. The message speaks of one call, and not of two.
+type Tag struct {
+	id int
+}
+
+func (t Tag) Say() { println(t.id) }
+
+func (t inout Tag) Next() { t.id++ }
+
+func both(f mutating func(), t inout Tag) { f(); t.Next() }
+
+func reads(f func(), t inout Tag) { f(); t.Next() }
+
+func written() {
+	t := Tag{id: 1}
+	defer both(t.Next, &t)
+}
+
+func read() {
+	u := Tag{id: 1}
+	defer reads(u.Say, &u)
+}
+
+func named() {
+	v := Tag{id: 1}
+	defer func(f mutating func()) { f(); v.id++ }(v.Next)
+}
+
+func main() {
+	written()
+	read()
+	named()
+}

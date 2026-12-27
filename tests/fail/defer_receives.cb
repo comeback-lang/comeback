@@ -1,0 +1,9 @@
+package main
+
+// A receive is no call: a function literal that receives is deferred in its place.
+func main() {
+	done := make(chan struct{})
+	go func() { done <- struct{}{} }()
+	defer <-done
+	println("working")
+}

@@ -1989,6 +1989,16 @@ func (c *checker) deferredClash(ls loans, x clash) {
 		Notes:   []string{"the deferred calls of a function run when it returns, the last one deferred first, and each runs to its end before the next one begins: what a call was lent has to stay as it is until that call has run, so the calls deferred after it leave it alone"},
 		Help:    []string{"give the call that was lent " + lent + " a value of its own: a copy or a `clone`", "or defer one function literal that does both, in the order that is meant"},
 	}
+	if x.runs == x.waits && x.acc.span != l.span {
+		// One argument of a call is lent the value, and another one, or the literal that is
+		// called, reaches it as well. Each turn of a loop defers another call, and this one is
+		// wrong by itself.
+		d.Message = "a deferred call " + verb + " " + what + ", which the same call is lent as well"
+		d.Primary.Text = "the deferred call " + verb + " " + what + " here, when it runs"
+		d.Related[0].Text = lent + " is lent to the same call here, until it has run"
+		d.Notes = []string{"what a call is lent for writing, nothing else in it reaches until it has run, and what it is lent for reading, nothing in it changes"}
+		d.Help = []string{"give the call " + lent + " once, and let it do both through that", "or give it a value of its own for what is only read: a copy or a `clone`"}
+	}
 	if x.kept >= 0 {
 		c.keptView(ls, x, &d, what, lent, verb)
 	} else if name := c.madeFor(l.holder); l.via != viaDefer && name != "" {

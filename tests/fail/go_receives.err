@@ -1,0 +1,13 @@
+error[E0101]: `go` needs a call
+  at fail/go_receives.cb:7:5
+  |
+7 |     go <-numbers
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^^^^^^ this receives a value, and is no call
+  |
+help: write a function literal that receives, and call it
+  |
+7 |     go func() { <-numbers }()
+  |        ++++++++           +++
+
+cb: found 1 error; run `cb explain E0101` to read more about it

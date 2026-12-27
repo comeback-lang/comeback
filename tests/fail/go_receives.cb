@@ -1,0 +1,9 @@
+package main
+
+// A receive is no call: a goroutine runs a function literal that receives.
+func main() {
+	numbers := make(chan int, 1)
+	numbers <- 1
+	go <-numbers
+	println("working")
+}
