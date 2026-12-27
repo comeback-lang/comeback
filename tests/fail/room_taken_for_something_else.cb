@@ -35,13 +35,13 @@ func main() {
 
 	// It is not made from what it is to hold, nor from another room.
 	kept := Kept(unsafe.Room[int]())
-	b := unsafe.Room[int](kept)
+	b := unsafe.Room[string](kept)
 	c := unsafe.Room[bool](unsafe.Room[bool]())
 	d := unsafe.Room[string](5)
 	e := unsafe.Room[string]("a", "b")
 	f := Kept()
 
-	// Nothing leads back to the type that another one is declared over.
+	// To go back to the type that another one is declared over takes a conversion.
 	plain(&kept)
 	slot := Slot(unsafe.Room[string]())
 	var g unsafe.Room[string] = slot

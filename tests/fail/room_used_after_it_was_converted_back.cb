@@ -1,0 +1,20 @@
+package main
+
+import "unsafe"
+
+type Kept unsafe.Room[string]
+
+type Total unsafe.Cell[int]
+
+func own(r sink unsafe.Room[string]) {}
+
+func count(c sink unsafe.Cell[int]) {}
+
+func main() {
+	k := Kept(unsafe.Room[string]())
+	own(unsafe.Room[string](k))
+	own(unsafe.Room[string](k))
+	t := Total(unsafe.Cell[int](1))
+	count(unsafe.Cell[int](t))
+	count(unsafe.Cell[int](t))
+}

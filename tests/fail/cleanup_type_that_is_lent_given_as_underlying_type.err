@@ -1,0 +1,111 @@
+error[E0402]: `l` is of type `Lines`, but parameter `lines` of `keep` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:25:7
+   |
+17 | func keep(lines sink []int) {}
+   |           ~~~~~ parameter `lines` of `keep` is declared here
+  ...
+25 |     keep(l)
+   |          ^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: parameter `lines` of `keep` takes over the value it is given, and `l` cannot give its value away here. Give it a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `[]int`: `[]int(...)`
+
+error[E0402]: `s` is of type `Slot`, but parameter `r` of `own` is `unsafe.Room[string]`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:26:6
+   |
+19 | func own(r sink unsafe.Room[string]) {}
+   |          ~ parameter `r` of `own` is declared here
+  ...
+26 |     own(s)
+   |         ^ expected `unsafe.Room[string]`, found `Slot`
+   |
+note: `Slot` has a cleanup method, which runs once for every value of the type, where the value dies. `unsafe.Room[string]` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: parameter `r` of `own` takes over the value it is given, and `s` cannot give its value away here. Give it a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `unsafe.Room[string]`: `unsafe.Room[string](...)`
+
+error[E0402]: `all[0]` is of type `Lines`, but the result of `first` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:30:9
+   |
+29 | func first(all []Lines) []int {
+   |                         ~~~~~ the result of `first` is declared here
+30 |     return all[0]
+   |            ^^^^^^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: the result of `first` takes over the value it is given, and `all[0]` cannot give its value away here. Give it a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `[]int`: `[]int(...)`
+
+error[E0402]: `l` is of type `Lines`, but field `lines` of `Page` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:34:19
+   |
+34 |     p := Page{lines: l}
+   |                      ^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: field `lines` of `Page` takes over the value it is given, and `l` cannot give its value away here. Give it a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `[]int`: `[]int(...)`
+
+error[E0402]: `l` is of type `Lines`, but variable `other` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:35:20
+   |
+35 |     var other []int = l
+   |               ~~~~~ variable `other` is declared here
+   |                       ^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+35 |     var other []int = []int(l)
+   |                       ++++++ +
+
+error[E0402]: `l` is of type `Lines`, but variable `whole` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:41:20
+   |
+41 |     var whole []int = l
+   |               ~~~~~ variable `whole` is declared here
+   |                       ^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+41 |     var whole []int = []int(l)
+   |                       ++++++ +
+
+error[E0402]: `all[0]` is of type `Lines`, but variable `part` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:42:19
+   |
+42 |     var part []int = all[0]
+   |              ~~~~~ variable `part` is declared here
+   |                      ^^^^^^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: variable `part` takes over the value it is given, and `all[0]` cannot give its value away here. Give it a value that can be given away, as a variable that is declared in this function and owns its value, a `sink` parameter or a value that is made for it, converted to `[]int`: `[]int(...)`
+
+error[E0402]: `l` is of type `Lines`, but parameter `lines` of `count` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:48:16
+   |
+21 | func count(lines []int) int { return len(lines) }
+   |            ~~~~~ parameter `lines` of `count` is declared here
+  ...
+48 |     println(count(l))
+   |                   ^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+48 |     println(count([]int(l)))
+   |                   ++++++ +
+
+error[E0402]: `l` is of type `Lines`, but parameter `lines` of `keep` is `[]int`
+  at fail/cleanup_type_that_is_lent_given_as_underlying_type.cb:53:7
+   |
+17 | func keep(lines sink []int) {}
+   |           ~~~~~ parameter `lines` of `keep` is declared here
+  ...
+53 |     keep(l)
+   |          ^ expected `[]int`, found `Lines`
+   |
+note: `Lines` has a cleanup method, which runs once for every value of the type, where the value dies. `[]int` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: write the conversion
+   |
+53 |     keep([]int(l))
+   |          ++++++ +
+
+cb: found 9 errors; run `cb explain E0402` to read more about the first

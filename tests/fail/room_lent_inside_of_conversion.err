@@ -1,0 +1,21 @@
+error[E0801]: `&` cannot stand inside of a conversion
+  at fail/room_lent_inside_of_conversion.cb:16:27
+   |
+16 |     fill(unsafe.Room[string](&k))
+   |                              ^ a borrow is not a value that can be converted
+   |
+note: `k` is a `Kept`. A place is lent under the other name of its type where the `&` stands in front of the conversion
+help: write the `&` in front
+   |
+16 |     fill(&unsafe.Room[string](k))
+   |          ~~~~~~~~~~~~~~~~~~~~~
+
+error[E0801]: `&` cannot stand inside of a conversion
+  at fail/room_lent_inside_of_conversion.cb:17:27
+   |
+17 |     fill(unsafe.Room[string](&s))
+   |                              ^ a borrow is not a value that can be converted
+   |
+note: `s` is a `Slot`. A place is lent under the other name of its type where the `&` stands in front of the conversion, but for a type with a cleanup method, which the borrow would not know of
+
+cb: found 2 errors; run `cb explain E0801` to read more about the first

@@ -1076,7 +1076,9 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 	case T.IsDynamic(target):
 		c.doesNotImplement(*x, x.typ, target, context, decl)
 	case c.unsaid(x.typ, target):
-		c.cleanupUnsaid(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, context, decl)
+		// A conversion lends what is lent, and gives away what is given away.
+		gives := c.lendsWindow || T.IsCopy(x.typ) || c.givesAway(*x)
+		c.cleanupUnsaidIn(x.node, "`"+c.text(x.node)+"` is "+c.describe(*x), x.typ, target, target, context, decl, gives, false)
 	case c.wrappedUnsaid(x.typ, target) != types.Invalid:
 		// A value that an optional would hold, but for a cleanup method.
 		held := !T.IsCopy(x.typ) && (x.mode == modeVar || x.place)
@@ -3026,7 +3028,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		return invalid()
 	}
 	arg := c.tree.ListAt(n.B, 0)
-	x := c.argument(arg)
+	x := c.argumentOnce(arg)
 	// Whether the value is read from a variable or from a part of one.
 	held := x.mode == modeVar || x.place || x.mode == modeMapEntry
 	if at := c.strip(arg); c.copiedPlace[at] && (c.tree.Node(at).Kind == syntax.NodeTypeAssert || c.tree.Node(at).Kind == syntax.NodeCall && c.info.Calls[at].Kind != CallConversion) {

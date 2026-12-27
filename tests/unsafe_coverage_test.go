@@ -175,6 +175,12 @@ var unsafeRules = []rule{
 	},
 	{
 		section: cells,
+		rule:    "`unsafe.Cell[T](x)` and `unsafe.Room[T](x)` are a conversion where `x` is of a type that is declared over that very cell or room, and under an `&` they lend the place. `unsafe.Cell[T](x)` makes a new cell of everything else",
+		runs:    []use{{"cell_and_room_converted_back", "fill(&unsafe.Room[string](k), \"in \" + name)"}, {"cell_and_room_converted_back", "r := unsafe.Room[string](k)"}, {"cell_and_room_converted_back", "u := unsafe.Cell[int](t)"}, {"cell_and_room_converted_back", "return unsafe.Cell[T](x)"}},
+		fails:   []string{"room_used_after_it_was_converted_back", "room_taken_for_something_else"},
+	},
+	{
+		section: cells,
 		rule:    "`unsafe.Room[T]` is a cell that may hold nothing: it has the layout of a T, starts empty whatever T is, and is never freed by itself. The code that owns it fills it with `unsafe.Write` and empties it with `unsafe.Read`",
 		runs:    []use{{"room_ring", "slots [3]unsafe.Room[T]"}, {"room_ring", "unsafe { unsafe.Write(unsafe.CellData(&r.slots[at]), v) }"}, {"room_ring", "unsafe { return unsafe.Read(unsafe.CellData(&r.slots[at])) }"}, {"room_alone", "lost = unsafe.Room[Token]()"}, {"room_alone", "var spare unsafe.Room[Token]"}, {"room_alone", "func (s Slot) fill(name string) {"}, {"room_calls_what_it_holds", "(*unsafe.CellData(&r.slots[i]))(n)"}, {"room_cleanup_method_reads_package_variable", "var one = first()"}, {"room_under_a_cleanup_method", "type Deep unsafe.Room[Pair]"}},
 		fails:   []string{"room_filled_as_it_is_made", "room_read_as_value", "room_copied", "room_moved", "room_of_what_is_not_kept", "room_taken_for_something_else", "cell_type_never_cleaned_up"},

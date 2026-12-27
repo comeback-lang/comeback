@@ -1898,7 +1898,7 @@ func (c *checker) lentAsOther(node int32, found types.Type, asked types.Type, co
 	}
 	with := found
 	cleans := T.HasCleanup(found) || T.HasCleanup(asked)
-	if !cleans && !T.IsCopy(found) && !c.bareCell(asked) {
+	if !cleans && !T.IsCopy(found) {
 		c.lentConverted(&d, node, inner, found, asked, whole, strings.HasPrefix(context, "parameter "))
 	}
 	if len(d.Fixes) == 0 {

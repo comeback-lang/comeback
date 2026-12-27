@@ -1,0 +1,54 @@
+package main
+
+import "unsafe"
+
+type Lines []int
+
+func (l inout Lines) cleanup() { println("lines end") }
+
+type Slot unsafe.Room[string]
+
+func (s inout Slot) cleanup() { println("slot ends") }
+
+type Page struct {
+	lines []int
+}
+
+func keep(lines sink []int) {}
+
+func own(r sink unsafe.Room[string]) {}
+
+func count(lines []int) int { return len(lines) }
+
+// give has only borrowed the value: a conversion could not give it away either.
+func give(l Lines, s Slot) {
+	keep(l)
+	own(s)
+}
+
+func first(all []Lines) []int {
+	return all[0]
+}
+
+func page(l inout Lines) {
+	p := Page{lines: l}
+	var other []int = l
+	println(len(p.lines), len(other))
+}
+
+// A variable stands for a parameter that is lent, and not for a part of what is lent.
+func variables(l Lines, all []Lines) {
+	var whole []int = l
+	var part []int = all[0]
+	println(len(whole), len(part))
+}
+
+// look only lends it, which a conversion does as well.
+func look(l Lines) {
+	println(count(l))
+}
+
+func main() {
+	l := Lines([]int{1})
+	keep(l)
+}

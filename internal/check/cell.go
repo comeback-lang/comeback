@@ -31,11 +31,27 @@ func (c *checker) roomOf(node int32, target types.Type) operand {
 		}
 		x := invalid()
 		if !c.isBorrow(at) {
-			x = c.argument(at)
+			x = c.argumentOnce(at)
+		}
+		if inner := c.operandOf(at); c.tree.ListLen(n.B) == 1 && c.isBorrow(at) {
+			// `unsafe.Room[T](&r)` for a type that is declared over the room: the `&` belongs in front.
+			if y := c.argument(inner); T.IsRoom(y.typ) && T.IsDefined(y.typ) && T.Underlying(y.typ) == T.Underlying(target) {
+				d.Code = diag.BorrowMisplaced
+				d.Message = "`&` cannot stand inside of a conversion"
+				d.Primary = diag.Label{Span: source.Span{Start: c.span(at).Start, End: c.span(inner).Start}, Text: "a borrow is not a value that can be converted"}
+				d.Notes = []string{"`" + c.text(inner) + "` is " + c.a(y.typ) + ". A place is lent under the other name of its type where the `&` stands in front of the conversion"}
+				if T.HasCleanup(y.typ) {
+					d.Notes[0] += ", but for a type with a cleanup method, which the borrow would not know of"
+				} else {
+					d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "&" + c.tree.Text(n.A) + "(" + c.tree.Text(inner) + ")", Text: "write the `&` in front"}}
+				}
+				c.report(d)
+				return invalid()
+			}
 		}
 		if c.tree.ListLen(n.B) == 1 && T.IsRoom(x.typ) {
 			d.Primary.Text = "this is " + c.a(x.typ) + ", which is a room already"
-			d.Notes = []string{"`" + c.typeName(target) + "()` is no conversion: it makes a room of its own each time"}
+			d.Notes = []string{"`" + c.typeName(target) + "()` makes a room of its own each time. With a value it is a conversion, and only from a type that is declared over `" + c.typeName(target) + "`"}
 			d.Help = []string{"where a place takes the room, give it the type `" + c.typeName(x.typ) + "`"}
 			if x.typ == target {
 				d.Help = []string{}
@@ -60,10 +76,35 @@ func (c *checker) roomOf(node int32, target types.Type) operand {
 }
 
 // bareCell reports whether a type is a cell or a room that no declaration names. A call of such a
-// type makes a new one, so no conversion leads to it.
+// type makes a new one, but where it leads back from a type that is declared over it.
 func (c *checker) bareCell(t types.Type) bool {
 	T := &c.info.Types
 	return T.IsCell(t) && !T.IsDefined(t)
+}
+
+// leadsBack reports whether `unsafe.Cell[T](x)` or `unsafe.Room[T](x)` is the conversion that every
+// other type has: `x` is of a type that is declared over that very cell or room. What was learned
+// of `x` is kept for whoever checks the call.
+func (c *checker) leadsBack(node int32, target types.Type) bool {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	if c.tree.ListLen(n.B) != 1 || n.Flag&syntax.FlagVariadic != 0 || c.isBorrow(c.tree.ListAt(n.B, 0)) {
+		return false
+	}
+	arg := c.tree.ListAt(n.B, 0)
+	x := c.argument(arg)
+	c.learned[arg] = x
+	return x.mode != modeInvalid && x.mode != modeNone && T.IsDefined(x.typ) && T.IsCell(x.typ) && T.Underlying(x.typ) == T.Underlying(target)
+}
+
+// argumentOnce is argument for one that leadsBack may have checked already.
+func (c *checker) argumentOnce(node int32) operand {
+	x, known := c.learned[node]
+	if !known {
+		return c.argument(node)
+	}
+	delete(c.learned, node)
+	return x
 }
 
 // roomAsked adds to a message about something that is always there what a program asks of a room:
@@ -101,7 +142,7 @@ func (c *checker) cellOf(node int32, target types.Type) operand {
 		return invalid()
 	}
 	elem := T.CellElem(target)
-	v := c.argument(c.tree.ListAt(n.B, 0))
+	v := c.argumentOnce(c.tree.ListAt(n.B, 0))
 	c.pass(&v, types.ModeSink, elem, "the value that the new `"+c.typeName(target)+"` holds", 0, false, 0)
 	if v.mode == modeInvalid {
 		return invalid()

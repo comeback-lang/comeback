@@ -1057,12 +1057,12 @@ func (c *checker) cleanupUnsaid(node int32, lead string, v types.Type, target ty
 
 // cleanupUnsaidIn is cleanupUnsaid for a value that would be wrapped into an optional
 // of asked, which holds target at some depth (see wrappedUnsaid); asked is target where
-// nothing is wrapped. The fix converts the value to target, and the optional is then
-// given it as it is given any value of the type it holds: it takes the value over. So
-// gives says whether the value can be given to it where it is wrapped, as the caller
-// knows it: a value of a copy type is copied, and a window or a borrow gives nothing
-// away. Where it cannot, the conversion is named and no fix is offered, since the wrap
-// would be refused. moved says that the value stands in a place that is left without
+// nothing is wrapped. The fix converts the value to target, and the place that asks for
+// it is then given it as it is given any value of its type: it takes the value over, but
+// for a parameter that is lent it. So gives says whether the value can be given to it
+// where it is, as the caller knows it: a value of a copy type is copied, and a window or
+// a borrow gives nothing away. Where it cannot, the conversion is named and no fix is
+// offered, since the converted value would be refused. moved says that the value stands in a place that is left without
 // it: the label of the fix says so.
 func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target types.Type, asked types.Type, context string, decl int32, gives bool, moved bool) {
 	T := &c.info.Types
@@ -1108,10 +1108,7 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(v) + "`: `" + c.convName(target) + "(...)`"}
 	} else if c.notOurs(&d, v, target) {
 		// The conversion is another package's to write.
-	} else if c.bareCell(target) {
-		what := c.typeName(target) + "(" + pick(T.IsRoom(target), "", "v") + ")"
-		d.Help = []string{"keep it as " + c.a(v) + ": `" + what + "` makes a new " + pick(T.IsRoom(target), "room", "cell") + " and converts nothing, so nothing leads back to the type that `" + c.typeName(v) + "` is declared over"}
-	} else if wrapped && !gives {
+	} else if !gives {
 		why := "`" + c.text(node) + "` cannot give its value away here"
 		if c.isBorrow(node) {
 			why = "`" + c.text(node) + "` lends a place, which gives no value away"
@@ -1122,7 +1119,11 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 			// declares.
 			from = "a variable that is declared in the body of this loop and owns its value, or a value that is made for it"
 		}
-		d.Help = []string{"an optional takes over the value it is given, and " + why + ". Give the optional a value that can be given away, as " + from + ", converted to `" + c.typeName(target) + "`: `" + c.convName(target) + "(...)`"}
+		who, to := "an optional takes over the value it is given", "the optional"
+		if !wrapped {
+			who, to = context+" takes over the value it is given", "it"
+		}
+		d.Help = []string{who + ", and " + why + ". Give " + to + " a value that can be given away, as " + from + ", converted to `" + c.typeName(target) + "`: `" + c.convName(target) + "(...)`"}
 	} else {
 		label := "write the conversion"
 		if wrapped && moved {

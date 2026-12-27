@@ -38,7 +38,7 @@ var unready = map[string]bool{"unsafe_func": true, "raw_places_move": true}
 // leaves names the cases that hand something back in a statement of their own, which a panic
 // before it passes by: what lies in a room, which nothing cleans up by itself, and shared
 // values that hold each other until the program opens the ring. Their leaks are not looked at.
-var leaves = map[string]bool{"room_calls_what_it_holds": true, "room_ring": true, "sync_lazy_without_a_value": true}
+var leaves = map[string]bool{"cell_and_room_converted_back": true, "room_calls_what_it_holds": true, "room_ring": true, "sync_lazy_without_a_value": true}
 
 // The leak checker takes everything for used whose address it finds in the stack or in a
 // register, where one is often left over from a call that has ended. Whether it finds one

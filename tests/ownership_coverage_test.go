@@ -143,7 +143,7 @@ var ownershipRules = []rule{
 	{
 		section: unwraps, rule: "`&` is written on an `inout` argument, on the right of a local borrow, after `range`, before the operand of an unwrapping form, and on the arguments of `swap`, `replace` and `take`, and nowhere else",
 		runs:  []use{{"inout_forms", "bump(&p.y)"}, {"range_borrows", "for _, u := range &users {"}, {"tree", "left := take(&gone.left)"}},
-		fails: []string{"borrow_misplaced", "clone_with_borrow", "borrow_on_default_parameter", "borrow_on_sink_parameter", "borrow_missing", "swap_without_borrow", "range_borrow_of_number", "range_borrow_of_string", "borrow_for_parameter_named_like_mode"},
+		fails: []string{"borrow_misplaced", "room_lent_inside_of_conversion", "clone_with_borrow", "borrow_on_default_parameter", "borrow_on_sink_parameter", "borrow_missing", "swap_without_borrow", "range_borrow_of_number", "range_borrow_of_string", "borrow_for_parameter_named_like_mode"},
 	},
 	{
 		section: unwraps, rule: "A mode follows the name of its parameter; in a function type and in a method of an interface, a parameter that is only named `inout` or `sink` is an error",

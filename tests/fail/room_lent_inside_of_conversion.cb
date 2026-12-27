@@ -1,0 +1,18 @@
+package main
+
+import "unsafe"
+
+type Kept unsafe.Room[string]
+
+type Slot unsafe.Room[string]
+
+func (s inout Slot) cleanup() { println("slot ends") }
+
+func fill(r inout unsafe.Room[string]) {}
+
+func main() {
+	k := Kept(unsafe.Room[string]())
+	s := Slot(unsafe.Room[string]())
+	fill(unsafe.Room[string](&k))
+	fill(unsafe.Room[string](&s))
+}

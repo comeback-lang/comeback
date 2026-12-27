@@ -6432,6 +6432,9 @@ from a cell:
 
     n := Count(unsafe.Cell[int64](5))
 
+The way back is written the same way. unsafe.Cell[int64](n) is a conversion, since n is of a
+type that is defined over that very cell.
+
 The zero value of a cell holds the zero value of its T, so a struct with a cell needs no
 more than Counter{}.
 

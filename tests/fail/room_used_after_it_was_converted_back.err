@@ -1,0 +1,23 @@
+error[E0703]: `k` is used after it was moved
+  at fail/room_used_after_it_was_converted_back.cb:16:26
+   |
+15 |     own(unsafe.Room[string](k))
+   |                             ~ `k` is moved here
+16 |     own(unsafe.Room[string](k))
+   |                             ^ `k` holds no value here
+   |
+note: a `Kept` is a cell, and a cell is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `k` with its caller
+
+error[E0703]: `t` is used after it was moved
+  at fail/room_used_after_it_was_converted_back.cb:19:25
+   |
+18 |     count(unsafe.Cell[int](t))
+   |                            ~ `t` is moved here
+19 |     count(unsafe.Cell[int](t))
+   |                            ^ `t` holds no value here
+   |
+note: a `Total` is a cell, and a cell is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `t` with its caller
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

@@ -1,0 +1,89 @@
+package main
+
+// `unsafe.Cell[T](x)` and `unsafe.Room[T](x)` make a new cell and nothing else, but where `x` is of a type
+// that is declared over that very cell or room: then they are the conversion that every type has.
+
+import "unsafe"
+
+type Kept unsafe.Room[string]
+
+type Cleaned unsafe.Room[string]
+
+func (c inout Cleaned) cleanup() { println("cleaned") }
+
+type Total unsafe.Cell[int]
+
+type Box unsafe.Cell[any]
+
+type Of[T any] unsafe.Cell[T]
+
+func fill(r inout unsafe.Room[string], s sink string) {
+	unsafe {
+		unsafe.Write(unsafe.CellData(&r), s)
+	}
+}
+
+func empty(r inout unsafe.Room[string]) string {
+	unsafe {
+		return unsafe.Read(unsafe.CellData(&r))
+	}
+}
+
+func full(c Cleaned) bool { return false }
+
+func value(c unsafe.Cell[int]) int {
+	unsafe {
+		return *unsafe.CellData(&c)
+	}
+}
+
+func back[T any](x sink Of[T]) unsafe.Cell[T] { return unsafe.Cell[T](x) }
+
+// Here `x` is a T, also where T is a cell: a new cell takes it over.
+func made[T any](x sink T) unsafe.Cell[T] { return unsafe.Cell[T](x) }
+
+func holds(b unsafe.Cell[any]) string {
+	unsafe {
+		p := unsafe.CellData(&b)
+		if s := (*p).(string) {
+			return s
+		}
+		return "a box"
+	}
+}
+
+func rooms(name string) {
+	k := Kept(unsafe.Room[string]())
+	// The place itself is lent, under the other name of its type.
+	fill(&unsafe.Room[string](k), "in " + name)
+	println(empty(&unsafe.Room[string](k)))
+	fill(&unsafe.Room[string](k), "moved from " + name)
+	r := unsafe.Room[string](k)
+	println(empty(&r))
+
+	// A value that loses the type with the cleanup method is not cleaned up.
+	c := Cleaned(r)
+	q := unsafe.Room[string](c)
+	fill(&q, "out of " + name)
+	println(empty(&q))
+	d := Cleaned(q)
+	println("a room that is cleaned up:", full(d))
+}
+
+func main() {
+	rooms("place")
+	t := Total(unsafe.Cell[int](8))
+	println(value(unsafe.Cell[int](t)))
+	u := unsafe.Cell[int](t)
+	println(value(u))
+	println(value(back(Of[int](unsafe.Cell[int](9)))), value(made(10)))
+	b := made(Total(unsafe.Cell[int](11)))
+	unsafe {
+		println(value(unsafe.Cell[int](*unsafe.CellData(&b))))
+	}
+
+	// A `Box` is declared over the cell, so this is the conversion. The value as an `any` is given to a
+	// new cell.
+	println(holds(unsafe.Cell[any](Box(unsafe.Cell[any]("text")))))
+	println(holds(unsafe.Cell[any](any(Box(unsafe.Cell[any]("text"))))))
+}
