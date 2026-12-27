@@ -59,6 +59,29 @@ func routineGroup(on target.Target) Group {
 		g.Declares = append(g.Declares, "void @__tsan_acquire(ptr)", "void @__tsan_release(ptr)")
 		before, after = "  call void @__tsan_release(ptr %p)\n", "  call void @__tsan_acquire(ptr %p)\n"
 	}
+	futex := ""
+	if on.System == "linux" {
+		g.Routines = append(g.Routines, "cb.go.futex", "cb.go.longest")
+		longest := int64(1e6)
+		if on.Races == target.AllRaces {
+			longest = 1e11 // a wake that is lost, which the limit hides, makes the program stand still
+		}
+		futex = `
+; Has this thread sleep as long as a word of memory is what it was, or wakes one that does. It is no
+; call of a function of C: a program may declare the one that would do it, syscall, in its own way.
+define internal i64 @cb.go.futex(ptr %word, i64 %what, i64 %value, ptr %until) {
+entry:
+  %result = call i64 ` + switchingOn(on).futex + `ptr %word, i64 %what, i64 %value, ptr %until)
+  ret i64 %result
+}
+
+; For how many nanoseconds at most a thread sleeps that waits for a lock of the scheduler.
+define internal i64 @cb.go.longest() {
+entry:
+  ret i64 ` + strconv.FormatInt(longest, 10) + `
+}
+`
+	}
 	number := func(n int64) string { return strconv.FormatInt(n, 10) }
 	g.Text = output + `@cb.go.storage = internal global [` + strconv.Itoa(ScheduleStorage) + ` x i8] zeroinitializer, align 128
 
@@ -192,7 +215,7 @@ entry:
   call void asm sideeffect "` + switchingOn(on).pause + `", ""()
   ret void
 }
-`
+` + futex
 	return g
 }
 
@@ -352,6 +375,7 @@ type switching struct {
 	back   int      // where in these the address is that the switch returns to
 	call   int      // and where the register is that begin calls
 	pause  string   // the instruction for a thread that waits for another one for a moment
+	futex  string   // the call of the Linux kernel that has a thread sleep or wakes one
 }
 
 func switchingOn(on target.Target) switching {
@@ -372,6 +396,7 @@ var onX86 = switching{
 	// The stack pointer is a multiple of sixteen before a call.
 	begin: []string{".cfi_undefined rip", "call *%rbx", "ud2"},
 	frame: 72, back: 48, call: 32, pause: "pause",
+	futex: `asm sideeffect "syscall", "={rax},{rax},{rdi},{rsi},{rdx},{r10},~{rcx},~{r11},~{memory},~{dirflag},~{fpsr},~{flags}"(i64 202, `,
 }
 
 var onArm64 = switching{
@@ -386,6 +411,7 @@ var onArm64 = switching{
 	},
 	begin: []string{".cfi_undefined x30", "blr x19", "brk #1"},
 	frame: 160, back: 88, call: 0, pause: "isb",
+	futex: `asm sideeffect "svc #0", "={x0},{x8},{x0},{x1},{x2},{x3},~{memory},~{cc}"(i64 98, `,
 }
 
 // goText is what is alike on every system.

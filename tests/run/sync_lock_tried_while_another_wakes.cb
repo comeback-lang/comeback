@@ -1,0 +1,19 @@
+package main
+
+import (
+	"runtime"
+	"sync"
+)
+
+// `TryLock` takes a lock that is free, also where a goroutine that waited for it was woken and has not
+// run yet. That one goes on to wait.
+func main() {
+	lock, done := shared(sync.NewMutex(0)), shared(sync.WaitGroup{})
+	lock.Lock(func(v inout int) {
+		done.Go(func() { lock.Lock(func(v inout int) { println("waited", v) }) })
+		runtime.Yield()
+		println(lock.TryLock(func(v inout int) { println("never") }))
+	})
+	println(lock.TryLock(func(v inout int) { v += 5 }))
+	done.Wait()
+}

@@ -1,5 +1,7 @@
 package runtime
 
+import "unsafe"
+
 // The numbers of the C library of macOS that the stacks of goroutines need. What is below 0 the
 // system does not have.
 const (
@@ -12,6 +14,35 @@ const (
 
 	steadyClock int32 = 6
 )
+
+// lock takes a lock. A thread that waits looks after some pauses, and lets another one run where that takes
+// long. What a lock is held for takes less time than its words need to come from one processor to another.
+// So with many that want it, most is done where the one that has it can take it a few times before the
+// next one looks. No version of the system has a way to sleep until a word changes that all of them have,
+// and its own locks, which sleep, took four times as long.
+//
+//cb:nopanic
+func lock(p unsafe.Ptr[uint32]) {
+	unsafe {
+		for tries := 0; ; tries++ {
+			if unsafe.AtomicLoad(p) == 0 && unsafe.AtomicSwap(p, 1) == 0 {
+				return
+			}
+			if tries >= 10 {
+				sched_yield()
+				continue
+			}
+			for i := 0; i < 100; i++ {
+				pause()
+			}
+		}
+	}
+}
+
+//cb:nopanic
+func unlock(p unsafe.Ptr[uint32]) {
+	unsafe { unsafe.AtomicStore(p, 0) }
+}
 
 extern func sysconf(name int32) int64
 

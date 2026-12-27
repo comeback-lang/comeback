@@ -28,7 +28,7 @@ func (g WaitGroup) Go(f sink once func()) {
 	all := g.group()
 	runtime.count(unsafe.CellData(&all.t), 1)
 	go func() {
-		defer func() { runtime.count(unsafe.CellData(&all.t), -1) }()
-		f()
+		f() // a panic that leaves it ends the program
+		runtime.count(unsafe.CellData(&all.t), -1)
 	}()
 }

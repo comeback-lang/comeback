@@ -12,7 +12,122 @@ const (
 	usesMemory    int32 = -1
 
 	steadyClock int32 = 1
+
+	whileEqual int64 = 128 // of futex: sleep as long as the word is what it was, among the threads of the program
+	wakeSome   int64 = 129
 )
+
+// futex has this thread sleep for a word of memory, or wakes one that does. It returns less than 0 where the
+// system did neither, which is the number of an error, and leaves the last error of C alone.
+//
+//cb:support cb.go.futex
+extern func futex(p unsafe.Ptr[uint32], what int64, value int64, until unsafe.Pointer) int64
+
+// longest returns for how many nanoseconds a thread sleeps at most that waits for a lock.
+//
+//cb:support cb.go.longest
+extern func longest() int64
+
+// What the word of a lock says. It is 0 while the lock is free and nobody wants it.
+const (
+	taken    uint32 = 1
+	sleepers uint32 = 2 // some threads that want it sleep, or are about to
+	spinner  uint32 = 4 // one of those that want it is awake, and looks again and again
+)
+
+// lock takes a lock.
+//
+//cb:nopanic
+func lock(p unsafe.Ptr[uint32]) {
+	unsafe {
+		if !unsafe.AtomicCompareAndSwap(p, 0, taken) {
+			insist(p)
+		}
+	}
+}
+
+// insist takes a lock that somebody else has. Of all threads that want it only one spins, and the others
+// sleep: what a lock is held for takes less time than its word needs to come from one processor to
+// another, so each thread more that looks at the word makes all of them slower. Whoever slept spins too,
+// whether another one does or not. Since no thread sleeps for longer than a millisecond, none is passed
+// over for ever.
+//
+//cb:nopanic
+func insist(p unsafe.Ptr[uint32]) {
+	const (
+		looks, pauses = 10, 100
+		timedOut      = -110
+	)
+	unsafe {
+		most := [2]int64{longest() / 1000000000, longest() % 1000000000} // seconds and nanoseconds
+		mine, slept, looked := uint32(0), uint32(0), 0
+		for {
+			v := unsafe.AtomicLoad(p)
+			if v&taken == 0 {
+				// Others may still sleep. When this one was woken it was no longer said that they do.
+				if unsafe.AtomicCompareAndSwap(p, v, v&^mine|taken|slept) {
+					return
+				}
+				continue
+			}
+			if looked < looks && mine == 0 && v&spinner == 0 {
+				if unsafe.AtomicCompareAndSwap(p, v, v|spinner) {
+					mine = spinner
+				}
+				continue
+			}
+			if looked < looks && mine|slept != 0 {
+				for i := 0; i < pauses; i++ {
+					pause()
+				}
+				looked++
+				continue
+			}
+			until := v&^mine | sleepers
+			if unsafe.AtomicCompareAndSwap(p, v, until) {
+				if result := futex(p, whileEqual, int64(until), unsafe.Addr(&most)); result == 0 || result == timedOut {
+					slept = sleepers
+				} // else the word had changed before it slept
+				mine, looked = 0, 0
+			}
+		}
+	}
+}
+
+// unlock gives a lock back.
+//
+//cb:nopanic
+func unlock(p unsafe.Ptr[uint32]) {
+	unsafe {
+		if !unsafe.AtomicCompareAndSwap(p, taken, 0) {
+			passOn(p)
+		}
+	}
+}
+
+// passOn gives a lock back that others want. One that sleeps is woken unless another one spins, which
+// takes the lock at once. The memory of the lock may belong to somebody else as soon as it is free, as
+// that of a channel does: only the address is used from there on, which wakes nobody at worst, or a
+// thread that finds nothing changed and sleeps again.
+//
+//cb:nopanic
+func passOn(p unsafe.Ptr[uint32]) {
+	unsafe {
+		for {
+			v := unsafe.AtomicLoad(p)
+			free := uint32(0)
+			if v&spinner != 0 {
+				free = v &^ taken
+			}
+			if unsafe.AtomicCompareAndSwap(p, v, free) {
+				if free == 0 && v&sleepers != 0 {
+					futex(p, wakeSome, 1, unsafe.Null)
+				}
+				return
+			}
+		}
+	}
+}
 
 extern func sched_getaffinity(process int32, n uint64, mask unsafe.Pointer) int32
 

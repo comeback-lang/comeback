@@ -1,0 +1,34 @@
+package main
+
+import (
+	"runtime"
+	"sync"
+)
+
+// busy keeps the thread for a while. What it returns is of no use, and nobody can tell it beforehand.
+func busy(turns int) int {
+	x := turns
+	for i := range turns {
+		x = x*31 ^ i
+	}
+	return x
+}
+
+// A goroutine that has waited for a lock for a millisecond is given it, and the turn with it, by the
+// one that has it: that one would take it again and again before the other has run.
+func main() {
+	lock, done := shared(sync.NewMutex(0)), shared(sync.WaitGroup{})
+	lock.Lock(func(v inout int) {
+		done.Go(func() { lock.Lock(func(v inout int) { println("waited", v > 0) }) })
+		runtime.Yield()
+		if busy(3000000) != 7 { // for well over a millisecond
+			v++
+		}
+	})
+	lock.Lock(func(v inout int) {
+		runtime.Yield() // the other one was woken, and finds the lock taken again
+		v++
+	})
+	println("goes on")
+	done.Wait()
+}

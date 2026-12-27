@@ -1,0 +1,38 @@
+package main
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+// busy keeps the thread for a while. What it returns is of no use, and nobody can tell it beforehand.
+func busy(turns int) int {
+	x := turns
+	for i := range turns {
+		x = x*31 ^ i
+	}
+	return x
+}
+
+// The first call panics once the others have been told so. They end the parts that they have begun, and
+// the second half of the slice is not among these.
+func main() {
+	rows := make([]int, 200)
+	failed, calls := shared(atomic.Bool{}), shared(atomic.Int64{})
+	func() {
+		defer func() { println((recover() or { return }).(string) or { "?" }) }()
+		sync.Each(&rows, func(i int, x inout int) {
+			if i == 0 {
+				failed.Store(true)
+				panic("the first one")
+			}
+			for !failed.Load() {
+			}
+			x = busy(1000000)
+			if i >= 100 {
+				calls.Add(1)
+			}
+		})
+	}()
+	println("some are left", calls.Load() < 100)
+}

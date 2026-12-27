@@ -36,6 +36,8 @@ var onOneThread = map[string]string{
 	"go_panic_ends_the_program":         "how many turns the others have had when the program ends",
 	"go_panic_outlives_main":            "that a goroutine has panicked when `main` returns",
 	"go_takes_over_what_the_call_needs": "that goroutines have run when the program ends",
+
+	"sync_lock_tried_while_another_wakes": "that a goroutine which was woken has not run yet",
 }
 
 // A way to run a program with goroutines, as the variables of the environment that say it: on so
@@ -596,6 +598,43 @@ the program was about to end by the panic above, and a cleanup method of what it
 	}
 	println("all have run")
 }`, 0, `all have run`, ``, 2, false},
+	// Whoever calls Each knows itself by the lock that it has, which the other one waits for.
+	{"a call of Each that never returns", `import (
+	"sync"
+	"sync/atomic"
+)
+
+func main() {
+	held, came := shared(sync.NewMutex(0)), shared(atomic.Int64{})
+	row := make([]int, 2)
+	held.Lock(func(h inout int) {
+		sync.Each(&row, func(i int, x inout int) {
+			came.Add(1)
+			for came.Load() < 2 {
+			}
+			defer func() {
+				if recover() != none {
+					println("held here")
+				}
+			}()
+			held.Lock(func(h inout int) { h++ })
+		})
+	})
+}`, 2, `held here`, `fatal error: every goroutine is asleep
+
+goroutine 1 waits for the other goroutines of a ` + "`sync.Each`" + `, at ends.cb:12:3, in main.main.func1
+goroutine 2 waits to lock a ` + "`sync.Mutex`" + `, at ends.cb:21:4, in .*
+  started at ends.cb:12:3, in .*
+`, 2, false},
+}
+
+// textOf returns the program for a body, which has the functions of together at hand, or says itself what
+// it imports.
+func textOf(body string) string {
+	if strings.HasPrefix(body, "import ") {
+		return "package main\n\n" + body + "\n"
+	}
+	return strings.Replace(together, "BODY", body, 1)
 }
 
 // TestEndsOfThreads: a program ends once, with one whole report, whoever else is about to end it or
@@ -619,7 +658,7 @@ func TestEndsOfThreads(t *testing.T) {
 			t.Run(p.name+strings.Join(append([]string{""}, flags...), " "), func(t *testing.T) {
 				t.Parallel()
 				path := filepath.Join(t.TempDir(), "ends.cb")
-				if err := os.WriteFile(path, []byte(strings.Replace(together, "BODY", p.body, 1)), 0o644); err != nil {
+				if err := os.WriteFile(path, []byte(textOf(p.body)), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				program := builtFor(t, build, flags, []string{path})
@@ -741,7 +780,7 @@ func main() {
 		t.Run(p.name, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "stacks.cb")
-			if err := os.WriteFile(path, []byte(strings.Replace(together, "BODY", p.body, 1)), 0o644); err != nil {
+			if err := os.WriteFile(path, []byte(textOf(p.body)), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			program := builtFor(t, build, p.flags, []string{path})
@@ -1048,12 +1087,11 @@ func TestTurnsOfThreads(t *testing.T) {
 			t.Run(p.name+strings.Join(append([]string{""}, flags...), " "), func(t *testing.T) {
 				t.Parallel()
 				path := filepath.Join(t.TempDir(), "turns.cb")
-				text := strings.Replace(together, "BODY", p.body, 1)
+				text := textOf(p.body)
 				ways := []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4", "CB_SLICE=100"}}
 				if strings.HasPrefix(p.body, "import ") {
 					// Nobody looks at one thread that runs them all in the order of a seed: there each call has to
 					// ask by itself whether others wait.
-					text = "package main\n\n" + p.body + "\n"
 					ways = append(ways, threading{"CB_SEED=1"}, threading{"CB_SEED=2"})
 				}
 				text = strings.ReplaceAll(text, "NPROC", map[string]string{"linux": "6", "darwin": "7"}[runtime.GOOS])
@@ -1433,7 +1471,7 @@ func TestRacesAreFound(t *testing.T) {
 		t.Run(p.name, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "races.cb")
-			if err := os.WriteFile(path, []byte(strings.Replace(together, "BODY", p.body, 1)), 0o644); err != nil {
+			if err := os.WriteFile(path, []byte(textOf(p.body)), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			program := builtFor(t, build, []string{"--sanitize=thread"}, []string{path})

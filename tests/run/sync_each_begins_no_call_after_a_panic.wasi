@@ -1,0 +1,2 @@
+panic: the first one
+  at sync_each_begins_no_call_after_a_panic.cb:27:5, in main.main.func1.func2

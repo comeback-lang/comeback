@@ -1,0 +1,34 @@
+package main
+
+import "sync"
+
+// Each round is short, so that goroutines meet where one comes as another one goes: at the next part of a
+// slice, and at a group of which several wait for the end.
+func main() {
+	row := make([]int, 37)
+	for range 400 {
+		sync.Each(&row, func(i int, x inout int) { x += i })
+	}
+	wrong := 0
+	for i, x := range row {
+		if x != 400*i {
+			wrong++
+		}
+	}
+	println("wrong", wrong)
+
+	seen := shared(sync.NewMutex(0))
+	for range 200 {
+		opened, gone := shared(sync.WaitGroup{}), shared(sync.WaitGroup{})
+		opened.Add(1)
+		for range 5 {
+			gone.Go(func() {
+				opened.Wait()
+				seen.Lock(func(n inout int) { n++ })
+			})
+		}
+		opened.Done()
+		gone.Wait()
+	}
+	println("seen", seen.LockGet(func(n inout int) int { return n }))
+}

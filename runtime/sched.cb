@@ -1270,14 +1270,53 @@ func lastAwake(s unsafe.Ptr[scheduler], both int64) {
 	}
 }
 
+// staysNear reports whether what waits at a worker is better left there for a while: a single goroutine
+// that was made ready again, at a worker which runs another one. That other one made it ready as a rule,
+// is about to wait itself, and has just written what it needs. One that was just started needs nothing.
+//
+//cb:nopanic
+func staysNear(w unsafe.Ptr[worker]) bool {
+	unsafe {
+		ends := unsafe.AtomicLoad(unsafe.Addr(&w.ends))
+		if waitsIn(ends) != 1 || unsafe.AtomicLoad(unsafe.Addr(&w.now)) == unsafe.Null {
+			return false
+		}
+		g := unsafe.AtomicLoad(slotOf(w, uint32(uint16(ends))))
+		return g != unsafe.Null && unsafe.AtomicLoad(unsafe.Addr(&g.state)) == waiting
+	}
+}
+
+// movesOn watches what waits at a worker for a few microseconds, and reports whether the worker took
+// something of it meanwhile. Where it did not, the goroutine that is about to wait computes instead.
+//
+//cb:nopanic
+func movesOn(w unsafe.Ptr[worker]) bool {
+	const long = 2000 // nanoseconds
+	unsafe {
+		ends := unsafe.AtomicLoad(unsafe.Addr(&w.ends))
+		until := steadyTime() + long
+		for {
+			for range 10 {
+				pause()
+			}
+			if (unsafe.AtomicLoad(unsafe.Addr(&w.ends))^ends)&(oneMore-1) != 0 {
+				return true
+			}
+			if steadyTime() >= until {
+				return false
+			}
+		}
+	}
+}
+
 // fromOthers looks at the queues of the other workers, once or more often, and starts at any of
 // them. It takes one goroutine, or, for a worker whose own queue is empty, half of what waits there.
 //
 //cb:nopanic
 func fromOthers(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], rounds int, half bool) unsafe.Ptr[routine] {
 	unsafe {
-		n := unsafe.AtomicLoad(unsafe.Addr(&s.slots))
-		for range rounds {
+		n, moving := unsafe.AtomicLoad(unsafe.Addr(&s.slots)), false
+		for round := range rounds {
 			w.seed = shuffled(w.seed)
 			at := below(w.seed, n)
 			for range n {
@@ -1291,6 +1330,17 @@ func fromOthers(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], rounds int, half 
 				}
 				g := unsafe.Ptr[routine](unsafe.Null)
 				if half {
+					if staysNear(from) {
+						if round < rounds-1 {
+							continue
+						}
+						if movesOn(from) {
+							// It is one of some that wake each other all the time. Their worker is not looked at again
+							// at once, since each look takes time from it.
+							moving = true
+							continue
+						}
+					}
 					g = steal(w, from)
 				} else {
 					g = take(from, true) // it is in a queue until it runs, so nobody has to be woken (S3)
@@ -1299,6 +1349,9 @@ func fromOthers(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], rounds int, half 
 					return g
 				}
 			}
+		}
+		if moving {
+			nap(3) // the system makes some fifty microseconds of it
 		}
 		return unsafe.Null
 	}
@@ -1458,33 +1511,9 @@ func retires(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker], searches bool) bool 
 
 // ---- Locks
 
-// lock takes a lock of the scheduler, which is held for a moment only. A thread that waits looks
-// after some pauses, and lets another one run where that takes long. What a lock is held for takes
-// less time than its words need to come from one processor to another. So with many that want it,
-// most is done where the one that has it can take it a few times before the next one looks.
-//
-//cb:nopanic
-func lock(p unsafe.Ptr[uint32]) {
-	unsafe {
-		for tries := 0; ; tries++ {
-			if unsafe.AtomicLoad(p) == 0 && unsafe.AtomicSwap(p, 1) == 0 {
-				return
-			}
-			if tries >= 10 {
-				sched_yield()
-				continue
-			}
-			for i := 0; i < 100; i++ {
-				pause()
-			}
-		}
-	}
-}
-
-//cb:nopanic
-func unlock(p unsafe.Ptr[uint32]) {
-	unsafe { unsafe.AtomicStore(p, 0) }
-}
+// Every lock of the scheduler and of a channel is a word that is 0 while the lock is free. It is held for a
+// moment only, and the thread that took it is the one that gives it back. How a thread waits for it differs
+// between the systems: see lock and unlock in system_linux.cb and system_darwin.cb.
 
 // nap lets some time pass, in microseconds.
 //

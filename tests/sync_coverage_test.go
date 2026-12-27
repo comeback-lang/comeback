@@ -36,8 +36,13 @@ var syncRules = []bodyRule{
 	},
 	{
 		section: syncLocks, rule: "A goroutine that asks for a lock which it holds panics, since it would wait for itself. `TryLock` never waits: where the value is taken it does not call its function, and says so",
-		accepts:     []use{{"sync_mutex_locked_twice", "println(\"now\", b.sum())"}, {"sync_mutex_locked_twice", "r.RLock(func(w int) { println(w) })"}, {"sync_mutex_holds_what_it_guards", "println(rows.TryLock(func(again inout [][]int) { println(\"never\") }))"}},
+		accepts:     []use{{"sync_mutex_locked_twice", "println(\"now\", b.sum())"}, {"sync_mutex_locked_twice", "r.RLock(func(w int) { println(w) })"}, {"sync_mutex_holds_what_it_guards", "println(rows.TryLock(func(again inout [][]int) { println(\"never\") }))"}, {"sync_lock_tried_while_another_wakes", "println(lock.TryLock(func(v inout int) { v += 5 }))"}},
 		onlyAccepts: "it is found while the program runs",
+	},
+	{
+		section: syncLocks, rule: "A goroutine that has waited for a lock for a millisecond is given it by the one that has it, and the turn with it",
+		accepts:     []use{{"sync_lock_is_handed_over", "runtime.Yield() // the other one was woken, and finds the lock taken again"}},
+		onlyAccepts: "no form of a program is refused for it",
 	},
 	{
 		section: syncLocks, rule: "The report of a program in which every goroutine waits names the type that a goroutine waits at, and the call of the program that led there",
@@ -72,12 +77,12 @@ var syncRules = []bodyRule{
 	// ---- One call for each element.
 	{
 		section: syncEach, rule: "`Each` lends each element to one call of its function, and returns when all of them have. The calls run at the same time, so the function changes nothing but the element",
-		accepts: []use{{"sync_each_row", "row[1] = row[0] * factor"}, {"sync_each_in_each", "sync.Each(&row, func(j int, x inout int) { x = i*by + j })"}, {"sync_each_in_each", "func apply[T any](xs inout []T, f Step[T]) {"}},
+		accepts: []use{{"sync_each_row", "row[1] = row[0] * factor"}, {"sync_many_rounds", "sync.Each(&row, func(i int, x inout int) { x += i })"}, {"sync_each_in_each", "sync.Each(&row, func(j int, x inout int) { x = i*by + j })"}, {"sync_each_in_each", "func apply[T any](xs inout []T, f Step[T]) {"}},
 		fails:   []string{"sync_each_changes_what_it_captured", "sync_each_given_another_function", "sync_slice_filled_by_goroutines"},
 	},
 	{
 		section: syncEach, rule: "A call that panics ends the loop: no other call is begun, those that were are waited for, and the panic goes on in the function that called `Each`",
-		accepts:     []use{{"sync_each_panics", "p.step()"}},
+		accepts:     []use{{"sync_each_panics", "p.step()"}, {"sync_each_begins_no_call_after_a_panic", "panic(\"the first one\")"}},
 		onlyAccepts: "it is found while the program runs",
 	},
 
