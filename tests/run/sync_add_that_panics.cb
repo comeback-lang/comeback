@@ -7,17 +7,18 @@ func tooMany(wg sync.WaitGroup) {
 	wg.Add(-1000)
 }
 
-// A number that would fall below 0 is seen by nobody: whoever counts rightly meanwhile goes on.
+// A number that would fall below 0 is seen by nobody: whoever counts rightly meanwhile goes on. A
+// panic takes as long as a hundred of the other calls, so there are fewer of them.
 func main() {
 	wg, both := shared(sync.WaitGroup{}), shared(sync.WaitGroup{})
 	wg.Add(1)
 	both.Go(func() {
-		for range 20000 {
+		for range 2000 {
 			tooMany(wg)
 		}
 	})
 	both.Go(func() {
-		for range 20000 {
+		for range 200000 {
 			wg.Add(1)
 			wg.Done()
 		}

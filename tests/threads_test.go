@@ -1433,6 +1433,8 @@ func TestUnusedStacks(t *testing.T) {
 }
 
 // races are programs in which two goroutines use a place at the same time, one of them to write it.
+// Each of them sleeps behind that, on its thread: until it wakes up it does nothing that would order
+// what the other one does after its own, so the race is there also where the two run in turn.
 var races = []struct{ name, body string }{
 	{"a variable that two goroutines change", `func main() {
 	at := counter()
@@ -1440,7 +1442,7 @@ var races = []struct{ name, body string }{
 	for range 2 {
 		go func() {
 			meet(at, 3)
-			unsafe { *n += 1 }
+			unsafe { *n += 1; usleep(30000) }
 			meet(at, 5)
 		}()
 	}
@@ -1451,11 +1453,11 @@ var races = []struct{ name, body string }{
 	n := counter()
 	go func() {
 		meet(at, 2)
-		unsafe { *n = 1 }
+		unsafe { *n = 1; usleep(30000) }
 		meet(at, 4)
 	}()
 	meet(at, 2)
-	unsafe { println(*n) }
+	unsafe { println(*n); usleep(30000) }
 	meet(at, 4)
 }`},
 }
@@ -1478,7 +1480,7 @@ func TestRacesAreFound(t *testing.T) {
 			if program == "" {
 				return
 			}
-			// Where both run on one thread, or the one long before the other, it may be missed.
+			// Where both run on one thread it is missed, which happens in one run out of four.
 			var res golden.Result
 			for range 20 {
 				var err error

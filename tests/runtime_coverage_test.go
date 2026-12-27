@@ -90,7 +90,7 @@ var runtimeRules = []bodyRule{
 	},
 	{
 		section: goValue, rule: "The call returns one value, which owns what it holds or shares it. What it lends comes back where its type is copied",
-		accepts: []use{{"go_value_in_other_places", "for js := range go jobs(3) {"}, {"go_value_copies_what_is_lent", "println(<-go book(\"a\").first() or { 0 })"}, {"go_value_copies_what_is_lent", "k := <-go book(\"e\").checked(3) or return"}},
+		accepts: []use{{"go_value_in_other_places", "for js := range go jobs(3) {"}, {"go_value_copies_what_is_lent", "println(<-go book(\"a\", open).first() or { 0 })"}, {"go_value_copies_what_is_lent", "k := <-go book(\"e\", open).checked(3) or return"}},
 		fails:   []string{"go_value_without_a_result", "go_value_result_borrows"},
 	},
 	{
