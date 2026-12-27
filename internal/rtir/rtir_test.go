@@ -192,6 +192,7 @@ var ofRuntime = map[string]string{
 	"exhausted":    "void @runtime.exhausted()",
 	"leave":        "void @runtime.leave(i32)",
 	"alone":        "void @runtime.alone()",
+	"answer":       "void @runtime.answer(i64)",
 	"overflowed":   "void @runtime.overflowed(ptr, i64, i64, i64, i64, i64, i64, i64, ptr)",
 }
 
@@ -303,6 +304,29 @@ func TestGroupsAssembleForOtherSystems(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestNumbersOfFunctionsThatAsk: the number of a function reaches the routine that answers whole,
+// also in a program with more functions than one instruction can name.
+func TestNumbersOfFunctionsThatAsk(t *testing.T) {
+	x86, arm := target.Target{Processor: "amd64"}, target.Target{Processor: "arm64"}
+	watched := target.Target{Processor: "arm64", Watched: true}
+	for _, c := range []struct {
+		on     target.Target
+		number string
+		want   string
+	}{
+		{x86, "70001", `movl $1, %eax\0Acall ${0:P}", "s,i,`},
+		{arm, "5", `"movz w9, #5\0Abl ${0:c}"`},
+		{arm, "65535", `"movz w9, #65535\0Abl ${0:c}"`},
+		{arm, "65536", `"movz w9, #0\0Amovk w9, #1, lsl #16\0Abl ${0:c}"`},
+		{arm, "70001", `"movz w9, #4465\0Amovk w9, #1, lsl #16\0Abl ${0:c}"`},
+		{watched, "70001", "notail call void @cb.stack.asked(i64 70001)"},
+	} {
+		if got := StackAsk(c.on, c.number); !strings.Contains(got, c.want) {
+			t.Errorf("%s asks for %s with\n%s\nand not with\n%s", c.on.Processor, c.number, got, c.want)
+		}
 	}
 }
 

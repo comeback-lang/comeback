@@ -323,7 +323,7 @@ type Tree struct {
 }
 
 // Directive is a line comment that starts with `//cb:` and stands in the lines directly
-// above a top level declaration: a word to the compiler about that declaration.
+// above a top level declaration: a word to the compiler about what stands there.
 type Directive struct {
 	Span source.Span // the whole comment
 	Name string      // what follows `//cb:`, up to the first blank

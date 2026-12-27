@@ -50,6 +50,7 @@ type emitter struct {
 	on     target.Target // the target the program is built for
 	layout types.Layout  // its e.layout, by which the emitter computes the room of a value
 	m      llvmir.Module
+	rarely string                // the node on a branch that is hardly ever taken, once there is one
 	used   map[string]bool       // the support routines the program calls
 	eqs    map[types.Type]string // the functions that compare two values of a type kept in memory
 	hashes map[types.Type]string // the functions that hash a value of a type, for the keys of maps
@@ -320,6 +321,10 @@ func (e *emitter) attributes() string {
 	if !e.on.WASI {
 		text += walked
 	}
+	if e.on.Threads && e.on.Processor == "amd64" {
+		// A check may call what LLVM knows nothing of, and a call writes below the stack pointer.
+		text += " noredzone"
+	}
 	if e.opts.Sanitize {
 		text += " sanitize_address"
 	}
@@ -430,7 +435,7 @@ func (e *emitter) define(d definition) string {
 		} else if e.f.Small {
 			inline = " inlinehint"
 		}
-		out = append(out, "define internal void "+name+"("+list+")"+inline+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
+		out = append(out, "define internal void "+name+"("+list+")"+inline+e.mayBeAsked()+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
 		out = append(out, d.lines...)
 		out = append(out, "}")
 		return strings.Join(out, "\n")
@@ -448,7 +453,7 @@ func (e *emitter) define(d definition) string {
 	}
 	out = append(out, "  call void "+e.askRoom(d))
 	out = append(out, "  call void "+inner+"("+list+")", "  ret void", "}")
-	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
+	out = append(out, "define internal void "+inner+"("+list+") noinline"+e.mayBeAsked()+e.attributes()+d.says+e.personality()+e.entered()+" {", "entry:")
 	out = append(out, d.lines...)
 	out = append(out, "}")
 	return strings.Join(out, "\n")

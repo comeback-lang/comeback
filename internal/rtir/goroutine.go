@@ -19,8 +19,8 @@ const ScheduleStorage = 512
 func routineGroup(on target.Target) Group {
 	g := Group{
 		Name:     "routine",
-		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.drain"},
-		Declares: []string{"ptr @llvm.frameaddress.p0(i32)"},
+		Routines: []string{"cb.go.self", "cb.go.state", "cb.go.size", "cb.go.least", "cb.go.guard", "cb.go.watched", "cb.go.root", "cb.go.leaks", "cb.go.leave", "cb.go.most", "cb.go.room", "cb.go.again", "cb.go.hush", "cb.go.pause", "cb.go.drain", "cb.go.errno", "cb.go.fails", "cb.go.before", "cb.go.after"},
+		Declares: []string{"ptr @llvm.frameaddress.p0(i32)", ErrnoFunction(on)},
 
 		Unwatched: true,
 	}
@@ -52,6 +52,11 @@ func routineGroup(on target.Target) Group {
 		again = "0"
 		g.Declares = append(g.Declares, "void @AnnotateIgnoreSyncBegin(ptr, i32)", "void @AnnotateIgnoreSyncEnd(ptr, i32)", "void @AnnotateIgnoreReadsBegin(ptr, i32)", "void @AnnotateIgnoreReadsEnd(ptr, i32)", "void @AnnotateIgnoreWritesBegin(ptr, i32)", "void @AnnotateIgnoreWritesEnd(ptr, i32)")
 		hush = hushText
+	}
+	before, after := "", ""
+	if on.Races != target.NoRaces {
+		g.Declares = append(g.Declares, "void @__tsan_acquire(ptr)", "void @__tsan_release(ptr)")
+		before, after = "  call void @__tsan_release(ptr %p)\n", "  call void @__tsan_acquire(ptr %p)\n"
 	}
 	number := func(n int64) string { return strconv.FormatInt(n, 10) }
 	g.Text = output + `@cb.go.storage = internal global [` + strconv.Itoa(ScheduleStorage) + ` x i8] zeroinitializer, align 128
@@ -143,6 +148,35 @@ entry:
 define internal void @cb.go.hush(i8 %on) {
 entry:
 ` + hush + `  ret void
+}
+
+; Tells the thread sanitizer that what was done here comes before what another goroutine does that
+; asks for the same address, and that what is done from here on comes after what others did that
+; named it.
+define internal void @cb.go.before(ptr %p) alwaysinline {
+entry:
+` + before + `  ret void
+}
+
+define internal void @cb.go.after(ptr %p) alwaysinline {
+entry:
+` + after + `  ret void
+}
+
+; The number of the last error that a function of C reported on this thread, and what puts one there.
+; A goroutine may have changed its thread between two calls, so they are never merged into one.
+define internal i32 @cb.go.errno() noinline {
+entry:
+  %at = call ` + ErrnoFunction(on) + `
+  %number = load i32, ptr %at
+  ret i32 %number
+}
+
+define internal void @cb.go.fails(i32 %number) noinline {
+entry:
+  %at = call ` + ErrnoFunction(on) + `
+  store i32 %number, ptr %at
+  ret void
 }
 
 ; For a thread that looks again and again at what another one is about to change.

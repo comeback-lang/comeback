@@ -1,0 +1,8 @@
+package main
+
+// spin waits for the flag.
+//cb:nopreempt
+func spin() {}
+
+//cb:nopreempt
+unsafe func (s inout State) step() {}

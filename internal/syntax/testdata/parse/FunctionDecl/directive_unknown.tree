@@ -9,16 +9,13 @@ File package=main
     body: Block
 
 error[E1110]: unknown directive `//cb:nopremept`
-  at FunctionDecl/directive_unknown.cb:3:6
+  at FunctionDecl/directive_unknown.cb:3:1
   |
 3 | //cb:nopremept
-  |      ^^^^^^^^^ this version of cb knows no directive of this name
+  | ^^^^^^^^^^^^^^ this version of cb knows no directive of this name
   |
-note: a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it
-help: write `//cb:nopreempt`
-  |
-3 | //cb:nopreempt
-  |           ~~
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
+help: the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`
 
 error[E1110]: unknown directive `//cb:inline`
   at FunctionDecl/directive_unknown.cb:6:1
@@ -26,5 +23,5 @@ error[E1110]: unknown directive `//cb:inline`
 6 | //cb:inline
   | ^^^^^^^^^^^ this version of cb knows no directive of this name
   |
-note: a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it
-help: the directives of this version are `//cb:build`, above the `package` clause, and `//cb:nopreempt`, above a function; a comment that is no directive has a space after `//`
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
+help: the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`

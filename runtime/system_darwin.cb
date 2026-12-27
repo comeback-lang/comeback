@@ -6,6 +6,9 @@ const (
 	mapFlags     int32 = 0x1002 // private, and of no file
 	noHugePages  int32 = -1
 	installGuard int32 = -1
+
+	needsNoMemory int32 = 7 // the system may take the memory, and counts it as the program's no longer
+	usesMemory    int32 = 8 // it is the program's again
 )
 
 extern func sysconf(name int32) int64

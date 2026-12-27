@@ -7,6 +7,9 @@ const (
 	mapFlags     int32 = 0x4022 // private, of no file, and without a claim on swap space
 	noHugePages  int32 = 15
 	installGuard int32 = 102 // Linux 6.13 and later: a guard that is no mapping of its own
+
+	needsNoMemory int32 = 4 // what the bytes held is gone
+	usesMemory    int32 = -1
 )
 
 extern func sched_getaffinity(process int32, n uint64, mask unsafe.Pointer) int32

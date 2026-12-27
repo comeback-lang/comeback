@@ -6616,77 +6616,61 @@ A program's own entry is the main of comeback:
 `},
 	{UnknownDirective, "a directive that cb does not know", `
 A line comment that starts with //cb: and no space is a directive: a word to the
-compiler about the declaration below it. A directive that the compiler does not know is
-an error and not a comment, so that a misspelled one is never skipped in silence.
+compiler about what stands below it. A directive that the compiler does not know is an
+error and not a comment, so that a misspelled one is never skipped in silence.
 
 Example of the mistake:
 
-    //cb:nopremept
-    func spin() { }
+    //cb:biuld linux
 
-Write the directive as the compiler knows it:
+    package net
 
-    //cb:nopreempt
-    func spin() { }
+Write the directive as the compiler knows it. The one that a program writes says for which
+targets a file is built:
+
+    //cb:build linux
+
+    package net
 
 A comment that only happens to start this way gets a space after the slashes, as every
 comment has by convention:
 
     // cb: the command this file documents
 `},
-	{MisplacedDirective, "a directive that stands above no declaration", `
-A directive applies to one declaration: the one directly below it. It stands on a line
-of its own, at the top level of a file, and between it and the declaration there are
-only other directives. The doc comment of the declaration comes first, then the
-directives, then the declaration. Only //cb:build stands elsewhere: it is about the whole
-file, so it stands above the package clause, with nothing but blank lines and line
-comments above it.
+	{MisplacedDirective, "a directive that does not stand where it applies", `
+A //cb:build line is about the whole file, so it stands above the package clause, with
+nothing but blank lines and line comments above it.
 
 Example of the mistake:
 
-    //cb:nopreempt
+    package net
 
-    // spin waits for the flag.
-    func spin() { }
+    //cb:build linux && amd64
 
-Move the directive to the line above the declaration:
-
-    // spin waits for the flag.
-    //cb:nopreempt
-    func spin() { }
-
-A //cb:build line goes to the top of the file:
+Move the line to the top of the file:
 
     //cb:build linux && amd64
 
     package net
 `},
-	{DirectiveMisused, "a directive on a declaration it does not apply to, or written wrongly", `
-Each directive says where it applies and what it takes.
+	{DirectiveMisused, "a directive that a program cannot write, or one that is written twice", `
+A file has one //cb:build line. Two conditions are written as one:
 
-//cb:nopreempt applies to a function or a method that has a body. It says that the
-function is no preemption point: the scheduler does not switch to another goroutine
-inside it. It takes nothing after its name, and it is written once.
+    //cb:build unix && !arm64
+
+//cb:nopreempt is for the packages that come with cb. It says that a goroutine is not asked
+for its turn inside a function, as the steps of the scheduler itself need.
 
 Example of the mistake:
 
     //cb:nopreempt
-    type Flag struct { set bool }
+    func (c inout Counter) add() { c.n++ }
 
-Remove the directive, or move it to the function it was meant for:
+It would give a function of a program nothing. Goroutines run on several threads, and those
+on other threads run on while this one keeps its turn, so the directive keeps none of them
+away from what the function uses. The function is written without it:
 
-    type Flag struct { set bool }
-
-    //cb:nopreempt
-    func (f Flag) wait() { }
-
-The directive is for the code of the runtime and the standard library, which must run
-some steps without a switch in between. A function of a program has no use for it.
-
-//cb:build says for which targets a file is built, and a file has one such line. Two
-conditions are written as one:
-
-    //cb:build unix && !arm64
+    func (c inout Counter) add() { c.n++ }
 `},
 	{BuildLineUnreadable, "a //cb:build line that cannot be read", `
 A //cb:build line has one condition on the target: the names of systems and processors,

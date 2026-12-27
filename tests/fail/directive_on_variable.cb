@@ -1,8 +1,0 @@
-package main
-
-//cb:nopreempt
-var limit = 10
-
-func main() {
-	println(limit)
-}

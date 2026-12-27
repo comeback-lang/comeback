@@ -1897,7 +1897,8 @@ func (p *parser) externDecl() (int32, bool) {
 // ---- Directives
 
 // knownDirectives lists the directives this version of cb knows, by what follows
-// `//cb:`.
+// `//cb:`. A program writes the first one. The second is for the packages that come with cb: it says
+// that a goroutine is not asked for its turn inside a function.
 var knownDirectives = []string{"build", "nopreempt"}
 
 // heldDirectives lists the ones that only the package `runtime` may write, which cb
@@ -1971,26 +1972,41 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 	for _, k := range knownDirectives {
 		known = known || k == name
 	}
-	held := p.file.Part(span.Start).Held && oneOf(name, heldDirectives)
+	ours := p.file.Part(span.Start).Held
+	held := ours && oneOf(name, heldDirectives)
 	known = known || held
 	if !known {
 		d := diag.Diagnostic{
 			Code:    diag.UnknownDirective,
 			Message: "unknown directive " + shown,
 			Primary: diag.Label{Span: span, Text: "this version of cb knows no directive of this name"},
-			Notes:   []string{"a line comment that starts with `//cb:` is a directive: a word to the compiler about the declaration below it"},
+			Notes:   []string{"a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it"},
 		}
-		if near, ok := nearDirective(name, atHead(text, p.file.Part(span.Start).Start, span.Start) == span.Start); ok {
+		if near, ok := nearDirective(name, atHead(text, p.file.Part(span.Start).Start, span.Start) == span.Start, ours); ok {
 			d.Primary.Span = nameSpan
 			d.Fixes = []diag.Fix{{Span: nameSpan, Replacement: near, Text: "write `//cb:" + near + "`"}}
 		} else {
-			d.Help = []string{"the directives of this version are `//cb:build`, above the `package` clause, and `//cb:nopreempt`, above a function; a comment that is no directive has a space after `//`"}
+			d.Help = []string{"the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`"}
 		}
 		p.directiveFailed(d)
 		return
 	}
 	if name == "build" {
 		p.buildLine(span, next, remove)
+		return
+	}
+	if !ours {
+		d := diag.Diagnostic{
+			Code:    diag.DirectiveMisused,
+			Message: shown + " is for the packages that come with cb",
+			Primary: diag.Label{Span: span, Text: "no function of a program is marked with this"},
+			Notes:   []string{"it says that a goroutine is not asked for its turn inside a function; goroutines on other threads run on all the while, so the function would have nothing to itself that it does not have without the mark"},
+			Fixes:   remove,
+		}
+		if len(remove) == 0 {
+			d.Help = []string{"take the directive out; a comment that is no directive has a space after `//`"}
+		}
+		p.directiveFailed(d)
 		return
 	}
 	// The lines between the directive and the token after it hold only directives.
@@ -2177,13 +2193,13 @@ func (p *parser) directiveFailed(d diag.Diagnostic) {
 
 // nearDirective returns the directive of this version that a name most likely stands
 // for, when one is at most two letters away. head says that it stands at the head of its
-// file, the one place where `//cb:build` stands: elsewhere a fix that wrote that name
-// would lead to another error.
-func nearDirective(name string, head bool) (string, bool) {
+// file, the one place where `//cb:build` stands, and ours that cb holds the file: elsewhere
+// a fix that wrote the name would lead to another error.
+func nearDirective(name string, head bool, ours bool) (string, bool) {
 	best := ""
 	least := 3
 	for _, k := range knownDirectives {
-		if k == "build" && !head {
+		if k == "build" && !head || k == "nopreempt" && !ours {
 			continue
 		}
 		if d := editDistance(name, k); d < least {

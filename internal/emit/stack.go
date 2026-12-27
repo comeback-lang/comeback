@@ -70,6 +70,20 @@ func passesOn(name string, after string) bool {
 // no such attribute, and leaves it alone.
 const passing = ` "cb-passes-on"`
 
+// askable marks a function of the program in one that starts goroutines: its check answers when the
+// goroutine is asked to give its turn away. LLVM leaves this one alone as well.
+const askable = ` "cb-askable"`
+
+// mayBeAsked returns the mark of the function being emitted, or nothing where it is never asked. The
+// functions of the package `runtime` are not, since they may hold a lock, and neither is what cb
+// made by itself: it is put into the loops of the program, which would be slower for it.
+func (e *emitter) mayBeAsked() string {
+	if !e.on.Threads || e.hidden || e.f.Made || e.f.NoPreempt || e.f.Pkg == e.flight.held {
+		return ""
+	}
+	return askable
+}
+
 // thunkPrefix starts the name of a function in a method table.
 const thunkPrefix = "cb.thunk."
 
@@ -520,20 +534,38 @@ func (e *emitter) check(define string) []string {
 	size := strconv.FormatInt(e.on.Stack, 10)
 	last := strconv.FormatInt(e.on.Stack-1, 10)
 	number := numberOf(define)
-	return []string{
+	word, load, weights := rtir.StackLimit, "load i64, ptr %cb.kept", ""
+	slow := []string{"  call void @cb.stack.over(i64 " + number + ") noinline" + at, "  unreachable"}
+	switch {
+	case strings.Contains(define, askable):
+		// Another thread writes the word when it asks, so the load is atomic; it needs no order.
+		load, weights = "load atomic i64, ptr %cb.kept monotonic, align 8", ", !prof "+e.seldom()
+		slow = []string{"  " + rtir.StackAsk(e.on, number) + at, "  br label %cb.in"}
+	case e.on.Threads:
+		word = rtir.StackLeast
+	}
+	lines := []string{
 		"  %cb.fp = call ptr @llvm.frameaddress.p0(i32 0)" + at,
 		"  %cb.at = ptrtoint ptr %cb.fp to i64",
 		"  %cb.last = or i64 %cb.at, " + last,
-		"  %cb.cell = sub i64 %cb.last, " + strconv.Itoa(rtir.StackLimit-1),
+		"  %cb.cell = sub i64 %cb.last, " + strconv.Itoa(word-1),
 		"  %cb.kept = inttoptr i64 %cb.cell to ptr",
-		"  %cb.limit = load i64, ptr %cb.kept ; the top of the stack of " + size + " bytes",
+		"  %cb.limit = " + load + " ; the top of the stack of " + size + " bytes",
 		"  %cb.low = icmp ult i64 %cb.at, %cb.limit",
-		"  br i1 %cb.low, label %cb.slow, label %cb.in",
+		"  br i1 %cb.low, label %cb.slow, label %cb.in" + weights,
 		"cb.slow:",
-		"  call void @cb.stack.over(i64 " + number + ") noinline" + at,
-		"  unreachable",
-		"cb.in:",
 	}
+	lines = append(lines, slow...)
+	lines = append(lines, "cb.in:")
+	return lines
+}
+
+// seldom returns the node that says of a branch that its first way is hardly ever taken.
+func (e *emitter) seldom() string {
+	if e.rarely == "" {
+		e.rarely = e.node("!{!\"branch_weights\", i32 1, i32 1048575}")
+	}
+	return e.rarely
 }
 
 // lineOf returns the line of a function, given the node of its subprogram.

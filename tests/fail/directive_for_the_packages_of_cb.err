@@ -1,0 +1,13 @@
+error[E1112]: `//cb:nopreempt` is for the packages that come with cb
+  at fail/directive_for_the_packages_of_cb.cb:8:1
+  |
+8 | //cb:nopreempt
+  | ^^^^^^^^^^^^^^ no function of a program is marked with this
+  |
+note: it says that a goroutine is not asked for its turn inside a function; goroutines on other threads run on all the while, so the function would have nothing to itself that it does not have without the mark
+help: remove the directive
+  |
+8 | //cb:nopreempt
+  | --------------
+
+cb: found 1 error; run `cb explain E1112` to read more about it

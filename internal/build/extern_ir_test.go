@@ -1,6 +1,7 @@
 package build
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -204,7 +205,9 @@ func main() {
 		if got := lines(ir, "declare ptr "+where); len(got) != 1 {
 			t.Errorf("%s: want one declaration of %s, got %q", name, where, got)
 		}
-		if got := lines(ir, "call ptr "+where); len(got) != 1 {
+		// The scheduler keeps the number over a turn that is given away, by two functions of its own.
+		rest := regexp.MustCompile(`(?s)\ndefine internal [^\n]*@cb\.go\.(errno|fails)\(.*?\n}`).ReplaceAllString(ir, "")
+		if got := lines(rest, "call ptr "+where); len(got) != 1 {
 			t.Errorf("%s: want one call of %s, got %q", name, where, got)
 		}
 		if got := lines(ir, "load i32, ptr ", "!nosanitize !{}"); len(got) != 1 {

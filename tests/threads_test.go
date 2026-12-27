@@ -38,10 +38,20 @@ var onOneThread = map[string]string{
 	"go_takes_over_what_the_call_needs": "that goroutines have run when the program ends",
 }
 
-// A way to run a program with goroutines: on so many threads, or in an order that a seed decides.
-type threading struct{ variable, value string }
+// A way to run a program with goroutines, as the variables of the environment that say it: on so
+// many threads, with turns of so many microseconds, or in an order that a seed decides.
+type threading []string
 
-func (w threading) String() string { return w.variable + "=" + w.value }
+func (w threading) String() string { return strings.Join(w, " ") }
+
+// oneThread is the way in which every other suite runs its programs.
+var oneThread = threading{"CB_PROCS=1", "CB_SLICE=0"}
+
+// environment is that of the tests with a way in place of oneThread.
+func (w threading) environment() []string {
+	env := slices.DeleteFunc(os.Environ(), func(v string) bool { return slices.Contains(oneThread, v) })
+	return append(env, w...)
+}
 
 // TestThreads runs the programs with goroutines on several threads, and on one in orders that a
 // seed decides. Each does what its case expects, with its lines in any order. They are built
@@ -112,10 +122,14 @@ func threadings(round int, slow bool) []threading {
 		counts, seeds = []int{1, 2, 8}, 2
 	}
 	for _, n := range counts {
-		ways = append(ways, threading{"CB_PROCS", strconv.Itoa(n)})
+		ways = append(ways, threading{"CB_PROCS=" + strconv.Itoa(n)})
+	}
+	// Nearly every goroutine is asked to give its turn away here, wherever it calls a function.
+	for _, n := range counts[1:] {
+		ways = append(ways, threading{"CB_PROCS=" + strconv.Itoa(n), "CB_SLICE=" + strconv.Itoa(20*n)})
 	}
 	for i := range seeds {
-		ways = append(ways, threading{"CB_SEED", strconv.Itoa((round-1)*seeds + i + 1)})
+		ways = append(ways, threading{"CB_SEED=" + strconv.Itoa((round-1)*seeds+i+1)})
 	}
 	return ways
 }
@@ -139,7 +153,7 @@ func inThreads(program string, way threading) (golden.Result, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program)
 	// The thread sanitizer waits for a second before a program ends, for what the others may still do.
-	cmd.Env = append([]string{"TSAN_OPTIONS=atexit_sleep_ms=100"}, append(os.Environ(), way.String())...)
+	cmd.Env = append([]string{"TSAN_OPTIONS=atexit_sleep_ms=100"}, way.environment()...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -234,6 +248,15 @@ func recovers(at unsafe.Ptr[int], n int) {
 	recovers(at, n-1)
 }
 
+// waits gives turns away until a number is reached.
+func waits(at unsafe.Ptr[int], n int) {
+	unsafe {
+		for unsafe.AtomicLoad(at) < n {
+			runtime.Yield()
+		}
+	}
+}
+
 func forever() {
 	for {
 		runtime.Yield()
@@ -269,7 +292,7 @@ var ends = []struct {
 	exit       int
 	stdout     string // a pattern of every line
 	stderr     string // a pattern of the whole
-	threads    int    // how many it needs, since some goroutines never give their turn away
+	threads    int    // how many it needs, since some goroutines never give their turn away and none is asked
 	faults     bool   // it touches the guard of a stack, which a sanitizer reports by itself
 }{
 	{"panics at once", `func main() {
@@ -607,7 +630,7 @@ func TestEndsOfThreads(t *testing.T) {
 				for round := 1; round <= rounds && !t.Failed(); round++ {
 					ways := threadings(round, true)
 					if p.threads > 0 {
-						ways = []threading{{"CB_PROCS", strconv.Itoa(p.threads)}}
+						ways = []threading{{"CB_PROCS=" + strconv.Itoa(p.threads), "CB_SLICE=0"}}
 					}
 					for _, way := range ways {
 						res, err := inThreads(program, way)
@@ -726,9 +749,398 @@ func main() {
 				return
 			}
 			for round := 1; round <= p.rounds && !t.Failed(); round++ {
-				res, err := inThreads(program, threading{"CB_PROCS", p.threads})
+				res, err := inThreads(program, threading{"CB_PROCS=" + p.threads, "CB_SLICE=0"})
 				if err != nil || res.Exit != 0 || res.Stdout != "all have run\n" || res.Stderr != "" {
 					t.Errorf("%v, status %d, and the output is\n%s%s", err, res.Exit, res.Stdout, res.Stderr)
+				}
+			}
+		})
+	}
+}
+
+// turns are programs in which goroutines never give their turn away, though others wait for one.
+var turns = []struct{ name, body, stdout string }{
+	{"calls", `func fib(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+
+func main() {
+	stop, ended := numbers[0], numbers[1]
+	for range 5 {
+		go func() {
+			unsafe {
+				for unsafe.AtomicLoad(stop) == 0 {
+					_ = fib(15)
+				}
+				unsafe.AtomicAdd(ended, 1)
+			}
+		}()
+	}
+	go func() {
+		println("it has its turn")
+		unsafe { unsafe.AtomicStore(stop, 1) }
+	}()
+	_ = fib(35)
+	waits(ended, 5)
+	println("all have ended")
+}`, "it has its turn\nall have ended\n"},
+	// There are fewer threads than goroutines, however many stand in: only who is asked lets the last
+	// one run.
+	{"calls, on more goroutines than there can be threads", `func fib(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+
+func main() {
+	stop, ended := numbers[0], numbers[1]
+	for range 150 {
+		go func() {
+			unsafe {
+				for unsafe.AtomicLoad(stop) == 0 {
+					_ = fib(15)
+				}
+				unsafe.AtomicAdd(ended, 1)
+			}
+		}()
+	}
+	go func() {
+		println("it has its turn")
+		unsafe { unsafe.AtomicStore(stop, 1) }
+	}()
+	waits(ended, 150)
+	println("all have ended")
+}`, "it has its turn\nall have ended\n"},
+	// Nobody can be asked here, so other threads run the ones that wait.
+	{"loops without a call", `func main() {
+	stop, ended := numbers[0], numbers[1]
+	for range 5 {
+		go func() {
+			unsafe {
+				for unsafe.AtomicLoad(stop) == 0 {
+				}
+				unsafe.AtomicAdd(ended, 1)
+			}
+		}()
+	}
+	go func() {
+		println("it has its turn")
+		unsafe { unsafe.AtomicStore(stop, 1) }
+	}()
+	waits(ended, 5)
+	println("all have ended")
+}`, "it has its turn\nall have ended\n"},
+	{"functions of C that sleep", `func main() {
+	ended := numbers[0]
+	for range 8 {
+		go func() {
+			unsafe {
+				usleep(900000)
+				println("C is done")
+				unsafe.AtomicAdd(ended, 1)
+			}
+		}()
+	}
+	go func() { println("it has its turn") }()
+	waits(ended, 8)
+}`, "it has its turn\n" + strings.Repeat("C is done\n", 8)},
+	// Nobody has a turn before main runs, however long that takes.
+	{"an init that waits for C", `var names []int
+
+func init() {
+	go func() {
+		println("it sees", len(names))
+		unsafe { unsafe.AtomicStore(numbers[0], 1) }
+	}()
+	for i := range 40 {
+		names = append(names, i)
+		if i == 20 {
+			unsafe { usleep(150000) }
+		}
+	}
+	println("init is over")
+}
+
+func main() { waits(numbers[0], 1) }`, "init is over\nit sees 40\n"},
+	// The system gives no thread for a while, and then it does. It does not count those of the
+	// administrator, for whom this is the case above.
+	{"loops without a call, and no thread to stand in at first", `extern func getrlimit(what c.int, to unsafe.Pointer) c.int
+extern func setrlimit(what c.int, from unsafe.Pointer) c.int
+
+func spin(at unsafe.Ptr[int]) {
+	unsafe {
+		for unsafe.AtomicLoad(at) == 0 {
+		}
+	}
+}
+
+func main() {
+	stop, ended := numbers[0], numbers[1]
+	unsafe {
+		var before, none [2]uint64
+		getrlimit(NPROC, unsafe.Addr(&before))
+		none = before
+		none[0] = 1
+		go func() {
+			spin(stop)
+			unsafe.AtomicAdd(ended, 1)
+		}()
+		setrlimit(NPROC, unsafe.Addr(&none))
+		for range 5 {
+			go func() {
+				spin(stop)
+				unsafe.AtomicAdd(ended, 1)
+			}()
+		}
+		go func() { unsafe.AtomicStore(stop, 1) }()
+		usleep(200000)
+		setrlimit(NPROC, unsafe.Addr(&before))
+	}
+	spin(stop)
+	waits(ended, 6)
+	println("all have ended")
+}`, "all have ended\n"},
+	// The threads that stood in go away again, and are there the next time.
+	{"loops without a call, again and again", `func main() {
+	stop, ended := numbers[0], numbers[1]
+	all := 0
+	for round := range 20 {
+		for range 3 {
+			go func() {
+				unsafe {
+					for unsafe.AtomicLoad(stop) <= round {
+					}
+					unsafe.AtomicAdd(ended, 1)
+				}
+			}()
+		}
+		go func() { unsafe { unsafe.AtomicStore(stop, round+1) } }()
+		all += 3
+		waits(ended, all)
+		for range round * 50 {
+			go func() { unsafe { unsafe.AtomicAdd(ended, 1) } }()
+		}
+		all += round * 50
+		waits(ended, all)
+	}
+	println("all have ended")
+}`, "all have ended\n"},
+}
+
+// TestTurnsOfThreads: a goroutine that waits is given a turn also where all that run keep theirs.
+// One that calls functions is asked to give its turn away, and beside one that cannot be asked
+// another thread stands in.
+func TestTurnsOfThreads(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_THREADS") == "" {
+		t.Skip("the suite of threads is off; run `just race`")
+	}
+	build := runner(os.Getenv("CB_BIN"))
+	for _, p := range turns {
+		for _, flags := range [][]string{{}, {"-O"}, {"--sanitize=address"}, {"-O", "--sanitize=thread"}, {"--sanitize=runtime"}} {
+			t.Run(p.name+strings.Join(append([]string{""}, flags...), " "), func(t *testing.T) {
+				t.Parallel()
+				path := filepath.Join(t.TempDir(), "turns.cb")
+				text := strings.Replace(together, "BODY", p.body, 1)
+				text = strings.ReplaceAll(text, "NPROC", map[string]string{"linux": "6", "darwin": "7"}[runtime.GOOS])
+				if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				program := builtFor(t, build, flags, []string{path})
+				if program == "" {
+					return
+				}
+				for _, way := range []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4", "CB_SLICE=100"}} {
+					res, err := inThreads(program, way)
+					if err != nil || res.Exit != 0 || res.Stdout != p.stdout || res.Stderr != "" {
+						t.Errorf("%v: %v, status %d, and the output is\n%s%s", way, err, res.Exit, res.Stdout, res.Stderr)
+					}
+				}
+			})
+		}
+	}
+}
+
+// gone uses a variable of a function that has returned.
+const gone = `package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+type Block struct{ a [8]int64 }
+
+func fill(b inout Block, n int) {
+	if n > 0 {
+		b.a[n&7] = int64(n)
+		fill(&b, n-1)
+	}
+}
+
+func gone(n int) unsafe.Ptr[int64] {
+	b := Block{}
+	fill(&b, 5+n)
+	return unsafe.Addr(&b.a[3])
+}
+
+func main() {
+	go func() { println("another one") }()
+	runtime.Yield()
+	p := gone(1)
+	unsafe { println(*p) }
+}
+`
+
+// TestGoneFramesAreFound: the address sanitizer sees that a program with goroutines uses what lay in
+// the frame of a function that has returned, as in one without them.
+func TestGoneFramesAreFound(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_THREADS") == "" {
+		t.Skip("the suite of threads is off; run `just race`")
+	}
+	path := filepath.Join(t.TempDir(), "gone.cb")
+	if err := os.WriteFile(path, []byte(gone), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	program := builtFor(t, runner(os.Getenv("CB_BIN")), []string{"--sanitize=address"}, []string{path})
+	if program == "" {
+		return
+	}
+	for _, way := range []threading{{"CB_PROCS=1"}, {"CB_SEED=4"}} {
+		res, err := inThreads(program, append(way, "ASAN_OPTIONS=detect_stack_use_after_return=1"))
+		if err != nil || res.Exit == 0 || !strings.Contains(res.Stderr, "stack-use-after-return") {
+			t.Errorf("%v: %v, status %d, and the output is\n%s%s", way, err, res.Exit, res.Stdout, res.Stderr)
+		}
+	}
+}
+
+// used says how much memory a program has, in KB, on each system.
+var used = map[string]string{
+	"linux": `extern func open(path unsafe.Pointer, flags c.int) c.int
+extern func read(file c.int, to unsafe.Pointer, n c.size_t) c.ssize_t
+extern func close(file c.int) c.int
+extern func sysconf(name c.int) c.long
+
+func used() int {
+	var text [100]byte
+	unsafe {
+		file := open(unsafe.StringData("/proc/self/statm\x00"), 0)
+		read(file, unsafe.Addr(&text), 100)
+		close(file)
+		n, i := 0, 0
+		for text[i] != ' ' {
+			i++
+		}
+		for i++; text[i] != ' '; i++ {
+			n = n*10 + int(text[i]-'0')
+		}
+		return n * int(sysconf(30)) / 1024
+	}
+}`,
+	"darwin": `extern func getpid() c.int
+extern func proc_pid_rusage(process c.int, kind c.int, to unsafe.Pointer) c.int
+
+func used() int {
+	var numbers [64]uint64
+	unsafe { proc_pid_rusage(getpid(), 0, unsafe.Addr(&numbers)) }
+	return int(numbers[9] / 1024)
+}`,
+}
+
+// unused has many goroutines at once use much of their stacks, three times, and nobody any stack in
+// between. MEASURED is set where a sanitizer does not keep memory of its own.
+const unused = `package main
+
+import (
+	"c"
+	"runtime"
+	"unsafe"
+)
+
+extern func usleep(microseconds c.uint) c.int
+
+USED
+
+type Count struct{ n unsafe.Cell[int64] }
+
+func (f Count) add(by int64) { unsafe { unsafe.AtomicAdd(unsafe.CellData(&f.n), by) } }
+
+func (f Count) get() int64 { unsafe { return unsafe.AtomicLoad(unsafe.CellData(&f.n)) } }
+
+// down returns n. What it has on the stack is needed when the calls below it have returned.
+func down(n int) int {
+	var room [64]int
+	for i := range 64 {
+		room[i] = n + i
+	}
+	if n == 0 {
+		return 0
+	}
+	below := down(n - 1)
+	return room[below%64] - below%64
+}
+
+func main() {
+	const measured, count = MEASURED, 2000
+	for range 3 {
+		here, sum := shared(Count{}), shared(Count{})
+		for range count {
+			go func() {
+				here.add(1)
+				for here.get() < count {
+					runtime.Yield()
+				}
+				sum.add(int64(down(100)))
+				here.add(1)
+			}()
+		}
+		for here.get() < 2*count {
+			runtime.Yield()
+		}
+		println("sum", sum.get())
+		most := used()
+		if measured && most < 50000 {
+			println("the stacks took no more than", most, "KB")
+		}
+		for tries := 0; tries < 200 && (measured && used() > most/4 || !measured && tries < 5); tries++ {
+			unsafe { usleep(50000) }
+		}
+		if measured && used() > most/4 {
+			println("of", most, "KB the program kept", used())
+		}
+	}
+}
+`
+
+// TestUnusedStacks: the memory of stacks that nobody has needed for some time goes back to the
+// system, and a goroutine that is given such a stack finds it as good as new.
+func TestUnusedStacks(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_THREADS") == "" {
+		t.Skip("the suite of threads is off; run `just race`")
+	}
+	build := runner(os.Getenv("CB_BIN"))
+	for _, flags := range [][]string{{}, {"-O"}, {"--sanitize=address"}, {"-O", "--sanitize=thread"}, {"--sanitize=runtime"}} {
+		t.Run(strings.Join(append([]string{"as built"}, flags...), " "), func(t *testing.T) {
+			measured := !strings.Contains(strings.Join(flags, " "), "sanitize")
+			text := strings.NewReplacer("USED", used[runtime.GOOS], "MEASURED", strconv.FormatBool(measured)).Replace(unused)
+			path := filepath.Join(t.TempDir(), "unused.cb")
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			program := builtFor(t, build, flags, []string{path})
+			if program == "" {
+				return
+			}
+			for _, way := range []threading{{"CB_PROCS=1", "CB_SLICE=100"}, {"CB_PROCS=4", "CB_SLICE=100"}} {
+				res, err := inThreads(program, way)
+				if err != nil || res.Exit != 0 || res.Stdout != strings.Repeat("sum 200000\n", 3) || res.Stderr != "" {
+					t.Errorf("%v: %v, status %d, and the output is\n%s%s", way, err, res.Exit, res.Stdout, res.Stderr)
 				}
 			}
 		})
@@ -785,7 +1197,7 @@ func TestRacesAreFound(t *testing.T) {
 			var res golden.Result
 			for range 20 {
 				var err error
-				if res, err = inThreads(program, threading{"CB_PROCS", "4"}); err != nil {
+				if res, err = inThreads(program, threading{"CB_PROCS=4"}); err != nil {
 					t.Fatal(err)
 				}
 				if res.Exit != 0 && strings.Contains(res.Stderr, "WARNING: ThreadSanitizer: data race") {
@@ -822,6 +1234,104 @@ func main() {
 }
 `
 
+// answers has a goroutine that calls nothing, and one more that waits for the worker of it. That of
+// main has yielded a few times for nobody when it is asked for its turn, which it gives away.
+const answers = `package main
+
+import (
+	"c"
+	"runtime"
+	"unsafe"
+)
+
+extern func calloc(n c.size_t, size c.size_t) unsafe.Pointer
+extern func usleep(n c.uint) c.int
+
+func counter() unsafe.Ptr[int] { unsafe { return unsafe.Ptr[int](calloc(1, 8)) } }
+
+var stage, flag = counter(), counter()
+
+func fib(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+
+func main() {
+	go func() {
+		unsafe {
+			for unsafe.AtomicLoad(stage) == 0 {
+			}
+			go func() { unsafe.AtomicStore(flag, 1) }()
+			for unsafe.AtomicLoad(flag) == 0 {
+			}
+			unsafe.AtomicStore(stage, 2)
+		}
+	}()
+	unsafe {
+		usleep(3000)
+		for range 3 {
+			runtime.Yield()
+		}
+		unsafe.AtomicStore(stage, 1)
+		for unsafe.AtomicLoad(stage) != 2 {
+			_ = fib(12)
+		}
+		usleep(50000)
+	}
+}
+`
+
+// TestWhoAnswersIsNotReplaced: no thread is started in the place of one whose goroutine gives its
+// turn away when it is asked.
+func TestWhoAnswersIsNotReplaced(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_THREADS") == "" {
+		t.Skip("the suite of threads is off; run `just race`")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("the threads of a program are counted where Linux lists them")
+	}
+	path := filepath.Join(t.TempDir(), "answers.cb")
+	if err := os.WriteFile(path, []byte(answers), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	program := builtFor(t, runner(os.Getenv("CB_BIN")), []string{}, []string{path})
+	if program == "" {
+		return
+	}
+	// Two that run goroutines and the one that looks at them. On a machine with much to do a thread may
+	// be stopped for long, and then another one stands in for it with good reason.
+	most := 0
+	for range 20 {
+		cmd := exec.Command(program)
+		cmd.Env = threading{"CB_PROCS=2"}.environment()
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		over := make(chan error, 1)
+		go func() { over <- cmd.Wait() }()
+		most = 0
+		for ends := false; !ends; {
+			select {
+			case err := <-over:
+				if err != nil {
+					t.Fatal(err)
+				}
+				ends = true
+			case <-time.After(2 * time.Millisecond):
+				tasks, _ := os.ReadDir("/proc/" + strconv.Itoa(cmd.Process.Pid) + "/task")
+				most = max(most, len(tasks))
+			}
+		}
+		if most == 3 {
+			return
+		}
+	}
+	t.Errorf("the program had %d threads, and not 3", most)
+}
+
 // TestNumberOfThreads: a program has as many threads as it is told to have at most, starts them when
 // there is work, and runs with those that the system gives it.
 func TestNumberOfThreads(t *testing.T) {
@@ -838,15 +1348,14 @@ func TestNumberOfThreads(t *testing.T) {
 		return
 	}
 	for _, setting := range []string{"CB_PROCS=", "CB_PROCS=0", "CB_PROCS=x", "CB_PROCS=3x", "CB_PROCS=5000", "CB_PROCS=99999999999999999999", "CB_SEED=0", "CB_SEED=18446744073709551615", "CB_SEED="} {
-		name, value, _ := strings.Cut(setting, "=")
-		if res, err := inThreads(program, threading{name, value}); err != nil || res.Exit != 0 || res.Stdout != "100000\n" || res.Stderr != "" {
+		if res, err := inThreads(program, threading{setting}); err != nil || res.Exit != 0 || res.Stdout != "100000\n" || res.Stderr != "" {
 			t.Errorf("%s: %v, status %d, and the output is\n%s%s", setting, err, res.Exit, res.Stdout, res.Stderr)
 		}
 	}
 	// The user has more than one process, so the system gives no thread but the first. It does not
 	// count those of the administrator. The sh of some systems has no such limit.
 	cmd := exec.Command("bash", "-c", "ulimit -u 1 && exec \"$0\"", program)
-	cmd.Env = append(os.Environ(), "CB_PROCS=8")
+	cmd.Env = threading{"CB_PROCS=8"}.environment()
 	if out, err := cmd.CombinedOutput(); err != nil && !errors.Is(err, exec.ErrNotFound) || err == nil && string(out) != "100000\n" {
 		t.Errorf("with no more threads: %v, and the output is\n%s", err, out)
 	}
@@ -855,13 +1364,13 @@ func TestNumberOfThreads(t *testing.T) {
 	}
 	// Where there is room for some hundred stacks, no thread keeps one that is free from the others.
 	cmd = exec.Command("bash", "-c", "ulimit -v 1000000 && exec \"$0\"", program)
-	cmd.Env = append(os.Environ(), "CB_PROCS=16")
+	cmd.Env = threading{"CB_PROCS=16"}.environment()
 	if out, err := cmd.CombinedOutput(); err != nil && !errors.Is(err, exec.ErrNotFound) || err == nil && string(out) != "100000\n" {
 		t.Errorf("with few stacks: %v, and the output is\n%s", err, out)
 	}
 	// A process that may use one processor has one thread.
 	cmd = exec.Command("taskset", "-c", "0", program)
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "CB_PROCS=") })
+	cmd.Env = threading{}.environment()
 	if out, err := cmd.CombinedOutput(); err != nil && !errors.Is(err, exec.ErrNotFound) || err == nil && string(out) != "100000\n" {
 		t.Errorf("on one processor: %v, and the output is\n%s", err, out)
 	}

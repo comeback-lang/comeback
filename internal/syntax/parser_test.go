@@ -18,7 +18,11 @@ var update = flag.Bool("update", false, "rewrite the expected .tree files of the
 // parseText lexes and parses, and returns the tree with the diagnostics of both passes
 // in source order.
 func parseText(path string, text string) (Tree, []diag.Diagnostic) {
-	file := source.New(path, text)
+	return parseFile(source.New(path, text))
+}
+
+// parseFile is parseText for a file that was prepared.
+func parseFile(file source.File) (Tree, []diag.Diagnostic) {
 	toks, lexDiags := Lex(file)
 	tree, parseDiags := Parse(file, toks)
 	diags := append(lexDiags, parseDiags...)
@@ -27,12 +31,18 @@ func parseText(path string, text string) (Tree, []diag.Diagnostic) {
 }
 
 // TestParseCases parses every testdata/parse/<Production>/<case>.cb and compares the
-// tree, followed by the diagnostics exactly as a user would see them, with <case>.tree.
+// tree, followed by the diagnostics exactly as a user would see them, with <case>.tree. The files of
+// testdata/held are read as files of the packages that come with cb, where more directives are known.
 func TestParseCases(t *testing.T) {
 	paths, err := filepath.Glob("testdata/parse/*/*.cb")
 	if err != nil {
 		t.Fatal(err)
 	}
+	held, err := filepath.Glob("testdata/held/*.cb")
+	if err != nil || len(held) == 0 {
+		t.Fatal("no files of the packages that come with cb", err)
+	}
+	paths = append(paths, held...)
 	if len(paths) == 0 {
 		t.Fatal("no parser cases found")
 	}
@@ -44,7 +54,11 @@ func TestParseCases(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tree, diags := parseText(name+".cb", string(text))
+			file := source.New(name+".cb", string(text))
+			if strings.HasPrefix(name, "testdata/held/") {
+				file = source.NewHeld(filepath.Base(path), string(text))
+			}
+			tree, diags := parseFile(file)
 			checkTree(t, tree)
 			got := Dump(tree)
 			for _, d := range diags {

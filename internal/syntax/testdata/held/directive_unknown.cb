@@ -1,0 +1,7 @@
+package main
+
+//cb:nopremept
+func spin() {}
+
+//cb:inline
+func add() {}

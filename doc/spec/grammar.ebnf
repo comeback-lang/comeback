@@ -126,9 +126,10 @@ interpreted_string_lit = `"` { unicode_value | byte_value } `"` .
 //
 // A directive is a line comment that starts with //cb: and no space, on a line of its
 // own in the lines directly above a top level declaration, after the doc comment of
-// that declaration: a word to the compiler about the declaration. This version knows
-// //cb:nopreempt, above a function or a method with a body. A directive is a comment
-// to the productions below, and an error where it is unknown or stands elsewhere.
+// that declaration: a word to the compiler about the declaration. //cb:nopreempt, above a
+// function or a method with a body, is for the packages that come with cb, and an error in
+// a program. A directive is a comment to the productions below, and an error where it is
+// unknown or stands elsewhere.
 
 SourceFile    = PackageClause ";" { ImportDecl ";" } { TopLevelDecl ";" } .
 PackageClause = "package" PackageName .

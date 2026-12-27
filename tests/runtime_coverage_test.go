@@ -73,7 +73,7 @@ var runtimeRules = []bodyRule{
 
 	// ---- The runs.
 	{
-		section: goRuns, rule: "Goroutines take turns: one runs until it calls `runtime.Yield`, ends, or starts so many others that they run first. Each has a stack of its own, with what it had there when it goes on",
+		section: goRuns, rule: "Goroutines take turns: one runs until it calls `runtime.Yield`, ends, starts so many others that they run first, or is asked to give its turn away. Each has a stack of its own, with what it had there when it goes on",
 		accepts:     []use{{"go_runs_thousands", "go worker(i, 6, at)"}, {"go_recursion_on_several_stacks", "below := down(n-1, name)"}, {"go_starts_from_a_goroutine", "go spread(depth-1, ended)"}, {"go_yield_with_nobody_there", "runtime.Yield()"}},
 		onlyAccepts: "no program can tell the scheduler what to do",
 	},
@@ -81,6 +81,11 @@ var runtimeRules = []bodyRule{
 		section: goWhere, rule: "Goroutines run on as many threads as the program may use processors, and one may go on on another thread each time that it gave its turn away. What it owns stays its own, and a shared value is freed once, by whichever of its owners is the last",
 		accepts:     []use{{"go_on_many_threads", "go func(turns int) {"}, {"go_on_many_threads", "mine := table"}, {"go_reads_the_error_of_c", "if c.Errno() != 9 {"}},
 		onlyAccepts: "no program can tell on which thread it runs, and TestThreads runs each of these on several",
+	},
+	{
+		section: goWhere, rule: "A goroutine that has run for some time is asked to give its turn away. It does so where it calls a function, and goes on there with all that it had, the number of the last error of C included",
+		accepts:     []use{{"go_asked_keeps_registers", "s += all(2, x&255"}, {"go_asked_keeps_registers", "if !keepsError() {"}},
+		onlyAccepts: "no program can tell when it is asked; TestTurnsOfThreads holds those to it that never call `runtime.Yield`, and TestThreads asks at nearly every call",
 	},
 	{
 		section: goRuns, rule: "A goroutine that is started while the program is initialized runs once `main` does",

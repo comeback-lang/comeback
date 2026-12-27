@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	n := 1 //cb:nopreempt
+	println(n)
+}

@@ -25,9 +25,15 @@ import (
 // StackRecord is the size in bytes of what the top of a stack holds: the record of the goroutine
 // that runs on it (see sched.cb in the package `runtime`). The first frame starts below it. The
 // limit is in the record, StackLimit bytes below the end of the stack.
+//
+// In a program that starts goroutines it stands there twice. The word at StackLimit is what the
+// functions of the program compare with. Another thread writes a number into it that every
+// comparison fails with, to ask the goroutine for its turn. The word at StackLeast always holds the
+// limit, or 0 where whatever runs is to be let through. The package `runtime` compares with that one.
 const (
 	StackRecord = 256
 	StackLimit  = 64
+	StackLeast  = 32
 )
 
 // StackAsks is where in the record a program with several threads notes which statement asks for
@@ -117,12 +123,18 @@ func stackGroup(on target.Target) Group {
 		begin = unheard + watchedBegin
 		first = "@cb.stack.begin"
 	}
-	known := knownStack
+	known, asks := knownStack, ""
+	open, shut := "  store i64 0, ptr %kept\n", "  store i64 %limit, ptr %cell\n"
 	if on.Threads {
-		known = knownStacks
+		known, asks = knownStacks, stackAsk(on)
+		g.Routines = append(g.Routines, "cb.stack.ask")
+		g.Calls = append(g.Calls, "answer")
+		open = "  store atomic i64 0, ptr %kept monotonic, align 8\n  %leastat = getelementptr inbounds i8, ptr %kept, i64 $further\n  store i64 0, ptr %leastat\n"
+		shut += "  %leastat = getelementptr inbounds i8, ptr %cell, i64 $further\n  store i64 %limit, ptr %leastat\n"
 	}
-	text := strings.Replace(begin, "$known", known, 1) + stackEnter(on) + strings.Replace(strings.Replace(strings.Replace(strings.Replace(stackText, "$advice", advice, 1), "$before", before, 1), "$after", after, 1), "$first", first, 1)
+	text := strings.Replace(begin, "$known", known, 1) + stackEnter(on) + asks + strings.Replace(strings.Replace(strings.Replace(strings.Replace(stackText, "$advice", advice, 1), "$before", before, 1), "$after", after, 1), "$first", first, 1)
 	refused := "fatal error: the system has no room for the stack of the program, which was built with `--stack-size=" + target.ShowSize(on.ShownStack()) + "`\nnote: `ulimit -v` and `ulimit -d` limit what the system gives to a program"
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "$letthrough", open), "$letrun", shut)
 	text = strings.ReplaceAll(text, "$notext", strings.ReplaceAll(refused, "\n", "\\0A"))
 	for _, number := range []struct {
 		name  string
@@ -146,6 +158,7 @@ func stackGroup(on target.Target) Group {
 		{"$ones", on.Stack - 1},
 		{"$back", StackLimit - 1},
 		{"$cell", on.Stack - StackLimit},
+		{"$further", StackLimit - StackLeast},
 		{"$top", on.Stack - StackRecord},
 		{"$size", on.Stack},
 		{"$guard", on.Guard()},
@@ -204,8 +217,7 @@ open:
   %top = getelementptr inbounds i8, ptr %stack, i64 $top
   %cell = getelementptr inbounds i8, ptr %stack, i64 $cell
   %limit = add i64 %low, $least
-  store i64 %limit, ptr %cell
-$before  %status = call i32 @cb.stack.enter(ptr %top, ptr $first)
+$letrun$before  %status = call i32 @cb.stack.enter(ptr %top, ptr $first)
 $after  ret i32 %status
 none:
   call void @cb.out.error()
@@ -226,8 +238,7 @@ entry:
   %last = or i64 %at, $ones
   %cell = sub i64 %last, $back
   %kept = inttoptr i64 %cell to ptr
-  store i64 0, ptr %kept
-  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 %number, i64 $size, i64 $usable, i64 $shown, ptr null)
+$letthrough  call void @runtime.overflowed(ptr null, i64 0, i64 0, i64 0, i64 %number, i64 $size, i64 $usable, i64 $shown, ptr null)
   unreachable
 }
 
@@ -251,8 +262,7 @@ over:
   %last = or i64 %at, $ones
   %cell = sub i64 %last, $back
   %kept = inttoptr i64 %cell to ptr
-  store i64 0, ptr %kept
-  %taken = sub i64 %last, %at
+$letthrough  %taken = sub i64 %last, %at
   call void @runtime.overflowed(ptr %msg, i64 %n, i64 %need, i64 %taken, i64 %number, i64 $size, i64 $usable, i64 $shown, ptr null)
   unreachable
 }
@@ -440,6 +450,114 @@ func stackEnter(on target.Target) string {
 		"define internal i32 @cb.stack.enter(ptr %top, ptr %run) naked noinline uwtable {\nentry:\n" +
 		"  call void asm sideeffect \"" + strings.Join(code, "\\0A") + "\", \"\"()\n" +
 		"  unreachable\n}\n"
+}
+
+// StackAsk returns the instruction with which a function of the program calls cb.stack.ask, given its
+// number. For LLVM it is a piece of assembly that changes next to nothing, so that a loop keeps its
+// values in registers around the check of a function that was put into it.
+//
+// The address sanitizer does not follow the frame of a function that holds a piece of assembly, and a
+// use of a variable of a function that has returned would go unseen. For it this is a call.
+func StackAsk(on target.Target, number string) string {
+	if on.Addresses() {
+		return "notail call void @cb.stack.asked(i64 " + number + ") noinline"
+	}
+	if on.Processor == "arm64" {
+		// The number is written in halves: what does not fit one instruction would be read from behind
+		// the code otherwise, which has to be near.
+		n, _ := strconv.ParseInt(number, 10, 64)
+		load := "movz w9, #" + strconv.FormatInt(n&0xffff, 10)
+		if high := n >> 16 & 0xffff; high != 0 {
+			load += "\\0Amovk w9, #" + strconv.FormatInt(high, 10) + ", lsl #16"
+		}
+		return `call void asm sideeffect "` + load + `\0Abl ${0:c}", "S,~{x9},~{x16},~{x17},~{lr},~{memory},~{cc}"(ptr @cb.stack.ask)`
+	}
+	return `call void asm sideeffect "movl $1, %eax\0Acall ${0:P}", "s,i,~{rax},~{memory},~{dirflag},~{fpsr},~{flags}"(ptr @cb.stack.ask, i64 ` + number + `)`
+}
+
+// stackAsk returns the routine that a function of the program calls where its check fails, in a
+// program that starts goroutines. The stack is at its end, or the goroutine is asked for its turn.
+// The caller knows nothing of a call, so every register is kept that it may have something in: those
+// that a function may change as well, and all of those for floating point numbers. The caller has a
+// frame pointer, which its check has compared. While the goroutine answers, the limit is taken away,
+// since that is done in the room below it.
+func stackAsk(on target.Target) string {
+	mask := strconv.FormatInt(on.Stack-1, 10)
+	code := []string{}
+	add := func(lines ...string) { code = append(code, lines...) }
+	constraint := "s,s,~{memory}"
+	if on.Processor == "arm64" {
+		constraint = "S,S,~{memory}"
+		// x18 is a register like the others, but on systems that keep it for themselves.
+		words := [][2]string{{"x0", "x1"}, {"x2", "x3"}, {"x4", "x5"}, {"x6", "x7"}, {"x8", "x10"}, {"x11", "x12"}, {"x13", "x14"}, {"x15", "x18"}}
+		if on.System == "darwin" {
+			words[7][1] = "xzr"
+		}
+		keeps := func(do string, last int) {
+			for i, w := range words {
+				if i < last {
+					add(do + " " + w[0] + ", " + w[1] + ", [sp, #" + strconv.Itoa(16*i) + "]")
+				}
+			}
+			for i := 0; i < 32; i += 2 {
+				add(do + " q" + strconv.Itoa(i) + ", q" + strconv.Itoa(i+1) + ", [sp, #" + strconv.Itoa(128+16*i) + "]")
+			}
+		}
+		add("stp x29, x30, [sp, #-16]!", ".cfi_def_cfa_offset 16", ".cfi_offset x30, -8", ".cfi_offset x29, -16", "mov x29, sp", ".cfi_def_cfa_register x29", "sub sp, sp, #640")
+		keeps("stp", 8)
+		add("ldr x16, [x29]", "orr x17, x16, #"+mask, "ldur x0, [x17, #-"+strconv.Itoa(StackLeast-1)+"]", "cmp x16, x0", "b.lo 1f",
+			"stur xzr, [x17, #-"+strconv.Itoa(StackLeast-1)+"]", "bl ${0:c}")
+		if on.System == "darwin" {
+			words[7] = [2]string{"x15", "x16"} // nothing is loaded into xzr by a pair with itself
+		}
+		keeps("ldp", 8)
+		add("mov sp, x29", "ldp x29, x30, [sp], #16", ".cfi_remember_state", ".cfi_def_cfa sp, 0", ".cfi_restore x30", ".cfi_restore x29", "ret",
+			".cfi_restore_state", "1:", "sxtw x0, w9", "bl ${1:c}", "brk #1")
+	} else {
+		words := []string{"rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"}
+		word := strconv.Itoa(1 - StackLeast)
+		add("push %rbp", ".cfi_def_cfa_offset 16", ".cfi_offset %rbp, -16", "mov %rsp, %rbp", ".cfi_def_cfa_register %rbp", "and $$-16, %rsp", "sub $$320, %rsp")
+		for i, w := range words {
+			add("mov %" + w + ", " + strconv.Itoa(8*i) + "(%rsp)")
+		}
+		add("mov (%rbp), %r10", "movl $$"+mask+", %r11d", "or %r10, %r11", "mov "+word+"(%r11), %rdi", "cmp %rdi, %r10", "jb 1f")
+		for i := range 16 {
+			add("movaps %xmm" + strconv.Itoa(i) + ", " + strconv.Itoa(64+16*i) + "(%rsp)")
+		}
+		add("movq $$0, "+word+"(%r11)", "call ${0:P}")
+		for i := range 16 {
+			add("movaps " + strconv.Itoa(64+16*i) + "(%rsp), %xmm" + strconv.Itoa(i))
+		}
+		for i, w := range words {
+			add("mov " + strconv.Itoa(8*i) + "(%rsp), %" + w)
+		}
+		add("mov %rbp, %rsp", "pop %rbp", ".cfi_remember_state", ".cfi_def_cfa %rsp, 8", ".cfi_restore %rbp", "ret",
+			".cfi_restore_state", "1:", "movslq %eax, %rdi", "call ${1:P}", "ud2")
+	}
+	text := `; Called by a function of the program whose check has failed, with its number in one register. It
+; comes back once the goroutine has its turn again.
+define internal void @cb.stack.ask() naked noinline uwtable {
+entry:
+  call void asm sideeffect "` + strings.Join(code, "\\0A") + `", "` + constraint + `"(ptr @runtime.answer, ptr @cb.stack.over)
+  unreachable
+}
+`
+	if on.Addresses() {
+		// It leaves the frame pointer as it is, which is that of the function that asks.
+		jump, constraint := "movl %edi, %eax\\0Ajmp ${0:P}", "s"
+		if on.Processor == "arm64" {
+			jump, constraint = "mov w9, w0\\0Ab ${0:c}", "S"
+		}
+		text += `
+; The same as a function like any other, which is given the number.
+define internal void @cb.stack.asked(i64 %number) naked noinline uwtable {
+entry:
+  call void asm sideeffect "` + jump + `", "` + constraint + `,~{memory}"(ptr @cb.stack.ask)
+  unreachable
+}
+`
+	}
+	return text
 }
 
 // wasiStackStart finds the limit of the stack on WASI. The link places the stack first in

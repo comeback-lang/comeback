@@ -1,9 +1,0 @@
-package main
-
-//cb:nopreempt
-//cb:nopreempt
-func spin() {}
-
-func main() {
-	spin()
-}

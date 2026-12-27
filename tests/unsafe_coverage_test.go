@@ -270,10 +270,10 @@ var unsafeRules = []rule{
 		onlyRuns: "a layout is a fact about every struct, and no program is refused by it",
 	},
 	{
-		section: directives,
-		rule:    "Decision 22: a directive is a `//cb:` comment directly above a declaration, after its doc comment; one that is unknown, misplaced or misused is an error; `//cb:nopreempt` marks a function or a method with a body, an `unsafe func` included, and changes no code (the MIR case shows the mark)",
-		runs:    []use{{"directive_nopreempt", "//cb:nopreempt\nfunc (s inout Stack) Push(n int) {"}, {"directive_nopreempt", "//\n//cb:nopreempt\nfunc sum(s Stack) int {"}, {"directive_nopreempt", "//cb:nopreempt\nunsafe func first(s Stack) int {"}},
-		fails:   []string{"directive_unknown", "directive_unknown_far", "directive_above_blank_line", "directive_inside_function", "directive_on_type", "directive_with_text_after", "directive_written_twice", "directive_build", "directive_on_extern", "directive_on_variable", "directive_on_constant", "directive_before_doc_comment", "directive_near_one_not_built"},
+		section:   directives,
+		rule:      "Decision 22: a directive is a `//cb:` comment directly above a declaration, after its doc comment; one that is unknown, misplaced or misused is an error; `//cb:nopreempt` is for the packages that come with cb, and no program may write it",
+		fails:     []string{"directive_unknown", "directive_unknown_far", "directive_inside_function", "directive_behind_a_statement", "directive_for_the_packages_of_cb", "directive_build", "directive_near_one_not_built"},
+		onlyFails: "a program writes one directive, `//cb:build`, which is a rule of its own",
 	},
 	{
 		section: sinkMethods,

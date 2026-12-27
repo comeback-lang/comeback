@@ -1,0 +1,15 @@
+package main
+
+// Counter counts what is added.
+type Counter struct{ n int }
+
+// add counts one more.
+//
+//cb:nopreempt
+func (c inout Counter) add() { c.n++ }
+
+func main() {
+	c := Counter{}
+	c.add()
+	println(c.n)
+}

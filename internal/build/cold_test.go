@@ -81,10 +81,9 @@ func f(xs sink []int, i int) int {
 	}
 	return len(w)
 }`, "g small, f small, f.cold1(_0 xs lent []int)"},
-		{"a part has the directive of its function", `
+		{"a part has the mark of its function", `
 type T struct{ at int }
 
-//cb:nopreempt
 func (t inout T) f(i int) int {
 	if i > 2 {
 		panic("no " + string(i) + string(t.at))
@@ -217,9 +216,17 @@ func f(xs []int) int {
 			if len(diags) > 0 {
 				t.Fatalf("the program is refused: %v", diags)
 			}
+			// Only the packages that come with cb mark a function with `//cb:nopreempt`.
+			marked := strings.HasPrefix(c.name, "a part has the mark")
+			for i := range program.Funcs {
+				program.Funcs[i].NoPreempt = marked && program.Funcs[i].Name == "main.T.f"
+			}
 			apart := cold.Apart(program)
 			got := []string{}
 			for _, f := range apart.Funcs {
+				if of := strings.HasPrefix(f.Name, "main.T.f"); of && f.NoPreempt != marked {
+					t.Errorf("%s: the mark is %v", f.Name, f.NoPreempt)
+				}
 				name, ours := strings.CutPrefix(f.Name, "main.")
 				if !ours || name == "main" || f.Made || strings.Contains(name, ".func") {
 					continue

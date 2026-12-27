@@ -1195,7 +1195,7 @@ func TestRoomForStacks(t *testing.T) {
 		stdout, report, note      string
 	}{
 		{"a limit on addresses", "1MB", "1500000", "1000", "the first\n1000 values\n", none, "note: the system gave no more: `ulimit -v` and `ulimit -d` limit what a program can have\n"},
-		{"the largest stacks", "1GB", "unlimited", "1", "the first\n1 values\n", none + "4162 goroutines that have not ended\n", "note: a program is sure of room for 4096 goroutines beside the first with stacks of this size, and for more with a smaller `--stack-size`\n"},
+		{"the largest stacks", "1GB", "unlimited", "1", "the first\n1 values\n", none + "4356 goroutines that have not ended\n", "note: a program is sure of room for 4096 goroutines beside the first with stacks of this size, and for more with a smaller `--stack-size`\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

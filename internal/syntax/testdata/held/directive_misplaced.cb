@@ -1,0 +1,16 @@
+package main
+
+//cb:nopreempt
+
+func spin() {}
+
+func main() {
+	//cb:nopreempt
+	x := 1 //cb:nopreempt
+}
+
+//cb:nopreempt
+// wait waits.
+func wait() {}
+
+//cb:nopreempt

@@ -25,9 +25,9 @@ What it brought:
   `AtomicOr`): what a counter or a lock is made of. A type that holds a cell is never
   copied.
 * Directives: a comment `//cb:name` right above a declaration tells the compiler something
-  about it. The one directive for a declaration so far is `//cb:nopreempt`, for a function
-  that the scheduler must not interrupt; a directive that is unknown or misplaced is an
-  error.
+  about it. The packages that come with cb mark a function with `//cb:nopreempt` where the
+  scheduler must not interrupt it; a directive that is unknown, misplaced or not for a
+  program is an error.
 * Interface methods listed as `sink`, such as `sink Close() ! error`, which consume the
   value they are called on: the call is the last use of the interface value.
 

@@ -50,8 +50,14 @@ func everyCallHasAPlace(t *testing.T, p made) int {
 	if len(subprograms) > 0 {
 		t.Errorf("%s: %d subprograms are of no function", p.path, len(subprograms))
 	}
+	// The one node of a module without debug information says how often a branch is taken. It has
+	// another number beside that information, and stands behind it.
 	code, _, _ := strings.Cut(ir, "\n!llvm.dbg.cu")
-	if attached.ReplaceAllString(code, "") != p.plain {
+	weights, node := regexp.MustCompile(`, !prof ![0-9]+`), regexp.MustCompile(`(?m)^!0 = !\{!"branch_weights", .*\n`)
+	if used := strings.Contains(p.plain, " !prof !0"); used != node.MatchString(p.plain) {
+		t.Errorf("%s: a branch has weights: %v, and the module defines them: %v", p.path, used, !used)
+	}
+	if weights.ReplaceAllString(attached.ReplaceAllString(code, ""), "") != node.ReplaceAllString(weights.ReplaceAllString(p.plain, ""), "") {
 		t.Errorf("%s: the debug information changes the module", p.path)
 	}
 	return 1

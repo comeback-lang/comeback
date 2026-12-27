@@ -814,9 +814,13 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("CB_CACHE", "off"); err != nil {
 		panic(err)
 	}
-	// On one thread goroutines take turns in the same order each time. TestThreads runs them on more.
-	if err := os.Setenv("CB_PROCS", "1"); err != nil {
-		panic(err)
+	// On one thread goroutines take turns in the same order each time, where none is asked to give
+	// its turn away after some time. TestThreads runs them on more, and asks them.
+	for _, setting := range oneThread {
+		name, value, _ := strings.Cut(setting, "=")
+		if err := os.Setenv(name, value); err != nil {
+			panic(err)
+		}
 	}
 	os.Exit(m.Run())
 }

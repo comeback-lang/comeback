@@ -140,7 +140,7 @@ func (e *emitter) entered() string {
 // calls a location, and adds the nodes.
 func (e *emitter) locate(module string) string {
 	if !e.lines.wanted {
-		return module
+		return module + e.nodes()
 	}
 	const made = "cb:made" // the file of what no file holds
 	var b strings.Builder
@@ -170,6 +170,13 @@ func (e *emitter) locate(module string) string {
 	}
 	versions := e.node("!{i32 2, !\"Debug Info Version\", i32 3}")
 	b.WriteString("\n!llvm.dbg.cu = !{" + unitNode + "}\n!llvm.module.flags = !{" + versions + "}\n")
+	return b.String() + e.nodes()
+}
+
+// nodes returns the lines that define the metadata nodes. A module without debug information has one
+// where a branch is hardly ever taken.
+func (e *emitter) nodes() string {
+	var b strings.Builder
 	for i, text := range e.lines.nodes {
 		b.WriteString("!" + strconv.Itoa(i) + " = " + text + "\n")
 	}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/cuts"
 	"github.com/comeback-lang/comeback/internal/emit"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
 	"github.com/comeback-lang/comeback/internal/target"
@@ -200,8 +202,8 @@ func TestOnlyWhatIsUsed(t *testing.T) {
 	}
 }
 
-// bare reports whether a line of the IR opens one of the three routines that go from one stack
-// to another. They are written in the instructions of the machine, have no frame to probe, and
+// bare reports whether a line of the IR opens one of the routines that go from one stack to
+// another, or to one of these. They are written in the instructions of the machine, have no frame to probe, and
 // touch no memory that the sanitizer watches.
 func bare(line string) bool {
 	name, found := strings.CutPrefix(line, "define internal ")
@@ -209,7 +211,8 @@ func bare(line string) bool {
 		return false
 	}
 	return strings.HasPrefix(name, "i32 @cb.stack.enter(") || strings.HasPrefix(name, "void @cb.go.change(") ||
-		strings.HasPrefix(name, "void @cb.go.begin(")
+		strings.HasPrefix(name, "void @cb.go.begin(") || strings.HasPrefix(name, "void @cb.stack.ask(") ||
+		strings.HasPrefix(name, "void @cb.stack.asked(")
 }
 
 // sanitizeMarksEveryFunction: the sanitizer only watches the functions that are
@@ -697,6 +700,65 @@ func everyFunctionProbesItsFrame(t *testing.T, p made) int {
 		}
 	}
 	return 1
+}
+
+// TestWhoIsAsked: in a program that starts goroutines the check of a function answers when its
+// goroutine is asked to give its turn away. Functions of the package runtime may hold a lock, and
+// look at the end of the stack alone, which stands beside the word with the request. So does every
+// function of a program that starts none.
+func TestWhoIsAsked(t *testing.T) {
+	const text = `package main
+
+type Tree struct {
+	left  *Tree?
+	right *Tree?
+}
+
+func deep(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return deep(n-1) + 1
+}
+
+func main() {
+	t := Tree{left: new(Tree{}), right: none}
+	STARTdeep(3)
+	println(deep(4), t.left == none)
+}
+`
+	asks := regexp.MustCompile(`%cb\.cell = sub i64 %cb\.last, ` + strconv.Itoa(rtir.StackLimit-1) + `\n.*\n  %cb\.limit = load atomic i64, ptr %cb\.kept monotonic, align 8 `)
+	looks := regexp.MustCompile(`%cb\.cell = sub i64 %cb\.last, ` + strconv.Itoa(rtir.StackLeast-1) + `\n.*\n  %cb\.limit = load i64, ptr %cb\.kept `)
+	single := regexp.MustCompile(`%cb\.cell = sub i64 %cb\.last, ` + strconv.Itoa(rtir.StackLimit-1) + `\n.*\n  %cb\.limit = load i64, ptr %cb\.kept `)
+	for _, start := range []string{"go ", "_ = "} {
+		ir := emitText(t, "asks.cb", strings.Replace(text, "START", start, 1), emit.Options{})
+		seen := map[string]int{}
+		for _, function := range strings.Split(ir, "\ndefine ")[1:] {
+			body, _, _ := strings.Cut(function, "\n}")
+			name := strings.SplitN(strings.SplitN(body, "@", 2)[1], "(", 2)[0]
+			if !strings.Contains(body, "%cb.limit = ") {
+				continue
+			}
+			from, _, _ := strings.Cut(name, ".")
+			want := single
+			switch {
+			case start == "go " && from == "main":
+				want = asks
+			case start == "go ":
+				want = looks
+			}
+			if !want.MatchString(body) || strings.Contains(body, "@cb.stack.ask") != (want == asks) {
+				t.Errorf("%s: the check of `%s` is not the one that was expected:\n%s", start, name, body)
+			}
+			seen[from]++
+		}
+		if seen["main"] == 0 || seen["cb"] == 0 || start == "go " && seen["runtime"] == 0 {
+			t.Errorf("%s: functions with a check are missing: %v", start, seen)
+		}
+		if got := strings.Contains(ir, "@cb.stack.ask("); got != (start == "go ") {
+			t.Errorf("%s: that the routine which answers is there is %v", start, got)
+		}
+	}
 }
 
 // TestDeferredCallsAreKnown: a function that puts off small calls is small itself, and does not
