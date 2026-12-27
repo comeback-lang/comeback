@@ -1447,11 +1447,78 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		y.node = n.A
 		if c.sharedHeld(node) != 0 && !c.info.Types.IsCopy(x.typ) {
 			c.info.Aux[node] = ValueShares
-		} else if !c.consume(&y, methodHeld+c.text(node)+"`") {
+		} else if !c.consume(&y, methodHeld+c.text(node)+"`") || !c.fieldKept(node, x.typ, sig, node) {
 			return invalid()
 		}
 	}
 	return operand{mode: modeValue, typ: sig}
+}
+
+// fieldKept checks the method value written at node that owns its receiver, a value of the type t. A
+// method of an embedded field holds that field alone, which is moved out of the value around it: not
+// one with a cleanup method, whose fields stay together. sig is the type of the function, and at is where
+// it is stored, returned or given away.
+func (c *checker) fieldKept(node int32, t types.Type, sig types.Type, at int32) bool {
+	T := &c.info.Types
+	part := c.embeddedOn(node, t)
+	if part == types.Invalid || T.IsCopy(part) {
+		return true
+	}
+	n := c.tree.Node(node)
+	name, owner, of := c.tree.Name(n.B), "", types.Invalid
+	field, named := c.text(n.A), true
+	for _, step := range c.info.Selections[c.info.Sel[node]].Path {
+		if T.HasCleanup(t) {
+			owner, of = field, t
+		}
+		f := T.Field(T.Underlying(t), int(step))
+		named = named && !c.hidden(f.Name, f.Pkg)
+		field, t = field+"."+f.Name, f.Type
+	}
+	if of == types.Invalid {
+		return true
+	}
+	d := diag.Diagnostic{
+		Code:    diag.MovedOutOfPlace,
+		Message: "`" + c.text(node) + "` cannot be kept: that would move `" + field + "` out of `" + owner + "`, " + hasCleanup(c.typeName(of)),
+		Primary: diag.Label{Span: c.span(node), Text: "`" + name + "` is a method of the embedded field `" + field + "`, and the method value would own it"},
+		Notes:   []string{"a method value that is stored, returned or given away owns its receiver", "the cleanup method runs when the owner of the value dies, and it must find every field in place"},
+	}
+	if c.strip(at) != c.strip(node) {
+		how := "it is stored, returned or given away here"
+		if c.escapeHow != "" {
+			how = c.escapeHow
+		}
+		d.Related = append(d.Related, diag.Label{Span: c.span(at), Text: how})
+	}
+	whole := "write a function literal that calls the method: it takes `" + c.text(n.A) + "` over as a whole"
+	switch {
+	case !c.writtenPlace(n.A):
+		d.Help = []string{"hold the value in a variable first, and write a function literal that calls the method on it"}
+	case T.Kind(sig) == types.KindFunc && T.Count(sig) == 0:
+		text := "func() { " + c.text(node) + "() }"
+		if results := T.Results(sig); T.Count(results) > 0 {
+			gives := c.typeName(results)
+			if T.Count(results) == 1 {
+				gives = c.typeName(T.At(results, 0))
+				if gives[0] == '(' {
+					gives = "(" + gives + ")" // `(func() int)?`, which a list of results would begin like
+				}
+			}
+			text = "func() " + gives + " { return " + c.text(node) + "() }"
+		}
+		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: text, Text: whole}}
+	default:
+		d.Help = []string{whole}
+	}
+	if named && c.cloneable(part) {
+		if text, before := c.text(node), c.text(n.A)+"."; strings.HasPrefix(text, before) {
+			name = text[len(before):] // with its type arguments
+		}
+		d.Help = append(d.Help, "to keep a copy of the field alone, write `clone("+field+")."+name+"`")
+	}
+	c.report(d)
+	return false
 }
 
 // viewBound reports the method value written at node, whose receiver is a view of the type t,
@@ -1509,7 +1576,9 @@ func (c *checker) unbind(obj int32, at int32) {
 	}
 	fn := c.fn
 	c.fn = o.Func // the receiver is taken where the method value is written
-	c.consume(&y, methodHeld+c.text(node)+"`")
+	if c.consume(&y, methodHeld+c.text(node)+"`") {
+		c.fieldKept(node, y.typ, c.info.TypeOf[node], at)
+	}
 	c.fn = fn
 }
 

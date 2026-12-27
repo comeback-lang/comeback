@@ -640,18 +640,25 @@ func (c *checker) sharedGrown(node int32, by int32) {
 
 // sharedCalled reports a call of a function that may change what it captured, where the
 // function lies in what the shared value at by leads to. doing is "called" or "lent to be
-// called".
+// called". Where node is by, the program left out the `*`.
 func (c *checker) sharedCalled(node int32, by int32, doing string) {
-	node = c.strip(node)
+	T := &c.info.Types
+	node, by = c.strip(node), c.strip(by)
+	held := c.info.TypeOf[node]
+	if node == by {
+		held = T.Elem(T.Underlying(held))
+	}
 	d := diag.Diagnostic{
 		Code:    diag.SharedWritten,
 		Message: "`" + c.text(node) + "` cannot be " + doing + ": a `mutating func` may change what it captured, and what `" + c.text(by) + "` shares is never written",
 		Primary: diag.Label{Span: c.span(node), Text: "the function may change what it captured"},
-		Related: []diag.Label{{Span: c.span(by), Text: "this is " + c.a(c.info.TypeOf[by])}},
+	}
+	if node != by {
+		d.Related = []diag.Label{{Span: c.span(by), Text: "this is " + c.a(c.info.TypeOf[by])}}
 	}
 	d.Notes = []string{c.a(c.info.TypeOf[by]) + " may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write"}
 	d.Help = []string{"where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it"}
-	if c.info.Types.IsOnce(c.info.TypeOf[node]) {
+	if T.IsOnce(held) {
 		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": a call uses a `once func` up, and what `" + c.text(by) + "` shares is never written"
 		d.Primary.Text = "the function is called at most once"
 		d.Notes = []string{c.a(c.info.TypeOf[by]) + " may have any number of owners, and each of them may call the function at any time: the first call would use it up for all of them"}

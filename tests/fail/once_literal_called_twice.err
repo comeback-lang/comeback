@@ -71,4 +71,18 @@ note: a call of a `once func` uses it up: the function may have given away what 
 help: give `fourth` away, or call it, and not both
 help: to call `fourth` more than once, have the function literal keep `h`
 
-cb: found 5 errors; run `cb explain E0703` to read more about the first
+error[E0703]: `fifth` is called a second time, and a `once func` is called at most once
+  at fail/once_literal_called_twice.cb:59:2
+   |
+57 |     fifth := func() { last() }
+   |                       ~~~~ `last` is given away here, by the function literal that `fifth` holds
+58 |     fifth()
+   |     ~~~~~ `fifth` is called here
+59 |     fifth()
+   |     ^^^^^ this calls `fifth` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls
+help: to call `fifth` more than once, have the function literal keep `last`
+
+cb: found 6 errors; run `cb explain E0703` to read more about the first

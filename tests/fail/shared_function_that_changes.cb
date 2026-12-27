@@ -19,7 +19,12 @@ func main() {
 	println((*f)())
 	println(call(f))
 	println(call(shared(counter())))
+	println(f())
+	finish := shared(last())
+	finish()
 }
+
+func last() once func() { return func() { println("last") } }
 
 func counter() (mutating func() int) {
 	n := 0

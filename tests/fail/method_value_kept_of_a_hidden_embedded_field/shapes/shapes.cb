@@ -1,0 +1,18 @@
+package shapes
+
+type label struct {
+	parts []string
+}
+
+func (l label) First() string { return l.parts[0] }
+
+type Circle struct {
+	label
+	Radius int
+}
+
+func (c inout Circle) cleanup() { println("gone", c.Radius) }
+
+func New(r int) Circle {
+	return Circle{label: label{parts: []string{"round"}}, Radius: r}
+}

@@ -1,0 +1,14 @@
+error[E0701]: `c.First` cannot be kept: that would move `c.label` out of `c`, whose type `shapes.Circle` has a cleanup method
+  at fail/method_value_kept_of_a_hidden_embedded_field/main.cb:8:9
+  |
+8 |     return c.First
+  |            ^^^^^^^ `First` is a method of the embedded field `c.label`, and the method value would own it
+  |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `c` over as a whole
+  |
+8 |     return func() string { return c.First() }
+  |            ++++++++++++++++++++++        ++++
+
+cb: found 1 error; run `cb explain E0701` to read more about it

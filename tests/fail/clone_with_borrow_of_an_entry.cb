@@ -1,0 +1,7 @@
+package main
+
+// Without the mark the entry is read where it is, so nothing else is wrong here.
+func main() {
+	m := map[string][]int{"a": []int{1}}
+	println(len(clone(&m["a"] or { return })))
+}

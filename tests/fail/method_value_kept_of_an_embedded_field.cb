@@ -1,0 +1,89 @@
+package main
+
+// A method of an embedded field, kept as a value, owns the field. It is not moved out of a value
+// whose type has a cleanup method.
+type Name struct {
+	text  string
+	parts []int
+}
+
+func (n Name) Show() string { return n.text }
+
+func (n Name) Both() (int, string) { return len(n.parts), n.text }
+
+func (n Name) Say() { println(n.text) }
+
+func (n Name) Add(more int) int { return len(n.parts) + more }
+
+func (n Name) Maybe() ((func() int)?) { return none }
+
+func (n Name) As[T copyable](x T) T { return x }
+
+type File struct {
+	Name
+	size int
+}
+
+func (f inout File) cleanup() { println("closed", f.text) }
+
+type Entry struct {
+	File
+	tags []string
+}
+
+type Shower struct {
+	show func() string
+}
+
+func open(text string) File { return File{Name: Name{text: text, parts: []int{1}}, size: 1} }
+
+func returned() func() string {
+	a := open("a")
+	return a.Show
+}
+
+func stored(b sink File) Shower { return Shower{show: b.Show} }
+
+func listed() []func() {
+	e := Entry{File: open("b"), tags: []string{"t"}}
+	return []func(){e.Say}
+}
+
+func two() (func() (int, string)) {
+	e := Entry{File: open("c"), tags: []string{"t"}}
+	return e.File.Both
+}
+
+func later() func() string {
+	d := open("d")
+	show := d.Show
+	println(show())
+	return show
+}
+
+func with() func(int) int {
+	f := open("e")
+	return f.Add
+}
+
+func absent() func() ((func() int)?) {
+	f := open("i")
+	return f.Maybe
+}
+
+func generic() func(int) int {
+	f := open("j")
+	return f.As[int]
+}
+
+func temporary() func() string { return open("f").Show }
+
+func main() {
+	f := open("g")
+	show := f.Show // it borrows the name, for as long as it is only called
+	println(show(), returned()(), stored(open("h")).show(), later()(), with()(1), temporary()())
+	listed()[0]()
+	println(absent()() == none, generic()(1))
+	n, text := two()()
+	println(n, text)
+}

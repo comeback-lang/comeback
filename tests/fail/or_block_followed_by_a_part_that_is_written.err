@@ -1,0 +1,25 @@
+error[E0101]: expected the end of the statement, found `.`
+  at fail/or_block_followed_by_a_part_that_is_written.cb:11:17
+   |
+11 |     p or { return }.at++
+   |                    ^ the block before it ends the expression
+   |
+help: to change a part of what a variable holds, borrow that first, as in `v := &x or { return }`, and write to the part of `v`
+
+error[E0101]: expected the end of the statement, found `.`
+  at fail/or_block_followed_by_a_part_that_is_written.cb:12:17
+   |
+12 |     p or { return }.at = 5
+   |                    ^ the block before it ends the expression
+   |
+help: to change a part of what a variable holds, borrow that first, as in `v := &x or { return }`, and write to the part of `v`
+
+error[E0101]: expected the end of the statement, found `.`
+  at fail/or_block_followed_by_a_part_that_is_written.cb:13:22
+   |
+13 |     all[0] or { return }.name += "b"
+   |                         ^ the block before it ends the expression
+   |
+help: to change a part of what a variable holds, borrow that first, as in `v := &x or { return }`, and write to the part of `v`
+
+cb: found 3 errors; run `cb explain E0101` to read more about the first

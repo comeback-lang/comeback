@@ -170,6 +170,12 @@ func (c *checker) callAs(node int32, f operand) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	}
+	if T := &c.info.Types; f.mode != modeInvalid && T.IsShared(f.typ) && T.IsMutating(T.Elem(T.Underlying(f.typ))) {
+		// With the `*` that is missing the call would be refused as well.
+		c.sharedCalled(n.A, n.A, "called")
+		c.rest(n.B, 0)
+		return invalid()
+	}
 	if f.mode != modeInvalid && c.info.Types.Underlying(f.typ) != types.Invalid { // a type with an error of its own says nothing here
 		d := diag.Diagnostic{
 			Code:    diag.NotCallable,

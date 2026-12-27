@@ -1,0 +1,63 @@
+error[E0101]: expected the end of the statement, found `.`
+  at fail/or_block_followed_by_a_part.cb:22:32
+   |
+22 |     n := 2 + find(1) or { return }.at
+   |                                   ^ the block before it ends the expression
+   |
+help: write parentheses around the `or` to read a part of what it gives
+   |
+22 |     n := 2 + (find(1) or { return }).at
+   |              +                     +
+
+error[E0101]: expected `,` or `)`, found `.`
+  at fail/or_block_followed_by_a_part.cb:25:3
+   |
+23 |     println(find(2) or {
+   |            ~ the argument list starts here
+24 |         return
+25 |     }.name)
+   |      ^ the block before it ends the expression
+   |
+help: write parentheses around the `or` to read a part of what it gives
+   |
+23 |     println((find(2) or {
+   |             +
+25 |     }).name)
+   |      +
+
+error[E0101]: expected the end of the statement, found `(`
+  at fail/or_block_followed_by_a_part.cb:26:29
+   |
+26 |     m := adder(2) or { return }(3)
+   |                                ^ the block before it ends the expression
+   |
+help: write parentheses around the `or` to call what it gives
+   |
+26 |     m := (adder(2) or { return })(3)
+   |          +                      +
+
+error[E0101]: expected `{`, found `[`
+  at fail/or_block_followed_by_a_part.cb:27:25
+   |
+27 |     if all(2) or { return }[0] == 2 {
+   |                            ^ the block before it ends the expression
+   |
+help: the statements an `if` runs always stand between braces: `if x > 0 { ... }`
+help: write parentheses around the `or` to read a part of what it gives
+   |
+27 |     if (all(2) or { return })[0] == 2 {
+   |        +                    +
+
+error[E0101]: expected `{`, found `.`
+  at fail/or_block_followed_by_a_part.cb:30:27
+   |
+30 |     if find(5) or { return } .at == 5 {
+   |                              ^ the block before it ends the expression
+   |
+help: the statements an `if` runs always stand between braces: `if x > 0 { ... }`
+help: write parentheses around the `or` to read a part of what it gives
+   |
+30 |     if (find(5) or { return }) .at == 5 {
+   |        +                     +
+
+cb: found 5 errors; run `cb explain E0101` to read more about the first

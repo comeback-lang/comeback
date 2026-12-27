@@ -43,7 +43,6 @@ error[E1509]: `f` cannot be lent to be called: a `mutating func` may change what
    |
 20 |     println(call(f))
    |                  ^ the function may change what it captured
-   |                  ~ this is a `shared (mutating func() int)`
    |
 note: a `shared (mutating func() int)` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
@@ -53,9 +52,26 @@ error[E1509]: `shared(counter())` cannot be lent to be called: a `mutating func`
    |
 21 |     println(call(shared(counter())))
    |                  ^^^^^^^^^^^^^^^^^ the function may change what it captured
-   |                  ~~~~~~~~~~~~~~~~~ this is a `shared (mutating func() int)`
    |
 note: a `shared (mutating func() int)` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
 help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
 
-cb: found 6 errors; run `cb explain E1509` to read more about the first
+error[E1509]: `f` cannot be called: a `mutating func` may change what it captured, and what `f` shares is never written
+  at fail/shared_function_that_changes.cb:22:10
+   |
+22 |     println(f())
+   |             ^ the function may change what it captured
+   |
+note: a `shared (mutating func() int)` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+error[E1509]: `finish` cannot be called: a call uses a `once func` up, and what `finish` shares is never written
+  at fail/shared_function_that_changes.cb:24:2
+   |
+24 |     finish()
+   |     ^^^^^^ the function is called at most once
+   |
+note: a `shared (once func())` may have any number of owners, and each of them may call the function at any time: the first call would use it up for all of them
+help: where the function that is kept there gives away and changes nothing it captured, its type is written without `once`, and every owner may call it, as often as it wants
+
+cb: found 8 errors; run `cb explain E1509` to read more about the first

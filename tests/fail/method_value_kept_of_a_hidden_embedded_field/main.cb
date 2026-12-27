@@ -1,0 +1,13 @@
+package main
+
+import "example.com/app/shapes"
+
+// The field that has the method cannot be named here, so no copy of it is offered.
+func first() func() string {
+	c := shapes.New(2)
+	return c.First
+}
+
+func main() {
+	println(first()())
+}

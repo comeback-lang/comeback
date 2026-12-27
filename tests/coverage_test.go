@@ -111,7 +111,7 @@ var rules = []rule{
 	{
 		section: absence, rule: "Where `or` attaches: to the primary expression on its left, tighter than every operator, the prefix operators included; a handler is `return`, `break`, `continue` or a block",
 		runs:  []use{{"presence_and_binding", "base + parse(\"\") or { 1 }"}, {"or_forms", "total += find(k) or { continue }"}, {"or_after_prefix_operator", "-count(\"abcd\") or { 0 }"}, {"or_after_prefix_operator", "return !ready(key) or return"}, {"or_break_and_continue", "v := deep(i) or continue or { -1 }"}},
-		fails: []string{"or_without_braces", "or_break_with_wrong_label", "prefix_operator_before_or", "prefix_operator_before_or_return", "or_on_pointer_to_optional_under_dereference", "value_of_type_after_or_read_as_name_of_error"},
+		fails: []string{"or_without_braces", "or_break_with_wrong_label", "prefix_operator_before_or", "prefix_operator_before_or_return", "or_on_pointer_to_optional_under_dereference", "value_of_type_after_or_read_as_name_of_error", "or_block_followed_by_a_part", "or_block_followed_by_a_part_that_is_written"},
 	},
 	{
 		section: absence, rule: "How an `or` block ends: it leaves, or ends in the fallback value, or simply ends where no value is wanted; on (A, B) ! E it must leave",

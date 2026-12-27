@@ -732,7 +732,7 @@ func (c *checker) gaveIn(p mir.Place) ([]diag.Label, []string) {
 	}
 	copied := true
 	for i := range lit.Captures {
-		if local := lit.Locals[lit.Params[i]]; local.Name == "" {
+		if local := lit.Locals[lit.Params[i]]; local.Name == "" || local.Name == text {
 			copied = copied && c.p.Types.Cloneable(local.Type)
 		}
 	}

@@ -50,4 +50,11 @@ func main() {
 	run(fourth)
 	other := fourth
 	other()
+
+	// What it gives away is a function, and no copy of one can be made.
+	ys := []int{3}
+	var last once func() = func() { println(len(ys)) }
+	fifth := func() { last() }
+	fifth()
+	fifth()
 }

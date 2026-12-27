@@ -1,0 +1,15 @@
+package main
+
+type Place struct {
+	name string
+	at   int
+}
+
+// What an `or` gives is a value, and a part of it is written to through a borrow.
+func main() {
+	p, all := (Place?)(Place{name: "a", at: 1}), [](Place?){none}
+	p or { return }.at++
+	p or { return }.at = 5
+	all[0] or { return }.name += "b"
+	println(p == none, len(all))
+}

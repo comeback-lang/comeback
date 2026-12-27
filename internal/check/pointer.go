@@ -409,7 +409,10 @@ func (c *checker) cloneCall(node int32) operand {
 		// `clone` reads its argument: no mark is needed.
 		inner := c.operandOf(arg)
 		amp := c.strip(arg)
-		c.expr(inner)
+		c.ask(inner, askClone, 0)
+		c.onlyLooks(inner)
+		c.argument(inner) // as without the mark
+		c.partRead = 0
 		c.report(diag.Diagnostic{
 			Code:    diag.BorrowMisplaced,
 			Message: "`&` marks an argument that the function may change, and `clone` only reads its argument",

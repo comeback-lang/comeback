@@ -1,0 +1,121 @@
+error[E0701]: `a.Show` cannot be kept: that would move `a.Name` out of `a`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:42:9
+   |
+42 |     return a.Show
+   |            ^^^^^^ `Show` is a method of the embedded field `a.Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to keep a copy of the field alone, write `clone(a.Name).Show`
+help: write a function literal that calls the method: it takes `a` over as a whole
+   |
+42 |     return func() string { return a.Show() }
+   |            ++++++++++++++++++++++       ++++
+
+error[E0701]: `b.Show` cannot be kept: that would move `b.Name` out of `b`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:45:55
+   |
+45 | func stored(b sink File) Shower { return Shower{show: b.Show} }
+   |                                                       ^^^^^^ `Show` is a method of the embedded field `b.Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to keep a copy of the field alone, write `clone(b.Name).Show`
+help: write a function literal that calls the method: it takes `b` over as a whole
+   |
+45 | func stored(b sink File) Shower { return Shower{show: func() string { return b.Show() }} }
+   |                                                       ++++++++++++++++++++++       ++++
+
+error[E0701]: `e.Say` cannot be kept: that would move `e.File.Name` out of `e.File`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:49:18
+   |
+49 |     return []func(){e.Say}
+   |                     ^^^^^ `Say` is a method of the embedded field `e.File.Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to keep a copy of the field alone, write `clone(e.File.Name).Say`
+help: write a function literal that calls the method: it takes `e` over as a whole
+   |
+49 |     return []func(){func() { e.Say() }}
+   |                     ++++++++      ++++
+
+error[E0701]: `e.File.Both` cannot be kept: that would move `e.File.Name` out of `e.File`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:54:9
+   |
+54 |     return e.File.Both
+   |            ^^^^^^^^^^^ `Both` is a method of the embedded field `e.File.Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to keep a copy of the field alone, write `clone(e.File.Name).Both`
+help: write a function literal that calls the method: it takes `e.File` over as a whole
+   |
+54 |     return func() (int, string) { return e.File.Both() }
+   |            +++++++++++++++++++++++++++++            ++++
+
+error[E0701]: `d.Show` cannot be kept: that would move `d.Name` out of `d`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:59:10
+   |
+59 |     show := d.Show
+   |             ^^^^^^ `Show` is a method of the embedded field `d.Name`, and the method value would own it
+60 |     println(show())
+61 |     return show
+   |            ~~~~ it is stored, returned or given away here
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to keep a copy of the field alone, write `clone(d.Name).Show`
+help: write a function literal that calls the method: it takes `d` over as a whole
+   |
+59 |     show := func() string { return d.Show() }
+   |             ++++++++++++++++++++++       ++++
+
+error[E0701]: `f.Add` cannot be kept: that would move `f.Name` out of `f`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:66:9
+   |
+66 |     return f.Add
+   |            ^^^^^ `Add` is a method of the embedded field `f.Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `f` over as a whole
+help: to keep a copy of the field alone, write `clone(f.Name).Add`
+
+error[E0701]: `f.Maybe` cannot be kept: that would move `f.Name` out of `f`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:71:9
+   |
+71 |     return f.Maybe
+   |            ^^^^^^^ `Maybe` is a method of the embedded field `f.Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to keep a copy of the field alone, write `clone(f.Name).Maybe`
+help: write a function literal that calls the method: it takes `f` over as a whole
+   |
+71 |     return func() ((func() int)?) { return f.Maybe() }
+   |            +++++++++++++++++++++++++++++++        ++++
+
+error[E0701]: `f.As[int]` cannot be kept: that would move `f.Name` out of `f`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:76:9
+   |
+76 |     return f.As[int]
+   |            ^^^^^^^^^ `As` is a method of the embedded field `f.Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: write a function literal that calls the method: it takes `f` over as a whole
+help: to keep a copy of the field alone, write `clone(f.Name).As[int]`
+
+error[E0701]: `open("f").Show` cannot be kept: that would move `open("f").Name` out of `open("f")`, whose type `File` has a cleanup method
+  at fail/method_value_kept_of_an_embedded_field.cb:79:41
+   |
+79 | func temporary() func() string { return open("f").Show }
+   |                                         ^^^^^^^^^^^^^^ `Show` is a method of the embedded field `open("f").Name`, and the method value would own it
+   |
+note: a method value that is stored, returned or given away owns its receiver
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: hold the value in a variable first, and write a function literal that calls the method on it
+help: to keep a copy of the field alone, write `clone(open("f").Name).Show`
+
+cb: found 9 errors; run `cb explain E0701` to read more about the first

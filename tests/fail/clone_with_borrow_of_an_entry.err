@@ -1,0 +1,12 @@
+error[E0801]: `&` marks an argument that the function may change, and `clone` only reads its argument
+  at fail/clone_with_borrow_of_an_entry.cb:6:20
+  |
+6 |     println(len(clone(&m["a"] or { return })))
+  |                       ^ `clone` leaves this value as it is
+  |
+help: remove the `&`
+  |
+6 |     println(len(clone(&m["a"] or { return })))
+  |                       -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

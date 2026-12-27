@@ -1,0 +1,33 @@
+package main
+
+type Place struct {
+	name string
+	at   int
+}
+
+func find(n int) Place? {
+	if n > 0 {
+		return Place{name: "a", at: n}
+	}
+	return none
+}
+
+func all(n int) []int? { return []int{n} }
+
+func adder(n int) ((func(int) int)?) { return func(m int) int { return m + n } }
+
+func anything() any { return 1 }
+
+func main() {
+	n := 2 + find(1) or { return }.at
+	println(find(2) or {
+		return
+	}.name)
+	m := adder(2) or { return }(3)
+	if all(2) or { return }[0] == 2 {
+		println(n, m)
+	}
+	if find(5) or { return } .at == 5 {
+		println("five")
+	}
+}

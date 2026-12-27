@@ -386,7 +386,63 @@ func (p *parser) expected(what string, label string) diag.Diagnostic {
 	if k := p.kindAt(p.pos + 1); p.tok().Kind == Arrow && (k == Int || k == Float || k == Ident) && p.pos > 0 && p.kindAt(p.pos-1) != String {
 		p.comparesBelow(&d, p.tok().Span)
 	}
+	p.partOfOr(&d)
 	return d
+}
+
+// partOfOr offers the parentheses where a part is read of what an `or` with a block gives, or that is
+// called, as in `x or { return }.name`: a block ends the expression.
+func (p *parser) partOfOr(d *diag.Diagnostic) {
+	k := p.tok().Kind
+	if k != Period && k != LeftBracket && k != LeftParen || p.pos == 0 || p.kindAt(p.pos-1) != RightBrace {
+		return
+	}
+	end := p.toks[p.pos-1].Span.End
+	if k != Period && p.tok().Span.Start != end {
+		return // it may begin a statement of its own, where a period never does
+	}
+	for i := len(p.tree.Nodes) - 1; i > 0; i-- {
+		n := p.tree.Nodes[i]
+		if n.Kind != NodeOr || n.Span.End != end || p.tree.Nodes[n.C].Kind != NodeBlock {
+			continue
+		}
+		if p.partWritten() {
+			d.Primary.Text = "the block before it ends the expression"
+			d.Help = []string{"to change a part of what a variable holds, borrow that first, as in `v := &x or { return }`, and write to the part of `v`"}
+			return
+		}
+		does := "read a part of what it gives"
+		if k == LeftParen {
+			does = "call what it gives"
+		}
+		d.Primary.Text = "the block before it ends the expression"
+		d.Fixes = []diag.Fix{{Span: n.Span, Replacement: "(" + p.file.Slice(n.Span) + ")", Text: "write parentheses around the `or` to " + does}}
+		return
+	}
+}
+
+// partWritten reports whether the parts that are read from here on are written to: whether `=`, `+=`,
+// `++` or the like follows them.
+func (p *parser) partWritten() bool {
+	open := 0
+	for i := p.pos; ; i++ {
+		switch k := p.kindAt(i); k {
+		case LeftBracket, LeftParen:
+			open++
+		case RightBracket, RightParen:
+			open--
+			if open < 0 {
+				return false
+			}
+		case EOF, LeftBrace, RightBrace, Semicolon:
+			return false
+		case Period, Ident:
+		default:
+			if open == 0 {
+				return isAssignOp(k) || k == Inc || k == Dec
+			}
+		}
+	}
 }
 
 // comparesBelow offers a comparison with a negative value where `<-` is read as one word and

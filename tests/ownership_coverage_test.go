@@ -425,7 +425,7 @@ var ownershipRules = []rule{
 	{
 		section: values, rule: "`clone` makes an owner of its own, for every type that can be copied",
 		runs:  []use{{"clone", "copyOf := clone(list)"}, {"clone", "own := clone(w)"}},
-		fails: []string{"clone_of_interface", "clone_of_nocopy", "clone_with_borrow"},
+		fails: []string{"clone_of_interface", "clone_of_nocopy", "clone_with_borrow", "clone_with_borrow_of_an_entry"},
 	},
 	{
 		section: values, rule: "A type declared over a type with a cleanup method is refused: it would have none of its methods. Embedding keeps the cleanup method, and an alias is the same type (2026-12-18)",
@@ -625,7 +625,7 @@ var ownershipRules = []rule{
 	{
 		section: functions, rule: "A method value holds its receiver by the rules for function literals; a method with a `sink` receiver has none",
 		runs:  []use{{"callbacks", "first := players[0].Describe"}, {"method_values_held", "defer push(2)"}},
-		fails: []string{"method_value_moves_receiver", "method_value_of_sink_method", "method_value_receiver_changed", "method_value_receiver_moved", "interface_method_value_holds_for_writing"},
+		fails: []string{"method_value_moves_receiver", "method_value_kept_of_an_embedded_field", "method_value_kept_of_a_hidden_embedded_field", "method_value_of_sink_method", "method_value_receiver_changed", "method_value_receiver_moved", "interface_method_value_holds_for_writing"},
 	},
 	{
 		section: functions, rule: "A local that is declared with an interface type from `&place` is an interface value that is lent the place, as a parameter declared `inout` with an interface type is: its methods are called on the place, it is passed on, and it is never stored, returned, given another value or given another place; a window is not held that way",
