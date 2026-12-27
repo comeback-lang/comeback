@@ -1,9 +1,12 @@
 package build
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/diag"
@@ -49,6 +52,20 @@ func loweredAt(t *testing.T, path string) mir.Program {
 	return program
 }
 
+// sideBySide hands each program to a function, as many at a time as there are processors,
+// and returns when the last has been looked at.
+func sideBySide(t *testing.T, paths []string, look func(t *testing.T, path string)) {
+	t.Helper()
+	t.Run("programs", func(t *testing.T) {
+		for _, path := range paths {
+			t.Run(filepath.Base(path), func(t *testing.T) {
+				t.Parallel()
+				look(t, path)
+			})
+		}
+	})
+}
+
 // TestFunctionValuesHaveTwoNets takes the programs that break the aliasing rule with a
 // function value, a deferred call or an interface value that is lent for writing, and
 // checks that two passes written apart reject each of them: the ownership checker,
@@ -56,6 +73,7 @@ func loweredAt(t *testing.T, path string) mir.Program {
 // elaboration, which know nothing of the checker. A mistake in one of them must not
 // let such a program through.
 func TestFunctionValuesHaveTwoNets(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		code string
@@ -276,6 +294,7 @@ func TestOnceFuncHasTwoNets(t *testing.T) {
 // frees. Steps that the pass followed tell also where it did not follow a place to
 // its end.
 func TestBorrowsOnTwoWaysHaveTwoNets(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		code string
@@ -343,6 +362,7 @@ func TestBorrowsOnTwoWaysHaveTwoNets(t *testing.T) {
 // a change that makes it quieter than it has to be shows nowhere else: every program that
 // users write is still stopped by the checker. A case leaves this list only for a reason.
 func TestSecondNetStopsWhatItDid(t *testing.T) {
+	t.Parallel()
 	names := []string{
 		"append_source_grown_by_same_assignment",
 		"argument_lent_for_writing_twice",
@@ -488,6 +508,7 @@ func TestSecondNetStopsWhatItDid(t *testing.T) {
 // The must-fail cases of TestBorrowsOnTwoWaysHaveTwoNets never get to the rules that
 // say two places are not met on one way; these programs do.
 func TestSecondNetAcceptsBorrowsThatNeverGoTogether(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{
 		"borrows_that_never_go_together",
 		"borrow_given_another_place",
@@ -684,8 +705,8 @@ func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	calls, stored := 0, 0
-	for _, path := range paths {
+	var calls, stored atomic.Int64
+	sideBySide(t, paths, func(t *testing.T, path string) {
 		p := loweredAt(t, path)
 		T := p.Types
 		// The types whose values the program stores in interface values.
@@ -705,7 +726,7 @@ func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
 				if term.Kind != mir.TermCallMethod {
 					continue
 				}
-				calls++
+				calls.Add(1)
 				iface := term.Args[0].Value.Type
 				first, firstKnown := own.MethodsBehind(p, iface, term.Slot).Funcs()
 				second, secondKnown := mir.Implementing(p, iface, term.Slot)
@@ -738,7 +759,7 @@ func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
 					if T.Implements(x, iface).Kind != types.NoFlaw {
 						continue
 					}
-					stored++
+					stored.Add(1)
 					sel := T.MethodOf(x, name, asked.Pkg)
 					if sel.Kind != types.MethodSel || !in(first, sel.Method.Func) || !in(second, sel.Method.Func) {
 						t.Errorf("%s: %s: `%s` is stored in an interface value and fits `%s`, and its method %s is missing from a list", path, f.Name, T.String(x), T.String(iface), name)
@@ -746,9 +767,9 @@ func TestBothNetsListTheMethodsBehindACall(t *testing.T) {
 				}
 			}
 		}
-	}
-	if calls < 20 || stored < 20 {
-		t.Errorf("the run cases have %d calls through interface values and %d types behind them: too few for the comparison to mean anything", calls, stored)
+	})
+	if calls.Load() < 20 || stored.Load() < 20 {
+		t.Errorf("the run cases have %d calls through interface values and %d types behind them: too few for the comparison to mean anything", calls.Load(), stored.Load())
 	}
 }
 
@@ -882,35 +903,48 @@ func TestStandInsLeaveTheProgramAsItIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	compared := 0
+	generic := []string{}
 	for _, path := range paths {
 		text, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(text), "[T ") && !strings.Contains(string(text), " any]") && !strings.Contains(string(text), " returnable]") {
+		if strings.Contains(string(text), "[T ") || strings.Contains(string(text), " any]") || strings.Contains(string(text), " returnable]") {
+			generic = append(generic, path)
+		}
+	}
+	if len(generic) < 30 {
+		t.Fatalf("only %d programs are compared", len(generic))
+	}
+	// Of each program the text is kept as it was lowered, and with its frees.
+	var with, without sync.Map
+	compiled := func(kept *sync.Map) func(t *testing.T, path string) {
+		return func(t *testing.T, path string) {
+			program := loweredAt(t, path)
+			before := mir.Text(program)
+			after, problems := checked(program)
+			if len(problems) > 0 {
+				t.Errorf("%s: the program is refused after lowering", path)
+			}
+			kept.Store(path, [2][32]byte{sha256.Sum256([]byte(before)), sha256.Sum256([]byte(mir.Text(after)))})
+		}
+	}
+	sideBySide(t, generic, compiled(&with))
+	noStandIns = true
+	sideBySide(t, generic, compiled(&without))
+	noStandIns = false
+	for _, path := range generic {
+		a, compiledWith := with.Load(path)
+		b, compiledWithout := without.Load(path)
+		if !compiledWith || !compiledWithout {
+			t.Errorf("%s: the program was not compiled both times", path)
 			continue
 		}
-		with := loweredAt(t, path)
-		noStandIns = true
-		without := loweredAt(t, path)
-		noStandIns = false
-		if a, b := mir.Text(with), mir.Text(without); a != b {
+		first, second := a.([2][32]byte), b.([2][32]byte)
+		if first[0] != second[0] {
 			t.Errorf("%s: the program differs when the stand in instances are followed first", path)
-			continue
-		}
-		first, problems := checked(with)
-		second, more := checked(without)
-		if len(problems) > 0 || len(more) > 0 {
-			t.Errorf("%s: the program is refused after lowering", path)
-			continue
-		}
-		if mir.Text(first) != mir.Text(second) {
+		} else if first[1] != second[1] {
 			t.Errorf("%s: the program with its frees differs when the stand in instances are followed first", path)
 		}
-		compared++
-	}
-	if compared < 30 {
-		t.Fatalf("only %d programs were compared", compared)
 	}
 }

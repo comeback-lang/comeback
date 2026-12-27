@@ -118,6 +118,7 @@ func netsOnView(t *testing.T, name string, text string, wrong bool) {
 // went quiet would show nowhere else. The function that stands beside each of them does the
 // same in the right order, and nothing may be found in it.
 func TestSecondNetHoldsViews(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		wrong string

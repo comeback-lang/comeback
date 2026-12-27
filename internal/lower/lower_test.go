@@ -54,13 +54,16 @@ func TestRunProgramsVerify(t *testing.T) {
 		t.Fatal("no programs found")
 	}
 	for _, path := range paths {
-		p := lowerFile(t, path)
-		if problems := mir.Verify(p); len(problems) > 0 {
-			t.Errorf("%s:\n  %s", path, strings.Join(problems, "\n  "))
-		}
-		if os.Getenv("CB_SHOW_MIR") == filepath.Base(path) {
-			t.Log("\n" + mir.Text(p))
-		}
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			t.Parallel()
+			p := lowerFile(t, path)
+			if problems := mir.Verify(p); len(problems) > 0 {
+				t.Errorf("%s:\n  %s", path, strings.Join(problems, "\n  "))
+			}
+			if os.Getenv("CB_SHOW_MIR") == filepath.Base(path) {
+				t.Log("\n" + mir.Text(p))
+			}
+		})
 	}
 }
 
