@@ -1,0 +1,184 @@
+error[E0818]: `p` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:26:2
+   |
+25 |     h := Holder{f: func() int { return p.size() }}
+   |                    ~~~~ this literal may run later, so it takes `p` over
+26 |     p = mk(3)
+   |     ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
+help: where the function literal is meant to have the last value, make it after the last change of `p`
+
+error[E0818]: `batch` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:39:4
+   |
+38 |             out = append(out, func() int { return len(batch) })
+   |                               ~~~~ this literal may run later, so it takes `batch` over
+39 |             batch = []int{}
+   |             ^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `[]int` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := batch`
+help: where the function literal is meant to have the last value, make it after the last change of `batch`
+
+error[E0818]: `p` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:49:2
+   |
+48 |     f := func() int { return p.done() }
+   |          ~~~~ this literal may run later, so it takes `p` over
+49 |     p = mk(2)
+   |     ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+50 |     println(p.size())
+51 |     return f
+   |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
+   |
+note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
+help: where the function literal is meant to have the last value, make it after the last change of `p`
+
+error[E0818]: `p` is given another value after a method value took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:57:2
+   |
+56 |     f := p.grow
+   |          ~~~~~~ this method value is kept, so it takes `p` over
+57 |     p = mk(2)
+   |     ^^^^^^^^^ this does not reach the method value, which goes on with the value it has
+   |
+note: a `Page` is moved and not copied, so a method value that may run when the function has returned takes the variable over
+note: `grow` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the method value is made, and use that there: `mine := p`
+help: where the method value is meant to have the last value, make it after the last change of `p`
+
+error[E0818]: `p.items` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:65:2
+   |
+64 |     f := func() int { return len(p.items) }
+   |          ~~~~ this literal may run later, so it takes `p.items` over
+65 |     p.items = []int{}
+   |     ^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+66 |     println(p.name)
+67 |     return f
+   |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
+   |
+note: a `[]int` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p.items`
+help: where the function literal is meant to have the last value, make it after the last change of `p.items`
+
+error[E0818]: `o` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:73:2
+   |
+72 |     f := func() int { return (o or { return 0 }).size() }
+   |          ~~~~ this literal may run later, so it takes `o` over
+73 |     o = none
+   |     ^^^^^^^^ this does not reach the literal, which goes on with the value it has
+74 |     println(o == none)
+75 |     return f
+   |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
+   |
+note: a `Page?` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := o`
+help: where the function literal is meant to have the last value, make it after the last change of `o`
+
+error[E0818]: `p` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:85:2
+   |
+83 |         f = func() int { return p.size() }
+   |             ~~~~ this literal may run later, so it takes `p` over
+84 |     }()
+85 |     p = mk(2)
+   |     ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
+help: where the function literal is meant to have the last value, make it after the last change of `p`
+
+error[E0818]: `p.name` is assigned after a function literal that holds a copy of it was made
+  at fail/literal_took_variable_that_gets_another_value.cb:98:2
+   |
+95 |         f = func() string { return p.name }
+   |             ~~~~ this literal may run later, so it holds a copy of `p.name`
+  ...
+98 |     p = mk(2)
+   |     ^^^^^^^^^ this does not reach the copy the literal holds
+   |
+note: a function literal that is stored, returned or given away can run when the function that made it has returned, so it copies the variables of copy types that it uses
+note: in Go the literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: make the literal after the last change of `p.name`, so that its copy is the final value
+help: or give the literal the value when it is called: a parameter `name string`
+
+error[E0818]: `v` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:107:2
+    |
+106 |     g := func() string { return named(v) }
+    |          ~~~~ this literal may run later, so it takes `v` over
+107 |     v = y
+    |     ^^^^^ this does not reach the literal, which goes on with the value it has
+108 |     println(show(v))
+109 |     return g
+    |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
+    |
+note: a `T` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := v`
+help: where the function literal is meant to have the last value, make it after the last change of `v`
+
+error[E0818]: `w` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:116:2
+    |
+115 |     all := []func() string{func() string { return named(v) }, func() string { return named(w) }}
+    |                                                               ~~~~ this literal may run later, so it takes `w` over
+116 |     w, v = v2(show), v2(show)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+    |
+note: a `T` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := w`
+help: where the function literal is meant to have the last value, make it after the last change of `w`
+
+error[E0818]: `v` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:116:2
+    |
+115 |     all := []func() string{func() string { return named(v) }, func() string { return named(w) }}
+    |                            ~~~~ this literal may run later, so it takes `v` over
+116 |     w, v = v2(show), v2(show)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+    |
+note: a `T` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := v`
+help: where the function literal is meant to have the last value, make it after the last change of `v`
+
+error[E0818]: `p` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:130:3
+    |
+130 |         p = mk(i)
+    |         ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+131 |         all = append(all, func() int { return p.size() })
+    |                           ~~~~ this literal may run later, so it takes `p` over
+    |
+note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
+help: where the function literal is meant to have the last value, make it after the last change of `p`
+
+error[E0818]: `p` is given another value after a function literal took it over
+  at fail/literal_took_variable_that_gets_another_value.cb:141:3
+    |
+140 |         all = append(all, func() int { return p.size() })
+    |                           ~~~~ this literal may run later, so it takes `p` over
+141 |         p = mk(7)
+    |         ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+    |
+note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
+note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
+help: where the function literal is meant to have the last value, make it after the last change of `p`
+
+cb: found 13 errors; run `cb explain E0818` to read more about the first

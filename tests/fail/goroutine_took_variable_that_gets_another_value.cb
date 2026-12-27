@@ -1,0 +1,58 @@
+package main
+
+import "sync"
+
+// A goroutine that takes a variable over goes on with the value it has. In Go it would share the variable
+// with the function, and both would use it at once.
+
+type Page struct {
+	items []int
+}
+
+func (p Page) size() int { return len(p.items) }
+
+func (p inout Page) grow(n int) { p.items = append(p.items, n) }
+
+func (p sink Page) done() int { return len(p.items) }
+
+func mk(n int) Page { return Page{items: make([]int, n)} }
+
+func literal() {
+	p := mk(1)
+	go func() { println(p.size()) }()
+	p = mk(2)
+	println(p.size())
+}
+
+func received(c chan Page) {
+	p := mk(1)
+	go func() { println(p.size()) }()
+	p = <-c or { return }
+	println(p.size())
+}
+
+// `grow` changes what it is called on.
+func method() {
+	p := mk(1)
+	go p.grow(3)
+	p = mk(2)
+	println(p.size())
+}
+
+func inGroup() {
+	var wg sync.WaitGroup
+	p := mk(1)
+	wg.Go(func() { println(p.done()) })
+	p = mk(2)
+	println(p.size())
+	wg.Wait()
+}
+
+func main() {
+	literal()
+	c := make(chan Page, 1)
+	c <- mk(1)
+	received(c)
+	method()
+	inGroup()
+}

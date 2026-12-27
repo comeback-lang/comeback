@@ -72,13 +72,15 @@ The features themselves are described, with programs, in the pages of the
   on, and may not return it or keep it. It returns a slice of its own instead, such as
   `clone(s)`. A parameter declared `sink` takes the slice over. A slice passed for an
   optional parameter, as in `total(xs)` for `func total(xs ([]int)?) int`, is lent as well.
-* A function literal that is only called, or passed to a function, borrows the variables
-  it uses, also where the parameter is optional: Go's callback that may be `nil` is a
-  `visit (func(Node))?`, which is given a literal or `none`. One that is stored or returned owns what it captured: values of copy types are
-  copied into it, so it does not share a counter with the function that made it. A
-  program that Go would run differently for that reason is an error, not a surprise: a
-  variable used again after a literal changed its copy, a kept literal that copies an
-  `inout` parameter, a kept method value of a method that changes its receiver.
+* A function literal that is only called, or passed to a function, borrows the variables it
+  uses, also where the parameter is optional: Go's callback that may be `nil` is a
+  `visit (func(Node))?`, which is given a literal or `none`. One that is stored or returned
+  owns what it captured: values of copy types are copied into it, so it does not share a
+  counter with the function that made it, and others are moved into it. A program that Go
+  would run differently for that reason is an error, not a surprise: a variable used again
+  after a literal changed its copy, a variable that is given another value after a literal
+  took the first one over, a kept literal that copies an `inout` parameter, a kept method
+  value of a method that changes its receiver.
 * A goroutine shares no variable with the function that starts it. `go f(x)` gives `x` to the
   goroutine: a value of a type that is copied is copied, and any other is moved, also where
   `f(x)` by itself would only lend it. A function literal after `go` owns what it uses in the

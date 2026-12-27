@@ -184,6 +184,11 @@ const (
 // which the place moves into where the function is left; drop elaboration frees what is left
 // there in the turn of the place.
 //
+// Turn is set on a variable of a move type that a loop with three clauses declares: the block, plus
+// one, that a turn of the loop goes on to when its body has run. From there on the name stands for
+// the variable of the next turn, which begins with what this turn left. Only the ownership checker
+// uses it, for what a function literal took over in the turn before.
+//
 // Carried is set on an owner that holds a function value which borrows: the result of
 // a call of a function with From, a function value that owns its environment and
 // borrows a place in it, the parameter that an adapter takes over, and the result of a
@@ -207,6 +212,7 @@ type Local struct {
 	Carried   bool
 	Once      int32
 	Slot      bool
+	Turn      int32
 	Span      source.Span
 }
 

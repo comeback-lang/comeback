@@ -227,7 +227,14 @@ func inStandIns(followed mir.Program) []diag.Diagnostic {
 	once := []diag.Diagnostic{}
 	seen := map[string]bool{}
 	for _, d := range found {
-		key := d.Code + " " + strconv.Itoa(d.Primary.Span.Start) + " " + strconv.Itoa(d.Primary.Span.End) + " " + d.Message
+		key := d.Code + " " + strconv.Itoa(d.Primary.Span.Start) + " " + strconv.Itoa(d.Primary.Span.End)
+		if d.Code != diag.CopyHeldApart {
+			key += " " + d.Message
+		} else if name, _, ok := strings.Cut(d.Message, "` "); ok {
+			// That one has a text for a type that is copied and one for a type that is moved, and both
+			// begin with the variable: it is one mistake, and is said once.
+			key += " " + name
+		}
 		if seen[key] {
 			continue
 		}

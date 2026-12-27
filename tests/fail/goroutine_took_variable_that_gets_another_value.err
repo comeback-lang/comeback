@@ -1,0 +1,53 @@
+error[E0818]: `p` is given another value after a goroutine took it over
+  at fail/goroutine_took_variable_that_gets_another_value.cb:23:2
+   |
+22 |     go func() { println(p.size()) }()
+   |        ~~~~ the goroutine takes `p` over here
+23 |     p = mk(2)
+   |     ^^^^^^^^^ this does not reach the goroutine, which goes on with the value it has
+   |
+note: a `Page` is moved and not copied, so a goroutine that may run when the function has returned takes the variable over
+note: in Go the goroutine and the function share one variable, so a goroutine that is still at work sees the new value there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the goroutine is started, and use that there: `mine := p`
+help: where the goroutine is meant to have the last value, start it after the last change of `p`
+
+error[E0818]: `p` is given another value after a goroutine took it over
+  at fail/goroutine_took_variable_that_gets_another_value.cb:30:2
+   |
+29 |     go func() { println(p.size()) }()
+   |        ~~~~ the goroutine takes `p` over here
+30 |     p = <-c or { return }
+   |     ^^^^^^^^^^^^^^^^^^^^^ this does not reach the goroutine, which goes on with the value it has
+   |
+note: a `Page` is moved and not copied, so a goroutine that may run when the function has returned takes the variable over
+note: in Go the goroutine and the function share one variable, so a goroutine that is still at work sees the new value there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the goroutine is started, and use that there: `mine := p`
+help: where the goroutine is meant to have the last value, start it after the last change of `p`
+
+error[E0818]: `p` is given another value after a goroutine took it over
+  at fail/goroutine_took_variable_that_gets_another_value.cb:38:2
+   |
+37 |     go p.grow(3)
+   |     ~~~~ the goroutine takes `p` over here
+38 |     p = mk(2)
+   |     ^^^^^^^^^ this does not reach the goroutine, which goes on with the value it has
+   |
+note: a `Page` is moved and not copied, so a goroutine that may run when the function has returned takes the variable over
+note: `grow` takes its receiver as `inout`. In Go that is a pointer receiver, and the goroutine shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the goroutine is started, and use that there: `mine := p`
+help: where the goroutine is meant to have the last value, start it after the last change of `p`
+
+error[E0818]: `p` is given another value after a goroutine took it over
+  at fail/goroutine_took_variable_that_gets_another_value.cb:46:2
+   |
+45 |     wg.Go(func() { println(p.done()) })
+   |           ~~~~ the goroutine takes `p` over here
+46 |     p = mk(2)
+   |     ^^^^^^^^^ this does not reach the goroutine, which goes on with the value it has
+   |
+note: a `Page` is moved and not copied, so a goroutine that may run when the function has returned takes the variable over
+note: in Go the goroutine and the function share one variable, so a goroutine that is still at work sees the new value there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the goroutine is started, and use that there: `mine := p`
+help: where the goroutine is meant to have the last value, start it after the last change of `p`
+
+cb: found 4 errors; run `cb explain E0818` to read more about the first

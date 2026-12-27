@@ -1,0 +1,96 @@
+// Each turn of a loop with three clauses has variables of its own, as in Go. So what a literal took
+// over in one turn is another variable than the one that the post statement, or the next turn, gives
+// a value.
+package main
+
+type Page struct {
+	items []int
+}
+
+func (p Page) size() int { return len(p.items) }
+
+func (p inout Page) grow() int {
+	p.items = append(p.items, 1)
+	return len(p.items)
+}
+
+func page(n int) Page { return Page{items: make([]int, n)} }
+
+func afterEachTurn() []func() int {
+	var all []func() int
+	i := 0
+	for p := page(5); i < 4; p = page(i) {
+		i++
+		if i == 2 {
+			continue
+		}
+		all = append(all, func() int { return p.size() })
+	}
+	return all
+}
+
+func atTheStartOfEachTurn() []func() int {
+	var all []func() int
+	for p, i := page(0), 0; i < 3; i++ {
+		p = page(10 + i)
+		all = append(all, func() int { return p.size() })
+	}
+	return all
+}
+
+func methods() []mutating func() int {
+	var all []mutating func() int
+	for p, i := page(20), 1; i < 4; p, i = page(20+i), i+1 {
+		all = append(all, p.grow)
+	}
+	return all
+}
+
+type Grower interface {
+	size() int
+	inout grow() int
+}
+
+type Holder struct {
+	what Grower
+}
+
+// A method value has the pointer, or the interface value, as it was when it was written. Another one
+// in the variable is nothing that it shares, in Go either.
+func behindAPointer() mutating func() int {
+	p := new(page(30))
+	grow := p.grow
+	p = new(page(40))
+	println(p.size())
+	return grow
+}
+
+func anInterfaceValue() mutating func() int {
+	var g Grower = page(50)
+	grow := g.grow
+	g = page(60)
+	println(g.size())
+	return grow
+}
+
+func aFieldOfOne() mutating func() int {
+	h := Holder{what: page(70)}
+	grow := h.what.grow
+	h.what = page(80)
+	println(h.what.size())
+	return grow
+}
+
+func main() {
+	for _, all := range &[][]func() int{afterEachTurn(), atTheStartOfEachTurn()} {
+		for _, f := range &all {
+			println(f())
+		}
+	}
+	grown := methods()
+	for i := range grown {
+		println(grown[i](), grown[i]())
+	}
+	f, g, h := behindAPointer(), anInterfaceValue(), aFieldOfOne()
+	println(f(), f(), g(), g(), h(), h())
+}

@@ -782,8 +782,10 @@ func (l *lowerer) forStmt(node int32) {
 // values the turn before left, as in Go since 1.22. Only a function literal that holds
 // a copy of a variable can tell the difference, so it is done for the variables that
 // such a literal captures: the variable of the turn ends, and what the post statement
-// changes is the variable of the next turn. read is where the program reads what the
-// turn before left, for a message about that read.
+// changes is the variable of the next turn. A value of a move type is not copied: it is still
+// there, or the literal took it over, and only the ownership checker is told where the next turn
+// has the variable (see mir.Local.Turn). read is where the program reads what the turn before left,
+// for a message about that read.
 func (l *lowerer) turn(init int32, span source.Span, read source.Span) {
 	if init == 0 {
 		return
@@ -794,11 +796,20 @@ func (l *lowerer) turn(init int32, span source.Span, read source.Span) {
 	}
 	for i := 0; i < l.tree.ListLen(n.A); i++ {
 		obj := l.info.Ref[l.tree.ListAt(n.A, i)]
-		if obj == 0 || !l.copied[obj] {
+		if obj == 0 || l.blank(l.tree.ListAt(n.A, i)) {
 			continue
 		}
 		o := l.obj(obj)
-		if borrows(o) || windows(o) || !l.info.Types.IsCopy(o.Type) {
+		if borrows(o) || windows(o) {
+			continue
+		}
+		if !l.info.Types.IsCopy(o.Type) {
+			if v := l.variable(obj); !v.Global && len(v.Proj) == 0 {
+				l.f.Locals[v.Root].Turn = l.cur + 1
+			}
+			continue
+		}
+		if !l.copied[obj] {
 			continue
 		}
 		l.open(false)

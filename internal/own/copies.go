@@ -6,6 +6,7 @@ import (
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/types"
 )
 
 // The third part of the ownership checker follows the copies that function literals
@@ -32,6 +33,10 @@ import (
 // leads back to the start for what it captured: a literal made inside it that changes
 // a copy of a captured variable is made several times, as in a loop.
 //
+// A literal like that takes a variable of a move type over. The function cannot use what the
+// variable held any more, but it can give the variable another value, which the literal does not
+// see: in Go it would. So that is followed like an assignment after a copy that is only read.
+//
 // Two more forms have the same difference. A method value that is kept holds a copy of
 // its receiver; when the method takes the receiver as `inout`, Go's method value shares
 // the variable, so it is followed like a literal that changes its copy. And a copy of
@@ -52,6 +57,7 @@ type kept struct {
 	// goroutine is given in another way.
 	started bool
 	shipped bool
+	moved   bool // the literal took the variable over, and another value of it is what can differ
 	// late is set for a copy that a deferred literal makes, of a variable that it borrows: it is made
 	// when the function ends, so only what runs or is read later than that can tell. again is the
 	// place in the list of the same copy as the next run of the function that is checked finds it,
@@ -171,6 +177,100 @@ func rooted(o mir.Operand) (mir.Place, bool) {
 	return o.Place, true
 }
 
+// takenOver returns the place of an operand that is moved out of a variable or a part of one.
+func takenOver(o mir.Operand) (mir.Place, bool) {
+	if o.Kind != mir.OperandMove || o.Place.Global {
+		return mir.Place{}, false
+	}
+	return o.Place, true
+}
+
+// slots returns, for each local that hands a value to a literal which gives it away, the place that the
+// value is moved out of. Such a literal finds its variable in an optional, which is empty afterwards.
+func slots(f mir.Func) map[int32]mir.Place {
+	out := map[int32]mir.Place{}
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvBuild || s.Dest.Global || len(s.Dest.Proj) != 0 || !f.Locals[s.Dest.Root].Slot || len(s.Args) != 1 {
+				continue
+			}
+			if place, ok := takenOver(s.Args[0]); ok {
+				out[s.Dest.Root] = place
+			}
+		}
+	}
+	return out
+}
+
+// unslotted returns what a statement that makes a function value hands to it. What a deferred call is
+// handed stays in its optional until the function ends, and holders follow it there.
+func unslotted(given map[int32]mir.Place, s mir.Stmt) []mir.Arg {
+	if s.Rv == mir.RvDefer {
+		return s.Passed()
+	}
+	return throughSlots(given, s.Passed())
+}
+
+// throughSlots returns what a literal is given, with the variable in the place of an optional that
+// hands it over.
+func throughSlots(given map[int32]mir.Place, passed []mir.Arg) []mir.Arg {
+	if len(given) == 0 {
+		return passed
+	}
+	out := []mir.Arg{}
+	for _, arg := range passed {
+		if place, ok := given[whole(arg.Value)]; ok {
+			arg = mir.Arg{Pass: mir.PassMove, Value: mir.Operand{Kind: mir.OperandMove, Place: place}}
+		}
+		out = append(out, arg)
+	}
+	return out
+}
+
+// takes returns the local that has the value which a function finds in an optional it is handed, or the
+// parameter itself where the function is given the value as it is.
+func takes(f mir.Func, param int32) int32 {
+	taken, own := int32(-1), param
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			switch {
+			case s.Kind != mir.StmtAssign || s.Dest.Global:
+			case s.Rv == mir.RvReplace && !s.Base.Global && s.Base.Root == param && len(s.Base.Proj) == 0:
+				taken = s.Dest.Root
+			case s.Rv == mir.RvUse && taken >= 0 && s.A.Kind == mir.OperandMove && !s.A.Place.Global && s.A.Place.Root == taken:
+				own = s.Dest.Root
+			}
+		}
+	}
+	return own
+}
+
+// startedMethod returns the method that a goroutine runs on what it is handed, where the method changes its
+// receiver, and "" for everything else: the other values are worked out at the `go` statement in Go too.
+func startedMethod(p mir.Program, f mir.Func, local int32) string {
+	for _, block := range f.Blocks {
+		t := block.Term
+		if t.Kind != mir.TermCall || len(t.Args) == 0 || t.Args[0].Pass != mir.PassInout || whole(t.Args[0].Value) != local {
+			continue
+		}
+		if t.Func >= 0 && int(t.Func) < len(p.Funcs) {
+			return methodOf(p.Funcs[t.Func].Name)
+		}
+	}
+	return ""
+}
+
+// rebinds reports whether what is written is on the way to what a method value holds, in front of a
+// pointer: the method value was made with that pointer as it was, in Go as well.
+func (k kept) rebinds(written mir.Place) bool {
+	for i := len(written.Proj); i < len(k.place.Proj) && k.method != ""; i++ {
+		if k.place.Proj[i].Kind == mir.ProjDeref {
+			return true
+		}
+	}
+	return false
+}
+
 // under returns the place a literal names when it names a part of what it captured:
 // the place the function around it gave it, and the steps the literal adds.
 func under(outer mir.Place, inner mir.Place) mir.Place {
@@ -207,14 +307,21 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 		// that reads its receiver that is what Go does. For one that takes it as
 		// `inout`, Go's method value shares the variable: a copy here is one that
 		// every call changes.
-		if !owning || len(passed) == 0 || len(callee.Params) == 0 || passed[0].Pass != mir.PassCopy {
+		if !owning || len(passed) == 0 || len(callee.Params) == 0 || passed[0].Pass != mir.PassCopy && passed[0].Pass != mir.PassMove {
 			return out
 		}
 		place, ok := rooted(passed[0].Value)
-		if !ok || callee.Locals[callee.Params[0]].ReadOnly {
+		over, moved := takenOver(passed[0].Value)
+		if !ok && !moved || callee.Locals[callee.Params[0]].ReadOnly {
 			return out
 		}
-		out = append(out, kept{place: place, writes: true, lit: span, method: methodOf(callee.Name)})
+		if c.p.Types.Kind(c.p.Types.Underlying(callee.Locals[callee.Params[0]].Type)) == types.KindInterface {
+			return out // in Go too the method value has the interface value as it is now
+		}
+		if moved {
+			place = over
+		}
+		out = append(out, kept{place: place, writes: !moved, lit: span, method: methodOf(callee.Name), moved: moved})
 		return out
 	}
 	for i, arg := range passed {
@@ -222,11 +329,31 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 		if i >= len(callee.Params) || i >= int(callee.Captures) && !callee.Made {
 			break
 		}
+		param := callee.Params[i]
+		if place, moved := takenOver(arg.Value); moved && arg.Pass == mir.PassMove {
+			own := takes(callee, param)
+			if owning {
+				mine := kept{place: place, lit: span, stored: callee.Kept, started: callee.Started, shipped: callee.Shipped, moved: true}
+				if callee.Made {
+					// What cb makes for a call that a goroutine runs.
+					if mine.method = startedMethod(c.p, callee, own); mine.method == "" {
+						continue
+					}
+				}
+				out = append(out, mine)
+				continue
+			}
+			// A literal that runs where it is written, and hands the value on to one that is kept.
+			for _, k := range c.within(fn, own, depth+1) {
+				k.place = under(place, k.place)
+				out = append(out, k)
+			}
+			continue
+		}
 		place, ok := rooted(arg.Value)
 		if !ok {
 			continue
 		}
-		param := callee.Params[i]
 		switch arg.Pass {
 		case mir.PassCopy:
 			if owning {
@@ -266,6 +393,7 @@ func (c *checker) within(fn int32, param int32, depth int) []kept {
 	}
 	out := []kept{}
 	f := c.p.Funcs[fn]
+	given := slots(f)
 	add := func(found []kept) {
 		for _, k := range found {
 			if k.place.Root == param {
@@ -277,11 +405,11 @@ func (c *checker) within(fn int32, param int32, depth int) []kept {
 	for _, block := range f.Blocks {
 		for _, s := range block.Stmts {
 			if s.Kind == mir.StmtAssign && (s.Rv == mir.RvClosure || s.Rv == mir.RvDefer) {
-				add(c.held(s.Func, s.Passed(), s.Rv == mir.RvClosure && s.Flag, s.Span, depth))
+				add(c.held(s.Func, unslotted(given, s), s.Rv == mir.RvClosure && s.Flag, s.Span, depth))
 			}
 		}
 		if t := block.Term; t.Kind == mir.TermCall {
-			add(c.held(t.Func, t.Args, false, t.Span, depth))
+			add(c.held(t.Func, throughSlots(given, t.Args), false, t.Span, depth))
 		}
 	}
 	c.copied[usedIn{fn: fn, param: param}] = out
@@ -296,16 +424,17 @@ func (c *checker) copies() {
 	list := []kept{}
 	made := [][][]int{}
 	callers := map[int32]bool{}
+	given := slots(c.f)
 	for b, block := range c.f.Blocks {
 		at := [][]int{}
 		for j := 0; j <= len(block.Stmts); j++ {
 			found, late := []kept{}, false
 			if s, ok := ls.stmtAt(b, j); ok {
 				if s.Kind == mir.StmtAssign && (s.Rv == mir.RvClosure || s.Rv == mir.RvDefer) {
-					found, late = c.held(s.Func, s.Passed(), s.Rv == mir.RvClosure && s.Flag, s.Span, 0), s.Rv == mir.RvDefer
+					found, late = c.held(s.Func, unslotted(given, s), s.Rv == mir.RvClosure && s.Flag, s.Span, 0), s.Rv == mir.RvDefer
 				}
 			} else if t := block.Term; t.Kind == mir.TermCall {
-				found = c.held(t.Func, t.Args, false, t.Span, 0)
+				found = c.held(t.Func, throughSlots(given, t.Args), false, t.Span, 0)
 			}
 			ids := []int{}
 			for _, k := range found {
@@ -314,6 +443,9 @@ func (c *checker) copies() {
 					continue // a temporary of the compiler: no variable of the program
 				}
 				if c.lent(k.place.Root) || c.borrow(k.place.Root) {
+					if k.moved {
+						continue // nothing is taken over from there, which is an error of its own
+					}
 					// A copy of a variable that this function only reaches: one
 					// message for a parameter or a borrow.
 					if !callers[k.place.Root] {
@@ -348,13 +480,24 @@ func (c *checker) copies() {
 		in = append(in, make([]bool, len(list)))
 		seen = append(seen, false)
 	}
+	// begun drops what was taken over in the turn of a loop that has ended where a block starts: the
+	// name stands for the variable of the next turn there.
+	begun := func(st []bool, b int) {
+		for id, k := range list {
+			if k.moved && c.f.Locals[k.place.Root].Turn == int32(b)+1 {
+				st[id] = false
+			}
+		}
+	}
 	step := func(st []bool, b int, j int) {
 		for _, a := range ls.accesses(b, j) {
-			if a.how != accFree || a.place.Global {
+			if a.how != accFree && a.how != accWrite || a.place.Global {
 				continue
 			}
 			for id, k := range list {
-				if k.place.Root == a.place.Root && relate(a.place, k.place) != apart {
+				// The first value that a variable is given after a literal took it over is reported, and
+				// what is done with that one has nothing to do with the literal.
+				if (a.how == accFree || k.moved || k.rebinds(a.place)) && k.place.Root == a.place.Root && relate(a.place, k.place) != apart {
 					st[id] = false
 				}
 			}
@@ -372,6 +515,7 @@ func (c *checker) copies() {
 			}
 			st := make([]bool, len(list))
 			copy(st, in[b])
+			begun(st, b)
 			for j := 0; j <= len(block.Stmts); j++ {
 				step(st, b, j)
 			}
@@ -414,6 +558,7 @@ func (c *checker) copies() {
 		}
 		st := make([]bool, len(list))
 		copy(st, in[b])
+		begun(st, b)
 		lent := held{}
 		later := [][]bool{}
 		if follows && ls.reached[b] {
@@ -442,7 +587,7 @@ func (c *checker) copies() {
 						if writes && (l.via == viaDefer || l.via == viaClosure) {
 							writes, gone = c.changedBehind(l, holder, steps(at, k.place))
 						}
-						if !k.writes && !writes {
+						if !k.writes && !writes || k.moved {
 							continue // a copy that is only read, and a variable that is only read
 						}
 						span, user := source.Span{}, int32(-1)
@@ -493,7 +638,14 @@ func (c *checker) copies() {
 					continue
 				}
 				for id, k := range list {
-					if !st[id] || k.late || relate(at, k.place) == apart {
+					if !st[id] || k.late || relate(at, k.place) == apart || a.how == accWrite && k.rebinds(at) {
+						continue
+					}
+					if k.moved {
+						// Nothing but another value can stand there.
+						if a.how == accWrite && !holder {
+							found = append(found, strayed{copy: id, how: useAssigned, span: a.span})
+						}
 						continue
 					}
 					if holder {
@@ -555,7 +707,7 @@ func (c *checker) copies() {
 					if k.late {
 						first, last = id, other
 					}
-					if other != id && st[other] && list[last].writes && !list[first].writes && relate(list[id].place, k.place) != apart {
+					if other != id && st[other] && !list[first].moved && list[last].writes && !list[first].writes && relate(list[id].place, k.place) != apart {
 						found = append(found, strayed{copy: first, how: useChanged, span: list[last].lit})
 					}
 				}
@@ -1087,6 +1239,10 @@ func (c *checker) strays(list []kept, x strayed) {
 	if k.writes {
 		holds = "a function literal that changes its own copy of it was made"
 	}
+	if k.moved {
+		c.replaced(k, x, text)
+		return
+	}
 	what, other := k.what(), "the other one"
 	if k.method != "" {
 		holds, other = "a method value that changes its own copy of it was made", "the method value"
@@ -1251,6 +1407,54 @@ func (c *checker) strays(list []kept, x strayed) {
 			"make the literal after the last change of " + name + ", so that its copy is the final value",
 			"or give the literal the value when it is called: a parameter `" + parameterFor(text) + " " + t + "`",
 		}
+	}
+	c.diags = append(c.diags, d)
+}
+
+// replaced reports another value for a variable that a function literal took over, or that a method
+// value did whose method changes it.
+func (c *checker) replaced(k kept, x strayed, text string) {
+	name := "`" + text + "`"
+	d := diag.Diagnostic{Code: diag.CopyHeldApart}
+	holder, before := "function literal", "the literal is made"
+	switch {
+	case k.started:
+		holder, before = "goroutine", "the goroutine is started"
+	case k.method != "":
+		holder, before = "method value", "the method value is made"
+	}
+	d.Message = name + " is given another value after a " + holder + " took it over"
+	d.Primary = diag.Label{Span: x.span, Text: "this does not reach the " + strings.TrimPrefix(holder, "function ") + ", which goes on with the value it has"}
+	first := diag.Label{Span: c.word(k.lit), Text: "this literal may run later, so it takes " + name + " over"}
+	switch {
+	case k.started:
+		first.Text = "the goroutine takes " + name + " over here"
+	case k.method != "":
+		first = diag.Label{Span: k.lit, Text: "this method value is kept, so it takes " + name + " over"}
+	case k.shipped:
+		first.Text = "a goroutine is given this literal, so it takes " + name + " over"
+	}
+	d.Related = []diag.Label{first}
+	if k.stored.End > k.stored.Start && !k.started {
+		d.Related = append(d.Related, diag.Label{Span: k.stored, Text: "the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later"})
+	}
+	t := mir.PlaceType(c.p, c.f, k.place)
+	d.Notes = []string{
+		c.p.Types.A(t) + " is moved and not copied, so a " + holder + " that may run when the function has returned takes the variable over",
+		"in Go the " + holder + " and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence",
+	}
+	if k.started {
+		d.Notes[1] = "in Go the goroutine and the function share one variable, so a goroutine that is still at work sees the new value there: cb reports it in place of letting the difference pass in silence"
+	}
+	if k.method != "" {
+		d.Notes[1] = "`" + k.method + "` takes its receiver as `inout`. In Go that is a pointer receiver, and the " + holder + " shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence"
+	}
+	d.Help = []string{
+		"to go on with another value here, give the first one a name of its own before " + before + ", and use that there: `mine := " + text + "`",
+		"where the " + holder + " is meant to have the last value, make it after the last change of " + name,
+	}
+	if k.started {
+		d.Help[1] = "where the goroutine is meant to have the last value, start it after the last change of " + name
 	}
 	c.diags = append(c.diags, d)
 }

@@ -5076,6 +5076,16 @@ since the literal would go on seeing the old value:
 
 Make the literal after the last change, or pass the value when the literal is called.
 
+A variable of a move type, such as a slice, is not copied: a literal that may run later
+takes it over. The function may not give the variable another value after that, since the
+literal would see it in Go, and here goes on with the first one:
+
+    batch := []int{1, 2}
+    jobs = append(jobs, func() int { return len(batch) })
+    batch = []int{}
+
+Give the first value a name of its own, full := batch, and use that one in the literal.
+
 A literal that a goroutine runs is one of these: go func() { n++ }() changes a copy of n,
 and the function that started it never sees the change. The same is said of go c.count(),
 where count changes its receiver and c is copied. What two goroutines change together lies

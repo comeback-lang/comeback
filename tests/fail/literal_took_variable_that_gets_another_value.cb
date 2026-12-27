@@ -1,0 +1,158 @@
+package main
+
+// A function literal that is kept takes a variable of a move type over. When the function gives the
+// variable another value, the literal does not see it, and in Go it would.
+
+type Page struct {
+	items []int
+	name  string
+}
+
+func (p Page) size() int { return len(p.items) }
+
+func (p inout Page) grow() { p.items = append(p.items, 1) }
+
+func (p sink Page) done() int { return len(p.items) }
+
+func mk(n int) Page { return Page{items: make([]int, n), name: "p"} }
+
+type Holder struct {
+	f func() int
+}
+
+func stored() Holder {
+	p := mk(2)
+	h := Holder{f: func() int { return p.size() }}
+	p = mk(3)
+	println(p.size())
+	return h
+}
+
+// The report names the statement that starts the next batch, and not the `append` above.
+func batches() []once func() int {
+	out := [](once func() int){}
+	batch := []int{}
+	for i := range 6 {
+		batch = append(batch, i)
+		if len(batch) == 2 {
+			out = append(out, func() int { return len(batch) })
+			batch = []int{}
+		}
+	}
+	return out
+}
+
+// The literal gives the variable away.
+func givesAway() once func() int {
+	p := mk(1)
+	f := func() int { return p.done() }
+	p = mk(2)
+	println(p.size())
+	return f
+}
+
+func method() mutating func() {
+	p := mk(1)
+	f := p.grow
+	p = mk(2)
+	println(p.size())
+	return f
+}
+
+func part() func() int {
+	p := mk(1)
+	f := func() int { return len(p.items) }
+	p.items = []int{}
+	println(p.name)
+	return f
+}
+
+func absent() func() int {
+	var o Page? = mk(1)
+	f := func() int { return (o or { return 0 }).size() }
+	o = none
+	println(o == none)
+	return f
+}
+
+// Made inside of a literal that runs at once.
+func nested() func() int {
+	p := mk(1)
+	var f (func() int)?
+	func() {
+		f = func() int { return p.size() }
+	}()
+	p = mk(2)
+	println(p.size())
+	return f or { return func() int { return 0 } }
+}
+
+// The same for a copy of a part: the literal that runs at once gives the rest away.
+func partCopied() func() string {
+	p := mk(1)
+	var f (func() string)?
+	func() {
+		f = func() string { return p.name }
+		println(p.done())
+	}()
+	p = mk(2)
+	println(p.size())
+	return f or { return func() string { return "" } }
+}
+
+// One report, though the body is followed for a type that is copied and for one that is moved.
+func some[T any](x sink T, y sink T, show func(T) string) func() string {
+	v := x
+	g := func() string { return named(v) }
+	v = y
+	println(show(v))
+	return g
+}
+
+// Two variables that one statement gives a value.
+func two[T any](x sink T, y sink T, show func(T) string) []func() string {
+	v, w := x, y
+	all := []func() string{func() string { return named(v) }, func() string { return named(w) }}
+	w, v = v2(show), v2(show)
+	println(show(v), show(w))
+	return all
+}
+
+func v2[T any](show func(T) string) T { panic("none") }
+
+func named[T any](x T) string { return "T" }
+
+// A variable of the function is one for all turns of the loop.
+func outsideOfTheLoop() []func() int {
+	all := []func() int{}
+	p := mk(1)
+	for i := 0; i < 3; i++ {
+		p = mk(i)
+		all = append(all, func() int { return p.size() })
+	}
+	return all
+}
+
+// The variable of a turn gets another value in the same turn.
+func inTheTurn() []func() int {
+	all := []func() int{}
+	for p, i := mk(1), 0; i < 3; p, i = mk(i), i+1 {
+		all = append(all, func() int { return p.size() })
+		p = mk(7)
+		println(p.size())
+	}
+	return all
+}
+
+func main() {
+	println(stored().f())
+	println(len(batches()))
+	println(givesAway()())
+	grow := method()
+	grow()
+	println(part()(), absent()(), nested()())
+	println(partCopied()())
+	println(some(mk(1), mk(2), func(p Page) string { return p.name })())
+	println(len(two(mk(1), mk(2), func(p Page) string { return p.name })))
+	println(len(outsideOfTheLoop()), len(inTheTurn()))
+}

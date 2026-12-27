@@ -1,0 +1,161 @@
+package main
+
+// A variable of a move type that is taken over and then given another value: what cb accepts, since Go does
+// the same.
+
+import "sync"
+
+type Page struct {
+	items []int
+	name  string
+}
+
+func (p Page) size() int { return len(p.items) }
+
+func (p inout Page) grow() { p.items = append(p.items, 1) }
+
+func (p sink Page) done() int { return len(p.items) }
+
+func mk(n int) Page { return Page{items: make([]int, n), name: "p"} }
+
+func handle(p sink Page) {
+	if p.size() == 100 {
+		println("never")
+	}
+}
+
+func print(p sink Page) { println(p.size()) }
+
+func keep(f sink func() int) func() int { return f }
+
+// Accepted: the arguments are worked out where the statement stands, as in Go.
+func arguments() {
+	p := mk(1)
+	go handle(p)
+	p = mk(2)
+	defer print(p)
+	p = mk(3)
+	println(p.size())
+}
+
+// Accepted: the value is worked out at the statement.
+func taken() {
+	p := mk(1)
+	go p.done()
+	p = mk(2)
+	println(p.size())
+}
+
+// Accepted: a literal that is only called borrows.
+func called() {
+	p := mk(1)
+	f := func() int { return p.size() }
+	println(f())
+	p = mk(2)
+	println(p.size())
+}
+
+// Accepted: each turn has a variable of its own.
+func turns() []func() int {
+	var out []func() int
+	for i := range 3 {
+		p := mk(i)
+		out = append(out, func() int { return p.size() })
+	}
+	return out
+}
+
+// Accepted: a value that was handed to the literal under a name of its own.
+func named() func() int {
+	p := mk(1)
+	mine := p
+	f := func() int { return mine.size() }
+	p = mk(2)
+	println(p.size())
+	return f
+}
+
+// Accepted: the literal is made after the last change.
+func after() func() int {
+	p := mk(1)
+	println(p.size())
+	p = mk(2)
+	return func() int { return p.size() }
+}
+
+// Accepted: another field.
+func other() func() int {
+	p := mk(1)
+	f := func() int { return len(p.items) }
+	p.name = "q"
+	println(p.name)
+	return f
+}
+
+// Accepted: what is chosen by a condition.
+func either(b bool) func() int {
+	p := mk(1)
+	if b {
+		return func() int { return p.size() }
+	}
+	p = mk(2)
+	return func() int { return p.size() }
+}
+
+// Accepted: a value read and moved to a channel, then another one.
+func sent(c chan Page) {
+	p := mk(1)
+	c <- p
+	p = mk(2)
+	c <- p
+}
+
+func waits() {
+	var wg sync.WaitGroup
+	for i := range 2 {
+		p := mk(i)
+		wg.Go(func() {
+			if p.size() == 100 {
+				println("never")
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// Accepted: the literal has run when the variable gets another value.
+func finished() {
+	p := mk(1)
+	run(func() { println(p.done()) })
+	p = mk(2)
+	func() { println(p.done()) }()
+	p = mk(3)
+	println(p.size())
+}
+
+// Accepted: the method only reads.
+func reads() {
+	p := mk(1)
+	go p.size()
+	p = mk(2)
+	println(p.size())
+}
+
+func run(f once func()) { f() }
+
+func main() {
+	finished()
+	reads()
+	arguments()
+	taken()
+	called()
+	fs := turns()
+	for i := range fs {
+		println(fs[i]())
+	}
+	println(named()(), after()(), other()(), either(true)(), either(false)())
+	c := make(chan Page, 2)
+	sent(c)
+	println((<-c or { return }).size())
+	waits()
+}
