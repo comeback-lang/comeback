@@ -13,13 +13,17 @@ File package=main
         Call
           function: Ident work
 
-error[E0101]: expected a call, found keyword `go`
-  at Statement/go_without_a_call.cb:5:2
+error[E0101]: `go` needs a call
+  at Statement/go_without_a_call.cb:5:5
   |
-4 |     go
-  |     ~~ `go` is followed by a call, as in `go serve(conn)`
 5 |     go work
-  |     ^^ the call that the goroutine makes goes here
+  |     ~~ `go` starts a goroutine, which makes one call
+  |        ^^^^ this is not a call
+  |
+help: call it
+  |
+5 |     go work()
+  |            ++
 
 error[E0101]: `go` needs a call
   at Statement/go_without_a_call.cb:6:5

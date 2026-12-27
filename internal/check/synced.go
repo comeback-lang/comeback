@@ -234,8 +234,9 @@ func (c *checker) yieldsNothing(d *diag.Diagnostic, call syntax.Node) {
 }
 
 // givenToSync completes the message on a function literal of the wrong type, for the parameter
-// that is declared at the node decl, where that is one of a method of a lock.
-func (c *checker) givenToSync(d *diag.Diagnostic, node int32, target types.Type, decl int32) {
+// that is declared at the node decl, where that is one of a method of a lock. It returns true where
+// nothing else is to be said.
+func (c *checker) givenToSync(d *diag.Diagnostic, node int32, target types.Type, decl int32) bool {
 	T := &c.info.Types
 	if known, _ := c.syncType(target); strings.HasPrefix(known, "atomic.") && T.IsUntyped(c.info.TypeOf[node]) {
 		starts := "starts at 0"
@@ -243,21 +244,35 @@ func (c *checker) givenToSync(d *diag.Diagnostic, node int32, target types.Type,
 			starts = "starts as `false`"
 		}
 		d.Help = append(d.Help, "an `"+known+"` "+starts+", and its method `Store` gives it another value: `"+c.storedIn(decl)+".Store("+c.text(node)+")`")
-		return
+		return false
 	}
 	if known, _ := c.syncType(c.info.TypeOf[c.strip(node)]); known != "" {
 		c.lentToAll(d, target, decl)
-		return
+		return false
 	}
 	lit := c.info.TypeOf[c.strip(node)]
 	p := c.parameterOf(decl)
+	if g := c.tree.Node(c.strip(node)); p != 0 && (g.Kind == syntax.NodeGoValue || g.Kind == syntax.NodeCall) && c.isSync(c.info.Funcs[c.info.Objects[p].Func].Pkg) && c.info.Funcs[c.info.Objects[p].Func].Name == "Go" {
+		// `wg.Go(go load(url))`, or `wg.Go(load(url))`: the method starts the goroutine.
+		does, yields := c.text(node), lit
+		if g.Kind == syntax.NodeGoValue {
+			does, yields = c.text(g.A), T.Elem(T.Underlying(lit))
+		}
+		if T.Under(yields) == types.KindResult {
+			does += " or { ... }"
+		}
+		d.Notes = append(d.Notes, "`Go` starts a goroutine itself, and is given the function that this one runs")
+		d.Help = append(d.Help, "give it a function literal that makes the call: `func() { "+does+" }`")
+		return true
+	}
 	if p == 0 || !c.isSync(c.info.Funcs[c.info.Objects[p].Func].Pkg) || lit == types.Invalid || T.Under(lit) != types.KindFunc {
-		return
+		return false
 	}
 	name := c.info.Funcs[c.info.Objects[p].Func].Name
 	if (name == "Lock" || name == "RLock") && T.Count(T.Results(T.Underlying(lit))) > 0 {
 		d.Help = append(d.Help, "`"+name+"Get` returns what its function returns: `"+name+"` takes a function without a result")
 	}
+	return false
 }
 
 // storedIn returns the name of what is declared at the node decl, or `x` for something without one.

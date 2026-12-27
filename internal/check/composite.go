@@ -487,6 +487,9 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		}
 	case len(candidates) == 0:
 		d.Notes = []string{"`" + c.typeName(t) + "` has no fields and no methods"}
+		if literal == "" {
+			c.stillToCome(&d, c.tree.Node(node).A, t, func(elem types.Type) bool { return T.LookupFrom(elem, name, c.at).Kind != types.NotFound })
+		}
 	case T.Under(t) == types.KindStruct && T.NumFields(t) > 0 && T.NumFields(t) <= 8:
 		// The fields this package can name; the others are not its to know.
 		fields := []string{}
@@ -811,7 +814,9 @@ func (c *checker) indexValue(node int32, bound bool, length int64, of string) (i
 			Message: message,
 			Primary: diag.Label{Span: c.span(node), Text: label},
 		}
-		c.starWanted(&d, node, x.typ, false, func(elem types.Type) bool { return T.IsInteger(elem) })
+		if !c.readAtomic(&d, node, x.typ) && !c.stillToCome(&d, node, x.typ, c.info.Types.IsInteger) {
+			c.starWanted(&d, node, x.typ, false, func(elem types.Type) bool { return T.IsInteger(elem) })
+		}
 		c.report(d)
 		return -1, false
 	}
@@ -1055,6 +1060,9 @@ func (c *checker) index(node int32) operand {
 	}
 	c.shapeless(&d, indexed, "an index", "~[]int", why)
 	d.Help = append(d.Help, c.lookupHelp(x.typ, n.A, by, c.text(n.B))...)
+	c.stillToCome(&d, n.A, x.typ, func(elem types.Type) bool {
+		return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice, types.KindMap)
+	})
 	c.onlyUnderLock(&d, n.A, x.typ)
 	if _, _, ok := c.cursorOf(x.typ); ok {
 		c.starWanted(&d, n.A, x.typ, true, func(elem types.Type) bool {

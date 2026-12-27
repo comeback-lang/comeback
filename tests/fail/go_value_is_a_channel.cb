@@ -1,0 +1,25 @@
+package main
+
+func load(n int) int { return n }
+
+func show(n int) { println(n) }
+
+func main() {
+	xs := []int{1, 2, 3}
+	var r int = go load(1)
+	println(go load(1))
+	show(go load(2))
+	a := go load(1) + 2
+	b := go load(1) or { return }
+	c := make([]int, go load(3))
+	d := xs[go load(1)]
+	later := go load(4)
+	if later > 3 {
+		println("many")
+	}
+	println(later)
+	e := later or { 0 }
+	r = later
+	later++
+	println(r, a, b, c, d, e)
+}

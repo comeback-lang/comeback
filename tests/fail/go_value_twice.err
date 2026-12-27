@@ -1,0 +1,13 @@
+error[E0101]: `go` needs a call
+  at fail/go_value_twice.cb:6:10
+  |
+6 |     r := go go load(1)
+  |          ~~ `go` starts a goroutine, which makes one call
+  |             ^^^^^^^^^^ this starts a goroutine, and is no call
+  |
+help: write `go` once
+  |
+6 |     r := go go load(1)
+  |          --
+
+cb: found 1 error; run `cb explain E0101` to read more about it

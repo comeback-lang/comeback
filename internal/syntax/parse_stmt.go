@@ -323,7 +323,7 @@ func (p *parser) rangeClause(start int, variables []int32, op Kind) (int32, int,
 // The expression must be a call. Its function and its arguments are computed where the
 // statement stands, and the call runs when the function around it returns.
 func (p *parser) deferStmt() (int32, bool) {
-	return p.callAfter(NodeDefer, laterCall{
+	return p.callAfter(NodeDefer, func() (int32, bool) { return p.expression("a call") }, laterCall{
 		missing: "the call to run when the function returns goes here",
 		follows: "`defer` is followed by a call, as in `defer f.Close()`",
 		does:    "`defer` runs a call when the function around it returns",
@@ -336,7 +336,13 @@ func (p *parser) deferStmt() (int32, bool) {
 // The expression must be a call. Its function and its arguments are computed where the
 // statement stands, and the call runs in a goroutine of its own.
 func (p *parser) goStmt() (int32, bool) {
-	return p.callAfter(NodeGo, laterCall{
+	return p.goCall(NodeGo, func() (int32, bool) { return p.expression("a call") })
+}
+
+// goCall parses what starts with `go`, a statement or an expression: `r := go load(url)` gives the
+// channel on which the result of the call comes. operand parses what follows the word.
+func (p *parser) goCall(kind NodeKind, operand func() (int32, bool)) (int32, bool) {
+	return p.callAfter(kind, operand, laterCall{
 		missing: "the call that the goroutine makes goes here",
 		follows: "`go` is followed by a call, as in `go serve(conn)`",
 		does:    "`go` starts a goroutine, which makes one call",
@@ -353,9 +359,9 @@ type laterCall struct {
 	handles string // the help for a call with an `or`
 }
 
-// callAfter parses a statement that is a keyword and a call which does not run where it is
-// written.
-func (p *parser) callAfter(kind NodeKind, says laterCall) (int32, bool) {
+// callAfter parses a keyword and a call which does not run where it is written. operand parses
+// what follows the keyword.
+func (p *parser) callAfter(kind NodeKind, operand func() (int32, bool), says laterCall) (int32, bool) {
 	keyword := p.tok()
 	word := "`" + keyword.Kind.String() + "`"
 	p.advance()
@@ -365,19 +371,20 @@ func (p *parser) callAfter(kind NodeKind, says laterCall) (int32, bool) {
 		p.fail(d)
 		return 0, false
 	}
-	call, ok := p.expression("a call")
+	call, ok := operand()
 	if !ok {
 		return 0, false
 	}
 	n := p.tree.Nodes[call]
-	if n.Kind != NodeCall || p.tok().Kind == Arrow {
+	sends := kind != NodeGoValue && p.tok().Kind == Arrow
+	if n.Kind != NodeCall || sends {
 		d := diag.Diagnostic{
 			Code:    diag.UnexpectedToken,
 			Message: word + " needs a call",
 			Primary: diag.Label{Span: n.Span, Text: "this is not a call"},
 			Related: []diag.Label{{Span: keyword.Span, Text: says.does}},
 		}
-		if p.tok().Kind == Arrow {
+		if sends {
 			// `defer ch <- v`: a send is a statement, and stands in the body of a function.
 			p.advance()
 			if value, ok := p.expression("the value to send"); ok {
@@ -388,7 +395,18 @@ func (p *parser) callAfter(kind NodeKind, says laterCall) (int32, bool) {
 			}
 			return 0, false
 		}
+		inner := n
+		for inner.Kind == NodeParen {
+			inner = p.tree.Nodes[inner.A]
+		}
 		switch {
+		case kind == NodeGoValue && n.Kind == NodeSelector && p.tree.Nodes[n.A].Kind == NodeCall:
+			call, name := p.file.Slice(p.tree.Nodes[n.A].Span), p.file.Slice(p.tree.Nodes[n.B].Span)
+			d.Primary.Text = "this is a part of what the call returns, or a method that is not called"
+			d.Help = []string{
+				"for a part of the result, start the call and receive its result first: `r := go " + call + "`, and later `(<-r or { ... })." + name + "`",
+				"to call a method on the result, write `go " + call + "." + name + "()`",
+			}
 		case n.Kind == NodeIdent || n.Kind == NodeSelector:
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: n.Span.End, End: n.Span.End}, Replacement: "()", Text: "call it"}}
 		case n.Kind == NodeFuncLit:
@@ -400,6 +418,14 @@ func (p *parser) callAfter(kind NodeKind, says laterCall) (int32, bool) {
 		case n.Kind == NodeOr:
 			d.Primary.Text = "this is a call with an `or`, which yields a value"
 			d.Help = []string{says.handles}
+		case inner.Kind == NodeGoValue:
+			n = inner
+			d.Primary.Text = "this starts a goroutine, and is no call"
+			if kind == NodeDefer {
+				d.Help = []string{"to start the goroutine when the function returns, defer a function literal: `defer func() { " + p.file.Slice(n.Span) + " }()`"}
+			} else {
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: keyword.Span.Start, End: n.Span.Start}, Replacement: "", Text: "write `go` once"}}
+			}
 		}
 		p.failParsed(d)
 		return 0, false

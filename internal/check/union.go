@@ -1246,6 +1246,9 @@ func (c *checker) doesNotImplement(x operand, v types.Type, target types.Type, c
 	if decl != 0 {
 		d.Related = append(d.Related, diag.Label{Span: c.span(decl), Text: context + " is declared here"})
 	}
+	if told := (diag.Diagnostic{}); c.stillToCome(&told, x.node, v, func(elem types.Type) bool { return c.fits(elem, target) }) {
+		d.Notes, d.Help, d.Fixes = told.Notes, told.Help, []diag.Fix{}
+	}
 	c.report(d)
 }
 

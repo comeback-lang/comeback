@@ -30,6 +30,8 @@ error[E0403]: the operator `+` is not defined on `chan int`
 8 |     println(ch + ch, ch < ch, !ch)
   |             ~~ this is `chan int`
   |                ^ `+` works on numbers and strings
+  |
+help: `ch` is a channel: `<-ch or { ... }` receives a value from it
 
 error[E0403]: the operator `<` is not defined on `chan int`
   at fail/chan_used_as_a_slice.cb:8:22
@@ -37,6 +39,8 @@ error[E0403]: the operator `<` is not defined on `chan int`
 8 |     println(ch + ch, ch < ch, !ch)
   |                      ~~ this is `chan int`
   |                         ^ `<` works on numbers and strings
+  |
+help: `ch` is a channel: `<-ch or { ... }` receives a value from it
 
 error[E0403]: `!` needs a boolean, and `ch` is of type `chan int`
   at fail/chan_used_as_a_slice.cb:8:28

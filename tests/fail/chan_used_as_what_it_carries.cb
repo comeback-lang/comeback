@@ -1,0 +1,20 @@
+package main
+
+func main() {
+	flags, counts, rows := make(chan bool, 1), make(chan int, 1), make(chan []int, 1)
+	names := make(chan map[string]int, 1)
+	xs := []int{1, 2}
+	if flags {
+		println("set")
+	}
+	println(!flags, -counts, counts+1, xs[counts])
+	counts++
+	xs = append(xs, rows...)
+	println(copy(xs, rows))
+	delete(names, "a")
+	clear(names)
+	ys := make([]int, counts)
+	// What comes on these would not do either.
+	println(!counts, -flags, rows)
+	println(len(xs), len(ys))
+}

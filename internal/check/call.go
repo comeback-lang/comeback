@@ -177,6 +177,7 @@ func (c *checker) callAs(node int32, f operand) operand {
 		if !c.starWanted(&d, n.A, called, true, func(elem types.Type) bool { return c.oneKind(elem, types.KindFunc) }) {
 			c.shapeless(&d, called, "a call", "~func(int) int", "")
 		}
+		c.stillToCome(&d, n.A, called, func(elem types.Type) bool { return c.oneKind(elem, types.KindFunc) })
 		c.sharedAsName(&d, n.A)
 		c.report(d)
 	}
@@ -1609,8 +1610,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 					Help:    []string{"write its parts one by one"},
 				}
 				c.onlyUnderLock(&d, arg(i), x.typ)
-				if c.readAtomic(&d, arg(i), x.typ) {
-					d.Help = []string{}
+				parts := d.Help
+				d.Help = []string{}
+				if !c.readAtomic(&d, arg(i), x.typ) && !c.stillToCome(&d, arg(i), x.typ, c.goesToPrintln) && !T.IsChan(x.typ) {
+					d.Help = parts
 				}
 				if T.Under(x.typ) == types.KindFunc {
 					// A method or a function whose call was left out.
@@ -1787,6 +1790,9 @@ func (c *checker) appendCall(node int32) operand {
 		if T := &c.info.Types; T.IsShared(s.typ) && T.Under(T.Elem(T.Underlying(s.typ))) == types.KindSlice {
 			// The next line says it: a shared slice does not grow, wherever the result goes.
 			break
+		}
+		if c.info.Types.IsChan(s.typ) {
+			break // no slice, wherever the result goes
 		}
 		if target == 0 || !c.samePlace(target, first) {
 			d := diag.Diagnostic{

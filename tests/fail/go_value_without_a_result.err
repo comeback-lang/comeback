@@ -1,0 +1,71 @@
+error[E0208]: `go save()` brings nothing back: `save` returns no value
+  at fail/go_value_without_a_result.cb:19:7
+   |
+ 7 | func save() {}
+   |      ~~~~ `save` is declared here
+  ...
+19 |     a := go save()
+   |          ^^^^^^^^^ a channel with the result is needed here
+   |
+help: to start it, write `go save()` as a statement of its own
+help: to wait until it has ended, start it with a `sync.WaitGroup`: `wg.Go(func() { save() })`, and `wg.Wait()`
+
+error[E0428]: `go split()` brings one value back, and `split` returns 2
+  at fail/go_value_without_a_result.cb:20:7
+   |
+ 9 | func split() (int, string) { return 1, "a" }
+   |      ~~~~~ `split` is declared here
+  ...
+20 |     b := go split()
+   |          ^^^^^^^^^^ a channel with the result is needed here
+   |
+help: give the result a type of its own, a struct with a field for each value, or start a function literal that returns one: `go func() T { ... }()`
+
+error[E0208]: `go func() { save() }()` brings nothing back: the function literal returns no value
+  at fail/go_value_without_a_result.cb:21:7
+   |
+21 |     c := go func() { save() }()
+   |          ^^^^^^^^^^^^^^^^^^^^^^ a channel with the result is needed here
+   |
+help: to start it, write `go func() { save() }()` as a statement of its own
+help: to wait until it has ended, start it with a `sync.WaitGroup`: `wg.Go(func() { save() })`, and `wg.Wait()`
+
+error[E0208]: `go func(n int) { println(n) }(3)` brings nothing back: the function literal returns no value
+  at fail/go_value_without_a_result.cb:22:7
+   |
+22 |     d := go func(n int) { println(n) }(3)
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a channel with the result is needed here
+   |
+help: to start it, write `go func(n int) { println(n) }(3)` as a statement of its own
+help: to wait until it has ended, start it with a `sync.WaitGroup`: `wg.Go(func() { func(n int) { println(n) }(3) })`, and `wg.Wait()`
+
+error[E0208]: `go Page{}.show()` brings nothing back: `show` returns no value
+  at fail/go_value_without_a_result.cb:23:7
+   |
+ 5 | func (p Page) show() { println(len(p.lines)) }
+   |               ~~~~ `show` is declared here
+  ...
+23 |     e := go Page{}.show()
+   |          ^^^^^^^^^^^^^^^^ a channel with the result is needed here
+   |
+help: to start it, write `go Page{}.show()` as a statement of its own
+help: to wait until it has ended, start it with a `sync.WaitGroup`: `wg.Go(func() { Page{}.show() })`, and `wg.Wait()`
+
+error[E0208]: `go println("x")` brings nothing back: `println` returns no value
+  at fail/go_value_without_a_result.cb:24:7
+   |
+24 |     f := go println("x")
+   |          ^^^^^^^^^^^^^^^ a channel with the result is needed here
+   |
+help: to start it, write `go println("x")` as a statement of its own
+help: to wait until it has ended, start it with a `sync.WaitGroup`: `wg.Go(func() { println("x") })`, and `wg.Wait()`
+
+error[E0422]: `println` cannot write `g`, which is of type `<-chan (! string)`
+  at fail/go_value_without_a_result.cb:26:28
+   |
+26 |     println(a, b, c, d, e, f, g)
+   |                               ^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+
+cb: found 7 errors; run `cb explain E0208` to read more about the first

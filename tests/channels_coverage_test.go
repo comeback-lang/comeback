@@ -21,7 +21,7 @@ var channelRules = []bodyRule{
 	{
 		section: chanType, rule: "A channel is a handle that is copied, compared, and used as the key of a map. `len` says how many values wait in it, and `cap` how many can. Nothing else is done with one",
 		accepts: []use{{"chan_order_and_room", "seen := map[chan int]string{ch: \"ch\", meet: \"meet\"}"}, {"chan_order_and_room", "println(\"two\", len(ch), cap(ch))"}},
-		fails:   []string{"chan_used_as_a_slice", "chan_is_none"},
+		fails:   []string{"chan_used_as_a_slice", "chan_used_as_what_it_carries", "chan_is_none"},
 	},
 	{
 		section: chanType, rule: "A channel is made with `make`, and has no zero value: none is nil. One that may be absent is a `(chan T)?`, which is unwrapped before it is used",

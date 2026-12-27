@@ -1,0 +1,29 @@
+error[E0703]: `zs` is used after it was moved
+  at fail/go_value_used_afterwards.cb:8:14
+  |
+7 |     c := go sum(zs)
+  |                 ~~ `zs` is moved into the goroutine here
+8 |     println(len(zs))
+  |                 ^^ `zs` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(zs)` in the call
+help: to read one value in both, make it with `shared(...)`: `zs` is then a `shared []int`, and the goroutine gets one more owner of the value, as `*zs` in the call
+help: or use `zs` before the goroutine is started
+
+error[E0703]: `ws` is used after it was moved
+  at fail/go_value_used_afterwards.cb:12:2
+   |
+11 |     d := go func() int { return len(ws) }()
+   |             ~~~~ `ws` is moved into the goroutine here, whose function uses it
+12 |     ws = append(ws, 1)
+   |     ^^^^^^^^^^^^^^^^^^ `ws` holds no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, make it before the goroutine is started, as in `mine := clone(ws)`, and use the copy in the function literal
+help: to read one value in both, make it with `shared(...)`: `ws` is then a `shared []int`, and the goroutine gets one more owner of the value
+help: or use `ws` before the goroutine is started
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

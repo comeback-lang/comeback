@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `go` needs a call
+  at GoExpr/twice.cb:4:10
+  |
+4 |     r := go go load(1)
+  |          ~~ `go` starts a goroutine, which makes one call
+  |             ^^^^^^^^^^ this starts a goroutine, and is no call
+  |
+help: write `go` once
+  |
+4 |     r := go go load(1)
+  |          --

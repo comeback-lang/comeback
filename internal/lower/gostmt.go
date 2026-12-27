@@ -29,6 +29,23 @@ type goPart struct {
 }
 
 func (l *lowerer) goStmt(node int32) {
+	l.starts(node, mir.Operand{})
+}
+
+// goValue lowers `go f(a, b)` where a value is needed: a channel with room for one value, on which
+// the goroutine sends what f returned. It has the only handle that sends, and closes the channel.
+func (l *lowerer) goValue(node int32) mir.Operand {
+	T := &l.info.Types
+	n := l.tree.Node(node)
+	t := l.typeOf(node)
+	made := l.compute(T.Chan(T.Elem(t), types.ChanBoth), mir.Stmt{Rv: mir.RvMakeChan, A: mir.Int(1)}, n.Span)
+	ch := l.hold(made, n.Span)
+	l.starts(node, mir.Copy(ch, made.Type))
+	return l.compute(t, mir.Stmt{Rv: mir.RvConvert, A: mir.Copy(ch, made.Type)}, n.Span)
+}
+
+// starts lowers a `go`. back is the channel for what the call returns, or nothing.
+func (l *lowerer) starts(node int32, back mir.Operand) {
 	n := l.tree.Node(node)
 	start := l.runtimeFunc("start")
 	f := l.prog.Funcs[start]
@@ -38,7 +55,7 @@ func (l *lowerer) goStmt(node int32) {
 	if fi, ok := l.literal(l.strip(l.tree.Node(call).A)); ok && l.callOf(call).Kind == check.CallValue && l.bare(fi) {
 		run = l.literalAs(l.strip(l.tree.Node(call).A), task)
 	} else {
-		run = l.callLater(call, l.info.Goes[node], task, n.Span)
+		run = l.callLater(call, l.info.Goes[node], back, task, n.Span)
 	}
 	l.invoke(mir.Term{Kind: mir.TermCall, Func: start, Args: []mir.Arg{{Value: l.give(run), Pass: mir.PassMove}}, Dests: []mir.Place{}, Span: n.Span})
 }
@@ -53,7 +70,9 @@ func (l *lowerer) bare(fi int32) bool {
 // which are computed here, in the order they are written. A place that is given away is left
 // once all of them are known, as it is by a call that takes its argument over. So the literal
 // of `go func(n int) { ... }(len(xs))` takes what it captures last, when `len(xs)` is known.
-func (l *lowerer) callLater(call int32, nodes []int32, task types.Type, span source.Span) mir.Operand {
+//
+// Where back is a channel, the function has a handle of it, and sends there what the call returned.
+func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task types.Type, span source.Span) mir.Operand {
 	T := &l.info.Types
 	parts, literal := []goPart{}, -1
 	for _, node := range nodes {
@@ -99,6 +118,10 @@ func (l *lowerer) callLater(call int32, nodes []int32, task types.Type, span sou
 			params = append(params, paramFor("", t, mir.PassInout))
 		}
 	}
+	if back.Reads() {
+		held = append(held, mir.Arg{Value: back, Pass: mir.PassCopy})
+		params = append(params, paramFor("", back.Type, mir.PassInout))
+	}
 	l.started[l.f.Name]++
 	name := l.f.Name + ".go" + strconv.Itoa(l.started[l.f.Name])
 	fn := l.thunk(name, span, params, []types.Type{}, int32(len(params)), types.Invalid, func(ps []int32, rs []int32) {
@@ -127,9 +150,20 @@ func (l *lowerer) callLater(call int32, nodes []int32, task types.Type, span sou
 			}
 			olds = append(olds, l.standIn(part.node, obj, part.values[0].Type))
 		}
-		l.unused = call
-		l.call(call)
-		l.unused = 0
+		if back.Reads() {
+			ch := mir.Copy(mir.LocalPlace(ps[next]), back.Type)
+			elem := T.Elem(back.Type)
+			v := l.give(l.call(call)[0])
+			v.Type = elem
+			left := l.compute(T.Optional(elem), mir.Stmt{Rv: mir.RvSend, A: ch, B: v}, span)
+			l.check(mir.PanicSend, left, mir.Operand{}, span)
+			was := l.compute(types.Bool, mir.Stmt{Rv: mir.RvClose, A: ch}, span)
+			l.check(mir.PanicClose, was, mir.Operand{}, span)
+		} else {
+			l.unused = call
+			l.call(call)
+			l.unused = 0
+		}
 		for i := len(olds) - 1; i >= 0; i-- {
 			l.standOut(olds[i])
 		}

@@ -1163,6 +1163,7 @@ func (c *checker) compareNone(node int32, x operand, y operand) operand {
 			Related: []diag.Label{{Span: c.span(other.node), Text: "this is " + c.kindOf(*other)}},
 		}
 		c.oneValue(&d, other.node, other.typ)
+		c.stillToCome(&d, other.node, other.typ, func(types.Type) bool { return true })
 		if T.Under(other.typ) == types.KindResult {
 			d.Message = "`" + c.text(other.node) + "` is a result, not an optional: it is " + c.describe(*other)
 			d.Help = []string{"to act on the error, write `" + c.text(other.node) + " or { ... }`; to act on the value, `if v := " + c.text(other.node) + " { ... }`"}
@@ -1201,7 +1202,7 @@ func (c *checker) orExpr(node int32) operand {
 	// Under `&` the form borrows what it finds, where it is, and so does the one whose
 	// place a function returns.
 	amp, lends := c.ampFor == node || c.info.InPlace[node], c.orLends == node
-	holds := c.ampHolds == node
+	holds, borrows := c.ampHolds == node, c.ampFor == node
 	looks, used := c.partRead == node && !amp, c.partUse
 	part := looks && c.leavesAhead(n.C)
 	c.ampFor, c.unwrapOf, c.ampHolds, c.partRead = 0, 0, 0, 0
@@ -1279,6 +1280,22 @@ func (c *checker) orExpr(node int32) operand {
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "remove the `or`"}},
 		}
 		c.oneValue(&d, n.A, x.typ)
+		if T.IsChan(x.typ) && T.ChanDir(x.typ) != types.ChanSends {
+			at, text := c.span(n.A).Start, c.text(n.A)
+			switch elem := T.Elem(T.Underlying(x.typ)); {
+			case borrows:
+				d.Fixes = []diag.Fix{}
+				d.Help = []string{"receive from the channel, and handle that nothing comes: `<-" + text + " or { ... }`, without the `&`, since what comes is owned by this function"}
+			case n.B != 0 && T.Under(elem) == types.KindResult:
+				d.Fixes = []diag.Fix{}
+				d.Help = []string{"receive from the channel, and handle that nothing comes before the error of what does: `(<-" + text + " or { ... }) or " + c.text(n.B) + " { ... }`"}
+			case n.B != 0:
+				d.Fixes = []diag.Fix{}
+				d.Help = []string{"receive from the channel, and handle that nothing comes, for which there is no error to name: `<-" + text + " or { ... }`"}
+			default:
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "<-", Text: "receive from the channel, and handle that nothing comes"}}
+			}
+		}
 		if star := c.starBefore(n.A); star >= 0 && T.Points(x.typ) && c.wraps(T.Elem(x.typ)) {
 			// `*p or { ... }` handles `p`, which a unary operator does not take
 			// along: what the pointer owns is the optional.
@@ -1932,6 +1949,10 @@ func (c *checker) ifPresent(node int32) {
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "; " + c.tree.Text(c.tree.ListAt(decl.A, 0)), Text: "to test the value itself, name it as the condition"}}
 				d.Help = []string{}
 			}
+			if at := c.span(value).Start; T.IsChan(x.typ) && T.ChanDir(x.typ) != types.ChanSends {
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "<-", Text: "receive from the channel, and ask whether something came"}}
+			}
 			if loop {
 				c.alwaysThere(&d, value, x)
 			}
@@ -2123,6 +2144,8 @@ func (c *checker) alwaysThere(d *diag.Diagnostic, value int32, x operand) {
 		over = "what a function yields"
 	default:
 		switch {
+		case T.IsChan(x.typ) && T.ChanDir(x.typ) != types.ChanSends:
+			over = "what comes on the channel"
 		case T.IsString(x.typ):
 			over = "the characters of a string"
 		case T.IsInteger(x.typ):

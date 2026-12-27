@@ -314,7 +314,7 @@ func (c *checker) optionalNotLent(node int32, call int32) {
 }
 
 // An asking is how the form around a call uses what the call gives. at is the `!` in front
-// of the call, the `nil` it is compared with, or the list of names that are given its value.
+// of the call, the `nil` it is compared with, the list of names that are given its value, or the `go`.
 type asking struct {
 	how int
 	at  int32
@@ -326,6 +326,7 @@ const (
 	askNil                // `c.Get(k) != nil`
 	askTwo                // `v, ok := c.Get(k)`
 	askClone              // `clone(c.Get(k))`
+	askGo                 // `go c.Get(k)`
 )
 
 // ask notes how the form around a call uses it.
@@ -369,6 +370,10 @@ func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders
 		c.report(d)
 		return
 	}
+	if asked.how == askGo && c.tree.Node(asked.at).Kind == syntax.NodeGoValue {
+		c.lentToBringBack(asked.at, typ, held)
+		return
+	}
 	text := c.text(node)
 	in := []string{}
 	for _, from := range lenders {
@@ -407,6 +412,9 @@ func (c *checker) notOpened(node int32, typ types.Type, held types.Type, lenders
 		d.Fixes = []diag.Fix{{Span: c.span(asked.at), Replacement: c.tree.Text(node) + " == none", Text: "to ask only whether there is none, compare it with `none`"}}
 	case asked.how == askNil:
 		d.Fixes = []diag.Fix{{Span: c.span(asked.at), Replacement: "none", Text: "to ask only whether it is there, compare it with `none`: comeback has no `nil`"}}
+	}
+	if asked.how == askGo {
+		d.Help = []string{"start a function literal that says what happens: `go func() { if v := " + text + " { ... } }()`"}
 	}
 	if asked.how == askClone {
 		d.Help[0] = "to keep a copy of it, unwrap it first: `clone(" + text + " or { return })`"

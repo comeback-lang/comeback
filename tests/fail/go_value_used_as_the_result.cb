@@ -1,0 +1,69 @@
+package main
+
+import "sync"
+
+type Fault struct{ code int }
+
+func (f Fault) Error() string { return "fault" }
+
+type Sized interface{ size() int }
+
+type Page struct {
+	title string
+	lines []int
+}
+
+func (p Page) size() int { return len(p.lines) }
+
+func load(n int) Page { return Page{title: "a", lines: []int{n}} }
+
+func fetch(n int) (Page ! Fault) { return load(n) }
+
+func count(n int) int { return n }
+
+func all(n int) []int { return []int{n} }
+
+func adder(n int) func(int) int {
+	return func(m int) int { return n + m }
+}
+
+func show(p Page?) {}
+
+func ask(s Sized) {}
+
+func later() int? { return go count(1) }
+
+func soon() int ! Fault { return go count(1) }
+
+func main() {
+	page := go load(1)
+	println(page.title, page.size(), page.author)
+	maybe := go fetch(1)
+	println(maybe.title)
+	known, err := go fetch(2)
+	first, second, third := go fetch(3)
+	show(go load(2))
+	show(page)
+	ask(go load(3))
+	ask(page)
+	n, xs, add := go count(2), go all(2), go adder(2)
+	println(n+n, int64(n), int64(go count(3)), xs[0], add(1))
+	switch n {
+	case 1:
+		println("one")
+	case "one":
+	}
+	switch go count(4) {
+	case none:
+	default:
+	}
+	println(n != none)
+	xs = append(xs, 1)
+	ys := append(xs, 1)
+	var wg sync.WaitGroup
+	wg.Go(go count(5))
+	wg.Go(go fetch(5))
+	wg.Go(count(6))
+	(go count(7))
+	println(len(ys))
+}

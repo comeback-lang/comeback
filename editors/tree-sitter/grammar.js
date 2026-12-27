@@ -718,6 +718,7 @@ module.exports = grammar({
     _expression: $ => choice(
       $.unary_expression,
       $.receive_expression,
+      $.go_expression,
       $.binary_expression,
       $.or_expression,
       $._primary_expression,
@@ -731,13 +732,14 @@ module.exports = grammar({
     )),
 
     // ReceiveExpr = "<-" ChannelOperand .
-    // ChannelOperand = PrimaryExpr | ReceiveExpr | unary_op ChannelOperand .
+    // ChannelOperand = PrimaryExpr | ReceiveExpr | GoExpr | unary_op ChannelOperand .
     // An "or" after it handles what is received, so the operand is no OrExpr: <-ch or return
     // is (<-ch) or return, while -f() or return is -(f() or return).
     receive_expression: $ => prec(PREC.unary, seq('<-', field('operand', $._channel_operand))),
     _channel_operand: $ => choice(
       $._primary_expression,
       $.receive_expression,
+      $.go_expression,
       alias($.unary_channel_operand, $.unary_expression),
     ),
     unary_channel_operand: $ => prec(PREC.unary, seq(
@@ -761,10 +763,14 @@ module.exports = grammar({
       ))));
     },
 
-    // OrExpr = ( PrimaryExpr | ReceiveExpr ) { "or" OrHandler } .
+    // GoExpr = "go" PrimaryExpr .
+    // A statement that begins with "go" is a go_statement: the lower precedence says so.
+    go_expression: $ => prec(-1, seq('go', field('call', $._primary_expression))),
+
+    // OrExpr = ( PrimaryExpr | ReceiveExpr | GoExpr ) { "or" OrHandler } .
     // OrHandler = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
     or_expression: $ => seq(
-      field('operand', choice($._primary_expression, $.receive_expression, $.or_expression)),
+      field('operand', choice($._primary_expression, $.receive_expression, $.go_expression, $.or_expression)),
       'or',
       choice(
         'return',

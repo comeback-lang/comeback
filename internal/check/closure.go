@@ -703,7 +703,7 @@ func (c *checker) capturesIn(node int32, fi int32, list *[]Capture, seen map[str
 	}
 	n, children := c.tree.Node(node), c.tree.Children(node)
 	switch n.Kind {
-	case syntax.NodeGo:
+	case syntax.NodeGo, syntax.NodeGoValue:
 		// The goroutine is given what its method is called on, as the program writes it.
 		children = c.tree.Children(c.strip(n.A))
 	case syntax.NodeCall:

@@ -1,0 +1,14 @@
+package main
+
+func sum(xs []int) int { return len(xs) }
+
+func main() {
+	zs := []int{1, 2}
+	c := go sum(zs)
+	println(len(zs))
+	println(<-c or { 0 })
+	ws := []int{1, 2}
+	d := go func() int { return len(ws) }()
+	ws = append(ws, 1)
+	println(<-d or { 0 })
+}

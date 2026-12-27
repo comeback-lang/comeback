@@ -1,0 +1,34 @@
+package main
+
+import "runtime"
+
+type File struct {
+	name  string
+	ended chan bool
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+	f.ended <- true
+}
+
+func open(name string, ended chan bool) File { return File{name: name, ended: ended} }
+
+func start(ended chan bool) {
+	// The channel goes when its last owner does, here or in the goroutine, and what was not received
+	// goes with it.
+	_ = go open("dropped at once", ended)
+	kept := go open("never received", ended)
+	runtime.Yield()
+	_ = kept
+}
+
+func main() {
+	ended := make(chan bool, 4)
+	start(ended)
+	<-ended
+	<-ended
+	go open("started by a statement", ended)
+	<-ended
+	println("end")
+}

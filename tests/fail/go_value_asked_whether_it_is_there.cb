@@ -1,0 +1,26 @@
+package main
+
+type Fault struct{ code int }
+
+func (f Fault) Error() string { return "fault" }
+
+func count(n int) int { return n }
+
+func fetch(n int) (int ! Fault) { return n }
+
+func main() {
+	if v := go count(1) {
+		println(v)
+	}
+	for v := go count(2) {
+		println(v)
+	}
+	n := go count(3)
+	if v := n {
+		println(v)
+	}
+	a := go fetch(1) or err { println(err.code); return }
+	b := n or err { println(err.code); return }
+	c := &n or { return }
+	println(a, b, c)
+}

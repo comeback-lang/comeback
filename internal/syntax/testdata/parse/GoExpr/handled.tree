@@ -1,0 +1,62 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident a
+        right:
+          Or
+            operand: Unary <-
+              GoValue
+                Call
+                  function: Ident load
+                  arguments:
+                    Int 1
+            handler: Return
+      Assign :=
+        left:
+          Ident b
+        right:
+          Or
+            operand: Unary <-
+              GoValue
+                Call
+                  function: Ident load
+                  arguments:
+                    Int 2
+            handler: Block
+              ExprStmt
+                Int 0
+      Assign :=
+        left:
+          Ident c
+        right:
+          Or
+            operand: Paren
+              Or
+                operand: Unary <-
+                  GoValue
+                    Call
+                      function: Ident load
+                      arguments:
+                        Int 3
+                handler: Return
+            name: Ident f
+            handler: Block
+              ExprStmt
+                Int 0
+      Assign :=
+        left:
+          Ident d
+        right:
+          Or
+            operand: GoValue
+              Call
+                function: Ident load
+                arguments:
+                  Int 4
+            handler: Block
+              ExprStmt
+                Int 0

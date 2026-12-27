@@ -137,6 +137,8 @@ func (c *checker) exprNode(node int32) operand {
 		return c.expr(n.A)
 	case syntax.NodeUnary:
 		return c.unary(node)
+	case syntax.NodeGoValue:
+		return c.goValue(node)
 	case syntax.NodeBinary:
 		if n.Op == syntax.Equal || n.Op == syntax.NotEqual {
 			// `x.(T) == none` asks whether x is a T, and x keeps what it holds.
@@ -831,6 +833,11 @@ func (c *checker) defaultType(x *operand) {
 
 // ---- Assignability
 
+// fits reports whether a value of the type v is stored where a target type is asked for.
+func (c *checker) fits(v types.Type, target types.Type) bool {
+	return c.way(typed(v), target).state == wayFound
+}
+
 // wrongType reports a value that does not have the type its place needs.
 func (c *checker) wrongType(node int32, found string, is string, target types.Type, context string, decl int32, fix bool) {
 	// A function that promises can stand where a `mutating func` is asked for, so the
@@ -859,7 +866,10 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		if c.clausesApart(&d, node, target) {
 			return
 		}
-		c.givenToSync(&d, node, target, decl)
+		if c.givenToSync(&d, node, target, decl) || c.stillToCome(&d, node, c.info.TypeOf[c.strip(node)], func(elem types.Type) bool { return c.fits(elem, target) }) {
+			c.report(d)
+			return
+		}
 	}
 	switch T := &c.info.Types; {
 	case twins:
@@ -1889,7 +1899,7 @@ func (c *checker) condition(x *operand, keyword string) {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != 0", Text: "compare it with zero"}}
 	case T.IsString(x.typ):
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != \"\"", Text: "compare it with the empty string"}}
-	case c.readAtomic(&d, x.node, x.typ):
+	case c.readAtomic(&d, x.node, x.typ), c.stillToCome(&d, x.node, x.typ, T.IsBoolean):
 	default:
 		c.starWanted(&d, x.node, x.typ, false, T.IsBoolean)
 	}
@@ -2077,9 +2087,10 @@ func (c *checker) unaryOf(node int32) operand {
 		if n.Op == syntax.Not && T.IsNumeric(x.typ) {
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.tree.Text(n.A) + " == 0", Text: "to test a number for zero, compare it"}}
 		}
-		if !c.readAtomic(&d, n.A, x.typ) && !c.starWanted(&d, n.A, x.typ, false, func(elem types.Type) bool {
+		takes := func(elem types.Type) bool {
 			return n.Op == syntax.Not && T.IsBoolean(elem) || n.Op == syntax.Xor && T.IsInteger(elem) || n.Op != syntax.Not && n.Op != syntax.Xor && T.IsNumeric(elem)
-		}) {
+		}
+		if !c.readAtomic(&d, n.A, x.typ) && !c.stillToCome(&d, n.A, x.typ, takes) && !c.starWanted(&d, n.A, x.typ, false, takes) {
 			c.forEvery(&d, x.typ, needOf(n.Op, true))
 		}
 		c.report(d)
@@ -2563,9 +2574,11 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 		c.toldBeside(&d, before, after)
 		for _, pair := range [][2]operand{{before, after}, {after, before}} {
 			other := pair[1]
-			c.starWanted(&d, pair[0].node, pair[0].typ, false, func(elem types.Type) bool {
+			takes := func(elem types.Type) bool {
 				return elem == other.typ || T.IsUntyped(other.typ) && c.way(other, elem).state == wayFound
-			})
+			}
+			c.starWanted(&d, pair[0].node, pair[0].typ, false, takes)
+			c.stillToCome(&d, pair[0].node, pair[0].typ, takes)
 			c.cursorBeside(&d, pair[0], other)
 		}
 		if !c.readAtomic(&d, x.node, before.typ) {
@@ -2637,6 +2650,9 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 		}
 		c.rawOperands(&d, op, x, y)
 		c.forEvery(&d, typ, needOf(op, false))
+		c.stillToCome(&d, before.node, typ, func(elem types.Type) bool {
+			return T.IsNumeric(elem) || op == syntax.Add && T.IsString(elem) || (op == syntax.LogicalAnd || op == syntax.LogicalOr) && T.IsBoolean(elem)
+		})
 		switch {
 		case op == syntax.Rem && T.IsFloat(typ):
 			d.Help = []string{"the remainder of floating point numbers is a library function, which arrives with the standard library"}
@@ -3080,6 +3096,13 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			c.report(d)
 			return invalid()
 		}
+		which := d.Notes
+		d.Notes = []string{}
+		if c.stillToCome(&d, arg, x.typ, func(elem types.Type) bool { return T.ConvertibleTo(elem, target) }) {
+			c.report(d)
+			return invalid()
+		}
+		d.Notes = which
 		if from, to := T.IsView(x.typ), T.IsView(target); from != to && T.Under(x.typ) == types.KindStruct && T.Under(target) == types.KindStruct {
 			view, other := x.typ, target
 			if to {

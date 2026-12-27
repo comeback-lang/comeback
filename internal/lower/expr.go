@@ -98,6 +98,8 @@ func (l *lowerer) plain(node int32, want types.Type) mir.Operand {
 			return l.receiveExpr(node)
 		}
 		return l.unary(node)
+	case syntax.NodeGoValue:
+		return l.goValue(node)
 	case syntax.NodeBinary:
 		return l.binary(node)
 	case syntax.NodeCompositeLit:

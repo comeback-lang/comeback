@@ -1,0 +1,13 @@
+package main
+
+type Page struct{ size int }
+
+func load(n int) Page { return Page{size: n} }
+
+func main() {
+	defer go load(1)
+	defer (go load(1))
+	a := go 3
+	b := go load(1).size
+	println(a, b)
+}

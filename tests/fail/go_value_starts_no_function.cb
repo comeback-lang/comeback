@@ -1,0 +1,11 @@
+package main
+
+func main() {
+	xs := []int{1, 2}
+	a := go len(xs)
+	b := go clone(xs)
+	c := go int64(3)
+	d := go recover()
+	e := go append(xs, 1)
+	println(a, b, c, d, e)
+}

@@ -1,0 +1,60 @@
+package main
+
+var later = go load(4)
+
+func load(n int) string { return "page " + string('0' + rune(n)) }
+
+// async starts f, and gives the channel on which its result comes.
+func async[T any](f sink once func() T) <-chan T {
+	return go f()
+}
+
+type Job struct {
+	id   int
+	name string
+}
+
+type Waiting struct {
+	first <-chan string
+	then  []<-chan string
+}
+
+func jobs(n int) []Job {
+	var js []Job
+	for i := 0; i < n; i++ {
+		js = append(js, Job{id: i, name: load(i)})
+	}
+	return js
+}
+
+func show(c <-chan string) { println("shown", <-c or { "none" }) }
+
+func main() {
+	println("in a package variable", <-later or { "none" })
+
+	n := async(func() int { return 42 })
+	println("generic", <-n or { 0 })
+	text := "kept by the literal"
+	println(<-async(func() string { return text }) or { "" })
+
+	select {
+	case v := <-go load(7):
+		println("chosen", v or { "none" })
+	}
+
+	for js := range go jobs(3) {
+		for i := range js {
+			println(js[i].id, js[i].name)
+		}
+	}
+
+	var w = Waiting{first: go load(0), then: []<-chan string{go load(1), go load(2)}}
+	w.then = append(w.then, go load(3))
+	println(<-w.first or { "none" })
+	for i := range w.then {
+		println(<-w.then[i] or { "none" })
+	}
+	show(go load(5))
+	both := <-go load(6) or { "" } + ", " + <-go load(8) or { "" }
+	println(both)
+}

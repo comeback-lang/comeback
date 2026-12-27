@@ -1,0 +1,18 @@
+package main
+
+var early = go load(1)
+
+func main() {
+	r := go load(1)
+	a, b := go c.run(), go func() int { return 1 }()
+	v := <-go load(2)
+	show(go load(3), 4)
+	s := []<-chan int{go load(4), go load(5)}
+	x := <-go load(6) + <-go load(7)
+	for v := range go list() {
+	}
+	select {
+	case v := <-go load(8):
+	}
+	return go load[int](9).next()
+}

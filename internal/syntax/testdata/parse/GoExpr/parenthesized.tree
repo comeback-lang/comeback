@@ -1,0 +1,18 @@
+File package=main
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: `go` needs a call
+  at GoExpr/parenthesized.cb:4:10
+  |
+4 |     r := go (load(1))
+  |          ~~ `go` starts a goroutine, which makes one call
+  |             ^^^^^^^^^ the call stands in parentheses
+  |
+help: remove the parentheses
+  |
+4 |     r := go load(1)
+  |             ~~~~~~

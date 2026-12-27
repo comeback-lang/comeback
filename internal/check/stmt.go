@@ -125,7 +125,7 @@ func (c *checker) statement(node int32) {
 			if T := &c.info.Types; T.IsShared(x.typ) && T.IsNumeric(T.Elem(T.Underlying(x.typ))) {
 				// With the `*` the write would be refused.
 				d.Notes, d.Help = c.sharedNotes(n.A)
-			} else {
+			} else if !c.stillToCome(&d, n.A, x.typ, T.IsNumeric) {
 				c.starWanted(&d, n.A, x.typ, false, func(elem types.Type) bool { return T.IsNumeric(elem) })
 			}
 			c.report(d)
@@ -1334,13 +1334,15 @@ func (c *checker) several(x *operand, names int32, value int32, what string) boo
 		return false
 	}
 	c.defaultType(x)
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.AssignmentCount,
 		Message: plural(nl, what) + " cannot take 1 value",
 		Primary: diag.Label{Span: c.span(value), Text: "1 value"},
 		Related: []diag.Label{{Span: left, Text: plural(nl, what)}},
 		Notes:   []string{"each name on the left takes one value from the right; only a call that returns several values can fill several names"},
-	})
+	}
+	c.stillToCome(&d, value, x.typ, func(types.Type) bool { return nl == 2 })
+	c.report(d)
 	return false
 }
 
@@ -1847,6 +1849,15 @@ func (c *checker) exprStmt(node int32) {
 				c.report(d)
 				return
 			}
+			if in.Kind == syntax.NodeGoValue {
+				c.report(diag.Diagnostic{
+					Code:    diag.UnusedValue,
+					Message: "the channel that `" + c.text(inner) + "` gives is not used",
+					Primary: diag.Label{Span: c.span(n.A), Text: "in parentheses this is a value: a channel, on which the result of the call comes"},
+					Fixes:   []diag.Fix{{Span: c.span(n.A), Replacement: c.tree.Text(inner), Text: "to start the goroutine and nothing more, write the statement"}},
+				})
+				return
+			}
 			unused("`"+c.text(n.A)+"` is computed and never used", "a value by itself does nothing", []string{"assign it to a variable, or remove the statement"})
 		}
 	}
@@ -2272,13 +2283,15 @@ func (c *checker) caseValues(clauses int32) int {
 // caseOfAnotherType is the message on a `case` that was read as x at the node v and cannot be
 // compared with the value of its `switch`.
 func (c *checker) caseOfAnotherType(value int32, tag operand, v int32, x operand) diag.Diagnostic {
-	return diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.MismatchedTypes,
 		Message: "this `case` is " + c.kindOf(x) + ", but the `switch` compares values of type `" + c.typeName(tag.typ) + "`",
 		Primary: diag.Label{Span: c.span(v), Text: "this is " + c.kindOf(x)},
 		Related: []diag.Label{{Span: c.span(value), Text: "this is `" + c.typeName(tag.typ) + "`"}},
 		Notes:   []string{"each `case` is compared with the value of the `switch` using `==`, so they must be of one type"},
 	}
+	c.stillToCome(&d, value, tag.typ, func(elem types.Type) bool { return c.way(x, elem).state == wayFound })
+	return d
 }
 
 func (c *checker) switchStmt(node int32, label string) {
@@ -2362,6 +2375,7 @@ func (c *checker) switchStmt(node int32, label string) {
 						Related: []diag.Label{{Span: c.span(n.B), Text: "this is " + c.kindOf(tag)}},
 					}
 					c.oneValue(&d, n.B, tag.typ)
+					c.stillToCome(&d, n.B, tag.typ, func(types.Type) bool { return true })
 					c.report(d)
 				default:
 					if first, twice := seen["none"]; twice {

@@ -87,10 +87,11 @@ const (
 	NodeContinue
 	NodeFallthrough
 	NodeLabeled
-	NodeDefer  // the call is a NodeCall
-	NodeGo     // the call is a NodeCall
-	NodeSend   // `ch <- v`
-	NodeSelect // its cases are NodeCommCase
+	NodeDefer   // the call is a NodeCall
+	NodeGo      // the call is a NodeCall
+	NodeGoValue // `go f()` where a value is needed: a channel that brings what the call returns
+	NodeSend    // `ch <- v`
+	NodeSelect  // its cases are NodeCommCase
 	// NodeCommCase is one case of a `select`: the statement that sends or receives, which is a
 	// NodeSend, a NodeExprStmt or a NodeAssign, and the statements that run when it was chosen.
 	// Flag: FlagDefault for the default clause, which has no such statement.
@@ -231,7 +232,7 @@ func layout(kind NodeKind) [5]string {
 		return [5]string{"n:element"}
 	case NodeMapType:
 		return [5]string{"n:key", "n:value"}
-	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec, NodeDefer, NodeGo:
+	case NodeExprStmt, NodeParen, NodeUnary, NodeIncDec, NodeDefer, NodeGo, NodeGoValue:
 		return [5]string{"n:"}
 	case NodeAssign:
 		return [5]string{"l:left", "l:right"}
@@ -291,7 +292,7 @@ var nodeKindNames = [nodeKindCount]string{
 	NodeIf: "If", NodeFor: "For", NodeRange: "Range", NodeSwitch: "Switch", NodeCase: "Case",
 	NodeTypeSwitch: "TypeSwitch",
 	NodeReturn:     "Return", NodeBreak: "Break", NodeContinue: "Continue",
-	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer", NodeGo: "Go", NodeUnsafe: "Unsafe",
+	NodeFallthrough: "Fallthrough", NodeLabeled: "Labeled", NodeDefer: "Defer", NodeGo: "Go", NodeGoValue: "GoValue", NodeUnsafe: "Unsafe",
 	NodeSend: "Send", NodeSelect: "Select", NodeCommCase: "CommCase",
 	NodeIdent: "Ident", NodeInt: "Int", NodeFloat: "Float", NodeRune: "Rune", NodeString: "String",
 	NodeParen: "Paren", NodeUnary: "Unary", NodeBinary: "Binary", NodeCall: "Call",

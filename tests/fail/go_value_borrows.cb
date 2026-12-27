@@ -1,0 +1,25 @@
+package main
+
+func sum(xs []int) int { return len(xs) }
+
+func grows(xs inout var []int) int {
+	xs = append(xs, 1)
+	return len(xs)
+}
+
+type Counter struct{ n int }
+
+func (c inout Counter) next() int {
+	c.n++
+	return c.n
+}
+
+func lent(xs []int) <-chan int { return go sum(xs) }
+
+func main() {
+	ys := []int{1, 2}
+	b := go grows(&ys)
+	c := Counter{}
+	d := go c.next()
+	println(<-b or { 0 }, <-d or { 0 })
+}

@@ -579,6 +579,14 @@ Call the function in a statement of its own:
     func main() {
         greet()
     }
+
+The same holds for go greet() where a value is needed. It would be a channel on which the
+result comes, and here none does. As a statement, go greet() starts the goroutine, and a
+sync.WaitGroup tells when it has ended:
+
+    var wg sync.WaitGroup
+    wg.Go(func() { greet() })
+    wg.Wait()
 `},
 	{UnusedVariable, "a variable that is declared and never used", `
 A variable that a function declares must be read somewhere. A variable that is only
@@ -2555,6 +2563,11 @@ Example of the mistake:
 Remove the test:
 
     m := n
+
+Where the value is a channel, what was meant is most often what comes on it, which may be
+missing. Receive it, also for a channel that go gives:
+
+    page := <-go load(url) or { return }
 
 Go's form of if with a declaration takes a condition after a semicolon:
 
@@ -8414,6 +8427,12 @@ literal makes a view of what it owns:
 
 What the function needs as well is copied first, with clone, or shared: shared(cells) is a
 value that both read, and that is freed when the last of them is done with it.
+
+Where a value is needed, go load(url) is a channel on which the result comes. What the
+goroutine owned is gone by then, so a result that borrows from it cannot come, nor one that
+is lent. Have the goroutine return a value that owns what it holds:
+
+    r := go func() []int { return clone(largest(rows)) }()
 `},
 	{ChannelDirection, "a channel is used in the direction that its type leaves out", `
 The type of a channel says what may be done with it. A chan T sends and receives, a

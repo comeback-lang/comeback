@@ -1,0 +1,108 @@
+error[E1601]: `go head(xs)` cannot bring back what `head` lends
+  at fail/go_value_result_borrows.cb:57:10
+   |
+49 | func head(xs []int) []int from xs { return xs[:1] }
+   |      ~~~~ `head` is declared here
+  ...
+57 |     a := go head(xs)
+   |          ~~ the owner is gone when the goroutine has ended
+   |             ^^^^^^^^ the result stays a part of what the call was given, and has another owner
+   |
+note: a channel carries values that own what they hold, or share it
+help: start a function literal that returns a copy of it: `go func() []int { return clone(head(xs)) }()`
+
+error[E1601]: `go Page{}.first()` cannot bring back what `first` lends
+  at fail/go_value_result_borrows.cb:58:10
+   |
+ 7 | func (p Page) first() []int from p { return p.body[:1] }
+   |               ~~~~~ `first` is declared here
+  ...
+58 |     b := go Page{}.first()
+   |          ~~ the owner is gone when the goroutine has ended
+   |             ^^^^^^^^^^^^^^ the result stays a part of what the call was given, and has another owner
+   |
+note: a channel carries values that own what they hold, or share it
+help: start a function literal that returns a copy of it: `go func() []int { return clone(Page{}.first()) }()`
+
+error[E1601]: `go at([]File{}, 0)` cannot bring back what `at[File]` lends
+  at fail/go_value_result_borrows.cb:59:10
+   |
+51 | func at[T any](xs []T, i int) T from xs { return xs[i] }
+   |      ~~ `at[File]` is declared here
+  ...
+59 |     d := go at([]File{}, 0)
+   |          ~~ the owner is gone when the goroutine has ended
+   |             ^^^^^^^^^^^^^^^ the result stays a part of what the call was given, and has another owner
+   |
+note: a channel carries values that own what they hold, or share it
+help: call `at[File]` here, without `go`, or start a function literal that computes what is needed from it: `go func() T { ... }()`
+
+error[E1601]: `go rowOf(zs)` cannot bring back a `Row`, which borrows
+  at fail/go_value_result_borrows.cb:61:10
+   |
+45 | type Row view struct {
+   |      ~~~ `Row` is declared here, as a `view struct`
+  ...
+53 | func rowOf(xs []int) Row from xs { return Row{cells: xs} }
+   |      ~~~~~ `rowOf` is declared here
+  ...
+61 |     e := go rowOf(zs)
+   |          ~~ what it refers to is gone when the goroutine has ended
+   |             ^^^^^^^^^ this returns a `Row`
+   |
+note: a channel carries values that own what they hold, or share it
+help: return a value that owns its data, or start a function literal that makes one: `go func() T { ... }()`
+
+error[E1601]: `go book().page(0)` cannot bring back what `page` lends
+  at fail/go_value_result_borrows.cb:62:10
+   |
+22 | func (b Book) page(i int) Page? from b {
+   |               ~~~~ `page` is declared here
+  ...
+62 |     f := go book().page(0)
+   |          ~~ the owner is gone when the goroutine has ended
+   |             ^^^^^^^^^^^^^^ the result stays a part of what the call was given, and has another owner
+   |
+note: a channel carries values that own what they hold, or share it
+help: start a function literal that returns a copy of it: `go func() Page? { return clone(book().page(0) or return) }()`
+
+error[E1601]: `go book().file(0)` cannot bring back what `file` lends
+  at fail/go_value_result_borrows.cb:63:10
+   |
+29 | func (b Book) file(i int) File? from b {
+   |               ~~~~ `file` is declared here
+  ...
+63 |     g := go book().file(0)
+   |          ~~ the owner is gone when the goroutine has ended
+   |             ^^^^^^^^^^^^^^ the result stays a part of what the call was given, and has another owner
+   |
+note: a channel carries values that own what they hold, or share it
+help: call `file` here, without `go`, or start a function literal that computes what is needed from it: `go func() T { ... }()`
+
+error[E1601]: `go book().body(0)` cannot bring back what `body` lends
+  at fail/go_value_result_borrows.cb:64:10
+   |
+36 | func (b Book) body(i int) ([]int ! Fault) from b {
+   |               ~~~~ `body` is declared here
+  ...
+64 |     h := go book().body(0)
+   |          ~~ the owner is gone when the goroutine has ended
+   |             ^^^^^^^^^^^^^^ the result stays a part of what the call was given, and has another owner
+   |
+note: a channel carries values that own what they hold, or share it
+help: start a function literal that returns a copy of it: `go func() []int ! Fault { return clone(book().body(0) or return) }()`
+
+error[E1502]: `book().page(1)` lends a `Page` that stays in a value that no variable holds, and it may be absent
+  at fail/go_value_result_borrows.cb:66:5
+   |
+22 | func (b Book) page(i int) Page? from b {
+   |                                 ~~~~~~ what `page` returns borrows from `b`
+  ...
+66 |     go book().page(1)
+   |        ^^^^^^^^^^^^^^ this has to be unwrapped here, where the call is
+   |
+note: a borrow that may be absent is no value of its own: it is not stored or passed on, and only a function that says `from` itself returns it
+note: a `Page` holds a slice, which makes it a move type, so no copy of it is made either
+help: start a function literal that says what happens: `go func() { if v := book().page(1) { ... } }()`
+
+cb: found 8 errors; run `cb explain E1601` to read more about the first

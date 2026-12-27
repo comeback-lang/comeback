@@ -1,0 +1,56 @@
+error[E0403]: `go` cannot start the builtin `len`
+  at fail/go_value_starts_no_function.cb:5:10
+  |
+5 |     a := go len(xs)
+  |             ^^^ a goroutine starts with a function of the program
+  |
+help: to have a goroutine make the call, start a function literal that does: `go func() int { return len(xs) }()`
+help: call it without `go`
+  |
+5 |     a := go len(xs)
+  |          --
+
+error[E0403]: `go` cannot start the builtin `clone`
+  at fail/go_value_starts_no_function.cb:6:10
+  |
+6 |     b := go clone(xs)
+  |             ^^^^^ a goroutine starts with a function of the program
+  |
+help: to have a goroutine make the call, start a function literal that does: `go func() []int { return clone(xs) }()`
+help: call it without `go`
+  |
+6 |     b := go clone(xs)
+  |          --
+
+error[E0403]: `go` cannot start a conversion
+  at fail/go_value_starts_no_function.cb:7:10
+  |
+7 |     c := go int64(3)
+  |             ^^^^^^^^ this only computes a value
+  |
+help: compute it here
+  |
+7 |     c := go int64(3)
+  |          --
+
+error[E0403]: `go` cannot start the builtin `recover`
+  at fail/go_value_starts_no_function.cb:8:10
+  |
+8 |     d := go recover()
+  |             ^^^^^^^ a goroutine starts with a function of the program
+  |
+help: call it without `go`
+  |
+8 |     d := go recover()
+  |          --
+
+error[E0423]: the result of `append` must be assigned back to `xs`
+  at fail/go_value_starts_no_function.cb:9:10
+  |
+9 |     e := go append(xs, 1)
+  |             ^^^^^^^^^^^^^ `append` takes over `xs` and returns the slice that replaces it
+  |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+help: write `xs = append(xs, 1)` in a statement of its own, then use `xs`
+
+cb: found 5 errors; run `cb explain E0403` to read more about the first

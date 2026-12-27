@@ -91,27 +91,39 @@ func (c *checker) rangedOver(elem types.Type) bool {
 // starShape is starWanted for an argument of a builtin function, which op names. such is how the
 // builtin says what it takes.
 func (c *checker) starShape(d *diag.Diagnostic, node int32, t types.Type, op string, such string) bool {
+	takes := func(elem types.Type) bool { return c.shapeOf(elem, op, such) }
 	switch op {
-	case "`len`":
-		return c.starWanted(d, node, t, false, func(elem types.Type) bool { return c.counts(c.leading(elem), false) })
-	case "`cap`":
-		return c.starWanted(d, node, t, false, func(elem types.Type) bool { return c.counts(c.leading(elem), true) })
-	case "`make`":
-		return c.starWanted(d, node, t, false, func(elem types.Type) bool { return c.info.Types.IsInteger(elem) })
 	case "`append`", "`copy`", "`clear`", "`delete`":
 		// With the `*` the write would be refused.
-		kinds := map[string][]types.Kind{"`append`": {types.KindSlice}, "`copy`": {types.KindSlice}, "`clear`": {types.KindSlice, types.KindMap}, "`delete`": {types.KindMap}}
-		if t == types.Invalid || !c.info.Types.IsShared(t) || !c.oneKind(c.leading(t), kinds[op]...) {
+		if t == types.Invalid || !c.info.Types.IsShared(t) || !takes(t) {
 			return false
 		}
 		d.Notes, d.Help = c.sharedNotes(node)
 		return true
+	case "`len`", "`cap`", "`make`", "`append` with `...`", "`copy` from":
+		return c.starWanted(d, node, t, false, takes)
+	}
+	return false
+}
+
+// shapeOf reports whether a value of a type would do as the argument of a builtin function. op and such are
+// those of starShape.
+func (c *checker) shapeOf(t types.Type, op string, such string) bool {
+	T := &c.info.Types
+	of := c.leading(t)
+	switch op {
+	case "`len`", "`cap`":
+		return c.counts(of, op == "`cap`")
+	case "`make`":
+		return T.IsInteger(t)
+	case "`append`", "`copy`", "`pop`":
+		return c.oneKind(of, types.KindSlice)
+	case "`clear`":
+		return c.oneKind(of, types.KindSlice, types.KindMap)
+	case "`delete`":
+		return c.oneKind(of, types.KindMap)
 	case "`append` with `...`", "`copy` from":
-		return c.starWanted(d, node, t, false, func(elem types.Type) bool {
-			T := &c.info.Types
-			elem = c.leading(elem)
-			return T.Under(elem) == types.KindSlice && "~[]"+c.typeName(T.Elem(elem)) == such || T.Under(elem) == types.KindString && (such == "~[]byte" || such == "~[]uint8")
-		})
+		return T.Under(of) == types.KindSlice && "~[]"+c.typeName(T.Elem(of)) == such || T.Under(of) == types.KindString && (such == "~[]byte" || such == "~[]uint8")
 	}
 	return false
 }

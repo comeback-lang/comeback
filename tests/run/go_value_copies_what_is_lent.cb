@@ -1,0 +1,83 @@
+package main
+
+type Fault struct{ code int }
+
+func (f Fault) Error() string { return "fault" }
+
+type Page struct {
+	name  string
+	marks []int
+}
+
+type Book struct {
+	name  string
+	pages []Page
+	nums  []int
+}
+
+func (b inout Book) cleanup() {
+	// What the call lent is read before its owner is gone.
+	for i := range b.nums {
+		b.nums[i] = -1
+	}
+	println("closed", b.name)
+}
+
+func (b Book) first() int from b { return b.nums[0] }
+
+func (b Book) title() string from b { return b.name }
+
+func (b Book) number(i int) int? from b {
+	if i < len(b.nums) {
+		return b.nums[i]
+	}
+	return none
+}
+
+func (b Book) checked(i int) (int ! Fault) from b {
+	if i < len(b.nums) {
+		return b.nums[i]
+	}
+	return Fault{code: i}
+}
+
+func (b Book) page(i int) Page? from b {
+	if i < len(b.pages) {
+		return b.pages[i]
+	}
+	return none
+}
+
+func (b Book) marks(i int) ([]int ! Fault) from b {
+	if i < len(b.pages) {
+		return b.pages[i].marks
+	}
+	return Fault{code: i}
+}
+
+func book(name string) Book {
+	return Book{name: name, pages: []Page{Page{name: "one", marks: []int{7, 8}}}, nums: []int{4, 5}}
+}
+
+func at[T any](xs []T, i int) T from xs { return xs[i] }
+
+func main() {
+	// A type that is copied comes back as a copy, also where the call lends it.
+	println(<-go book("a").first() or { 0 })
+	println(<-go at([]int{1, 2}, 1) or { 0 })
+	println(<-go book("b").title() or { "" })
+	n := <-go book("c").number(1) or return
+	println(n or { 0 })
+	m := <-go book("d").number(2) or return
+	println(m == none)
+	k := <-go book("e").checked(3) or return
+	println(k or err { println("fault", err.code); 0 })
+	// Of anything else the goroutine makes a copy.
+	p := <-go func() Page? { return clone(book("f").page(0) or return) }() or return
+	q := p or return
+	println(q.name, len(q.marks))
+	r := <-go func() []int ! Fault { return clone(book("g").marks(1) or return) }() or return
+	println(len(r or err { println("fault", err.code); []int{} }))
+	s := <-go func() []int ! Fault { return clone(book("h").marks(0) or return) }() or return
+	println((s or { return })[1])
+}

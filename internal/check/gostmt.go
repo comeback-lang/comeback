@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strconv"
+
 	"github.com/comeback-lang/comeback/internal/constant"
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/source"
@@ -27,6 +29,7 @@ type going struct {
 	call    int32       // the NodeCall, or 0
 	callee  int32       // what it calls, without parentheses and without a list of type arguments
 	keyword source.Span // the word `go`
+	back    bool        // a value is needed where the `go` stands: the result comes on a channel
 	parts   []int32     // what is computed where the statement stands: see Info.Goes
 	// recv is, for the call of a method, the value that it is called on, and sel what the
 	// selector found.
@@ -70,13 +73,180 @@ func (c *checker) givenToGoroutine(node int32) bool {
 // goStmt checks `go f(...)`. The parser has made sure that it holds a call.
 func (c *checker) goStmt(node int32) {
 	n := c.tree.Node(node)
+	x, keyword, ok := c.startedCall(node)
+	if !ok {
+		return
+	}
+	call := c.info.Calls[c.strip(n.A)]
+	switch {
+	case x.mode == modeInvalid || x.mode == modeNoValue:
+	case call.Kind == CallConversion || call.Kind == CallToEnum:
+		c.nothingStarted(node, keyword, "`go` cannot start a conversion")
+	case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
+		c.startedError(node, keyword, x)
+	}
+}
+
+// goValue checks `go f(...)` where a value is needed. It is a channel to receive from, with room for
+// what f returns, which comes there when f has returned. The channel is closed then.
+func (c *checker) goValue(node int32) operand {
+	T := &c.info.Types
+	n := c.tree.Node(node)
+	told := len(c.diags)
+	x, keyword, ok := c.startedCall(node)
+	if !ok || x.mode == modeInvalid || len(c.diags) > told {
+		return invalid()
+	}
+	call := c.info.Calls[c.strip(n.A)]
+	text, name := c.text(n.A), "`"+c.text(c.tree.Node(c.strip(n.A)).A)+"`"
+	if c.tree.Node(c.strip(c.tree.Node(c.strip(n.A)).A)).Kind == syntax.NodeFuncLit {
+		name = "the function literal"
+	}
+	f, found := c.declared(call)
+	if found && f.Name != "" {
+		name = "`" + f.Name + "`"
+	}
+	d := diag.Diagnostic{
+		Code:    diag.NoValue,
+		Message: "`go " + text + "` brings nothing back: " + name + " returns no value",
+		Primary: diag.Label{Span: n.Span, Text: "a channel with the result is needed here"},
+		Related: []diag.Label{},
+		Notes:   []string{},
+		Help:    []string{},
+	}
+	if found && f.Decl != 0 && !f.Lit {
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(f.Decl).A), Text: name + " is declared here"})
+	}
+	switch {
+	case x.mode == modeNoValue:
+		does := "func() { " + text + " }"
+		if lit := c.strip(c.tree.Node(c.strip(n.A)).A); c.tree.Node(lit).Kind == syntax.NodeFuncLit && c.tree.ListLen(c.tree.Node(c.strip(n.A)).B) == 0 {
+			does = c.text(lit)
+		}
+		alone := "go " + text
+		if call.Kind == CallBuiltin && !c.startsAlone(c.strip(n.A), call.Builtin) {
+			alone = "go " + does + "()"
+		}
+		d.Help = append(d.Help, "to start it, write `"+alone+"` as a statement of its own", "to wait until it has ended, start it with a `sync.WaitGroup`: `wg.Go("+does+")`, and `wg.Wait()`")
+	case call.Kind == CallConversion || call.Kind == CallToEnum:
+		d.Code = diag.InvalidOperation
+		d.Message = "`go` cannot start a conversion"
+		d.Primary = diag.Label{Span: c.span(n.A), Text: "this only computes a value"}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: keyword.Start, End: c.span(n.A).Start}, Replacement: "", Text: "compute it here"}}
+	case T.Kind(x.typ) == types.KindTuple, T.Under(x.typ) == types.KindResult && T.Kind(T.Value(x.typ)) == types.KindTuple && T.Count(T.Value(x.typ)) > 1:
+		values := x.typ
+		if T.Kind(values) != types.KindTuple {
+			values = T.Value(x.typ)
+		}
+		d.Code = diag.MultipleValues
+		d.Message = "`go " + text + "` brings one value back, and " + name + " returns " + strconv.Itoa(T.Count(values))
+		d.Help = append(d.Help, "give the result a type of its own, a struct with a field for each value, or start a function literal that returns one: `go func() T { ... }()`")
+	case T.HoldsBorrow(x.typ):
+		view := c.viewIn(x.typ)
+		d.Code = diag.GoLends
+		d.Message = "`go " + text + "` cannot bring back " + c.a(x.typ) + ", which borrows"
+		d.Primary = diag.Label{Span: c.span(n.A), Text: "this returns " + c.a(view)}
+		d.Related = append(d.Related, diag.Label{Span: keyword, Text: "what it refers to is gone when the goroutine has ended"})
+		d.Related = append(d.Related, c.viewDeclared(view)...)
+		d.Notes = append(d.Notes, "a channel carries values that own what they hold, or share it")
+		d.Help = append(d.Help, "return a value that owns its data, or start a function literal that makes one: `go func() T { ... }()`")
+	case x.mode != modeValue && !T.IsCopy(x.typ):
+		c.lentToBringBack(node, x.typ, x.typ)
+		return invalid()
+	default:
+		// What is lent and copied comes back as a copy, as it does in `n := f()`.
+		return operand{mode: modeValue, typ: T.Chan(x.typ, types.ChanReceives)}
+	}
+	c.report(d)
+	return invalid()
+}
+
+// startsAlone reports whether `go` starts a builtin that yields nothing, as a statement, where call
+// is made with what stands there: see builtinStarted.
+func (c *checker) startsAlone(call int32, b Builtin) bool {
+	if b != BuiltinPrint && b != BuiltinPrintln && b != BuiltinPanic {
+		return false
+	}
+	args := c.tree.Node(call).B
+	for i := 0; i < c.tree.ListLen(args); i++ {
+		t := c.info.TypeOf[c.strip(c.tree.ListAt(args, i))]
+		if t != types.Invalid && (!c.info.Types.IsCopy(t) || c.info.Types.HoldsBorrow(t)) {
+			return false
+		}
+	}
+	return true
+}
+
+// lentToBringBack reports a `go`, where a value is needed, of a call that lends its result. typ is
+// the type of the call, and held that of what it lends, which typ may hold.
+func (c *checker) lentToBringBack(node int32, typ types.Type, held types.Type) {
+	call := c.strip(c.tree.Node(node).A)
+	text, name := c.text(c.tree.Node(node).A), "`"+c.text(c.tree.Node(call).A)+"`"
+	f, found := c.declared(c.info.Calls[call])
+	if found && f.Name != "" {
+		name = "`" + f.Name + "`"
+	}
+	start := c.tree.Node(node).Span.Start
+	d := diag.Diagnostic{
+		Code:    diag.GoLends,
+		Message: "`go " + text + "` cannot bring back what " + name + " lends",
+		Primary: diag.Label{Span: c.span(call), Text: "the result stays a part of what the call was given, and has another owner"},
+		Related: []diag.Label{{Span: source.Span{Start: start, End: start + len("go")}, Text: "the owner is gone when the goroutine has ended"}},
+		Notes:   []string{"a channel carries values that own what they hold, or share it"},
+	}
+	if found && f.Decl != 0 && !f.Lit {
+		d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(f.Decl).A), Text: name + " is declared here"})
+	}
+	switch copied := "clone(" + text + ")"; {
+	case !c.cloneable(held):
+		d.Help = []string{"call " + name + " here, without `go`, or start a function literal that computes what is needed from it: `go func() T { ... }()`"}
+	default:
+		if held != typ {
+			copied = "clone(" + text + " or return)"
+		}
+		d.Help = []string{"start a function literal that returns a copy of it: `go func() " + c.typeName(typ) + " { return " + copied + " }()`"}
+	}
+	c.report(d)
+}
+
+// stillToCome adds, to a message on a channel that is used as the value which comes on it, how that is
+// received, and reports whether node is such a channel. takes says whether a value of a type would do
+// there: where what comes would not either, the help is left out. A `go` is explained in any case.
+func (c *checker) stillToCome(d *diag.Diagnostic, node int32, t types.Type, takes func(elem types.Type) bool) bool {
+	T := &c.info.Types
+	if t == types.Invalid || !T.IsChan(t) || T.ChanDir(t) == types.ChanSends {
+		return false
+	}
+	node = c.strip(node)
+	if elem := T.Elem(T.Underlying(t)); c.tree.Node(node).Kind != syntax.NodeGoValue && !takes(elem) && !(c.wraps(elem) && c.inside(elem) != types.Invalid && takes(c.inside(elem))) {
+		return false
+	}
+	if n := c.tree.Node(node); n.Kind == syntax.NodeGoValue {
+		d.Notes = append(d.Notes, "`go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes")
+		d.Help = append(d.Help, "go on with something else, and receive the result where it is needed: `r := "+c.text(node)+"`, and later `<-r or { ... }`", "to wait for it here, call `"+c.text(n.A)+"` without `go`")
+		return true
+	}
+	d.Help = append(d.Help, "`"+c.text(node)+"` is a channel: `<-"+c.text(node)+" or { ... }` receives a value from it")
+	return true
+}
+
+// goesToPrintln reports whether `println` writes a value of a type.
+func (c *checker) goesToPrintln(t types.Type) bool {
+	T := &c.info.Types
+	return T.IsNumeric(t) || T.IsString(t) || T.IsBoolean(t)
+}
+
+// startedCall checks the call of a `go`, and what the goroutine is given for it. It returns what the call
+// yields, and the span of the word `go`. The last result says that a goroutine can make the call.
+func (c *checker) startedCall(node int32) (operand, source.Span, bool) {
+	n := c.tree.Node(node)
 	keyword := source.Span{Start: n.Span.Start, End: n.Span.Start + len("go")}
 	inner := c.strip(n.A)
 	if c.on.WASI {
 		c.cannotStart(keyword, "this starts a goroutine", "make the call without `go`")
 	}
 	outer := c.going
-	c.going = going{call: inner, callee: c.strip(c.tree.Node(inner).A), keyword: keyword, parts: []int32{}}
+	c.going = going{call: inner, callee: c.strip(c.tree.Node(inner).A), keyword: keyword, back: c.tree.Node(node).Kind == syntax.NodeGoValue, parts: []int32{}}
 	if n := c.tree.Node(c.going.callee); n.Kind == syntax.NodeIndex || n.Kind == syntax.NodeInstance {
 		if of := c.strip(n.A); c.tree.Node(of).Kind == syntax.NodeSelector {
 			c.going.callee = of // `x.M[T](...)`, or an element of a field, which selects no method
@@ -84,6 +254,7 @@ func (c *checker) goStmt(node int32) {
 	}
 	// One goroutine calls the literal, once.
 	c.onceArg = c.literalCalled(inner)
+	c.ask(inner, askGo, node)
 	told := len(c.diags)
 	x := c.expr(n.A)
 	c.onceArg = 0
@@ -92,7 +263,7 @@ func (c *checker) goStmt(node int32) {
 	call := c.info.Calls[inner]
 	if x.mode != modeInvalid && call.Kind == CallBuiltin && len(c.diags) == told {
 		if !c.builtinStarted(node, inner, call.Builtin, keyword) {
-			return
+			return x, keyword, false
 		}
 		n := c.tree.Node(inner)
 		for i := 0; i < c.tree.ListLen(n.B); i++ {
@@ -102,13 +273,7 @@ func (c *checker) goStmt(node int32) {
 		}
 	}
 	c.info.Goes[node] = parts
-	switch {
-	case x.mode == modeInvalid || x.mode == modeNoValue:
-	case call.Kind == CallConversion || call.Kind == CallToEnum:
-		c.nothingStarted(node, keyword, "`go` cannot start a conversion")
-	case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
-		c.startedError(node, keyword, x)
-	}
+	return x, keyword, true
 }
 
 // cannotStart reports what starts a goroutine on a target that has none. instead says what can be
@@ -141,6 +306,23 @@ func (c *checker) builtinStarted(node int32, call int32, b Builtin, keyword sour
 	name := "the builtin `" + builtinNames[b] + "`"
 	if b >= BuiltinAddr {
 		name = "`" + c.text(n.A) + "`" // as the file names the package
+	}
+	if c.tree.Node(node).Kind == syntax.NodeGoValue {
+		t := c.info.TypeOf[call]
+		if t == types.Invalid || c.info.Types.Kind(t) == types.KindTuple {
+			return true // nothing comes back, which is reported
+		}
+		d := diag.Diagnostic{
+			Code:    diag.InvalidOperation,
+			Message: "`go` cannot start " + name,
+			Primary: diag.Label{Span: c.span(n.A), Text: "a goroutine starts with a function of the program"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: keyword.Start, End: c.span(call).Start}, Replacement: "", Text: "call it without `go`"}},
+		}
+		if b != BuiltinRecover && !c.info.Types.IsUntyped(t) {
+			d.Help = []string{"to have a goroutine make the call, start a function literal that does: `go func() " + c.typeName(t) + " { return " + c.text(call) + " }()`"}
+		}
+		c.report(d)
+		return false
 	}
 	switch b {
 	case BuiltinPrint, BuiltinPrintln, BuiltinPanic:
@@ -411,6 +593,26 @@ func (c *checker) staysThere(node int32) ([]int32, bool) {
 	}
 }
 
+// literal writes a function literal that makes the call of the `go` being checked, as text writes it
+// and as the `go` needs it: with the result, where that comes back.
+func (g *going) literal(c *checker, text string) string {
+	if !g.back {
+		return "go func() { " + text + " }()"
+	}
+	T, result := &c.info.Types, "T"
+	if sig := T.Underlying(c.info.TypeOf[g.callee]); T.Kind(sig) == types.KindFunc {
+		switch results := T.Results(sig); T.Count(results) {
+		case 0:
+			return "go func() { " + text + " }()"
+		case 1:
+			result = c.typeName(T.At(results, 0))
+		default:
+			result = c.typeName(results)
+		}
+	}
+	return "go func() " + result + " { return " + text + " }()"
+}
+
 // lentToGoroutine reports an argument that the call may write: `go fill(&buf)`.
 func (c *checker) lentToGoroutine(x operand, p Object, name string) {
 	T := &c.info.Types
@@ -426,7 +628,7 @@ func (c *checker) lentToGoroutine(x operand, p Object, name string) {
 	with := func(variable string) string {
 		call := c.span(c.going.call)
 		before := c.tree.File.Slice(source.Span{Start: call.Start, End: arg.Start})
-		return "`go func() { " + shortened(before+"&"+variable+c.tree.File.Slice(source.Span{Start: arg.End, End: call.End})) + " }()`"
+		return "`" + c.going.literal(c, shortened(before+"&"+variable+c.tree.File.Slice(source.Span{Start: arg.End, End: call.End}))) + "`"
 	}
 	d := diag.Diagnostic{
 		Code:    diag.GoLends,
@@ -504,7 +706,7 @@ func (c *checker) copyStarted(x operand, sel types.Selection, name string) {
 		Primary: diag.Label{Span: c.span(x.node), Text: c.a(x.typ) + " is copied, so the goroutine gets one of its own"},
 		Related: []diag.Label{},
 		Notes:   []string{"two goroutines never share a variable, so what this one changes in its copy is seen by nobody. In Go both would use `" + text + "` at once"},
-		Help:    []string{"to give the goroutine a copy that it may change, make one before the `go` statement, `" + mine + " := " + text + "`, and start a function literal that uses it: `go func() { " + mine + "." + name + args + " }()`. This function does not see what becomes of it"},
+		Help:    []string{"to give the goroutine a copy that it may change, make one before the `go` statement, `" + mine + " := " + text + "`, and start a function literal that uses it: `" + c.going.literal(c, mine+"."+name+args) + "`. This function does not see what becomes of it"},
 	}
 	if decl := c.info.Funcs[sel.Method.Func].Decl; sel.Kind == types.MethodSel && decl != 0 {
 		d.Related = append(d.Related, diag.Label{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `inout`"})

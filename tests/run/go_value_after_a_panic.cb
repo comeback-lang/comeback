@@ -1,0 +1,19 @@
+package main
+
+func third(xs []int) (n int) {
+	defer func() {
+		if recover() != none {
+			n = -1
+		}
+	}()
+	return xs[2]
+}
+
+func main() {
+	// A panic that is recovered in the goroutine leaves the named results as they are, and they come.
+	a, b := go third([]int{1, 2, 3}), go third([]int{1})
+	println(<-a or { 0 }, <-b or { 0 })
+	c := go func(xs []int) int { return xs[0] }([]int{})
+	// One that nothing recovers ends the program, so nothing else can come from there.
+	println(<-c or { 0 })
+}

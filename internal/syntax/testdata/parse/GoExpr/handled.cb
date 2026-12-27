@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	a := <-go load(1) or return
+	b := <-go load(2) or { 0 }
+	c := (<-go load(3) or return) or f { 0 }
+	d := go load(4) or { 0 }
+}

@@ -1,0 +1,39 @@
+error[E0701]: `xs` cannot be given to a goroutine: that would move it out of the parameter `xs`, which the caller lent
+  at fail/go_value_borrows.cb:17:48
+   |
+17 | func lent(xs []int) <-chan int { return go sum(xs) }
+   |           ~~ `xs` is declared in the default mode, which borrows it from the caller
+   |                                         ~~ the goroutine may run on when this function has returned
+   |                                                ^^ a `[]int` is moved, not copied
+   |
+note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: to give the goroutine a copy, write `clone(xs)` in the call
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E1601]: `go` cannot lend `ys` to a goroutine
+  at fail/go_value_borrows.cb:21:16
+   |
+ 5 | func grows(xs inout var []int) int {
+   |            ~~ `xs` of `grows` is `inout`
+  ...
+21 |     b := go grows(&ys)
+   |          ~~ the function goes on while the goroutine runs, and may return before it
+   |                   ^^^ the call would write what this function still has
+   |
+note: an `inout` parameter borrows a variable of the caller for as long as the call runs, and nothing else uses the variable meanwhile. Nobody waits for a goroutine, so it owns what it writes
+help: to give the goroutine `ys`, start a function literal that uses it: `go func() int { return grows(&ys) }()`. The literal takes `ys` over
+
+error[E0818]: `next` changes what it is called on, and a goroutine would change a copy of `c`
+  at fail/go_value_borrows.cb:23:10
+   |
+12 | func (c inout Counter) next() int {
+   |               ~~~~~~~ `next` takes its receiver by `inout`
+  ...
+23 |     d := go c.next()
+   |             ^ a `Counter` is copied, so the goroutine gets one of its own
+   |
+note: two goroutines never share a variable, so what this one changes in its copy is seen by nobody. In Go both would use `c` at once
+help: to give the goroutine a copy that it may change, make one before the `go` statement, `mine := c`, and start a function literal that uses it: `go func() int { return mine.next() }()`. This function does not see what becomes of it
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

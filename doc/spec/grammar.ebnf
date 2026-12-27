@@ -332,7 +332,7 @@ FallthroughStmt = "fallthrough" .
 
 // The expression of a "go" and of a "defer" must be a call. Its function and its arguments
 // are computed where the statement stands. The call of a "go" runs in a goroutine of its own,
-// that of a "defer" when the function returns.
+// that of a "defer" when the function returns. Where a value is needed, a "go" is a GoExpr.
 
 GoStmt    = "go" Expression .
 DeferStmt = "defer" Expression .
@@ -387,7 +387,7 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 //
 // "or" handles the primary expression on its left when that is absent or an error, and
 // binds tighter than every operator, the prefix operators included: in -n(k) or { 0 }
-// the "-" negates what the "or" yields. Only a receive is handled as a whole: in
+// the "-" negates what the "or" yields. Only a receive and a "go" are handled as a whole: in
 // <-ch or return the "or" handles what is received. Its handler always shows where it ends.
 //
 // As a prefix, "&" borrows a place and "*" reaches the value a pointer owns. Before an
@@ -396,14 +396,20 @@ RangeClause = [ ExpressionList "=" | IdentifierList ":=" ] "range" Expression .
 
 Expression = UnaryExpr | Expression binary_op Expression .
 UnaryExpr  = OrExpr | unary_op UnaryExpr .
-OrExpr     = ( PrimaryExpr | ReceiveExpr ) { "or" OrHandler } .
+OrExpr     = ( PrimaryExpr | ReceiveExpr | GoExpr ) { "or" OrHandler } .
 OrHandler  = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
 
 // <-ch receives from a channel. <-chan starts a type, so a conversion to one has
 // parentheses: (<-chan int)(ch).
 
 ReceiveExpr    = "<-" ChannelOperand .
-ChannelOperand = PrimaryExpr | ReceiveExpr | unary_op ChannelOperand .
+ChannelOperand = PrimaryExpr | ReceiveExpr | GoExpr | unary_op ChannelOperand .
+
+// The operand of a "go" must be a call, which runs in a goroutine of its own. The value is a
+// channel on which the result of the call comes: r := go load(url), and later <-r or return.
+// A statement that begins with "go" is a GoStmt.
+
+GoExpr = "go" PrimaryExpr .
 
 binary_op = "||" | "&&" | rel_op | add_op | mul_op .
 rel_op    = "==" | "!=" | "<" | "<=" | ">" | ">=" .

@@ -1,0 +1,10 @@
+package main
+
+func load(n int) int { return n }
+
+var early = go load(1)
+
+func main() {
+	later := go load(2)
+	println(<-early or { 0 }, <-later or { 0 })
+}

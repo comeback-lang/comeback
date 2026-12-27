@@ -1,0 +1,131 @@
+File package=main
+  VarDecl
+    VarSpec
+      names:
+        Ident early
+      values:
+        GoValue
+          Call
+            function: Ident load
+            arguments:
+              Int 1
+  FuncDecl
+    name: Ident main
+    signature: Signature
+    body: Block
+      Assign :=
+        left:
+          Ident r
+        right:
+          GoValue
+            Call
+              function: Ident load
+              arguments:
+                Int 1
+      Assign :=
+        left:
+          Ident a
+          Ident b
+        right:
+          GoValue
+            Call
+              function: Selector
+                operand: Ident c
+                name: Ident run
+          GoValue
+            Call
+              function: FuncLit
+                signature: Signature
+                  results:
+                    Param
+                      type: Ident int
+                body: Block
+                  Return
+                    Int 1
+      Assign :=
+        left:
+          Ident v
+        right:
+          Unary <-
+            GoValue
+              Call
+                function: Ident load
+                arguments:
+                  Int 2
+      ExprStmt
+        Call
+          function: Ident show
+          arguments:
+            GoValue
+              Call
+                function: Ident load
+                arguments:
+                  Int 3
+            Int 4
+      Assign :=
+        left:
+          Ident s
+        right:
+          CompositeLit
+            type: SliceType
+              element: ChanType receives
+                element: Ident int
+            elements:
+              GoValue
+                Call
+                  function: Ident load
+                  arguments:
+                    Int 4
+              GoValue
+                Call
+                  function: Ident load
+                  arguments:
+                    Int 5
+      Assign :=
+        left:
+          Ident x
+        right:
+          Binary +
+            Unary <-
+              GoValue
+                Call
+                  function: Ident load
+                  arguments:
+                    Int 6
+            Unary <-
+              GoValue
+                Call
+                  function: Ident load
+                  arguments:
+                    Int 7
+      Range :=
+        variables:
+          Ident v
+        over: GoValue
+          Call
+            function: Ident list
+        body: Block
+      Select
+        cases:
+          CommCase
+            operation: Assign :=
+              left:
+                Ident v
+              right:
+                Unary <-
+                  GoValue
+                    Call
+                      function: Ident load
+                      arguments:
+                        Int 8
+      Return
+        GoValue
+          Call
+            function: Selector
+              operand: Call
+                function: Index
+                  operand: Ident load
+                  index: Ident int
+                arguments:
+                  Int 9
+              name: Ident next

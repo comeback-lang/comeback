@@ -29,7 +29,7 @@ func precedence(k Kind) int {
 func (p *parser) startsExpression(tok Token) bool {
 	switch tok.Kind {
 	case Ident, Int, Float, Imaginary, Rune, String, LeftParen, LeftBracket, Map, Struct,
-		Func, Chan, Interface, Add, Sub, Not, Xor, Mul, And, Arrow, Tilde:
+		Func, Chan, Interface, Add, Sub, Not, Xor, Mul, And, Arrow, Tilde, Go:
 		return true
 	}
 	return false
@@ -69,14 +69,15 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 }
 
 // UnaryExpr      = OrExpr | unary_op UnaryExpr .
-// OrExpr         = ( PrimaryExpr | ReceiveExpr ) { "or" OrHandler } .
+// OrExpr         = ( PrimaryExpr | ReceiveExpr | GoExpr ) { "or" OrHandler } .
 // ReceiveExpr    = "<-" ChannelOperand .
-// ChannelOperand = PrimaryExpr | ReceiveExpr | unary_op ChannelOperand .
+// ChannelOperand = PrimaryExpr | ReceiveExpr | GoExpr | unary_op ChannelOperand .
+// GoExpr         = "go" PrimaryExpr .
 // OrHandler      = "return" | BreakStmt | ContinueStmt | [ identifier ] Block .
 //
 // `or` handles the primary expression on its left and binds tighter than every
 // operator, the prefix operators included: in `-count(k) or { 0 }` the `-` negates
-// what the `or` yields. Only a receive is handled as a whole: in `<-ch or return` the `or`
+// what the `or` yields. Only a receive and a `go` are handled as a whole: in `<-ch or return` the `or`
 // handles what is received. A handler always shows where it ends, so `or` can stand inside
 // any expression. Two operands never stand side by side, so after an operand `or` is
 // the keyword and not a name.
@@ -273,6 +274,9 @@ func (p *parser) prefixed(what string, received bool) (int32, bool) {
 		}
 		span := source.Span{Start: tok.Span.Start, End: p.tree.Nodes[operand].Span.End}
 		return p.add(Node{Kind: NodeUnary, Op: tok.Kind, Span: span, A: operand}), true
+	case Go:
+		// An `or` that follows would handle the channel, which is always there.
+		return p.goCall(NodeGoValue, func() (int32, bool) { return p.prefixed("a call", true) })
 	case Tilde:
 		p.fail(diag.Diagnostic{
 			Code:    diag.UnexpectedToken,

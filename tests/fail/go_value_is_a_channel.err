@@ -1,0 +1,141 @@
+error[E0402]: `go load(1)` is of type `<-chan int`, but variable `r` is `int`
+  at fail/go_value_is_a_channel.cb:9:14
+  |
+9 |     var r int = go load(1)
+  |           ~~~ variable `r` is declared here
+  |                 ^^^^^^^^^^ expected `int`, found `<-chan int`
+  |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(1)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(1)` without `go`
+
+error[E0422]: `println` cannot write `go load(1)`, which is of type `<-chan int`
+  at fail/go_value_is_a_channel.cb:10:10
+   |
+10 |     println(go load(1))
+   |             ^^^^^^^^^^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(1)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(1)` without `go`
+
+error[E0402]: `go load(2)` is of type `<-chan int`, but parameter `n` of `show` is `int`
+  at fail/go_value_is_a_channel.cb:11:7
+   |
+ 5 | func show(n int) { println(n) }
+   |           ~ parameter `n` of `show` is declared here
+  ...
+11 |     show(go load(2))
+   |          ^^^^^^^^^^ expected `int`, found `<-chan int`
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(2)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(2)` without `go`
+
+error[E0401]: `go load(1) + 2` mixes two types: `<-chan int` and an integer constant
+  at fail/go_value_is_a_channel.cb:12:18
+   |
+12 |     a := go load(1) + 2
+   |          ~~~~~~~~~~ this is `<-chan int`
+   |                     ^ `+` needs both sides to be of one type
+   |                       ~ this is an integer constant
+   |
+note: comeback, like Go, never converts between types by itself
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(1)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(1)` without `go`
+
+error[E0503]: `go load(1)` is always there, so `or` has nothing to handle
+  at fail/go_value_is_a_channel.cb:13:18
+   |
+13 |     b := go load(1) or { return }
+   |          ~~~~~~~~~~ this is `<-chan int`, which is neither an optional nor a result
+   |                     ^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+help: receive from the channel, and handle that nothing comes
+   |
+13 |     b := <-go load(1) or { return }
+   |          ++
+
+error[E0422]: the length given to `make` must be an integer, and `go load(3)` is of type `<-chan int`
+  at fail/go_value_is_a_channel.cb:14:19
+   |
+14 |     c := make([]int, go load(3))
+   |                      ^^^^^^^^^^ not an integer
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(3)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(3)` without `go`
+
+error[E0418]: an index must be an integer, and `go load(1)` is of type `<-chan int`
+  at fail/go_value_is_a_channel.cb:15:10
+   |
+15 |     d := xs[go load(1)]
+   |             ^^^^^^^^^^ not an integer
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(1)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(1)` without `go`
+
+error[E0401]: `later > 3` mixes two types: `<-chan int` and an integer constant
+  at fail/go_value_is_a_channel.cb:17:11
+   |
+17 |     if later > 3 {
+   |        ~~~~~ this is `<-chan int`
+   |              ^ `>` needs both sides to be of one type
+   |                ~ this is an integer constant
+   |
+note: comeback, like Go, never converts between types by itself
+help: `later` is a channel: `<-later or { ... }` receives a value from it
+
+error[E0422]: `println` cannot write `later`, which is of type `<-chan int`
+  at fail/go_value_is_a_channel.cb:20:10
+   |
+20 |     println(later)
+   |             ^^^^^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: `later` is a channel: `<-later or { ... }` receives a value from it
+
+error[E0503]: `later` is always there, so `or` has nothing to handle
+  at fail/go_value_is_a_channel.cb:21:13
+   |
+21 |     e := later or { 0 }
+   |          ~~~~~ this is `<-chan int`, which is neither an optional nor a result
+   |                ^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+help: receive from the channel, and handle that nothing comes
+   |
+21 |     e := <-later or { 0 }
+   |          ++
+
+error[E0402]: `later` is of type `<-chan int`, but variable `r` is `int`
+  at fail/go_value_is_a_channel.cb:22:6
+   |
+ 9 |     var r int = go load(1)
+   |         ~ variable `r` is declared here
+  ...
+22 |     r = later
+   |         ^^^^^ expected `int`, found `<-chan int`
+   |
+help: `later` is a channel: `<-later or { ... }` receives a value from it
+
+error[E0403]: `++` needs a number, and `later` is of type `<-chan int`
+  at fail/go_value_is_a_channel.cb:23:2
+   |
+23 |     later++
+   |     ^^^^^^^ `++` adds 1 to a number, and `--` takes 1 away
+   |
+help: `later` is a channel: `<-later or { ... }` receives a value from it
+
+error[E0422]: `println` cannot write `c`, which is of type `[]int`
+  at fail/go_value_is_a_channel.cb:24:19
+   |
+24 |     println(r, a, b, c, d, e)
+   |                      ^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+help: write its parts one by one
+
+cb: found 13 errors; run `cb explain E0402` to read more about the first

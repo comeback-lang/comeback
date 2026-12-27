@@ -1,0 +1,27 @@
+package main
+
+type Page struct{ lines []string }
+
+func (p Page) show() { println(len(p.lines)) }
+
+func save() {}
+
+func split() (int, string) { return 1, "a" }
+
+func maySave(n int) (! string) {
+	if n == 0 {
+		return "nothing to save"
+	}
+	return
+}
+
+func main() {
+	a := go save()
+	b := go split()
+	c := go func() { save() }()
+	d := go func(n int) { println(n) }(3)
+	e := go Page{}.show()
+	f := go println("x")
+	g := go maySave(1)
+	println(a, b, c, d, e, f, g)
+}

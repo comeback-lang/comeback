@@ -6,6 +6,7 @@ const (
 	goGiven = "Goroutines: what a `go` statement gives"
 	goOwns  = "Goroutines: what the goroutine owns"
 	goCall  = "Goroutines: the call of the statement"
+	goValue = "Goroutines: the result of the call, on a channel"
 	goRuns  = "Goroutines: when they run, and how the program ends"
 	goWhere = "Goroutines: the threads they run on"
 )
@@ -69,6 +70,27 @@ var runtimeRules = []bodyRule{
 		section: goCall, rule: "What the call returns is dropped, but an error is not: it is handled in a function literal, or discarded there in writing",
 		accepts: []use{{"go_takes_over_what_the_call_needs", "go count(1, 2, len(\"abc\"))"}},
 		fails:   []string{"go_error_that_nobody_sees"},
+	},
+
+	// ---- The result.
+	{
+		section: goValue, rule: "Where a value is needed, `go` and a call are a channel to receive from. The result of the call comes on it, an error or `none` as well, and then the channel is closed. The call is the call of a statement, computed in the same way, and the goroutine ends though nobody receives",
+		accepts: []use{
+			{"go_value_brings_the_result", "sum := go add(next(&n), next(&n))"}, {"go_value_brings_the_result", "println(\"a second\", <-r == none, <-r == none)"}, {"go_value_brings_the_result", "got := (<-go fetch(n) or return) or f {"},
+			{"go_value_brings_the_result", "sure := <-go positive(5) or return"}, {"go_value_brings_the_result", "println(<-go load(\"d\", 4).title() or { \"\" })"}, {"go_value_in_other_places", "var later = go load(4)"}, {"go_value_in_other_places", "return go f()"},
+			{"go_value_in_other_places", "case v := <-go load(7):"}, {"go_value_in_other_places", "for js := range go jobs(3) {"}, {"go_value_nobody_receives", "_ = go open(\"dropped at once\", ended)"},
+		},
+		fails: []string{"go_value_is_a_channel", "go_value_needs_a_call", "go_value_not_called", "go_value_twice", "go_value_in_parentheses", "go_value_starts_no_function", "go_value_borrows", "go_value_used_afterwards", "go_value_on_wasi", "go_value_used_as_the_result", "go_value_asked_whether_it_is_there"},
+	},
+	{
+		section: goValue, rule: "The call returns one value, which owns what it holds or shares it. What it lends comes back where its type is copied",
+		accepts: []use{{"go_value_in_other_places", "for js := range go jobs(3) {"}, {"go_value_copies_what_is_lent", "println(<-go book(\"a\").first() or { 0 })"}, {"go_value_copies_what_is_lent", "k := <-go book(\"e\").checked(3) or return"}},
+		fails:   []string{"go_value_without_a_result", "go_value_result_borrows"},
+	},
+	{
+		section: goValue, rule: "A goroutine that recovers a panic returns its named results, and they come. A panic that nothing recovers ends the program, so nobody waits for a result that cannot come",
+		accepts:     []use{{"go_value_after_a_panic", "println(<-a or { 0 }, <-b or { 0 })"}},
+		onlyAccepts: "no form of a program is refused for it",
 	},
 
 	// ---- The runs.

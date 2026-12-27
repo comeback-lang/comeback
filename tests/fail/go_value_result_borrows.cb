@@ -1,0 +1,68 @@
+package main
+
+type Page struct {
+	body []int
+}
+
+func (p Page) first() []int from p { return p.body[:1] }
+
+type File struct{ name string }
+
+func (f inout File) cleanup() {}
+
+type Fault struct{ code int }
+
+func (f Fault) Error() string { return "fault" }
+
+type Book struct {
+	pages []Page
+	files []File
+}
+
+func (b Book) page(i int) Page? from b {
+	if i < len(b.pages) {
+		return b.pages[i]
+	}
+	return none
+}
+
+func (b Book) file(i int) File? from b {
+	if i < len(b.files) {
+		return b.files[i]
+	}
+	return none
+}
+
+func (b Book) body(i int) ([]int ! Fault) from b {
+	if i < len(b.pages) {
+		return b.pages[i].body
+	}
+	return Fault{code: i}
+}
+
+func book() Book { return Book{pages: []Page{}, files: []File{}} }
+
+type Row view struct {
+	cells []int
+}
+
+func head(xs []int) []int from xs { return xs[:1] }
+
+func at[T any](xs []T, i int) T from xs { return xs[i] }
+
+func rowOf(xs []int) Row from xs { return Row{cells: xs} }
+
+func main() {
+	xs := []int{1, 2}
+	a := go head(xs)
+	b := go Page{}.first()
+	d := go at([]File{}, 0)
+	zs := []int{1, 2}
+	e := go rowOf(zs)
+	f := go book().page(0)
+	g := go book().file(0)
+	h := go book().body(0)
+	// Nobody takes what this one finds.
+	go book().page(1)
+	println(len(a), len(b), len(d), len(e), len(f), len(g), len(h))
+}

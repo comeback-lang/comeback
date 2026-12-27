@@ -1,0 +1,36 @@
+error[E0101]: `defer` needs a call
+  at fail/go_value_needs_a_call.cb:8:8
+  |
+8 |     defer go load(1)
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^^^^ this starts a goroutine, and is no call
+  |
+help: to start the goroutine when the function returns, defer a function literal: `defer func() { go load(1) }()`
+
+error[E0101]: `defer` needs a call
+  at fail/go_value_needs_a_call.cb:9:8
+  |
+9 |     defer (go load(1))
+  |     ~~~~~ `defer` runs a call when the function around it returns
+  |           ^^^^^^^^^^^^ this starts a goroutine, and is no call
+  |
+help: to start the goroutine when the function returns, defer a function literal: `defer func() { go load(1) }()`
+
+error[E0101]: `go` needs a call
+  at fail/go_value_needs_a_call.cb:10:10
+   |
+10 |     a := go 3
+   |          ~~ `go` starts a goroutine, which makes one call
+   |             ^ this is not a call
+
+error[E0101]: `go` needs a call
+  at fail/go_value_needs_a_call.cb:11:10
+   |
+11 |     b := go load(1).size
+   |          ~~ `go` starts a goroutine, which makes one call
+   |             ^^^^^^^^^^^^ this is a part of what the call returns, or a method that is not called
+   |
+help: for a part of the result, start the call and receive its result first: `r := go load(1)`, and later `(<-r or { ... }).size`
+help: to call a method on the result, write `go load(1).size()`
+
+cb: found 4 errors; run `cb explain E0101` to read more about the first

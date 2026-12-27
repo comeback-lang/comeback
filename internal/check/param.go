@@ -510,6 +510,7 @@ func (c *checker) badShapeFor(node int32, typ types.Type, message string, label 
 		c.shapeless(&d, typ, op, such, reason)
 	}
 	c.onlyUnderLock(&d, node, typ)
+	c.stillToCome(&d, node, typ, func(elem types.Type) bool { return c.shapeOf(elem, op, such) })
 	c.report(d)
 	return invalid()
 }

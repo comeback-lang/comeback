@@ -1,0 +1,13 @@
+error[E0101]: `go` needs a call
+  at fail/go_value_in_parentheses.cb:6:10
+  |
+6 |     r := go (load(1))
+  |          ~~ `go` starts a goroutine, which makes one call
+  |             ^^^^^^^^^ the call stands in parentheses
+  |
+help: remove the parentheses
+  |
+6 |     r := go load(1)
+  |             ~~~~~~
+
+cb: found 1 error; run `cb explain E0101` to read more about it

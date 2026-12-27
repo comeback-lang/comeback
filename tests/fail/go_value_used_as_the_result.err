@@ -1,0 +1,288 @@
+error[E0402]: `go count(1)` is of type `<-chan int`, but the result of `later` is `int?`
+  at fail/go_value_used_as_the_result.cb:34:28
+   |
+34 | func later() int? { return go count(1) }
+   |              ~~~~ the result of `later` is declared here
+   |                            ^^^^^^^^^^^ expected `int?`, found `<-chan int`
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go count(1)`, and later `<-r or { ... }`
+help: to wait for it here, call `count(1)` without `go`
+
+error[E0402]: `go count(1)` is of type `<-chan int`, but the result of `soon` is `int ! Fault`
+  at fail/go_value_used_as_the_result.cb:36:34
+   |
+36 | func soon() int ! Fault { return go count(1) }
+   |                                  ^^^^^^^^^^^ expected `int ! Fault`, found `<-chan int`
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go count(1)`, and later `<-r or { ... }`
+help: to wait for it here, call `count(1)` without `go`
+
+error[E0219]: `<-chan Page` has no field or method `title`
+  at fail/go_value_used_as_the_result.cb:40:15
+   |
+40 |     println(page.title, page.size(), page.author)
+   |                  ^^^^^ nothing in `<-chan Page` has this name
+   |
+note: `<-chan Page` has no fields and no methods
+help: `page` is a channel: `<-page or { ... }` receives a value from it
+
+error[E0219]: `<-chan Page` has no field or method `size`
+  at fail/go_value_used_as_the_result.cb:40:27
+   |
+40 |     println(page.title, page.size(), page.author)
+   |                              ^^^^ nothing in `<-chan Page` has this name
+   |
+note: `<-chan Page` has no fields and no methods
+help: `page` is a channel: `<-page or { ... }` receives a value from it
+
+error[E0219]: `<-chan Page` has no field or method `author`
+  at fail/go_value_used_as_the_result.cb:40:40
+   |
+40 |     println(page.title, page.size(), page.author)
+   |                                           ^^^^^^ nothing in `<-chan Page` has this name
+   |
+note: `<-chan Page` has no fields and no methods
+
+error[E0219]: `<-chan (Page ! Fault)` has no field or method `title`
+  at fail/go_value_used_as_the_result.cb:42:16
+   |
+42 |     println(maybe.title)
+   |                   ^^^^^ nothing in `<-chan (Page ! Fault)` has this name
+   |
+note: `<-chan (Page ! Fault)` has no fields and no methods
+help: `maybe` is a channel: `<-maybe or { ... }` receives a value from it
+
+error[E0411]: 2 variables cannot take 1 value
+  at fail/go_value_used_as_the_result.cb:43:16
+   |
+43 |     known, err := go fetch(2)
+   |     ~~~~~~~~~~ 2 variables
+   |                   ^^^^^^^^^^^ 1 value
+   |
+note: each name on the left takes one value from the right; only a call that returns several values can fill several names
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go fetch(2)`, and later `<-r or { ... }`
+help: to wait for it here, call `fetch(2)` without `go`
+
+error[E0411]: 3 variables cannot take 1 value
+  at fail/go_value_used_as_the_result.cb:44:26
+   |
+44 |     first, second, third := go fetch(3)
+   |     ~~~~~~~~~~~~~~~~~~~~ 3 variables
+   |                             ^^^^^^^^^^^ 1 value
+   |
+note: each name on the left takes one value from the right; only a call that returns several values can fill several names
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go fetch(3)`, and later `<-r or { ... }`
+help: to wait for it here, call `fetch(3)` without `go`
+
+error[E0402]: `go load(2)` is of type `<-chan Page`, but parameter `p` of `show` is `Page?`
+  at fail/go_value_used_as_the_result.cb:45:7
+   |
+30 | func show(p Page?) {}
+   |           ~ parameter `p` of `show` is declared here
+  ...
+45 |     show(go load(2))
+   |          ^^^^^^^^^^ expected `Page?`, found `<-chan Page`
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(2)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(2)` without `go`
+
+error[E0402]: `page` is of type `<-chan Page`, but parameter `p` of `show` is `Page?`
+  at fail/go_value_used_as_the_result.cb:46:7
+   |
+30 | func show(p Page?) {}
+   |           ~ parameter `p` of `show` is declared here
+  ...
+46 |     show(page)
+   |          ^^^^ expected `Page?`, found `<-chan Page`
+   |
+help: `page` is a channel: `<-page or { ... }` receives a value from it
+
+error[E0606]: `<-chan Page` does not implement `Sized`: it has no method `size`
+  at fail/go_value_used_as_the_result.cb:47:6
+   |
+ 9 | type Sized interface{ size() int }
+   |                       ~~~~~~~~~~ the interface asks for `size() int`
+  ...
+32 | func ask(s Sized) {}
+   |          ~ parameter `s` of `ask` is declared here
+  ...
+47 |     ask(go load(3))
+   |         ^^^^^^^^^^ this is of type `<-chan Page`, and parameter `s` of `ask` is a `Sized`
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go load(3)`, and later `<-r or { ... }`
+help: to wait for it here, call `load(3)` without `go`
+
+error[E0606]: `<-chan Page` does not implement `Sized`: it has no method `size`
+  at fail/go_value_used_as_the_result.cb:48:6
+   |
+ 9 | type Sized interface{ size() int }
+   |                       ~~~~~~~~~~ the interface asks for `size() int`
+  ...
+32 | func ask(s Sized) {}
+   |          ~ parameter `s` of `ask` is declared here
+  ...
+48 |     ask(page)
+   |         ^^^^ this is of type `<-chan Page`, and parameter `s` of `ask` is a `Sized`
+   |
+help: `page` is a channel: `<-page or { ... }` receives a value from it
+
+error[E0403]: the operator `+` is not defined on `<-chan int`
+  at fail/go_value_used_as_the_result.cb:50:11
+   |
+50 |     println(n+n, int64(n), int64(go count(3)), xs[0], add(1))
+   |             ~ this is `<-chan int`
+   |              ^ `+` works on numbers and strings
+   |
+help: `n` is a channel: `<-n or { ... }` receives a value from it
+
+error[E0408]: `n`, which is of type `<-chan int`, cannot be converted to `int64`
+  at fail/go_value_used_as_the_result.cb:50:15
+   |
+50 |     println(n+n, int64(n), int64(go count(3)), xs[0], add(1))
+   |                  ^^^^^^^^ no conversion from `<-chan int` to `int64`
+   |
+help: `n` is a channel: `<-n or { ... }` receives a value from it
+
+error[E0408]: `go count(3)`, which is of type `<-chan int`, cannot be converted to `int64`
+  at fail/go_value_used_as_the_result.cb:50:25
+   |
+50 |     println(n+n, int64(n), int64(go count(3)), xs[0], add(1))
+   |                            ^^^^^^^^^^^^^^^^^^ no conversion from `<-chan int` to `int64`
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go count(3)`, and later `<-r or { ... }`
+help: to wait for it here, call `count(3)` without `go`
+
+error[E0418]: `xs` is of type `<-chan []int` and has no elements to index
+  at fail/go_value_used_as_the_result.cb:50:45
+   |
+50 |     println(n+n, int64(n), int64(go count(3)), xs[0], add(1))
+   |                                                ^^ not a string, an array, a slice or a map
+   |
+help: `xs` is a channel: `<-xs or { ... }` receives a value from it
+
+error[E0207]: `add` is of type `<-chan func(int) int` and cannot be called
+  at fail/go_value_used_as_the_result.cb:50:52
+   |
+50 |     println(n+n, int64(n), int64(go count(3)), xs[0], add(1))
+   |                                                       ^^^ this is not a function
+   |
+note: only functions can be called
+help: `add` is a channel: `<-add or { ... }` receives a value from it
+
+error[E0401]: this `case` is an integer constant, but the `switch` compares values of type `<-chan int`
+  at fail/go_value_used_as_the_result.cb:52:7
+   |
+51 |     switch n {
+   |            ~ this is `<-chan int`
+52 |     case 1:
+   |          ^ this is an integer constant
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+help: `n` is a channel: `<-n or { ... }` receives a value from it
+
+error[E0401]: this `case` is a string, but the `switch` compares values of type `<-chan int`
+  at fail/go_value_used_as_the_result.cb:54:7
+   |
+51 |     switch n {
+   |            ~ this is `<-chan int`
+  ...
+54 |     case "one":
+   |          ^^^^^ this is a string
+   |
+note: each `case` is compared with the value of the `switch` using `==`, so they must be of one type
+
+error[E0503]: `go count(4)` is always there: it is of type `<-chan int`
+  at fail/go_value_used_as_the_result.cb:57:7
+   |
+56 |     switch go count(4) {
+   |            ~~~~~~~~~~~ this is `<-chan int`
+57 |     case none:
+   |          ^^^^ only an optional, written `T?`, can be compared with `none`
+   |
+note: `go` before a call, where a value is needed, starts a goroutine and gives a channel, on which the result of the call comes
+help: go on with something else, and receive the result where it is needed: `r := go count(4)`, and later `<-r or { ... }`
+help: to wait for it here, call `count(4)` without `go`
+
+error[E0503]: `n` is always there: it is of type `<-chan int`
+  at fail/go_value_used_as_the_result.cb:60:15
+   |
+60 |     println(n != none)
+   |             ~ this is `<-chan int`
+   |                  ^^^^ only an optional, written `T?`, can be compared with `none`
+   |
+help: `n` is a channel: `<-n or { ... }` receives a value from it
+
+error[E0422]: `append` adds to a slice, and `xs` is of type `<-chan []int`
+  at fail/go_value_used_as_the_result.cb:61:14
+   |
+61 |     xs = append(xs, 1)
+   |                 ^^ not a slice
+   |
+help: `xs` is a channel: `<-xs or { ... }` receives a value from it
+
+error[E0422]: `append` adds to a slice, and `xs` is of type `<-chan []int`
+  at fail/go_value_used_as_the_result.cb:62:15
+   |
+62 |     ys := append(xs, 1)
+   |                  ^^ not a slice
+   |
+help: `xs` is a channel: `<-xs or { ... }` receives a value from it
+
+error[E0402]: `go count(5)` is of type `<-chan int`, but parameter `f` of `wg.Go` is `once func()`
+  at fail/go_value_used_as_the_result.cb:64:8
+   |
+64 |     wg.Go(go count(5))
+   |           ^^^^^^^^^^^ expected `once func()`, found `<-chan int`
+  at cb:sync/group.cb:27:23
+   |
+27 | func (g WaitGroup) Go(f sink once func()) {
+   |                       ~ parameter `f` of `wg.Go` is declared here
+   |
+note: `Go` starts a goroutine itself, and is given the function that this one runs
+help: give it a function literal that makes the call: `func() { count(5) }`
+
+error[E0402]: `go fetch(5)` is of type `<-chan (Page ! Fault)`, but parameter `f` of `wg.Go` is `once func()`
+  at fail/go_value_used_as_the_result.cb:65:8
+   |
+65 |     wg.Go(go fetch(5))
+   |           ^^^^^^^^^^^ expected `once func()`, found `<-chan (Page ! Fault)`
+  at cb:sync/group.cb:27:23
+   |
+27 | func (g WaitGroup) Go(f sink once func()) {
+   |                       ~ parameter `f` of `wg.Go` is declared here
+   |
+note: `Go` starts a goroutine itself, and is given the function that this one runs
+help: give it a function literal that makes the call: `func() { fetch(5) or { ... } }`
+
+error[E0402]: `count(6)` is of type `int`, but parameter `f` of `wg.Go` is `once func()`
+  at fail/go_value_used_as_the_result.cb:66:8
+   |
+66 |     wg.Go(count(6))
+   |           ^^^^^^^^ expected `once func()`, found `int`
+  at cb:sync/group.cb:27:23
+   |
+27 | func (g WaitGroup) Go(f sink once func()) {
+   |                       ~ parameter `f` of `wg.Go` is declared here
+   |
+note: `Go` starts a goroutine itself, and is given the function that this one runs
+help: give it a function literal that makes the call: `func() { count(6) }`
+
+error[E0205]: the channel that `go count(7)` gives is not used
+  at fail/go_value_used_as_the_result.cb:67:2
+   |
+67 |     (go count(7))
+   |     ^^^^^^^^^^^^^ in parentheses this is a value: a channel, on which the result of the call comes
+   |
+help: to start the goroutine and nothing more, write the statement
+   |
+67 |     go count(7)
+   |     ~~~~~~~~~~
+
+cb: found 27 errors; run `cb explain E0402` to read more about the first

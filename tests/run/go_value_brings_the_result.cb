@@ -1,0 +1,106 @@
+package main
+
+type Fault struct{ code int }
+
+func (f Fault) Error() string { return "fault" }
+
+type Page struct {
+	name string
+	body []int
+}
+
+func (p inout Page) cleanup() { println("closed", p.name) }
+
+func (p Page) size() int { return len(p.body) }
+
+func (p sink Page) title() string { return "title of " + p.name }
+
+func load(name string, n int) Page { return Page{name: name, body: make([]int, n)} }
+
+func fetch(n int) (string ! Fault) {
+	if n == 0 {
+		return Fault{code: 7}
+	}
+	return "page"
+}
+
+func save(n int) ! Fault {
+	if n == 0 {
+		return Fault{code: 9}
+	}
+}
+
+func positive(n int) int? {
+	if n > 0 {
+		return n
+	}
+	return none
+}
+
+func next(n inout int) int {
+	n++
+	return n
+}
+
+func add(a, b int) int { return a + b }
+
+func alone() {
+	r := go load("a", 3)
+	page := <-r or return
+	println(page.name, len(page.body), page.size())
+	// One value comes, and nothing after it.
+	println("a second", <-r == none, <-r == none)
+}
+
+func several() {
+	a, b := go load("b", 1), go load("c", 2)
+	pb, pa := <-b or return, <-a or return
+	println(pa.name, pb.name)
+}
+
+func calls() {
+	// The arguments are computed where the `go` stands.
+	n := 1
+	sum := go add(next(&n), next(&n))
+	n = 100
+	println("sum", <-sum or { 0 })
+	xs := []int{1, 2, 3}
+	total := go func() int {
+		t := 0
+		for _, x := range xs {
+			t += x
+		}
+		return t
+	}()
+	println("total", <-total or { 0 })
+	println(<-go load("d", 4).title() or { "" })
+	f := func(n int) int { return n * n }
+	println("square", <-go f(9) or { 0 })
+}
+
+func failures() {
+	for _, n := range []int{0, 1} {
+		got := (<-go fetch(n) or return) or f {
+			println("failed", f.code)
+			"none"
+		}
+		println(got)
+	}
+	// A call that returns nothing but an error brings that, or that there is none.
+	for _, r := range &[]<-chan (! Fault){go save(0), go save(1)} {
+		(<-r or return) or f { println("not saved", f.code) }
+		println("one is done")
+	}
+	// What comes is an optional itself, and there.
+	maybe := <-go positive(0) or return
+	println("nothing", maybe == none)
+	sure := <-go positive(5) or return
+	println("five", sure or { 0 })
+}
+
+func main() {
+	alone()
+	several()
+	calls()
+	failures()
+}

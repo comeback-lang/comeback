@@ -1,0 +1,8 @@
+package main
+
+func load(n int) int { return n }
+
+func main() {
+	r := go (load(1))
+	println(<-r or { 0 })
+}

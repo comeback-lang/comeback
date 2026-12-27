@@ -84,6 +84,10 @@ The features themselves are described, with programs, in the pages of the
   error. What both sides read is made with `shared(...)`. `go s.loop()` gives `s` away, `go
   fill(&buf)` is an error, and so is `go save(p)` where `save` may return an error that
   nobody would see: `go func() { save(p) or { ... } }()` deals with it.
+* `go` gives a value where one is needed: `r := go load(url)` starts the goroutine and is a
+  channel on which the result comes, so `page := <-r or return` waits for it. The channel
+  has room for the result and is closed after it. For a function that may fail the error
+  comes the same way, `<-chan (Page ! Fault)`, and is handled where it is received.
 * The number of threads that run goroutines is set with `CB_PROCS` in the environment, where Go has
   `GOMAXPROCS`. In a container that is given less processor time, it is less by itself.
 * A goroutine that is started in an `init` function runs once `main` has started, so that it

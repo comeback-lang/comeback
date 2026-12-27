@@ -1,0 +1,61 @@
+error[E0503]: `go count(1)` is always there: it is of type `<-chan int`
+  at fail/go_value_asked_whether_it_is_there.cb:12:10
+   |
+12 |     if v := go count(1) {
+   |             ^^^^^^^^^^^ `if v := x` tests whether an optional or a result holds a value
+   |
+help: receive from the channel, and ask whether something came
+   |
+12 |     if v := <-go count(1) {
+   |             ++
+
+error[E0503]: `go count(2)` is always there: it is of type `<-chan int`
+  at fail/go_value_asked_whether_it_is_there.cb:15:11
+   |
+15 |     for v := go count(2) {
+   |              ^^^^^^^^^^^ `for v := x` runs while an optional holds a value
+   |
+help: to loop over what comes on the channel, write `range`
+   |
+15 |     for v := range go count(2) {
+   |              +++++
+
+error[E0503]: `n` is always there: it is of type `<-chan int`
+  at fail/go_value_asked_whether_it_is_there.cb:19:10
+   |
+19 |     if v := n {
+   |             ^ `if v := x` tests whether an optional or a result holds a value
+   |
+help: receive from the channel, and ask whether something came
+   |
+19 |     if v := <-n {
+   |             ++
+
+error[E0503]: `go fetch(1)` is always there, so `or` has nothing to handle
+  at fail/go_value_asked_whether_it_is_there.cb:22:19
+   |
+22 |     a := go fetch(1) or err { println(err.code); return }
+   |          ~~~~~~~~~~~ this is `<-chan (int ! Fault)`, which is neither an optional nor a result
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+help: receive from the channel, and handle that nothing comes before the error of what does: `(<-go fetch(1) or { ... }) or err { ... }`
+
+error[E0503]: `n` is always there, so `or` has nothing to handle
+  at fail/go_value_asked_whether_it_is_there.cb:23:9
+   |
+23 |     b := n or err { println(err.code); return }
+   |          ~ this is `<-chan int`, which is neither an optional nor a result
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+help: receive from the channel, and handle that nothing comes, for which there is no error to name: `<-n or { ... }`
+
+error[E0503]: `n` is always there, so `or` has nothing to handle
+  at fail/go_value_asked_whether_it_is_there.cb:24:10
+   |
+24 |     c := &n or { return }
+   |           ~ this is `<-chan int`, which is neither an optional nor a result
+   |             ^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+help: receive from the channel, and handle that nothing comes: `<-n or { ... }`, without the `&`, since what comes is owned by this function
+
+cb: found 6 errors; run `cb explain E0503` to read more about the first

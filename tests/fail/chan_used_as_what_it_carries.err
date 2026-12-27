@@ -1,0 +1,114 @@
+error[E0414]: the condition of this `if` is `chan bool`, not a boolean
+  at fail/chan_used_as_what_it_carries.cb:7:5
+  |
+7 |     if flags {
+  |        ^^^^^ `if` needs a value that is `true` or `false`
+  |
+note: comeback, like Go, does not read a number or a string as true or false
+help: `flags` is a channel: `<-flags or { ... }` receives a value from it
+
+error[E0403]: `!` needs a boolean, and `flags` is of type `chan bool`
+  at fail/chan_used_as_what_it_carries.cb:10:10
+   |
+10 |     println(!flags, -counts, counts+1, xs[counts])
+   |             ^^^^^^ `!` cannot be applied to `chan bool`
+   |
+help: `flags` is a channel: `<-flags or { ... }` receives a value from it
+
+error[E0403]: `-` needs a number, and `counts` is of type `chan int`
+  at fail/chan_used_as_what_it_carries.cb:10:18
+   |
+10 |     println(!flags, -counts, counts+1, xs[counts])
+   |                     ^^^^^^^ `-` cannot be applied to `chan int`
+   |
+help: `counts` is a channel: `<-counts or { ... }` receives a value from it
+
+error[E0401]: `counts + 1` mixes two types: `chan int` and an integer constant
+  at fail/chan_used_as_what_it_carries.cb:10:33
+   |
+10 |     println(!flags, -counts, counts+1, xs[counts])
+   |                              ~~~~~~ this is `chan int`
+   |                                    ^ `+` needs both sides to be of one type
+   |                                     ~ this is an integer constant
+   |
+note: comeback, like Go, never converts between types by itself
+help: `counts` is a channel: `<-counts or { ... }` receives a value from it
+
+error[E0418]: an index must be an integer, and `counts` is of type `chan int`
+  at fail/chan_used_as_what_it_carries.cb:10:40
+   |
+10 |     println(!flags, -counts, counts+1, xs[counts])
+   |                                           ^^^^^^ not an integer
+   |
+help: `counts` is a channel: `<-counts or { ... }` receives a value from it
+
+error[E0403]: `++` needs a number, and `counts` is of type `chan int`
+  at fail/chan_used_as_what_it_carries.cb:11:2
+   |
+11 |     counts++
+   |     ^^^^^^^^ `++` adds 1 to a number, and `--` takes 1 away
+   |
+help: `counts` is a channel: `<-counts or { ... }` receives a value from it
+
+error[E0422]: `rows...` cannot be added to a `[]int`: it is of type `chan []int`
+  at fail/chan_used_as_what_it_carries.cb:12:18
+   |
+12 |     xs = append(xs, rows...)
+   |                     ^^^^ the elements must be `int`
+   |
+help: `rows` is a channel: `<-rows or { ... }` receives a value from it
+
+error[E0422]: `copy` cannot copy from `rows`, which is of type `chan []int`
+  at fail/chan_used_as_what_it_carries.cb:13:19
+   |
+13 |     println(copy(xs, rows))
+   |                      ^^^^ the destination holds `int` elements
+   |
+note: `copy(dst, src)` needs two slices with the same element type; a string may be copied into a slice of bytes
+help: `rows` is a channel: `<-rows or { ... }` receives a value from it
+
+error[E0422]: `delete` removes an entry from a map, and `names` is of type `chan map[string]int`
+  at fail/chan_used_as_what_it_carries.cb:14:9
+   |
+14 |     delete(names, "a")
+   |            ^^^^^ not a map
+   |
+help: `names` is a channel: `<-names or { ... }` receives a value from it
+
+error[E0422]: `clear` empties a map or zeroes a slice, and `names` is of type `chan map[string]int`
+  at fail/chan_used_as_what_it_carries.cb:15:8
+   |
+15 |     clear(names)
+   |           ^^^^^ neither a map nor a slice
+   |
+help: `names` is a channel: `<-names or { ... }` receives a value from it
+
+error[E0422]: the length given to `make` must be an integer, and `counts` is of type `chan int`
+  at fail/chan_used_as_what_it_carries.cb:16:20
+   |
+16 |     ys := make([]int, counts)
+   |                       ^^^^^^ not an integer
+   |
+help: `counts` is a channel: `<-counts or { ... }` receives a value from it
+
+error[E0403]: `!` needs a boolean, and `counts` is of type `chan int`
+  at fail/chan_used_as_what_it_carries.cb:18:10
+   |
+18 |     println(!counts, -flags, rows)
+   |             ^^^^^^^ `!` cannot be applied to `chan int`
+
+error[E0403]: `-` needs a number, and `flags` is of type `chan bool`
+  at fail/chan_used_as_what_it_carries.cb:18:19
+   |
+18 |     println(!counts, -flags, rows)
+   |                      ^^^^^^ `-` cannot be applied to `chan bool`
+
+error[E0422]: `println` cannot write `rows`, which is of type `chan []int`
+  at fail/chan_used_as_what_it_carries.cb:18:27
+   |
+18 |     println(!counts, -flags, rows)
+   |                              ^^^^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+
+cb: found 14 errors; run `cb explain E0414` to read more about the first

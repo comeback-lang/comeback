@@ -636,7 +636,7 @@ type Info struct {
 	// assertion before such an `or`. The `or` that stands under the `&` itself is not one of
 	// them.
 	InPlace map[int32]bool
-	// Goes has, for each `go` statement, the parts of its call that are computed where the
+	// Goes has, for each `go`, the parts of its call that are computed where the
 	// statement stands, in the order they are written: see Checker.goStmt.
 	Goes map[int32][]int32
 	// GoesRead has those parts that are a raw pointer whose value is what is computed, and not
