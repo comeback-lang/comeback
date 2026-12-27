@@ -1,0 +1,28 @@
+package main
+
+// The handle that a value is sent over may lie in the value itself. Whoever receives the value may free
+// that handle while the send still looks at the channel, so the send has a handle of its own there, and
+// none where the channel is named by a variable that the value does not own.
+type Job struct {
+	name  string
+	parts []int
+	reply chan Job
+}
+
+func field(job sink Job) {
+	job.reply <- job
+}
+
+func variable(c chan Job, job sink Job) {
+	c <- job
+}
+
+func main() {
+	c := make(chan Job, 2)
+	field(Job{name: "a", parts: []int{1}, reply: c})
+	variable(c, Job{name: "b", parts: []int{1, 2}, reply: c})
+	for range 2 {
+		job := <-c or { return }
+		println(job.name, len(job.parts))
+	}
+}
