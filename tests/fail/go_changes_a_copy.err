@@ -10,6 +10,7 @@ error[E0818]: `n` is read after a goroutine that changes its own copy of it was 
 note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
 note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
 help: do what needs the changed `n` in the goroutine, which has it
+help: to count in one value from every goroutine, make `n` a `shared atomic.Int64`, with `shared(atomic.Int64{})` and the package `sync/atomic`: each goroutine gets one more owner of it, and `n.Add(...)` changes it in one step
 help: a goroutine that keeps a count of its own is fine: then nothing else uses `n` once it is started
 
 error[E0818]: `k` is assigned after a goroutine that has a copy of it was started
@@ -37,6 +38,7 @@ error[E0818]: `p.n` is read after a goroutine that changes its own copy of it wa
 note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
 note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
 help: do what needs the changed `p.n` in the goroutine, which has it
+help: to count in one value from every goroutine, make `p.n` a `shared atomic.Int64`, with `shared(atomic.Int64{})` and the package `sync/atomic`: each goroutine gets one more owner of it, and `p.n.Add(...)` changes it in one step
 help: a goroutine that keeps a count of its own is fine: then nothing else uses `p.n` once it is started
 
 error[E0818]: `total` is used by a function literal that several goroutines run, and each one changes a copy of its own
@@ -49,6 +51,7 @@ error[E0818]: `total` is used by a function literal that several goroutines run,
 note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
 note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
 help: do what needs the changed `total` in the goroutine, which has it
+help: to count in one value from every goroutine, make `total` a `shared atomic.Int64`, with `shared(atomic.Int64{})` and the package `sync/atomic`: each goroutine gets one more owner of it, and `total.Add(...)` changes it in one step
 help: a goroutine that keeps a count of its own is fine: declare `total` inside the loop, so that each goroutine has one
 
 cb: found 4 errors; run `cb explain E0818` to read more about the first

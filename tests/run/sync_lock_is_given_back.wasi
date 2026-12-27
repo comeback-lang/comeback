@@ -1,0 +1,2 @@
+panic: negative
+  at sync_lock_is_given_back.cb:20:4, in main.find.func1

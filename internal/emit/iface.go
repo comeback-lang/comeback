@@ -229,6 +229,9 @@ func (e *emitter) thunk(c types.Type, method string, pkg int32, consumes bool) s
 		broken("a method table with the method " + callee.Name + ", whose result borrows from something else than its signature says")
 	}
 	state := e.aside()
+	if callee.Noted && e.on.Threads {
+		e.notes("null") // the call through the interface value does not say where it is
+	}
 	params := []string{"ptr %self"}
 	args := []string{}
 	at, t := "%self", c

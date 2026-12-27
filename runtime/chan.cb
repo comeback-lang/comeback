@@ -66,6 +66,13 @@ const (
 	toReceive
 	toChoose
 	forEver // in a `select` none of whose cases can be taken
+	toLock
+	toRead
+	toWrite
+	toFinish
+	toOnce
+	toMake
+	toGather
 )
 
 // The storage of a channel begins with room for the number of its handles, and then has the record,
@@ -712,8 +719,26 @@ func writeWaits(g unsafe.Ptr[routine], number int64) {
 			write(" waits in a `select`")
 		case forEver:
 			write(" waits for ever, in a `select` that has no case to take")
+		case toLock:
+			write(" waits to lock a `sync.Mutex`")
+		case toRead:
+			write(" waits to read what a `sync.RWMutex` holds")
+		case toWrite:
+			write(" waits to lock a `sync.RWMutex`")
+		case toFinish:
+			write(" waits for a `sync.WaitGroup`")
+		case toOnce:
+			write(" waits until the function has returned that a `sync.Once` calls")
+		case toMake:
+			write(" waits for the value of a `sync.Lazy`, which another goroutine makes")
+		case toGather:
+			write(" waits for the other goroutines of a `sync.Each`")
 		}
-		if at := g.waitsAt; at != unsafe.Null && at.marks&markHidden == 0 {
+		at := g.waitsAt
+		if g.waitsTo >= toLock {
+			at = g.noted // the call that led to the package `sync`
+		}
+		if at != unsafe.Null && at.marks&markHidden == 0 {
 			write(", at ")
 			writePlaceOf(at)
 			write(", in ")

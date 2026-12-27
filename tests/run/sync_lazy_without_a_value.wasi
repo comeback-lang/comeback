@@ -1,0 +1,2 @@
+panic: runtime error: the function that makes the value of a Lazy has asked for that value
+  at cb:runtime/lock_alone.cb:38:4, in runtime.acquire

@@ -1,0 +1,6 @@
+-1 runtime error: a WaitGroup was counted down more often than up
+3 nothing
+-4 runtime error: a WaitGroup was counted down more often than up
+-3 nothing
+0
+5

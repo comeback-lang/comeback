@@ -1,0 +1,38 @@
+error[E0402]: `sync.Each` calls its function on several goroutines at once, and this one calls a function that may change what it captured
+  at fail/sync_each_changes_what_it_captured.cb:6:17
+  |
+6 |     sync.Each(&xs, func(_ int, v inout int) { f(&v) })
+  |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ several goroutines call this at once
+  |                                               ~ the literal calls `f` here, a `mutating func(_ inout int)` of the function around it
+  |
+note: two goroutines that change one variable at once may lose what one of them wrote, so the function that `sync.Each` calls changes nothing but the element that it is lent
+note: a parameter whose type is written `func(...)` is lent to be called, and takes a function that changes what it captured as well
+note: `T` is `int` in this call: cb worked it out from `&xs`, the first argument that says what `T` is
+help: give the type a name, as in `type Step func(...)`, and declare `f Step`: a type with a name that is declared without `mutating` promises that a call changes nothing
+
+error[E0402]: `sync.Each` calls its function on several goroutines at once, and this one changes what it captured
+  at fail/sync_each_changes_what_it_captured.cb:12:19
+   |
+12 |     sync.Each(&rows, func(i int, r inout int) { sum += r })
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ several goroutines call this at once
+   |                                                 ~~~ the literal changes `sum` here, a variable of the function around it
+   |
+note: two goroutines that change one variable at once may lose what one of them wrote, so the function that `sync.Each` calls changes nothing but the element that it is lent
+note: `T` is `int` in this call: cb worked it out from `&rows`, the first argument that says what `T` is
+help: count in a value that changes in one step: `n := atomic.Int64{}`, then `n.Add(1)` in the function and `n.Load()` after the loop
+help: or let each call write a result into its own element, and put the results together afterwards
+
+error[E0402]: `sync.Each` calls its function on several goroutines at once, and this one changes what it captured
+  at fail/sync_each_changes_what_it_captured.cb:15:19
+   |
+14 |     add := func(i int, r inout int) { sum += i }
+   |                                       ~~~ the literal that `add` holds changes `sum` here, a variable of the function around it
+15 |     sync.Each(&rows, add)
+   |                      ^^^ several goroutines call this at once
+   |
+note: two goroutines that change one variable at once may lose what one of them wrote, so the function that `sync.Each` calls changes nothing but the element that it is lent
+note: `T` is `int` in this call: cb worked it out from `&rows`, the first argument that says what `T` is
+help: count in a value that changes in one step: `n := atomic.Int64{}`, then `n.Add(1)` in the function and `n.Load()` after the loop
+help: or let each call write a result into its own element, and put the results together afterwards
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

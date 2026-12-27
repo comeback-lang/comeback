@@ -297,6 +297,12 @@ type Func struct {
 	// `//cb:nopreempt`: no preemption point is put in its body. A function literal
 	// written in it is a function of its own and is not marked.
 	NoPreempt bool
+	// Starts is set for a function of a package that comes with cb which stands below the
+	// directive `//cb:starts`: it starts goroutines for the one that calls it.
+	Starts bool
+	// Waiting is set for one below `//cb:waits`: a goroutine that calls it may wait there. Reports
+	// name the call of either as the place, and not what the function does.
+	Waiting bool
 	// Support, Unwinds and NoPanic are what the directives say that only the package
 	// `runtime` may write. Support is the name of the routine of the runtime's IR that
 	// an `extern` declaration stands for, Unwinds is set for a function of C that does

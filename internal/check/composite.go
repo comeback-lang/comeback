@@ -192,6 +192,10 @@ func (c *checker) selector(node int32) operand {
 		declared := c.info.Funcs[sel.Method.Func]
 		c.resolve(declared.Object)
 		c.use(declared.Object)
+		if declared.Starts && c.on.WASI {
+			c.cannotStart(c.span(n.B), "`"+name+"` starts a goroutine", "call the function itself")
+			return invalid()
+		}
 		if sel.Method.Generic {
 			// A method of a type with type parameters: the instance of the method
 			// for the type arguments of the type it was found on.
@@ -428,6 +432,8 @@ func (c *checker) noSuchName(node int32, t types.Type, name string, literal stri
 		// `(*n).Text()` or `n.Txt()`, where a cursor has a method `Text`.
 	case literal == "" && c.notOfCursor(&d, node, name):
 		// `n.Ref()`, which a function of package `arena` does.
+	case literal == "" && c.notOfSync(&d, c.tree.Node(node).A, t, name):
+		// `mu.Unlock()`, or `mu.hits` for what the lock holds.
 	case literal == "" && c.calledOtherwise(&d, at, t, name, c.tree.Node(node).A):
 		// `nodes.Add(n)` on an `arena.Log`, where `At` is the closest name.
 	case found && literal == "" && T.LookupFrom(t, similar, c.at).Kind == types.MethodSel && !c.called(c.span(at)):
@@ -1049,6 +1055,7 @@ func (c *checker) index(node int32) operand {
 	}
 	c.shapeless(&d, indexed, "an index", "~[]int", why)
 	d.Help = append(d.Help, c.lookupHelp(x.typ, n.A, by, c.text(n.B))...)
+	c.onlyUnderLock(&d, n.A, x.typ)
 	if _, _, ok := c.cursorOf(x.typ); ok {
 		c.starWanted(&d, n.A, x.typ, true, func(elem types.Type) bool {
 			return c.oneKind(elem, types.KindString, types.KindArray, types.KindSlice, types.KindMap)

@@ -1918,7 +1918,9 @@ var knownDirectives = []string{"build", "nopreempt"}
 //	support name   the `extern` function is the routine of the runtime's IR of that name
 //	unwinds        the `extern` function does not return, and unwinds the stack
 //	nopanic        cb has to be able to show that no panic leaves the function
-var heldDirectives = []string{"support", "unwinds", "nopanic"}
+//	starts         the function starts goroutines for the one that calls it, as `go` does
+//	waits          a goroutine that calls the function may wait there: reports name the call
+var heldDirectives = []string{"support", "unwinds", "nopanic", "starts", "waits"}
 
 // directives finds the directives of the file that was just parsed and ties each to
 // the declaration it stands above.
@@ -2052,7 +2054,7 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 	}
 	node := p.tree.Nodes[decl]
 	extern := node.Kind == NodeFuncDecl && node.Flag&FlagExtern != 0
-	if held && extern != (name == "nopanic") {
+	if held && extern != (name == "nopanic" || name == "starts" || name == "waits") {
 		p.heldDirective(span, name, end, decl)
 		return
 	}

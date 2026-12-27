@@ -1,0 +1,341 @@
+// Package sync has what goroutines share with each other beside channels: locks that hold what they
+// guard.
+//
+// What is behind a lock is reached in no other way than through the lock, so no program reads or
+// writes it without holding that. A lock is shared by many goroutines with `shared`:
+//
+//	hits := shared(sync.NewMutex(map[string]int{}))
+//	go func() {
+//		hits.Lock(func(m inout map[string]int) { m["go"]++ })
+//	}()
+//
+// A lock is given back when the function returns that it was taken for, also where that panics. So there
+// is no `Unlock` that a program could forget.
+package sync
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// A Mutex holds a value for one goroutine at a time.
+type Mutex[T any] struct {
+	m unsafe.Cell[runtime.mutex]
+	v unsafe.Cell[T]
+}
+
+// NewMutex returns a Mutex that holds v, which nobody has locked.
+func NewMutex[T any](v sink T) Mutex[T] {
+	return Mutex[T]{m: unsafe.Cell[runtime.mutex](runtime.mutex{}), v: unsafe.Cell[T](v)}
+}
+
+// Lock calls f with the value that m holds, while no other goroutine has it. Where one does, it waits. One
+// that has waited for a millisecond is served before those that come later.
+//
+// # Panics
+//
+// It panics where the goroutine that calls it holds m already: it would wait for itself. The value is as f left it
+// where f panics, and m is free again.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:waits
+func (m Mutex[T]) Lock(f once func(v inout T)) {
+	unsafe {
+		runtime.acquire(unsafe.CellData(&m.m), "Mutex", runtime.toLock)
+		defer runtime.release(unsafe.CellData(&m.m))
+		f(&*unsafe.CellData(&m.v))
+	}
+}
+
+// LockGet calls f as Lock does, and returns what f returns, which may be an error.
+//
+// # Panics
+//
+// It panics where the goroutine that calls it holds m already.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:waits
+func (m Mutex[T]) LockGet[R returnable](f once func(v inout T) R) R {
+	unsafe {
+		runtime.acquire(unsafe.CellData(&m.m), "Mutex", runtime.toLock)
+		defer runtime.release(unsafe.CellData(&m.m))
+		return f(&*unsafe.CellData(&m.v))
+	}
+}
+
+// TryLock calls f as Lock does where nobody has the value, and says whether it did. It never waits, and never
+// panics by itself: a goroutine that holds m already is told that somebody has the value.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (m Mutex[T]) TryLock(f mutating func(v inout T)) bool {
+	unsafe {
+		if !runtime.tryAcquire(unsafe.CellData(&m.m)) {
+			return false
+		}
+		defer runtime.release(unsafe.CellData(&m.m))
+		f(&*unsafe.CellData(&m.v))
+	}
+	return true
+}
+
+// An RWMutex holds a value for many goroutines that read it, or for one that changes it.
+type RWMutex[T any] struct {
+	m unsafe.Cell[runtime.readersLock]
+	v unsafe.Cell[T]
+}
+
+// NewRWMutex returns an RWMutex that holds v, which nobody has locked.
+func NewRWMutex[T any](v sink T) RWMutex[T] {
+	return RWMutex[T]{m: unsafe.Cell[runtime.readersLock](runtime.readersLock{}), v: unsafe.Cell[T](v)}
+}
+
+// Lock calls f with the value that m holds, while no other goroutine reads or changes it. Where one does, it
+// waits. Those that want to read and come after it wait until f has returned.
+//
+// # Panics
+//
+// It panics where the goroutine that calls it holds m already with Lock. One that holds it with RLock waits for
+// itself, for ever, and is not told.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:waits
+func (m RWMutex[T]) Lock(f once func(v inout T)) {
+	unsafe {
+		runtime.acquireToWrite(unsafe.CellData(&m.m))
+		defer runtime.releaseWrite(unsafe.CellData(&m.m))
+		f(&*unsafe.CellData(&m.v))
+	}
+}
+
+// LockGet calls f as Lock does, and returns what f returns, which may be an error.
+//
+// # Panics
+//
+// It panics where the goroutine that calls it holds m already with Lock.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:waits
+func (m RWMutex[T]) LockGet[R returnable](f once func(v inout T) R) R {
+	unsafe {
+		runtime.acquireToWrite(unsafe.CellData(&m.m))
+		defer runtime.releaseWrite(unsafe.CellData(&m.m))
+		return f(&*unsafe.CellData(&m.v))
+	}
+}
+
+// RLock calls f with the value that m holds, to be read, while no goroutine changes it. Others may read it at
+// the same time.
+//
+// f calls neither RLock nor Lock on the same m. One RLock inside another waits for ever once a goroutine
+// asks to change the value in between: that one waits for the first RLock, and the second one waits for it.
+//
+// # Panics
+//
+// It panics where the goroutine that calls it holds m already with Lock.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:waits
+func (m RWMutex[T]) RLock(f once func(v T)) {
+	unsafe {
+		runtime.acquireToRead(unsafe.CellData(&m.m))
+		defer runtime.releaseRead(unsafe.CellData(&m.m))
+		f(*unsafe.CellData(&m.v))
+	}
+}
+
+// RLockGet calls f as RLock does, and returns what f returns, which may be an error.
+//
+// # Panics
+//
+// It panics where the goroutine that calls it holds m already with Lock.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:waits
+func (m RWMutex[T]) RLockGet[R returnable](f once func(v T) R) R {
+	unsafe {
+		runtime.acquireToRead(unsafe.CellData(&m.m))
+		defer runtime.releaseRead(unsafe.CellData(&m.m))
+		return f(*unsafe.CellData(&m.v))
+	}
+}
+
+// A WaitGroup waits for goroutines to end. Its zero value waits for none.
+//
+//	wg := shared(sync.WaitGroup{})
+//	for _, name := range names {
+//		wg.Go(func() { load(name) })
+//	}
+//	wg.Wait()
+type WaitGroup struct {
+	at unsafe.Cell[(shared group)?] // none until the first use
+}
+
+// A group is what a WaitGroup and its goroutines own together. So a goroutine counts down safely where the
+// variable is gone.
+type group struct {
+	t unsafe.Cell[runtime.tally]
+}
+
+// group returns one more owner of the group, which is made at the first use.
+func (g WaitGroup) group() shared group {
+	unsafe {
+		at := unsafe.CellData(&g.at)
+		word := unsafe.Ptr[unsafe.Pointer](at) // none is null
+		if unsafe.AtomicLoad(word) == unsafe.Null {
+			var made (shared group)? = shared(group{})
+			mine := unsafe.Ptr[unsafe.Pointer](unsafe.Addr(&made))
+			if unsafe.AtomicCompareAndSwap(word, unsafe.Null, *mine) {
+				*mine = unsafe.Null // the group owns it now
+			}
+		}
+		return (*at) or { panic("a WaitGroup without a group") }
+	}
+}
+
+// Add adds n to the number that Wait waits for, which may be less than 0. Go does that by itself, and is what
+// most programs want.
+//
+// # Panics
+//
+// It panics where the number falls below 0, and leaves it as it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine. One that adds while others wait already has to know that the number is
+// not 0.
+func (g WaitGroup) Add(n int) {
+	all := g.group()
+	runtime.count(unsafe.CellData(&all.t), int64(n))
+}
+
+// Done takes one off the number that Wait waits for.
+//
+// # Panics
+//
+// It panics where the number is 0 already.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (g WaitGroup) Done() { g.Add(-1) }
+
+// Wait returns when the number is 0: every function that was given to Go has ended, and what it owned is freed.
+//
+// # Concurrency
+//
+// It may be called by any goroutine, and by many at once.
+//
+//cb:waits
+func (g WaitGroup) Wait() {
+	all := g.group()
+	runtime.waitForAll(unsafe.CellData(&all.t))
+}
+
+// A Once calls one function, one time. Its zero value has called none.
+type Once struct {
+	done unsafe.Cell[uint32]
+	m    unsafe.Cell[runtime.mutex]
+}
+
+// Do calls f where this is the first call of Do on o. Any other call returns once f has, and frees its own function
+// without calling it. Where f panics, it counts as called.
+//
+// # Panics
+//
+// It panics where f calls Do on the same Once.
+//
+// # Concurrency
+//
+// It may be called by any goroutine. What f did is seen by whoever comes back from Do.
+//
+//cb:waits
+func (o Once) Do(f once func()) { o.do("Once", runtime.toOnce, f) }
+
+// do is Do for the type what, whose goroutines wait for to.
+func (o Once) do(what string, to uint32, f once func()) {
+	unsafe {
+		if unsafe.AtomicLoad(unsafe.CellData(&o.done)) != 0 {
+			return
+		}
+		runtime.acquire(unsafe.CellData(&o.m), what, to)
+		defer runtime.release(unsafe.CellData(&o.m))
+		if unsafe.AtomicLoad(unsafe.CellData(&o.done)) == 0 {
+			defer func() { unsafe.AtomicStore(unsafe.CellData(&o.done), 1) }()
+			f()
+		}
+	}
+}
+
+// A Lazy holds a value that is made when it is asked for the first time.
+//
+//	var table = sync.NewLazy(func() map[string]int { return load() })
+//
+//	func size() int { return len(table.Get()) }
+type Lazy[T any] struct {
+	once  Once
+	given bool // it has a function, as one that NewLazy returns: the zero value has none
+	make  unsafe.Cell[(once func() T)?]
+	v     unsafe.Cell[T?]
+}
+
+// NewLazy returns a Lazy whose value make will make.
+//
+// # Ownership
+//
+// The Lazy takes make, and with it what that captured. It calls make once at most.
+func NewLazy[T any](make sink once func() T) Lazy[T] {
+	return Lazy[T]{given: true, make: unsafe.Cell[(once func() T)?](make), v: unsafe.Cell[T?](none)}
+}
+
+// Get returns the value, which is made by the first call. Others wait for that.
+//
+// # Borrowing
+//
+// The value stays in the Lazy, which lends it.
+//
+// # Panics
+//
+// It panics with what the function panics with that makes the value, and each later call panics too. It panics where
+// that function calls Get on the same Lazy, and on the zero value, which has no function.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:waits
+func (l Lazy[T]) Get() T from l {
+	unsafe {
+		l.once.do("Lazy", runtime.toMake, func() {
+			if make := take(&*unsafe.CellData(&l.make)) {
+				*unsafe.CellData(&l.v) = make()
+			}
+		})
+		if v := &*unsafe.CellData(&l.v) {
+			return *unsafe.Addr(&v)
+		}
+	}
+	if !l.given {
+		panic("sync: a Lazy that NewLazy did not make has no function that makes its value")
+	}
+	panic("sync: the function that makes the value of a Lazy has panicked")
+}

@@ -1,0 +1,6 @@
+runtime error: this goroutine holds the Mutex already
+6
+runtime error: this goroutine holds the RWMutex already
+runtime error: this goroutine holds the RWMutex already
+3
+6

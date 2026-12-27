@@ -1,0 +1,13 @@
+main
+load
+0 a
+1 b
+made of x
+free 1
+3 3
+no file
+sync: the function that makes the value of a Lazy has panicked
+once
+runtime error: the function that a Once calls has called that Once again
+nothing
+free 3

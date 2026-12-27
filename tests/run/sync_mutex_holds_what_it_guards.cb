@@ -1,0 +1,37 @@
+package main
+
+import "sync"
+
+func main() {
+	hits := shared(sync.NewMutex(map[string]int{}))
+	wg := shared(sync.WaitGroup{})
+	for i := range 8 {
+		wg.Go(func() {
+			for range 100 {
+				hits.Lock(func(m inout map[string]int) {
+					m[if_odd(i)]++
+				})
+			}
+		})
+	}
+	wg.Wait()
+	println(hits.LockGet(func(m inout map[string]int) int { return m["odd"] or { 0 } }))
+	// What goes in and out of the lock is moved.
+	rows := sync.NewMutex([][]int{})
+	row := []int{1, 2}
+	rows.Lock(func(all inout var [][]int) { all = append(all, row) })
+	last := rows.LockGet(func(all inout var [][]int) (([]int)?) { return pop(&all) })
+	println(len(last or { []int{} }))
+	// A TryLock that finds the lock taken does not call its function.
+	rows.Lock(func(all inout [][]int) {
+		println(rows.TryLock(func(again inout [][]int) { println("never") }))
+	})
+	println(rows.TryLock(func(all inout [][]int) { println("alone", len(all)) }))
+}
+
+func if_odd(i int) string {
+	if i%2 == 1 {
+		return "odd"
+	}
+	return "even"
+}

@@ -1,0 +1,14 @@
+package main
+
+import "sync"
+
+func main() {
+	hits := shared(sync.NewMutex(map[string]int{}))
+	hits.Lock()
+	defer hits.Unlock()
+	hits["a"]++
+	conf := sync.NewRWMutex([]string{})
+	conf.RLock()
+	println(len(conf))
+	conf.RUnlock()
+}

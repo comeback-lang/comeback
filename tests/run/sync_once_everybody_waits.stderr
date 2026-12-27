@@ -1,0 +1,13 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits for a `sync.WaitGroup`, at sync_once_everybody_waits.cb:28:2, in main.main
+goroutine 2 waits to receive, at sync_once_everybody_waits.cb:17:8, in main.main.func2.func1
+  started at sync_once_everybody_waits.cb:14:2, in main.main
+goroutine 3 waits to receive, at sync_once_everybody_waits.cb:12:10, in main.main.func1
+  started at sync_once_everybody_waits.cb:20:2, in main.main
+goroutine 4 waits until the function has returned that a `sync.Once` calls, at sync_once_everybody_waits.cb:23:14, in main.main.func4
+  started at sync_once_everybody_waits.cb:23:2, in main.main
+goroutine 5 waits for the value of a `sync.Lazy`, which another goroutine makes, at sync_once_everybody_waits.cb:24:22, in main.main.func5
+  started at sync_once_everybody_waits.cb:24:2, in main.main
+goroutine 6 waits for a `sync.WaitGroup`, at sync_once_everybody_waits.cb:27:5, in main.main
+  started at sync_once_everybody_waits.cb:27:2, in main.main

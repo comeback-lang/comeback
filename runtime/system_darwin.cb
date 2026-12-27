@@ -9,6 +9,8 @@ const (
 
 	needsNoMemory int32 = 7 // the system may take the memory, and counts it as the program's no longer
 	usesMemory    int32 = 8 // it is the program's again
+
+	steadyClock int32 = 6
 )
 
 extern func sysconf(name int32) int64

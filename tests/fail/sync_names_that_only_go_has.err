@@ -1,0 +1,122 @@
+error[E0911]: package `sync` has no `Map`
+  at fail/sync_names_that_only_go_has.cb:8:15
+  |
+8 | var seen sync.Map
+  |               ^^^ Go has this name, and comeback does not
+  |
+note: a map is shared behind a lock, as any other value is
+help: for a map that many goroutines read, make a `sync.RWMutex` with `sync.NewRWMutex(map[string]int{})`, with the types of the keys and the values
+
+error[E0911]: package `sync` has no `Pool`
+  at fail/sync_names_that_only_go_has.cb:9:15
+  |
+9 | var pool sync.Pool
+  |               ^^^^ Go has this name, and comeback does not
+  |
+note: a pool spares a garbage collector work, and comeback has none: what a value owns is freed when its owner ends
+help: make the value where it is used, or keep it in a variable that outlives the loop
+
+error[E0911]: package `sync` has no `Cond`
+  at fail/sync_names_that_only_go_has.cb:10:16
+   |
+10 | var ready sync.Cond
+   |                ^^^^ Go has this name, and comeback does not
+   |
+note: a goroutine that waits for something to happen receives from a channel
+help: send on a channel, or close it, where Go calls `Signal` or `Broadcast`
+
+error[E0911]: package `sync` has no `Locker`
+  at fail/sync_names_that_only_go_has.cb:12:18
+   |
+12 | func hold(l sync.Locker) {}
+   |                  ^^^^^^ Go has this name, and comeback does not
+   |
+note: a lock lends what it guards to a function, so a function is given that and not the lock
+help: take what the lock holds as an `inout` parameter, and call the function under the lock
+
+error[E0911]: package `sync` has no `OnceValue`
+  at fail/sync_names_that_only_go_has.cb:15:12
+   |
+15 |     f := sync.OnceValue(func() int { return 1 })
+   |               ^^^^^^^^^ Go has this name, and comeback does not
+   |
+note: a `sync.Lazy` holds a value that is made when it is asked for the first time
+help: write `v := sync.NewLazy(f)`, and `v.Get()` where the value is read
+
+error[E0911]: package `sync` has no `NewCond`
+  at fail/sync_names_that_only_go_has.cb:16:12
+   |
+16 |     c := sync.NewCond(1)
+   |               ^^^^^^^ Go has this name, and comeback does not
+   |
+note: a goroutine that waits for something to happen receives from a channel
+help: send on a channel, or close it, where Go calls `Signal` or `Broadcast`
+
+error[E0911]: package `atomic` has no `AddInt64`
+  at fail/sync_names_that_only_go_has.cb:18:9
+   |
+18 |     atomic.AddInt64(&x, 1)
+   |            ^^^^^^^^ Go has this name, and comeback does not
+   |
+note: what goroutines change at once is declared so, and is then never read or written in another way
+help: declare the variable as an `atomic.Int64`, and call the method `Add` on it
+
+error[E0911]: package `atomic` has no `StoreUint32`
+  at fail/sync_names_that_only_go_has.cb:19:9
+   |
+19 |     atomic.StoreUint32(&x, 1)
+   |            ^^^^^^^^^^^ Go has this name, and comeback does not
+   |
+note: what goroutines change at once is declared so, and is then never read or written in another way
+help: declare the variable as an `atomic.Uint32`, and call the method `Store` on it
+
+error[E0911]: package `atomic` has no `CompareAndSwapInt32`
+  at fail/sync_names_that_only_go_has.cb:20:9
+   |
+20 |     atomic.CompareAndSwapInt32(&x, 1, 2)
+   |            ^^^^^^^^^^^^^^^^^^^ Go has this name, and comeback does not
+   |
+note: what goroutines change at once is declared so, and is then never read or written in another way
+help: declare the variable as an `atomic.Int32`, and call the method `CompareAndSwap` on it
+
+error[E0911]: package `atomic` has no `Pointer`
+  at fail/sync_names_that_only_go_has.cb:21:15
+   |
+21 |     var p atomic.Pointer[int]
+   |                  ^^^^^^^ Go has this name, and comeback does not
+   |
+note: a value that goroutines exchange as a whole lies behind a lock
+help: make a `sync.RWMutex` with `sync.NewRWMutex(v)`: many goroutines read it at a time, and `Lock` puts another value there
+
+error[E0911]: package `atomic` has no `Value`
+  at fail/sync_names_that_only_go_has.cb:22:15
+   |
+22 |     var v atomic.Value
+   |                  ^^^^^ Go has this name, and comeback does not
+   |
+note: a value that goroutines exchange as a whole lies behind a lock
+help: make a `sync.RWMutex` with `sync.NewRWMutex(v)`: many goroutines read it at a time, and `Lock` puts another value there
+
+error[E0911]: package `atomic` has no `Int`
+  at fail/sync_names_that_only_go_has.cb:23:15
+   |
+23 |     var n atomic.Int
+   |                  ^^^ `sync/atomic` exports nothing with this name
+   |
+help: the package has a type with a similar name
+   |
+23 |     var n atomic.Int32
+   |                     ++
+
+error[E0911]: package `sync` has no `NewMutx`
+  at fail/sync_names_that_only_go_has.cb:24:12
+   |
+24 |     m := sync.NewMutx(1)
+   |               ^^^^^^^ `sync` exports nothing with this name
+   |
+help: the package has a function with a similar name
+   |
+24 |     m := sync.NewMutex(1)
+   |                     +
+
+cb: found 13 errors; run `cb explain E0911` to read more about the first

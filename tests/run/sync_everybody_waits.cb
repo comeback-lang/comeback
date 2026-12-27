@@ -1,0 +1,26 @@
+package main
+
+import "sync"
+
+// Two goroutines take two locks in two orders: the report names what each one waits for, and where.
+func main() {
+	a, b := shared(sync.NewMutex(1)), shared(sync.NewRWMutex(2))
+	wg := shared(sync.WaitGroup{})
+	first, second := make(chan int), make(chan int)
+	wg.Go(func() {
+		a.Lock(func(x inout int) {
+			second <- 1
+			<-first
+			b.Lock(func(y inout int) { y += x })
+		})
+	})
+	wg.Go(func() {
+		<-second
+		b.RLock(func(x int) {
+			first <- 1
+			a.Lock(func(y inout int) { y += x })
+		})
+	})
+	println("both")
+	wg.Wait()
+}

@@ -1,0 +1,7 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits for a `sync.WaitGroup`, at sync_everybody_waits.cb:25:2, in main.main
+goroutine 2 waits to lock a `sync.RWMutex`, at sync_everybody_waits.cb:14:4, in main.main.func1.func1
+  started at sync_everybody_waits.cb:10:2, in main.main
+goroutine 3 waits to lock a `sync.Mutex`, at sync_everybody_waits.cb:21:4, in main.main.func2.func1
+  started at sync_everybody_waits.cb:17:2, in main.main

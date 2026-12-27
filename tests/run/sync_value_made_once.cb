@@ -1,0 +1,68 @@
+package main
+
+import "sync"
+
+type Conf struct {
+	names []string
+}
+
+func (c inout Conf) cleanup() { println("free", len(c.names)) }
+
+func load() Conf {
+	println("load")
+	return Conf{names: []string{"a", "b"}}
+}
+
+var conf = sync.NewLazy(func() Conf { return load() })
+
+// said returns the text of what a panic was made with.
+func said(p any?) string {
+	v := &p or { return "nothing" }
+	if s := v.(string) {
+		return s
+	}
+	return (v.(error) or { return "?" }).Error()
+}
+
+func main() {
+	println("main")
+	wg := shared(sync.WaitGroup{})
+	for range 4 {
+		wg.Go(func() {
+			if len(conf.Get().names) != 2 {
+				println("wrong")
+			}
+		})
+	}
+	wg.Wait()
+	for i, n := range conf.Get().names {
+		println(i, n)
+	}
+	// What the function captured is freed when it has made the value, and what was made with the Lazy.
+	first := Conf{names: []string{"x"}}
+	own := sync.NewLazy(func() Conf {
+		println("made of", first.names[0])
+		return Conf{names: []string{"x", "y", "z"}}
+	})
+	println(len(own.Get().names), len(own.Get().names))
+	// One that is never asked calls nothing.
+	never := sync.NewLazy(func() int { panic("never") })
+	_ = never
+	bad := sync.NewLazy(func() int { panic("no file") })
+	for range 2 {
+		func() {
+			defer func() { println(said(recover())) }()
+			println(bad.Get())
+		}()
+	}
+	once := sync.Once{}
+	for range 2 {
+		func() {
+			defer func() { println(said(recover())) }()
+			once.Do(func() {
+				println("once")
+				once.Do(func() { println("never") })
+			})
+		}()
+	}
+}

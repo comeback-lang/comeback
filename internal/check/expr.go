@@ -476,6 +476,7 @@ func (c *checker) noValue(node int32, consequence string) {
 			}
 		}
 	}
+	c.yieldsNothing(&d, call)
 	c.report(d)
 }
 
@@ -858,6 +859,7 @@ func (c *checker) wrongType(node int32, found string, is string, target types.Ty
 		if c.clausesApart(&d, node, target) {
 			return
 		}
+		c.givenToSync(&d, node, target, decl)
 	}
 	switch T := &c.info.Types; {
 	case twins:
@@ -1284,6 +1286,9 @@ func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, c
 // type of the parameter would not be enough.
 func (c *checker) brokenPromise(x operand, lender int32, target types.Type, inner types.Type, context string, decl int32, asIs bool) {
 	T := &c.info.Types
+	if !c.holdsOnce(x.typ) && c.sharedByCalls(x, target, decl) {
+		return
+	}
 	marked := c.typeName(T.Mutating(T.Underlying(inner)))
 	word, once := "mutating", c.holdsOnce(x.typ)
 	if once {
@@ -1465,6 +1470,10 @@ func (c *checker) wrongModes(x operand, target types.Type, context string, decl 
 		d.Related = []diag.Label{{Span: c.span(decl), Text: context + " is declared here"}}
 	}
 	switch {
+	case c.modeWritten(&d, x.node, a, b, i):
+	case T.ParamMode(a, i) == types.ModeInout && T.ParamMode(b, i) == types.ModeDefault && c.readsUnderLock(decl) != "":
+		by := c.readsUnderLock(decl)
+		d.Help = []string{"`" + by + "` lends the value for reading, to many goroutines at a time: to change it, call `" + by[1:] + "`"}
 	case T.Widens(x.typ, target) && c.notOurs(&d, x.typ, target):
 		// The conversion is another package's to write.
 	case T.Widens(x.typ, target):
@@ -1880,6 +1889,7 @@ func (c *checker) condition(x *operand, keyword string) {
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != 0", Text: "compare it with zero"}}
 	case T.IsString(x.typ):
 		d.Fixes = []diag.Fix{{Span: c.span(x.node), Replacement: c.tree.Text(x.node) + " != \"\"", Text: "compare it with the empty string"}}
+	case c.readAtomic(&d, x.node, x.typ):
 	default:
 		c.starWanted(&d, x.node, x.typ, false, T.IsBoolean)
 	}
@@ -2067,7 +2077,7 @@ func (c *checker) unaryOf(node int32) operand {
 		if n.Op == syntax.Not && T.IsNumeric(x.typ) {
 			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.tree.Text(n.A) + " == 0", Text: "to test a number for zero, compare it"}}
 		}
-		if !c.starWanted(&d, n.A, x.typ, false, func(elem types.Type) bool {
+		if !c.readAtomic(&d, n.A, x.typ) && !c.starWanted(&d, n.A, x.typ, false, func(elem types.Type) bool {
 			return n.Op == syntax.Not && T.IsBoolean(elem) || n.Op == syntax.Xor && T.IsInteger(elem) || n.Op != syntax.Not && n.Op != syntax.Xor && T.IsNumeric(elem)
 		}) {
 			c.forEvery(&d, x.typ, needOf(n.Op, true))
@@ -2557,6 +2567,9 @@ func (c *checker) binaryOpOf(node int32, op syntax.Kind, x operand, y operand) o
 				return elem == other.typ || T.IsUntyped(other.typ) && c.way(other, elem).state == wayFound
 			})
 			c.cursorBeside(&d, pair[0], other)
+		}
+		if !c.readAtomic(&d, x.node, before.typ) {
+			c.readAtomic(&d, y.node, after.typ)
 		}
 		// A number beside a union that lists closed enums: it is none of their members
 		// by itself.

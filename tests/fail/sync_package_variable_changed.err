@@ -1,0 +1,68 @@
+error[E0410]: `conf` is assigned, but the package variable `conf` is read only once the program is initialized
+  at fail/sync_package_variable_changed.cb:13:19
+   |
+ 5 | var conf map[string]int
+   |     ~~~~ `conf` is a package variable
+  ...
+13 |     once.Do(func() { conf = load() })
+   |                      ^^^^ this runs after `conf` was frozen
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: a `sync.Lazy` holds a value that is made when it is asked for the first time: write `var conf = sync.NewLazy(func() map[string]int { ... })`, and read it with `conf.Get()`
+
+error[E0410]: `hits` is changed, but the package variable `hits` is read only once the program is initialized
+  at fail/sync_package_variable_changed.cb:18:2
+   |
+ 6 | var hits int
+   |     ~~~~ `hits` is a package variable
+  ...
+18 |     hits++
+   |     ^^^^ this runs after `hits` was frozen
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: for state that changes while the program runs, keep the variable in `main` and take it here as an `inout` parameter: `hits inout int`
+help: for a value that is computed once, fill the variable in an `init` function; a helper called from `init` takes it as an `inout` parameter too
+help: for a value that goroutines change while the program runs, declare it `var hits atomic.Int64`, a type of the package `sync/atomic` whose methods change it in one step
+
+error[E0410]: `ready` is assigned, but the package variable `ready` is read only once the program is initialized
+  at fail/sync_package_variable_changed.cb:19:2
+   |
+ 7 | var ready bool
+   |     ~~~~~ `ready` is a package variable
+  ...
+19 |     ready = true
+   |     ^^^^^ this runs after `ready` was frozen
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: for state that changes while the program runs, keep the variable in `main` and take it here as an `inout` parameter: `ready inout bool`
+help: for a value that is computed once, fill the variable in an `init` function; a helper called from `init` takes it as an `inout` parameter too
+help: for a value that goroutines change while the program runs, declare it `var ready atomic.Bool`, a type of the package `sync/atomic` whose methods change it in one step
+
+error[E0410]: `conf[name]` is changed, but the package variable `conf` is read only once the program is initialized
+  at fail/sync_package_variable_changed.cb:20:2
+   |
+ 5 | var conf map[string]int
+   |     ~~~~ `conf` is a package variable
+  ...
+20 |     conf[name]++
+   |     ^^^^^^^^^^ this runs after `conf` was frozen
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: for state that changes while the program runs, keep the variable in `main` and take it here as an `inout` parameter: `conf inout map[string]int`
+help: for a value that is computed once, fill the variable in an `init` function; a helper called from `init` takes it as an `inout` parameter too
+help: for a value that goroutines change while the program runs, let the variable lock itself: `var conf = sync.NewMutex(...)`, changed with `conf.Lock(func(v inout map[string]int) { ... })`
+
+error[E0410]: `hits` is assigned, but the package variable `hits` is read only once the program is initialized
+  at fail/sync_package_variable_changed.cb:26:2
+   |
+ 6 | var hits int
+   |     ~~~~ `hits` is a package variable
+  ...
+26 |     hits = 0
+   |     ^^^^ this runs after `hits` was frozen
+   |
+note: a package variable is written only while the program is initialized: by its own value and in the body of an `init` function, of its own package or of one that imports it; when `main` starts every package variable is frozen, so that every part of the program, and later every goroutine, can read it without asking
+help: declare `hits` as a local variable of `main`, and pass it with `&` to the functions that change it
+help: for a value that goroutines change while the program runs, declare it `var hits atomic.Int64`, a type of the package `sync/atomic` whose methods change it in one step
+
+cb: found 5 errors; run `cb explain E0410` to read more about the first

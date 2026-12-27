@@ -312,10 +312,15 @@ func letGo(p unsafe.Ptr[panicking]) {
 	}
 }
 
-// unrecovered reports a panic that came to the start of a stack, and ends the program. Every
-// function of the goroutine has run its deferred calls and freed what it owned.
+// unrecovered reports a panic that came to the start of a stack, and ends the program, or gives it to
+// the one that waits for the goroutine. Every function of the goroutine has run its deferred calls and
+// freed what it owned.
 func unrecovered(p unsafe.Ptr[panicking]) {
 	unsafe {
+		if c := self().crew; c != unsafe.Null {
+			handsOver(c, p)
+			leave(ended)
+		}
 		alone() // before the panic is over, for `main` would end the program then
 		textEnds()
 		finished(p)

@@ -532,6 +532,9 @@ func (c *checker) member(node int32, q int32) {
 	case !declared && c.unsure[q]:
 		c.refusedName[node] = true
 		return
+	case declared && !types.Exported(name) && c.info.Packages[pkg].Held && c.info.Packages[c.at].Held:
+		// The packages that come with cb are made together, and one uses what another keeps
+		// from programs.
 	case !declared, c.info.Packages[pkg].Held && !types.Exported(name):
 		// What a package that comes with cb keeps to itself is no business of a
 		// program: to the program it does not exist.
@@ -594,6 +597,10 @@ func (c *checker) notInPackage(node int32, q int32) {
 	}
 	if p.Held {
 		d.Primary.Text = "`" + p.Path + "` exports nothing with this name"
+	}
+	if c.isSync(o.Imported) && c.notInSync(&d, p.Path, name) {
+		c.report(d)
+		return
 	}
 	names := c.scopes[c.pkgScopes[o.Imported]].names
 	best, nearest := "", 3
@@ -761,7 +768,7 @@ func (c *checker) hiddenMember(at int32, name string, of types.Type, pkg int32, 
 
 // Library has the import paths of the packages that come with cb and that a program has to
 // import: what the loader finds without a file on the disk.
-var Library = []string{"arena", "iter"}
+var Library = []string{"arena", "iter", "sync", "sync/atomic"}
 
 // importFix returns the edit that adds an import to the file being checked.
 func (c *checker) importFix(path string) []diag.Fix {
@@ -800,11 +807,11 @@ func (c *checker) unknownPackage(d *diag.Diagnostic, name string) bool {
 		return true
 	}
 	for _, path := range Library {
-		if path != name {
+		if path != name && !strings.HasSuffix(path, "/"+name) {
 			continue
 		}
-		d.Primary.Text = "this file does not import the package `" + name + "`"
-		d.Notes = []string{"`" + name + "` is a package that comes with cb, and a file uses a package only when the file itself imports it"}
+		d.Primary.Text = "this file does not import the package `" + path + "`"
+		d.Notes = []string{"`" + path + "` is a package that comes with cb, and a file uses a package only when the file itself imports it"}
 		d.Fixes = c.importFix(path)
 		return true
 	}

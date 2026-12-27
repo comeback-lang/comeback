@@ -1,0 +1,133 @@
+//cb:build unix
+
+package runtime
+
+import "unsafe"
+
+// A loop over many goroutines, with which `sync.Each` is written.
+//
+// The one that calls Each lends its slice and its function to some goroutines that it starts, does a
+// part of the work itself, and waits until they are done, also where a panic leaves its own part. So
+// nothing that they were lent ends before them.
+
+// A crew walks one slice. It lies in the frame of the one that waits.
+type crew struct {
+	next    int64 // the first index that nobody has yet
+	n       int64
+	size    uint32 // the power of two by which what is left is divided for one part
+	left    int64  // how many of the goroutines that were started for it are not done
+	end     gate
+	bad     unsafe.Ptr[panicking] // the first panic that left one of them
+	through bool                  // the one that waits is done with its own part, without a panic
+	at      unsafe.Ptr[record]    // where Each was called, for the report of a program that stands still
+}
+
+// crewFor returns a crew for n elements, and how many goroutines are to be started for it. There are none
+// where no other one would run: with one processor, and in an `init`.
+func crewFor(n int) (crew, int) {
+	unsafe {
+		s := goroutines()
+		if n < 2 || unsafe.AtomicLoad(unsafe.Addr(&s.open)) == 0 {
+			return crew{}, 0
+		}
+		if s.n == 0 {
+			reserve(s)
+		}
+		others := s.n - 1
+		if s.seeded {
+			others = roll(s, 4) // on one thread, in an order that dice decide
+		}
+		others = min(others, int64(n)-1)
+		return crew{n: int64(n), size: s.shares + 1, left: others, at: self().noted}, int(others)
+	}
+}
+
+// partOf gives a goroutine the next part of the slice: the first index and the one behind the last, which
+// are the same where nothing is left. The first parts are large and the last ones small, so all are
+// done at about the same time.
+//
+//cb:nopanic
+func partOf(c unsafe.Ptr[crew]) (int, int) {
+	heed()
+	unsafe {
+		for {
+			from := unsafe.AtomicLoad(unsafe.Addr(&c.next))
+			if from >= c.n {
+				return 0, 0
+			}
+			to := from + max((c.n-from)>>c.size, 1)
+			if unsafe.AtomicCompareAndSwap(unsafe.Addr(&c.next), from, to) {
+				return int(from), int(to)
+			}
+		}
+	}
+}
+
+// joins notes that the goroutine belongs to a crew. A panic that leaves it is the crew's from then on.
+//
+//cb:nopanic
+func joins(c unsafe.Ptr[crew]) {
+	unsafe { self().crew = c }
+}
+
+// parts notes that a goroutine is done, and has the one that waits go on after the last. The crew may be
+// gone when it returns.
+//
+//cb:nopanic
+func parts(c unsafe.Ptr[crew]) {
+	unsafe {
+		self().crew = unsafe.Null
+		comesBefore(c)
+		if unsafe.AtomicAdd(unsafe.Addr(&c.left), -1) == 0 {
+			admit(unsafe.Addr(&c.end), 1)
+		}
+	}
+}
+
+// handsOver gives a panic that came to the start of a goroutine to the crew of that, which goes on with
+// it where Each was called. Nobody begins another part. Of two panics the first one counts.
+func handsOver(c unsafe.Ptr[crew], p unsafe.Ptr[panicking]) {
+	unsafe {
+		arrived(p)
+		unsafe.AtomicStore(unsafe.Addr(&c.next), c.n)
+		if !unsafe.AtomicCompareAndSwap(unsafe.Addr(&c.bad), unsafe.Null, p) {
+			finished(p)
+			letGo(p)
+		}
+		parts(c)
+	}
+}
+
+// isThrough notes that the one that waits is done with its own part, and that no panic left it.
+//
+//cb:nopanic
+func isThrough(c unsafe.Ptr[crew]) {
+	unsafe { c.through = true }
+}
+
+// gathers waits until all the others are done. Where a panic leaves the part of the one that waits, that
+// one counts, and what the others met is let go.
+func gathers(c unsafe.Ptr[crew]) {
+	unsafe {
+		if !c.through {
+			unsafe.AtomicStore(unsafe.Addr(&c.next), c.n)
+		}
+		self().noted = c.at // the function that was given to Each may have led to this package as well
+		pass(unsafe.Addr(&c.end), toGather)
+		comesAfter(c)
+		if p := c.bad; !c.through && p != unsafe.Null {
+			finished(p)
+			letGo(p)
+		}
+	}
+}
+
+// goesOn raises the panic of another goroutine here, if there is one. Its trace goes on with where Each
+// was called.
+func goesOn(c unsafe.Ptr[crew]) {
+	unsafe {
+		if p := c.bad; p != unsafe.Null {
+			again(p)
+		}
+	}
+}

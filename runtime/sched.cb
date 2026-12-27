@@ -70,11 +70,12 @@ type routine struct {
 	waitsTo uint32             // and for what
 	taken   uint32             // one of those that it waits for in a `select` has it
 	woke    unsafe.Ptr[waiter] // which one that is
-	rest    [11]uint64
+	crew    unsafe.Ptr[crew]   // whose panics are not its own, see joins
+	rest    [10]uint64
 	limit   uintptr
 	asks    unsafe.Pointer     // where in the program the statement is that asked for memory last,
 	asksN   int64              // which the function that it stands in writes here
-	starts  unsafe.Ptr[record] // the `go` statement that it is at, which is written here as well
+	noted   unsafe.Ptr[record] // the `go` statement that it is at, or the call of `sync` that may wait, also written here
 	least   uintptr            // the limit, or 0 where whatever runs is let through
 	last    [3]uint64
 }
@@ -362,7 +363,7 @@ func launch() {
 		w := self().w
 		g := newRoutine(s, w)
 		unsafe.Write(unsafe.Addr(&g.run), unsafe.Read(unsafe.Addr(&self().run)))
-		g.origin = self().starts
+		g.origin = self().noted
 		if s.seeded {
 			putAll(s, g, g, 1)
 			if roll(s, 4) == 0 {
@@ -397,6 +398,7 @@ func newRoutine(s unsafe.Ptr[scheduler], w unsafe.Ptr[worker]) unsafe.Ptr[routin
 			noStack(s)
 		}
 		g.onWay = unsafe.Null
+		g.crew = unsafe.Null
 		g.number = unsafe.AtomicAdd(unsafe.Addr(&s.made), 1)
 		readied(g, fresh)
 		return g

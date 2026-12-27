@@ -1,0 +1,2 @@
+panic: sixty
+  at sync_each_panics.cb:17:3, in main.Part.step

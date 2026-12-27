@@ -1,0 +1,49 @@
+error[E0818]: `total` is used by a function literal that several goroutines run, and each one changes a copy of its own
+  at fail/sync_value_counted_by_goroutines.cb:11:9
+   |
+11 |         wg.Go(func() { total += square(i) })
+   |               ^^^^ every time this is reached, a goroutine is started with a copy of `total` as it is then
+   |                        ~~~~~~~~~~~~~~~~~~ and it changes that copy here
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: do what needs the changed `total` in the goroutine, which has it
+help: to count in one value from every goroutine, make `total` a `shared atomic.Int64`, with `shared(atomic.Int64{})` and the package `sync/atomic`: each goroutine gets one more owner of it, and `total.Add(...)` changes it in one step
+help: a goroutine that keeps a count of its own is fine: declare `total` inside the loop, so that each goroutine has one
+
+error[E0818]: `seen` is read after a goroutine that changes its own copy of it was started
+  at fail/sync_value_counted_by_goroutines.cb:25:10
+   |
+20 |     wg.Go(func() {
+   |           ~~~~ the goroutine is given a copy of `seen` here
+21 |         seen = true
+   |         ~~~~~~~~~~~ and it changes that copy here
+  ...
+25 |     println(seen, longest)
+   |             ^^^^ this reads the `seen` of the function, which the goroutine never changes
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: do what needs the changed `seen` in the goroutine, which has it
+help: to change one value from every goroutine, make `seen` a `shared atomic.Bool`, with `shared(atomic.Bool{})` and the package `sync/atomic`: each goroutine gets one more owner of it, and `seen.Store(...)` changes it in one step
+help: a goroutine that keeps a count of its own is fine: then nothing else uses `seen` once it is started
+
+error[E0818]: `longest` is read after a goroutine that changes its own copy of it was started
+  at fail/sync_value_counted_by_goroutines.cb:25:16
+   |
+20 |     wg.Go(func() {
+   |           ~~~~ the goroutine is given a copy of `longest` here
+21 |         seen = true
+22 |         longest = "xx"
+   |         ~~~~~~~~~~~~~~ and it changes that copy here
+  ...
+25 |     println(seen, longest)
+   |                   ^^^^^^^ this reads the `longest` of the function, which the goroutine never changes
+   |
+note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
+note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+help: do what needs the changed `longest` in the goroutine, which has it
+help: to change one value from every goroutine, make `longest` a `shared sync.Mutex[string]`, with `shared(sync.NewMutex(...))` and the package `sync`: each goroutine gets one more owner of it, and `longest.Lock(func(v inout string) { ... })` changes it while no other one has the lock
+help: a goroutine that keeps a count of its own is fine: then nothing else uses `longest` once it is started
+
+cb: found 3 errors; run `cb explain E0818` to read more about the first

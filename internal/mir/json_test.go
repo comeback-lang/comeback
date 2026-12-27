@@ -182,7 +182,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "carrier", "cold", "part", "small", "gave"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "carrier", "cold", "part", "small", "gave", "noted"}, nil},
 		{Local{}, localShape, []string{"borrow", "carried", "once", "slot"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},

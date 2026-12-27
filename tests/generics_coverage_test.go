@@ -748,7 +748,7 @@ func TestEveryRuleOnContainersHasItsCases(t *testing.T) {
 // on a goroutine may end in a code of one of their families.
 func genericNamed() map[string]bool {
 	named := map[string]bool{}
-	for _, rules := range [][]bodyRule{genericBodies, instanceRules, inferenceRules, expectedRules, typeRules, containerRules, rangeFuncRules, forPresentRules, fromRules, lendingRules, arenaRules, viewRules, sharedRules, onceRules, runtimeRules} {
+	for _, rules := range [][]bodyRule{genericBodies, instanceRules, inferenceRules, expectedRules, typeRules, containerRules, rangeFuncRules, forPresentRules, fromRules, lendingRules, arenaRules, viewRules, sharedRules, onceRules, syncRules, runtimeRules} {
 		for _, r := range rules {
 			for _, name := range r.fails {
 				named[name] = true

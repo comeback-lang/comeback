@@ -1,0 +1,30 @@
+package main
+
+import "sync"
+
+// The report says what a goroutine waits for whose turn another one keeps, and names the statement of a
+// deferred call.
+func main() {
+	begun, never := make(chan bool, 2), make(chan int)
+	once := shared(sync.Once{})
+	value := shared(sync.NewLazy(func() int {
+		begun <- true
+		return <-never or { 0 }
+	}))
+	go func() {
+		once.Do(func() {
+			begun <- true
+			_ = <-never
+		})
+	}()
+	go func() { println(value.Get()) }()
+	<-begun
+	<-begun
+	go func() { once.Do(func() { println("never") }) }()
+	go func() { println(value.Get()) }()
+	wg := shared(sync.WaitGroup{})
+	wg.Add(1)
+	go wg.Wait()
+	defer wg.Wait()
+	println("all")
+}

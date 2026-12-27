@@ -1,0 +1,53 @@
+package main
+
+import "sync"
+
+type Bank struct {
+	all sync.Mutex[[]int]
+}
+
+func (b Bank) sum() int {
+	return b.all.LockGet(func(xs inout []int) int {
+		n := 0
+		for _, x := range xs {
+			n += x
+		}
+		return n
+	})
+}
+
+// said returns the text of what a panic was made with.
+func said(p any?) string {
+	return ((p or { return "nothing" }).(error) or { return "?" }).Error()
+}
+
+// A second call from inside of the first one is a panic, and the lock is free again after it. What
+// the function did to the value until then stays.
+func (b Bank) pay(to int, much int) {
+	defer func() { println(said(recover())) }()
+	b.all.Lock(func(xs inout []int) {
+		xs[to] += much
+		println("now", b.sum())
+	})
+}
+
+func main() {
+	b := Bank{all: sync.NewMutex([]int{1, 2})}
+	b.pay(0, 3)
+	println(b.sum())
+	r := sync.NewRWMutex(1)
+	for range 2 {
+		func() {
+			defer func() { println(said(recover())) }()
+			r.Lock(func(v inout int) {
+				v++
+				r.RLock(func(w int) { println(w) })
+			})
+		}()
+	}
+	println(r.RLockGet(func(v int) int { return v }))
+	// The one that never waits is told that the value is taken.
+	r.RLock(func(v int) {
+		println(r.RLockGet(func(w int) int { return v + w }))
+	})
+}

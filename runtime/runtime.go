@@ -17,8 +17,17 @@ type File struct {
 //go:embed chan.cb
 var chanText string
 
+//go:embed crew.cb
+var crewText string
+
 //go:embed error.cb
 var errorText string
+
+//go:embed lock.cb
+var lockText string
+
+//go:embed lock_alone.cb
+var lockAloneText string
 
 //go:embed panic.cb
 var panicText string
@@ -46,7 +55,10 @@ var unwindText string
 func Files() []File {
 	return []File{
 		{Name: "chan.cb", Text: chanText},
+		{Name: "crew.cb", Text: crewText},
 		{Name: "error.cb", Text: errorText},
+		{Name: "lock.cb", Text: lockText},
+		{Name: "lock_alone.cb", Text: lockAloneText},
 		{Name: "panic.cb", Text: panicText},
 		{Name: "sched.cb", Text: schedText},
 		{Name: "stop.cb", Text: stopText},

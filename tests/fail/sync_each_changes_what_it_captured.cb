@@ -1,0 +1,17 @@
+package main
+
+import "sync"
+
+func step(xs inout []int, f func(v inout int)) {
+	sync.Each(&xs, func(_ int, v inout int) { f(&v) })
+}
+
+func main() {
+	rows := []int{1, 2, 3}
+	sum := 0
+	sync.Each(&rows, func(i int, r inout int) { sum += r })
+	println(sum)
+	add := func(i int, r inout int) { sum += i }
+	sync.Each(&rows, add)
+	step(&rows, func(v inout int) { v++ })
+}

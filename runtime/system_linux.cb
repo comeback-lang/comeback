@@ -10,6 +10,8 @@ const (
 
 	needsNoMemory int32 = 4 // what the bytes held is gone
 	usesMemory    int32 = -1
+
+	steadyClock int32 = 1
 )
 
 extern func sched_getaffinity(process int32, n uint64, mask unsafe.Pointer) int32

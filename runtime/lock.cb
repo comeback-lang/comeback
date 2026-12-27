@@ -1,0 +1,438 @@
+//cb:build unix
+
+package runtime
+
+import "unsafe"
+
+// This file holds what the locks of the package `sync` stand on: one for a single goroutine at a time,
+// and one for many that read or a single one that writes. A goroutine that has to wait for a lock gives
+// its thread to others, as at a channel. What the scheduler and the channels take themselves is
+// something else, which is held for a moment by a thread and never while a goroutine waits: see lock.
+//
+// These rules hold it together, and are named where they are used:
+//
+//	L1  A goroutine goes into the line of a lock, and marks the word of it as waited for, while it has
+//	    the guard of the line. Whoever gives the lock back and finds the mark asks for the guard as
+//	    well, so that neither misses the other.
+//	L2  Whoever gives a lock back wakes one goroutine, and no other one until that has had its try. It has
+//	    to win the lock against those that run already. So the lock stays with a goroutine that takes it
+//	    again and again, whose processor has all that it needs at hand, and most of the time is spent on
+//	    what the lock is for.
+//	L3  A goroutine that has waited for a millisecond is given the lock and competes for it no longer, and
+//	    those that come after it wait behind the line, until the first one in it has waited for less.
+//	    Whoever gives it the lock gives it the turn as well: nobody else gets the lock before it has run.
+
+// The word of a lock is the address of the goroutine that has it, or 0, with three marks in the bits that
+// such an address leaves free. So one step takes the lock and says who has it.
+const (
+	isWaitedFor uintptr = 1 // a goroutine stands in the line
+	isTried     uintptr = 2 // one was woken and tries to get it, so that no other one is woken (L2)
+	isHanded    uintptr = 4 // it is given to the first one in the line, and not competed for (L3)
+	lockMarks   uintptr = 7
+)
+
+const patience = 1000000 // nanoseconds until a goroutine that waits is served first (L3)
+
+// isPatient reports whether a goroutine that waits since then goes on to compete for the lock. With a
+// seed dice decide it: by a clock the order would be another one in every run.
+//
+//cb:nopanic
+func isPatient(since int64) bool {
+	unsafe {
+		if s := goroutines(); s.seeded {
+			return roll(s, 4) != 0
+		}
+	}
+	return steadyTime()-since < patience
+}
+
+type mutex struct {
+	word  uintptr
+	guard uint32 // of the line
+	line  line
+}
+
+// A sleeper is a goroutine in the line of a lock: a waiter, and since when it waits.
+type sleeper struct {
+	x     waiter // first, since the line knows no more
+	since int64
+}
+
+extern func clock_gettime(which int32, to unsafe.Pointer) int32
+
+// steadyTime returns nanoseconds on a clock that is never set.
+//
+//cb:nopanic
+func steadyTime() int64 {
+	var at [2]int64 // the seconds, and the nanoseconds in the last one
+	unsafe { clock_gettime(steadyClock, unsafe.Addr(&at)) }
+	return at[0]*1000000000 + at[1]
+}
+
+// acquire takes a lock, and waits until it can. It panics where this goroutine has the lock already,
+// since it would wait for itself. what names the lock in that panic, and to is what the goroutine waits
+// for in the report of a program that stands still.
+func acquire(m unsafe.Ptr[mutex], what string, to uint32) {
+	heed()
+	unsafe {
+		g := self()
+		if !unsafe.AtomicCompareAndSwap(unsafe.Addr(&m.word), 0, uintptr(g)) {
+			if unsafe.AtomicLoad(unsafe.Addr(&m.word))&^lockMarks == uintptr(g) {
+				panic(lockError{name: what})
+			}
+			acquireSlowly(m, g, to)
+		}
+		comesAfter(m)
+	}
+}
+
+// tryAcquire takes a lock that nobody has, and says whether it did.
+//
+//cb:nopanic
+func tryAcquire(m unsafe.Ptr[mutex]) bool {
+	heed()
+	unsafe {
+		for {
+			// The marks stay: a goroutine that waits may have been woken, and not have run yet.
+			seen := unsafe.AtomicLoad(unsafe.Addr(&m.word))
+			if seen&^lockMarks != 0 {
+				return false
+			}
+			if unsafe.AtomicCompareAndSwap(unsafe.Addr(&m.word), seen, seen|uintptr(self())) {
+				comesAfter(m)
+				return true
+			}
+		}
+	}
+}
+
+//cb:nopanic
+func acquireSlowly(m unsafe.Ptr[mutex], g unsafe.Ptr[routine], to uint32) {
+	unsafe {
+		word, guard, l := unsafe.Addr(&m.word), unsafe.Addr(&m.guard), unsafe.Addr(&m.line)
+		x := sleeper{x: waiter{g: g, guard: guard}}
+		here := unsafe.Addr(&x)
+		mine, me := uintptr(0), uintptr(g) // mine is isTried, while that mark is for this goroutine
+		for {
+			// The one that has the lock may give it back in a moment, where it runs.
+			seen := unsafe.AtomicLoad(word)
+			for turn := 0; turn < 4 && seen&^lockMarks != 0 && seen&isHanded == 0 && goroutines().n > 1; turn++ {
+				for i := 0; i < 30; i++ {
+					pause()
+				}
+				seen = unsafe.AtomicLoad(word)
+			}
+			if seen&^lockMarks == 0 {
+				if unsafe.AtomicCompareAndSwap(word, seen, (seen|me)&^mine) {
+					return
+				}
+				continue
+			}
+			lock(guard)
+			seen = unsafe.AtomicLoad(word)
+			mark := isWaitedFor
+			if here.since != 0 && !isPatient(here.since) {
+				mark |= isHanded
+			}
+			if seen&^lockMarks == 0 || !unsafe.AtomicCompareAndSwap(word, seen, (seen|mark)&^mine) {
+				unlock(guard)
+				continue
+			}
+			first := unsafe.Addr(&here.x)
+			if here.since == 0 {
+				here.since = steadyTime()
+				join(l, first)
+			} else {
+				joinFirst(l, first)
+			}
+			first.done = false
+			wait(first, to, unsafe.Null)
+			if first.done {
+				return // whoever gave it back wrote this goroutine into the word
+			}
+			mine = isTried
+		}
+	}
+}
+
+// joinFirst puts a waiter in front of all others in a line.
+//
+//cb:nopanic
+func joinFirst(l unsafe.Ptr[line], x unsafe.Ptr[waiter]) {
+	unsafe {
+		x.before = unsafe.Null
+		x.next = l.first
+		if l.first == unsafe.Null {
+			l.last = x
+		} else {
+			l.first.before = x
+		}
+		l.first = x
+		x.inLine = true
+	}
+}
+
+// release gives a lock back that this goroutine has.
+//
+//cb:nopanic
+func release(m unsafe.Ptr[mutex]) {
+	if letsGo(m) {
+		afterYou()
+	}
+}
+
+// letsGo is release for one who has something else to do first where the lock was given to a goroutine that
+// waited for it (L3). It says whether it was: then the turn is to be given away, with afterYou.
+//
+//cb:nopanic
+func letsGo(m unsafe.Ptr[mutex]) bool {
+	unsafe {
+		comesBefore(m)
+		if unsafe.AtomicCompareAndSwap(unsafe.Addr(&m.word), uintptr(self()), 0) {
+			return false
+		}
+	}
+	return releaseSlowly(m)
+}
+
+// afterYou gives the turn away, and leaves the number of the last error of C as it is.
+//
+//cb:nopanic
+func afterYou() {
+	unsafe {
+		number := errorOfC()
+		Yield()
+		failsAgain(number)
+	}
+}
+
+//cb:nopanic
+func releaseSlowly(m unsafe.Ptr[mutex]) bool {
+	unsafe {
+		word, guard, l := unsafe.Addr(&m.word), unsafe.Addr(&m.guard), unsafe.Addr(&m.line)
+		for {
+			seen := unsafe.AtomicLoad(word)
+			if seen&isWaitedFor != 0 && seen&(isTried|isHanded) != isTried {
+				break
+			}
+			if unsafe.AtomicCompareAndSwap(word, seen, seen&lockMarks) {
+				return false // nobody waits, or one that was woken will find it free
+			}
+		}
+		lock(guard)
+		x := l.first
+		if x == unsafe.Null {
+			mistaken("a lock is waited for, and nobody stands in its line") // L1
+		}
+		unjoin(l, x)
+		seen := unsafe.AtomicLoad(word)
+		next := seen & lockMarks
+		if l.first == unsafe.Null {
+			next &^= isWaitedFor
+		}
+		if seen&isHanded != 0 {
+			if l.first == unsafe.Null || isPatient(unsafe.Ptr[sleeper](x).since) {
+				next &^= isHanded
+			}
+			x.done = true
+			next |= uintptr(x.g)
+		} else {
+			next |= isTried
+		}
+		// Nobody else writes the word now: it says that the lock is held, and is marked under the guard.
+		if !unsafe.AtomicCompareAndSwap(word, seen, next) {
+			mistaken("the word of a lock changed under its guard")
+		}
+		comesBefore(x)
+		unlock(guard)
+		handed := x.done // x ends with the function that waits
+		wakes(x)
+		return handed
+	}
+}
+
+// ---- Counted places in a line
+
+// A gate lets through as many goroutines as it was opened for.
+type gate struct {
+	guard uint32
+	free  int64
+	line  line
+}
+
+// pass goes through a gate, and waits until it is open for this goroutine.
+//
+//cb:nopanic
+func pass(s unsafe.Ptr[gate], to uint32) {
+	unsafe {
+		lock(unsafe.Addr(&s.guard))
+		if s.free > 0 {
+			s.free--
+			unlock(unsafe.Addr(&s.guard))
+			return
+		}
+		x := waiter{g: self(), guard: unsafe.Addr(&s.guard)}
+		here := unsafe.Addr(&x)
+		join(unsafe.Addr(&s.line), here)
+		wait(here, to, unsafe.Null)
+	}
+}
+
+// admit lets so many more goroutines through a gate.
+//
+//cb:nopanic
+func admit(s unsafe.Ptr[gate], n int64) {
+	unsafe {
+		all := unsafe.Ptr[waiter](unsafe.Null)
+		lock(unsafe.Addr(&s.guard))
+		for left := n; left > 0; left-- {
+			x := pick(unsafe.Addr(&s.line))
+			if x == unsafe.Null {
+				s.free += left
+				break
+			}
+			comesBefore(x)
+			x.next = all
+			all = x
+		}
+		unlock(unsafe.Addr(&s.guard))
+		for all != unsafe.Null {
+			x := all
+			all = x.next // x ends with the function that waits
+			wakes(x)
+		}
+	}
+}
+
+// ---- A number that goroutines wait for
+
+// A tally counts what a WaitGroup waits for.
+type tally struct {
+	left  int64
+	guard uint32
+	line  line
+}
+
+// count adds to a tally, and has those go on that wait once it is 0.
+func count(t unsafe.Ptr[tally], n int64) {
+	heed()
+	unsafe {
+		comesBefore(t)
+		for {
+			left := unsafe.AtomicLoad(unsafe.Addr(&t.left))
+			if left+n < 0 {
+				panic(tallyError{}) // and nobody has seen another number
+			}
+			if unsafe.AtomicCompareAndSwap(unsafe.Addr(&t.left), left, left+n) {
+				if left+n == 0 && n < 0 {
+					letAllGo(t)
+				}
+				return
+			}
+		}
+	}
+}
+
+//cb:nopanic
+func letAllGo(t unsafe.Ptr[tally]) {
+	unsafe {
+		x := unsafe.Ptr[waiter](unsafe.Null)
+		lock(unsafe.Addr(&t.guard))
+		if unsafe.AtomicLoad(unsafe.Addr(&t.left)) == 0 {
+			// Where somebody has counted up in between, they wait for that too.
+			x = t.line.first
+			t.line.first, t.line.last = unsafe.Null, unsafe.Null
+		}
+		unlock(unsafe.Addr(&t.guard))
+		for x != unsafe.Null {
+			next := x.next // x ends with the function that waits
+			comesBefore(x)
+			wakes(x)
+			x = next
+		}
+	}
+}
+
+// waitForAll returns when a tally is 0.
+//
+//cb:nopanic
+func waitForAll(t unsafe.Ptr[tally]) {
+	heed()
+	unsafe {
+		if unsafe.AtomicLoad(unsafe.Addr(&t.left)) != 0 {
+			lock(unsafe.Addr(&t.guard))
+			if unsafe.AtomicLoad(unsafe.Addr(&t.left)) == 0 {
+				unlock(unsafe.Addr(&t.guard))
+			} else {
+				x := waiter{g: self(), guard: unsafe.Addr(&t.guard)}
+				join(unsafe.Addr(&t.line), unsafe.Addr(&x))
+				wait(unsafe.Addr(&x), toFinish, unsafe.Null)
+			}
+		}
+		comesAfter(t)
+	}
+}
+
+// ---- Many that read, or one that writes
+
+const aWriter int64 = 1 << 40
+
+// A readersLock counts those that read in one word. One that wants to write takes aWriter off the count,
+// which tells those that come after it to wait, and waits for those before it.
+type readersLock struct {
+	one     mutex // for those that write
+	readers int64
+	leaving int64 // those that the one that writes waits for
+	reading gate
+	writing gate
+}
+
+func acquireToRead(m unsafe.Ptr[readersLock]) {
+	heed()
+	unsafe {
+		if unsafe.AtomicAdd(unsafe.Addr(&m.readers), 1) < 0 {
+			if unsafe.AtomicLoad(unsafe.Addr(&m.one.word))&^lockMarks == uintptr(self()) {
+				unsafe.AtomicAdd(unsafe.Addr(&m.readers), -1)
+				panic(lockError{name: "RWMutex"})
+			}
+			pass(unsafe.Addr(&m.reading), toRead)
+		}
+		comesAfter(m)
+	}
+}
+
+//cb:nopanic
+func releaseRead(m unsafe.Ptr[readersLock]) {
+	unsafe {
+		comesBefore(unsafe.Addr(&m.leaving))
+		if unsafe.AtomicAdd(unsafe.Addr(&m.readers), -1) < 0 && unsafe.AtomicAdd(unsafe.Addr(&m.leaving), -1) == 0 {
+			admit(unsafe.Addr(&m.writing), 1)
+		}
+	}
+}
+
+func acquireToWrite(m unsafe.Ptr[readersLock]) {
+	unsafe {
+		acquire(unsafe.Addr(&m.one), "RWMutex", toWrite)
+		before := unsafe.AtomicAdd(unsafe.Addr(&m.readers), -aWriter) + aWriter
+		if before != 0 && unsafe.AtomicAdd(unsafe.Addr(&m.leaving), before) != 0 {
+			pass(unsafe.Addr(&m.writing), toWrite)
+		}
+		comesAfter(unsafe.Addr(&m.leaving))
+	}
+}
+
+//cb:nopanic
+func releaseWrite(m unsafe.Ptr[readersLock]) {
+	unsafe {
+		comesBefore(m)
+		came := unsafe.AtomicAdd(unsafe.Addr(&m.readers), aWriter)
+		// The next one that writes runs before those that read now. Until it has told those that come after
+		// it to wait, they would go through again and again, and it has waited longer than they have.
+		handed := letsGo(unsafe.Addr(&m.one))
+		admit(unsafe.Addr(&m.reading), came)
+		if handed {
+			afterYou()
+		}
+	}
+}

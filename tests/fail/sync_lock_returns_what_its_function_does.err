@@ -1,0 +1,79 @@
+error[E0208]: `hits.Lock` does not return a value
+  at fail/sync_lock_returns_what_its_function_does.cb:7:7
+   |
+ 7 |     n := hits.Lock(func(m inout map[string]int) int { return len(m) })
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call produces no value, but a value is needed here
+  at cb:sync/sync.cb:45:19
+   |
+45 | func (m Mutex[T]) Lock(f once func(v inout T)) {
+   |                   ~~~~ `hits.Lock` is declared here without a result
+   |
+help: `LockGet` returns what its function returns
+   |
+ 7 |     n := hits.LockGet(func(m inout map[string]int) int { return len(m) })
+   |                   +++
+
+error[E0402]: `func(m inout map[string]int) int { re...` is of type `func(_ inout map[string]int) int`, but parameter `f` of `hits.Lock` is `once func(_ inout map[string]int)`
+  at fail/sync_lock_returns_what_its_function_does.cb:7:17
+   |
+ 7 |     n := hits.Lock(func(m inout map[string]int) int { return len(m) })
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `once func(_ inout map[string]int)`, found `func(_ inout map[string]int) int`
+  at cb:sync/sync.cb:45:24
+   |
+45 | func (m Mutex[T]) Lock(f once func(v inout T)) {
+   |                        ~ parameter `f` of `hits.Lock` is declared here
+   |
+help: `LockGet` returns what its function returns: `Lock` takes a function without a result
+
+error[E0208]: `conf.RLock` does not return a value
+  at fail/sync_lock_returns_what_its_function_does.cb:10:10
+    |
+ 10 |     println(conf.RLock(func(c []string) int { return len(c) }))
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call produces no value, so it cannot be an argument
+  at cb:sync/sync.cb:155:21
+    |
+155 | func (m RWMutex[T]) RLock(f once func(v T)) {
+    |                     ~~~~~ `conf.RLock` is declared here without a result
+    |
+help: `RLockGet` returns what its function returns
+    |
+ 10 |     println(conf.RLockGet(func(c []string) int { return len(c) }))
+    |                       +++
+
+error[E0402]: `func(c []string) int { return len(c) }` is of type `func([]string) int`, but parameter `f` of `conf.RLock` is `once func([]string)`
+  at fail/sync_lock_returns_what_its_function_does.cb:10:21
+    |
+ 10 |     println(conf.RLock(func(c []string) int { return len(c) }))
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `once func([]string)`, found `func([]string) int`
+  at cb:sync/sync.cb:155:27
+    |
+155 | func (m RWMutex[T]) RLock(f once func(v T)) {
+    |                           ~ parameter `f` of `conf.RLock` is declared here
+    |
+help: `RLockGet` returns what its function returns: `RLock` takes a function without a result
+
+error[E0402]: `func(c inout []string) bool { return ...` is of type `func(_ inout []string) bool`, but parameter `f` of `conf.Lock` is `once func(_ inout var []string)`
+  at fail/sync_lock_returns_what_its_function_does.cb:11:12
+    |
+ 11 |     conf.Lock(func(c inout []string) bool { return len(c) > 0 })
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `once func(_ inout var []string)`, found `func(_ inout []string) bool`
+  at cb:sync/sync.cb:113:26
+    |
+113 | func (m RWMutex[T]) Lock(f once func(v inout T)) {
+    |                          ~ parameter `f` of `conf.Lock` is declared here
+    |
+help: `LockGet` returns what its function returns: `Lock` takes a function without a result
+
+error[E0208]: `conf.Lock` does not return a value
+  at fail/sync_lock_returns_what_its_function_does.cb:12:5
+    |
+ 12 |     if conf.Lock(func(c inout []string) { c[0] = "a" }) {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this call produces no value, but a value is needed here
+  at cb:sync/sync.cb:113:21
+    |
+113 | func (m RWMutex[T]) Lock(f once func(v inout T)) {
+    |                     ~~~~ `conf.Lock` is declared here without a result
+    |
+help: call `conf.Lock` in a statement of its own
+
+cb: found 6 errors; run `cb explain E0208` to read more about the first

@@ -200,10 +200,20 @@ func (c *checker) partOfStarted(fn mir.Func, place int, move site) startedAs {
 func (c *checker) forGoroutine(name string, t types.Type, as startedAs, changes bool, param bool) []string {
 	T := c.p.Types
 	help := []string{}
+	if c.ofSync(t) == "WaitGroup" {
+		return []string{"`" + name + ".Go(func() { ... })` starts a goroutine that the group waits for: write it in place of the `go` statement and of the calls of `Add` and `Done`"}
+	}
+	if changes {
+		if T.Kind(t) == types.KindSlice && !strings.ContainsAny(name, "*[(") {
+			help = append(help, "to let goroutines fill a slice, lend each its own element with the package `sync`: `sync.Each(&"+name+", func(i int, v inout "+T.String(T.Elem(t))+") { ... })`, which returns when every call has")
+		} else {
+			help = append(help, "to change one value from several goroutines, share it behind a lock of the package `sync`: `"+name+" := shared(sync.NewMutex(...))`, changed with `"+name+".Lock(func(v inout "+T.String(t)+") { ... })`")
+		}
+	}
 	switch {
 	case !T.Cloneable(t):
 	case as == startedLiteral:
-		help = append(help, "to give the goroutine a copy, make it before the `go` statement, as in `mine := clone("+name+")`, and use the copy in the function literal")
+		help = append(help, "to give the goroutine a copy, make it before the goroutine is started, as in `mine := clone("+name+")`, and use the copy in the function literal")
 	case as == startedHeld:
 		help = append(help, "to give the goroutine a copy, make it before the function literal, as in `mine := clone("+name+")`, and use the copy in the literal")
 	default:
@@ -220,9 +230,13 @@ func (c *checker) forGoroutine(name string, t types.Type, as startedAs, changes 
 	if T.Kind(t) == types.KindPointer {
 		of, from = T.String(T.Elem(t)), " in place of `new(...)`"
 	}
-	share := "to read one value in both, make it with `shared(...)`" + from + ": `" + name + "` is then a `shared " + of + "`, and the goroutine gets one more owner of the value"
+	both := "to read one value in both"
+	if T.HoldsCell(t) {
+		both = "to use one value in both"
+	}
+	share := both + ", make it with `shared(...)`" + from + ": `" + name + "` is then a `shared " + of + "`, and the goroutine gets one more owner of the value"
 	if param && from != "" {
-		share = "to read one value in both, declare `" + name + "` as a `shared " + of + "`, which the caller makes with `shared(...)`: the goroutine then gets one more owner of the value"
+		share = both + ", declare `" + name + "` as a `shared " + of + "`, which the caller makes with `shared(...)`: the goroutine then gets one more owner of the value"
 	}
 	switch as {
 	case startedArgument:
@@ -232,6 +246,34 @@ func (c *checker) forGoroutine(name string, t types.Type, as startedAs, changes 
 	}
 	help = append(help, share)
 	return help
+}
+
+// oneForAll says how goroutines change one value of a copied type, of which each would otherwise
+// change a copy of its own.
+func (c *checker) oneForAll(name string, t types.Type) string {
+	T := c.p.Types
+	const each = ": each goroutine gets one more owner of it, and "
+	switch {
+	case T.IsInteger(t):
+		return "to count in one value from every goroutine, make `" + name + "` a `shared atomic.Int64`, with `shared(atomic.Int64{})` and the package `sync/atomic`" + each + "`" + name + ".Add(...)` changes it in one step"
+	case T.IsBoolean(t):
+		return "to change one value from every goroutine, make `" + name + "` a `shared atomic.Bool`, with `shared(atomic.Bool{})` and the package `sync/atomic`" + each + "`" + name + ".Store(...)` changes it in one step"
+	}
+	of := T.String(t)
+	return "to change one value from every goroutine, make `" + name + "` a `shared sync.Mutex[" + of + "]`, with `shared(sync.NewMutex(...))` and the package `sync`" + each + "`" + name + ".Lock(func(v inout " + of + ") { ... })` changes it while no other one has the lock"
+}
+
+// ofSync returns the name of the type of package `sync` that a type is, and nothing for others.
+func (c *checker) ofSync(t types.Type) string {
+	T := c.p.Types
+	if T.Kind(t) != types.KindNamed || T.Package(t) < 0 || int(T.Package(t)) >= len(c.p.Packages) {
+		return ""
+	}
+	p := c.p.Packages[T.Package(t)]
+	if name, ok := strings.CutPrefix(T.String(t), "sync."); ok && p.Held && p.Name == "sync" {
+		return name
+	}
+	return ""
 }
 
 // isParam reports whether a place is a parameter of the function, as a whole.

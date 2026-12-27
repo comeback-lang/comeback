@@ -1,0 +1,58 @@
+package main
+
+import "sync"
+
+type Grid struct {
+	rows [][]int
+	by   int
+}
+
+var made = table()
+
+func table() []int {
+	xs := make([]int, 20)
+	sync.Each(&xs, func(i int, x inout int) { x = i * i })
+	return xs
+}
+
+func (g inout Grid) fill() {
+	by := g.by
+	sync.Each(&g.rows, func(i int, row inout []int) {
+		sync.Each(&row, func(j int, x inout int) { x = i*by + j })
+	})
+}
+
+type Step[T any] func(v inout T)
+
+func apply[T any](xs inout []T, f Step[T]) {
+	sync.Each(&xs, func(_ int, v inout T) { f(&v) })
+}
+
+func main() {
+	println(made[4], made[19])
+	g := Grid{rows: [][]int{}, by: 10}
+	for range 30 {
+		g.rows = append(g.rows, make([]int, 10))
+	}
+	g.fill()
+	sum := 0
+	for i, row := range &g.rows {
+		for j, x := range row {
+			if x != i*10+j {
+				println("wrong", i, j, x)
+			}
+			sum += x
+		}
+	}
+	println(sum)
+	names := []string{"a", "b", "c"}
+	apply(&names, func(s inout string) { s += "!" })
+	println(names[0], names[1], names[2])
+	none := []int{}
+	sync.Each(&none, func(i int, x inout int) { println("never", i, x) })
+	one := []int{5}
+	sync.Each(&one, func(i int, x inout int) { println("one", i, x) })
+	some := []int{1, 2, 3, 4}
+	sync.Each(&some[1:3], func(i int, x inout int) { x = -x - i })
+	println(some[0], some[1], some[2], some[3])
+}

@@ -9,6 +9,12 @@ extern func leave(p int)
 //cb:nopanic
 func safe() {}
 
+//cb:starts
+func run(f sink once func()) { go f() }
+
+//cb:waits
+func rest(c <-chan int) { <-c }
+
 func main() {
 	safe()
 }

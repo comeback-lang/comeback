@@ -1,0 +1,36 @@
+package main
+
+import "sync"
+
+type Holder struct{ value (shared sync.Lazy[int])? }
+
+type Empty struct{ value sync.Lazy[int] }
+
+func say(what string, f func()) {
+	defer func() {
+		r := recover() or { return }
+		switch e := r.(type) {
+		case error:
+			println(what, e.Error())
+		case string:
+			println(what, e)
+		}
+	}()
+	f()
+}
+
+func main() {
+	h := shared(sync.NewMutex(Holder{}))
+	itself := shared(sync.NewLazy(func() int {
+		held := h.LockGet(func(x inout Holder) ((shared sync.Lazy[int])?) { return x.value })
+		return (held or { return 5 }).Get()
+	}))
+	h.Lock(func(x inout Holder) { x.value = itself })
+	say("one that asks for itself:", func() { println(itself.Get()) })
+	say("again:", func() { println(itself.Get()) })
+	h.Lock(func(x inout Holder) { x.value = none })
+
+	e := Empty{}
+	say("one without a function:", func() { println(e.value.Get()) })
+	say("again:", func() { println(e.value.Get()) })
+}

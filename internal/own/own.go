@@ -503,7 +503,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		if ships {
 			use = "use `" + goneName + "` before the function literal is made"
 		} else if c.p.File.LineOf(pr.span.Start) == c.p.File.LineOf(move.span.Start) {
-			use = "use `" + goneName + "` in a statement of its own, before the `go` statement"
+			use = "use `" + goneName + "` in a statement of its own, before the one that starts the goroutine"
 		}
 		if len(d.Help) > 0 {
 			use = "or " + use

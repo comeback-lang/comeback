@@ -947,8 +947,12 @@ func (e *emitter) term(t mir.Term) {
 			e.requests(t.Span)
 			e.where(t.Span)
 		}
-		if at, ok := e.flight.at["start"]; ok && at == t.Func {
-			e.starts(t.Span)
+		if at, ok := e.flight.at["start"]; ok && at == t.Func && !e.f.Noted || e.on.Threads && e.p.Funcs[t.Func].Noted && !e.f.Noted {
+			at := e.site(t.Span, 0)
+			if _, ok := e.madeFor(); ok && e.f.Pkg != e.flight.held {
+				at = e.placed(t.Span, 0) // no trace shows this function, and the statement is where it was called
+			}
+			e.notes(at)
 		}
 		// The call of a part of this function is none that the program wrote.
 		e.apartly = e.p.Funcs[t.Func].Part != ""

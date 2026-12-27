@@ -1600,6 +1600,7 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 			// Go's pointer to a value that others keep as well.
 			d.Fixes = []diag.Fix{{Span: c.span(amp), Replacement: "shared(" + c.tree.Text(inner) + ")", Text: "to share the value, write `shared`" + pick(kind == syntax.NodeIdent, ", which takes `"+c.text(inner)+"` over", "")}}
 		}
+		c.lentToAll(&d, t, decl)
 		if decl != 0 {
 			d.Related = []diag.Label{{Span: c.span(decl), Text: "declared here without `inout`"}}
 			if word := c.text(decl); (word == "inout" || word == "sink") && mode == types.ModeDefault {
@@ -2653,6 +2654,11 @@ func (c *checker) starting() bool {
 // modeHelp says how a parameter gets the mode a function needs for what it does.
 func (c *checker) modeHelp(obj int32, mode types.Mode) string {
 	o := c.info.Objects[obj]
+	if o.Func >= 0 && mode == types.ModeInout {
+		if by := c.lentByLock(o.Func); strings.HasPrefix(by, "R") {
+			return "`" + by + "` lends the value for reading, to many goroutines at a time: to change it, call `" + by[1:] + "`, with the parameter `" + o.Name + " inout " + c.typeName(o.Type) + "`"
+		}
+	}
 	if o.Loop && mode == types.ModeSink {
 		return "a function whose `yield` takes the value with `sink` gives each value to the loop, as `func(yield func(_ sink " + c.typeName(o.Type) + ") bool)` does"
 	}

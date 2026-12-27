@@ -1,0 +1,25 @@
+package main
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+var seen sync.Map
+var pool sync.Pool
+var ready sync.Cond
+
+func hold(l sync.Locker) {}
+
+func main() {
+	f := sync.OnceValue(func() int { return 1 })
+	c := sync.NewCond(1)
+	var x int64
+	atomic.AddInt64(&x, 1)
+	atomic.StoreUint32(&x, 1)
+	atomic.CompareAndSwapInt32(&x, 1, 2)
+	var p atomic.Pointer[int]
+	var v atomic.Value
+	var n atomic.Int
+	m := sync.NewMutx(1)
+}

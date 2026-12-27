@@ -1,0 +1,26 @@
+package main
+
+import "sync"
+
+func square(i int) int { return i * i }
+
+func main() {
+	var wg sync.WaitGroup
+	total := 0
+	for i := range 10 {
+		wg.Go(func() { total += square(i) })
+	}
+	wg.Wait()
+	println(total)
+}
+
+func other() {
+	var wg sync.WaitGroup
+	seen, longest := false, "x"
+	wg.Go(func() {
+		seen = true
+		longest = "xx"
+	})
+	wg.Wait()
+	println(seen, longest)
+}

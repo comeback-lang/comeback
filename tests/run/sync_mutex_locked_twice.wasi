@@ -1,0 +1,2 @@
+panic: runtime error: this goroutine holds the Mutex already
+  at cb:runtime/lock_alone.cb:38:4, in runtime.acquire

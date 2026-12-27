@@ -1,0 +1,49 @@
+package main
+
+import "sync"
+
+// A lock in a type with type parameters, used by functions that have some of their own.
+type Table[K comparable, V cloneable] struct {
+	rows sync.RWMutex[map[K]V]
+}
+
+func newTable[K comparable, V cloneable]() Table[K, V] {
+	return Table[K, V]{rows: sync.NewRWMutex(map[K]V{})}
+}
+
+func (t Table[K, V]) put(k sink K, v sink V) {
+	t.rows.Lock(func(m inout map[K]V) { m[k] = v })
+}
+
+func (t Table[K, V]) with[R returnable](k K, f once func(v V?) R) R {
+	return t.rows.RLockGet(func(m map[K]V) R {
+		if v := &m[k] {
+			return f(clone(v))
+		}
+		return f(none)
+	})
+}
+
+func both[A any, B any, R returnable](a sync.Mutex[A], b sync.Mutex[B], f once func(x inout A, y inout B) R) R {
+	return a.LockGet(func(x inout A) R {
+		return b.LockGet(func(y inout B) R { return f(&x, &y) })
+	})
+}
+
+func main() {
+	t := shared(newTable[string, []int]())
+	t.put("a", []int{1, 2, 3})
+	wg := shared(sync.WaitGroup{})
+	wg.Go(func() { t.put("b", []int{4}) })
+	wg.Wait()
+	for _, name := range []string{"a", "b", "c"} {
+		println(name, t.with(name, func(v ([]int)?) int { return len(v or { return -1 }) }))
+	}
+	a, b := sync.NewMutex(1), sync.NewMutex("x")
+	println(both(a, b, func(x inout int, y inout string) string {
+		x++
+		y += "y"
+		return y
+	}))
+	println(a.LockGet(func(x inout int) int { return x }))
+}

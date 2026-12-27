@@ -113,6 +113,9 @@ func (c *checker) statement(node int32) {
 			c.enumStep(n.Span, n.Op.String(), x)
 			return
 		}
+		if c.changedByMethods(n.A, x.typ, "`"+c.text(n.A)+"` is changed") {
+			return
+		}
 		if !c.info.Types.IsNumeric(x.typ) {
 			d := diag.Diagnostic{
 				Code:    diag.InvalidOperation,
@@ -701,6 +704,9 @@ func (c *checker) wantedVars() {
 			}
 			help = append(help, d.Help...)
 			d.Help = help
+		case at != 0 && o.Func >= 0 && c.lentByLock(o.Func) != "":
+			d.Help = []string{}
+			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: at, End: at}, Replacement: " var", Text: "declare the " + what + " `inout var`: the lock lends the variable that owns the slice"})
 		case at != 0 && c.canBeWhole(w.obj):
 			d.Fixes = append(d.Fixes, diag.Fix{Span: source.Span{Start: at, End: at}, Replacement: " var", Text: "declare the " + what + " `inout var`: it is then lent the variable that owns the slice"})
 		default:
@@ -1539,6 +1545,9 @@ func (c *checker) opAssign(node int32) {
 	if y.mode != modeInvalid && (c.absentPlace(node, x) || c.entryFromZero(node, l, x)) {
 		return
 	}
+	if c.changedByMethods(l, x.typ, "`"+c.text(l)+"` is changed") {
+		return
+	}
 	// The place is read as a value: `m[k] += v` starts from zero when the key is missing.
 	x.mode = modeVar
 	op := plainOp(n.Op)
@@ -1969,6 +1978,7 @@ func (c *checker) rangeStmt(node int32, label string) {
 			if borrowing || !c.starWanted(&d, over, x.typ, false, leads) {
 				c.shapeless(&d, c.leading(ranged), "a loop over a value", "~[]int", "")
 			}
+			c.onlyUnderLock(&d, over, x.typ)
 			c.report(d)
 		}
 	}

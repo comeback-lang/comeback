@@ -1,0 +1,27 @@
+package main
+
+import "sync"
+
+var conf map[string]int
+var hits int
+var ready bool
+var once sync.Once
+
+func load() map[string]int { return map[string]int{"a": 1} }
+
+func get() int {
+	once.Do(func() { conf = load() })
+	return len(conf)
+}
+
+func hit(name string) {
+	hits++
+	ready = true
+	conf[name]++
+}
+
+func main() {
+	println(get())
+	hit("a")
+	hits = 0
+}

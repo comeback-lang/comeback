@@ -289,9 +289,8 @@ func (e *emitter) record(function string, file string, line int, column int, mar
 // gives it.
 func (e *emitter) shownName() string {
 	name := written(e.f)
-	if at := strings.LastIndex(name, ".defer"); e.f.Made && at > 0 {
-		// The function made for a `defer` statement: the statement stands in the other.
-		return name[:at]
+	if within, ok := e.madeFor(); ok {
+		return within
 	}
 	parts := strings.Split(name, ".")
 	last := len(parts) - 1
@@ -302,6 +301,22 @@ func (e *emitter) shownName() string {
 		return strings.Join(parts[:last], ".") // the first, the second `init` of a package
 	}
 	return name
+}
+
+// madeFor returns the name of the function in which the `defer` or the `go` statement stands that
+// the function being emitted was made for, if it was made for one.
+func (e *emitter) madeFor() (string, bool) {
+	name := written(e.f)
+	for _, statement := range []string{".defer", ".go"} {
+		at := strings.LastIndex(name, statement)
+		if !e.f.Made || at <= 0 {
+			continue
+		}
+		if number := name[at+len(statement):]; number != "" && number[0] >= '0' && number[0] <= '9' {
+			return name[:at], true
+		}
+	}
+	return "", false
 }
 
 // ---- Pads
@@ -602,12 +617,12 @@ func (e *emitter) noted() (at string, length string) {
 	return "%cb.asks", "%cb.asks.n"
 }
 
-// starts notes where in the program the `go` statement is that is about to start a goroutine. The
-// trace of the goroutine ends with it.
-func (e *emitter) starts(span source.Span) {
+// notes writes the record of the `go` statement that is about to start a goroutine, or of the call
+// of a function that does or that waits, where a report finds it: see mir.Func.Noted.
+func (e *emitter) notes(record string) {
 	e.noted()
-	at := e.def("getelementptr inbounds i8, ptr %cb.self, i64 " + strconv.Itoa(rtir.StackStarts))
-	e.line("store ptr " + e.site(span, 0) + ", ptr " + at)
+	at := e.def("getelementptr inbounds i8, ptr %cb.self, i64 " + strconv.Itoa(rtir.StackNoted))
+	e.line("store ptr " + record + ", ptr " + at)
 }
 
 // where notes where in the program the statement is that may panic now, on a target where
@@ -633,7 +648,13 @@ func (e *emitter) panicWith(t mir.Term) {
 		at = e.room(holder)
 		e.holding(at, holder, t.A)
 	}
-	e.raising("void "+raise+"(ptr "+at+")", e.placed(t.Span, e.empty(t.Unwind)), t.Span, t.Unwind)
+	record := ""
+	if marks := e.empty(t.Unwind); e.f.Pkg == e.flight.held {
+		record = e.site(t.Span, marks) // the trace starts at the call that led to the package
+	} else {
+		record = e.placed(t.Span, marks)
+	}
+	e.raising("void "+raise+"(ptr "+at+")", record, t.Span, t.Unwind)
 }
 
 // holding makes the interface value at an address one that owns an operand.

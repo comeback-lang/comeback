@@ -66,18 +66,7 @@ func (c *checker) collect() []int32 {
 				fi := int32(len(c.info.Funcs))
 				obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi})
 				f := Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, Extern: extern}
-				for _, directive := range c.tree.DirectivesOf(index) {
-					switch directive.Name {
-					case "nopreempt":
-						f.NoPreempt = true
-					case "nopanic":
-						f.NoPanic = true
-					case "support":
-						f.Support = directive.Arg
-					case "unwinds":
-						f.Unwinds = true
-					}
-				}
+				c.directed(&f, index)
 				c.info.Funcs = append(c.info.Funcs, f)
 				c.info.Ref[decl.A] = obj
 				switch {
@@ -116,7 +105,9 @@ func (c *checker) collect() []int32 {
 		name := c.tree.Name(decl.A)
 		fi := int32(len(c.info.Funcs))
 		obj := c.add(Object{Kind: ObjFunc, Name: name, Ident: decl.A, Func: fi, Used: true})
-		c.info.Funcs = append(c.info.Funcs, Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, generic: c.gFuncs[index]})
+		f := Func{Decl: index, Object: obj, Name: name, Pkg: c.at, File: c.file, Unsafe: decl.Flag&syntax.FlagUnsafe != 0, generic: c.gFuncs[index]}
+		c.directed(&f, index)
+		c.info.Funcs = append(c.info.Funcs, f)
 		c.info.Ref[decl.A] = obj
 		if decl.D != 0 {
 			// A method: of a type with type parameters, or with some of its own.
@@ -2807,4 +2798,24 @@ func (c *checker) initCycle(specs []int32, needs [][]int, done []bool, start int
 		d.Related = append(d.Related, diag.Label{Span: c.span(c.info.Objects[path[i]].Ident), Text: step(i)})
 	}
 	c.report(d)
+}
+
+// directed notes what the directives above the declaration of a function say of it.
+func (c *checker) directed(f *Func, decl int32) {
+	for _, directive := range c.tree.DirectivesOf(decl) {
+		switch directive.Name {
+		case "nopreempt":
+			f.NoPreempt = true
+		case "nopanic":
+			f.NoPanic = true
+		case "starts":
+			f.Starts = true
+		case "waits":
+			f.Waiting = true
+		case "support":
+			f.Support = directive.Arg
+		case "unwinds":
+			f.Unwinds = true
+		}
+	}
 }

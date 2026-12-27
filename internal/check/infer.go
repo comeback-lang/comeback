@@ -993,6 +993,11 @@ func (c *checker) notInferred(node int32, gfi int32, d genericDecl, bound []type
 				r.Primary.Text = lead + " `" + c.typeName(have) + "`, " + held
 				r.Notes = []string{"`" + c.typeName(kh) + "` is a type parameter of the function that makes this call, and an argument of its type is compared as the type it is: the form that its constraint gives its types, `" + c.typeName(T.Underlying(kh)) + "`, says nothing about `" + name + "`"}
 				c.formHelp(&r, p, d.params, wrapped, have, where, so, parts != types.Invalid, false)
+			case !formed && T.Under(have) == types.KindFunc && T.Under(wrapped) == types.KindFunc && T.Borrows(have) && !T.Borrows(wrapped) && c.sameForm(wrapped, have, d.params, types.CopyOf(bound), 0, marksAny):
+				// The function lends what it returns, and its caller asks for a value.
+				r.Primary.Text = lead + " `" + c.typeName(have) + "`, which lends its result"
+				r.Notes = []string{"parameter `" + p.Name + "` asks for a function whose result is a value of its own: what `" + d.name + "` gives the function is lent to it, and may be used by others once the function has returned"}
+				r.Help = []string{"pass a function that returns a value which owns what it holds, so without a `from` after its result: `return clone(...)` makes one from a part of what it was lent"}
 			case !formed && c.sameForm(wrapped, have, d.params, types.CopyOf(bound), 0, marksAny):
 				// The form is the same but for what a function inside promises its
 				// callers or asks of them: a step is taken one function at a time.

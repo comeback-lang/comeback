@@ -1,0 +1,25 @@
+package main
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+var hits atomic.Int64
+
+func main() {
+	once := shared(sync.Once{})
+	wg := shared(sync.WaitGroup{})
+	for range 10 {
+		wg.Go(func() {
+			once.Do(func() { println("first") })
+			for range 50 {
+				hits.Add(2)
+			}
+		})
+	}
+	wg.Wait()
+	println(hits.Load())
+	var flag atomic.Bool
+	println(flag.Swap(true), flag.CompareAndSwap(true, false), flag.Load())
+}

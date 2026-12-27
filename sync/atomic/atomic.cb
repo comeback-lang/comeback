@@ -1,0 +1,364 @@
+// Package atomic has numbers and flags that many goroutines change at once, each time in one step that nobody
+// sees half done.
+//
+//	var hits atomic.Int64
+//
+//	func handle() { hits.Add(1) }
+//
+// A package variable of such a type can be changed at any time, since its own methods do that. Goroutines
+// share one that is made in a function with `shared`:
+//
+//	open := shared(atomic.Int64{})
+//	go func() { open.Add(1) }()
+//
+// Each step is one of a single order in which all goroutines see them, as in Go. What a goroutine wrote before
+// a step is seen by whoever sees that step or a later one of the same value. Two steps are not one: where a
+// number depends on what it was, `Add` or `CompareAndSwap` is needed, and where several values belong
+// together, a `sync.Mutex`.
+//
+// A loop that waits for another goroutine and only asks a flag whether it is time keeps a processor busy. It lets
+// others run where they need the thread, as every method does that returns what it found.
+package atomic
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// A Bool is a flag that many goroutines may set and read. Its zero value is false.
+type Bool struct {
+	v unsafe.Cell[uint32]
+}
+
+// Load returns the flag.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (b Bool) Load() bool {
+	runtime.heed()
+	unsafe { return unsafe.AtomicLoad(unsafe.CellData(&b.v)) != 0 }
+}
+
+// Store sets the flag to v.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (b Bool) Store(v bool) { unsafe { unsafe.AtomicStore(unsafe.CellData(&b.v), bit(v)) } }
+
+// Swap sets the flag to v, and returns what it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (b Bool) Swap(v bool) bool {
+	runtime.heed()
+	unsafe { return unsafe.AtomicSwap(unsafe.CellData(&b.v), bit(v)) != 0 }
+}
+
+// CompareAndSwap sets the flag to v if it is old, and tells whether it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (b Bool) CompareAndSwap(old bool, v bool) bool {
+	runtime.heed()
+	unsafe { return unsafe.AtomicCompareAndSwap(unsafe.CellData(&b.v), bit(old), bit(v)) }
+}
+
+// bit returns the number that a Bool holds for a flag.
+func bit(v bool) uint32 {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+// An Int32 is an int32 that many goroutines may change and read. Its zero value is 0.
+type Int32 struct {
+	v unsafe.Cell[int32]
+}
+
+// Load returns the number.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int32) Load() int32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicLoad(unsafe.CellData(&n.v)) }
+}
+
+// Store sets the number to v.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int32) Store(v int32) { unsafe { unsafe.AtomicStore(unsafe.CellData(&n.v), v) } }
+
+// Swap sets the number to v, and returns what it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int32) Swap(v int32) int32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicSwap(unsafe.CellData(&n.v), v) }
+}
+
+// CompareAndSwap sets the number to v if it is old, and tells whether it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int32) CompareAndSwap(old int32, v int32) bool {
+	runtime.heed()
+	unsafe { return unsafe.AtomicCompareAndSwap(unsafe.CellData(&n.v), old, v) }
+}
+
+// Add adds d to the number, and returns the sum. It wraps where the sum does not fit, and never panics.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int32) Add(d int32) int32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAdd(unsafe.CellData(&n.v), d) }
+}
+
+// And keeps the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int32) And(mask int32) int32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAnd(unsafe.CellData(&n.v), mask) }
+}
+
+// Or sets the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int32) Or(mask int32) int32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicOr(unsafe.CellData(&n.v), mask) }
+}
+
+// An Int64 is an int64 that many goroutines may change and read. Its zero value is 0.
+type Int64 struct {
+	v unsafe.Cell[int64]
+}
+
+// Load returns the number.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int64) Load() int64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicLoad(unsafe.CellData(&n.v)) }
+}
+
+// Store sets the number to v.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int64) Store(v int64) { unsafe { unsafe.AtomicStore(unsafe.CellData(&n.v), v) } }
+
+// Swap sets the number to v, and returns what it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int64) Swap(v int64) int64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicSwap(unsafe.CellData(&n.v), v) }
+}
+
+// CompareAndSwap sets the number to v if it is old, and tells whether it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int64) CompareAndSwap(old int64, v int64) bool {
+	runtime.heed()
+	unsafe { return unsafe.AtomicCompareAndSwap(unsafe.CellData(&n.v), old, v) }
+}
+
+// Add adds d to the number, and returns the sum. It wraps where the sum does not fit, and never panics.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int64) Add(d int64) int64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAdd(unsafe.CellData(&n.v), d) }
+}
+
+// And keeps the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int64) And(mask int64) int64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAnd(unsafe.CellData(&n.v), mask) }
+}
+
+// Or sets the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Int64) Or(mask int64) int64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicOr(unsafe.CellData(&n.v), mask) }
+}
+
+// A Uint32 is a uint32 that many goroutines may change and read. Its zero value is 0.
+type Uint32 struct {
+	v unsafe.Cell[uint32]
+}
+
+// Load returns the number.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint32) Load() uint32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicLoad(unsafe.CellData(&n.v)) }
+}
+
+// Store sets the number to v.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint32) Store(v uint32) { unsafe { unsafe.AtomicStore(unsafe.CellData(&n.v), v) } }
+
+// Swap sets the number to v, and returns what it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint32) Swap(v uint32) uint32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicSwap(unsafe.CellData(&n.v), v) }
+}
+
+// CompareAndSwap sets the number to v if it is old, and tells whether it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint32) CompareAndSwap(old uint32, v uint32) bool {
+	runtime.heed()
+	unsafe { return unsafe.AtomicCompareAndSwap(unsafe.CellData(&n.v), old, v) }
+}
+
+// Add adds d to the number, and returns the sum. It wraps where the sum does not fit, and never panics. To take d off, add `-d`.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint32) Add(d uint32) uint32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAdd(unsafe.CellData(&n.v), d) }
+}
+
+// And keeps the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint32) And(mask uint32) uint32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAnd(unsafe.CellData(&n.v), mask) }
+}
+
+// Or sets the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint32) Or(mask uint32) uint32 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicOr(unsafe.CellData(&n.v), mask) }
+}
+
+// A Uint64 is a uint64 that many goroutines may change and read. Its zero value is 0.
+type Uint64 struct {
+	v unsafe.Cell[uint64]
+}
+
+// Load returns the number.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint64) Load() uint64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicLoad(unsafe.CellData(&n.v)) }
+}
+
+// Store sets the number to v.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint64) Store(v uint64) { unsafe { unsafe.AtomicStore(unsafe.CellData(&n.v), v) } }
+
+// Swap sets the number to v, and returns what it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint64) Swap(v uint64) uint64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicSwap(unsafe.CellData(&n.v), v) }
+}
+
+// CompareAndSwap sets the number to v if it is old, and tells whether it was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint64) CompareAndSwap(old uint64, v uint64) bool {
+	runtime.heed()
+	unsafe { return unsafe.AtomicCompareAndSwap(unsafe.CellData(&n.v), old, v) }
+}
+
+// Add adds d to the number, and returns the sum. It wraps where the sum does not fit, and never panics. To take d off, add `-d`.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint64) Add(d uint64) uint64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAdd(unsafe.CellData(&n.v), d) }
+}
+
+// And keeps the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint64) And(mask uint64) uint64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicAnd(unsafe.CellData(&n.v), mask) }
+}
+
+// Or sets the bits of the number that are set in mask, and returns what the number was.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+func (n Uint64) Or(mask uint64) uint64 {
+	runtime.heed()
+	unsafe { return unsafe.AtomicOr(unsafe.CellData(&n.v), mask) }
+}

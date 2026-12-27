@@ -1,0 +1,26 @@
+package main
+
+import "sync/atomic"
+
+var all atomic.Int64
+
+func main() {
+	var n atomic.Int64
+	n++
+	n += 2
+	n = 3
+	all--
+	if n > 2 {
+		println(n)
+	}
+	x := 1 + n
+	println(x)
+	var stop atomic.Bool
+	for !stop {
+		println("on")
+	}
+	if stop {
+		println("off")
+	}
+	stop = true
+}

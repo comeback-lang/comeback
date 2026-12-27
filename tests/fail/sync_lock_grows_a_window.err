@@ -1,0 +1,25 @@
+error[E0422]: `xs` is a window and cannot grow
+  at fail/sync_lock_grows_a_window.cb:7:44
+  |
+7 |     m.Lock(func(xs inout []int) { xs = append(xs, 1) })
+  |                                               ^^ `xs` is an `inout` parameter: a window of the caller's slice
+  |
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: declare the parameter `inout var`: the lock lends the variable that owns the slice
+  |
+7 |     m.Lock(func(xs inout var []int) { xs = append(xs, 1) })
+  |                          +++
+
+error[E0806]: `xs` is a window, and `pop` cannot take an element out of a window
+  at fail/sync_lock_grows_a_window.cb:8:58
+  |
+8 |     println(m.LockGet(func(xs inout []int) int { return pop(&xs) or { 0 } }))
+  |                                                             ^^^ `xs` is an `inout` parameter: a window of the caller's slice
+  |
+note: an `inout` slice is a window: the caller may have lent a part of a slice, as in `&buf[4:]`, and a part cannot grow or shrink. A slice that is declared `inout var` is lent as the variable that owns it, and the function may change its length
+help: declare the parameter `inout var`: the lock lends the variable that owns the slice
+  |
+8 |     println(m.LockGet(func(xs inout var []int) int { return pop(&xs) or { 0 } }))
+  |                                     +++
+
+cb: found 2 errors; run `cb explain E0422` to read more about the first

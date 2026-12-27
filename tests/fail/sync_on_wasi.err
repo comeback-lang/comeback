@@ -1,0 +1,19 @@
+error[E0199]: goroutines are not supported on wasm32-wasip1 yet
+  at fail/sync_on_wasi.cb:16:5
+   |
+16 |     wg.Go(work)
+   |        ^^ `Go` starts a goroutine
+   |
+note: each goroutine has a stack of its own, and a WebAssembly module has one stack, which this version of cb does not divide
+help: build the program for a system such as Linux or macOS, or call the function itself
+
+error[E0199]: goroutines are not supported on wasm32-wasip1 yet
+  at fail/sync_on_wasi.cb:17:26
+   |
+17 |     run := sync.WaitGroup{}.Go
+   |                             ^^ `Go` starts a goroutine
+   |
+note: each goroutine has a stack of its own, and a WebAssembly module has one stack, which this version of cb does not divide
+help: build the program for a system such as Linux or macOS, or call the function itself
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

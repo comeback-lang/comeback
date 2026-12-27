@@ -102,6 +102,6 @@ error[E0818]: `seventh.n` is changed by a method value after a goroutine that ha
    |
 note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
 note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
-help: nothing can use `seventh.n` once it is given away: copy it before the `go` statement, and use the copy there: `mine := seventh.n`
+help: nothing can use `seventh.n` once it is given away: copy it before the goroutine is started, and use the copy there: `mine := seventh.n`
 
 cb: found 8 errors; run `cb explain E0818` to read more about the first

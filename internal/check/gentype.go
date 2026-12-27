@@ -123,6 +123,9 @@ func (c *checker) bareType(node int32, obj int32) {
 	if o.Name == "Cursor" && c.at >= 0 && c.isArena(obj) {
 		d.Help = append(d.Help, "or make a cursor, with `"+c.arenaName()+".CursorOf(g, r)`, of a graph and the Ref of a value in it")
 	}
+	if o.Pkg >= 0 && c.isSync(o.Pkg) && isLock("sync."+o.Name) {
+		c.bareLock(&d, node, obj)
+	}
 	if c.depth > 0 && c.fn < 0 {
 		// `type Names = List`: another name for the type with its parameters. Inside a
 		// function no type takes type parameters yet.

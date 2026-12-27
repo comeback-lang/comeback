@@ -25,4 +25,22 @@ error[E1110]: unknown directive `//cb:nopanic`
 note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
 help: the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`
 
-cb: found 3 errors; run `cb explain E1110` to read more about the first
+error[E1110]: unknown directive `//cb:starts`
+  at fail/directive_of_the_runtime.cb:12:1
+   |
+12 | //cb:starts
+   | ^^^^^^^^^^^ this version of cb knows no directive of this name
+   |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
+help: the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`
+
+error[E1110]: unknown directive `//cb:waits`
+  at fail/directive_of_the_runtime.cb:15:1
+   |
+15 | //cb:waits
+   | ^^^^^^^^^^ this version of cb knows no directive of this name
+   |
+note: a line comment that starts with `//cb:` is a directive: a word to the compiler about what stands below it
+help: the one directive that a program writes is `//cb:build`, above the `package` clause; a comment that is no directive has a space after `//`
+
+cb: found 5 errors; run `cb explain E1110` to read more about the first

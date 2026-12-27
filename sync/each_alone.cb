@@ -1,0 +1,34 @@
+//cb:build !unix
+
+package sync
+
+// A Turn is what Each calls for one element. It is a type of its own, which promises that the function
+// changes nothing that it captured: several goroutines call it at once.
+type Turn[T any] func(i int, v inout T)
+
+// Each calls f once for each element of xs, on several goroutines, and returns when all these calls have
+// ended. A call has the element for itself, and may change it. What f reads around it is read where it is:
+//
+//	totals := make([]int, len(rows))
+//	sync.Each(&totals, func(i int, total inout int) {
+//		for _, n := range &rows[i] {
+//			total += n
+//		}
+//	})
+//
+// How many calls run at a time, and in which order they begin, is not promised: it depends on the processors
+// that the program has. So no call may wait for another one.
+//
+// # Panics
+//
+// Where a call panics, no more calls are begun, those under way are waited for, and the panic goes on in
+// the goroutine that called Each, where it can be recovered. Of several panics one goes on.
+//
+// # Concurrency
+//
+// It may be called by any goroutine, also in a call of another Each.
+func Each[T any](xs inout []T, f Turn[T]) {
+	for i := range xs {
+		f(i, &xs[i])
+	}
+}

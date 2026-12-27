@@ -20,7 +20,7 @@ import (
 )
 
 // goroutines are how the names of the run cases begin that start goroutines, or wait for others.
-var goroutines = regexp.MustCompile(`^(go|chan|select)_`)
+var goroutines = regexp.MustCompile(`^(go|chan|select|sync)_`)
 
 // onOneThread names the cases of these whose output is that of goroutines that take turns on one
 // thread, and says what depends on it. They are left to the suites that run on one.
@@ -758,8 +758,48 @@ func main() {
 	}
 }
 
-// turns are programs in which goroutines never give their turn away, though others wait for one.
+// turns are programs in which goroutines never give their turn away, though others wait for one. A body
+// that imports packages is a program without what the others share.
 var turns = []struct{ name, body, stdout string }{
+	{"calls of package sync", `import "sync"
+
+func main() {
+	wg, once := shared(sync.WaitGroup{}), shared(sync.Once{})
+	for range 300 {
+		go func() {
+			for {
+				once.Do(func() { println("once") })
+				wg.Add(1)
+				wg.Done()
+			}
+		}()
+	}
+	done := make(chan int, 1)
+	go func() { done <- 3 }()
+	println("came", <-done or { 0 })
+}`, "once\ncame 3\n"},
+	{"flags of package atomic", `import "sync/atomic"
+
+func main() {
+	ready, taken := shared(atomic.Bool{}), shared(atomic.Uint32{})
+	for range 100 {
+		go func() {
+			for !ready.Load() {
+			}
+		}()
+		go func() {
+			for taken.Or(1)&2 == 0 && !taken.CompareAndSwap(5, 6) {
+			}
+		}()
+	}
+	go func() {
+		ready.Store(true)
+		taken.Store(2)
+	}()
+	for !ready.Load() || taken.Load()&2 == 0 {
+	}
+	println("go on")
+}`, "go on\n"},
 	{"calls", `func fib(n int) int {
 	if n < 2 {
 		return n
@@ -1009,6 +1049,13 @@ func TestTurnsOfThreads(t *testing.T) {
 				t.Parallel()
 				path := filepath.Join(t.TempDir(), "turns.cb")
 				text := strings.Replace(together, "BODY", p.body, 1)
+				ways := []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4", "CB_SLICE=100"}}
+				if strings.HasPrefix(p.body, "import ") {
+					// Nobody looks at one thread that runs them all in the order of a seed: there each call has to
+					// ask by itself whether others wait.
+					text = "package main\n\n" + p.body + "\n"
+					ways = append(ways, threading{"CB_SEED=1"}, threading{"CB_SEED=2"})
+				}
 				text = strings.ReplaceAll(text, "NPROC", map[string]string{"linux": "6", "darwin": "7"}[runtime.GOOS])
 				if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 					t.Fatal(err)
@@ -1017,7 +1064,7 @@ func TestTurnsOfThreads(t *testing.T) {
 				if program == "" {
 					return
 				}
-				for _, way := range []threading{{"CB_PROCS=1"}, {"CB_PROCS=2"}, {"CB_PROCS=4", "CB_SLICE=100"}} {
+				for _, way := range ways {
 					res, err := inThreads(program, way)
 					if err != nil || res.Exit != 0 || res.Stdout != p.stdout || res.Stderr != "" {
 						t.Errorf("%v: %v, status %d, and the output is\n%s%s", way, err, res.Exit, res.Stdout, res.Stderr)
@@ -1025,6 +1072,143 @@ func TestTurnsOfThreads(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// writers has two goroutines change a value that eight others read all the time.
+const writers = `package main
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+func main() {
+	m, over := shared(sync.NewRWMutex(0)), shared(atomic.Bool{})
+	readers, writers := shared(sync.WaitGroup{}), shared(sync.WaitGroup{})
+	for range 8 {
+		readers.Go(func() {
+			for !over.Load() {
+				m.RLock(func(v int) {
+					for i := range 5000 {
+						if v == -i-1 {
+							println(i)
+						}
+					}
+				})
+			}
+		})
+	}
+	for range 2 {
+		writers.Go(func() {
+			for range 10000 {
+				m.Lock(func(v inout int) { v++ })
+			}
+		})
+	}
+	writers.Wait()
+	over.Store(true)
+	readers.Wait()
+	println(m.RLockGet(func(v int) int { return v }))
+}
+`
+
+// TestWritersGetTheirTurn: two goroutines that change a value are not held up by those that read it. Where
+// one of the two is given the lock, and those that read run before it does, the program needs minutes.
+func TestWritersGetTheirTurn(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_THREADS") == "" {
+		t.Skip("the suite of threads is off; run `just race`")
+	}
+	path := filepath.Join(t.TempDir(), "writers.cb")
+	if err := os.WriteFile(path, []byte(writers), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	program := builtFor(t, runner(os.Getenv("CB_BIN")), []string{"-O"}, []string{path})
+	if program == "" {
+		return
+	}
+	for _, way := range []threading{{"CB_PROCS=2"}, {"CB_PROCS=4"}, {"CB_SEED=1"}} {
+		if res, err := inThreads(program, way); err != nil || res.Exit != 0 || res.Stdout != "20000\n" || res.Stderr != "" {
+			t.Errorf("%v: %v, status %d, and the output is\n%s%s", way, err, res.Exit, res.Stdout, res.Stderr)
+		}
+	}
+}
+
+// taken writes which of four goroutines had a lock. Each keeps it for about a tenth of a millisecond, and
+// lets the others run meanwhile, so all of them wait for longer than the lock lets them compete for it.
+const taken = `package main
+
+import (
+	"runtime"
+	"sync"
+)
+
+func main() {
+	order, wg := shared(sync.NewMutex([]int{})), shared(sync.WaitGroup{})
+	for who := range 4 {
+		wg.Go(func() {
+			for range 30 {
+				order.Lock(func(all inout var []int) {
+					n := 0
+					for i := range 100000 {
+						n += i * who
+					}
+					if n == 7 {
+						println(n) // it never is, but n is needed
+					}
+					all = append(all, who)
+					runtime.Yield()
+				})
+			}
+		})
+	}
+	wg.Wait()
+	order.Lock(func(all inout []int) {
+		for _, who := range all {
+			print(who)
+		}
+		println()
+	})
+}
+`
+
+// TestSeedsDecide: with a seed the goroutines take their turns, and a lock, in one order in every run,
+// however long a run takes, and in another order with another seed.
+func TestSeedsDecide(t *testing.T) {
+	whole(t)
+	if os.Getenv("CB_THREADS") == "" {
+		t.Skip("the suite of threads is off; run `just race`")
+	}
+	path := filepath.Join(t.TempDir(), "taken.cb")
+	if err := os.WriteFile(path, []byte(taken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	orders := map[string]bool{}
+	for _, flags := range [][]string{{}, {"-O"}} {
+		program := builtFor(t, runner(os.Getenv("CB_BIN")), flags, []string{path})
+		if program == "" {
+			return
+		}
+		for _, seed := range []string{"CB_SEED=1", "CB_SEED=2", "CB_SEED=3"} {
+			first := ""
+			for range 4 {
+				res, err := inThreads(program, threading{seed})
+				if err != nil || res.Exit != 0 || len(res.Stdout) != 4*30+1 || res.Stderr != "" {
+					t.Fatalf("%s: %v, status %d, and the output is\n%s%s", seed, err, res.Exit, res.Stdout, res.Stderr)
+				}
+				if first == "" {
+					first = res.Stdout
+				}
+				if res.Stdout != first {
+					t.Fatalf("%v, %s: one run gave the lock in the order\n%sand another one in\n%s", flags, seed, first, res.Stdout)
+				}
+			}
+			orders[first] = true
+		}
+	}
+	if len(orders) < 2 {
+		t.Error("three seeds gave one order")
 	}
 }
 

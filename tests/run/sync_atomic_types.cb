@@ -1,0 +1,30 @@
+package main
+
+import "sync/atomic"
+
+type Stats struct {
+	seen atomic.Int32
+	big  atomic.Uint64
+	down atomic.Bool
+}
+
+var started atomic.Uint32
+
+func (s Stats) saw(n int32) int32 { return s.seen.Add(n) }
+
+func main() {
+	s := Stats{}
+	println(s.saw(3), s.saw(-5), s.seen.Load())
+	println(s.seen.Swap(7), s.seen.CompareAndSwap(8, 9), s.seen.CompareAndSwap(7, 9), s.seen.Load())
+	println(s.big.Add(18446744073709551615), s.big.Add(2)) // it wraps around
+	s.big.Store(12)
+	println(s.big.And(10), s.big.Or(1), s.big.Load())
+	println(started.Add(1), started.And(0), started.Load())
+	println(s.down.Load(), s.down.Swap(true), s.down.CompareAndSwap(false, true), s.down.CompareAndSwap(true, false))
+	n := atomic.Int64{}
+	n.Store(-9223372036854775808)
+	println(n.Add(-1), n.Swap(0), n.Or(6), n.And(3), n.Load())
+	// A new one is given in place of the old one where nobody else has it.
+	n = atomic.Int64{}
+	println(n.Load())
+}

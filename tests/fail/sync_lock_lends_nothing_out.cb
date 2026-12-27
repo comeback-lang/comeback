@@ -1,0 +1,14 @@
+package main
+
+import "sync"
+
+func main() {
+	m := sync.NewMutex([]int{1, 2, 3})
+	first := m.LockGet(func(v inout []int) []int from v { return v[:2] })
+	println(first[0])
+	r := sync.NewRWMutex([]string{"a", "b"})
+	name := r.RLockGet(func(v []string) string from v { return v[0] })
+	println(name)
+	// What owns its data goes out.
+	println(len(r.RLockGet(func(v []string) []string { return clone(v[1:]) })))
+}

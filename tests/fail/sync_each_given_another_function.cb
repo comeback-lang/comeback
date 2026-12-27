@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+func main() {
+	xs := []int{1, 2}
+	sync.Each(xs, func(i int, x inout int) { x = i })
+	sync.Each(&xs, func(x inout int) { x = 1 })
+	sync.Each(&xs, func(i int, x int) { println(i, x) })
+	sync.Each(&xs, println)
+}

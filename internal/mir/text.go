@@ -110,6 +110,9 @@ func FuncText(p Program, f Func) string {
 	if f.NoPanic {
 		b.WriteString("nopanic ")
 	}
+	if f.Noted {
+		b.WriteString("noted ")
+	}
 	if f.Stops {
 		b.WriteString("stops ")
 	}

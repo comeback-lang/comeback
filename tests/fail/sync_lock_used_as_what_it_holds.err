@@ -1,0 +1,57 @@
+error[E0422]: `len` cannot be applied to `hits`, which is of type `sync.Mutex[map[string]int]`
+  at fail/sync_lock_used_as_what_it_holds.cb:7:14
+  |
+7 |     println(len(hits))
+  |                 ^^^^ this has no length
+  |
+note: strings, arrays, slices, maps and channels have a length
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `hits.Lock(func(v inout map[string]int) { ... })`
+
+error[E0421]: `hits` is of type `sync.Mutex[map[string]int]`, which a loop cannot range over
+  at fail/sync_lock_used_as_what_it_holds.cb:8:17
+  |
+8 |     for k := range hits {
+  |                    ^^^^ not a number, a string, an array, a slice, a map, a channel or a function
+  |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `hits.Lock(func(v inout map[string]int) { ... })`
+
+error[E0422]: `delete` removes an entry from a map, and `hits` is of type `sync.Mutex[map[string]int]`
+  at fail/sync_lock_used_as_what_it_holds.cb:11:9
+   |
+11 |     delete(hits, "a")
+   |            ^^^^ not a map
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `hits.Lock(func(v inout map[string]int) { ... })`
+
+error[E0418]: `hits` is of type `sync.Mutex[map[string]int]` and has no elements to index
+  at fail/sync_lock_used_as_what_it_holds.cb:12:10
+   |
+12 |     println(hits["a"] or { 0 })
+   |             ^^^^ not a string, an array, a slice or a map
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `hits.Lock(func(v inout map[string]int) { ... })`
+
+error[E0422]: `append` adds to a slice, and `xs` is of type `sync.RWMutex[[]int]`
+  at fail/sync_lock_used_as_what_it_holds.cb:14:14
+   |
+14 |     xs = append(xs, 1)
+   |                 ^^ not a slice
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `xs.Lock(func(v inout []int) { ... })`
+
+error[E0422]: `println` cannot write `xs`, which is of type `sync.RWMutex[[]int]`
+  at fail/sync_lock_used_as_what_it_holds.cb:15:10
+   |
+15 |     println(xs)
+   |             ^^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `xs.Lock(func(v inout []int) { ... })`
+
+cb: found 6 errors; run `cb explain E0422` to read more about the first

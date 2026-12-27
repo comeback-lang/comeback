@@ -154,6 +154,36 @@ func (e channelError) Error() string {
 // RuntimeError makes a channelError an Error.
 func (e channelError) RuntimeError() {}
 
+// A lockError is a lock that a goroutine asks for which it has.
+type lockError struct {
+	name string // the type of the lock, without its package
+}
+
+// Error says so.
+func (e lockError) Error() string {
+	switch e.name {
+	case "Once":
+		return leadingText + "the function that a Once calls has called that Once again"
+	case "Lazy":
+		return leadingText + "the function that makes the value of a Lazy has asked for that value"
+	}
+	return leadingText + "this goroutine holds the " + e.name + " already"
+}
+
+// RuntimeError makes a lockError an Error.
+func (e lockError) RuntimeError() {}
+
+// A tallyError is a WaitGroup that was counted down below 0.
+type tallyError struct{}
+
+// Error says so.
+func (e tallyError) Error() string {
+	return leadingText + "a WaitGroup was counted down more often than up"
+}
+
+// RuntimeError makes a tallyError an Error.
+func (e tallyError) RuntimeError() {}
+
 // A compareError is a value of a type that cannot be compared, met in an interface value
 // where two values are compared or where one is the key of a map.
 type compareError struct {

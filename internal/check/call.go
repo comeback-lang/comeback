@@ -767,6 +767,7 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 			d.Notes = []string{"`" + name + "` is a function that a loop ranges over: " + list(missing) + " is the body of the loop, which the loop passes itself. Such a function is named, not called, where a loop ranges over it and where it is passed as a sequence"}
 			d.Fixes = []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "write `" + name + "` without `()`"}}
 		}
+		c.lockAlone(&d, n)
 	}
 	c.report(d)
 }
@@ -855,13 +856,15 @@ func (c *checker) builtinCount(node int32, least int, most int) bool {
 
 // badArgument reports an argument a builtin cannot take.
 func (c *checker) badArgument(node int32, message string, label string, notes []string, help []string) operand {
-	c.report(diag.Diagnostic{
+	d := diag.Diagnostic{
 		Code:    diag.InvalidArgument,
 		Message: message,
 		Primary: diag.Label{Span: c.span(node), Text: label},
 		Notes:   notes,
 		Help:    help,
-	})
+	}
+	c.onlyUnderLock(&d, node, c.info.TypeOf[c.strip(node)])
+	c.report(d)
 	return invalid()
 }
 
@@ -986,6 +989,9 @@ const frozenNote = "a package variable is written only while the program is init
 func (c *checker) frozenGlobal(node int32, root int32, action string) {
 	o := c.info.Objects[root]
 	o.Name = c.asWritten(root)
+	if c.changedByMethods(node, c.info.TypeOf[c.strip(node)], action) {
+		return
+	}
 	if c.foreign(root) {
 		// A variable of another package: nothing about it can be changed here but
 		// where it is written.
@@ -1017,6 +1023,7 @@ func (c *checker) frozenGlobal(node int32, root int32, action string) {
 		}
 		if f := c.info.Funcs[fi]; f.Name == "main" && !f.Method {
 			d.Help = []string{"declare `" + o.Name + "` as a local variable of `main`, and pass it with `&` to the functions that change it"}
+			c.lockedItself(&d, o)
 			c.report(d)
 			return
 		}
@@ -1025,6 +1032,7 @@ func (c *checker) frozenGlobal(node int32, root int32, action string) {
 		"for state that changes while the program runs, keep the variable in `main` and take it here as an `inout` parameter: `" + o.Name + " inout " + c.typeName(o.Type) + "`",
 		"for a value that is computed once, fill the variable in an `init` function; a helper called from `init` takes it as an `inout` parameter too",
 	}
+	c.lockedItself(&d, o)
 	c.report(d)
 }
 
@@ -1599,6 +1607,10 @@ func (c *checker) builtin(node int32, b Builtin) operand {
 					Primary: diag.Label{Span: c.span(arg(i)), Text: "not a number, a string or a boolean"},
 					Notes:   []string{"the builtin `" + name + "` writes numbers, strings and booleans; formatting of other values arrives with the standard library"},
 					Help:    []string{"write its parts one by one"},
+				}
+				c.onlyUnderLock(&d, arg(i), x.typ)
+				if c.readAtomic(&d, arg(i), x.typ) {
+					d.Help = []string{}
 				}
 				if T.Under(x.typ) == types.KindFunc {
 					// A method or a function whose call was left out.

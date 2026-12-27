@@ -1,0 +1,44 @@
+package main
+
+import "sync"
+
+// said returns the text of what a panic was made with.
+func said(p any?) string {
+	v := &p or { return "nothing" }
+	if s := v.(string) {
+		return s
+	}
+	return (v.(error) or { return "?" }).Error()
+}
+
+func main() {
+	var wg sync.WaitGroup
+	wg.Wait() // for none
+	wg.Add(2)
+	go func(wg shared sync.WaitGroup) {}(shared(sync.WaitGroup{}))
+	wg.Done()
+	wg.Done()
+	wg.Wait()
+	for _, n := range []int{-1, 3, -4, -3} {
+		func() {
+			defer func() { println(n, said(recover())) }()
+			wg.Add(n)
+		}()
+	}
+	wg.Wait()
+	// The same group once more, and many that wait for it.
+	all := shared(sync.WaitGroup{})
+	ended := shared(sync.WaitGroup{})
+	n := shared(sync.NewMutex(0))
+	all.Add(1)
+	for range 5 {
+		ended.Go(func() {
+			all.Wait()
+			n.Lock(func(v inout int) { v++ })
+		})
+	}
+	println(n.LockGet(func(v inout int) int { return v }))
+	all.Done()
+	ended.Wait()
+	println(n.LockGet(func(v inout int) int { return v }))
+}

@@ -1,0 +1,40 @@
+error[E0402]: `func(m map[string]int) { println(len(...` is of type `func(map[string]int)`, but parameter `f` of `hits.Lock` is `once func(_ inout map[string]int)`
+  at fail/sync_lock_lends_for_writing.cb:7:12
+   |
+ 7 |     hits.Lock(func(m map[string]int) { println(len(m)) })
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes parameter 1 in the default mode, and `once func(_ inout map[string]int)` takes it by `inout`
+  at cb:sync/sync.cb:45:24
+   |
+45 | func (m Mutex[T]) Lock(f once func(v inout T)) {
+   |                        ~ parameter `f` of `hits.Lock` is declared here
+   |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+help: declare the parameter `inout`, as the type asks
+   |
+ 7 |     hits.Lock(func(m inout map[string]int) { println(len(m)) })
+   |                      +++++
+
+error[E0402]: `func(r inout []int) { r[0] = 2 }` is of type `func(_ inout []int)`, but parameter `f` of `rows.RLock` is `once func([]int)`
+  at fail/sync_lock_lends_for_writing.cb:9:13
+    |
+  9 |     rows.RLock(func(r inout []int) { r[0] = 2 })
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes parameter 1 by `inout`, and `once func([]int)` takes it in the default mode
+  at cb:sync/sync.cb:155:27
+    |
+155 | func (m RWMutex[T]) RLock(f once func(v T)) {
+    |                           ~ parameter `f` of `rows.RLock` is declared here
+    |
+note: the type of a function says how each parameter is passed, since that is what a call does with its arguments: two function types are the same only when every parameter is passed the same way
+help: `RLock` lends the value for reading, to many goroutines at a time: to change it, call `Lock`
+
+error[E0410]: `r[0]` is assigned, but the parameter `r` is read only
+  at fail/sync_lock_lends_for_writing.cb:10:29
+   |
+10 |     rows.RLock(func(r []int) { r[0] = 2 })
+   |                     ~ `r` is declared in the default mode, which borrows it for reading
+   |                                ^^^^ this would change what the caller lent
+   |
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: `RLock` lends the value for reading, to many goroutines at a time: to change it, call `Lock`, with the parameter `r inout []int`
+
+cb: found 3 errors; run `cb explain E0402` to read more about the first

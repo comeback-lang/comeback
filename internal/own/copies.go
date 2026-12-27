@@ -864,7 +864,7 @@ func (c *checker) callers(k kept) {
 	if k.started {
 		d.Notes[0] = "a goroutine may run on when the function that started it has returned, and what is lent goes back to the caller then: so it gets copies of the variables of copied types that its function uses"
 		d.Notes[1] = "in Go the parameter is a pointer, and the goroutine shares the variable of the caller through it: this program would behave differently there, and cb reports it in place of letting the difference pass in silence"
-		d.Help = []string{"to give the goroutine a value of its own, copy it before the `go` statement and use the copy in the literal: `mine := " + text + "`"}
+		d.Help = []string{"to give the goroutine a value of its own, copy it before the goroutine is started and use the copy in the literal: `mine := " + text + "`"}
 	} else if k.writes {
 		d.Help = []string{
 			"give the literal the variable when it is called: a parameter `" + parameterFor(text) + " inout " + t + "`, and the variable at the call, with `&`",
@@ -1205,7 +1205,7 @@ func (c *checker) strays(list []kept, x strayed) {
 		case k.method != "":
 			before = "the method value is made"
 		case k.started:
-			before = "the `go` statement"
+			before = "the goroutine is started"
 		}
 		d.Help = []string{"nothing can use " + name + " once it is given away: copy it before " + before + ", and use the copy there: `mine := " + text + "`"}
 	case (k.started || k.shipped) && k.writes:
@@ -1220,6 +1220,7 @@ func (c *checker) strays(list []kept, x strayed) {
 		}
 		d.Help = []string{
 			"do what needs the changed " + name + " in the goroutine, which has it",
+			c.oneForAll(text, mir.PlaceType(c.p, c.f, k.place)),
 			"a goroutine that keeps a count of its own is fine: " + alone,
 		}
 	case k.shipped:

@@ -1,0 +1,12 @@
+package main
+
+import "sync"
+
+func main() {
+	m := sync.NewMutex([][]int{[]int{1}})
+	kept := []int{}
+	m.Lock(func(rows inout [][]int) { kept = rows[0] })
+	println(len(kept))
+	all := m.LockGet(func(rows inout [][]int) [][]int { return rows })
+	println(len(all))
+}

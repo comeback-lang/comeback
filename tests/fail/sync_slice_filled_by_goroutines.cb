@@ -1,0 +1,15 @@
+package main
+
+import "sync"
+
+func square(i int) int { return i * i }
+
+func main() {
+	results := make([]int, 10)
+	var wg sync.WaitGroup
+	for i := range 10 {
+		wg.Go(func() { results[i] = square(i) })
+	}
+	wg.Wait()
+	println(results[3])
+}

@@ -1,0 +1,29 @@
+package main
+
+import "sync"
+
+// `Go` counts down when everything that the goroutine owned is freed, so each file is closed
+// before `Wait` returns.
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func main() {
+	for _, name := range []string{"a", "b"} {
+		wg := shared(sync.WaitGroup{})
+		f := File{name: name}
+		wg.Go(func() { println("write", f.name) })
+		wg.Wait()
+		println("after", name)
+	}
+	// It counts down after a panic too.
+	wg := shared(sync.WaitGroup{})
+	wg.Go(func() {
+		defer func() { if recover() != none { } }()
+		panic("lost")
+	})
+	wg.Wait()
+	println("done")
+}

@@ -1,0 +1,20 @@
+package main
+
+import "sync"
+
+// The function reads what is around it where it is, and changes the element that it is lent.
+func main() {
+	rows := make([][]int, 0, 100)
+	for i := range 100 {
+		rows = append(rows, []int{i, 0})
+	}
+	factor := 3
+	sync.Each(&rows, func(i int, row inout []int) {
+		row[1] = row[0] * factor
+	})
+	sum := 0
+	for _, row := range &rows {
+		sum += row[1]
+	}
+	println(sum)
+}

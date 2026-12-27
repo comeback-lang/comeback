@@ -325,7 +325,7 @@ func (c *checker) funcLit(node int32) operand {
 		given = c.argFor
 	}
 	promised, mayGive := c.promisedOnce(node, use, wanted)
-	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Once: mayGive, Undecided: mayGive && !promised, Held: use == useHeld, Deferred: c.deferring == node, Started: use == useStarted, Gives: []int32{}, GivenFor: given, Pkg: c.at, File: c.file})
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Once: mayGive, Undecided: mayGive && !promised, Held: use == useHeld, Deferred: c.deferring == node, Started: use == useStarted || c.startedBy(given), Gives: []int32{}, GivenFor: given, Pkg: c.at, File: c.file})
 	c.onceArg, c.litArg = 0, 0
 	c.signature(fi)
 	if c.wantLit == node+1 {

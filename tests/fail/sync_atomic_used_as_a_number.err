@@ -1,0 +1,118 @@
+error[E0402]: `n` is changed, but an `atomic.Int64` is changed by its methods only
+  at fail/sync_atomic_used_as_a_number.cb:9:2
+  |
+9 |     n++
+  |     ^ this is an `atomic.Int64`
+  |
+note: other goroutines may read and change the value at the same time: each of its methods is one step, which they see done or not begun, and no operator is
+help: write `n.Add(1)`, which changes it in one step, and returns the sum
+
+error[E0402]: `n` is changed, but an `atomic.Int64` is changed by its methods only
+  at fail/sync_atomic_used_as_a_number.cb:10:2
+   |
+10 |     n += 2
+   |     ^ this is an `atomic.Int64`
+   |
+note: other goroutines may read and change the value at the same time: each of its methods is one step, which they see done or not begun, and no operator is
+help: write `n.Add(2)`, which changes it in one step, and returns the sum
+
+error[E0402]: `3` is an integer constant, but variable `n` is `atomic.Int64`
+  at fail/sync_atomic_used_as_a_number.cb:11:6
+   |
+ 8 |     var n atomic.Int64
+   |         ~ variable `n` is declared here
+  ...
+11 |     n = 3
+   |         ^ expected `atomic.Int64`, found an integer constant
+   |
+help: an `atomic.Int64` starts at 0, and its method `Store` gives it another value: `n.Store(3)`
+
+error[E0402]: `all` is changed, but an `atomic.Int64` is changed by its methods only
+  at fail/sync_atomic_used_as_a_number.cb:12:2
+   |
+12 |     all--
+   |     ^^^ this is an `atomic.Int64`
+   |
+note: other goroutines may read and change the value at the same time: each of its methods is one step, which they see done or not begun, and no operator is
+help: write `all.Add(-1)`, which changes it in one step, and returns the sum
+
+error[E0401]: `n > 2` mixes two types: `atomic.Int64` and an integer constant
+  at fail/sync_atomic_used_as_a_number.cb:13:7
+   |
+13 |     if n > 2 {
+   |        ~ this is `atomic.Int64`
+   |          ^ `>` needs both sides to be of one type
+   |            ~ this is an integer constant
+   |
+note: comeback, like Go, never converts between types by itself
+note: an `atomic.Int64` is read and changed by its methods, each of which is one step that other goroutines see done or not begun
+help: read it
+   |
+13 |     if n.Load() > 2 {
+   |         +++++++
+
+error[E0422]: `println` cannot write `n`, which is of type `atomic.Int64`
+  at fail/sync_atomic_used_as_a_number.cb:14:11
+   |
+14 |         println(n)
+   |                 ^ not a number, a string or a boolean
+   |
+note: the builtin `println` writes numbers, strings and booleans; formatting of other values arrives with the standard library
+note: an `atomic.Int64` is read and changed by its methods, each of which is one step that other goroutines see done or not begun
+help: read it
+   |
+14 |         println(n.Load())
+   |                  +++++++
+
+error[E0401]: `1 + n` mixes two types: an integer constant and `atomic.Int64`
+  at fail/sync_atomic_used_as_a_number.cb:16:9
+   |
+16 |     x := 1 + n
+   |          ~ this is an integer constant
+   |            ^ `+` needs both sides to be of one type
+   |              ~ this is `atomic.Int64`
+   |
+note: comeback, like Go, never converts between types by itself
+note: an `atomic.Int64` is read and changed by its methods, each of which is one step that other goroutines see done or not begun
+help: read it
+   |
+16 |     x := 1 + n.Load()
+   |               +++++++
+
+error[E0403]: `!` needs a boolean, and `stop` is of type `atomic.Bool`
+  at fail/sync_atomic_used_as_a_number.cb:19:6
+   |
+19 |     for !stop {
+   |         ^^^^^ `!` cannot be applied to `atomic.Bool`
+   |
+note: an `atomic.Bool` is read and changed by its methods, each of which is one step that other goroutines see done or not begun
+help: read it
+   |
+19 |     for !stop.Load() {
+   |              +++++++
+
+error[E0414]: the condition of this `if` is `atomic.Bool`, not a boolean
+  at fail/sync_atomic_used_as_a_number.cb:22:5
+   |
+22 |     if stop {
+   |        ^^^^ `if` needs a value that is `true` or `false`
+   |
+note: comeback, like Go, does not read a number or a string as true or false
+note: an `atomic.Bool` is read and changed by its methods, each of which is one step that other goroutines see done or not begun
+help: read it
+   |
+22 |     if stop.Load() {
+   |            +++++++
+
+error[E0402]: `true` is a boolean, but variable `stop` is `atomic.Bool`
+  at fail/sync_atomic_used_as_a_number.cb:25:9
+   |
+18 |     var stop atomic.Bool
+   |         ~~~~ variable `stop` is declared here
+  ...
+25 |     stop = true
+   |            ^^^^ expected `atomic.Bool`, found a boolean
+   |
+help: an `atomic.Bool` starts as `false`, and its method `Store` gives it another value: `stop.Store(true)`
+
+cb: found 10 errors; run `cb explain E0402` to read more about the first

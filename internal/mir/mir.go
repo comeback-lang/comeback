@@ -311,6 +311,10 @@ type Func struct {
 	// `//cb:unwinds` and `//cb:nopanic`.
 	Unwinds bool
 	NoPanic bool
+	// Noted is set for a function of a package that comes with cb which starts goroutines for the
+	// one that calls it, as `sync.WaitGroup.Go` does, or waits, as `sync.Mutex.Lock` does. Reports
+	// name the call of it as the place, and not what the function does. Nothing else uses it.
+	Noted bool
 	// Made is set for a function that the compiler made: what runs for a `defer`
 	// statement, a method value, a function under another type. The program has no name
 	// for it, and the trace of a panic does not show it.

@@ -1,0 +1,72 @@
+error[E0206]: `hits.Lock` takes 1 argument, but none was given
+  at fail/sync_lock_without_a_function.cb:7:12
+   |
+ 7 |     hits.Lock()
+   |               ^ an argument for `f` is missing
+  at cb:sync/sync.cb:45:23
+   |
+45 | func (m Mutex[T]) Lock(f once func(v inout T)) {
+   |                       ~~~~~~~~~~~~~~~~~~~~~~~~ `hits.Lock` declares 1 parameter
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: write what needs the lock as that function: `hits.Lock(func(v inout map[string]int) { ... })`
+
+error[E0219]: `sync.Mutex[map[string]int]` has no field or method `Unlock`
+  at fail/sync_lock_without_a_function.cb:8:13
+   |
+ 8 |     defer hits.Unlock()
+   |                ^^^^^^ a lock is given back by itself
+  at cb:sync/sync.cb:22:6
+   |
+22 | type Mutex[T any] struct {
+   |      ~~~~~ `sync.Mutex[map[string]int]` is declared here
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: write what needs the lock as a function, and leave this call out: `hits.Lock(func(v inout map[string]int) { ... })`
+
+error[E0418]: `hits` is of type `shared sync.Mutex[map[string]int]` and has no elements to index
+  at fail/sync_lock_without_a_function.cb:9:2
+  |
+9 |     hits["a"]++
+  |     ^^^^ not a string, an array, a slice or a map
+  |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `hits.Lock(func(v inout map[string]int) { ... })`
+
+error[E0206]: `conf.RLock` takes 1 argument, but none was given
+  at fail/sync_lock_without_a_function.cb:11:13
+    |
+ 11 |     conf.RLock()
+    |                ^ an argument for `f` is missing
+  at cb:sync/sync.cb:155:26
+    |
+155 | func (m RWMutex[T]) RLock(f once func(v T)) {
+    |                          ~~~~~~~~~~~~~~~~~~ `conf.RLock` declares 1 parameter
+    |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: write what needs the lock as that function: `conf.RLock(func(v []string) { ... })`
+
+error[E0422]: `len` cannot be applied to `conf`, which is of type `sync.RWMutex[[]string]`
+  at fail/sync_lock_without_a_function.cb:12:14
+   |
+12 |     println(len(conf))
+   |                 ^^^^ this has no length
+   |
+note: strings, arrays, slices, maps and channels have a length
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use what the lock holds in a function that has the lock: `conf.Lock(func(v inout []string) { ... })`
+
+error[E0219]: `sync.RWMutex[[]string]` has no field or method `RUnlock`
+  at fail/sync_lock_without_a_function.cb:13:7
+   |
+13 |     conf.RUnlock()
+   |          ^^^^^^^ a lock is given back by itself
+  at cb:sync/sync.cb:90:6
+   |
+90 | type RWMutex[T any] struct {
+   |      ~~~~~~~ `sync.RWMutex[[]string]` is declared here
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: write what needs the lock as a function, and leave this call out: `conf.RLock(func(v []string) { ... })`
+
+cb: found 6 errors; run `cb explain E0206` to read more about the first

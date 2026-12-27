@@ -1,0 +1,47 @@
+package main
+
+import "sync"
+
+type Part struct {
+	n int
+}
+
+func (p inout Part) cleanup() {
+	if p.n%50 == 0 {
+		println("free", p.n)
+	}
+}
+
+func (p inout Part) step() {
+	if p.n == 60 {
+		panic("sixty")
+	}
+	p.n += 1000
+}
+
+// A panic in one call ends the loop: it goes on in the function that called `Each`, once every call
+// that was begun has ended. The elements stay where they are.
+func main() {
+	parts := make([]Part, 0, 100)
+	for i := range 100 {
+		parts = append(parts, Part{n: i})
+	}
+	func() {
+		defer func() { println("recovered", (recover() or { return }).(string) or { "?" }) }()
+		sync.Each(&parts, func(i int, p inout Part) {
+			defer func() {
+				if i == 60 {
+					println("deferred")
+				}
+			}()
+			p.step()
+		})
+		println("never")
+	}()
+	println(len(parts), parts[60].n)
+	parts[0].n = 1
+	parts[50].n = 1
+	parts[60].n = 1
+	sync.Each(&parts, func(i int, p inout Part) { p.n = i%2 + 1 })
+	println("end")
+}

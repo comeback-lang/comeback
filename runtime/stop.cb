@@ -73,6 +73,11 @@ func recovered(from unsafe.Pointer) any? { return none }
 //cb:nopanic
 func Yield() {}
 
+// heed does nothing here either: there is nobody to give the turn to.
+//
+//cb:nopanic
+func heed() {}
+
 // exhausted ends the program where no memory is left for what a statement asked for.
 //
 //cb:nopanic

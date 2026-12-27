@@ -1,0 +1,24 @@
+package main
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+var n atomic.Int64
+
+func work() { n.Add(1) }
+
+// Locks, `sync.Once`, `sync.Lazy`, `sync.Each` and atomic values work where nothing runs beside the
+// program. What starts a goroutine does not.
+func main() {
+	wg := sync.WaitGroup{}
+	wg.Go(work)
+	run := sync.WaitGroup{}.Go
+	wg.Wait()
+	xs := []int{1, 2}
+	sync.Each(&xs, func(i int, x inout int) { x += i })
+	m := sync.NewMutex(xs)
+	m.Lock(func(v inout []int) { v[0]++ })
+	println(n.Load())
+}

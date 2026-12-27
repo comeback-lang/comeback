@@ -1,0 +1,34 @@
+//cb:build unix
+
+package sync
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+// Go starts a goroutine that calls f, and counts it: Wait returns after f has ended and all that f owned
+// is freed. So a file that f owns is closed then, which a deferred call of Done inside of f could not
+// promise.
+//
+// # Ownership
+//
+// The group takes f, and with it what f captured. It calls f once.
+//
+// # Panics
+//
+// It does not panic. Where f panics and does not recover, the program ends, as for every goroutine.
+//
+// # Concurrency
+//
+// It may be called by any goroutine.
+//
+//cb:starts
+func (g WaitGroup) Go(f sink once func()) {
+	all := g.group()
+	runtime.count(unsafe.CellData(&all.t), 1)
+	go func() {
+		defer func() { runtime.count(unsafe.CellData(&all.t), -1) }()
+		f()
+	}()
+}

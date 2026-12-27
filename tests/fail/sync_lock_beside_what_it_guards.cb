@@ -1,0 +1,17 @@
+package main
+
+import "sync"
+
+type Server struct {
+	mu   sync.Mutex
+	hits map[string]int
+}
+
+func (s inout Server) hit(name string) { s.hits[name]++ }
+
+func main() {
+	var rows sync.RWMutex
+	s := Server{hits: map[string]int{}}
+	s.hit("a")
+	println(len(s.hits))
+}

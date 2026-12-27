@@ -1,0 +1,15 @@
+error[E0201]: undefined name `atomic`
+  at fail/sync_not_imported.cb:5:7
+  |
+5 | var n atomic.Int64
+  |       ^^^^^^ this file does not import the package `sync/atomic`
+  |
+note: `sync/atomic` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+3 | import "sync"
+  |              +
+4 | import "sync/atomic"
+  | ++++++++++++++++++++
+
+cb: found 1 error; run `cb explain E0201` to read more about it

@@ -1,0 +1,29 @@
+package main
+
+import "sync"
+
+// A channel of functions that are called once: each job gives away what it captured.
+func main() {
+	jobs := make(chan once func(), 8)
+	out := make(chan []int, 8)
+	wg := shared(sync.WaitGroup{})
+	for range 3 {
+		wg.Go(func() {
+			for job := range jobs {
+				job()
+			}
+		})
+	}
+	for i := range 5 {
+		data := []int{i, i}
+		jobs <- func() { out <- data }
+	}
+	close(jobs)
+	wg.Wait()
+	close(out)
+	sum := 0
+	for d := range out {
+		sum += d[0] + len(d)
+	}
+	println(sum)
+}

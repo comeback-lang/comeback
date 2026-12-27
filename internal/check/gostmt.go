@@ -73,13 +73,7 @@ func (c *checker) goStmt(node int32) {
 	keyword := source.Span{Start: n.Span.Start, End: n.Span.Start + len("go")}
 	inner := c.strip(n.A)
 	if c.on.WASI {
-		c.report(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: "goroutines are not supported on " + c.on.Name + " yet",
-			Primary: diag.Label{Span: keyword, Text: "this starts a goroutine"},
-			Notes:   []string{"each goroutine has a stack of its own, and a WebAssembly module has one stack, which this version of cb does not divide"},
-			Help:    []string{"build the program for a system such as Linux or macOS, or make the call without `go`"},
-		})
+		c.cannotStart(keyword, "this starts a goroutine", "make the call without `go`")
 	}
 	outer := c.going
 	c.going = going{call: inner, callee: c.strip(c.tree.Node(inner).A), keyword: keyword, parts: []int32{}}
@@ -115,6 +109,18 @@ func (c *checker) goStmt(node int32) {
 	case x.mode == modeValue && c.carried(x.typ) != types.Invalid:
 		c.startedError(node, keyword, x)
 	}
+}
+
+// cannotStart reports what starts a goroutine on a target that has none. instead says what can be
+// written in its place.
+func (c *checker) cannotStart(at source.Span, label string, instead string) {
+	c.report(diag.Diagnostic{
+		Code:    diag.NotImplemented,
+		Message: "goroutines are not supported on " + c.on.Name + " yet",
+		Primary: diag.Label{Span: at, Text: label},
+		Notes:   []string{"each goroutine has a stack of its own, and a WebAssembly module has one stack, which this version of cb does not divide"},
+		Help:    []string{"build the program for a system such as Linux or macOS, or " + instead},
+	})
 }
 
 // nothingStarted reports a `go` statement whose call only computes a value.

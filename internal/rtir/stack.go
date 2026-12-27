@@ -40,9 +40,9 @@ const (
 // memory: the address of the text of its position, and its length.
 const StackAsks = 200
 
-// StackStarts is where in the record the function notes which `go` statement it is at: the address
+// StackNoted is where in the record the function notes which `go` statement it is at: the address
 // of the record of the statement.
-const StackStarts = StackAsks + 16
+const StackNoted = StackAsks + 16
 
 // What the emitter knows of the record of a goroutine that waits at a channel, a `waiter` of the
 // package `runtime`: how many words it takes, and where these are, behind the address of the

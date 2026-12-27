@@ -1,0 +1,15 @@
+package main
+
+import "sync"
+
+func main() {
+	m := sync.NewMutex(map[string]int{})
+	for i := range 3 {
+		go func() {
+			m.Lock(func(v inout map[string]int) { v["a"] = i })
+		}()
+	}
+	n := map[string]int{}
+	go func() { n["a"] = 1 }()
+	println(len(n))
+}

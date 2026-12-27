@@ -1,0 +1,113 @@
+//cb:build !unix
+
+package runtime
+
+import "unsafe"
+
+// This file holds what the locks of the package `sync` stand on where a program has one goroutine. A lock
+// that is taken there is held by that goroutine, always, and nobody could give it back while it waits.
+
+const (
+	toLock uint32 = iota
+	toWrite
+	toOnce
+	toMake
+)
+
+// asleep ends the program where its one goroutine waits for what nobody will do.
+//
+//cb:nopanic
+func asleep(what string) {
+	unsafe {
+		toErrorOutput()
+		write("fatal error: every goroutine is asleep\n\ngoroutine 1 waits ")
+		write(what)
+		write("\n")
+		flushOutput()
+		_exit(2)
+	}
+}
+
+type mutex struct {
+	held bool
+}
+
+func acquire(m unsafe.Ptr[mutex], what string, to uint32) {
+	unsafe {
+		if m.held {
+			panic(lockError{name: what})
+		}
+		m.held = true
+	}
+}
+
+//cb:nopanic
+func tryAcquire(m unsafe.Ptr[mutex]) bool {
+	unsafe {
+		if m.held {
+			return false
+		}
+		m.held = true
+		return true
+	}
+}
+
+//cb:nopanic
+func release(m unsafe.Ptr[mutex]) {
+	unsafe { m.held = false }
+}
+
+type readersLock struct {
+	one     mutex
+	readers int64
+}
+
+func acquireToRead(m unsafe.Ptr[readersLock]) {
+	unsafe {
+		if m.one.held {
+			panic(lockError{name: "RWMutex"})
+		}
+		m.readers++
+	}
+}
+
+//cb:nopanic
+func releaseRead(m unsafe.Ptr[readersLock]) {
+	unsafe { m.readers-- }
+}
+
+func acquireToWrite(m unsafe.Ptr[readersLock]) {
+	unsafe {
+		acquire(unsafe.Addr(&m.one), "RWMutex", toWrite)
+		if m.readers != 0 {
+			asleep("to lock a `sync.RWMutex`")
+		}
+	}
+}
+
+//cb:nopanic
+func releaseWrite(m unsafe.Ptr[readersLock]) {
+	unsafe { release(unsafe.Addr(&m.one)) }
+}
+
+type tally struct {
+	left int64
+}
+
+func count(t unsafe.Ptr[tally], n int64) {
+	unsafe {
+		if t.left+n < 0 {
+			panic(tallyError{})
+		}
+		t.left += n
+	}
+}
+
+//cb:nopanic
+func waitForAll(t unsafe.Ptr[tally]) {
+	unsafe {
+		if t.left != 0 {
+			asleep("for a `sync.WaitGroup`")
+		}
+	}
+}

@@ -1,0 +1,15 @@
+package main
+
+import "sync"
+
+func main() {
+	hits := sync.NewMutex(map[string]int{})
+	n := hits.Lock(func(m inout map[string]int) int { return len(m) })
+	println(n)
+	conf := sync.NewRWMutex([]string{})
+	println(conf.RLock(func(c []string) int { return len(c) }))
+	conf.Lock(func(c inout []string) bool { return len(c) > 0 })
+	if conf.Lock(func(c inout []string) { c[0] = "a" }) {
+		println("never")
+	}
+}

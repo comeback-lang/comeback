@@ -1,0 +1,28 @@
+package main
+
+import "sync"
+
+func main() {
+	conf := shared(sync.NewRWMutex([]int{0, 0}))
+	wg := shared(sync.WaitGroup{})
+	bad := shared(sync.NewMutex(0))
+	wg.Go(func() {
+		for i := range 200 {
+			conf.Lock(func(c inout []int) {
+				c[0] = i
+				c[1] = i
+			})
+		}
+	})
+	for range 4 {
+		wg.Go(func() {
+			for range 200 {
+				if !conf.RLockGet(func(c []int) bool { return c[0] == c[1] }) {
+					bad.Lock(func(n inout int) { n++ })
+				}
+			}
+		})
+	}
+	wg.Wait()
+	println(bad.LockGet(func(n inout int) int { return n }), conf.RLockGet(func(c []int) int { return c[1] }))
+}

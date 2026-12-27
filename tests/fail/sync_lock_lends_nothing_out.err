@@ -1,0 +1,29 @@
+error[E1409]: cb cannot work out the type argument `R` of `LockGet` from this call
+  at fail/sync_lock_lends_nothing_out.cb:7:21
+   |
+ 7 |     first := m.LockGet(func(v inout []int) []int from v { return v[:2] })
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ of type `func(p inout []int) []int from p`, which lends its result
+  at cb:sync/sync.cb:64:27
+   |
+64 | func (m Mutex[T]) LockGet[R returnable](f once func(v inout T) R) R {
+   |                           ~ `R` is declared here
+   |                                         ~ parameter `f` is declared as `once func(_ inout T) R`
+   |
+note: parameter `f` asks for a function whose result is a value of its own: what `LockGet` gives the function is lent to it, and may be used by others once the function has returned
+help: pass a function that returns a value which owns what it holds, so without a `from` after its result: `return clone(...)` makes one from a part of what it was lent
+
+error[E1409]: cb cannot work out the type argument `R` of `RLockGet` from this call
+  at fail/sync_lock_lends_nothing_out.cb:10:21
+    |
+ 10 |     name := r.RLockGet(func(v []string) string from v { return v[0] })
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ of type `func(p []string) string from p`, which lends its result
+  at cb:sync/sync.cb:174:30
+    |
+174 | func (m RWMutex[T]) RLockGet[R returnable](f once func(v T) R) R {
+    |                              ~ `R` is declared here
+    |                                            ~ parameter `f` is declared as `once func(T) R`
+    |
+note: parameter `f` asks for a function whose result is a value of its own: what `RLockGet` gives the function is lent to it, and may be used by others once the function has returned
+help: pass a function that returns a value which owns what it holds, so without a `from` after its result: `return clone(...)` makes one from a part of what it was lent
+
+cb: found 2 errors; run `cb explain E1409` to read more about the first

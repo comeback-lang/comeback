@@ -1,0 +1,29 @@
+package main
+
+import "sync"
+
+func tooMany(wg sync.WaitGroup) {
+	defer func() { _ = recover() }()
+	wg.Add(-1000)
+}
+
+// A number that would fall below 0 is seen by nobody: whoever counts rightly meanwhile goes on.
+func main() {
+	wg, both := shared(sync.WaitGroup{}), shared(sync.WaitGroup{})
+	wg.Add(1)
+	both.Go(func() {
+		for range 20000 {
+			tooMany(wg)
+		}
+	})
+	both.Go(func() {
+		for range 20000 {
+			wg.Add(1)
+			wg.Done()
+		}
+	})
+	both.Wait()
+	wg.Done()
+	wg.Wait()
+	println("counted")
+}

@@ -546,7 +546,7 @@ func (s *splitter) make(t part) {
 		Pkg: s.f.Pkg, File: s.f.File, Span: s.f.Span, Inst: s.f.Inst, Asked: s.f.Asked, Stood: s.f.Stood,
 		Name:   s.f.Name + ".cold" + strconv.Itoa(len(s.parts)+1),
 		Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Flags: []mir.Flag{},
-		Captures: int32(t.places), NoPreempt: s.f.NoPreempt, Made: s.f.Made, UnsafeBlocks: s.f.UnsafeBlocks,
+		Captures: int32(t.places), NoPreempt: s.f.NoPreempt, Noted: s.f.Noted, Made: s.f.Made, UnsafeBlocks: s.f.UnsafeBlocks,
 		Cold: true, Part: s.f.Name,
 	}
 	call := mir.Term{Kind: mir.TermCall, Func: s.next, Args: []mir.Arg{}, Dests: []mir.Place{}}

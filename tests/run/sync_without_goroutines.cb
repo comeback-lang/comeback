@@ -1,0 +1,30 @@
+package main
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+var n atomic.Int64
+var conf = sync.NewLazy(func() []int { return []int{1, 2, 3} })
+
+func main() {
+	wg := sync.WaitGroup{}
+	wg.Add(1)
+	wg.Done()
+	wg.Wait()
+	xs := []int{1, 2}
+	sync.Each(&xs, func(i int, x inout int) {
+		x += i
+		n.Add(int64(x))
+	})
+	m := sync.NewMutex(xs)
+	m.Lock(func(v inout []int) { v[0]++ })
+	r := sync.NewRWMutex("a")
+	r.Lock(func(v inout string) { v += "b" })
+	println(m.LockGet(func(v inout []int) int { return v[0] }), r.RLockGet(func(v string) string { return v }), len(conf.Get()), n.Load())
+	once := sync.Once{}
+	once.Do(func() { println("once") })
+	once.Do(func() { println("never") })
+	println(m.TryLock(func(v inout []int) { println(m.TryLock(func(w inout []int) {})) }))
+}

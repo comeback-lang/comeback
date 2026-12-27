@@ -28,6 +28,7 @@ error[E0818]: `p.a` is read after a goroutine that changes its own copy of it wa
 note: two goroutines never share a variable, so none has to wait until another is done with it: a function literal that a goroutine runs gets copies of the variables of copied types that it uses
 note: in Go the goroutine and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
 help: do what needs the changed `p.a` in the goroutine, which has it
+help: to count in one value from every goroutine, make `p.a` a `shared atomic.Int64`, with `shared(atomic.Int64{})` and the package `sync/atomic`: each goroutine gets one more owner of it, and `p.a.Add(...)` changes it in one step
 help: a goroutine that keeps a count of its own is fine: then nothing else uses `p.a` once it is started
 
 error[E0818]: `m` is changed by another function literal after a function literal that holds a copy of it was made

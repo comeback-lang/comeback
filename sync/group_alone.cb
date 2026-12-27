@@ -1,0 +1,9 @@
+//cb:build !unix
+
+package sync
+
+// Go is refused where a program names it: the target has no goroutines. Through an interface it can
+// still be called.
+//
+//cb:starts
+func (g WaitGroup) Go(f sink once func()) { panic("sync: this target has no goroutines") }

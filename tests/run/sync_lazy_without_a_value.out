@@ -1,0 +1,4 @@
+one that asks for itself: runtime error: the function that makes the value of a Lazy has asked for that value
+again: sync: the function that makes the value of a Lazy has panicked
+one without a function: sync: a Lazy that NewLazy did not make has no function that makes its value
+again: sync: a Lazy that NewLazy did not make has no function that makes its value

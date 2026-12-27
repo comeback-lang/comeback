@@ -1,0 +1,17 @@
+package main
+
+import "sync"
+
+type Account struct {
+	owner string
+	sum   int
+}
+
+func main() {
+	a := sync.NewMutex(Account{"x", 1})
+	a.RLock(func(v Account) { println(v.sum) })
+	println(a.RLockGet(func(v Account) int { return v.sum }))
+	a.sum++
+	println(a.owner)
+	a.balance()
+}

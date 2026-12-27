@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+var n atomic.Int64
+
+func main() {
+	m := sync.NewMutex(1)
+	m.Lock(func(v inout int) { v++ })
+	n.Add(1)
+}

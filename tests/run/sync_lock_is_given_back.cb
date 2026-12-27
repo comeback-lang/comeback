@@ -1,0 +1,47 @@
+package main
+
+import "sync"
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+// `return`, an error and a panic leave the function that has the lock, and each gives the lock back.
+type Missing string
+
+func (m Missing) Error() string { return "no " + string(m) }
+
+func find(m sync.Mutex[map[string]int], name string) (int ! error) {
+	return m.LockGet(func(v inout map[string]int) (int ! error) {
+		x := v[name] or { return Missing(name) }
+		if x < 0 {
+			panic("negative")
+		}
+		return x
+	})
+}
+
+func main() {
+	m := sync.NewMutex(map[string]int{"a": 1, "b": -1})
+	println(find(m, "a") or { 0 })
+	println(find(m, "c") or err {
+		println(err.Error())
+		0
+	})
+	func() {
+		defer func() { println("recovered", recover() != none) }()
+		println(find(m, "b") or { 0 })
+	}()
+	println(m.TryLock(func(v inout map[string]int) { println(len(v)) }))
+	// What a lock holds is moved into it, changed there, and freed with it.
+	files := sync.NewMutex([]File{})
+	f := File{name: "one"}
+	files.Lock(func(all inout var []File) { all = append(all, f) })
+	files.Lock(func(all inout var []File) {
+		all = append(all, File{name: "two"})
+		all[0] = File{name: "three"}
+	})
+	println("end")
+}

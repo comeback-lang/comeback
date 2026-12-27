@@ -1,0 +1,11 @@
+package main
+
+import "sync"
+
+func main() {
+	hits := sync.NewMutex(map[string]int{})
+	hits.Lock(func(m map[string]int) { println(len(m)) })
+	rows := sync.NewRWMutex([]int{1})
+	rows.RLock(func(r inout []int) { r[0] = 2 })
+	rows.RLock(func(r []int) { r[0] = 2 })
+}

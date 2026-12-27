@@ -1,0 +1,23 @@
+error[E0801]: `&` marks an argument that the function may change, and parameter `wg` of `work` is not `inout`
+  at fail/sync_group_behind_a_pointer.cb:14:14
+   |
+ 5 | func work(i int, wg *sync.WaitGroup) {
+   |                  ~~ declared here without `inout`
+  ...
+14 |         go work(i, &wg)
+   |                    ^ the function only reads its argument
+   |
+help: declare the parameter `wg sync.WaitGroup`, and give it the value without an `&`: a parameter borrows what it is given, and the methods of a `sync.WaitGroup` need no more than that
+
+error[E0402]: `wg` is of type `sync.WaitGroup`, but parameter `wg` of `work` is `*sync.WaitGroup`
+  at fail/sync_group_behind_a_pointer.cb:16:10
+   |
+ 5 | func work(i int, wg *sync.WaitGroup) {
+   |                  ~~ parameter `wg` of `work` is declared here
+  ...
+16 |     work(4, wg)
+   |             ^^ expected `*sync.WaitGroup`, found `sync.WaitGroup`
+   |
+help: declare the parameter `wg sync.WaitGroup`, and give it the value without an `&`: a parameter borrows what it is given, and the methods of a `sync.WaitGroup` need no more than that
+
+cb: found 2 errors; run `cb explain E0801` to read more about the first

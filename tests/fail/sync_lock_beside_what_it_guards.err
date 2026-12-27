@@ -1,0 +1,29 @@
+error[E1404]: `sync.Mutex` is no type without its type arguments
+  at fail/sync_lock_beside_what_it_guards.cb:6:7
+   |
+ 6 |     mu   sync.Mutex
+   |          ^^^^^^^^^^ `Mutex` of what?
+  at cb:sync/sync.cb:22:6
+   |
+22 | type Mutex[T any] struct {
+   |      ~~~~~ `Mutex` is declared with 1 type parameter here
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: where `mu` guards `hits`, the two are one field: `hits sync.Mutex[map[string]int]`, used as in `x.hits.Lock(func(v inout map[string]int) { ... })`; where it guards several fields, give them a struct of their own
+
+error[E1404]: `sync.RWMutex` is no type without its type arguments
+  at fail/sync_lock_beside_what_it_guards.cb:13:11
+   |
+13 |     var rows sync.RWMutex
+   |              ^^^^^^^^^^^^ `RWMutex` of what?
+  at cb:sync/sync.cb:90:6
+   |
+90 | type RWMutex[T any] struct {
+   |      ~~~~~~~ `RWMutex` is declared with 1 type parameter here
+   |
+note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: write the type of what it guards in brackets, as in `sync.RWMutex[map[string]int]`, and make one with `sync.NewRWMutex(map[string]int{})`
+
+cb: found 2 errors; run `cb explain E1404` to read more about the first

@@ -1,0 +1,16 @@
+package main
+
+import "sync"
+
+func main() {
+	hits := sync.NewMutex(map[string]int{})
+	println(len(hits))
+	for k := range hits {
+		println(k)
+	}
+	delete(hits, "a")
+	println(hits["a"] or { 0 })
+	xs := sync.NewRWMutex([]int{})
+	xs = append(xs, 1)
+	println(xs)
+}

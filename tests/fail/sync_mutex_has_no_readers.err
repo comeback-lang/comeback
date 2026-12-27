@@ -1,0 +1,63 @@
+error[E0219]: `sync.Mutex[Account]` has no field or method `RLock`
+  at fail/sync_mutex_has_no_readers.cb:12:4
+   |
+12 |     a.RLock(func(v Account) { println(v.sum) })
+   |       ^^^^^ a `Mutex` has one user at a time, also for reading
+  at cb:sync/sync.cb:22:6
+   |
+22 | type Mutex[T any] struct {
+   |      ~~~~~ `sync.Mutex[Account]` is declared here
+   |
+help: use `Lock`, or make the value a `sync.RWMutex`, with `sync.NewRWMutex`, which many goroutines may read at a time
+
+error[E0219]: `sync.Mutex[Account]` has no field or method `RLockGet`
+  at fail/sync_mutex_has_no_readers.cb:13:12
+   |
+13 |     println(a.RLockGet(func(v Account) int { return v.sum }))
+   |               ^^^^^^^^ a `Mutex` has one user at a time, also for reading
+  at cb:sync/sync.cb:22:6
+   |
+22 | type Mutex[T any] struct {
+   |      ~~~~~ `sync.Mutex[Account]` is declared here
+   |
+help: use `LockGet`, or make the value a `sync.RWMutex`, with `sync.NewRWMutex`, which many goroutines may read at a time
+
+error[E0219]: `sync.Mutex[Account]` has no field or method `sum`
+  at fail/sync_mutex_has_no_readers.cb:14:4
+   |
+14 |     a.sum++
+   |       ^^^ what the lock holds has this name, and is reached under the lock
+  at cb:sync/sync.cb:22:6
+   |
+22 | type Mutex[T any] struct {
+   |      ~~~~~ `sync.Mutex[Account]` is declared here
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use it in a function that has the lock: `a.Lock(func(v inout Account) { ... })`
+
+error[E0219]: `sync.Mutex[Account]` has no field or method `owner`
+  at fail/sync_mutex_has_no_readers.cb:15:12
+   |
+15 |     println(a.owner)
+   |               ^^^^^ what the lock holds has this name, and is reached under the lock
+  at cb:sync/sync.cb:22:6
+   |
+22 | type Mutex[T any] struct {
+   |      ~~~~~ `sync.Mutex[Account]` is declared here
+   |
+note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
+help: use it in a function that has the lock: `a.Lock(func(v inout Account) { ... })`
+
+error[E0219]: `sync.Mutex[Account]` has no field or method `balance`
+  at fail/sync_mutex_has_no_readers.cb:16:4
+   |
+16 |     a.balance()
+   |       ^^^^^^^ nothing in `sync.Mutex[Account]` has this name
+  at cb:sync/sync.cb:22:6
+   |
+22 | type Mutex[T any] struct {
+   |      ~~~~~ `sync.Mutex[Account]` is declared here
+   |
+note: none of its fields is exported
+
+cb: found 5 errors; run `cb explain E0219` to read more about the first
