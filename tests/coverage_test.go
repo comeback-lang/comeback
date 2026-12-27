@@ -217,7 +217,7 @@ var rules = []rule{
 	{
 		section: sums, rule: "The members are types that are not interfaces, each listed once; a `~T` term has no meaning in a value type",
 		runs:  []use{{"union_basics", " | "}, {"union_many_members", "[255]int8 | [256]int8"}},
-		fails: []string{"union_member_twice", "union_of_a_union", "union_in_two_lists", "union_embedded_twice", "union_tilde_term", "union_contains_itself", "union_too_many_members", "union_member_result"},
+		fails: []string{"union_member_twice", "union_of_a_union", "union_in_two_lists", "union_embedded_twice", "union_tilde_term", "union_contains_itself", "union_too_many_members", "union_member_result", "call_of_a_type_with_an_error"},
 	},
 	{
 		section: sums, rule: "A union stored in another interface is stored as its member; an optional stored in any stays an optional",

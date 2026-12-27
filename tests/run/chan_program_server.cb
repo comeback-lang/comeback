@@ -1,0 +1,158 @@
+package main
+
+import (
+	"runtime"
+	"sync"
+)
+
+// A server of requests that come from memory: each one is answered in a goroutine of its own, at most a few of
+// them at a time, and one that panics fails alone. When it is told to stop, it answers what it has begun.
+
+type Fault interface {
+	NotFound | Refused | Broken
+	error
+}
+
+type NotFound struct{ path string }
+
+func (e NotFound) Error() string { return "not found: " + e.path }
+
+type Refused struct{ size int }
+
+func (e Refused) Error() string { return "too large" }
+
+type Broken struct{ why string }
+
+func (e Broken) Error() string { return "broken: " + e.why }
+
+type Request struct {
+	path  string
+	body  []int
+	reply chan<- (string ! Fault) // with room for the one answer
+}
+
+func digits(n int) string {
+	if n < 10 {
+		return string([]byte{byte('0' + n)})
+	}
+	return digits(n/10) + digits(n%10)
+}
+
+type Handler func(body []int) (string ! Fault)
+
+func sum(body []int) (string ! Fault) {
+	if len(body) > 3 {
+		return Refused{size: len(body)}
+	}
+	t := 0
+	for _, x := range body {
+		t += x
+	}
+	return digits(t)
+}
+
+func third(body []int) (string ! Fault) {
+	runtime.Yield()
+	return digits(body[2]) // panics where there are fewer
+}
+
+type Server struct {
+	requests chan Request
+	stop     chan struct{}
+	served   sync.Mutex[map[string]int]
+	routes   map[string]Handler
+}
+
+func newServer() Server {
+	return Server{
+		requests: make(chan Request),
+		stop:     make(chan struct{}),
+		served:   sync.NewMutex(map[string]int{}),
+		routes:   map[string]Handler{"/sum": sum, "/third": third},
+	}
+}
+
+func (s Server) answer(path string, body []int) (out string ! Fault) {
+	defer func() {
+		if recover() != none {
+			out = Broken{why: path}
+		}
+	}()
+	s.served.Lock(func(n inout map[string]int) { n[path]++ })
+	h := &s.routes[path] or { return NotFound{path: path} }
+	return h(body)
+}
+
+// serve answers requests until nobody sends any more, or until it is told to stop.
+func serve(s shared Server) {
+	places := make(chan struct{}, 4)
+	busy := shared(sync.WaitGroup{})
+	defer busy.Wait()
+	for {
+		select {
+		case r := <-s.requests or return:
+			places <- struct{}{} // waits while four are at work
+			busy.Go(func() {
+				r.reply <- s.answer(r.path, r.body)
+				<-places
+			})
+		case <-s.stop:
+			return
+		}
+	}
+}
+
+func (s Server) ask(path string, body sink []int) (string ! Fault) {
+	reply := make(chan (string ! Fault), 1)
+	s.requests <- Request{path: path, body: body, reply: reply}
+	return <-reply or { return Broken{why: "no answer"} }
+}
+
+func main() {
+	s := shared(newServer())
+	ended := go func() bool {
+		serve(s)
+		return true
+	}()
+	wrong, wg := shared(sync.NewMutex([]string{})), shared(sync.WaitGroup{})
+	for who := range 8 {
+		wg.Go(func() {
+			for i := range 25 {
+				path := []string{"/sum", "/third", "/none"}[(who+i)%3]
+				body := make([]int, i%5)
+				for k := range body {
+					body[k] = who
+				}
+				want := ""
+				switch {
+				case path == "/none":
+					want = "not found: /none"
+				case path == "/sum" && len(body) > 3:
+					want = "too large"
+				case path == "/sum":
+					want = digits(who * len(body))
+				case len(body) < 3:
+					want = "broken: /third"
+				default:
+					want = digits(who)
+				}
+				got := s.ask(path, body) or e { e.Error() }
+				if got != want {
+					wrong.Lock(func(all inout var []string) { all = append(all, got+", not "+want) })
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(s.stop)
+	println("ended", <-ended or { false })
+	wrong.Lock(func(all inout []string) {
+		println("wrong", len(all))
+		for _, w := range all {
+			println(w)
+		}
+	})
+	s.served.Lock(func(n inout map[string]int) {
+		println("sum", n["/sum"] or { 0 }, "third", n["/third"] or { 0 }, "none", n["/none"] or { 0 })
+	})
+}

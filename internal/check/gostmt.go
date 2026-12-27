@@ -87,6 +87,23 @@ func (c *checker) goStmt(node int32) {
 	}
 }
 
+// sharedInstead says how a function starts goroutines on a value that it was lent, where several of them may use it
+// at once, as a server with a lock inside: it is given a shared value.
+func (c *checker) sharedInstead(root int32) []string {
+	T, o := &c.info.Types, c.info.Objects[root]
+	if !T.HoldsCell(o.Type) || T.OfOneGoroutine(o.Type) || T.HoldsBorrow(o.Type) || o.Loop {
+		return []string{}
+	}
+	f, of := c.info.Funcs[o.Func], o.Name+" shared "+c.typeName(o.Type)
+	if f.Recv != root {
+		return []string{"for one value that several goroutines use, declare the parameter as `" + of + "`, which the caller makes with `shared(...)`: each copy of it is one more owner"}
+	}
+	if len(f.Params) > 0 {
+		of += ", ..."
+	}
+	return []string{"for one value that several goroutines use, write a function in place of the method: `func " + lowered(f.Name) + "(" + of + ") ...`. The caller makes the value with `shared(...)`, and each copy of it is one more owner"}
+}
+
 // goValue checks `go f(...)` where a value is needed. It is a channel to receive from, with room for
 // what f returns, which comes there when f has returned. The channel is closed then.
 func (c *checker) goValue(node int32) operand {

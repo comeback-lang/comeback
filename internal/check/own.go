@@ -3333,7 +3333,7 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		d.Related = []diag.Label{{Span: c.span(by), Text: "this is " + c.a(c.info.TypeOf[by]) + ", whose other owners read the same value"}}
 	}
 	if how == capturing && c.started != "" {
-		d.Related = append(d.Related, diag.Label{Span: c.going.keyword, Text: goneOn})
+		d.Related = append(d.Related, diag.Label{Span: c.startedAt, Text: goneOn})
 	}
 	// open is set for a value of a type parameter whose constraint lists no types and
 	// says neither `copyable` nor `cloneable`.
@@ -3463,6 +3463,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		// The methods of a view do not take it over: a function does.
 		help = append(help, "to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func "+lowered(c.info.Funcs[o.Func].Name)+"("+o.Name+" sink "+c.typeName(o.Type)+") ...`")
 	case lent && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:
+		if how == toGoroutine || how == capturing && c.started != "" {
+			help = append(help, c.sharedInstead(x.root)...)
+		}
 		help = append(help, "to take the caller's value over, declare the "+c.what(x.root)+" `sink`")
 		if T.Kind(o.Type) == types.KindPointer && !o.Loop && o.Mode == types.ModeDefault && c.info.Funcs[o.Func].Recv != x.root && !T.HoldsBorrow(o.Type) {
 			// Two values that point at one is what Go would make here.

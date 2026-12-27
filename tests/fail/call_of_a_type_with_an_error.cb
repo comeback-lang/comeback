@@ -1,0 +1,26 @@
+package main
+
+type Fault interface {
+	Lost
+	Broken
+}
+
+type Lost struct{}
+
+func (e Lost) Error() string { return "lost" }
+
+type Broken struct{}
+
+func (e Broken) Error() string { return "broken" }
+
+type Handler func(body []int) (string ! Fault)
+
+type Server struct{ routes map[string]Handler }
+
+// The one error is that of the interface: what is called here has a type that was refused already.
+func (s Server) answer(path string) (string ! Fault) {
+	h := &s.routes[path] or { return Lost{} }
+	return h([]int{})
+}
+
+func main() {}

@@ -1,0 +1,162 @@
+package main
+
+import (
+	"arena"
+	"sync"
+	"sync/atomic"
+)
+
+// A cache of pages that several goroutines use at once. The page that was used longest ago goes when there is no
+// room for another one. A page is shared, so whoever has it goes on reading it when it has left the cache.
+
+var loaded, closed atomic.Int64
+
+type Page struct {
+	number int
+	data   []int
+}
+
+func (p inout Page) cleanup() { closed.Add(1) }
+
+func (p Page) sum() int {
+	t := 0
+	for _, x := range p.data {
+		t += x
+	}
+	return t
+}
+
+func load(number int) Page {
+	loaded.Add(1)
+	data := make([]int, 16)
+	for i := range data {
+		data[i] = number
+	}
+	return Page{number: number, data: data}
+}
+
+type Entry struct {
+	page   shared Page
+	before arena.Handle[Entry]?
+	after  arena.Handle[Entry]?
+}
+
+// Pages is what the lock of a Cache holds: the entries in the order in which they were used.
+type Pages struct {
+	room    int
+	entries arena.Arena[Entry]
+	of      map[int]arena.Handle[Entry]
+	first   arena.Handle[Entry]? // the one used last
+	last    arena.Handle[Entry]?
+}
+
+// unlink takes an entry out of the order.
+func (p inout Pages) unlink(h arena.Handle[Entry]) {
+	e := &p.entries.At(h) or { return }
+	before, after := e.before, e.after
+	e.before, e.after = none, none
+	if b := before {
+		x := &p.entries.At(b) or { return }
+		x.after = after
+	} else {
+		p.first = after
+	}
+	if a := after {
+		x := &p.entries.At(a) or { return }
+		x.before = before
+	} else {
+		p.last = before
+	}
+}
+
+func (p inout Pages) linkFirst(h arena.Handle[Entry]) {
+	old := p.first
+	if o := old {
+		x := &p.entries.At(o) or { return }
+		x.before = h
+	} else {
+		p.last = h
+	}
+	e := &p.entries.At(h) or { return }
+	e.after = old
+	p.first = h
+}
+
+func (p inout Pages) find(number int) shared Page? {
+	h := p.of[number] or { return none }
+	p.unlink(h)
+	p.linkFirst(h)
+	return (p.entries.Get(h) or { return none }).page
+}
+
+func (p inout Pages) add(page shared Page) {
+	if len(p.of) == p.room {
+		if h := p.last {
+			p.unlink(h)
+			if e := p.entries.Remove(h) {
+				_ = delete(p.of, e.page.number)
+			}
+		}
+	}
+	number := page.number
+	h := p.entries.Insert(Entry{page: page})
+	p.linkFirst(h)
+	p.of[number] = h
+}
+
+type Cache struct {
+	pages sync.Mutex[Pages]
+	hits  atomic.Int64
+}
+
+func newCache(room int) Cache {
+	return Cache{pages: sync.NewMutex(Pages{room: room, of: map[int]arena.Handle[Entry]{}})}
+}
+
+// Get returns a page, and loads it where it is not there. Two goroutines that miss the same page at the same time
+// both load it, and both have the one that came first.
+func (c Cache) Get(number int) shared Page {
+	if p := c.pages.LockGet(func(all inout Pages) shared Page? { return all.find(number) }) {
+		c.hits.Add(1)
+		return p
+	}
+	page := shared(load(number)) // without the lock: others go on meanwhile
+	return c.pages.LockGet(func(all inout Pages) shared Page {
+		if p := all.find(number) {
+			return p
+		}
+		all.add(page)
+		return page
+	})
+}
+
+func use(cache Cache, who int, rounds int) int {
+	wrong, x := 0, who
+	for i := range rounds {
+		x = (x*61 + 17) % 997
+		number := x % 40
+		if i%2 == 0 {
+			number = x % 7 // some pages are wanted more often than others
+		}
+		page := cache.Get(number)
+		if page.number != number || page.sum() != 16*number {
+			wrong++
+		}
+	}
+	return wrong
+}
+
+func main() {
+	func() {
+		cache, wrong := shared(newCache(12)), shared(atomic.Int64{})
+		wg := shared(sync.WaitGroup{})
+		for who := range 6 {
+			wg.Go(func() { wrong.Add(int64(use(cache, who, 300))) })
+		}
+		wg.Wait()
+		held := cache.pages.LockGet(func(p inout Pages) int { return len(p.of) })
+		println("wrong", wrong.Load(), "held", held)
+		println("some hits", cache.hits.Load() > 0, "all found", cache.hits.Load()+loaded.Load() == 6*300)
+	}()
+	println("all closed", loaded.Load() == closed.Load())
+}

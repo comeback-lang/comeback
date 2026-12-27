@@ -1,0 +1,43 @@
+error[E0701]: `s` cannot be given to a goroutine: that would move it out of the receiver `s`, which the caller lent
+  at fail/sync_method_starts_a_goroutine.cb:11:30
+   |
+11 | func (s Server) Start() { go s.loop(1) }
+   |       ~ `s` is declared in the default mode, which borrows it from the caller
+   |                           ~~ the goroutine may run on when this function has returned
+   |                              ^ a `Server` is moved, not copied
+   |
+note: a `Server` holds a cell, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: for one value that several goroutines use, write a function in place of the method: `func start(s shared Server) ...`. The caller makes the value with `shared(...)`, and each copy of it is one more owner
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `s` cannot be captured by a function literal that a goroutine runs: that would move it out of the receiver `s`, which the caller lent for writing
+  at fail/sync_method_starts_a_goroutine.cb:15:15
+   |
+13 | func (s inout Server) StartMany(n int) {
+   |       ~ `s` is declared in the mode `inout`, which borrows it from the caller
+14 |     for i := range n {
+15 |         go func() { s.loop(i) }()
+   |         ~~ the goroutine may run on when this function has returned
+   |                     ^ a `Server` is moved, not copied
+   |
+note: a `Server` holds a cell, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: for one value that several goroutines use, write a function in place of the method: `func startMany(s shared Server, ...) ...`. The caller makes the value with `shared(...)`, and each copy of it is one more owner
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `s` cannot be captured by a function literal that a goroutine runs: that would move it out of the parameter `s`, which the caller lent
+  at fail/sync_method_starts_a_goroutine.cb:20:17
+   |
+19 | func run(s Server, wg sync.WaitGroup) {
+   |          ~ `s` is declared in the default mode, which borrows it from the caller
+20 |     wg.Go(func() { s.loop(3) })
+   |           ~~~~ the goroutine may run on when this function has returned
+   |                    ^ a `Server` is moved, not copied
+   |
+note: a `Server` holds a cell, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a goroutine may run on when the function that started it has returned, so `go` gives it what its call needs: a value of a copied type is copied, any other is moved
+help: for one value that several goroutines use, declare the parameter as `s shared Server`, which the caller makes with `shared(...)`: each copy of it is one more owner
+help: to take the caller's value over, declare the parameter `sink`
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

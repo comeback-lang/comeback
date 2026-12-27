@@ -1236,6 +1236,8 @@ type checker struct {
 	// "runs", "is given" or "uses" it.
 	going   going
 	started string
+	// startedAt is where that goroutine is started: the word `go`, or the literal that is given for it.
+	startedAt source.Span
 	// listed is the selector that a list of type arguments follows, while it is
 	// checked, as `c.Scale` in `c.Scale[float64]`. Where it selects a method with type
 	// parameters of its own, heldRecv and heldSel keep the value it was selected on

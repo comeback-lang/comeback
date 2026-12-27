@@ -167,7 +167,7 @@ func (c *checker) callAs(node int32, f operand) operand {
 		c.rest(n.B, 0)
 		return invalid()
 	}
-	if f.mode != modeInvalid {
+	if f.mode != modeInvalid && c.info.Types.Underlying(f.typ) != types.Invalid { // a type with an error of its own says nothing here
 		d := diag.Diagnostic{
 			Code:    diag.NotCallable,
 			Message: "`" + c.text(n.A) + "` is " + c.describe(f) + " and cannot be called",

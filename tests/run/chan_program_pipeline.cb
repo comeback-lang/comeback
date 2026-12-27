@@ -1,0 +1,122 @@
+package main
+
+import "sync"
+
+// Three stages, each with goroutines of its own: lines are read, orders are made of them, and the orders are priced.
+// The first line that is wrong ends the whole: the channel that nobody sends on is closed, which every stage
+// sees, and all of them have ended when the result is returned.
+
+type BadLine struct {
+	number int
+	text   string
+}
+
+func (e BadLine) Error() string { return "line " + digits(e.number) + ": " + e.text }
+
+type Order struct {
+	line  int
+	name  string
+	count int
+	price int
+}
+
+func digits(n int) string {
+	if n < 10 {
+		return string([]byte{byte('0' + n)})
+	}
+	return digits(n/10) + digits(n%10)
+}
+
+func number(text string) int? {
+	n := 0
+	for _, c := range []byte(text) {
+		if c < '0' || c > '9' {
+			return none
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+// parse reads a line such as "apple 3".
+func parse(line int, text string) (Order ! BadLine) {
+	for i, c := range []byte(text) {
+		if c == ' ' {
+			n := number(text[i+1:]) or { return BadLine{number: line, text: text} }
+			return Order{line: line, name: text[:i], count: n}
+		}
+	}
+	return BadLine{number: line, text: text}
+}
+
+type Line struct {
+	number int
+	text   string
+}
+
+func read(lines []string, out chan<- Line, stop <-chan struct{}) {
+	defer close(out)
+	for i, text := range lines {
+		select {
+		case out <- Line{number: i + 1, text: text}:
+		case <-stop:
+			return
+		}
+	}
+}
+
+func makeOrders(in <-chan Line, out chan<- (Order ! BadLine), stop <-chan struct{}) {
+	for l := range in {
+		order := parse(l.number, l.text)
+		select {
+		case out <- order:
+		case <-stop:
+			return
+		}
+	}
+}
+
+var prices = map[string]int{"apple": 3, "pear": 4, "plum": 2}
+
+func total(lines shared []string, workers int) (int ! BadLine) {
+	stop := make(chan struct{})
+	all := shared(sync.WaitGroup{})
+	defer all.Wait()
+	defer close(stop)
+
+	split, made := make(chan Line), make(chan (Order ! BadLine))
+	all.Go(func() { read(lines, split, stop) })
+	makers := shared(sync.WaitGroup{})
+	for range workers {
+		makers.Go(func() { makeOrders(split, made, stop) })
+	}
+	all.Go(func() {
+		makers.Wait()
+		close(made)
+	})
+	sum := 0
+	for order := range made {
+		o := order or return
+		sum += o.count * (prices[o.name] or { 0 })
+	}
+	return sum
+}
+
+func main() {
+	lines := []string{}
+	for i := range 200 {
+		lines = append(lines, []string{"apple 3", "pear 1", "plum 10", "nut 5"}[i%4])
+	}
+	good := shared(clone(lines))
+	println(total(good, 1) or { -1 }, total(good, 6) or { -1 })
+	lines[150] = "plum ten"
+	bad := shared(lines)
+	for _, workers := range []int{1, 6} {
+		n := total(bad, workers) or err {
+			println(err.Error())
+			continue
+		}
+		println(n)
+	}
+	println(total(shared([]string{}), 3) or { -1 })
+}

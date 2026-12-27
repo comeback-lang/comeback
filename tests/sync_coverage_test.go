@@ -77,7 +77,7 @@ var syncRules = []bodyRule{
 	// ---- One call for each element.
 	{
 		section: syncEach, rule: "`Each` lends each element to one call of its function, and returns when all of them have. The calls run at the same time, so the function changes nothing but the element",
-		accepts: []use{{"sync_each_row", "row[1] = row[0] * factor"}, {"sync_many_rounds", "sync.Each(&row, func(i int, x inout int) { x += i })"}, {"sync_each_in_each", "sync.Each(&row, func(j int, x inout int) { x = i*by + j })"}, {"sync_each_in_each", "func apply[T any](xs inout []T, f Step[T]) {"}},
+		accepts: []use{{"sync_each_row", "row[1] = row[0] * factor"}, {"sync_many_rounds", "sync.Each(&row, func(i int, x inout int) { x += i })"}, {"sync_each_in_each", "sync.Each(&row, func(j int, x inout int) { x = i*by + j })"}, {"sync_each_in_each", "func apply[T any](xs inout []T, f Step[T]) {"}, {"sync_program_word_count", "sync.Each(&counts, func(i int, c inout Counts) { count(texts[i], &c) })"}},
 		fails:   []string{"sync_each_changes_what_it_captured", "sync_each_given_another_function", "sync_slice_filled_by_goroutines"},
 	},
 	{
@@ -96,8 +96,8 @@ var syncRules = []bodyRule{
 	// ---- What goroutines share.
 	{
 		section: syncShared, rule: "Locks, groups and atomic values are used through a value that is only lent, so many goroutines share one through `shared`, and a package variable of such a type is used while the program runs",
-		accepts: []use{{"sync_mutex_holds_what_it_guards", "hits := shared(sync.NewMutex(map[string]int{}))"}, {"sync_atomic_types", "var started atomic.Uint32"}},
-		fails:   []string{"sync_lock_moved_into_a_goroutine", "sync_value_counted_by_goroutines", "sync_package_variable_changed"},
+		accepts: []use{{"sync_mutex_holds_what_it_guards", "hits := shared(sync.NewMutex(map[string]int{}))"}, {"sync_atomic_types", "var started atomic.Uint32"}, {"sync_program_page_cache", "cache, wrong := shared(newCache(12)), shared(atomic.Int64{})"}},
+		fails:   []string{"sync_lock_moved_into_a_goroutine", "sync_method_starts_a_goroutine", "sync_value_counted_by_goroutines", "sync_package_variable_changed"},
 	},
 	{
 		section: syncShared, rule: "A `Mutex` holds a value that one goroutine at a time may reach, and `Each` lends the elements of a slice of them, since either lends a value to one goroutine at a time",

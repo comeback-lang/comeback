@@ -1,0 +1,26 @@
+package main
+
+import "sync"
+
+type Server struct {
+	served sync.Mutex[int]
+}
+
+func (s Server) loop(n int) { s.served.Lock(func(all inout int) { all += n }) }
+
+func (s Server) Start() { go s.loop(1) }
+
+func (s inout Server) StartMany(n int) {
+	for i := range n {
+		go func() { s.loop(i) }()
+	}
+}
+
+func run(s Server, wg sync.WaitGroup) {
+	wg.Go(func() { s.loop(3) })
+}
+
+// This is what the help asks for.
+func start(s shared Server) { go s.loop(1) }
+
+func main() { start(shared(Server{served: sync.NewMutex(0)})) }

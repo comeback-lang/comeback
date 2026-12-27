@@ -54,7 +54,7 @@ var channelRules = []bodyRule{
 	// ---- Waiting.
 	{
 		section: chanMeet, rule: "Values come out in the order in which they went in. A send waits while there is no room, and a receive while there is nothing: with no room at all the two meet",
-		accepts:     []use{{"chan_order_and_room", "for i := range 10 { // goes around the ring"}, {"chan_by_chance", "if ordered && item.nr <= last[item.from] {"}, {"chan_order_and_room", "go fill(meet, 5)"}, {"chan_pipeline", "go filter(ch, next, prime)"}, {"chan_pipeline", "results <- total"}},
+		accepts:     []use{{"chan_order_and_room", "for i := range 10 { // goes around the ring"}, {"chan_by_chance", "if ordered && item.nr <= last[item.from] {"}, {"chan_order_and_room", "go fill(meet, 5)"}, {"chan_pipeline", "go filter(ch, next, prime)"}, {"chan_pipeline", "results <- total"}, {"chan_program_server", "places <- struct{}{} // waits while four are at work"}},
 		onlyAccepts: "no form of a program is refused for it",
 	},
 	{
@@ -81,7 +81,7 @@ var channelRules = []bodyRule{
 	},
 	{
 		section: chanEnds, rule: "`defer close(ch)` closes the channel that `ch` holds at the `defer` statement, when the function returns. A send is a statement: `defer` and `go` take it in a function literal",
-		accepts: []use{{"chan_closed_by_a_deferred_call", "defer close(out)"}, {"chan_closed_by_a_deferred_call", "defer close(f.out)"}},
+		accepts: []use{{"chan_closed_by_a_deferred_call", "defer close(out)"}, {"chan_closed_by_a_deferred_call", "defer close(f.out)"}, {"chan_program_pipeline", "defer close(stop)"}},
 		fails:   []string{"chan_send_that_waits", "chan_send_that_waits_after_a_call"},
 	},
 

@@ -1,0 +1,126 @@
+package main
+
+import "sync"
+
+// The words of many texts are counted by several goroutines, in two ways: each text has a map of its own, and
+// all are put together at the end, or the goroutines send what they have counted.
+
+type Counts map[string]int
+
+func isLetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
+
+func lower(word string) string {
+	out := []byte(word)
+	for i, c := range out {
+		if 'A' <= c && c <= 'Z' {
+			out[i] = c + 32
+		}
+	}
+	return string(out)
+}
+
+func count(text string, into inout Counts) {
+	start := -1
+	for i := range len(text) + 1 {
+		inside := i < len(text) && isLetter(text[i])
+		if inside && start < 0 {
+			start = i
+		}
+		if !inside && start >= 0 {
+			into[lower(text[start:i])]++
+			start = -1
+		}
+	}
+}
+
+func (c inout Counts) add(other Counts) {
+	for word, n := range other {
+		c[word] += n
+	}
+}
+
+type Row struct {
+	word string
+	n    int
+}
+
+// rows returns the words by how often they come, and by the alphabet.
+func (c Counts) rows() []Row {
+	out := make([]Row, 0, len(c))
+	for word, n := range c {
+		out = append(out, Row{word: word, n: n})
+	}
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && (out[j].n > out[j-1].n || out[j].n == out[j-1].n && out[j].word < out[j-1].word); j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}
+
+var verses = []string{
+	"The page turns, and the page after it turns as well.",
+	"A lock holds the page; the page holds what was read.",
+	"One goes, another one comes. Nobody waits for the last one.",
+	"What was sent is gone, what was read is there.",
+	"",
+	"Welcome back, World.",
+}
+
+func eachOnItsOwn(texts []string) Counts {
+	counts := make([]Counts, 0, len(texts))
+	for range texts {
+		counts = append(counts, Counts{})
+	}
+	sync.Each(&counts, func(i int, c inout Counts) { count(texts[i], &c) })
+	all := Counts{}
+	for _, c := range &counts {
+		all.add(c)
+	}
+	return all
+}
+
+func overChannels(texts shared []string, workers int) Counts {
+	next, counted := make(chan int), make(chan Counts)
+	wg := shared(sync.WaitGroup{})
+	for range workers {
+		wg.Go(func() {
+			mine := Counts{}
+			for i := range next {
+				count(texts[i], &mine)
+			}
+			counted <- mine
+		})
+	}
+	go func() {
+		for i := range len(texts) {
+			next <- i
+		}
+		close(next)
+		wg.Wait()
+		close(counted)
+	}()
+	all := Counts{}
+	for c := range counted {
+		all.add(c)
+	}
+	return all
+}
+
+func main() {
+	texts := []string{}
+	for i := range 120 {
+		texts = append(texts, verses[i%len(verses)])
+	}
+	first := eachOnItsOwn(texts)
+	second := overChannels(shared(texts), 5)
+	same := len(first) == len(second)
+	for word, n := range first {
+		same = same && (second[word] or { 0 }) == n
+	}
+	println("words", len(first), "the same", same)
+	rows := first.rows()
+	for _, r := range rows[:8] {
+		println(r.word, r.n)
+	}
+}

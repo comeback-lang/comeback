@@ -858,10 +858,16 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			why.Text = c.escapeHow
 		}
 	}
-	fn, around := c.fn, c.started
+	fn, around, aroundAt := c.fn, c.started, c.startedAt
+	if around == "" {
+		c.startedAt = c.going.keyword
+	}
 	switch to := c.strip(at); {
 	case f.Started:
 		c.started = "runs"
+		if c.going.callee != f.Decl {
+			c.startedAt = keyword // no `go` stands here: a function such as `Go` of a WaitGroup starts it
+		}
 	case around != "":
 		c.started = "uses" // by its name, in the literal whose captures are being taken
 	case c.going.call != 0 && (to == c.going.callee || c.givenToGoroutine(to)):
@@ -993,7 +999,7 @@ func (c *checker) escapeBy(fi int32, at int32, returned bool) {
 			Help:    []string{"compute the value while the program is initialized, or pass the variable to the function as an `inout` parameter"},
 		})
 	}
-	c.started = around
+	c.started, c.startedAt = around, aroundAt
 }
 
 // escaping is how a message names the literal whose captures are checked.
