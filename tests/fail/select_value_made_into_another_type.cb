@@ -1,0 +1,18 @@
+package main
+
+type Lost struct {
+	names []string
+}
+
+func (l Lost) Error() string { return l.names[0] }
+
+func main() {
+	errs, lists, stop := make(chan error, 1), make(chan ([]int?), 1), make(chan int, 1)
+	e, ids := Lost{names: []string{"a"}}, []int{1, 2}
+	select {
+	case errs <- e:
+	case lists <- ids:
+	case <-stop:
+		println(e.names[0], len(ids))
+	}
+}

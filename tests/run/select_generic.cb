@@ -1,0 +1,103 @@
+package main
+
+import "runtime"
+
+// A `select` in functions with type parameters: for values that are copied, and for values that move.
+
+// merge gives on what comes at two channels until both are closed.
+func merge[T any](a <-chan T, b <-chan T, out chan<- T) {
+	var left, right (<-chan T)? = a, b
+	for left != none || right != none {
+		select {
+		case v := <-left:
+			if x := v {
+				out <- x
+			} else {
+				left = none
+			}
+		case v := <-right:
+			if x := v {
+				out <- x
+			} else {
+				right = none
+			}
+		}
+	}
+	close(out)
+}
+
+// offer gives v away where somebody takes it now, and gives it back where nobody does.
+func offer[T any](ch chan<- T, v sink T) T? {
+	select {
+	case ch <- v:
+		return none
+	default:
+		return v
+	}
+}
+
+type Pool[T any] struct {
+	free chan T
+	make func() T
+}
+
+func (p Pool[T]) get() T {
+	select {
+	case v := <-p.free or { return p.make() }:
+		return v
+	default:
+		return p.make()
+	}
+}
+
+func (p Pool[T]) put(v sink T) bool { return offer(p.free, v) == none }
+
+func main() {
+	a, b, out := make(chan int), make(chan int, 2), make(chan int)
+	go func() {
+		for i := range 5 {
+			a <- i
+		}
+		close(a)
+	}()
+	go func() {
+		for i := range 5 {
+			b <- 10 * i
+		}
+		close(b)
+	}()
+	go merge(a, b, out)
+	sum := 0
+	for v := range out {
+		sum += v
+	}
+	println("sum", sum)
+
+	c, d, all := make(chan []string), make(chan []string), make(chan []string, 1)
+	go func() {
+		c <- []string{"one", "two"}
+		close(c)
+	}()
+	go func() {
+		d <- []string{"three"}
+		runtime.Yield()
+		d <- []string{}
+		close(d)
+	}()
+	go merge(c, d, all)
+	n, words := 0, 0
+	for v := range all {
+		n++
+		words += len(v)
+	}
+	println("lists", n, "words", words)
+
+	made := 0
+	pool := Pool[[]int]{free: make(chan []int, 1), make: func() []int { return make([]int, 3) }}
+	buf := pool.get()
+	buf[0] = 7
+	made += len(buf)
+	println("kept", pool.put(buf), "kept", pool.put([]int{1}))
+	again := pool.get()
+	println("the same", again[0], "made", made, "new", pool.get()[0])
+}

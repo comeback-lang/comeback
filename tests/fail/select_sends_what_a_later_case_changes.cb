@@ -1,0 +1,59 @@
+package main
+
+type Node struct {
+	next int?
+	name string
+}
+
+type At view struct {
+	node Node
+}
+
+func bump(n inout (int?)) int {
+	n = 4
+	return 1
+}
+
+func shrink(xs inout var [](int?)) int {
+	xs = xs[:1]
+	return 1
+}
+
+func grow(xs inout var []int) int {
+	xs = append(xs, 1)
+	return 1
+}
+
+func main() {
+	a, b, lists := make(chan int, 1), make(chan int), make(chan []int, 1)
+	var one, two, off int? = 1, 2, none
+	select {
+	case a <- one:
+	case b <- off or { one = 9; 3 }:
+	}
+	select {
+	case a <- two:
+	case b <- bump(&two):
+	}
+	some, ids := [](int?){1, 2}, []int{1, 2}
+	select {
+	case a <- some[1]:
+	case b <- shrink(&some):
+	}
+	select {
+	case lists <- ids:
+	case b <- grow(&ids):
+	}
+	n, other := Node{next: 1, name: "n"}, Node{next: 2, name: "other"}
+	v := At{node: n}
+	select {
+	case a <- v.node.next:
+	case b <- off or { v.node = other; 3 }:
+	}
+	var left, right int? = 1, 2
+	p, q := &left, &right
+	select {
+	case a <- p:
+	case b <- off or { p, q = q, p; 3 }:
+	}
+}

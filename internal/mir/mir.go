@@ -721,6 +721,28 @@ const (
 	// RvClose closes the channel A. The destination, a temporary, says whether it was open,
 	// which the check PanicClose asks right after it.
 	RvClose
+	// RvSelect waits until one of several cases can be carried out, does what a channel has to
+	// do with it, and yields its index: chance decides among those that can be. Args has two
+	// operands for each case, the channel and the value that is sent, which is an OperandNone
+	// where the case receives. Both are only looked at. The case is off, and never the one,
+	// where its channel is an optional that holds nothing, or where the value is one: then the
+	// type of the value is an optional of what the channel carries.
+	//
+	// With Flag there is a default, whose index is the number of the cases, and nothing is
+	// waited for. The destination is a temporary of type `int`, and the TermSwitch on it ends
+	// the block, with a target for each index. Nothing else leads to these. Where there is
+	// neither a case nor a default the block ends as unreachable.
+	RvSelect
+	// RvSent is the first thing that the target of a case does that sends, where Alt is the
+	// index of the case: A, a value that is moved, is the one that the RvSelect looked at. The
+	// destination and the check after it are those of an RvSend: nothing where the value was
+	// given away, and the value itself where the channel was closed.
+	//
+	// Where the value is an optional the place that held it is emptied first, by an RvReplace.
+	RvSent
+	// RvReceived is the first thing that the target of a case does that receives, where Alt is
+	// the index of the case: what came, as for an RvReceive.
+	RvReceived
 )
 
 // StmtKind says what a statement does.
@@ -881,8 +903,8 @@ const (
 	// PanicMakeChan needs X >= 0: the room X of a new channel, in values. What a channel of
 	// so many values takes is checked where it is made.
 	PanicMakeChan
-	// PanicSend needs X, the whole local that the RvSend right before it filled, to hold
-	// nothing: the channel took the value.
+	// PanicSend needs X, the whole local that the RvSend or RvSent right before it filled, to
+	// hold nothing: the channel took the value.
 	PanicSend
 	// PanicClose needs X, which the RvClose right before it filled, to be true: the channel
 	// was open.
@@ -914,7 +936,7 @@ const (
 	TermAssert                      // continues at Then when the check holds, panics otherwise
 	TermPanic                       // panics with the value A, which the panic owns from then on
 	TermUnreachable                 // control never gets here
-	TermSwitch                      // continues at the one of Targets for the alternative that A, a whole local, holds
+	TermSwitch                      // continues at the one of Targets for the alternative that A, a whole local, holds, or for the index that an RvSelect has put there
 	// TermCallMethod calls a method through an interface value: Args[0] is the value,
 	// and Slot the position of the method among those its interface type asks for. The
 	// other arguments, the results and the block to continue at are those of a TermCall.

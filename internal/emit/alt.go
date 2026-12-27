@@ -201,12 +201,17 @@ func (e *emitter) build(s mir.Stmt, owns bool) {
 // be a mistake of the compiler, and leaves through the block of the second checks.
 func (e *emitter) branchOnTag(t mir.Term) {
 	at, vt := e.address(t.A.Place)
-	tag := e.tag(at, vt)
+	ty, tag := "i64", ""
+	if mir.Alternatives(e.p.Types, vt) > 0 {
+		ty, tag = "i8", e.tag(at, vt)
+	} else {
+		tag = e.def("load i64, ptr " + at) // the index of a case of a `select`
+	}
 	cases := []string{}
 	for alt, target := range t.Targets {
-		cases = append(cases, "i8 "+strconv.Itoa(alt)+", label %b"+strconv.Itoa(int(target)))
+		cases = append(cases, ty+" "+strconv.Itoa(alt)+", label %b"+strconv.Itoa(int(target)))
 	}
-	e.line("switch i8 " + tag + ", label %" + guardBlock + " [ " + strings.Join(cases, " ") + " ]")
+	e.line("switch " + ty + " " + tag + ", label %" + guardBlock + " [ " + strings.Join(cases, " ") + " ]")
 	e.guarded = true
 }
 

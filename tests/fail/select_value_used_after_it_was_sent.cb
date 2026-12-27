@@ -1,0 +1,18 @@
+package main
+
+func main() {
+	out, stop := make(chan []int, 1), make(chan int)
+	xs := []int{1}
+	select {
+	case out <- xs:
+		println(len(xs))
+	case <-stop:
+		println(len(xs)) // here nothing was sent
+	}
+	ys := []int{1}
+	select {
+	case out <- ys:
+	case <-stop:
+	}
+	println(len(ys))
+}

@@ -1,0 +1,67 @@
+error[E0810]: `one` is changed before the `select` has chosen, and a case sends `one`
+  at fail/select_sends_what_a_later_case_changes.cb:32:21
+   |
+31 |     case a <- one:
+   |               ~~~ what `one` holds is sent where this case is taken
+32 |     case b <- off or { one = 9; 3 }:
+   |                        ^^^^^^^ `one` is changed here
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+error[E0810]: `two` is lent for writing before the `select` has chosen, and a case sends `two`
+  at fail/select_sends_what_a_later_case_changes.cb:36:17
+   |
+35 |     case a <- two:
+   |               ~~~ what `two` holds is sent where this case is taken
+36 |     case b <- bump(&two):
+   |                    ^^^^ `two` is lent for writing here: the call may change it
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+error[E0810]: `some` is lent for writing before the `select` has chosen, and a case sends `some[1]`
+  at fail/select_sends_what_a_later_case_changes.cb:41:19
+   |
+40 |     case a <- some[1]:
+   |               ~~~~~~~ what `some[1]` holds is sent where this case is taken
+41 |     case b <- shrink(&some):
+   |                      ^^^^^ `some` is lent for writing here: the call may change it
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+error[E0810]: `ids` is lent for writing before the `select` has chosen, and a case sends `ids`
+  at fail/select_sends_what_a_later_case_changes.cb:45:17
+   |
+44 |     case lists <- ids:
+   |                   ~~~ what `ids` holds is sent where this case is taken
+45 |     case b <- grow(&ids):
+   |                    ^^^^ `ids` is lent for writing here: the call may change it
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+error[E0810]: `v.node` is changed before the `select` has chosen, and a case sends `v.node.next`
+  at fail/select_sends_what_a_later_case_changes.cb:51:21
+   |
+50 |     case a <- v.node.next:
+   |               ~~~~~~~~~~~ what `v.node.next` holds is sent where this case is taken
+51 |     case b <- off or { v.node = other; 3 }:
+   |                        ^^^^^^^^^^^^^^ `v.node` is changed here
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+error[E0810]: `p` is changed before the `select` has chosen, and a case sends `p`
+  at fail/select_sends_what_a_later_case_changes.cb:57:21
+   |
+56 |     case a <- p:
+   |               ~ what `p` holds is sent where this case is taken
+57 |     case b <- off or { p, q = q, p; 3 }:
+   |                        ^^^^^^^^^^^ `p` is changed here
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+cb: found 6 errors; run `cb explain E0810` to read more about the first

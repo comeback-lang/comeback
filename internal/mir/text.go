@@ -316,6 +316,24 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "receive " + a
 	case RvClose:
 		value = "close " + a
+	case RvSelect:
+		cases := []string{}
+		for i := 0; i+1 < len(s.Args); i += 2 {
+			ch := operandText(p, f, s.Args[i])
+			if v := s.Args[i+1]; v.Kind != OperandNone {
+				cases = append(cases, "send "+ch+" <- "+operandText(p, f, v))
+			} else {
+				cases = append(cases, "receive "+ch)
+			}
+		}
+		if s.Flag {
+			cases = append(cases, "default")
+		}
+		value = "select [" + strings.Join(cases, ", ") + "]"
+	case RvSent:
+		value = "sent " + strconv.Itoa(int(s.Alt)) + " " + a
+	case RvReceived:
+		value = "received " + strconv.Itoa(int(s.Alt))
 	case RvWindow:
 		value = base + "[" + a + ":" + b + "]"
 		if s.Mut {
@@ -574,7 +592,11 @@ func termText(p Program, f Func, t Term) string {
 	case TermSwitch:
 		parts := []string{}
 		for alt, target := range t.Targets {
-			parts = append(parts, AltName(p.Types, t.A.Type, alt)+": "+block(target))
+			name := strconv.Itoa(alt) // the index of a case of a `select`
+			if Alternatives(p.Types, t.A.Type) > 0 {
+				name = AltName(p.Types, t.A.Type, alt)
+			}
+			parts = append(parts, name+": "+block(target))
 		}
 		return "switch " + operandText(p, f, t.A) + " [" + strings.Join(parts, ", ") + "]"
 	}

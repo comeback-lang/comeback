@@ -222,7 +222,7 @@ func (e *emitter) assign(s mir.Stmt) {
 			return
 		}
 		set(e.part(sliceType, e.value(s.A), 2))
-	case mir.RvMakeChan, mir.RvSend, mir.RvReceive, mir.RvClose:
+	case mir.RvMakeChan, mir.RvSend, mir.RvReceive, mir.RvClose, mir.RvSelect, mir.RvSent, mir.RvReceived:
 		e.channel(s)
 	case mir.RvMakeMap:
 		set(e.def("call ptr " + e.rt("cb.map.make") + "()"))

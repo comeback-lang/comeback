@@ -1,0 +1,68 @@
+package main
+
+import (
+	"c"
+	"runtime"
+	"unsafe"
+)
+
+// One goroutine waits at two channels, and two others send there at the same instant: one of them
+// is taken, and the other one waits for the next `select`.
+
+extern func calloc(n c.size_t, size c.size_t) unsafe.Pointer
+
+var turn, there = counter(), counter()
+
+func counter() unsafe.Ptr[int] {
+	unsafe { return unsafe.Ptr[int](calloc(1, 64)) }
+}
+
+// send gives its numbers away one after the other, each when both are there and the turn begins.
+func send(out chan<- int, first int, n int) {
+	for i := range n {
+		unsafe {
+			unsafe.AtomicAdd(there, 1)
+			for tries := 0; unsafe.AtomicLoad(turn) <= i; tries++ {
+				if tries%64 == 63 {
+					runtime.Yield()
+				}
+			}
+		}
+		out <- first + 2*i
+	}
+}
+
+func main() {
+	const n = 3000
+	a, b := make(chan int), make(chan int)
+	go send(a, 0, n)
+	go send(b, 1, n)
+	go func() {
+		// It begins each turn when both senders have come, and `main` waits in its `select`.
+		for i := range n {
+			unsafe {
+				for unsafe.AtomicLoad(there) < 2*(i+1) {
+					runtime.Yield()
+				}
+				unsafe.AtomicStore(turn, i+1)
+			}
+		}
+	}()
+	sum, twice := 0, 0
+	seen := make([]bool, 2*n)
+	for range 2 * n {
+		got := 0
+		select {
+		case v := <-a:
+			got = v or { -1 }
+		case v := <-b:
+			got = v or { -1 }
+		}
+		if seen[got] {
+			twice++
+		}
+		seen[got] = true
+		sum += got
+	}
+	println(sum == n*(2*n-1), "twice", twice)
+}

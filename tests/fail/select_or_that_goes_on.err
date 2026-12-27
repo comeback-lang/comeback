@@ -1,0 +1,34 @@
+error[E1603]: what `<-more` receives would be lost where another case is taken
+  at fail/select_or_that_goes_on.cb:9:28
+  |
+9 |     case b <- off or { got := <-more or { 0 }; got }:
+  |                               ^^^^^^ worked out before the choice, whichever case it falls on
+  |
+note: a variable that a case sends is given away only where that case is taken: with every other case it holds its value
+help: take it out before the `select`, and send the variable, which may be absent: `next := off`, then `case ... <- next:`. Where `next` is `none` the case is left out
+
+error[E0810]: `p` cannot be given another place before the `select` has chosen: a case sends `p`
+  at fail/select_or_that_goes_on.cb:10:31
+   |
+ 8 |     case a <- p:
+   |               ~ where this case is taken, what `p` holds is sent and `none` is left there
+ 9 |     case b <- off or { got := <-more or { 0 }; got }:
+10 |     case b <- off or { for { p = &two; break }; 3 }:
+   |                                  ^^^^ `p` would lead somewhere else when the case is taken
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: give `p` the other place before the `select`, or in the body of a case
+
+error[E0810]: `p` cannot be given another place before the `select` has chosen: a case sends `p`
+  at fail/select_or_that_goes_on.cb:14:27
+   |
+ 8 |     case a <- p:
+   |               ~ where this case is taken, what `p` holds is sent and `none` is left there
+  ...
+14 |             case b <- off or { p = &two; continue }:
+   |                                    ^^^^ `p` would lead somewhere else when the case is taken
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: give `p` the other place before the `select`, or in the body of a case
+
+cb: found 3 errors; run `cb explain E1603` to read more about the first

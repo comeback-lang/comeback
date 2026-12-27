@@ -1,0 +1,23 @@
+package main
+
+// An `or` after a receive runs when the channel is closed and empty, in the loop around.
+func main() {
+	jobs, stop := make(chan int, 4), make(chan int)
+	for i := range 3 {
+		jobs <- i
+	}
+	close(jobs)
+	sum := 0
+	for {
+		select {
+		case job := <-jobs or {
+			println("closed")
+			return
+		}:
+			sum += job
+			println(sum)
+		case <-stop:
+			println("never")
+		}
+	}
+}

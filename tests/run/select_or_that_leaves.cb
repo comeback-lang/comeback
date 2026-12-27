@@ -1,0 +1,67 @@
+package main
+
+// The `or` of an operation may leave the `select` before it has chosen. Then nothing is sent, so its
+// block does what any other block may: it gives a borrow another place, or gives a value away.
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() { println("close", f.name) }
+
+func keep(f sink File) { println("keep", f.name) }
+
+func main() {
+	a, b, off := make(chan int, 1), make(chan int, 1), make(chan int)
+	close(off)
+	var none1 int? = none
+
+	// The `or` of a receive runs once the case is taken.
+	var one, two int? = 1, 2
+	p := &one
+	a <- 0
+	for i := range 2 {
+		select {
+		case a <- p: // there is no room for it
+			println("never")
+		case v := <-off or { p = &two; println("closed", i); continue }:
+			println(v)
+		}
+	}
+	println(<-a or { -1 })
+	select {
+	case a <- p:
+		println("sent", <-a or { -1 }, one or { -1 }, two or { -1 })
+	}
+
+	// The `or` of a value that is sent leaves before the choice.
+	one, two = 1, 2
+	q := &one
+	for i := range 2 {
+		select {
+		case a <- q:
+			println("sent", i)
+		case b <- none1 or { q = &two; continue }:
+			println("never")
+		}
+	}
+	println(one or { -1 }, two or { -1 })
+
+	for i := range 2 {
+		f := File{name: "f"}
+		select {
+		case b <- none1 or { keep(f); continue }:
+			println("never", i)
+		default:
+			println("never", i)
+		}
+	}
+
+	// What a statement of the block takes out is no part of what is sent.
+	names, more := []string{"x", "y"}, make(chan int, 1)
+	more <- 5
+	select {
+	case b <- none1 or { if n := pop(&names) { println("took", n) }; println(<-more or { 0 }); 3 }:
+		println("sent", <-b or { 0 }, len(names))
+	}
+}

@@ -1,0 +1,13 @@
+error[E0502]: `lost` may be absent, but what `errs` carries is `error`
+  at fail/select_sends_an_optional_of_another_type.cb:13:15
+   |
+11 |     var lost Lost? = Lost{names: []string{"a"}}
+   |         ~~~~ `lost` is declared here, as a `Lost?`
+12 |     select {
+13 |     case errs <- lost:
+   |                  ^^^^ this is a `Lost?`: a `Lost`, or nothing
+   |
+note: a case that sends an optional is left out where that holds nothing, and empties it where the case is taken. That needs an optional of what the channel carries
+help: make the `error?` before the `select`: `var next error? = none`, then `if v := take(&lost) { next = v }`. The case that sends it is `case errs <- next:`
+
+cb: found 1 error; run `cb explain E0502` to read more about it

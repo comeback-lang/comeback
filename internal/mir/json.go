@@ -442,7 +442,7 @@ var rvalueKindNames = []string{
 	RvClone: "clone", RvClosure: "closure", RvDefer: "defer", RvRunDefers: "runDefers", RvAddr: "addr",
 	RvData: "data", RvOffset: "offset", RvPointee: "pointee", RvRead: "read", RvRawSlice: "rawSlice",
 	RvAtomic: "atomic", RvExtern: "extern", RvErrno: "errno", RvMember: "member", RvMakeChan: "makeChan",
-	RvSend: "send", RvReceive: "receive", RvClose: "close",
+	RvSend: "send", RvReceive: "receive", RvClose: "close", RvSelect: "select", RvSent: "sent", RvReceived: "received",
 }
 
 var termKindNames = []string{

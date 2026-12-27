@@ -146,7 +146,7 @@ func TestVerifyFindsWrongAlternatives(t *testing.T) {
 		}, "a switch with 1 targets on a value of type int?"},
 		{"a switch on a number", func(p *Program, ct choiceTypes) {
 			p.Funcs[0].Blocks[0].Term.A = Copy(LocalPlace(6), types.Int)
-		}, "a switch with 2 targets on a value of type int"},
+		}, "a switch on a number that is not the index of a case"},
 		{"a switch on a part of a local", func(p *Program, ct choiceTypes) {
 			p.Funcs[0].Blocks[0].Term.A = Copy(Field(LocalPlace(3), 0), ct.opt)
 		}, "a switch on something that is not a local"},

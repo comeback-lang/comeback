@@ -33,6 +33,9 @@ func VerifyBorrows(p Program) []string {
 		c.names = names
 		c.run()
 		problems = append(problems, c.problems...)
+		v := verifier{p: p, f: f, problems: []string{}}
+		v.keeping()
+		problems = append(problems, v.problems...)
 	}
 	return problems
 }

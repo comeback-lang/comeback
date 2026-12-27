@@ -184,7 +184,7 @@ func (c *checker) deferredInLoopBody(obj int32) bool {
 // gave records that the body that is being checked gives a place away. When the place
 // belongs to a function around it, every literal between the two takes it over.
 func (c *checker) gave(x operand) {
-	if c.sending.value != 0 && c.sending.in == c.fn && c.sending.lost.node == 0 && c.strip(x.node) != c.sending.value {
+	if of := c.sending; of.value != 0 && of.in == c.fn && of.lost.node == 0 && c.strip(x.node) != of.value && c.writtenIn(x.node, of.value) {
 		c.sending.lost = x // for the value of a send in a case: see takenOut
 	}
 	if !c.captured(x.root) {

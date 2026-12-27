@@ -5,4 +5,7 @@ func main() {
 	defer ch <- 1
 	go ch <- 2 + 3
 	println(len(ch))
+	println("a" <-made())
 }
+
+func made() chan int { return make(chan int, 1) }

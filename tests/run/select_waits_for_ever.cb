@@ -1,0 +1,36 @@
+package main
+
+import "runtime"
+
+// The report of a program in which nobody goes on says who waits in a `select`.
+
+func waits(a chan int, b chan string) {
+	select {
+	case a <- 1:
+	case s := <-b or { "" }:
+		println(s)
+	}
+}
+
+func main() {
+	a, b := make(chan int), make(chan string)
+	go waits(a, b)
+	go func() {
+		select {}
+	}()
+	println("sent", <-a or { 0 })
+	go func(b chan string) {
+		select {
+		case b <- "never":
+		}
+	}(make(chan string))
+	for range 10 {
+		runtime.Yield()
+	}
+	println("waits")
+	var off (chan int)?
+	select {
+	case v := <-off:
+		println(v or { 0 })
+	}
+}

@@ -1,0 +1,130 @@
+// What a case sends stays in its place until the case is taken, and is found there again: behind a
+// borrow, in an element, and under a type that has a name of its own.
+package main
+
+type Maybe int?
+
+type Names []string?
+
+type Node struct {
+	val  (string?)
+	kids []Node
+}
+
+func inc(i inout int) int {
+	i++
+	return i
+}
+
+func text(s string, n int) string { return s + s[:n] }
+
+func elements() {
+	a, b := make(chan []int, 1), make(chan int)
+	xs, j := []([]int?){[]int{1}, []int{1, 2}}, 0
+	for i := range 3 {
+		select {
+		case a <- xs[min(i, 1)]:
+			println("sent", i, j, xs[0] == none, xs[1] == none)
+		case b <- inc(&j):
+		default:
+			println("off", i, j)
+		}
+		if got := <-a {
+			println(len(got))
+		}
+		if i == 1 {
+			break
+		}
+	}
+	select {
+	case a <- xs[1]:
+		println("not reached")
+	case b <- inc(&j):
+		println("not reached")
+	default:
+		println("nothing there", j)
+	}
+}
+
+func borrows() {
+	a, b := make(chan string, 1), make(chan int)
+	tree := Node{val: text("root of all ", 4), kids: []Node{Node{val: text("a kid of it ", 5)}}}
+	var off int? = none
+	n := &tree
+	for turn := range 3 {
+		select {
+		case b <- off or { println("later"); 3 }:
+		case a <- n.val:
+			println("sent", turn, <-a or { "" }, n.val == none)
+			if turn == 0 {
+				n = &n.kids[0]
+			}
+		default:
+			println("off", turn)
+			n = &tree
+		}
+	}
+}
+
+func windows() {
+	a, b := make(chan int, 1), make(chan int)
+	some := [](int?){1, 2, 3}
+	var off int? = none
+	w := &some[1:]
+	select {
+	case a <- w[1]:
+		w = &some[:1]
+	case b <- off or { println("later"); 3 }:
+	}
+	println(<-a or { 0 }, w[0] or { 0 })
+	println(some[2] == none)
+}
+
+func named() {
+	a, b := make(chan Maybe, 1), make(chan Names, 1)
+	var m int? = none
+	var names []string? = []string{text("name ", 3)}
+	select {
+	case a <- m:
+		println("sent none")
+	default:
+	}
+	select {
+	case b <- names:
+		println("sent the names")
+	default:
+	}
+	first, second := <-a or { return }, <-b or { return }
+	println(first == none, len(second or { return }))
+}
+
+func calls() {
+	ch, ids := make(chan func() int), []int{1, 2}
+	count := func() int { return len(ids) }
+	select {
+	case ch <- count:
+	default:
+		println("kept", count())
+	}
+}
+
+func givesAway() {
+	a, b, c := make(chan []int, 1), make(chan []int, 1), make(chan int)
+	xs, ys := []int{1}, []int{1, 2}
+	var off int? = none
+	select {
+	case a <- xs:
+		println("sent")
+	case c <- off or { b <- ys; 3 }:
+	}
+	println(len(<-a or { return }), len(<-b or { return }))
+}
+
+func main() {
+	elements()
+	borrows()
+	windows()
+	named()
+	calls()
+	givesAway()
+}

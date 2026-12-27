@@ -1,0 +1,12 @@
+package main
+
+func main() {
+	out, stop := make(chan []int, 1), make(chan int)
+	xs := []int{1, 2, 3}
+	head := xs[:1]
+	select {
+	case out <- xs:
+	case <-stop:
+	}
+	println(len(head))
+}

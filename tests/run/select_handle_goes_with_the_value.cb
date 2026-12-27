@@ -1,0 +1,61 @@
+// The channel that a case sends on may belong to the very value that is sent: whoever receives it
+// may free both while the sender is still at it.
+package main
+
+type Job struct {
+	reply chan Job?
+	name  string
+	data  []int
+}
+
+type Two struct {
+	off   Job?
+	reply chan Job?
+}
+
+// done has room, so the goroutine never waits after it has received: where there is one thread, it
+// has ended, and every handle of the channel with it, before the sender goes on.
+func serve(c sink chan Job, done chan string) {
+	j := <-c or { return }
+	done <- j.name
+}
+
+func start(name string, done chan string) Job {
+	c := make(chan Job)
+	go serve(c, done)
+	return Job{reply: c, name: name, data: []int{1, 2, 3}}
+}
+
+func main() {
+	done, stop := make(chan string, 1), make(chan int)
+	first := start("a variable", done)
+	select {
+	case first.reply <- first:
+	case <-stop:
+	}
+	println(<-done or { "" })
+
+	var second Job? = start("an optional", done)
+	var to chan Job? = none
+	if job := &second {
+		to = job.reply
+	}
+	select {
+	case to <- second:
+	case <-stop:
+	}
+	println(<-done or { "" }, second == none)
+
+	made := start("a part of what is on the heap", done)
+	handle := made.reply
+	two := new(Two{off: made, reply: handle})
+	select {
+	case <-stop:
+	case two.reply <- two.off:
+	}
+	println(<-done or { "" }, two.off == none)
+
+	last := start("no case at all", done)
+	(last.reply or { return }) <- last
+	println(<-done or { "" })
+}

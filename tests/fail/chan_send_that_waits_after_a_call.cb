@@ -1,0 +1,8 @@
+package main
+
+func main() {
+	defer made() <- 1
+	go made()<-2
+}
+
+func made() chan int { return make(chan int, 1) }

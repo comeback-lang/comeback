@@ -1,0 +1,23 @@
+package main
+
+// A value in a `select` is given away by its own case alone. In every other the variable has it.
+func offer(out chan<- []int, job sink []int, stop <-chan int) int {
+	select {
+	case out <- job:
+		return 0
+	case v := <-stop:
+		return len(job) + (v or { 100 })
+	}
+}
+
+func main() {
+	out, stop := make(chan []int, 1), make(chan int, 1)
+	println(offer(out, []int{1, 2, 3}, stop))
+	stop <- 40
+	println(offer(out, []int{1, 2}, stop))
+	first := <-out or { []int{} }
+	println(len(first))
+	close(stop)
+	out <- first
+	println(offer(out, []int{9}, stop))
+}

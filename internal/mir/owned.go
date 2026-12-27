@@ -382,6 +382,15 @@ func (v *verifier) ownership(index int) {
 				v.stored(s.B, "in a channel")
 			case RvReceive, RvClose:
 				v.shown(s.A, "read to be received from, or closed")
+			case RvSelect:
+				for _, arg := range s.Args {
+					v.shown(arg, "looked at by a `select`")
+				}
+			case RvSent:
+				if s.A.Kind != OperandMove {
+					v.fail("a value that a case of a `select` has sent stays where it was")
+				}
+				v.stored(s.A, "in a channel")
 			case RvConvert:
 				// A slice of bytes or of code points that becomes a string is read:
 				// the string gets bytes of its own. A value that keeps what it

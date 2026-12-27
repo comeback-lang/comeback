@@ -4649,7 +4649,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 			// The first other place the variable is given.
 			c.placed[obj] = inner
 		}
-		if c.givenAfterCall(obj, r) {
+		if c.leadsAway(obj, r) {
 			return true
 		}
 		c.binds = append(c.binds, bound{borrow: obj, source: x.root, at: r}, bound{borrow: obj, source: o.Source})
@@ -4713,7 +4713,7 @@ func (c *checker) rebind(l int32, r int32) bool {
 	}
 	// What is written through this variable is written through the window it is
 	// given, wherever in the function that happens.
-	if c.givenAfterCall(obj, r) {
+	if c.leadsAway(obj, r) {
 		return true
 	}
 	c.binds = append(c.binds, bound{borrow: obj, source: before.root, at: r})

@@ -1,0 +1,21 @@
+error[E1603]: `e` would be lost where another case is taken
+  at fail/select_value_made_into_another_type.cb:13:15
+   |
+13 |     case errs <- e:
+   |          ~~~~ carries `error`, and `e` is a `Lost`
+   |                  ^ made into an `error` before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. That needs a variable of the type that the channel carries
+help: make the `error` before the `select`, and send the variable that holds it: `var next error = e`, then `case errs <- next:`
+
+error[E1603]: `ids` would be lost where another case is taken
+  at fail/select_value_made_into_another_type.cb:14:16
+   |
+14 |     case lists <- ids:
+   |          ~~~~~ carries `[]int?`, and `ids` is a `[]int`
+   |                   ^^^ made into a `[]int?` before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. That needs a variable of the type that the channel carries
+help: make the `[]int?` before the `select`, and send the variable that holds it: `var next []int? = ids`, then `case lists <- next:`
+
+cb: found 2 errors; run `cb explain E1603` to read more about the first

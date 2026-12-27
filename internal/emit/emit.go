@@ -88,7 +88,12 @@ type emitter struct {
 	defers string   // the address of the list of deferred calls, when the function has one
 	// putOff has the deferred calls of a function that needs no list of them, in the order in
 	// which they are put off, and records what it keeps of each (see mir.PutOff).
-	putOff  []int32
+	putOff []int32
+	// block is the one being emitted, ways has the cases of each `select` of the function that
+	// were met so far, by its block, and chose the block of the `select` for each target of one.
+	block   int32
+	ways    map[int32][]way
+	chose   map[int32]int32
 	records map[int32]record
 	// asks is set when the statement being emitted calls a routine that may ask for
 	// memory; allocating lists those routines.
@@ -698,6 +703,7 @@ func (e *emitter) function(at int32) string {
 	e.bitsOf = e.unsigned(f)
 	e.unmade = mir.ReadInPlace(e.p, f)
 	e.defers, e.records = "", map[int32]record{}
+	e.ways, e.chose = map[int32][]way{}, map[int32]int32{}
 	e.putOff, _ = mir.PutOff(f)
 	e.enter()
 	e.addr = make([]string, len(f.Locals))
@@ -741,7 +747,7 @@ func (e *emitter) function(at int32) string {
 	}
 	for i, block := range f.Blocks {
 		e.mark("b" + strconv.Itoa(i))
-		e.next = block.Term
+		e.next, e.block = block.Term, int32(i)
 		for _, s := range block.Stmts {
 			e.span = s.Span
 			e.at(s.Span)

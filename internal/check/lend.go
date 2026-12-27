@@ -1624,7 +1624,7 @@ func (c *checker) readsAnother(l int32, r int32, obj int32) bool {
 		c.readsNoValue(obj, before, r)
 		return true
 	}
-	if T.Under(x.typ) == types.KindSlice || !c.rooted(x, r, false, "") || c.givenAfterCall(obj, r) {
+	if T.Under(x.typ) == types.KindSlice || !c.rooted(x, r, false, "") || c.leadsAway(obj, r) {
 		return true
 	}
 	c.binds = append(c.binds, bound{borrow: obj, source: x.root, at: r})

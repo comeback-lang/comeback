@@ -328,7 +328,7 @@ func (v *verifier) alive() {
 				local := wholeLocal(b.Term.A)
 				for alt, target := range b.Term.Targets {
 					edge := out.clone()
-					if local >= 0 {
+					if local >= 0 && Alternatives(v.p.Types, b.Term.A.Type) > 0 {
 						edge.locals[local] = int32(alt)
 					}
 					changed = flow(target, edge) || changed

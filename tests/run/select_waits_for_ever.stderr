@@ -1,0 +1,7 @@
+fatal error: every goroutine is asleep
+
+goroutine 1 waits for ever, in a `select` that has no case to take, at select_waits_for_ever.cb:32:2, in main.main
+goroutine 3 waits for ever, in a `select` that has no case to take, at select_waits_for_ever.cb:19:3, in main.main.func1
+  started at select_waits_for_ever.cb:18:2, in main.main
+goroutine 4 waits in a `select`, at select_waits_for_ever.cb:23:3, in main.main.func2
+  started at select_waits_for_ever.cb:22:2, in main.main

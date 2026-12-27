@@ -133,15 +133,22 @@ func main() {
 	for v := range ch {
 		println(len(v))
 	}
+	select {
+	case v := <-ch:
+		println(v == none)
+	default:
+	}
 	panic(1)
 }
 `
 	for _, on := range every {
 		text := whole
 		if on.WASI {
-			// There are no goroutines, and nothing makes a channel. A function may be given one.
+			// There are no goroutines, and nothing makes a channel or waits at several. A function
+			// may be given one.
 			text = strings.Replace(text, "\tgo println(name(s))\n", "", 1)
 			text = strings.Replace(text, "ch := make(chan []int, 2)", "var none (chan []int)? = none\n\tch := none or { return }", 1)
+			text = strings.Replace(text, "\tselect {\n\tcase v := <-ch:\n\t\tprintln(v == none)\n\tdefault:\n\t}\n", "", 1)
 		}
 		program, held := withRuntime(t, text, on)
 		ir := emit.Emit(drop.Elaborate(mir.Reached(program, held, emit.Roots())), emit.Options{Target: on})
@@ -224,6 +231,9 @@ func TestRecordsOfGoroutines(t *testing.T) {
 		if size := T.Size(structs["channel"], on.Layout); (size+15)&^15 != channelSize {
 			t.Errorf("%s/%s: a `channel` takes %d bytes, and channelSize says %d", on.System, on.Processor, size, channelSize)
 		}
+		if size := T.Size(structs["waiter"], on.Layout); size != 8*rtir.WaiterWords {
+			t.Errorf("%s/%s: a `waiter` takes %d bytes, and the emitter gives it %d", on.System, on.Processor, size, 8*rtir.WaiterWords)
+		}
 		// The routines and the emitter find these fields by where they stand.
 		for _, field := range []struct {
 			record, name string
@@ -236,6 +246,11 @@ func TestRecordsOfGoroutines(t *testing.T) {
 			{"routine", "asksN", rtir.StackAsks + 8},
 			{"routine", "starts", rtir.StackStarts},
 			{"routine", "least", rtir.StackRecord - rtir.StackLeast},
+			{"waiter", "guard", 0},
+			{"waiter", "value", rtir.WaiterValue},
+			{"waiter", "sends", rtir.WaiterSends},
+			{"waiter", "done", rtir.WaiterDone},
+			{"channel", "lock", 0},
 			{"worker", "home", 0},
 			{"worker", "faults", 8},
 		} {

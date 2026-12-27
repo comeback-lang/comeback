@@ -1,0 +1,27 @@
+error[E0703]: `xs` is used after it was moved
+  at fail/select_value_used_after_it_was_sent.cb:8:15
+  |
+7 |     case out <- xs:
+  |                 ~~ `xs` is sent here, and belongs to the goroutine that receives it
+8 |         println(len(xs))
+  |                     ^^ `xs` holds no value here
+  |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `xs`, move a copy of it: `clone(xs)`
+help: use `xs` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `ys` is used after it was moved
+  at fail/select_value_used_after_it_was_sent.cb:17:14
+   |
+14 |     case out <- ys:
+   |                 ~~ `ys` is sent here, and belongs to the goroutine that receives it
+  ...
+17 |     println(len(ys))
+   |                 ^^ `ys` may hold no value here
+   |
+note: a slice is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: the move is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: to keep `ys`, move a copy of it: `clone(ys)`
+help: use `ys` before it is moved, or read the value afterwards from where it went
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

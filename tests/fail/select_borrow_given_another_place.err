@@ -1,0 +1,35 @@
+error[E0810]: `p` cannot be given another place before the `select` has chosen: a case sends `p`
+  at fail/select_borrow_given_another_place.cb:14:25
+   |
+13 |     case a <- p:
+   |               ~ where this case is taken, what `p` holds is sent and `none` is left there
+14 |     case b <- off or { p = &two; 3 }:
+   |                            ^^^^ `p` would lead somewhere else when the case is taken
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: give `p` the other place before the `select`, or in the body of a case
+
+error[E0810]: `at` cannot be given another place before the `select` has chosen: a case sends `at.next`
+  at fail/select_borrow_given_another_place.cb:24:9
+   |
+19 |     case a <- at.next:
+   |               ~~~~~~~ where this case is taken, what `at.next` holds is sent and `none` is left there
+  ...
+24 |             at = &other
+   |                  ^^^^^^ `at` would lead somewhere else when the case is taken
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: give `at` the other place before the `select`, or in the body of a case
+
+error[E0810]: `w` cannot be given another place before the `select` has chosen: a case sends `w[0]`
+  at fail/select_borrow_given_another_place.cb:33:25
+   |
+32 |     case a <- w[0]:
+   |               ~~~~ where this case is taken, what `w[0]` holds is sent and `none` is left there
+33 |     case b <- off or { w = &some[1:]; 3 }:
+   |                            ^^^^^^^^^ `w` would lead somewhere else when the case is taken
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: give `w` the other place before the `select`, or in the body of a case
+
+cb: found 3 errors; run `cb explain E0810` to read more about the first

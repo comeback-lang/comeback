@@ -39,6 +39,15 @@ type offer struct {
 	lost operand
 }
 
+// reached is a place that a case of a `select` empties, and the variable that borrows it, or
+// something that leads to it.
+type reached struct {
+	by   int32
+	node int32
+	at   int   // the place of the `select` among the statements that a `break` can leave
+	fn   int32 // the function that it is written in
+}
+
 // oneWayOnly says how the three types of channels go together.
 const oneWayOnly = "a `chan T` sends and receives. It is given for a `chan<- T`, which only sends, and for a `<-chan T`, which only receives, and never the other way round: a function that takes one of these two promises to do no more than that"
 
@@ -170,6 +179,9 @@ func (c *checker) receive(node int32) operand {
 		c.comm = 0
 	}
 	x := c.expr(n.A)
+	if waits {
+		c.leaving = c.around // what follows runs once this case is taken
+	}
 	elem, ok := c.carries(n.A, &x, chanReceives, waits)
 	if !ok {
 		return invalid()
@@ -202,13 +214,56 @@ func (c *checker) sendStmt(node int32, waits bool) {
 		c.sentOut(n.B, y)
 		return
 	}
+	if waits && y.mode == modeVar && T.Kind(y.typ) == types.KindOptional && !T.IsCopy(y.typ) && c.way(y, elem).state == wayNone && c.way(typed(T.Elem(y.typ)), elem).state == wayFound {
+		if c.sealed(y.root, y.node) {
+			c.frozen(y.node, y.root, "a case that sends `"+c.text(n.B)+"` leaves `none` in it")
+			return
+		}
+		c.absentSent(n.A, n.B, y, elem)
+		return
+	}
 	before := y
 	c.assign(&y, elem, context, 0)
 	c.noWindow(y, "sent")
 	c.given(before, &y, "sent on `"+c.text(n.A)+"`")
-	if waits && y.mode != modeInvalid {
-		c.takenOut(n.B, lost)
+	if waits && y.mode != modeInvalid && !c.takenOut(n.B, lost) {
+		c.madeOf(n.A, n.B, before, elem)
 	}
+}
+
+// writtenIn reports whether a node stands inside another one. What a variable holds may be
+// followed to where it was made, which is written before.
+func (c *checker) writtenIn(node int32, whole int32) bool {
+	at, in := c.span(node), c.span(whole)
+	return at.Start >= in.Start && at.End <= in.End
+}
+
+// madeOf reports a variable of a move type that a case sends as a value of another type: what is
+// made of it is made before the choice, and it would be gone with every other case.
+func (c *checker) madeOf(ch int32, value int32, x operand, elem types.Type) {
+	if x.mode != modeVar || c.info.Conv[x.node] == 0 || c.info.Types.IsCopy(x.typ) {
+		return
+	}
+	name, into := "`"+c.text(value)+"`", c.typeName(elem)
+	c.report(diag.Diagnostic{
+		Code:    diag.SelectLoses,
+		Message: name + " would be lost where another case is taken",
+		Primary: diag.Label{Span: c.span(value), Text: "made into " + c.a(elem) + " before the choice, whichever case it falls on"},
+		Related: []diag.Label{{Span: c.span(ch), Text: "carries `" + into + "`, and " + name + " is " + c.a(x.typ)}},
+		Notes:   []string{"a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. That needs a variable of the type that the channel carries"},
+		Help:    []string{"make the `" + into + "` before the `select`, and send the variable that holds it: `var next " + into + " = " + c.text(value) + "`, then `case " + c.text(ch) + " <- next:`"},
+	})
+}
+
+// absentSent reports an optional of a move type that a case sends where its value would first be
+// made into what the channel carries. No `or` helps there: it would take the value out before the
+// choice.
+func (c *checker) absentSent(ch int32, value int32, x operand, elem types.Type) {
+	name, into, next, held := "`"+c.text(value)+"`", c.typeName(c.info.Types.Optional(elem)), c.spare("next", "made"), c.spare("v", "found")
+	d := c.absentValue(x, name+" "+c.lost(x.typ)+", but what `"+c.text(ch)+"` carries is `"+c.typeName(elem)+"`")
+	d.Notes = []string{"a case that sends an optional is left out where that holds nothing, and empties it where the case is taken. That needs an optional of what the channel carries"}
+	d.Help = []string{"make the `" + into + "` before the `select`: `var " + next + " " + into + " = none`, then `if " + held + " := take(&" + c.text(value) + ") { " + next + " = " + held + " }`. The case that sends it is `case " + c.text(ch) + " <- " + next + ":`"}
+	c.report(d)
 }
 
 // sentOut checks the value of a send in a case that is an optional of what the channel carries:
@@ -233,18 +288,48 @@ func (c *checker) sentOut(node int32, x operand) {
 		return
 	}
 	c.wrote(x.root, x.node)
+	if o := c.info.Objects[x.root]; x.root != 0 && (o.Borrow || o.Window) {
+		leaving := []reached{}
+		leaving = append(leaving, c.leaving...)
+		leaving = append(leaving, reached{by: x.root, node: node, at: len(c.targets) - 1, fn: c.fn})
+		c.leaving = leaving
+	}
 }
+
+// leadsAway reports a borrow that is given another place, r, where it has to keep the one it has:
+// a case of a `select` sends what is there, or a function that it holds was called through it.
+func (c *checker) leadsAway(obj int32, r int32) bool {
+	for _, s := range c.leaving {
+		if s.by != obj {
+			continue
+		}
+		name, sent := "`"+c.info.Objects[obj].Name+"`", "`"+c.text(s.node)+"`"
+		c.report(diag.Diagnostic{
+			Code:    diag.ChangedWhileBorrowed,
+			Message: name + " cannot be given another place before the `select` has chosen: a case sends " + sent,
+			Primary: diag.Label{Span: c.span(r), Text: name + " would lead somewhere else when the case is taken"},
+			Related: []diag.Label{{Span: c.span(s.node), Text: "where this case is taken, what " + sent + " holds is sent and `none` is left there"}},
+			Notes:   []string{notChosen},
+			Help:    []string{"give " + name + " the other place before the `select`, or in the body of a case"},
+		})
+		return true
+	}
+	return c.givenAfterCall(obj, r)
+}
+
+// notChosen says when a `select` works out what its cases need.
+const notChosen = "every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken"
 
 // takenOut reports the value of a send in a case that takes something out of its place on the
 // way: it is worked out before the choice, and would be lost with every other case. lost is the
-// first place that was given away in it, if there is one.
-func (c *checker) takenOut(value int32, lost operand) {
+// first place that was given away in it, if there is one. The result says that something was.
+func (c *checker) takenOut(value int32, lost operand) bool {
 	at, what := c.takesOut(value)
 	if lost.mode != modeInvalid && lost.node != 0 && (at == 0 || c.span(lost.node).Start < c.span(at).Start) {
 		at, what = lost.node, "`"+c.text(lost.node)+"`"
 	}
 	if at == 0 {
-		return
+		return false
 	}
 	d := diag.Diagnostic{
 		Code:    diag.SelectLoses,
@@ -257,6 +342,7 @@ func (c *checker) takenOut(value int32, lost operand) {
 		d.Help = []string{"take it out before the `select`, and send the variable, which may be absent: `next := " + c.text(n.A) + "`, then `case ... <- next:`. Where `next` is `none` the case is left out"}
 	}
 	c.report(d)
+	return true
 }
 
 // takesOut returns the first part of an expression that takes something out of the place where
@@ -279,6 +365,20 @@ func (c *checker) takesOut(node int32) (int32, string) {
 		case BuiltinPop, BuiltinTake, BuiltinDelete, BuiltinReplace:
 			return node, "what `" + builtinNames[call.Builtin] + "` takes out of `" + c.text(c.placeOf(c.tree.ListAt(n.B, 0))) + "`"
 		}
+	case syntax.NodeOr:
+		if at, what := c.takesOut(n.A); at != 0 || n.C == 0 {
+			return at, what
+		}
+		block := c.tree.Node(n.C)
+		count := c.tree.ListLen(block.A)
+		if count == 0 {
+			return 0, ""
+		}
+		last := c.tree.ListAt(block.A, count-1)
+		if c.namesFrom(last, n.C) {
+			break // a variable of the block, which may hold what was taken out before
+		}
+		return c.takesOut(last)
 	}
 	for _, child := range c.tree.Children(node) {
 		if at, what := c.takesOut(child); at != 0 {
@@ -286,6 +386,21 @@ func (c *checker) takesOut(node int32) (int32, string) {
 		}
 	}
 	return 0, ""
+}
+
+// namesFrom reports whether an expression names a variable that is declared in a block.
+func (c *checker) namesFrom(node int32, block int32) bool {
+	n := c.tree.Node(node)
+	if n.Kind == syntax.NodeIdent {
+		at := c.info.Objects[c.info.Ref[node]].Ident
+		return at != 0 && c.writtenIn(at, block)
+	}
+	for _, child := range c.tree.Children(node) {
+		if c.namesFrom(child, block) {
+			return true
+		}
+	}
+	return false
 }
 
 // closeCall checks `close(ch)`.
@@ -351,6 +466,9 @@ func (c *checker) selectStmt(node int32, label string) {
 	}
 	c.targets = append(c.targets, target{node: node, label: label, fn: c.fn})
 	defaultAt := int32(0)
+	around, sent := c.leaving, c.leaving
+	outer := c.around
+	c.around = around
 	for i := 0; i < c.tree.ListLen(n.A); i++ {
 		clause := c.tree.ListAt(n.A, i)
 		cn := c.tree.Node(clause)
@@ -366,17 +484,50 @@ func (c *checker) selectStmt(node int32, label string) {
 		case cn.Flag&syntax.FlagDefault != 0:
 			defaultAt = clause
 		case cn.A != 0:
+			c.leaving = sent
 			c.commCase(cn.A)
+			if c.tree.Node(cn.A).Kind == syntax.NodeSend {
+				sent = c.leaving
+			}
+			c.leaving = around
 		}
 		c.stmtList(cn.B)
 		c.closeScope()
 	}
+	c.around = outer
 	c.leaveTarget()
-	if len(c.diags) == 0 && !c.on.WASI {
-		c.notYet(source.Span{Start: n.Span.Start, End: n.Span.Start + len("select")}, "`select` statements", []string{
-			"give each thing that is waited for a goroutine that sends what comes to one channel, and receive from that one",
-		})
+}
+
+// stillChosen returns what the cases of the `select` statements around send, for a block that ends
+// in the statement last. Where that leaves a `select` before it has chosen, nothing is sent.
+func (c *checker) stillChosen(last int32) []reached {
+	kept := len(c.targets)
+	if last == 0 {
+		return c.leaving
 	}
+	switch n := c.tree.Node(last); n.Kind {
+	case syntax.NodeReturn:
+		kept = 0
+	case syntax.NodeBreak, syntax.NodeContinue:
+		for i := len(c.targets) - 1; i >= 0; i-- {
+			t := c.targets[i]
+			if t.fn != c.fn || n.A != 0 && t.label != c.tree.Name(n.A) || n.A == 0 && n.Kind == syntax.NodeContinue && !t.loop {
+				continue
+			}
+			kept = i
+			if n.Kind == syntax.NodeContinue {
+				kept++ // the loop goes on, and what is around it
+			}
+			break
+		}
+	}
+	still := []reached{}
+	for _, s := range c.leaving {
+		if s.fn != c.fn || s.at < kept {
+			still = append(still, s)
+		}
+	}
+	return still
 }
 
 // commCase checks the operation of one case of a `select`.

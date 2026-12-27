@@ -1,0 +1,158 @@
+package main
+
+import (
+	"c"
+	"runtime"
+	"unsafe"
+)
+
+// Goroutines that wait at several channels at a time, by chance, to send at some and to receive at
+// others: every value comes to one of them once and is freed once, and what is not taken stays with
+// the one that offers it.
+
+extern func calloc(n c.size_t, size c.size_t) unsafe.Pointer
+
+type counts struct {
+	made  int64
+	freed int64
+}
+
+// What is counted is still there where a panic ends `main` and the others run on.
+var counted = zeros()
+
+func zeros() unsafe.Ptr[counts] {
+	unsafe { return unsafe.Ptr[counts](calloc(1, 64)) }
+}
+
+type Item struct {
+	nr   int
+	text []byte
+	all  unsafe.Ptr[counts]
+}
+
+func (i inout Item) cleanup() {
+	unsafe { unsafe.AtomicAdd(unsafe.Addr(&i.all.freed), 1) }
+}
+
+func made(all unsafe.Ptr[counts], nr int) Item {
+	unsafe { unsafe.AtomicAdd(unsafe.Addr(&all.made), 1) }
+	return Item{nr: nr, text: []byte{byte(nr), byte(nr >> 8)}, all: all}
+}
+
+func (i Item) right() bool { return len(i.text) == 2 && int(i.text[0])+int(i.text[1])<<8 == i.nr }
+
+type chance struct{ x uint64 }
+
+func (r inout chance) below(n int) int {
+	r.x ^= r.x << 13
+	r.x ^= r.x >> 7
+	r.x ^= r.x << 17
+	return int((r.x >> 9) % uint64(n))
+}
+
+type Sums struct {
+	sent int
+	came int
+	bad  int
+}
+
+// trade offers its items to whoever takes them, and takes those of the others meanwhile, also at a
+// channel at which it offers. It ends once its own are gone and nobody has any left.
+func trade(all unsafe.Ptr[counts], a chan Item, b chan Item, over <-chan struct{}, gone chan<- struct{}, sums chan<- Sums, first int, n int, seed uint64) {
+	r := chance{x: seed}
+	s := Sums{}
+	nr := first
+	var next Item? = made(all, nr)
+	for {
+		if r.below(9) == 0 {
+			runtime.Yield()
+		}
+		came := Item?(none)
+		select {
+		case a <- next:
+			s.sent += nr
+		case b <- next:
+			s.sent += nr
+		case i := <-a:
+			came = i
+		case i := <-b:
+			came = i
+		case <-over:
+			sums <- s
+			return
+		}
+		if i := came {
+			s.came += i.nr
+			if !i.right() {
+				s.bad++
+			}
+			continue
+		}
+		nr++
+		if nr < first+n {
+			next = made(all, nr)
+		} else if nr == first+n {
+			gone <- struct{}{}
+		}
+	}
+}
+
+func round(all unsafe.Ptr[counts], seed uint64) bool {
+	r := chance{x: seed}
+	traders, each := r.below(5)+2, r.below(30)+1
+	rooms := []int{0, 0, 1, 2, 5}
+	a, b := make(chan Item, rooms[r.below(5)]), make(chan Item, rooms[r.below(5)])
+	over, gone, sums := make(chan struct{}), make(chan struct{}, traders), make(chan Sums)
+	for t := range traders {
+		x, y := a, b
+		if t%2 == 1 {
+			x, y = b, a // half of them name the two the other way round
+		}
+		go trade(all, x, y, over, gone, sums, t*each, each, uint64(r.below(1<<40)+1))
+	}
+	for range traders {
+		<-gone
+	}
+	// All were given away. Some may still lie in the channels, for whoever comes by.
+	total := Sums{}
+	for len(a) > 0 || len(b) > 0 {
+		select {
+		case i := <-a or continue:
+			total.came += i.nr
+		case i := <-b or continue:
+			total.came += i.nr
+		default:
+			runtime.Yield()
+		}
+	}
+	close(over)
+	for range traders {
+		s := <-sums or { return false }
+		total.sent += s.sent
+		total.came += s.came
+		total.bad += s.bad
+	}
+	n := traders * each
+	if total.sent != n*(n-1)/2 || total.came != total.sent || total.bad != 0 {
+		println("seed", seed, "of", n, "sent", total.sent, "came", total.came, "bad", total.bad)
+		return false
+	}
+	return true
+}
+
+func main() {
+	const rounds = 40
+	unsafe {
+		all := counted
+		bad := 0
+		for i := range rounds {
+			if !round(all, uint64(1000003+i)*2654435761+1) {
+				bad++
+			}
+		}
+		for tries := 0; tries < 100000 && unsafe.AtomicLoad(unsafe.Addr(&all.freed)) != unsafe.AtomicLoad(unsafe.Addr(&all.made)); tries++ {
+			runtime.Yield()
+		}
+		println("rounds", rounds, "bad", bad, "still held", unsafe.AtomicLoad(unsafe.Addr(&all.made))-unsafe.AtomicLoad(unsafe.Addr(&all.freed)))
+	}
+}

@@ -383,7 +383,18 @@ func (p *parser) expected(what string, label string) diag.Diagnostic {
 		// `var n ~int`: a term of a constraint where a type is read.
 		d.Notes = []string{"`~T` stands for every type whose underlying type is `T`, and is no type itself; it is written in a constraint only: in the union of an interface, or after the name of a type parameter"}
 	}
+	if k := p.kindAt(p.pos + 1); p.tok().Kind == Arrow && (k == Int || k == Float || k == Ident) && p.pos > 0 && p.kindAt(p.pos-1) != String {
+		p.comparesBelow(&d, p.tok().Span)
+	}
 	return d
+}
+
+// comparesBelow offers a comparison with a negative value where `<-` is read as one word and
+// something follows it at once, as in `x<-1`. at is that word.
+func (p *parser) comparesBelow(d *diag.Diagnostic, at source.Span) {
+	if at.End < len(p.file.Text) && p.file.Text[at.End] != ' ' {
+		d.Fixes = append(d.Fixes, diag.Fix{Span: at, Replacement: "< -", Text: "to compare with a negative value, put a space between `<` and `-`"})
+	}
 }
 
 // unsupported reports a construct that is comeback but that this compiler cannot handle yet.

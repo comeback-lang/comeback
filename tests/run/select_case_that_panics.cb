@@ -1,0 +1,23 @@
+package main
+
+func first(jobs chan int, stop chan int) int {
+	select {
+	case <-jobs:
+		panic("a job came")
+	case n := <-stop or { panic("closed") }:
+		return n
+	}
+}
+
+func main() {
+	defer func() {
+		if e := recover() {
+			println("recovered", e.(string) or { "?" })
+		}
+	}()
+	jobs, stop := make(chan int, 1), make(chan int, 1)
+	stop <- 4
+	println(first(jobs, stop))
+	jobs <- 1
+	println(first(jobs, stop))
+}

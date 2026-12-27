@@ -1,0 +1,16 @@
+package main
+
+type Desk struct {
+	next []int?
+}
+
+func offer(d Desk, out chan<- []int, stop <-chan int) {
+	select {
+	case out <- d.next:
+	case <-stop:
+	}
+}
+
+func main() {
+	offer(Desk{next: []int{1}}, make(chan []int, 1), make(chan int))
+}

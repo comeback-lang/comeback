@@ -1,0 +1,13 @@
+error[E0410]: the case that sends `d.next` leaves `none` in it, but the parameter `d` is read only
+  at fail/select_empties_what_is_only_read.cb:9:14
+  |
+7 | func offer(d Desk, out chan<- []int, stop <-chan int) {
+  |            ~ `d` is declared in the default mode, which borrows it for reading
+8 |     select {
+9 |     case out <- d.next:
+  |                 ^^^^^^ this would change what the caller lent
+  |
+note: a `Desk` holds a slice, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `inout` lets the function change it
+help: to change the caller's value, declare the parameter `inout`: `d inout Desk`; the caller then passes it with `&`
+
+cb: found 1 error; run `cb explain E0410` to read more about it

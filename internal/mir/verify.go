@@ -92,6 +92,7 @@ func VerifyEach(p Program) Findings {
 			if channels {
 				v.outcomes()
 			}
+			v.choices()
 			v.unwinding()
 			if !starts[i] {
 				v.zeroed()
@@ -980,7 +981,7 @@ func (v *verifier) stmt(s Stmt) {
 			// A map finds an entry by comparing keys.
 			v.fail("a new map of type " + v.name(dest) + ", whose keys hold a cell")
 		}
-	case RvMakeChan, RvSend, RvReceive, RvClose:
+	case RvMakeChan, RvSend, RvReceive, RvClose, RvSelect, RvSent, RvReceived:
 		v.channel(s, dest)
 	case RvMakeSlice:
 		v.integer(s.A, "the length of a new slice")
@@ -1805,6 +1806,9 @@ func (v *verifier) term(t Term) {
 		}
 		if wholeLocal(t.A) < 0 {
 			v.fail("a switch on something that is not a local")
+		}
+		if a == types.Int {
+			return // on the index of a case of a `select`: see choices
 		}
 		if n := Alternatives(T, a); n == 0 || n != len(t.Targets) {
 			v.fail("a switch with " + strconv.Itoa(len(t.Targets)) + " targets on a value of type " + v.name(a))

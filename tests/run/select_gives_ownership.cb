@@ -1,0 +1,112 @@
+package main
+
+import "runtime"
+
+type File struct {
+	name string
+	data []int
+}
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+type Job struct {
+	file File?
+	nr   int
+}
+
+func other(q inout var []int) chan int {
+	q = append(q, 1)
+	return make(chan int)
+}
+
+func main() {
+	files := make(chan File, 1)
+	full := make(chan File)
+	job := Job{file: File{name: "a", data: []int{1}}, nr: 1}
+	// a field that is an optional leaves its struct with the case
+	select {
+	case files <- job.file:
+		println("sent", job.file == none, len(files))
+	}
+	// nothing to send: the default
+	select {
+	case full <- job.file:
+		println("never")
+	default:
+		println("nothing to send")
+	}
+	job.file = File{name: "b", data: []int{2, 3}}
+	// nobody takes it: it stays
+	select {
+	case full <- job.file:
+		println("never")
+	case v := <-files or { return }:
+		println("got", v.name)
+	}
+	println("still here", job.file != none)
+	// strings are counted, and an optional of one
+	texts := make(chan string, 1)
+	t := "some" + " text"
+	var next string? = t
+	select {
+	case texts <- next:
+		println(next == none, t)
+	}
+	q := []int{}
+	next = "more" + t
+	select {
+	case texts <- next:
+		println("never")
+	case <-other(&q):
+		println("never")
+	case v := <-texts:
+		println(v or { "closed" }, next or { "nothing" }, len(q))
+	}
+	// a value on the way
+	select {
+	case files <- File{name: "c", data: []int{4}}:
+		println("c sent")
+	}
+	select {
+	case files <- File{name: "d", data: []int{4}}:
+		println("never")
+	default:
+		println("d was not sent") // and is closed before this line
+	}
+	// closed
+	done := make(chan struct{})
+	close(done)
+	select {
+	case <-done:
+		println("done")
+	}
+	gone := make(chan File)
+	close(gone)
+	func() {
+		defer func() { println("recovered", recover() != none) }()
+		select {
+		case gone <- job.file:
+			println("never")
+		}
+	}()
+	println("after", job.file == none)
+	go func(ch chan File) {
+		for range 5 {
+			runtime.Yield()
+		}
+		ch <- File{name: "from another", data: []int{5}}
+	}(full)
+	n := 0
+	for n < 2 {
+		select {
+		case f := <-full:
+			if g := f {
+				println("came", g.name)
+			}
+			n++
+		case f := <-files:
+			println("then", (f or { return }).name)
+			n++
+		}
+	}
+}

@@ -371,7 +371,7 @@ func (c *checker) noValue(facts Facts, pr problem) {
 		}
 	}
 	if move.stmt >= 0 && !goneHeld {
-		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvSend {
+		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && (s.Rv == mir.RvSend || s.Rv == mir.RvSent) {
 			label.Text = "`" + goneName + "` is sent here, and belongs to the goroutine that receives it"
 		}
 	}

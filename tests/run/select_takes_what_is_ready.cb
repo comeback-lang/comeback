@@ -1,0 +1,29 @@
+package main
+
+func main() {
+	a, b := make(chan int, 1), make(chan string, 1)
+	select {
+	case v := <-a:
+		println("a", v or { 0 })
+	default:
+		println("nothing")
+	}
+	b <- "x"
+	select {
+	case v := <-a:
+		println("a", v or { 0 })
+	case s := <-b:
+		println("b", s or { "closed" })
+	}
+	select {
+	case a <- 5:
+		println("sent", len(a))
+	case s := <-b:
+		println("b", s or { "closed" })
+	}
+	close(b)
+	select {
+	case s := <-b:
+		println("b", s or { "closed" })
+	}
+}

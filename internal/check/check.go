@@ -790,6 +790,12 @@ type checker struct {
 	// checked, and sending the value that such an operation sends (see chan.go).
 	comm    int32
 	sending offer
+	// leaving has what the cases of a `select` send out of a place that a borrow leads to,
+	// while the operations after them are checked: the place is found again once a case is
+	// taken.
+	leaving []reached
+	// around is what leaving was before the `select` whose cases are being checked.
+	around []reached
 
 	scopes   []scope
 	universe int32

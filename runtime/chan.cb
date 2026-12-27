@@ -19,7 +19,10 @@ import "unsafe"
 //	    it back then (settle). So whoever finds the goroutine in a line can have it run again.
 //	C3  A goroutine that waits stands still, and so does its waiter, which lies in the frame of the
 //	    function that waits. Whoever takes the waiter out of its line is the only one that wakes the
-//	    goroutine, and does not touch the waiter any more once it has.
+//	    goroutine, and does not touch the waiter any more once it has. A goroutine that waits at
+//	    several channels has a waiter in the line of each, and the first that says it is the one
+//	    takes it (pick). It takes the others out of their lines itself, once it runs again and has
+//	    all of the locks.
 
 // A channel is its record. The values that wait in it lie behind the record, in a ring.
 type channel struct {
@@ -41,22 +44,28 @@ type line struct {
 	last  unsafe.Ptr[waiter]
 }
 
-// A waiter is a goroutine that waits at one channel.
+// A waiter is a goroutine that waits at one channel. For a `select` the program makes one for each
+// case, and writes the guard, the value and sends.
 type waiter struct {
-	g      unsafe.Ptr[routine]
-	guard  unsafe.Ptr[uint32] // the lock of what it waits at
+	guard  unsafe.Ptr[uint32] // the lock of what it waits at, with which a channel begins
 	value  unsafe.Pointer     // where the value is that it gives, or where the one goes that it takes
+	sends  bool               // which of the two, for a case of a `select`
+	done   bool               // a value was given or taken; else the channel was closed
+	inLine bool
+	many   bool   // it is one of several of its goroutine: see pick
+	turn   uint32 // the case that is looked at in this turn, see choose
+	g      unsafe.Ptr[routine]
 	next   unsafe.Ptr[waiter] // in the line
 	before unsafe.Ptr[waiter]
 	then   unsafe.Ptr[waiter] // another one of the same goroutine, whose lock is the same or a later one
-	inLine bool
-	done   bool // a value was given or taken; else the channel was closed
 }
 
 // What a goroutine waits for, as routine.waitsTo says it.
 const (
 	toSend uint32 = iota
 	toReceive
+	toChoose
+	forEver // in a `select` none of whose cases can be taken
 )
 
 // The storage of a channel begins with room for the number of its handles, and then has the record,
@@ -177,6 +186,132 @@ func receive(c unsafe.Ptr[channel], v unsafe.Pointer, at unsafe.Ptr[record]) boo
 		join(unsafe.Addr(&c.takers), here)
 		wait(here, toReceive, at)
 		return here.done
+	}
+}
+
+// choose carries out one of the n cases of a `select`, by chance among those that can be, and
+// returns its index. A case without a channel is off. Where none can be carried out it waits, and
+// without waits it returns n. What became of the value is in waiter.done.
+//
+//cb:nopanic
+func choose(xs unsafe.Ptr[waiter], n int64, waits bool, at unsafe.Ptr[record]) int64 {
+	heed()
+	unsafe {
+		first := strung(xs, n)
+		shuffle(xs, n)
+		lockAll(first)
+		for k := int64(0); k < n; k++ {
+			i := int64(unsafe.Add(xs, int(k)).turn)
+			x := unsafe.Add(xs, int(i))
+			c := unsafe.Ptr[channel](x.guard)
+			if c == unsafe.Null {
+				continue
+			}
+			other := unsafe.Ptr[waiter](unsafe.Null)
+			if !x.sends {
+				x.done, other = accept(c, x.value)
+			} else if !c.closed {
+				x.done, other = offer(c, x.value)
+			}
+			if x.done || c.closed {
+				if !x.done {
+					comesAfter(c)
+				}
+				unlockAll(first)
+				wakes(other)
+				return i
+			}
+		}
+		if !waits {
+			unlockAll(first)
+			return n
+		}
+		g := self()
+		unsafe.AtomicStore(unsafe.Addr(&g.taken), 0)
+		for x := first; x != unsafe.Null; x = x.then {
+			join(lineOf(x), x)
+		}
+		if first == unsafe.Null {
+			wait(first, forEver, at)
+		}
+		wait(first, toChoose, at)
+		lockAll(first)
+		for x := first; x != unsafe.Null; x = x.then {
+			unjoin(lineOf(x), x)
+		}
+		unlockAll(first)
+		return int64(uintptr(g.woke)-uintptr(xs)) / int64(unsafe.Sizeof(*xs))
+	}
+}
+
+// strung makes the cases of a `select` that are not off waiters of this goroutine, and strings them
+// together in the order of the addresses of their channels. It returns the first one.
+//
+//cb:nopanic
+func strung(xs unsafe.Ptr[waiter], n int64) unsafe.Ptr[waiter] {
+	unsafe {
+		g := self()
+		first := unsafe.Ptr[waiter](unsafe.Null)
+		for i := int64(0); i < n; i++ {
+			x := unsafe.Add(xs, int(i))
+			x.g, x.many, x.done, x.inLine = g, true, false, false
+			if x.guard == unsafe.Null {
+				continue
+			}
+			before, next := unsafe.Ptr[waiter](unsafe.Null), first
+			for next != unsafe.Null && uintptr(next.guard) < uintptr(x.guard) {
+				before = next
+				next = next.then
+			}
+			x.then = next
+			if before == unsafe.Null {
+				first = x
+			} else {
+				before.then = x
+			}
+		}
+		return first
+	}
+}
+
+// shuffle gives each case of a `select` the turn in which it is looked at, by chance.
+//
+//cb:nopanic
+func shuffle(xs unsafe.Ptr[waiter], n int64) {
+	unsafe {
+		s, w := goroutines(), self().w
+		if s.n == 0 && s.dice == 0 {
+			// Nobody has begun to draw. Without a seed the address is another one in each run.
+			seed := setting("CB_SEED\x00", 0)
+			if seed == 0 {
+				seed = int64(uintptr(xs))
+			}
+			s.dice = mixed(seed)
+		}
+		for i := int64(0); i < n; i++ {
+			k := int64(0)
+			if s.n == 0 || s.seeded {
+				k = roll(s, i+1)
+			} else {
+				w.seed = shuffled(w.seed)
+				k = below(w.seed, i+1)
+			}
+			unsafe.Add(xs, int(i)).turn = unsafe.Add(xs, int(k)).turn
+			unsafe.Add(xs, int(k)).turn = uint32(i)
+		}
+	}
+}
+
+// lineOf returns the line that the waiter of a case stands in while it waits.
+//
+//cb:nopanic
+func lineOf(x unsafe.Ptr[waiter]) unsafe.Ptr[line] {
+	unsafe {
+		c := unsafe.Ptr[channel](x.guard)
+		if x.sends {
+			return unsafe.Addr(&c.senders)
+		}
+		return unsafe.Addr(&c.takers)
 	}
 }
 
@@ -395,16 +530,23 @@ func unjoin(l unsafe.Ptr[line], x unsafe.Ptr[waiter]) {
 }
 
 // pick takes the first waiter out of a line, or returns null. Its goroutine is to be made ready by
-// the one that calls this, and by nobody else (C3).
+// the one that calls this, and by nobody else (C3). One that waits in a `select` may have been taken
+// at another channel, whose lock is not held here: it is passed over then.
 //
 //cb:nopanic
 func pick(l unsafe.Ptr[line]) unsafe.Ptr[waiter] {
 	unsafe {
-		x := l.first
-		if x != unsafe.Null {
+		for x := l.first; x != unsafe.Null; x = l.first {
 			unjoin(l, x)
+			if !x.many {
+				return x
+			}
+			if g := x.g; unsafe.AtomicCompareAndSwap(unsafe.Addr(&g.taken), 0, 1) {
+				g.woke = x
+				return x
+			}
 		}
-		return x
+		return unsafe.Null
 	}
 }
 
@@ -431,12 +573,31 @@ func wait(first unsafe.Ptr[waiter], to uint32, at unsafe.Ptr[record]) {
 	}
 }
 
+// lockAll takes the locks of all waiters of a goroutine, each once. Everybody takes several locks in
+// the order of their addresses, so no two goroutines wait for each other here.
+//
+//cb:nopanic
+func lockAll(first unsafe.Ptr[waiter]) {
+	unsafe {
+		held := unsafe.Ptr[uint32](unsafe.Null)
+		for x := first; x != unsafe.Null; x = x.then {
+			if x.guard != held {
+				held = x.guard
+				lock(held)
+			}
+		}
+	}
+}
+
 // unlockAll gives the locks back that a goroutine held when it began to wait. Its waiters may be gone
 // as soon as the last lock is given back, and not before.
 //
 //cb:nopanic
 func unlockAll(first unsafe.Ptr[waiter]) {
 	unsafe {
+		if first == unsafe.Null {
+			return // it waits for nothing, and for ever
+		}
 		held := first.guard
 		for x := first.then; x != unsafe.Null; x = x.then {
 			if x.guard != held {
@@ -547,6 +708,10 @@ func writeWaits(g unsafe.Ptr[routine], number int64) {
 			write(" waits to send")
 		case toReceive:
 			write(" waits to receive")
+		case toChoose:
+			write(" waits in a `select`")
+		case forEver:
+			write(" waits for ever, in a `select` that has no case to take")
 		}
 		if at := g.waitsAt; at != unsafe.Null && at.marks&markHidden == 0 {
 			write(", at ")

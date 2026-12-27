@@ -82,7 +82,7 @@ var channelRules = []bodyRule{
 	{
 		section: chanEnds, rule: "`defer close(ch)` closes the channel that `ch` holds at the `defer` statement, when the function returns. A send is a statement: `defer` and `go` take it in a function literal",
 		accepts: []use{{"chan_closed_by_a_deferred_call", "defer close(out)"}, {"chan_closed_by_a_deferred_call", "defer close(f.out)"}},
-		fails:   []string{"chan_send_that_waits"},
+		fails:   []string{"chan_send_that_waits", "chan_send_that_waits_after_a_call"},
 	},
 
 	// ---- The forms.

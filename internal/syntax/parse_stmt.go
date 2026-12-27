@@ -370,7 +370,7 @@ func (p *parser) callAfter(kind NodeKind, says laterCall) (int32, bool) {
 		return 0, false
 	}
 	n := p.tree.Nodes[call]
-	if n.Kind != NodeCall {
+	if n.Kind != NodeCall || p.tok().Kind == Arrow {
 		d := diag.Diagnostic{
 			Code:    diag.UnexpectedToken,
 			Message: word + " needs a call",
@@ -500,9 +500,7 @@ func (p *parser) tested(init int32, expr int32, kind int) (int32, int32, bool) {
 			Primary: diag.Label{Span: p.assignAt, Text: "`<-` sends the value on its right on a channel"},
 			Help:    []string{"to test what a channel gives, receive from it: `if v := <-ch { ... }`"},
 		}
-		if p.file.Text[p.assignAt.End] != ' ' {
-			d.Fixes = []diag.Fix{{Span: p.assignAt, Replacement: "< -", Text: "to compare with a negative value, put a space between `<` and `-`"}}
-		}
+		p.comparesBelow(&d, p.assignAt)
 		p.fail(d)
 	case p.tok().Kind == LeftBrace && last != 0 && (p.tree.Nodes[last].Kind == NodeIdent || p.tree.Nodes[last].Kind == NodeInstance) && p.literalInHeader(last, true):
 	case n.Kind == NodeAssign && n.Op == Define && p.tok().Kind == LeftBrace:
@@ -708,6 +706,8 @@ func (p *parser) forHeader(start int) (int32, bool) {
 				d.Help = []string{full}
 				if n := p.tree.Nodes[expr]; n.Kind == NodeAssign && n.Op == Assign && p.tok().Kind == LeftBrace && p.tree.ListLen(n.A) == 1 && p.tree.ListLen(n.B) == 1 {
 					d.Help = append(d.Help, "a loop that runs while an optional holds a value declares its variable with `:=`, as in `for v := next() { ... }`")
+				} else if n.Kind == NodeSend && p.tok().Kind == LeftBrace {
+					p.comparesBelow(&d, p.assignAt)
 				}
 				p.fail(d)
 				return 0, false

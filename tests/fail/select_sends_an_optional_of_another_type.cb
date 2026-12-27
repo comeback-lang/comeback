@@ -1,0 +1,17 @@
+package main
+
+type Lost struct {
+	names []string
+}
+
+func (l Lost) Error() string { return l.names[0] }
+
+func main() {
+	errs := make(chan error, 1)
+	var lost Lost? = Lost{names: []string{"a"}}
+	select {
+	case errs <- lost:
+	default:
+	}
+	println(lost == none)
+}

@@ -860,6 +860,16 @@ func (c *checker) breaks(ls loans, x clash) {
 	if x.use.End > x.use.Start && x.use != d.Primary.Span {
 		d.Related = append(d.Related, used)
 	}
+	if c.offered(l) {
+		// No borrow is written: a case of a `select` is lent what it sends.
+		sent := "`" + c.text(l.span) + "`"
+		d.Message = what + " " + done(x.acc) + " before the `select` has chosen, and a case sends " + sent
+		d.Related = []diag.Label{{Span: l.span, Text: "what " + sent + " holds is sent where this case is taken"}}
+		d.Notes = []string{"every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken"}
+		d.Help = []string{"do this before the `select`, or in the body of a case"}
+		c.diags = append(c.diags, d)
+		return
+	}
 	if maker != holder && holder != "" && maker != "" {
 		d.Notes = append(d.Notes, "`"+holder+"` was made from `"+maker+"`: a borrow that is made from another keeps in use what the first one borrowed")
 	}
@@ -2059,6 +2069,26 @@ func (c *checker) deferredOrder(ls loans, x clash, d *diag.Diagnostic, meant str
 		help = "or, " + help
 	}
 	d.Help = append(d.Help, help)
+}
+
+// offered reports whether a loan was made for a case of a `select`, which sends what is lent when
+// it is taken.
+func (c *checker) offered(l loan) bool {
+	for _, block := range c.f.Blocks {
+		if len(block.Stmts) == 0 {
+			continue
+		}
+		s := block.Stmts[len(block.Stmts)-1]
+		if s.Kind != mir.StmtAssign || s.Rv != mir.RvSelect {
+			continue
+		}
+		for i := 1; i < len(s.Args); i += 2 {
+			if at := s.Args[i]; at.Reads() && !at.Place.Global && at.Place.Root == l.holder && c.f.Locals[l.holder].Dependent {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // madeFor returns the name of the variable a holder is, or was made for: a borrow is

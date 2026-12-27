@@ -1,0 +1,16 @@
+error[E0811]: `xs` is moved while `head` borrows from it
+  at fail/select_sends_what_is_borrowed.cb:8:14
+   |
+ 6 |     head := xs[:1]
+   |             ~~~~~~ `head` borrows `xs` here
+ 7 |     select {
+ 8 |     case out <- xs:
+   |                 ^^ `xs` is moved here
+  ...
+11 |     println(len(head))
+   |                 ~~~~ `head` is used here, after that
+   |
+note: a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing
+help: use `head` for the last time before `xs` is moved: a borrow ends where it is last used
+
+cb: found 1 error; run `cb explain E0811` to read more about it

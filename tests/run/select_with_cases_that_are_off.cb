@@ -1,0 +1,41 @@
+package main
+
+// A case whose channel is `none`, or whose value to send is `none`, is not taken: the queue
+// between two channels, which in Go sets a channel to nil.
+func queue(from <-chan int, out chan<- int) {
+	var in (<-chan int)? = from
+	waiting := []int{}
+	var head int?
+	for in != none || head != none {
+		select {
+		case v := <-in:
+			if x := v {
+				if head == none {
+					head = x
+				} else {
+					waiting = append(waiting, x)
+				}
+			} else {
+				in = none
+			}
+		case out <- head:
+			if len(waiting) > 0 {
+				head = waiting[0]
+				waiting = clone(waiting[1:])
+			}
+		}
+	}
+	close(out)
+}
+
+func main() {
+	in, out := make(chan int), make(chan int)
+	go queue(in, out)
+	for i := range 5 {
+		in <- i * i
+	}
+	close(in)
+	for v := range out {
+		println(v)
+	}
+}

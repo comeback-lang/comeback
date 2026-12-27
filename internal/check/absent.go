@@ -1647,10 +1647,13 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 	ends := OrEnds
 	if last != 0 && c.tree.Node(last).Kind == syntax.NodeExprStmt && (wanted || x.mode == modeInvalid) {
 		// The last statement is an expression: the value to use, unless it is a call
-		// that never returns.
+		// that never returns. What the others give away is no part of that value.
+		sending := c.sending
+		c.sending = offer{}
 		for i := 0; i < count-1; i++ {
 			c.stmt(c.tree.ListAt(block.A, i))
 		}
+		c.sending = sending
 		e := c.tree.Node(last).A
 		reported := len(c.diags)
 		y := operand{mode: modeNoValue}
@@ -1698,7 +1701,10 @@ func (c *checker) orBlock(node int32, x operand, value types.Type, failing bool,
 		}
 	} else {
 		reported := len(c.diags)
+		sending, leaving := c.sending, c.leaving
+		c.sending, c.leaving = offer{}, c.stillChosen(last) // no value comes of the block
 		c.stmtList(block.A)
+		c.sending, c.leaving = sending, leaving
 		leaves := false
 		if last != 0 {
 			k := c.tree.Node(last).Kind

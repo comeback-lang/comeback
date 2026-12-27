@@ -1,0 +1,70 @@
+package main
+
+// One `select` may name a channel in several cases, and both send and receive there: it never takes
+// what it offers itself, and two of them meet.
+
+func meets(ch chan int, mine int, out chan<- int) {
+	select {
+	case ch <- mine:
+		out <- 0
+	case v := <-ch:
+		out <- v or { -1 }
+	}
+}
+
+func main() {
+	ch, out := make(chan int), make(chan int)
+	select {
+	case ch <- 1:
+		println("never")
+	case <-ch:
+		println("never")
+	default:
+		println("nobody is there")
+	}
+	for i := range 3 {
+		go meets(ch, 10+i, out)
+		go meets(ch, 10+i, out)
+		a, b := <-out or { -1 }, <-out or { -1 }
+		println(a + b)
+	}
+
+	// All of its cases wait at one channel, and one of them is taken.
+	go func() { ch <- 5 }()
+	select {
+	case v := <-ch:
+		println("came", v or { 0 })
+	case v := <-ch:
+		println("came", v or { 0 })
+	case v := <-ch:
+		println("came", v or { 0 })
+	}
+
+	// With room, what it puts in is what it may take out the next time.
+	room := make(chan int, 1)
+	for i := range 4 {
+		select {
+		case room <- i:
+			println("in", i)
+		case v := <-room:
+			println("out", v or { -1 })
+		}
+	}
+
+	// Each case is taken now and then where all of them can be.
+	x, y := make(chan int, 1), make(chan int, 1)
+	close(x)
+	close(y)
+	first, second, third := 0, 0, 0
+	for range 3000 {
+		select {
+		case <-x:
+			first++
+		case <-y:
+			second++
+		case <-x:
+			third++
+		}
+	}
+	println(first > 500, second > 500, third > 500, first+second+third)
+}

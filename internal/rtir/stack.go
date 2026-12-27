@@ -44,6 +44,16 @@ const StackAsks = 200
 // of the record of the statement.
 const StackStarts = StackAsks + 16
 
+// What the emitter knows of the record of a goroutine that waits at a channel, a `waiter` of the
+// package `runtime`: how many words it takes, and where these are, behind the address of the
+// channel. It writes one for each case of a `select`.
+const (
+	WaiterWords = 7
+	WaiterValue = 8
+	WaiterSends = 16
+	WaiterDone  = 17
+)
+
 // PrefixType is the LLVM type of what stands before the first instruction of a function that
 // a trace can show, and PrefixMark is its first number, which tells it from code. The second
 // is the place of the function in the table `cb.functions`. It takes sixteen bytes, so that

@@ -120,6 +120,9 @@ type lowerer struct {
 	// for its one call (see once.go).
 	received []int32
 	single   map[int32]int32
+	// came has, for the receive of a case of a `select`, what it received, once the case that
+	// it is in was taken.
+	came map[int32]mir.Operand
 	// waiting has the slots of each literal that a deferred call is lent, one for each
 	// place that it captured, and -1 for a place that it does not take over.
 	waiting map[int32][]int32
@@ -227,6 +230,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 		}
 	}
 	l.valueName = map[string]string{}
+	l.came = map[int32]mir.Operand{}
 	l.pins, l.copied = map[int32]bool{}, map[int32]bool{}
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
 	l.late, l.taking, l.mates = map[int32][]takenLate{}, []int32{}, map[int32][]int32{}

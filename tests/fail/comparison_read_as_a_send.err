@@ -1,0 +1,49 @@
+error[E0101]: expected the end of the statement, found `<-`
+  at fail/comparison_read_as_a_send.cb:4:10
+  |
+4 |     return x<-1
+  |             ^^ a new statement must start on a new line, or after `;`
+  |
+help: to compare with a negative value, put a space between `<` and `-`
+  |
+4 |     return x< -1
+  |              +
+
+error[E0101]: expected `;`, found `{`
+  at fail/comparison_read_as_a_send.cb:9:11
+  |
+9 |     for x<-1 {
+  |         ~~~~ this is a statement, not a condition
+  |              ^ a loop that starts with a statement goes on with `;` and its condition
+  |
+help: the full form is `for i := 0; i < n; i++ { ... }`
+help: to compare with a negative value, put a space between `<` and `-`
+  |
+9 |     for x< -1 {
+  |           +
+
+error[E0101]: expected a condition, found a send
+  at fail/comparison_read_as_a_send.cb:12:6
+   |
+12 |     if x<-2 {
+   |         ^^ `<-` sends the value on its right on a channel
+   |
+help: to test what a channel gives, receive from it: `if v := <-ch { ... }`
+help: to compare with a negative value, put a space between `<` and `-`
+   |
+12 |     if x< -2 {
+   |          +
+
+error[E0101]: expected `,` or `)`, found `<-`
+  at fail/comparison_read_as_a_send.cb:15:21
+   |
+15 |     println(below(x), x<-3)
+   |            ~ the argument list starts here
+   |                        ^^ the argument list is still open here
+   |
+help: to compare with a negative value, put a space between `<` and `-`
+   |
+15 |     println(below(x), x< -3)
+   |                         +
+
+cb: found 4 errors; run `cb explain E0101` to read more about the first

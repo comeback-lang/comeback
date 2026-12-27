@@ -33,7 +33,7 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 		{"operand kinds", operandKindNames, int(OperandMove), nil},
 		{"passes", passNames, int(PassRef), nil},
 		{"statement kinds", stmtKindNames, int(StmtHeld), nil},
-		{"rvalue kinds", rvalueKindNames, int(RvClose), nil},
+		{"rvalue kinds", rvalueKindNames, int(RvReceived), nil},
 		{"terminator kinds", termKindNames, int(TermTrap), nil},
 		{"operators", opNames, int(OpMax), nil},
 		{"panic kinds", panicKindNames, int(PanicClose), nil},
@@ -58,7 +58,7 @@ func TestJSONNamesHaveNoGaps(t *testing.T) {
 			seen[name] = true
 		}
 	}
-	if got := rvalueKindJSON(RvClose + 1); got != "?" {
+	if got := rvalueKindJSON(RvReceived + 1); got != "?" {
 		t.Errorf("a kind with no name is written %q, want \"?\"", got)
 	}
 }

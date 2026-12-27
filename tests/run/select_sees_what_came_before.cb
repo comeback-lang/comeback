@@ -1,0 +1,78 @@
+// What a goroutine did before it closed a channel, sent on it, or received from it is done for the
+// one whose `select` finds that out, whether it waited for it or not. Values are written through a
+// pointer here, which nothing but the channels puts in order: the thread sanitizer looks at that.
+package main
+
+import (
+	"runtime"
+	"unsafe"
+)
+
+func closes(at unsafe.Ptr[int], ch chan int) {
+	unsafe { *at += 1 }
+	close(ch)
+}
+
+func sends(at unsafe.Ptr[int], ch chan int) {
+	unsafe { *at += 2 }
+	ch <- 1
+}
+
+func receives(at unsafe.Ptr[int], ch chan int) {
+	unsafe { *at += 3 }
+	if <-ch == none {
+		println("closed too early")
+	}
+}
+
+// waits has the other goroutine go first, as a rule, or be waited for.
+func waits(first bool) {
+	if first {
+		for range 100 {
+			runtime.Yield()
+		}
+	}
+}
+
+func main() {
+	unsafe {
+		written := 0
+		p := unsafe.Addr(&written)
+		never := make(chan int)
+		for i := range 60 {
+			first := i%2 == 0
+			closed := make(chan int)
+			go closes(p, closed)
+			waits(first)
+			select {
+			case <-never:
+				println("never")
+			case v := <-closed:
+				if v == none {
+					*p += 10
+				}
+			}
+
+			sent := make(chan int)
+			go sends(p, sent)
+			waits(first)
+			select {
+			case <-never:
+				println("never")
+			case <-sent:
+				*p += 10
+			}
+
+			taken := make(chan int)
+			go receives(p, taken)
+			waits(first)
+			select {
+			case <-never:
+				println("never")
+			case taken <- i:
+				*p += 10
+			}
+		}
+		println(*p)
+	}
+}

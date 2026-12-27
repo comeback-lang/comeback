@@ -1,0 +1,21 @@
+package main
+
+func main() {
+	a, b, more := make(chan int, 1), make(chan int, 1), make(chan int, 1)
+	var one, two, off int? = 1, 2, none
+	p := &one
+	select {
+	case a <- p:
+	case b <- off or { got := <-more or { 0 }; got }:
+	case b <- off or { for { p = &two; break }; 3 }:
+	case b <- off or {
+		for i := range 2 {
+			select {
+			case b <- off or { p = &two; continue }:
+				println(i)
+			}
+		}
+		4
+	}:
+	}
+}

@@ -156,7 +156,9 @@ func (v *verifier) fresh() {
 				continue // it names what the call before it was lent, and reaches nothing
 			}
 			v.usable(s.Dest, cur, guarded, s.Kind == StmtAssign || s.Kind == StmtSwap)
-			v.usable(s.Base, cur, guarded, true)
+			// A case of a `select` that was taken empties the place that the choice looked
+			// at, whose indices were checked where it was lent (see choices).
+			v.usable(s.Base, cur, guarded, !b.sends(j))
 			v.usableOperand(s.A, cur, guarded)
 			v.usableOperand(s.B, cur, guarded)
 			for _, arg := range s.Args {
@@ -181,6 +183,20 @@ func (v *verifier) usableOperand(o Operand, known facts, guarded []bool) {
 	if o.Reads() {
 		v.usable(o.Place, known, guarded, true)
 	}
+}
+
+// sends reports whether a statement takes out of an optional what a case of a `select` has sent.
+func (b Block) sends(at int) bool {
+	s := b.Stmts[at]
+	if s.Kind != StmtAssign || s.Rv != RvReplace || s.Dest.Global {
+		return false
+	}
+	for _, then := range b.Stmts[at+1:] {
+		if then.Kind == StmtAssign && then.Rv == RvSent {
+			return samePlace(then.A.Place, LocalPlace(s.Dest.Root))
+		}
+	}
+	return false
 }
 
 // usable reports the indices of a place whose check is missing or stale. A slice held

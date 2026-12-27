@@ -21,7 +21,7 @@ func (l *lowerer) stmt(node int32) {
 	n := l.tree.Node(node)
 	block := false
 	switch n.Kind {
-	case syntax.NodeBlock, syntax.NodeUnsafe, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch:
+	case syntax.NodeBlock, syntax.NodeUnsafe, syntax.NodeIf, syntax.NodeFor, syntax.NodeRange, syntax.NodeSwitch, syntax.NodeTypeSwitch, syntax.NodeSelect:
 		block = true
 	}
 	l.open(block)
@@ -87,6 +87,8 @@ func (l *lowerer) statement(node int32) {
 		l.switchStmt(node)
 	case syntax.NodeTypeSwitch:
 		l.typeSwitch(node)
+	case syntax.NodeSelect:
+		l.selectStmt(node)
 	case syntax.NodeReturn:
 		l.returnStmt(node)
 	case syntax.NodeBreak, syntax.NodeContinue:

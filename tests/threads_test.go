@@ -20,7 +20,7 @@ import (
 )
 
 // goroutines are how the names of the run cases begin that start goroutines, or wait for others.
-var goroutines = regexp.MustCompile(`^(go|chan)_`)
+var goroutines = regexp.MustCompile(`^(go|chan|select)_`)
 
 // onOneThread names the cases of these whose output is that of goroutines that take turns on one
 // thread, and says what depends on it. They are left to the suites that run on one.
@@ -970,6 +970,28 @@ func main() {
 	go func() { done <- 1 }()
 	println("came", <-done or { 0 })
 }`, "came 1\n"},
+	{"a select that never waits", `func main() {
+	done, over := make(chan int), make(chan bool)
+	for range 100 {
+		go func() {
+			n := 0
+			for {
+				select {
+				case <-over:
+					return
+				default:
+					n++
+					if n < 0 {
+						return
+					}
+				}
+			}
+		}()
+	}
+	go func() { done <- 2 }()
+	println("came", <-done or { 0 })
+	close(over)
+}`, "came 2\n"},
 }
 
 // TestTurnsOfThreads: a goroutine that waits is given a turn also where all that run keep theirs.

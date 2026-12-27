@@ -409,7 +409,8 @@ func (s *splitter) fits(t part, inside []bool) (part, bool) {
 
 // worth reports whether a part is more than the call that would stand in its place: it
 // computes something, or it makes the value that a panic keeps on the heap. One that puts off
-// a call, or runs the calls that were put off, is left where it is.
+// a call, or runs the calls that were put off, is left where it is, and so is the target of a case
+// of a `select`, whose first statement has the choice before it in the same function.
 func worth(blocks []mir.Block, region []int32) bool {
 	more := false
 	for _, at := range region {
@@ -423,7 +424,8 @@ func worth(blocks []mir.Block, region []int32) bool {
 			if s.Kind != mir.StmtAssign {
 				continue
 			}
-			if s.Rv == mir.RvDefer || s.Rv == mir.RvRunDefers {
+			switch s.Rv {
+			case mir.RvDefer, mir.RvRunDefers, mir.RvSelect, mir.RvSent, mir.RvReceived:
 				return false
 			}
 			more = more || s.Rv != mir.RvUse
