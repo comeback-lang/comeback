@@ -1099,6 +1099,21 @@ type globalNames struct {
 	anyFunc []bool
 	byValue []bool
 	values  []int32
+	// behind keeps what Implementing found for a call: it looks at every type of the program, and a
+	// program calls the same methods again and again.
+	behind map[methodAt]implementers
+}
+
+// methodAt is a method of an interface type, by its slot.
+type methodAt struct {
+	iface types.Type
+	slot  int32
+}
+
+// implementers is what Implementing returns.
+type implementers struct {
+	funcs []int32
+	known bool
 }
 
 // Implementing returns the functions that a call through an interface value can run,
@@ -1217,12 +1232,17 @@ func (n globalNames) methodNames(p Program, t Term) []bool {
 	if len(t.Args) == 0 {
 		return n.anyFunc
 	}
-	funcs, ok := Implementing(p, t.Args[0].Value.Type, t.Slot)
-	if !ok {
+	at := methodAt{iface: t.Args[0].Value.Type, slot: t.Slot}
+	found, seen := n.behind[at]
+	if !seen {
+		found.funcs, found.known = Implementing(p, at.iface, at.slot)
+		n.behind[at] = found
+	}
+	if !found.known {
 		return n.anyFunc
 	}
 	uses := make([]bool, len(p.Globals))
-	for _, f := range funcs {
+	for _, f := range found.funcs {
 		for g, is := range n.byFunc[f] {
 			uses[g] = uses[g] || is
 		}
@@ -1232,7 +1252,7 @@ func (n globalNames) methodNames(p Program, t Term) []bool {
 
 // globalsNamed finds what every function of a program names.
 func globalsNamed(p Program) globalNames {
-	n := globalNames{byFunc: [][]bool{}, anyFunc: make([]bool, len(p.Globals)), byValue: make([]bool, len(p.Globals)), values: []int32{}}
+	n := globalNames{byFunc: [][]bool{}, anyFunc: make([]bool, len(p.Globals)), byValue: make([]bool, len(p.Globals)), values: []int32{}, behind: map[methodAt]implementers{}}
 	first := make([]bool, len(p.Funcs))
 	for _, s := range p.Start {
 		first[s] = true
