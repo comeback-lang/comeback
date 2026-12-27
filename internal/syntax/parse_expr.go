@@ -80,7 +80,8 @@ func (p *parser) binary(least int, what string) (int32, bool) {
 // what the `or` yields. Only a receive and a `go` are handled as a whole: in `<-ch or return` the `or`
 // handles what is received. A handler always shows where it ends, so `or` can stand inside
 // any expression. Two operands never stand side by side, so after an operand `or` is
-// the keyword and not a name.
+// the keyword and not a name. A binary operator does not follow a handler without braces: in
+// `x or return -3` the `-` would come between two values, and reads as what is returned.
 func (p *parser) unary(what string) (int32, bool) {
 	node, ok := p.prefixed(what, false)
 	if !ok {
@@ -124,6 +125,9 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 			p.fail(d)
 			return 0, false
 		}
+		if p.operatorBehind(start, tok) {
+			return 0, false
+		}
 		handler := p.add(Node{Kind: NodeReturn, Span: tok.Span, A: p.addList([]int32{})})
 		return p.add(Node{Kind: NodeOr, Span: p.span(start), A: operand, C: handler}), true
 	case tok.Kind == Break, tok.Kind == Continue:
@@ -136,6 +140,9 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 		label := int32(0)
 		if next := p.tok(); next.Kind == Ident && !p.isWord(next, "or") {
 			label = p.ident()
+		}
+		if p.operatorBehind(start, tok) {
+			return 0, false
 		}
 		at := p.span(tok.Span.Start)
 		leave := p.add(Node{Kind: kind, Span: at, A: label})
@@ -172,6 +179,91 @@ func (p *parser) orHandler(operand int32) (int32, bool) {
 	}
 	p.fail(d)
 	return 0, false
+}
+
+// returnsNothing reports whether a signature has neither a result nor an error.
+func (p *parser) returnsNothing(signature int32) bool {
+	sig := p.tree.Nodes[signature]
+	return p.tree.ListLen(sig.B) == 0 && sig.C == 0
+}
+
+// mayStart reports whether a binary operator, the current token, may be the start of a value: there
+// is no value of a number, a string or a character that `*` or `&` would lead to, and a string has no
+// sign.
+func (p *parser) mayStart(op Token) bool {
+	switch next := p.peek().Kind; next {
+	case Int, Float, Imaginary, Rune:
+		return op.Kind != Mul && op.Kind != And && p.startsExpression(op)
+	case String:
+		return false
+	}
+	return p.startsExpression(op)
+}
+
+// operatorBehind reports a binary operator right behind a handler without braces, which is the
+// current token then. start is where the operand of the `or` starts, and word is the `return`,
+// `break` or `continue`. What was meant is not known, so each reading is offered: the one whose
+// spacing the program has comes first.
+func (p *parser) operatorBehind(start int, word Token) bool {
+	op := p.tok()
+	if precedence(op.Kind) == 0 {
+		return false
+	}
+	handled := p.span(start)
+	name := p.file.Slice(word.Span)
+	sign := p.file.Slice(op.Span)
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "`" + sign + "` cannot follow `or " + name + "` directly",
+		Primary: diag.Label{Span: op.Span, Text: "this operator would go on with the value that the `or` hands on"},
+	}
+	whole := diag.Fix{Span: handled, Replacement: "(" + p.file.Slice(handled) + ")", Text: "to go on with the value, put parentheses around the `or`"}
+	if word.Kind != Return || p.noResult || !p.mayStart(op) {
+		d.Fixes = []diag.Fix{whole}
+		if word.Kind == Return && p.noResult && p.mayStart(op) {
+			d.Notes = []string{"the function has no result, so its `return` gives no value"}
+		}
+		p.fail(d)
+		return true
+	}
+	// Up to the end of the expression, wherever it stands.
+	end, depth := op.Span.End, 0
+	for i := p.pos; i < len(p.toks) && depth >= 0; i++ {
+		switch k := p.toks[i].Kind; k {
+		case LeftParen, LeftBracket, LeftBrace:
+			if depth++; k == LeftBrace && depth == 1 && p.noLit {
+				depth = -1 // the block of an `if`, a `for` or a `switch`
+			}
+		case RightParen, RightBracket, RightBrace:
+			depth--
+		case Comma, Colon, Semicolon:
+			if depth == 0 {
+				depth = -1
+			}
+		case EOF:
+			depth = -1
+		}
+		if depth >= 0 {
+			end = p.toks[i].Span.End
+		}
+	}
+	value := p.file.Slice(source.Span{Start: op.Span.Start, End: end})
+	d.Message = "`" + sign + "` after `or return` can be read in two ways"
+	d.Primary.Text = "between two values, or at the start of what is returned"
+	d.Notes = []string{"`or` binds tighter than an operator, so the function would not return `" + value + "` here: `" + sign + "` would go on with the value that the `or` hands on"}
+	if p.noLit {
+		d.Fixes = []diag.Fix{whole}
+		d.Help = []string{"to return a value of its own, use a block, and handle what may be missing before this statement"}
+		p.fail(d)
+		return true
+	}
+	block := diag.Fix{Span: source.Span{Start: word.Span.Start, End: end}, Replacement: "{ return " + value + " }", Text: "to return a value of its own, use a block"}
+	d.Fixes = []diag.Fix{block, whole}
+	if p.peek().Span.Start > op.Span.End {
+		d.Fixes = []diag.Fix{whole, block}
+	}
+	p.fail(d)
+	return true
 }
 
 // operandEnd looks ahead over an operand written without operators, such as `0`,
@@ -675,7 +767,10 @@ func (p *parser) funcLit() (int32, bool) {
 		p.withoutBody(signature)
 		return p.add(Node{Kind: NodeFuncType, Span: p.span(start), B: signature}), true
 	}
+	outer := p.noResult
+	p.noResult = p.returnsNothing(signature)
 	body := p.handlerBlock()
+	p.noResult = outer
 	return p.add(Node{Kind: NodeFuncLit, Span: p.span(start), B: signature, C: body}), true
 }
 

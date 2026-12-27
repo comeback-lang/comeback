@@ -1,0 +1,10 @@
+package main
+
+func f() {
+outer:
+	for {
+		a := next() or break -1
+		b := next() or continue outer * 2
+		c := (next() or break) - 1
+	}
+}

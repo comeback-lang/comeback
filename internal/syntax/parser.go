@@ -33,6 +33,9 @@ type parser struct {
 	// assignAt is where the operator of the assignment parsed last stands, for the
 	// messages about an assignment in a place that cannot have one.
 	assignAt source.Span
+	// noResult is set in the body of a function whose signature has neither a result nor an
+	// error: a `return` there has no value.
+	noResult bool
 	// ofC is set while the signature of an `extern` function is parsed, where a C
 	// programmer writes the last parameter as C does, `...` alone.
 	ofC bool

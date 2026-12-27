@@ -13,7 +13,9 @@ The features themselves are described, with programs, in the pages of the
   holds a value.
 * A function returns its values or an error, never both, and an error cannot be ignored:
   a call whose result may be an error is handled with `or`, or discarded in writing with
-  `_ = f()`. `func main() ! error` ends the program with the error it returns.
+  `_ = f()`. `func main() ! error` ends the program with the error it returns. In
+  `n := next() or return` the word ends the expression: `or return -3` is an error, whose
+  message offers `or { return -3 }`.
 * Go's two value forms yield an optional instead: `m[k]`, `delete(m, k)` and `x.(T)`.
 * A type switch over a closed union must name every member or carry a `default`, and so
   must a `switch` on a closed enum. One that names every member ends its function when

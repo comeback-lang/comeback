@@ -1155,7 +1155,10 @@ func (p *parser) funcDecl(start int, flag uint32) (int32, bool) {
 		}
 		return 0, false
 	}
+	outer := p.noResult
+	p.noResult = p.returnsNothing(signature)
 	body := p.block()
+	p.noResult = outer
 	return p.add(Node{Kind: NodeFuncDecl, Flag: flag, Span: p.span(start), A: name, B: signature, C: body, D: receiver}), true
 }
 

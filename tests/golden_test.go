@@ -248,6 +248,16 @@ func jsonDiagnostics(t *testing.T, run golden.Runner, source string, out string)
 	return jsonDiagnosticsOf(t, run, []string{source}, out)
 }
 
+// alike counts the diagnostics that say what d says, wherever they stand.
+func alike(diags []jsonDiagnostic, d jsonDiagnostic) (n int) {
+	for _, other := range diags {
+		if other.Code == d.Code && other.Message == d.Message {
+			n++
+		}
+	}
+	return n
+}
+
 func jsonDiagnosticsOf(t *testing.T, run golden.Runner, targets []string, out string) ([]jsonDiagnostic, int) {
 	t.Helper()
 	source := strings.Join(targets, " ")
@@ -361,10 +371,9 @@ func TestFixes(t *testing.T) {
 					}
 					after, exit := jsonDiagnosticsOf(t, run, append(flags, targets...), filepath.Join(dir, "fixed"))
 					applied.Add(1)
-					for _, rest := range after {
-						if rest.Code == d.Code && rest.Message == d.Message {
-							t.Errorf("%s: the fix %q (%q) did not remove the diagnostic; the result was\n%s", d.Code, fix.Label, fix.Replacement, fixed)
-						}
+					// A case may make the same mistake more than once: one of them has to go.
+					if alike(after, d) >= alike(diags, d) {
+						t.Errorf("%s: the fix %q (%q) did not remove the diagnostic; the result was\n%s", d.Code, fix.Label, fix.Replacement, fixed)
 					}
 					if len(diags) == 1 {
 						compiled.Add(1)

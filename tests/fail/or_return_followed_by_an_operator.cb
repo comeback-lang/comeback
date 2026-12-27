@@ -1,0 +1,58 @@
+package main
+
+func first(stop <-chan int) int? {
+	n := <-stop or return -1
+	return n
+}
+
+func second(stop <-chan int) int? {
+	n := <-stop or return + 1
+	return n
+}
+
+func third(sizes map[string]int, p inout int) int? {
+	return max(sizes["a"] or return *p, 3)
+}
+
+func fourth(sizes map[string]int) int {
+	sum := 0
+	for _, name := range []string{"a", "b"} {
+		sum += sizes[name] or continue * 2
+	}
+	return sum
+}
+
+func fifth(sizes map[string]int) bool? {
+	return sizes["a"] or return == 3
+}
+
+func sixth(sizes map[string]int) int? {
+	if sizes["a"] or return -1 == 0 {
+		return 0
+	}
+	return 1
+}
+
+func seventh(sizes map[string]int, names []string) int? {
+	switch 2 {
+	case sizes["a"] or return -1:
+		println("one")
+	}
+	return len(names[sizes["b"] or return -2 : 3])
+}
+
+// What stands behind these signs has only one reading.
+func eighth(sizes map[string]int, names map[string]string) int? {
+	n := sizes["a"] or return * 2 + 1
+	name := names["b"] or return + "text"
+	return n + len(name)
+}
+
+func ninth(sizes map[string]int) {
+	n := sizes["a"] or return -1
+	println(n)
+}
+
+func main() {
+	println(fourth(map[string]int{"a": 1}))
+}

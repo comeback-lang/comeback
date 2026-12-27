@@ -1,0 +1,86 @@
+File package=main
+  FuncDecl
+    name: Ident f
+    signature: Signature
+      results:
+        Param
+          type: OptionalType
+            element: Ident int
+    body: Block
+      Bad
+      Bad
+      Bad
+      Bad
+      Bad
+
+error[E0101]: `-` after `or return` can be read in two ways
+  at OrHandler/operator_after_return.cb:4:24
+  |
+4 |     a := next() or return -1
+  |                           ^ between two values, or at the start of what is returned
+  |
+note: `or` binds tighter than an operator, so the function would not return `-1` here: `-` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block
+  |
+4 |     a := next() or { return -1 }
+  |                    +           +
+help: to go on with the value, put parentheses around the `or`
+  |
+4 |     a := (next() or return) -1
+  |          +                +
+
+error[E0101]: `-` after `or return` can be read in two ways
+  at OrHandler/operator_after_return.cb:5:24
+  |
+5 |     b := next() or return - g(1, 2)
+  |                           ^ between two values, or at the start of what is returned
+  |
+note: `or` binds tighter than an operator, so the function would not return `- g(1, 2)` here: `-` would go on with the value that the `or` hands on
+help: to go on with the value, put parentheses around the `or`
+  |
+5 |     b := (next() or return) - g(1, 2)
+  |          +                +
+help: to return a value of its own, use a block
+  |
+5 |     b := next() or { return - g(1, 2) }
+  |                    +                  +
+
+error[E0101]: `*` after `or return` can be read in two ways
+  at OrHandler/operator_after_return.cb:6:27
+  |
+6 |     println(next() or return *p, 2)
+  |                              ^ between two values, or at the start of what is returned
+  |
+note: `or` binds tighter than an operator, so the function would not return `*p` here: `*` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block
+  |
+6 |     println(next() or { return *p }, 2)
+  |                       +           +
+help: to go on with the value, put parentheses around the `or`
+  |
+6 |     println((next() or return) *p, 2)
+  |             +                +
+
+error[E0101]: `&` after `or return` can be read in two ways
+  at OrHandler/operator_after_return.cb:7:22
+  |
+7 |     if next() or return &x == 0 {
+  |                         ^ between two values, or at the start of what is returned
+  |
+note: `or` binds tighter than an operator, so the function would not return `&x == 0` here: `&` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block, and handle what may be missing before this statement
+help: to go on with the value, put parentheses around the `or`
+  |
+7 |     if (next() or return) &x == 0 {
+  |        +                +
+
+error[E0101]: `==` cannot follow `or return` directly
+  at OrHandler/operator_after_return.cb:9:24
+  |
+9 |     c := next() or return == 1
+  |                           ^^ this operator would go on with the value that the `or` hands on
+  |
+help: to go on with the value, put parentheses around the `or`
+  |
+9 |     c := (next() or return) == 1
+  |          +                +

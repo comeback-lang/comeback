@@ -1,0 +1,10 @@
+package main
+
+func f() int? {
+	a := next() or return -1
+	b := next() or return - g(1, 2)
+	println(next() or return *p, 2)
+	if next() or return &x == 0 {
+	}
+	c := next() or return == 1
+}

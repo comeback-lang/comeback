@@ -1,0 +1,45 @@
+File package=main
+  FuncDecl
+    name: Ident f
+    signature: Signature
+    body: Block
+      Labeled
+        label: Ident outer
+        statement: For
+          body: Block
+            Bad
+            Bad
+            Assign :=
+              left:
+                Ident c
+              right:
+                Binary -
+                  Paren
+                    Or short
+                      operand: Call
+                        function: Ident next
+                      handler: Block
+                        Break
+                  Int 1
+
+error[E0101]: `-` cannot follow `or break` directly
+  at OrHandler/operator_after_break.cb:6:24
+  |
+6 |         a := next() or break -1
+  |                              ^ this operator would go on with the value that the `or` hands on
+  |
+help: to go on with the value, put parentheses around the `or`
+  |
+6 |         a := (next() or break) -1
+  |              +               +
+
+error[E0101]: `*` cannot follow `or continue` directly
+  at OrHandler/operator_after_break.cb:7:33
+  |
+7 |         b := next() or continue outer * 2
+  |                                       ^ this operator would go on with the value that the `or` hands on
+  |
+help: to go on with the value, put parentheses around the `or`
+  |
+7 |         b := (next() or continue outer) * 2
+  |              +                        +

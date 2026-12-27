@@ -1,0 +1,150 @@
+error[E0101]: `-` after `or return` can be read in two ways
+  at fail/or_return_followed_by_an_operator.cb:4:24
+  |
+4 |     n := <-stop or return -1
+  |                           ^ between two values, or at the start of what is returned
+  |
+note: `or` binds tighter than an operator, so the function would not return `-1` here: `-` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block
+  |
+4 |     n := <-stop or { return -1 }
+  |                    +           +
+help: to go on with the value, put parentheses around the `or`
+  |
+4 |     n := (<-stop or return) -1
+  |          +                +
+
+error[E0101]: `+` after `or return` can be read in two ways
+  at fail/or_return_followed_by_an_operator.cb:9:24
+  |
+9 |     n := <-stop or return + 1
+  |                           ^ between two values, or at the start of what is returned
+  |
+note: `or` binds tighter than an operator, so the function would not return `+ 1` here: `+` would go on with the value that the `or` hands on
+help: to go on with the value, put parentheses around the `or`
+  |
+9 |     n := (<-stop or return) + 1
+  |          +                +
+help: to return a value of its own, use a block
+  |
+9 |     n := <-stop or { return + 1 }
+  |                    +            +
+
+error[E0101]: `*` after `or return` can be read in two ways
+  at fail/or_return_followed_by_an_operator.cb:14:34
+   |
+14 |     return max(sizes["a"] or return *p, 3)
+   |                                     ^ between two values, or at the start of what is returned
+   |
+note: `or` binds tighter than an operator, so the function would not return `*p` here: `*` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block
+   |
+14 |     return max(sizes["a"] or { return *p }, 3)
+   |                              +           +
+help: to go on with the value, put parentheses around the `or`
+   |
+14 |     return max((sizes["a"] or return) *p, 3)
+   |                +                    +
+
+error[E0101]: `*` cannot follow `or continue` directly
+  at fail/or_return_followed_by_an_operator.cb:20:34
+   |
+20 |         sum += sizes[name] or continue * 2
+   |                                        ^ this operator would go on with the value that the `or` hands on
+   |
+help: to go on with the value, put parentheses around the `or`
+   |
+20 |         sum += (sizes[name] or continue) * 2
+   |                +                       +
+
+error[E0101]: `==` cannot follow `or return` directly
+  at fail/or_return_followed_by_an_operator.cb:26:30
+   |
+26 |     return sizes["a"] or return == 3
+   |                                 ^^ this operator would go on with the value that the `or` hands on
+   |
+help: to go on with the value, put parentheses around the `or`
+   |
+26 |     return (sizes["a"] or return) == 3
+   |            +                    +
+
+error[E0101]: `-` after `or return` can be read in two ways
+  at fail/or_return_followed_by_an_operator.cb:30:26
+   |
+30 |     if sizes["a"] or return -1 == 0 {
+   |                             ^ between two values, or at the start of what is returned
+   |
+note: `or` binds tighter than an operator, so the function would not return `-1 == 0` here: `-` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block, and handle what may be missing before this statement
+help: to go on with the value, put parentheses around the `or`
+   |
+30 |     if (sizes["a"] or return) -1 == 0 {
+   |        +                    +
+
+error[E0101]: `-` after `or return` can be read in two ways
+  at fail/or_return_followed_by_an_operator.cb:38:28
+   |
+38 |     case sizes["a"] or return -1:
+   |                               ^ between two values, or at the start of what is returned
+   |
+note: `or` binds tighter than an operator, so the function would not return `-1` here: `-` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block
+   |
+38 |     case sizes["a"] or { return -1 }:
+   |                        +           +
+help: to go on with the value, put parentheses around the `or`
+   |
+38 |     case (sizes["a"] or return) -1:
+   |          +                    +
+
+error[E0101]: `-` after `or return` can be read in two ways
+  at fail/or_return_followed_by_an_operator.cb:41:40
+   |
+41 |     return len(names[sizes["b"] or return -2 : 3])
+   |                                           ^ between two values, or at the start of what is returned
+   |
+note: `or` binds tighter than an operator, so the function would not return `-2` here: `-` would go on with the value that the `or` hands on
+help: to return a value of its own, use a block
+   |
+41 |     return len(names[sizes["b"] or { return -2 } : 3])
+   |                                    +           +
+help: to go on with the value, put parentheses around the `or`
+   |
+41 |     return len(names[(sizes["b"] or return) -2 : 3])
+   |                      +                    +
+
+error[E0101]: `*` cannot follow `or return` directly
+  at fail/or_return_followed_by_an_operator.cb:46:28
+   |
+46 |     n := sizes["a"] or return * 2 + 1
+   |                               ^ this operator would go on with the value that the `or` hands on
+   |
+help: to go on with the value, put parentheses around the `or`
+   |
+46 |     n := (sizes["a"] or return) * 2 + 1
+   |          +                    +
+
+error[E0101]: `+` cannot follow `or return` directly
+  at fail/or_return_followed_by_an_operator.cb:47:31
+   |
+47 |     name := names["b"] or return + "text"
+   |                                  ^ this operator would go on with the value that the `or` hands on
+   |
+help: to go on with the value, put parentheses around the `or`
+   |
+47 |     name := (names["b"] or return) + "text"
+   |             +                    +
+
+error[E0101]: `-` cannot follow `or return` directly
+  at fail/or_return_followed_by_an_operator.cb:52:28
+   |
+52 |     n := sizes["a"] or return -1
+   |                               ^ this operator would go on with the value that the `or` hands on
+   |
+note: the function has no result, so its `return` gives no value
+help: to go on with the value, put parentheses around the `or`
+   |
+52 |     n := (sizes["a"] or return) -1
+   |          +                    +
+
+cb: found 11 errors; run `cb explain E0101` to read more about the first

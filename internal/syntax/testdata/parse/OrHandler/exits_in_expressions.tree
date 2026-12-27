@@ -33,11 +33,12 @@ File package=main
                   arguments:
                     Binary +
                       Unary -
-                        Or short
-                          operand: Call
-                            function: Ident next
-                          handler: Block
-                            Break
+                        Paren
+                          Or short
+                            operand: Call
+                              function: Ident next
+                            handler: Block
+                              Break
                       Int 1
                     Selector
                       operand: Call

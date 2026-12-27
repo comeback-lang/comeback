@@ -6,7 +6,7 @@ func main() {
 			continue
 		}
 		if ready() or continue {
-			println(-next() or break + 1, first(next() or continue).size)
+			println(-(next() or break) + 1, first(next() or continue).size)
 		}
 		for v := maybe() or break {
 			println(v)
