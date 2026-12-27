@@ -234,6 +234,25 @@ func (ls *loans) resultOf(local int32) (source.Span, bool) {
 	return source.Span{}, false
 }
 
+// receives reports whether a temporary stands for the receiver of a method value: one that a
+// deferred call is given in a loop (see lentMethod in the lowering).
+func (ls *loans) receives(local int32) bool {
+	if l := ls.f.Locals[local]; l.Kind != mir.LocalTemp || !l.Ref {
+		return false
+	}
+	for _, block := range ls.f.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || int(s.Func) < 0 || int(s.Func) >= len(ls.p.Funcs) || !ls.p.Funcs[s.Func].Bound {
+				continue
+			}
+			if o := s.Args[0]; o.Reads() && !o.Place.Global && o.Place.Root == local && len(o.Place.Proj) == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // elems returns the place of the elements of a slice or an array, or of the entries of
 // a map: any of them, since the checker cannot tell one index from another.
 func elems(p mir.Place) mir.Place {
@@ -741,6 +760,8 @@ func (ls *loans) begins(b int, j int) []loan {
 		l := loan{kind: kindOf(s.Mut), place: s.Base, holder: dest, span: s.Span, byUse: true}
 		if call, ok := ls.resultOf(dest); ok {
 			l.via, l.carrier = viaResult, call
+		} else if ls.receives(dest) {
+			l.via = viaMethod
 		}
 		switch {
 		case s.Flag:

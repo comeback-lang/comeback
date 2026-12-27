@@ -163,6 +163,19 @@ type lowerer struct {
 	// what it was made of: a deferred call is given the value, and makes the interface
 	// value when it runs.
 	shows map[int32]shown
+	// lends says the same of a temporary that holds a method value which borrows its
+	// receiver. It is only kept while the call of a `defer` statement is lowered.
+	lends map[int32]lentMethod
+}
+
+// A lentMethod is what a method value that borrows its receiver was made of: the function
+// that calls the method, and the receiver, for which a temporary stands. whole is set where the
+// receiver is the variable that owns a slice.
+type lentMethod struct {
+	fn       int32
+	receiver mir.Arg
+	typ      types.Type
+	whole    bool
 }
 
 // A shown is what a lent interface value was made of: the value, the first of the
@@ -244,6 +257,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.started, l.yielded = map[string]int{}, map[int32][]mir.Operand{}
 	l.parts = map[int32][]mir.Operand{}
 	l.shows = map[int32]shown{}
+	l.lends = map[int32]lentMethod{}
 	for _, f := range info.Funcs {
 		for _, c := range f.Captures {
 			l.pins[c.Obj] = true

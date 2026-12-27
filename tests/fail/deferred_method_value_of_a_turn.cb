@@ -1,0 +1,111 @@
+package main
+
+// A variable that a loop gives a method value anew in every turn does not live until the function
+// returns: a deferred call that is lent it would call the method on the receiver of the last turn.
+// An index, a borrow and what a call lends count as another receiver, whatever they are given.
+type Name struct {
+	text  string
+	parts []int
+}
+
+func (n Name) Say() { println(n.text, len(n.parts)) }
+
+func (n Name) Times(by int) { println(n.text, len(n.parts)*by) }
+
+type Shelf struct {
+	names []Name
+}
+
+func (s Shelf) at(i int) Name from s { return s.names[i] }
+
+func run(f func()) { f() }
+
+func called(names []Name) {
+	for i := range names {
+		times := names[i].Times
+		defer times(2)
+	}
+}
+
+// The name of the variable is a part of the word defer.
+func short(names []Name) {
+	for i := range names {
+		f := names[i].Times
+		defer (f)(2)
+	}
+}
+
+func lent(names []Name) {
+	for i := range names {
+		say := names[i].Say
+		defer run(say)
+	}
+}
+
+func borrowed(names []Name) {
+	for _, n := range &names {
+		tell := n.Say
+		tell()
+		defer tell()
+	}
+}
+
+func shelved(s Shelf) {
+	for i := range s.names {
+		n := &s.at(i)
+		say := n.Say // of the shelf
+		defer run(say)
+	}
+}
+
+// Every turn finds the element of the turn before.
+func behind(names []Name) {
+	k := 0
+	for i := range names {
+		say := names[k].Say
+		defer run(say)
+		k = i
+	}
+}
+
+// The borrow is given another place between the two statements: the help does not write it again.
+func moved(names []Name) {
+	row := &names[0]
+	for i := range names {
+		say := row.Say
+		row = &names[i]
+		defer say()
+	}
+}
+
+func apart(names []Name) {
+	k := 0
+	for range names {
+		say := names[k].Say // the element of this turn
+		k++
+		defer run(say)
+	}
+}
+
+func restored(names []Name) {
+	i := 1
+	for range 2 {
+		old := i
+		say := names[i].Say
+		defer run(say)
+		i = old
+	}
+}
+
+func main() {
+	names := []Name{Name{text: "a"}, Name{text: "b"}}
+	called(names)
+	short(names)
+	lent(names)
+	borrowed(names)
+	behind(names)
+	restored(names)
+	moved(names)
+	apart(names)
+	shelved(Shelf{names: names})
+}

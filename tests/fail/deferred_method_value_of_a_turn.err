@@ -1,0 +1,112 @@
+error[E0813]: `times` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:26:9
+   |
+25 |         times := names[i].Times
+   |                  ~~~~~~~~~~~~~~ every turn of the loop makes this method value anew, in place of the one before
+26 |         defer times(2)
+   |               ^^^^^ `times` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: defer the call of the method, as in `defer names[i].Times(2)`: the deferred call then holds the receiver
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `f` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:34:10
+   |
+33 |         f := names[i].Times
+   |              ~~~~~~~~~~~~~~ every turn of the loop makes this method value anew, in place of the one before
+34 |         defer (f)(2)
+   |                ^ `f` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: defer the call of the method, as in `defer names[i].Times(2)`: the deferred call then holds the receiver
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `say` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:41:13
+   |
+40 |         say := names[i].Say
+   |                ~~~~~~~~~~~~ every turn of the loop makes this method value anew, in place of the one before
+41 |         defer run(say)
+   |                   ^^^ `say` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: write the method value in the call that is deferred, `names[i].Say` in place of `say`: the deferred call then holds the receiver
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `tell` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:49:9
+   |
+47 |         tell := n.Say
+   |                 ~~~~~ every turn of the loop makes this method value anew, in place of the one before
+48 |         tell()
+49 |         defer tell()
+   |               ^^^^ `tell` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: defer the call of the method itself, and not of `tell`: the deferred call then holds the receiver that is written there
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `say` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:57:13
+   |
+56 |         say := n.Say // of the shelf
+   |                ~~~~~ every turn of the loop makes this method value anew, in place of the one before
+57 |         defer run(say)
+   |                   ^^^ `say` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: write the method value in the call that is deferred, `n.Say` in place of `say`: the deferred call then holds the receiver
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `say` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:66:13
+   |
+65 |         say := names[k].Say
+   |                ~~~~~~~~~~~~ every turn of the loop makes this method value anew, in place of the one before
+66 |         defer run(say)
+   |                   ^^^ `say` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: write the method value in the call that is deferred, `names[k].Say` in place of `say`: the deferred call then holds the receiver
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `say` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:77:9
+   |
+75 |         say := row.Say
+   |                ~~~~~~~ every turn of the loop makes this method value anew, in place of the one before
+76 |         row = &names[i]
+77 |         defer say()
+   |               ^^^ `say` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: defer the call of the method itself, and not of `say`: the deferred call then holds the receiver that is written there
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `say` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:86:13
+   |
+84 |         say := names[k].Say // the element of this turn
+   |                ~~~~~~~~~~~~ every turn of the loop makes this method value anew, in place of the one before
+85 |         k++
+86 |         defer run(say)
+   |                   ^^^ `say` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: write the method value in the call that is deferred, in place of `say`: the deferred call then holds the receiver that is written there
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+error[E0813]: `say` does not live until the function returns, where a deferred call uses it
+  at fail/deferred_method_value_of_a_turn.cb:95:13
+   |
+94 |         say := names[i].Say
+   |                ~~~~~~~~~~~~ every turn of the loop makes this method value anew, in place of the one before
+95 |         defer run(say)
+   |                   ^^^ `say` is lent to a deferred call here, until the function returns
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; a variable that a loop declares ends with every turn
+help: write the method value in the call that is deferred, `names[i].Say` in place of `say`: the deferred call then holds the receiver
+help: or put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn
+
+cb: found 9 errors; run `cb explain E0813` to read more about the first

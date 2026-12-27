@@ -788,8 +788,35 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		if !T.IsCopy(recvType) {
 			held.Value, held.Pass = l.give(v), mir.PassMove
 		}
+		return l.closure(l.typeOf(node), fn, []mir.Arg{held}, true, span)
 	}
-	return l.closure(l.typeOf(node), fn, []mir.Arg{held}, owning, span)
+	if !l.heldBack(node) || l.loops == 0 && !l.isTemp(v) {
+		return l.closure(l.typeOf(node), fn, []mir.Arg{held}, false, span)
+	}
+	// An argument of a deferred call. A value that was made for the call belongs to the
+	// deferred call. A place that a loop may come back to is found here, once, and it is what
+	// the deferred call is given.
+	if !l.isTemp(v) {
+		held.Value.Place = mir.LocalPlace(l.stand(place, recvType, recvPass == mir.PassInout, v.Span))
+	}
+	o := l.closure(l.typeOf(node), fn, []mir.Arg{held}, false, span)
+	l.lends[o.Place.Root] = lentMethod{fn: fn, receiver: held, typ: o.Type, whole: sel.Kind == types.MethodSel && l.obj(callee.Recv).Whole}
+	return o
+}
+
+// heldBack reports whether an expression is an argument of the call that a `defer` statement holds
+// back. One of a call that runs before, to compute an argument, is none.
+func (l *lowerer) heldBack(node int32) bool {
+	if l.deferring == 0 {
+		return false
+	}
+	list := l.tree.Node(l.deferring).B
+	for i := 0; i < l.tree.ListLen(list); i++ {
+		if l.strip(l.tree.ListAt(list, i)) == node {
+			return true
+		}
+	}
+	return false
 }
 
 // unionMethod returns the function that calls a method which a union lists, and whose result
@@ -1150,6 +1177,9 @@ func (l *lowerer) deferStmt(node int32) {
 	held := heldCall{yields: []types.Type{}}
 	// The interface values that the arguments of the call were shown as.
 	made := map[int32]shown{}
+	methods := map[int32]lentMethod{}
+	around := l.deferring // this statement may stand among the arguments of another one
+	l.deferring = 0
 	if target := l.callOf(call); target.Kind == check.CallBuiltin {
 		c := l.tree.Node(call)
 		switch target.Builtin {
@@ -1177,8 +1207,8 @@ func (l *lowerer) deferStmt(node int32) {
 			broken("a deferred call of a builtin that the checker should have refused")
 		}
 	} else {
-		outer := l.shows
-		l.shows = map[int32]shown{}
+		outer, lends := l.shows, l.lends
+		l.shows, l.lends = map[int32]shown{}, map[int32]lentMethod{}
 		l.deferring = call
 		l.call(call)
 		if l.deferring != 0 {
@@ -1186,6 +1216,7 @@ func (l *lowerer) deferStmt(node int32) {
 		}
 		held = l.deferred
 		made, l.shows = l.shows, outer
+		methods, l.lends = l.lends, lends
 	}
 	// The pieces of the call, as the function the compiler writes takes them. A
 	// function value that is called comes first.
@@ -1206,24 +1237,31 @@ func (l *lowerer) deferStmt(node int32) {
 	// interface value when it runs. An interface value made here would hold the
 	// address of a temporary of this function, which a later turn of a loop fills
 	// again before the deferred call runs.
+	//
+	// It is the same for a method value that borrows its receiver: what it holds lies in
+	// this function, and a later turn fills it again. The deferred call is given the
+	// receiver, and makes the method value.
 	showAs, takes := []int32{}, []types.Type{}
+	binds := []lentMethod{}
 	for i, piece := range pieces {
 		v, pass := piece.Value, piece.Pass
 		onward = append(onward, pass)
-		first := int32(0)
-		if v.Kind == mir.OperandCopy && !v.Place.Global && len(v.Place.Proj) == 0 && pass == mir.PassLend {
-			if s, ok := made[v.Place.Root]; ok && !s.write {
-				first = s.first
-				takes = append(takes, v.Type)
-				v = s.from
-			}
-		}
-		showAs = append(showAs, first)
-		if first == 0 {
-			takes = append(takes, types.Invalid)
-		}
+		takes = append(takes, v.Type)
+		first, bind := int32(0), lentMethod{fn: -1}
 		// What the call that is held back takes as the variable that owns a slice.
 		whole := pass == mir.PassInout && l.takesWhole(held, i)
+		if v.Kind == mir.OperandCopy && !v.Place.Global && len(v.Place.Proj) == 0 {
+			if s, ok := made[v.Place.Root]; ok && !s.write && pass == mir.PassLend {
+				first, v = s.first, s.from
+			} else if m, ok := methods[v.Place.Root]; ok {
+				bind, whole = m, m.whole
+				v, pass = m.receiver.Value, m.receiver.Pass
+				if pass == mir.PassRef && l.isTemp(v) && l.bits(v.Place) {
+					pass = mir.PassLend // the bits of a window made for the call, and not where they lie
+				}
+			}
+		}
+		showAs, binds = append(showAs, first), append(binds, bind)
 		switch {
 		case pass == mir.PassCopy && v.Reads() && !T.IsCopy(v.Type):
 			broken("a value of a move type that a deferred call would copy")
@@ -1243,7 +1281,7 @@ func (l *lowerer) deferStmt(node int32) {
 		param.Whole = param.Ref && whole
 		// What the call that is held back only reads, the function that holds it
 		// only reads: it hands the value on and does nothing else with it.
-		param.ReadOnly = param.ReadOnly || (pass == mir.PassLend && l.onlyReads(held, i))
+		param.ReadOnly = param.ReadOnly || (pass == mir.PassLend && bind.fn < 0 && l.onlyReads(held, i))
 		params = append(params, param)
 	}
 	hands := held.term.Kind == mir.TermCall && l.prog.Funcs[held.term.Func].Recovers && held.union == types.Invalid && !held.print && !held.quiet
@@ -1255,16 +1293,24 @@ func (l *lowerer) deferStmt(node int32) {
 	name := l.f.Name + ".defer" + strconv.Itoa(l.defers)
 	fn := l.thunk(name, span, params, []types.Type{}, 0, types.Invalid, func(ps []int32, rs []int32) {
 		l.f.Recovers = hands
+		// piece returns what the call that was held back takes as piece i.
+		piece := func(i int) mir.Arg {
+			o := mir.Copy(mir.LocalPlace(ps[i]), l.f.Locals[ps[i]].Type)
+			switch {
+			case showAs[i] != 0:
+				o = l.shownAs(o, showAs[i], false, span)
+			case binds[i].fn >= 0:
+				o = l.closure(binds[i].typ, binds[i].fn, []mir.Arg{{Value: o, Pass: binds[i].receiver.Pass}}, false, span)
+			default:
+				return forward(ps[i], o.Type, onward[i])
+			}
+			o.Type = takes[i]
+			return mir.Arg{Value: o, Pass: onward[i]}
+		}
 		rest := func(from int) []mir.Arg {
 			out := []mir.Arg{}
 			for i := from; i < len(args); i++ {
-				if showAs[i] != 0 {
-					o := l.shownAs(mir.Copy(mir.LocalPlace(ps[i]), l.f.Locals[ps[i]].Type), showAs[i], false, span)
-					o.Type = takes[i]
-					out = append(out, mir.Arg{Value: o, Pass: mir.PassLend})
-					continue
-				}
-				out = append(out, forward(ps[i], l.f.Locals[ps[i]].Type, onward[i]))
+				out = append(out, piece(i))
 			}
 			if hands {
 				passed := ps[len(ps)-1]
@@ -1293,7 +1339,7 @@ func (l *lowerer) deferStmt(node int32) {
 			// A method that the union lists as `sink` was given the value to keep.
 			l.dispatch(ps[0], held.union, held.name, held.pkg, onward[0] == mir.PassMove, func() []mir.Arg { return rest(1) }, dests, span)
 		case held.term.Kind == mir.TermCallValue:
-			l.invoke(mir.Term{Kind: mir.TermCallValue, A: mir.Copy(mir.LocalPlace(ps[0]), l.f.Locals[ps[0]].Type), Args: rest(1), Dests: dests, Span: span})
+			l.invoke(mir.Term{Kind: mir.TermCallValue, A: piece(0).Value, Args: rest(1), Dests: dests, Span: span})
 		default:
 			l.invoke(mir.Term{Kind: held.term.Kind, Func: held.term.Func, Slot: held.term.Slot, Args: rest(0), Dests: dests, Span: span})
 		}
@@ -1303,6 +1349,7 @@ func (l *lowerer) deferStmt(node int32) {
 		broken("a `defer` statement the checker did not record")
 	}
 	l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvDefer, Dest: mir.LocalPlace(holder), Func: fn, Args: args, Passes: passes, Flag: l.loops > 0, Span: span})
+	l.deferring = around
 }
 
 // onlyReads reports whether piece i of a call that is held back goes to a parameter

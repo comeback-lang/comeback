@@ -82,6 +82,9 @@ func followed(p mir.Program, skip []bool) []diag.Diagnostic {
 			c.borrowed()
 		}
 		if len(c.diags) == 0 {
+			c.turns()
+		}
+		if len(c.diags) == 0 {
 			c.copies()
 		}
 		for _, d := range c.diags {

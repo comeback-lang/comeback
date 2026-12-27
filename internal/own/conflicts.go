@@ -1031,6 +1031,7 @@ const (
 	deferOwned  = "or give the deferred call a value of its own in place of the borrow: a copy, or a `clone`"
 	deferCopied = "or give the deferred call a value of its own: a copy, or a `clone`"
 	deferCloned = "give the deferred call a value of its own, which it frees when it has run: a `clone` of what it is lent here"
+	oneTurn     = "put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn"
 	deferWhole  = "defer a function literal that makes the whole call, as in `defer func() { ... }()`: the function value is then made where it is used, when the function returns"
 )
 
@@ -1920,7 +1921,7 @@ func (c *checker) deferGone(l loan, what string, method bool, turn bool) []strin
 	}
 	out := "declare " + what + " in the outermost block of the function, so that it lives until the function returns"
 	if turn {
-		out = "put what one turn of the loop does into a function of its own: a call that it defers runs when that function returns, at the end of the turn"
+		out = oneTurn
 	}
 	if len(help) > 0 {
 		out = "or " + out

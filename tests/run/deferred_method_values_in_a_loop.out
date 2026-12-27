@@ -1,0 +1,9 @@
+c1 b1 a1 2:9 1:s1 0:7 3 2 1 c1 b1 a1 elements
+b1 a1 a1 c1 b1 a1 borrows
+2 2 2 1 inner
+6 7 7 once
+8 9 10 among: 9 8 1 7 among
+turn <turn> turn <turn> b <b> a <a> last <last> made
+1 2 3 2 slices
+nested: 3:c1 b1 1:a1 nested
+a1 c1 3 a1 c1 3 same

@@ -1,0 +1,152 @@
+package main
+
+// A deferred call that is given a method value in a loop calls the method on the receiver of its
+// own turn, also where the element, the borrow or the value that no variable holds is another one
+// in every turn. A value that was made for the call belongs to it, and is freed when it has run.
+type Name struct {
+	text  string
+	parts []int
+}
+
+func (n Name) Say() { print(n.text, len(n.parts), " ") }
+
+type Tag struct {
+	id int
+}
+
+func (t Tag) Say() { print(t.id, " ") }
+
+func (t inout Tag) Next() { t.id++; print(t.id, " ") }
+
+type Loud struct {
+	text string
+}
+
+func (l Loud) Say() { print(l.text, " ") }
+
+func (l inout Loud) cleanup() { print("<", l.text, "> ") }
+
+type Sayer interface {
+	Say()
+}
+
+func named(text string) Name { return Name{text: text, parts: []int{1}} }
+
+func run(f func()) { f() }
+
+func one(f once func()) { f() }
+
+func change(f mutating func()) { f(); f() }
+
+type Stack []int
+
+func (s inout var Stack) Push() { s = append(s, len(s)) }
+
+func (s Stack) Say() { print(len(s), " ") }
+
+func two(n int, f func()) { print(n, ":"); f() }
+
+func elements(names []Name, tags [3]Tag, sayers []Sayer) {
+	for i := range names { defer run(names[i].Say) }
+	for i := range tags { defer one(tags[i].Say) }
+	for i := range sayers { defer two(i, sayers[i].Say) }
+	for i := range names { defer func(f func()) { f() }(names[i].Say) }
+}
+
+func borrows(names []Name) {
+	for _, n := range &names { defer run(n.Say) }
+	first := &names[0]
+	for i := range names {
+		defer run(first.Say)
+		first = &names[i]
+	}
+}
+
+func inner(tags []Tag) {
+	for i := range 2 {
+		for j := range 2 {
+			if i != j { defer run(tags[i+j].Say); continue }
+			defer run(tags[i].Say)
+		}
+	}
+}
+
+func once1(t inout Tag) {
+	for i := range 3 {
+		if i == 1 { defer change(t.Next); break }
+	}
+}
+
+// What the method is given is the variable that owns the slice, and a window of the turn.
+func slices(s inout var Stack, r Stack) {
+	for i := range r {
+		if i == 1 { defer change(s.Push); break }
+	}
+	for i := range r { defer run(r[i:].Say) }
+}
+
+// A deferred call may stand in the block of an `or` among the arguments of another one.
+func nested(names []Name, turns [](int?)) {
+	for i := range names {
+		defer two(turns[i] or { defer run(names[i].Say); continue }, names[i].Say)
+	}
+	print("nested: ")
+}
+
+func use(f mutating func(), n int) int { f(); return n }
+
+func tell(n int) { print(n, " ") }
+
+// A method value that is given to a call among the arguments is used at once.
+func among(t inout Tag, turns [](int?)) {
+	for i := range turns {
+		defer tell(use(t.Next, t.id))
+		defer tell(turns[i] or { n := use(t.Next, t.id); n })
+	}
+	print("among: ")
+}
+
+func made() {
+	defer run(Loud{text: "last"}.Say)
+	for i := range 2 {
+		loud := Loud{text: "turn"}
+		loud.Say()
+		defer run(Loud{text: []string{"a", "b"}[i]}.Say)
+	}
+}
+
+func same(names []Name) {
+	first, count := names[0].Say, 0
+	for i := range 2 {
+		tell := func() { print(count, " ") }
+		defer tell()
+		third := names[2].Say
+		defer run(third)
+		defer first()
+		count += i + 1
+	}
+}
+
+func main() {
+	names := []Name{named("a"), named("b"), named("c")}
+	elements(names, [3]Tag{{id: 1}, {id: 2}, {id: 3}}, []Sayer{Tag{id: 7}, named("s"), Tag{id: 9}})
+	println("elements")
+	borrows(names)
+	println("borrows")
+	inner([]Tag{{id: 1}, {id: 2}, {id: 3}})
+	println("inner")
+	t := Tag{id: 5}
+	once1(&t)
+	println(t.id, "once")
+	among(&t, [](int?){1, none})
+	println("among")
+	made()
+	println("made")
+	stack := Stack{}
+	slices(&stack, Stack{1, 2, 3})
+	println(len(stack), "slices")
+	nested(names, [](int?){1, none, 3})
+	println("nested")
+	same(names)
+	println("same")
+}
