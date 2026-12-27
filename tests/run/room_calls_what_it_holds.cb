@@ -1,0 +1,54 @@
+package main
+
+import "unsafe"
+
+// A function that lies in a room, in a cell or behind any raw pointer is called where it is: a
+// call takes nothing out of the storage.
+type Ring struct {
+	slots [2]unsafe.Room[mutating func(int) int]
+}
+
+func (r Ring) at(i int) unsafe.Ptr[mutating func(int) int] { return unsafe.CellData(&r.slots[i]) }
+
+func (r Ring) direct(i int, n int) int {
+	unsafe { return (*unsafe.CellData(&r.slots[i]))(n) }
+}
+
+func (r Ring) through(i int, n int) int {
+	unsafe { return (*r.at(i))(n) }
+}
+
+type Handler struct {
+	name string
+	run  func(string) string
+}
+
+func main() {
+	r := Ring{}
+	sum := 100
+	unsafe {
+		unsafe.Write(r.at(1), func(n int) int {
+			sum += n
+			return sum
+		})
+	}
+	println(r.direct(1, 1), r.through(1, 2), r.direct(1, 3))
+	unsafe { println((*r.at(1))(4)) }
+
+	h := unsafe.Room[Handler]()
+	mark := "!"
+	unsafe {
+		unsafe.Write(unsafe.CellData(&h), Handler{name: "loud", run: func(s string) string { return s + mark }})
+		println(unsafe.CellData(&h).run("one"))
+		println((*unsafe.CellData(&h)).run("two"), unsafe.CellData(&h).name)
+		println(unsafe.Read(unsafe.CellData(&h)).run("three"))
+	}
+
+	c := unsafe.Cell[func() string](func() string { return "cell" + mark })
+	f := func() string { return "plain" + mark }
+	unsafe {
+		println((*unsafe.CellData(&c))(), (*unsafe.Addr(&f))())
+		drained := unsafe.Read(r.at(1))
+		println(drained(5))
+	}
+}

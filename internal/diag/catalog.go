@@ -6097,10 +6097,10 @@ The names of systems are linux, darwin and wasip1, those of processors amd64, ar
 wasm. A file that is named on the command line is built whatever its name says, so cb
 check net_linux.cb checks that file on any machine.
 `},
-	{TypeArgumentCount, "unsafe.Ptr or unsafe.Cell without its one type argument", `
-Two types of package unsafe take a type argument in brackets: unsafe.Ptr[T], a raw
-pointer to a T, and unsafe.Cell[T], storage for one T. Each takes exactly one, and
-neither is a type without it.
+	{TypeArgumentCount, "unsafe.Ptr, unsafe.Cell or unsafe.Room without its one type argument", `
+Three types of package unsafe take a type argument in brackets: unsafe.Ptr[T], a raw
+pointer to a T, unsafe.Cell[T], storage for one T, and unsafe.Room[T], storage for one T
+that may be empty. Each takes exactly one, and none is a type without it.
 
 Example of the mistake:
 
@@ -6415,6 +6415,26 @@ from a cell:
 
 The zero value of a cell holds the zero value of its T, so a struct with a cell needs no
 more than Counter{}.
+
+unsafe.Room[T] is a cell that may hold nothing, for a container that has no T yet. It is
+made empty, with unsafe.Room[T](), and that is its zero value, whatever T is. A value goes
+in with unsafe.Write and comes out with unsafe.Read, both in an unsafe block:
+
+    type Slot struct {
+        room unsafe.Room[File]
+        full bool
+    }
+
+    func (s inout Slot) Put(f sink File) {
+        unsafe {
+            unsafe.Write(unsafe.CellData(&s.room), f)
+        }
+        s.full = true
+    }
+
+A room does not know whether it is full, so the type that has it keeps that, as full does
+here, and what is left in a room is never freed. Where the T may simply be absent, an
+optional, File?, does all of this without a block.
 
 The block is where the program answers for what the compiler cannot check. Storage that
 is lent for reading is written only where it lies in a cell, and a type that writes

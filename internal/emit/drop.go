@@ -193,13 +193,15 @@ func (e *emitter) finish(state saved, d definition) {
 
 // parts calls do for every part of a struct, a tuple, an array or a value with
 // alternatives at %p that a test accepts, with the address of the part and its type.
-// For a value with alternatives it is the one alternative the value is.
+// For a value with alternatives it is the one alternative the value is. A room has no parts:
+// nobody but the code that fills it knows whether there is a value in it, so what a type that is
+// declared over a room frees is what its cleanup method frees, and nothing after that.
 func (e *emitter) parts(u types.Type, wanted func(t types.Type) bool, do func(at string, t types.Type)) {
 	T := e.p.Types
 	ty := e.ty(u)
 	switch T.Kind(u) {
 	case types.KindStruct:
-		for i := 0; i < T.NumFields(u); i++ {
+		for i := 0; i < T.NumFields(u) && !T.IsRoom(u); i++ {
 			if ft := T.Field(u, i).Type; wanted(ft) {
 				do(e.def("getelementptr inbounds "+ty+", ptr %p, i32 0, i32 "+strconv.Itoa(i)), ft)
 			}

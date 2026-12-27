@@ -1,0 +1,155 @@
+package main
+
+import "unsafe"
+
+// A type with a cleanup method that is declared over a room, or over something that holds rooms: its method
+// runs once for each value, and what the room held is not freed after it. Every room here is empty when it
+// dies, and the text that was in it has been freed by whoever took it out.
+type Row [2]unsafe.Room[string]
+
+func (r inout Row) cleanup() { println("row") }
+
+type List []unsafe.Room[string]
+
+func (r inout List) cleanup() { println("list") }
+
+type Maybe unsafe.Room[string]?
+
+func (r inout Maybe) cleanup() { println("maybe") }
+
+type Table map[int]unsafe.Room[string]
+
+func (r inout Table) cleanup() { println("table") }
+
+type Pair struct {
+	name string
+	room unsafe.Room[string]
+}
+
+func (r inout Pair) cleanup() { println("pair") }
+
+type Deep unsafe.Room[Pair]
+
+func (r inout Deep) cleanup() { println("deep") }
+
+type Shown interface{ show() }
+
+type Slot unsafe.Room[string]
+
+func (s inout Slot) cleanup() { println("slot") }
+
+func (s Slot) show() { println("shown") }
+
+type Gen[T any] unsafe.Room[T]
+
+func (g inout Gen[T]) cleanup() { println("gen") }
+
+func use(r inout unsafe.Room[string], s string) {
+	unsafe {
+		unsafe.Write(unsafe.CellData(&r), "text of " + s)
+		println(unsafe.Read(unsafe.CellData(&r)))
+	}
+}
+
+func room(s string) unsafe.Room[string] {
+	r := unsafe.Room[string]()
+	use(&r, s)
+	return r
+}
+
+func slot(s string) Slot { return Slot(room(s)) }
+
+func array() {
+	r := Row([2]unsafe.Room[string]{room("a"), room("b")})
+	println(len(r))
+}
+
+func slice() {
+	r := List([]unsafe.Room[string]{room("c"), room("d")})
+	println(len(r))
+}
+
+func optional() {
+	r := Maybe(room("e"))
+	println(r == none)
+}
+
+func entries() {
+	r := Table(map[int]unsafe.Room[string]{1: room("f")})
+	println(len(r))
+}
+
+func fields() {
+	p := Pair{name: "n" + "m", room: room("g")}
+	println(p.name)
+}
+
+func deep() {
+	d := Deep(unsafe.Room[Pair]())
+	unsafe {
+		unsafe.Write(unsafe.CellData(&d), Pair{name: "in" + "side", room: room("h")})
+		p := unsafe.Read(unsafe.CellData(&d))
+		println(p.name)
+	}
+	println("deep is empty")
+}
+
+func held() {
+	{
+		s := shared(slot("j"))
+		t := s
+		t.show()
+	}
+	{
+		p := new(slot("k"))
+		p.show()
+	}
+	{
+		var i Shown = slot("l")
+		i.show()
+	}
+	{
+		var a any = slot("m")
+		println(a.(Slot) == none)
+	}
+	{
+		xs := []Slot{slot("n"), slot("o")}
+		xs[0] = slot("p")
+		println(len(xs))
+	}
+	{
+		var o Slot? = slot("q")
+		o = none
+		println(o == none)
+	}
+	{
+		c := make(chan Slot, 2)
+		c <- slot("r")
+	}
+	{
+		s := slot("s")
+		f := func() { s.show() }
+		f()
+		s = slot("t")
+	}
+}
+
+func generic[T any](x sink T) T {
+	g := Gen[T](unsafe.Room[T]())
+	unsafe {
+		unsafe.Write(unsafe.CellData(&g), x)
+		return unsafe.Read(unsafe.CellData(&g))
+	}
+}
+
+func main() {
+	array()
+	slice()
+	optional()
+	entries()
+	fields()
+	deep()
+	held()
+	println(generic("gen" + "eric"))
+	println(generic([]int{1, 2})[1])
+}

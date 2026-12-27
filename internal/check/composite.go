@@ -1265,18 +1265,23 @@ func (c *checker) composite(node int32, hint types.Type) operand {
 	switch T.Under(t) {
 	case types.KindStruct:
 		if T.IsCell(t) {
-			u := c.unsafeName()
-			made := u + ".Cell[" + c.typeName(T.CellElem(t)) + "](v)"
-			if T.IsDefined(t) {
-				made = c.typeName(t) + "(" + made + ")"
-			}
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.InvalidLiteral,
 				Message: "`" + c.typeName(t) + "` has no literal written with braces",
 				Primary: diag.Label{Span: n.Span, Text: "a cell has no fields to list"},
 				Notes:   []string{"a cell is made from the one value it holds, in parentheses"},
-				Help:    []string{"write `" + made + "`, with the value for `v`"},
-			})
+				Help:    []string{"write `" + c.cellMade(t, "v") + "`, with the value for `v`"},
+			}
+			if T.IsRoom(t) {
+				d.Primary.Text = "a room has no fields to list"
+				d.Notes, d.Help = []string{"a room starts empty, and is made with empty parentheses"}, []string{}
+				if c.tree.ListLen(n.B) == 0 {
+					d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.cellMade(t, ""), Text: "make an empty one"}}
+				} else {
+					d.Help = []string{"write `" + c.cellMade(t, "") + "`, and fill the room afterwards, in an `unsafe` block"}
+				}
+			}
+			c.report(d)
 			c.elementsOnly(n.B)
 			return invalid()
 		}

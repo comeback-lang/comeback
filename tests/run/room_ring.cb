@@ -1,0 +1,94 @@
+package main
+
+import "unsafe"
+
+// Token says when it dies. It has no zero value, as no type with a cleanup method has.
+type Token struct{ id int }
+
+func (t inout Token) cleanup() { println("token", t.id, "dies") }
+
+// Ring is a queue of a few values that are kept in the ring itself. A slot is room for a T: it asks
+// for no zero value of T, and nothing on the heap.
+type Ring[T any] struct {
+	slots [3]unsafe.Room[T]
+	first int
+	count int
+}
+
+// Put takes v over, or gives it back where the ring is full.
+func (r inout Ring[T]) Put(v sink T) T? {
+	if r.count == len(r.slots) {
+		return v
+	}
+	at := (r.first + r.count) % len(r.slots)
+	r.count++
+	// SAFETY: the slots that hold a value are the `count` ones from `first` on, and this is none of
+	// them, so nothing is lost that `Write` does not free.
+	unsafe { unsafe.Write(unsafe.CellData(&r.slots[at]), v) }
+	return none
+}
+
+// Take gives the oldest value away.
+func (r inout Ring[T]) Take() T? {
+	if r.count == 0 {
+		return none
+	}
+	at := r.first
+	r.first = (r.first + 1) % len(r.slots)
+	r.count--
+	// SAFETY: the slot holds a value, and is no longer counted among those that do.
+	unsafe { return unsafe.Read(unsafe.CellData(&r.slots[at])) }
+}
+
+// Newest lends the value that was put in last.
+func (r Ring[T]) Newest() T? from r {
+	if r.count == 0 {
+		return none
+	}
+	// SAFETY: this slot holds a value, and `r` is lent for as long as the result lives.
+	unsafe { return *unsafe.CellData(&r.slots[(r.first+r.count-1)%len(r.slots)]) }
+}
+
+// A room frees nothing, so the ring does.
+func (r inout Ring[T]) cleanup() {
+	for r.Take() != none {
+	}
+}
+
+func ring[T any]() Ring[T] {
+	return Ring[T]{slots: [3]unsafe.Room[T]{}, first: 0, count: 0}
+}
+
+func tokens() Ring[Token] {
+	r := ring[Token]()
+	for i := range 5 {
+		if back := r.Put(Token{id: i}) {
+			println("no room for", back.id)
+		}
+	}
+	return r
+}
+
+func main() {
+	r := tokens()
+	println("full")
+	if t := &r.Newest() {
+		println("newest", t.id)
+	}
+	if t := r.Take() {
+		println("taken", t.id)
+	}
+	println("put", r.Put(Token{id: 7}) == none)
+	// The ring is moved with what is in it.
+	moved := r
+	println("moved", moved.count)
+
+	names := ring[string]()
+	for _, name := range []string{"ann", "bob", "cid", "dan"} {
+		println(name, names.Put(name+"!") == none)
+	}
+	for name := names.Take() {
+		println(name)
+	}
+	println("names", names.count)
+}

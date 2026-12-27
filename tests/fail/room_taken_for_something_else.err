@@ -1,0 +1,209 @@
+error[E0206]: `unsafe.Room[Reader]()` makes an empty room, and takes no value
+  at fail/room_taken_for_something_else.cb:21:27
+   |
+21 |     a := unsafe.Room[Reader](r)
+   |                              ^ a room is filled after it was made
+   |
+note: a room that takes a value over as it is made would never free it: a value goes in where the code says so in an `unsafe` block, and that code takes it out again
+help: declare the room, `var room unsafe.Room[Reader]`, and write the value into it: `unsafe.Write(unsafe.CellData(&room), r)`
+help: for storage that holds a value from the start and frees it, there is `unsafe.Cell[Reader](r)`
+
+error[E0503]: `r` is always there: it is of type `unsafe.Room[string]`
+  at fail/room_taken_for_something_else.cb:28:10
+   |
+28 |     if r == none {
+   |        ~ this is `unsafe.Room[string]`
+   |             ^^^^ only an optional, written `T?`, can be compared with `none`
+   |
+note: a room does not know whether it holds a value: the code that owns it does, and keeps that beside the room, in a `bool` or in a count
+help: storage that knows whether it is empty is an optional, `string?`
+
+error[E0503]: `r` is always there: it is of type `unsafe.Room[string]`
+  at fail/room_taken_for_something_else.cb:31:10
+   |
+31 |     if v := r {
+   |             ^ `if v := x` tests whether an optional or a result holds a value
+   |
+note: a room does not know whether it holds a value: the code that owns it does, and keeps that beside the room, in a `bool` or in a count
+help: storage that knows whether it is empty is an optional, `string?`
+
+error[E0503]: `r` is always there, so `or` has nothing to handle
+  at fail/room_taken_for_something_else.cb:34:9
+   |
+34 |     s := r or { unsafe.Room[string]() }
+   |          ~ this is `unsafe.Room[string]`, which is neither an optional nor a result
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `or` handles a value that is missing, or an error
+   |
+note: a room does not know whether it holds a value: the code that owns it does, and keeps that beside the room, in a `bool` or in a count
+help: storage that knows whether it is empty is an optional, `string?`
+help: remove the `or`
+   |
+34 |     s := r or { unsafe.Room[string]() }
+   |            ----------------------------
+
+error[E0206]: `unsafe.Room[int]()` makes an empty room, and takes no value
+  at fail/room_taken_for_something_else.cb:38:24
+   |
+38 |     b := unsafe.Room[int](kept)
+   |                           ^^^^ this is a `Kept`, which is a room already
+   |
+note: `unsafe.Room[int]()` is no conversion: it makes a room of its own each time
+help: where a place takes the room, give it the type `Kept`
+
+error[E0206]: `unsafe.Room[bool]()` makes an empty room, and takes no value
+  at fail/room_taken_for_something_else.cb:39:25
+   |
+39 |     c := unsafe.Room[bool](unsafe.Room[bool]())
+   |                            ^^^^^^^^^^^^^^^^^^^ this is an `unsafe.Room[bool]`, which is a room already
+   |
+note: `unsafe.Room[bool]()` is no conversion: it makes a room of its own each time
+help: use the room as it is
+   |
+39 |     c := unsafe.Room[bool](unsafe.Room[bool]())
+   |                            -------------------
+
+error[E0206]: `unsafe.Room[string]()` makes an empty room, and takes no value
+  at fail/room_taken_for_something_else.cb:40:27
+   |
+40 |     d := unsafe.Room[string](5)
+   |                              ^ a room is filled after it was made
+   |
+note: a room that takes a value over as it is made would never free it: a value goes in where the code says so in an `unsafe` block, and that code takes it out again
+help: declare the room, `var room unsafe.Room[string]`, and write a `string` into it: `unsafe.Write(unsafe.CellData(&room), v)`
+
+error[E0206]: `unsafe.Room[string]()` makes an empty room, and takes no value
+  at fail/room_taken_for_something_else.cb:41:27
+   |
+41 |     e := unsafe.Room[string]("a", "b")
+   |                              ^^^ a room is filled after it was made
+   |
+note: a room that takes a value over as it is made would never free it: a value goes in where the code says so in an `unsafe` block, and that code takes it out again
+help: declare the room, `var room unsafe.Room[string]`, and write the value into it: `unsafe.Write(unsafe.CellData(&room), "a")`
+help: for storage that holds a value from the start and frees it, there is `unsafe.Cell[string]("a")`
+
+error[E0206]: a conversion takes one value, but none was given
+  at fail/room_taken_for_something_else.cb:42:7
+   |
+42 |     f := Kept()
+   |          ^^^^^^ `Kept(x)` converts the one value `x` to `Kept`
+   |
+help: make an empty room, and convert that
+   |
+42 |     f := Kept(unsafe.Room[int]())
+   |               ++++++++++++++++++
+
+error[E0402]: `&kept` lends a `Kept`, but parameter `r` of `plain` is `unsafe.Room[int]`
+  at fail/room_taken_for_something_else.cb:45:8
+   |
+17 | func plain(r inout unsafe.Room[int]) {}
+   |            ~ parameter `r` of `plain` is declared here
+  ...
+45 |     plain(&kept)
+   |           ^^^^^ `kept` is a `Kept`, and it is lent as the place it is
+   |
+note: `&` lends the place itself, and a place has one type. `Kept` and `unsafe.Room[int]` have the same form and are two types: a value goes from one to the other where it is assigned or converted, and a place that is lent stays what it is, since everything that is done through the borrow is done to it
+help: declare parameter `r` of `plain` as `Kept`, or lend a variable of type `unsafe.Room[int]`
+
+error[E0209]: variable `g` is declared and never used
+  at fail/room_taken_for_something_else.cb:47:6
+   |
+47 |     var g unsafe.Room[string] = slot
+   |         ^ nothing reads `g`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+error[E0402]: `slot` is of type `Slot`, but variable `g` is `unsafe.Room[string]`
+  at fail/room_taken_for_something_else.cb:47:30
+   |
+47 |     var g unsafe.Room[string] = slot
+   |           ~~~~~~~~~~~~~~~~~~~ variable `g` is declared here
+   |                                 ^^^^ expected `unsafe.Room[string]`, found `Slot`
+   |
+note: `Slot` has a cleanup method, which runs once for every value of the type, where the value dies. `unsafe.Room[string]` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone
+help: keep it as a `Slot`: `unsafe.Room[string]()` makes a new room and converts nothing, so nothing leads back to the type that `Slot` is declared over
+
+error[E0402]: `unsafe.Room[string]()` is of type `unsafe.Room[string]`, but variable `h` is `Slot?`
+  at fail/room_taken_for_something_else.cb:48:16
+   |
+48 |     var h Slot? = unsafe.Room[string]()
+   |           ~~~~~ variable `h` is declared here
+   |                   ^^^^^^^^^^^^^^^^^^^^^ expected `Slot?`, found `unsafe.Room[string]`
+   |
+note: `Slot` has a cleanup method, which runs once for every value of the type, where the value dies. `unsafe.Room[string]` has the same form and no such method, so the two are told apart everywhere: a value goes from one to the other only where a conversion says so, and never by an assignment, an argument or a result alone. An optional is given a value of the type it holds, `Slot`, and `unsafe.Room[string]` is not that type
+help: write the conversion
+   |
+48 |     var h Slot? = Slot(unsafe.Room[string]())
+   |                   +++++                     +
+
+error[E0209]: variable `i` is declared and never used
+  at fail/room_taken_for_something_else.cb:49:6
+   |
+49 |     var i unsafe.Room[string] = 5
+   |         ^ nothing reads `i`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+error[E1009]: `5` is an integer constant, but variable `i` is `unsafe.Room[string]`
+  at fail/room_taken_for_something_else.cb:49:30
+   |
+49 |     var i unsafe.Room[string] = 5
+   |           ~~~~~~~~~~~~~~~~~~~ variable `i` is declared here
+   |                                 ^ a value is not a room
+   |
+note: a room starts empty, and a value goes into it where the code that owns the room says so: nothing becomes a room by itself
+help: make an empty one, `unsafe.Room[string]()`, and write a `string` into it in an `unsafe` block: `unsafe.Write(unsafe.CellData(&room), v)`, where `room` is the room
+
+error[E0422]: `unsafe.Read` takes a value out of the storage a raw pointer points at, and `r` is of type `unsafe.Room[string]`
+  at fail/room_taken_for_something_else.cb:51:31
+   |
+51 |     unsafe { println(unsafe.Read(r)) }
+   |                                  ^ this is no raw pointer
+   |
+help: for the pointer to what the room holds, write `unsafe.CellData(&r)`
+
+error[E1009]: `unsafe.Room[int]()` is of type `unsafe.Room[int]`, which has no operator `+`
+  at fail/room_taken_for_something_else.cb:52:29
+   |
+52 |     println(unsafe.Room[int]() + 1)
+   |                                ^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: give it a variable first, `room := unsafe.Room[int]()`. Where the room is known to be full, `unsafe.CellData(&room)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E0209]: variable `j` is declared and never used
+  at fail/room_taken_for_something_else.cb:55:6
+   |
+55 |     var j unsafe.Room[string]? = "a"
+   |         ^ nothing reads `j`
+   |
+help: remove the variable, or assign what it would hold to `_` if only the side effect is wanted
+
+error[E1009]: `"a"` is a string, but variable `j` is `unsafe.Room[string]?`
+  at fail/room_taken_for_something_else.cb:55:31
+   |
+55 |     var j unsafe.Room[string]? = "a"
+   |           ~~~~~~~~~~~~~~~~~~~~ variable `j` is declared here
+   |                                  ^^^ a value is not a room
+   |
+note: a room starts empty, and a value goes into it where the code that owns the room says so: nothing becomes a room by itself
+help: make an empty one, `unsafe.Room[string]()`, and write the value into it in an `unsafe` block: `unsafe.Write(unsafe.CellData(&room), "a")`, where `room` is the room
+
+error[E1009]: `at(both).cell` is of type `unsafe.Cell[int]`, which has no operator `-`
+  at fail/room_taken_for_something_else.cb:57:33
+   |
+57 |     unsafe { println(at(both).cell - 1) }
+   |                                    ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&at(both).cell)` is that pointer
+
+error[E1009]: `Both{cell: unsafe.Cell[int](1)}.cell` is of type `unsafe.Cell[int]`, which has no operator `*`
+  at fail/room_taken_for_something_else.cb:58:47
+   |
+58 |     println(Both{cell: unsafe.Cell[int](1)}.cell * 2)
+   |                                                  ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: give what holds it a variable first, `v := Both{cell: unsafe.Cell[int](1)}`. The code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&v.cell)` is that pointer
+
+cb: found 21 errors; run `cb explain E0206` to read more about the first

@@ -1,0 +1,56 @@
+error[E0439]: the package variable `one` would never be cleaned up: it is a `Count`, which has a cleanup method
+  at fail/cell_type_never_cleaned_up.cb:23:5
+   |
+ 9 | func (c inout Count) cleanup() { println("count") }
+   |                      ~~~~~~~ the cleanup method of `Count` is declared here
+  ...
+23 | var one = Count(unsafe.Cell[int](1))
+   |     ^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `two` would never be cleaned up: it is a `Slot`, which has a cleanup method
+  at fail/cell_type_never_cleaned_up.cb:24:5
+   |
+13 | func (s inout Slot) cleanup() { println("slot") }
+   |                     ~~~~~~~ the cleanup method of `Slot` is declared here
+  ...
+24 | var two = Slot(unsafe.Room[int]())
+   |     ^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `three` would never be cleaned up: it holds a `Slot`, which has a cleanup method
+  at fail/cell_type_never_cleaned_up.cb:25:5
+   |
+13 | func (s inout Slot) cleanup() { println("slot") }
+   |                     ~~~~~~~ the cleanup method of `Slot` is declared here
+  ...
+25 | var three = Held{slot: Slot(unsafe.Room[int]())}
+   |     ^^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `five` would never be cleaned up: it is a `Handle`, which has a cleanup method
+  at fail/cell_type_never_cleaned_up.cb:27:5
+   |
+21 | func (h inout Handle) cleanup() { println("handle") }
+   |                       ~~~~~~~ the cleanup method of `Handle` is declared here
+  ...
+27 | var five = Handle(unsafe.Null)
+   |     ^^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+error[E0439]: the package variable `six` would never be cleaned up: it holds a `Handle`, which has a cleanup method
+  at fail/cell_type_never_cleaned_up.cb:28:5
+   |
+21 | func (h inout Handle) cleanup() { println("handle") }
+   |                       ~~~~~~~ the cleanup method of `Handle` is declared here
+  ...
+28 | var six = []Handle{Handle(unsafe.Null)}
+   |     ^^^ a package variable is never freed, so the cleanup method would never run
+   |
+help: keep the value in a variable of `main`, and lend it to the functions that use it: it is then cleaned up when `main` returns
+
+cb: found 5 errors; run `cb explain E0439` to read more about the first

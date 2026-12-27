@@ -1,0 +1,46 @@
+package main
+
+import "unsafe"
+
+// A type that is declared over a room or over a raw pointer may have a cleanup method of its own.
+// What the method reads has its value before a package variable whose value makes and frees such a
+// value.
+type Slot unsafe.Room[int]
+
+func (s inout Slot) cleanup() { println("cleanup sees", *limit, words[1]) }
+
+type Handle unsafe.Ptr[int]
+
+func (h inout Handle) cleanup() { println("handle sees", *limit) }
+
+type Held struct {
+	slot Slot
+	n    int
+}
+
+var one = first()
+var two = Held{slot: Slot(unsafe.Room[int]()), n: 2}.n
+var three = third()
+var limit = new(42)
+var words = list()
+
+func list() []string { return []string{"a", "b"} }
+
+func first() int {
+	s := Slot(unsafe.Room[int]())
+	return size(s)
+}
+
+func size(s Slot) int { return 1 }
+
+func third() int {
+	n := 3
+	h := Handle(unsafe.Addr(&n))
+	return points(h)
+}
+
+func points(h Handle) int { return 3 }
+
+func main() {
+	println(one, two, three)
+}

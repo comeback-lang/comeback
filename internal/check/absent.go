@@ -1167,6 +1167,7 @@ func (c *checker) compareNone(node int32, x operand, y operand) operand {
 			Related: []diag.Label{{Span: c.span(other.node), Text: "this is " + c.kindOf(*other)}},
 		}
 		c.oneValue(&d, other.node, other.typ)
+		c.roomAsked(&d, other.typ)
 		c.stillToCome(&d, other.node, other.typ, func(types.Type) bool { return true })
 		if T.Under(other.typ) == types.KindResult {
 			d.Message = "`" + c.text(other.node) + "` is a result, not an optional: it is " + c.describe(*other)
@@ -1284,6 +1285,7 @@ func (c *checker) orExpr(node int32) operand {
 			Fixes:   []diag.Fix{{Span: source.Span{Start: c.span(n.A).End, End: n.Span.End}, Replacement: "", Text: "remove the `or`"}},
 		}
 		c.oneValue(&d, n.A, x.typ)
+		c.roomAsked(&d, x.typ)
 		if T.IsChan(x.typ) && T.ChanDir(x.typ) != types.ChanSends {
 			at, text := c.span(n.A).Start, c.text(n.A)
 			switch elem := T.Elem(T.Underlying(x.typ)); {
@@ -1951,6 +1953,7 @@ func (c *checker) ifPresent(node int32) {
 				Help:    []string{"Go's form takes a condition after a semicolon, as in `if v := " + c.text(value) + "; v > 0 { ... }`"},
 			}
 			c.oneValue(&d, value, x.typ)
+			c.roomAsked(&d, x.typ)
 			if T.IsBoolean(x.typ) && nl == 1 && !loop {
 				end := c.span(value).End
 				d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: "; " + c.tree.Text(c.tree.ListAt(decl.A, 0)), Text: "to test the value itself, name it as the condition"}}

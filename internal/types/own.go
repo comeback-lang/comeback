@@ -51,6 +51,9 @@ func (t Table) needsDrop(x Type) bool {
 			}
 		}
 	case KindStruct:
+		if n.room {
+			return false // whoever fills a room empties it
+		}
 		for i := 0; i < int(n.count); i++ {
 			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.needsDrop(f.Type) {
 				return true
@@ -94,6 +97,9 @@ func (t Table) zeroCleans(x Type) bool {
 			}
 		}
 	case KindStruct:
+		if n.room {
+			return false
+		}
 		for i := 0; i < int(n.count); i++ {
 			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.zeroCleans(f.Type) {
 				return true
@@ -139,6 +145,9 @@ func (t Table) holdsCleanup(x Type) bool {
 			}
 		}
 	case KindStruct:
+		if n.room {
+			return false
+		}
 		for i := 0; i < int(n.count); i++ {
 			if f := t.fields[int(n.first)+i]; !t.apart(f) && t.holdsCleanup(f.Type) {
 				return true
@@ -337,7 +346,7 @@ func (T Table) ofOneGoroutine(t Type, seen map[Type]bool) bool {
 	case KindResult:
 		return T.ofOneGoroutine(T.Value(t), seen) || T.ofOneGoroutine(T.Err(t), seen)
 	case KindStruct:
-		if T.IsCell(t) {
+		if T.IsCell(t) && !T.IsRoom(t) {
 			return false
 		}
 		for i := 0; i < T.NumFields(t); i++ {

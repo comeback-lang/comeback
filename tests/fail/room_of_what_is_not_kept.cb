@@ -1,0 +1,25 @@
+package main
+
+import (
+	"sync"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+type Slot struct{ held unsafe.Room[Count] }
+
+type Row view struct{ cells []int }
+
+func rows(r unsafe.Room[Row]) {}
+
+func main() {
+	// A cell hides what it holds, since whoever writes it answers for that; a room does not.
+	s := shared(Slot{held: unsafe.Room[Count]()})
+	m := sync.NewMutex(Slot{held: unsafe.Room[Count]()})
+	m.Lock(func(v inout Slot) { println("held") })
+	_ = s
+}

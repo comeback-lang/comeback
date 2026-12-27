@@ -38,7 +38,7 @@ const (
 	ObjBuiltin
 	ObjAbsent  // the predeclared `none`
 	ObjPackage // a package that the file imports, under the name the file knows it by
-	// ObjGeneric is a type that takes a type argument, `unsafe.Ptr` or `unsafe.Cell`:
+	// ObjGeneric is a type that takes a type argument, `unsafe.Ptr`, `unsafe.Cell` or `unsafe.Room`:
 	// Builtin says which. It is a type only with its argument.
 	ObjGeneric
 )
@@ -72,10 +72,11 @@ const (
 	BuiltinSwap
 	BuiltinTake
 
-	// What package `unsafe` holds. The first two are its generic types, and stand in
+	// What package `unsafe` holds. The first three are its generic types, and stand in
 	// an ObjGeneric; the others are its functions.
 	BuiltinPtr
 	BuiltinCell
+	BuiltinRoom
 	BuiltinAddr
 	BuiltinSliceData
 	BuiltinStringData
@@ -115,7 +116,7 @@ var builtinNames = []string{
 	BuiltinPanic: "panic", BuiltinPop: "pop", BuiltinPrint: "print", BuiltinPrintln: "println",
 	BuiltinRecover: "recover", BuiltinReplace: "replace", BuiltinSame: "same", BuiltinShared: "shared",
 	BuiltinSwap: "swap", BuiltinTake: "take",
-	BuiltinPtr: "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinAddr: "unsafe.Addr",
+	BuiltinPtr: "unsafe.Ptr", BuiltinCell: "unsafe.Cell", BuiltinRoom: "unsafe.Room", BuiltinAddr: "unsafe.Addr",
 	BuiltinSliceData: "unsafe.SliceData", BuiltinStringData: "unsafe.StringData",
 	BuiltinAdd: "unsafe.Add", BuiltinSizeof: "unsafe.Sizeof", BuiltinAlignof: "unsafe.Alignof",
 	BuiltinOffsetof: "unsafe.Offsetof", BuiltinRead: "unsafe.Read", BuiltinWrite: "unsafe.Write",

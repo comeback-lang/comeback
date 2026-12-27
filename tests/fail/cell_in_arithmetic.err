@@ -34,4 +34,40 @@ error[E1009]: `c.n` is of type `unsafe.Cell[int64]`, which has no operator `-`
 note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
 help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&c.n)` is that pointer
 
-cb: found 4 errors; run `cb explain E1009` to read more about the first
+error[E1009]: `Counter{}.n` is of type `unsafe.Cell[int64]`, which has no operator `+`
+  at fail/cell_in_arithmetic.cb:23:22
+   |
+23 |     println(Counter{}.n + 3, list()[0].n + 4)
+   |                         ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: give what holds it a variable first, `v := Counter{}`. The code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&v.n)` is that pointer
+
+error[E1009]: `list()[0].n` is of type `unsafe.Cell[int64]`, which has no operator `+`
+  at fail/cell_in_arithmetic.cb:23:39
+   |
+23 |     println(Counter{}.n + 3, list()[0].n + 4)
+   |                                          ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: give what holds it a variable first, `v := list()`. The code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&v[0].n)` is that pointer
+
+error[E1009]: `(m["a"] or { return }).n` is of type `unsafe.Cell[int64]`, which has no operator `+`
+  at fail/cell_in_arithmetic.cb:25:35
+   |
+25 |     println((m["a"] or { return }).n + 5)
+   |                                      ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: borrow the entry first, `v := &m["a"] or { ... }`. The code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&v.n)` is that pointer
+
+error[E1009]: `unsafe.Slice(unsafe.Addr(&c), 1)[0].n` is of type `unsafe.Cell[int64]`, which has no operator `+`
+  at fail/cell_in_arithmetic.cb:27:57
+   |
+27 |     unsafe { println(unsafe.Slice(unsafe.Addr(&c), 1)[0].n + 6) }
+   |                                                            ^ a cell is not read as the value it holds
+   |
+note: a cell is storage that may be written while it is lent for reading, so the compiler cannot say what it holds at any moment: safe code moves a cell, lends it and frees it, and never looks inside
+help: the code that owns the cell reaches what it holds through a raw pointer, in an `unsafe` block: `unsafe.CellData(&unsafe.Slice(unsafe.Addr(&c), 1)[0].n)` is that pointer
+
+cb: found 8 errors; run `cb explain E1009` to read more about the first

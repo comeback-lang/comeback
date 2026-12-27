@@ -1,0 +1,12 @@
+error[E0703]: `r` is used after it was moved
+  at fail/room_moved.cb:10:24
+   |
+ 9 |     keep(r)
+   |          ~ `r` is moved here
+10 |     unsafe { unsafe.Write(unsafe.CellData(&r), 1) }
+   |                           ^^^^^^^^^^^^^^^^^^^ `r` holds no value here
+   |
+note: a cell is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `r` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

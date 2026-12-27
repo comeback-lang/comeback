@@ -11,4 +11,13 @@ func main() {
 	c.n = 5
 	var d unsafe.Cell[int] = 7
 	_, _ = c, d
+	// A place that may stay empty takes a cell as well, and no value.
+	var e unsafe.Cell[int]? = 8
+	var f unsafe.Cell[int] = e
+	var g unsafe.Cell[int]? = "eight"
+	_, _ = f, g
+}
+
+func made(ok bool) unsafe.Cell[int] ! error {
+	return 9
 }

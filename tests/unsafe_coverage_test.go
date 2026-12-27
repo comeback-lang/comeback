@@ -174,6 +174,12 @@ var unsafeRules = []rule{
 		fails:   []string{"cell_read_as_value", "cell_assigned_value", "cell_in_arithmetic", "cell_printed", "cell_selector", "cell_literal", "cell_data_of_no_cell", "cell_data_without_borrow", "cell_data_deref_outside_block", "cell_type_as_value"},
 	},
 	{
+		section: cells,
+		rule:    "`unsafe.Room[T]` is a cell that may hold nothing: it has the layout of a T, starts empty whatever T is, and is never freed by itself. The code that owns it fills it with `unsafe.Write` and empties it with `unsafe.Read`",
+		runs:    []use{{"room_ring", "slots [3]unsafe.Room[T]"}, {"room_ring", "unsafe { unsafe.Write(unsafe.CellData(&r.slots[at]), v) }"}, {"room_ring", "unsafe { return unsafe.Read(unsafe.CellData(&r.slots[at])) }"}, {"room_alone", "lost = unsafe.Room[Token]()"}, {"room_alone", "var spare unsafe.Room[Token]"}, {"room_alone", "func (s Slot) fill(name string) {"}, {"room_calls_what_it_holds", "(*unsafe.CellData(&r.slots[i]))(n)"}, {"room_cleanup_method_reads_package_variable", "var one = first()"}, {"room_under_a_cleanup_method", "type Deep unsafe.Room[Pair]"}},
+		fails:   []string{"room_filled_as_it_is_made", "room_read_as_value", "room_copied", "room_moved", "room_of_what_is_not_kept", "room_taken_for_something_else", "cell_type_never_cleaned_up"},
+	},
+	{
 		section:  cells,
 		rule:     "Critique, finding 1: a value whose type holds a cell is never copied while it is lent: a call, a method, a held receiver, an interface value and its method table, a deferred call, a `...` parameter and every look at the value reach it where it is (the verifier's tests hold MIR to it, and the emitter's test reads the module)",
 		runs:     []use{{"cell_lent_sites", "bump(c)"}, {"cell_lent_sites", "c.Inc()"}, {"cell_lent_sites", "f := c.Inc"}, {"cell_lent_sites", "through(c)"}, {"cell_lent_sites", "twice(i)"}, {"cell_lent_sites", "defer bump(c)"}, {"cell_lent_sites", "bumpEach(cs...)"}, {"cell_lent_sites", "bumpPair(p)"}, {"cell_lent_sites", "array(arr)"}, {"cell_lent_sites", "bump(r)"}, {"cell_in_interface", "n unsafe.Cell[int64]"}, {"cell_wrapped", "println(\"promoted\", w.Value())"}, {"cell_moved_and_held", "defer c.Inc()"}, {"cell_moved_and_held", "apply(c.Inc, 3)"}, {"cell_looked_at", "_ = c"}, {"cell_looked_at", "return s.(int) != none"}, {"cell_looked_at", "println(\"optional\", o == none, o != none)"}, {"atomic_operations", "println(\"lock\", mu.TryLock(), mu.TryLock())"}},

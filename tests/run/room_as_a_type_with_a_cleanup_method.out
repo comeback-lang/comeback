@@ -1,0 +1,33 @@
+given
+  kept
+  a slot dies
+lent
+  looked at
+  a slot dies
+on the heap
+  slot
+  a slot dies
+shared
+  slot slot
+  a slot dies
+optional
+  false false true
+  a slot dies
+  a slot dies
+interface
+  slot
+  a slot dies
+replaced
+  slot
+  a slot dies
+  a slot dies
+generic
+  a slot dies
+deferred
+  before the deferred call
+  kept
+  a slot dies
+elements
+  2
+  a slot dies
+  a slot dies

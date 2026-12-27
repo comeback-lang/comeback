@@ -1,0 +1,87 @@
+package main
+
+import "unsafe"
+
+type Token struct{ id int }
+
+func (t inout Token) cleanup() { println("token", t.id, "dies") }
+
+type Mixed struct {
+	small byte
+	p     *int
+	name  string
+}
+
+// Slot is written through a value that is only lent, as every cell may be.
+type Slot struct {
+	full unsafe.Cell[bool]
+	held unsafe.Room[string]
+}
+
+func (s Slot) fill(name string) {
+	unsafe {
+		if *unsafe.CellData(&s.full) {
+			return
+		}
+		unsafe.Write(unsafe.CellData(&s.held), name)
+		*unsafe.CellData(&s.full) = true
+	}
+}
+
+func (s Slot) len() int {
+	unsafe { return pick(*unsafe.CellData(&s.full), len(*unsafe.CellData(&s.held)), -1) }
+}
+
+func (s inout Slot) cleanup() {
+	unsafe {
+		if *unsafe.CellData(&s.full) {
+			println("empties", unsafe.Read(unsafe.CellData(&s.held)))
+		}
+	}
+}
+
+func pick(first bool, a int, b int) int {
+	if first {
+		return a
+	}
+	return b
+}
+
+// Kept is a type of its own over a room.
+type Kept unsafe.Room[Token]
+
+func size[T any](v T) uintptr { return unsafe.Sizeof(v) }
+
+var spare unsafe.Room[Token]
+
+func main() {
+	// A room is as large as what it is for, and empty, whatever that is.
+	var m unsafe.Room[Mixed]
+	println(unsafe.Sizeof(m) == size(Mixed{small: 1, p: new(2), name: "x"}), unsafe.Alignof(m) == 8)
+	r := unsafe.Room[Token]()
+	unsafe { unsafe.Write(unsafe.CellData(&r), Token{id: 1}) }
+	unsafe { println("holds", (*unsafe.CellData(&r)).id) }
+	t := unsafe.Room[Token]()
+	swap(&r, &t)
+	// SAFETY: the value went with the room.
+	unsafe { println("swapped", unsafe.Read(unsafe.CellData(&t)).id) }
+
+	// Nothing is freed by itself: neither by the end of a room, nor by another one in its place.
+	lost := unsafe.Room[Token]()
+	unsafe { unsafe.Write(unsafe.CellData(&lost), Token{id: 2}) }
+	lost = unsafe.Room[Token]()
+	k := Kept(unsafe.Room[Token]())
+	unsafe { unsafe.Write(unsafe.CellData(&k), Token{id: 3}) }
+	println("kept")
+
+	s := Slot{full: unsafe.Cell[bool](false), held: unsafe.Room[string]()}
+	println(s.len())
+	s.fill("a long name " + "of a slot")
+	s.fill("not taken")
+	println(s.len())
+
+	maybe := [](unsafe.Room[Token]?){none, unsafe.Room[Token]()}
+	println(maybe[0] == none, maybe[1] == none)
+	unsafe { unsafe.Write(unsafe.CellData(&spare), Token{id: 4}) }
+	unsafe { println("spare", unsafe.Read(unsafe.CellData(&spare)).id) }
+}

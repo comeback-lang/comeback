@@ -1,0 +1,14 @@
+package main
+
+import "unsafe"
+
+func keep(r sink unsafe.Room[int]) {}
+
+func same[K comparable](k K) K? { return none }
+
+func main() {
+	r := unsafe.Room[int]()
+	c := clone(r)
+	keep(c)
+	same(r)
+}

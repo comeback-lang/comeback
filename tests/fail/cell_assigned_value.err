@@ -17,4 +17,48 @@ error[E1009]: `7` is an integer constant, but variable `d` is `unsafe.Cell[int]`
 note: a cell is made from the value it holds, in writing: nothing becomes a cell by itself
 help: write `unsafe.Cell[int](7)`
 
-cb: found 2 errors; run `cb explain E1009` to read more about the first
+error[E1009]: `8` is an integer constant, but variable `e` is `unsafe.Cell[int]?`
+  at fail/cell_assigned_value.cb:15:28
+   |
+15 |     var e unsafe.Cell[int]? = 8
+   |           ~~~~~~~~~~~~~~~~~ variable `e` is declared here
+   |                               ^ a value is not a cell
+   |
+note: a cell is made from the value it holds, in writing: nothing becomes a cell by itself
+help: write `unsafe.Cell[int](8)`
+
+error[E0502]: `e` may be absent, but variable `f` is `unsafe.Cell[int]`
+  at fail/cell_assigned_value.cb:16:27
+   |
+15 |     var e unsafe.Cell[int]? = 8
+   |         ~ `e` is declared here, as an `unsafe.Cell[int]?`
+16 |     var f unsafe.Cell[int] = e
+   |                              ^ this is an `unsafe.Cell[int]?`: an `unsafe.Cell[int]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `e or { ... }` gives a value to use in its place, and `if v := e { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+16 |     var f unsafe.Cell[int] = e or return
+   |                                +++++++++
+
+error[E1009]: `"eight"` is a string, but variable `g` is `unsafe.Cell[int]?`
+  at fail/cell_assigned_value.cb:17:28
+   |
+17 |     var g unsafe.Cell[int]? = "eight"
+   |           ~~~~~~~~~~~~~~~~~ variable `g` is declared here
+   |                               ^^^^^^^ a value is not a cell
+   |
+note: a cell is made from the value it holds, in writing: nothing becomes a cell by itself
+help: an `unsafe.Cell[int]` is made from an `int`: `unsafe.Cell[int](v)`
+
+error[E1009]: `9` is an integer constant, but the result of `made` is `unsafe.Cell[int] ! error`
+  at fail/cell_assigned_value.cb:22:9
+   |
+22 |     return 9
+   |            ^ a value is not a cell
+   |
+note: a cell is made from the value it holds, in writing: nothing becomes a cell by itself
+help: write `unsafe.Cell[int](9)`
+
+cb: found 6 errors; run `cb explain E1009` to read more about the first

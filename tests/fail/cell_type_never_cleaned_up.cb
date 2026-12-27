@@ -1,0 +1,30 @@
+package main
+
+import "unsafe"
+
+// A type that is declared over a cell, a room or a raw pointer has a cleanup method of its own here,
+// which would never run for a package variable. What a cell holds is not asked for.
+type Count unsafe.Cell[int]
+
+func (c inout Count) cleanup() { println("count") }
+
+type Slot unsafe.Room[int]
+
+func (s inout Slot) cleanup() { println("slot") }
+
+type Held struct{ slot Slot }
+
+type Lock unsafe.Cell[Held?]
+
+type Handle unsafe.Ptr[int]
+
+func (h inout Handle) cleanup() { println("handle") }
+
+var one = Count(unsafe.Cell[int](1))
+var two = Slot(unsafe.Room[int]())
+var three = Held{slot: Slot(unsafe.Room[int]())}
+var four = Lock(unsafe.Cell[Held?](none))
+var five = Handle(unsafe.Null)
+var six = []Handle{Handle(unsafe.Null)}
+
+func main() { println("main") }

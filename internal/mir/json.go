@@ -107,7 +107,9 @@ func writeTypeJSON(b *strings.Builder, t types.Table, x types.Type) {
 		b.WriteString("]")
 	case types.KindStruct:
 		b.WriteString(",\"cell\":" + boolJSON(t.IsCell(x)) + ",\"fields\":[")
-		for i := 0; i < t.NumFields(x); i++ {
+		// A room is written as a cell without fields: what may lie in it is no value that a
+		// pass knows of, and nothing here reaches it, moves it or frees it.
+		for i := 0; i < t.NumFields(x) && !t.IsRoom(x); i++ {
 			comma(b, i)
 			fd := t.Field(x, i)
 			b.WriteString("{\"name\":" + quoteJSON(fd.Name) + ",\"type\":" + typeJSON(fd.Type) + ",\"embedded\":" + boolJSON(fd.Embedded) + ",\"pkg\":" + itoa(fd.Pkg) + "}")

@@ -121,6 +121,9 @@ func (c *checker) callAs(node int32, f operand) operand {
 		return invalid()
 	case modeType:
 		if T := &c.info.Types; T.IsCell(f.typ) && !T.IsDefined(f.typ) {
+			if T.IsRoom(f.typ) {
+				return c.roomOf(node, f.typ)
+			}
 			return c.cellOf(node, f.typ)
 		}
 		return c.conversion(node, f.typ)

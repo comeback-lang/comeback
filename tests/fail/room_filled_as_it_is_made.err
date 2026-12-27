@@ -1,0 +1,86 @@
+error[E0206]: `unsafe.Room[string]()` makes an empty room, and takes no value
+  at fail/room_filled_as_it_is_made.cb:13:27
+   |
+13 |     a := unsafe.Room[string](name)
+   |                              ^^^^ a room is filled after it was made
+   |
+note: a room that takes a value over as it is made would never free it: a value goes in where the code says so in an `unsafe` block, and that code takes it out again
+help: declare the room, `var r unsafe.Room[string]`, and write the value into it: `unsafe.Write(unsafe.CellData(&r), name)`
+help: for storage that holds a value from the start and frees it, there is `unsafe.Cell[string](name)`
+
+error[E0420]: `unsafe.Room[string]` has no literal written with braces
+  at fail/room_filled_as_it_is_made.cb:14:7
+   |
+14 |     b := unsafe.Room[string]{}
+   |          ^^^^^^^^^^^^^^^^^^^^^ a room has no fields to list
+   |
+note: a room starts empty, and is made with empty parentheses
+help: make an empty one
+   |
+14 |     b := unsafe.Room[string]()
+   |                             ~~
+
+error[E0420]: `Slot` has no literal written with braces
+  at fail/room_filled_as_it_is_made.cb:15:7
+   |
+15 |     c := Slot{"bob"}
+   |          ^^^^^^^^^^^ a room has no fields to list
+   |
+note: a room starts empty, and is made with empty parentheses
+help: write `Slot(unsafe.Room[string]())`, and fill the room afterwards, in an `unsafe` block
+
+error[E1009]: `name`, which is of type `string`, cannot be converted to `Slot`
+  at fail/room_filled_as_it_is_made.cb:16:7
+   |
+16 |     d := Slot(name)
+   |          ^^^^^^^^^^ a value does not become a room by a conversion
+   |
+note: a room starts empty, and a value goes into it where the code that owns the room says so. A type that is defined over a room is converted from an empty one
+help: write `Slot(unsafe.Room[string]())`
+
+error[E1009]: `name` is of type `string`, but field `name` of `Held` is `unsafe.Room[string]`
+  at fail/room_filled_as_it_is_made.cb:17:18
+   |
+17 |     e := Held{name: name}
+   |                     ^^^^ a value is not a room
+   |
+note: a room starts empty, and a value goes into it where the code that owns the room says so: nothing becomes a room by itself
+help: make an empty one, `unsafe.Room[string]()`, and write the value into it in an `unsafe` block: `unsafe.Write(unsafe.CellData(&r), name)`, where `r` is the room
+
+error[E1009]: `"cid"` is a string, but variable `f` is `unsafe.Room[string]`
+  at fail/room_filled_as_it_is_made.cb:18:30
+   |
+18 |     var f unsafe.Room[string] = "cid"
+   |           ~~~~~~~~~~~~~~~~~~~ variable `f` is declared here
+   |                                 ^^^^^ a value is not a room
+   |
+note: a room starts empty, and a value goes into it where the code that owns the room says so: nothing becomes a room by itself
+help: make an empty one, `unsafe.Room[string]()`, and write the value into it in an `unsafe` block: `unsafe.Write(unsafe.CellData(&r), "cid")`, where `r` is the room
+
+error[E1009]: `f` is of type `unsafe.Room[string]`, which `println` cannot write
+  at fail/room_filled_as_it_is_made.cb:19:30
+   |
+19 |     println(a, b, c, d, e.name, f)
+   |                                 ^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&f)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E0214]: `unsafe.Room[string]` is a type, not a value
+  at fail/room_filled_as_it_is_made.cb:20:7
+   |
+20 |     g := unsafe.Room[string]
+   |          ^^^^^^^^^^^^^^^^^^^ a value is needed here
+   |
+help: a room starts empty, and is made with empty parentheses: `unsafe.Room[string]()`
+
+error[E1001]: `unsafe.Room` needs a type argument
+  at fail/room_filled_as_it_is_made.cb:21:7
+   |
+21 |     h := unsafe.Room(name)
+   |          ^^^^^^^^^^^ `unsafe.Room` of what?
+   |
+note: `unsafe.Room[T]` is a cell that may hold nothing: storage for one `T`, which is filled and emptied by the code that owns it and never freed by itself
+help: write the type it holds in brackets, as in `unsafe.Room[int]`
+
+cb: found 9 errors; run `cb explain E0206` to read more about the first

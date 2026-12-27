@@ -34,6 +34,7 @@ func (c *checker) holdPackages() {
 			put(Object{Kind: ObjType, Name: "Pointer", Type: T.Raw(types.Invalid)})
 			put(Object{Kind: ObjGeneric, Name: "Ptr", Builtin: BuiltinPtr})
 			put(Object{Kind: ObjGeneric, Name: "Cell", Builtin: BuiltinCell})
+			put(Object{Kind: ObjGeneric, Name: "Room", Builtin: BuiltinRoom})
 			marker := T.NewNamed("NoShare", 0)
 			T.SetUnderlying(marker, types.NoCopy)
 			T.SetPackage(marker, pkg)
@@ -137,11 +138,14 @@ func (c *checker) instance(node int32, obj int32, args []int32) types.Type {
 		}
 		return types.Invalid
 	}
-	if o.Builtin == BuiltinCell {
+	if o.Builtin == BuiltinCell || o.Builtin == BuiltinRoom {
 		// A cell holds its value in its own bytes, as a field does.
 		elem := c.typeExpr(args[0])
 		if elem == types.Invalid || c.typesDone && c.noCellOfView(c.span(node), elem) {
 			return types.Invalid
+		}
+		if o.Builtin == BuiltinRoom {
+			return c.info.Types.Room(elem)
 		}
 		return c.info.Types.Cell(elem)
 	}
@@ -160,6 +164,9 @@ func (c *checker) instance(node int32, obj int32, args []int32) types.Type {
 func (c *checker) genericIs(b Builtin) string {
 	if b == BuiltinCell {
 		return "`unsafe.Cell[T]` is storage for one `T` that may be written while it is lent for reading"
+	}
+	if b == BuiltinRoom {
+		return "`unsafe.Room[T]` is a cell that may hold nothing: storage for one `T`, which is filled and emptied by the code that owns it and never freed by itself"
 	}
 	return "`unsafe.Ptr[T]` is a raw pointer to a `T`; a raw pointer that does not say what it points at is `unsafe.Pointer`"
 }

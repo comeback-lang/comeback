@@ -228,6 +228,9 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 		}
 		return inside(T.Err(t))
 	case types.KindStruct:
+		if T.IsRoom(t) {
+			return name + " is a room, which may hold nothing: a copy would read what is not there"
+		}
 		if T.IsCell(t) {
 			return name + " is a cell: a copy would read what it holds, which another may be writing while the value is lent for reading"
 		}

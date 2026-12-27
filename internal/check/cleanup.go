@@ -560,16 +560,20 @@ func (c *checker) names(t types.Type) {
 // cleaned adds to found the types with a cleanup method that a value of the type t
 // holds, itself included: the methods that run when such a value dies. What an
 // interface value holds is not known from its type; the declaration that stored it
-// names the type it stored. A raw pointer holds nothing. With inCells unset what a cell holds
-// is left out.
+// names the type it stored. A raw pointer holds nothing, and what a room holds is never
+// freed by itself; a type declared over either may have a cleanup method of its own. With
+// inCells unset what a cell holds is left out.
 func (c *checker) cleaned(t types.Type, inCells bool, seen map[types.Type]bool, found []types.Type) []types.Type {
 	T := &c.info.Types
-	if t == types.Invalid || seen[t] || T.IsRaw(t) || !inCells && T.IsCell(t) {
+	if t == types.Invalid || seen[t] {
 		return found
 	}
 	seen[t] = true
 	if T.HasCleanup(t) {
 		found = append(found, t)
+	}
+	if T.IsRaw(t) || T.IsRoom(t) || !inCells && T.IsCell(t) {
+		return found
 	}
 	u := T.Underlying(t)
 	switch T.Kind(u) {
@@ -1104,6 +1108,9 @@ func (c *checker) cleanupUnsaidIn(node int32, lead string, v types.Type, target 
 		d.Help = []string{"store the values of the call in variables, and convert the one that is `" + c.typeName(v) + "`: `" + c.convName(target) + "(...)`"}
 	} else if c.notOurs(&d, v, target) {
 		// The conversion is another package's to write.
+	} else if c.bareCell(target) {
+		what := c.typeName(target) + "(" + pick(T.IsRoom(target), "", "v") + ")"
+		d.Help = []string{"keep it as " + c.a(v) + ": `" + what + "` makes a new " + pick(T.IsRoom(target), "room", "cell") + " and converts nothing, so nothing leads back to the type that `" + c.typeName(v) + "` is declared over"}
 	} else if wrapped && !gives {
 		why := "`" + c.text(node) + "` cannot give its value away here"
 		if c.isBorrow(node) {

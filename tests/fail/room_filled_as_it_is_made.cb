@@ -1,0 +1,22 @@
+package main
+
+import "unsafe"
+
+type Slot unsafe.Room[string]
+
+type Held struct {
+	name unsafe.Room[string]
+}
+
+func main() {
+	name := "ann"
+	a := unsafe.Room[string](name)
+	b := unsafe.Room[string]{}
+	c := Slot{"bob"}
+	d := Slot(name)
+	e := Held{name: name}
+	var f unsafe.Room[string] = "cid"
+	println(a, b, c, d, e.name, f)
+	g := unsafe.Room[string]
+	h := unsafe.Room(name)
+}

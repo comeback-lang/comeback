@@ -1,0 +1,11 @@
+package main
+
+import "unsafe"
+
+func keep(r sink unsafe.Room[int]) {}
+
+func main() {
+	r := unsafe.Room[int]()
+	keep(r)
+	unsafe { unsafe.Write(unsafe.CellData(&r), 1) }
+}

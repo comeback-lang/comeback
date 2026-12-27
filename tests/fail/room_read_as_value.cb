@@ -1,0 +1,19 @@
+package main
+
+import "unsafe"
+
+func show(name string) { println(name) }
+
+func main() {
+	r := unsafe.Room[string]()
+	n := unsafe.Room[int]()
+	show(r)
+	println(r)
+	println(n + 1)
+	n = 3
+	n++
+	println(r == unsafe.Room[string]())
+	println(r.name)
+	s := string(r)
+	println(s)
+}

@@ -507,6 +507,9 @@ func (c *checker) single(x *operand) {
 			// A cell has no literal, and nothing converts to one: it is made around the
 			// value it starts with.
 			help = "a cell is made around the value it starts with, as in `" + c.text(x.node) + "(v)`"
+			if T.IsRoom(x.typ) {
+				help = "a room starts empty, and is made with empty parentheses: `" + c.text(x.node) + "()`"
+			}
 		}
 		if n := c.tree.Node(c.strip(x.node)); n.Kind == syntax.NodeCall && c.sharedCallee(n.A) {
 			help = "`shared` makes a shared value of a value, and `" + c.typeName(T.Elem(T.Underlying(x.typ))) + "` is a type: write the value that is shared there"
@@ -3013,6 +3016,8 @@ func (c *checker) converted(node int32, target types.Type) operand {
 		}
 		if made := c.cursorMade(target, c.valuesIn(n.B)); len(made) > 0 {
 			d.Help = made
+		} else if count == 0 && T.IsRoom(target) {
+			d.Fixes = []diag.Fix{{Span: n.Span, Replacement: c.cellMade(target, ""), Text: "make an empty room, and convert that"}}
 		} else if count > 1 && T.Under(target) == types.KindStruct {
 			d.Help = []string{"to build " + c.a(target) + " from its parts, write a literal with braces: `" + c.text(n.A) + "{...}`"}
 		}
@@ -3172,17 +3177,19 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			}
 		}
 		if T.IsCell(x.typ) && !T.IsCell(target) {
-			d.Primary.Text = "a cell is not read as the value it holds"
+			d.Primary.Text = c.cellUnread(x.typ)
 			d.Code = diag.CellUse
 			d.Notes, d.Help = c.cellIs(arg)
 		}
 		if T.IsCell(target) && !T.IsCell(x.typ) {
-			u := c.unsafeName()
-			made := u + ".Cell[" + c.typeName(T.CellElem(target)) + "](" + c.text(arg) + ")"
 			d.Code = diag.CellUse
 			d.Primary.Text = "a value does not become a cell by a conversion"
-			d.Notes = []string{"a cell is made from the value it holds with `" + u + ".Cell[T](v)`, which is no conversion: the cell is a new value that takes `v` over. A type that is defined over a cell is converted from a cell"}
-			d.Help = []string{"write `" + c.typeName(target) + "(" + made + ")`"}
+			d.Notes = []string{"a cell is made from the value it holds with `" + c.unsafeName() + ".Cell[T](v)`, which is no conversion: the cell is a new value that takes `v` over. A type that is defined over a cell is converted from a cell"}
+			if T.IsRoom(target) {
+				d.Primary.Text = "a value does not become a room by a conversion"
+				d.Notes = []string{"a room starts empty, and a value goes into it where the code that owns the room says so. A type that is defined over a room is converted from an empty one"}
+			}
+			d.Help = []string{"write `" + c.cellMade(target, c.text(arg)) + "`"}
 		}
 		if T.IsInterface(x.typ) && !T.IsInterface(target) && !c.wraps(target) {
 			d.Notes = []string{c.a(x.typ) + " holds a value of a type that is known only when the program runs, so a conversion cannot say what to do when it is not " + c.a(target)}

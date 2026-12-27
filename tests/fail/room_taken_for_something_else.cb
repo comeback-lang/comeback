@@ -1,0 +1,59 @@
+package main
+
+import "unsafe"
+
+type Reader struct{ buf []byte }
+
+type Kept unsafe.Room[int]
+
+type Slot unsafe.Room[string]
+
+func (s inout Slot) cleanup() { println("slot") }
+
+type Both struct{ cell unsafe.Cell[int] }
+
+func at(b Both) unsafe.Ptr[Both] { return unsafe.Addr(&b) }
+
+func plain(r inout unsafe.Room[int]) {}
+
+func hold(r sink Reader) {
+	// The name `r` is in use, so the help gives the room another one.
+	a := unsafe.Room[Reader](r)
+}
+
+func main() {
+	r := unsafe.Room[string]()
+
+	// It is no optional.
+	if r == none {
+		println("empty")
+	}
+	if v := r {
+		println("full")
+	}
+	s := r or { unsafe.Room[string]() }
+
+	// It is not made from what it is to hold, nor from another room.
+	kept := Kept(unsafe.Room[int]())
+	b := unsafe.Room[int](kept)
+	c := unsafe.Room[bool](unsafe.Room[bool]())
+	d := unsafe.Room[string](5)
+	e := unsafe.Room[string]("a", "b")
+	f := Kept()
+
+	// Nothing leads back to the type that another one is declared over.
+	plain(&kept)
+	slot := Slot(unsafe.Room[string]())
+	var g unsafe.Room[string] = slot
+	var h Slot? = unsafe.Room[string]()
+	var i unsafe.Room[string] = 5
+
+	unsafe { println(unsafe.Read(r)) }
+	println(unsafe.Room[int]() + 1)
+
+	// An optional of a room is no room, and what a raw pointer leads to is where it is.
+	var j unsafe.Room[string]? = "a"
+	both := Both{cell: unsafe.Cell[int](1)}
+	unsafe { println(at(both).cell - 1) }
+	println(Both{cell: unsafe.Cell[int](1)}.cell * 2)
+}

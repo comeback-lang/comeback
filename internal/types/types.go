@@ -265,6 +265,7 @@ type info struct {
 	pkg      int32   // Named: the package that declares it, plus one; 0 for a predeclared type
 	methods  int32   // Named: the first method in Table.methods, or -1
 	cell     bool    // Struct: the type is an `unsafe.Cell[T]`, whose one field is the T
+	room     bool    // Struct: the cell is an `unsafe.Room[T]`, which may hold nothing
 	view     bool    // Struct: it is a `view struct`, which may hold borrows
 	filled   bool    // Struct: its one field is an integer that is never 0 (see Filled)
 	ofC      uint8   // Named: a type of package `c`, or a type defined over one (see OfC)
@@ -1234,6 +1235,24 @@ func (t *Table) Cell(elem Type) Type {
 	return t.add(info{kind: KindStruct, first: first, count: 1, cell: true}, key)
 }
 
+// Room returns the type `unsafe.Room[T]`: a cell that may hold nothing. It has the layout of a T
+// and starts as zero bytes, whatever T is, and it is never freed by itself: only the code that
+// fills it knows whether there is a T in it.
+func (t *Table) Room(elem Type) Type {
+	key := "room" + id(elem)
+	if found, ok := t.interned[key]; ok {
+		return found
+	}
+	first := int32(len(t.fields))
+	t.fields = append(t.fields, Field{Type: elem})
+	return t.add(info{kind: KindStruct, first: first, count: 1, cell: true, room: true}, key)
+}
+
+// IsRoom reports whether x is an `unsafe.Room[T]`, or a type defined over one. Each is a cell.
+func (t Table) IsRoom(x Type) bool {
+	return x != Invalid && t.types[t.Underlying(x)].room
+}
+
 // CellElem returns the type that a cell holds: the T of `unsafe.Cell[T]`.
 func (t Table) CellElem(x Type) Type {
 	if !t.IsCell(x) {
@@ -1962,7 +1981,11 @@ func (t Table) text(x Type, brief bool) string {
 		return "interface{ " + strings.Join(parts, "; ") + " }"
 	case KindStruct:
 		if n.cell {
-			return t.held() + ".Cell[" + t.part(t.fields[n.first].Type, brief) + "]"
+			name := ".Cell["
+			if n.room {
+				name = ".Room["
+			}
+			return t.held() + name + t.part(t.fields[n.first].Type, brief) + "]"
 		}
 		word := "struct"
 		if n.view {
@@ -2514,6 +2537,9 @@ func (t Table) hasZero(x Type) bool {
 	case KindStruct:
 		if n.filled {
 			return false
+		}
+		if n.room {
+			return true // a room without a value in it
 		}
 		for i := 0; i < int(n.count); i++ {
 			f := t.fields[int(n.first)+i]

@@ -435,6 +435,8 @@ func (c *checker) rawCall(node int32, b Builtin) operand {
 			help = []string{"a window of a slice is written `" + text + "[a:b]`, and is checked", "for the pointer to its first element, write `" + u + ".SliceData(&" + text + ")`"}
 		case T.Under(p.typ) == types.KindSlice && p.mode == modeVar && p.root != 0:
 			help = []string{"for the pointer to its first element, write `" + u + ".SliceData(&" + text + ")`"}
+		case T.IsCell(p.typ) && p.mode == modeVar && p.root != 0:
+			help = []string{"for the pointer to what the " + pick(T.IsRoom(p.typ), "room", "cell") + " holds, write `" + u + ".CellData(&" + text + ")`"}
 		case p.mode == modeVar && p.root != 0:
 			help = []string{"for a raw pointer to `" + text + "`, write `" + u + ".Addr(&" + text + ")`"}
 		}

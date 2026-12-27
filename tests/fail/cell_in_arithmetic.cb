@@ -12,4 +12,17 @@ func main() {
 	c.n++
 	c.n += 2
 	println(total, -c.n)
+	places()
+}
+
+func list() []Counter { return []Counter{Counter{}} }
+
+// The help says how each of these is reached: a cell that no variable holds yet, one that lies in an
+// element or in an entry of a map, and one behind a raw pointer.
+func places() {
+	println(Counter{}.n + 3, list()[0].n + 4)
+	m := map[string]Counter{"a": Counter{}}
+	println((m["a"] or { return }).n + 5)
+	c := Counter{}
+	unsafe { println(unsafe.Slice(unsafe.Addr(&c), 1)[0].n + 6) }
 }

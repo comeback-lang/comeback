@@ -454,6 +454,9 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 		}
 		return made
 	case KindStruct:
+		if n.room {
+			return t.Room(t.remake(t.fields[n.first].Type, params, args, plainly))
+		}
 		if n.cell {
 			return t.Cell(t.remake(t.fields[n.first].Type, params, args, plainly))
 		}

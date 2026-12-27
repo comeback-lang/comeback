@@ -807,8 +807,8 @@ func (l *lowerer) staysPut(node int32) bool {
 // staysUnder reports whether an expression is a part that cannot be moved out of the
 // value it is a part of, also where no variable holds that value: an element of an
 // array, as `mk().list[i]`, a field of a value with a cleanup method, what a shared value
-// leads to, and any part of these. Every other field can be moved out of what the
-// expression made.
+// or a raw pointer leads to, and any part of these. Every other field can be moved out of
+// what the expression made.
 func (l *lowerer) staysUnder(node int32) bool {
 	T := &l.info.Types
 	for l.partUnder(node) {
@@ -819,13 +819,14 @@ func (l *lowerer) staysUnder(node int32) bool {
 		case syntax.NodeCall:
 			node = l.tree.ListAt(n.B, 0)
 		case syntax.NodeSelector:
-			if _, lent := l.borrowing(node); lent || T.IsShared(l.typeOf(n.A)) || l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) || l.madeWithCleanup(n.A) {
+			if _, lent := l.borrowing(node); lent || T.IsShared(l.typeOf(n.A)) || T.IsRaw(l.typeOf(n.A)) || l.cleanedWhole(l.typeOf(n.A), l.selection(l.info.Sel[node])) || l.madeWithCleanup(n.A) {
 				return true
 			}
 			node = n.A
 		default:
-			// `*c` is left: what a shared value leads to has other owners too.
-			if T.IsShared(l.typeOf(n.A)) {
+			// `*c` is left: what a shared value leads to has other owners too, and what a raw
+			// pointer leads to is owned elsewhere.
+			if T.IsShared(l.typeOf(n.A)) || T.IsRaw(l.typeOf(n.A)) {
 				return true
 			}
 			node = n.A
@@ -1193,6 +1194,13 @@ func (l *lowerer) builtin(node int32, b check.Builtin) []mir.Operand {
 		// The address of what the cell holds, which is its one field.
 		place, _ := l.commit(l.pathFor(arg(0), false))
 		return []mir.Operand{l.compute(l.typeOf(node), mir.Stmt{Rv: mir.RvAddr, Base: mir.Field(place, 0)}, span)}
+	case check.BuiltinRoom:
+		// An empty room is held in a temporary as a cell is, so that a conversion to a type
+		// with a cleanup method finds a value to take over: that type has no zero value.
+		t := l.typeOf(node)
+		result := mir.LocalPlace(l.temp(t, span))
+		l.use(result, mir.Zero(t), span)
+		return []mir.Operand{mir.Copy(result, t)}
 	case check.BuiltinCell:
 		// A new cell around the value, which it takes over.
 		t := l.typeOf(node)

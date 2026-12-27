@@ -1,0 +1,26 @@
+error[E1503]: a cell cannot hold a view
+  at fail/room_of_what_is_not_kept.cb:17:13
+   |
+15 | type Row view struct{ cells []int }
+   |      ~~~ `Row` is declared here, as a `view struct`
+16 |
+17 | func rows(r unsafe.Room[Row]) {}
+   |             ^^^^^^^^^^^^^^^^ a `Row` refers to values that live elsewhere
+   |
+note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a cell can be kept anywhere, and is written while it is lent, so that nothing tells what the view in it borrows
+help: to keep the data, declare a struct that owns it, and give `Row` a method that returns one: `Own`, by convention, which copies what the view borrows with `clone`
+
+error[E1606]: a `Slot` cannot be shared
+  at fail/room_of_what_is_not_kept.cb:21:14
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+21 |     s := shared(Slot{held: unsafe.Room[Count]()})
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Slot` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+cb: found 2 errors; run `cb explain E1503` to read more about the first

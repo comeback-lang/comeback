@@ -170,6 +170,7 @@ func TestSubst(t *testing.T) {
 		{"a result", T.Result(p, c.celsius), T.Result(Int, c.celsius)},
 		{"a raw pointer", T.Raw(p), T.Raw(Int)},
 		{"a cell", T.Cell(p), T.Cell(Int)},
+		{"a room", T.Room(p), T.Room(Int)},
 		{"a struct", T.Struct([]Field{{Name: "v", Type: p, Pkg: 2}, {Name: "E", Type: q, Embedded: true}}),
 			T.Struct([]Field{{Name: "v", Type: Int, Pkg: 2}, {Name: "E", Type: T.Slice(String), Embedded: true}})},
 		{"a function", less, T.Func([]Type{Int}, []Mode{}, []bool{}, false, T.Tuple([]Type{Bool}))},

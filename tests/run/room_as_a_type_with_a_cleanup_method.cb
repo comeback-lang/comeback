@@ -1,0 +1,73 @@
+package main
+
+import "unsafe"
+
+// Slot is a room that says when it dies. The type has no zero value, so an empty room that is made
+// where a Slot is wanted has to be one from its first moment.
+type Slot unsafe.Room[int]
+
+func (s inout Slot) cleanup() { println("  a slot dies") }
+
+func (s Slot) Name() string { return "slot" }
+
+type Named interface { Name() string }
+
+func keep(s sink Slot) { println("  kept") }
+
+func look(s Slot) { println("  looked at") }
+
+func pass[T any](v sink T) T { return v }
+
+func maybe(ok bool) Slot? {
+	if !ok {
+		return none
+	}
+	return Slot(unsafe.Room[int]())
+}
+
+func later() {
+	defer keep(Slot(unsafe.Room[int]()))
+	println("  before the deferred call")
+}
+
+func main() {
+	println("given")
+	keep(Slot(unsafe.Room[int]()))
+	println("lent")
+	look(Slot(unsafe.Room[int]()))
+	println("on the heap")
+	{
+		p := new(Slot(unsafe.Room[int]()))
+		println(" ", p.Name())
+	}
+	println("shared")
+	{
+		p := shared(Slot(unsafe.Room[int]()))
+		q := p
+		println(" ", p.Name(), q.Name())
+	}
+	println("optional")
+	{
+		var s Slot? = Slot(unsafe.Room[int]())
+		println(" ", s == none, maybe(true) == none, maybe(false) == none)
+	}
+	println("interface")
+	{
+		var n Named = Slot(unsafe.Room[int]())
+		println(" ", n.Name())
+	}
+	println("replaced")
+	{
+		s := Slot(unsafe.Room[int]())
+		old := replace(&s, Slot(unsafe.Room[int]()))
+		println(" ", old.Name())
+	}
+	println("generic")
+	_ = pass(Slot(unsafe.Room[int]()))
+	println("deferred")
+	later()
+	println("elements")
+	xs := []Slot{Slot(unsafe.Room[int]())}
+	xs = append(xs, Slot(unsafe.Room[int]()))
+	println(" ", len(xs))
+}

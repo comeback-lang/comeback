@@ -1,0 +1,79 @@
+error[E1009]: `r` is of type `unsafe.Room[string]`, but parameter `name` of `show` is `string`
+  at fail/room_read_as_value.cb:10:7
+   |
+ 5 | func show(name string) { println(name) }
+   |           ~~~~ parameter `name` of `show` is declared here
+  ...
+10 |     show(r)
+   |          ^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&r)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E1009]: `r` is of type `unsafe.Room[string]`, which `println` cannot write
+  at fail/room_read_as_value.cb:11:10
+   |
+11 |     println(r)
+   |             ^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&r)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E1009]: `n` is of type `unsafe.Room[int]`, which has no operator `+`
+  at fail/room_read_as_value.cb:12:12
+   |
+12 |     println(n + 1)
+   |               ^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&n)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E1009]: `3` is an integer constant, but variable `n` is `unsafe.Room[int]`
+  at fail/room_read_as_value.cb:13:6
+   |
+ 9 |     n := unsafe.Room[int]()
+   |     ~ variable `n` is declared here
+  ...
+13 |     n = 3
+   |         ^ a value is not a room
+   |
+note: a room starts empty, and a value goes into it where the code that owns the room says so: nothing becomes a room by itself
+help: make an empty one, `unsafe.Room[int]()`, and write the value into it in an `unsafe` block: `unsafe.Write(unsafe.CellData(&room), 3)`, where `room` is the room
+
+error[E1009]: `n` is of type `unsafe.Room[int]`, which has no operator `++`
+  at fail/room_read_as_value.cb:14:2
+   |
+14 |     n++
+   |     ^^^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&n)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E1009]: `r` is of type `unsafe.Room[string]`, which has no operator `==`
+  at fail/room_read_as_value.cb:15:12
+   |
+15 |     println(r == unsafe.Room[string]())
+   |               ^^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&r)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E1009]: `unsafe.Room[string]` has no field or method `name`
+  at fail/room_read_as_value.cb:16:12
+   |
+16 |     println(r.name)
+   |               ^^^^ a cell does not show what it holds
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&r)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+error[E1009]: `r`, which is of type `unsafe.Room[string]`, cannot be converted to `string`
+  at fail/room_read_as_value.cb:17:7
+   |
+17 |     s := string(r)
+   |          ^^^^^^^^^ a room is not read as the value it may hold
+   |
+note: a room is a cell that may hold nothing, and only the code that fills it knows when there is a value in it: safe code moves a room and lends it, and never looks inside
+help: where the room is known to be full, `unsafe.CellData(&r)` is the raw pointer to the value: `unsafe.Read` takes the value out, and `*p` reaches it where it is, both in an `unsafe` block
+
+cb: found 8 errors; run `cb explain E1009` to read more about the first
