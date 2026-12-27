@@ -33,7 +33,7 @@ error[E0818]: `p` is given another value after a goroutine took it over
    |     ^^^^^^^^^ this does not reach the goroutine, which goes on with the value it has
    |
 note: a `Page` is moved and not copied, so a goroutine that may run when the function has returned takes the variable over
-note: `grow` takes its receiver as `inout`. In Go that is a pointer receiver, and the goroutine shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+note: `grow` takes its receiver as `inout`. In Go that is a pointer receiver, and the goroutine shares the variable: this program may behave differently there, and cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the goroutine is started, and use that there: `mine := p`
 help: where the goroutine is meant to have the last value, start it after the last change of `p`
 

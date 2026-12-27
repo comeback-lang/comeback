@@ -54,9 +54,10 @@ func laterOwned(f sink once func(), way int) {
 
 func lent() {
 	f := File{name: "lent"}
+	mine := f // another value for `f` does not reach the literal, so the first has its own name
 	g := File{name: "read"}
 	defer run(func() {
-		eat(f)
+		eat(mine)
 		println("read when it runs:", g.name)
 	})
 	g.name = "changed"

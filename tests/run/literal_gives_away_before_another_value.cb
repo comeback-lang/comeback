@@ -1,0 +1,121 @@
+package main
+
+// A function literal that gives a variable away has it from where it is written. Once the
+// literal has run for the last time, the variable is given another value freely.
+
+type File struct {
+	name string
+	fd   []int
+}
+
+func (f inout File) cleanup() { println("cleanup", f.name) }
+
+func (f sink File) Close() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, fd: []int{1}} }
+
+type Pair struct {
+	a File
+	b File
+}
+
+func run(f once func()) { f() }
+
+func passed() {
+	f := open("a")
+	run(func() { f.Close() })
+	f = open("b")
+	println("has", f.name)
+}
+
+func held() {
+	f := open("c")
+	g := func() { f.Close() }
+	g()
+	f = open("d")
+	println("has", f.name)
+}
+
+func turns() {
+	f := open("e")
+	for i := range 3 {
+		g := func() { f.Close() }
+		if i == 1 {
+			println("the second turn")
+		}
+		g()
+		f = open("next")
+	}
+	println("has", f.name)
+}
+
+func nested() {
+	f := open("g")
+	func() {
+		g := func() { f.Close() }
+		g()
+	}()
+	f = open("h")
+	println("has", f.name)
+}
+
+func otherPart() {
+	p := Pair{a: open("i"), b: open("j")}
+	g := func() { p.a.Close() }
+	p.b = open("k")
+	println("has", p.b.name)
+	g()
+}
+
+func either(first bool) {
+	f := open("l")
+	g := func() { f.Close() }
+	if first {
+		g()
+		f = open("m")
+		println("has", f.name)
+		return
+	}
+	println("waits")
+	g()
+}
+
+// The receiver of a method value is worked out where the value is written, as in Go.
+func bound() {
+	f := open("n")
+	g := f.Close
+	f = open("o")
+	println("has", f.name)
+	g()
+}
+
+// A deferred literal runs with the variable as the function leaves it.
+func deferred() {
+	f := open("p")
+	defer func() { f.Close() }()
+	f = open("q")
+	println("has", f.name)
+}
+
+// What the message on another value offers: the first value has a name of its own.
+func named() {
+	f := open("r")
+	mine := f
+	g := func() { mine.Close() }
+	f = open("s")
+	println("has", f.name)
+	g()
+}
+
+func main() {
+	passed()
+	named()
+	held()
+	turns()
+	nested()
+	otherPart()
+	either(true)
+	either(false)
+	bound()
+	deferred()
+}

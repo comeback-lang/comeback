@@ -275,6 +275,14 @@ func (o *oracleTally) judge(t *testing.T, name string, p mir.Program, mv []model
 		if m.name != f.Name {
 			t.Fatalf("%s: function %d is %s for cb and %s for the model", name, i, f.Name, m.name)
 		}
+		if m.kind == "accept" && len(codes) == 1 && codes[0] == diag.CopyHeldApart {
+			// The model has no rule for a change that a function literal does not see. A program
+			// with one is as safe as any other: it does another thing than in Go.
+			o.outside["a change that a function literal does not see"]++
+			inScope = false
+			rejects = true
+			continue
+		}
 		cb := "accepts"
 		if len(codes) > 0 {
 			cb = "rejects with " + strings.Join(codes, ", ")

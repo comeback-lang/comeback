@@ -1,0 +1,109 @@
+error[E0818]: `f` is given another value after a function literal took it over
+  at fail/held_literal_took_variable_that_gets_another_value.cb:27:2
+   |
+26 |     g := func() { f.Close() }
+   |          ~~~~ this literal gives `f` away, so it takes it over here
+27 |     f = open("b")
+   |     ^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+28 |     println(f.name)
+29 |     g()
+   |     ~~~ and it may run here, afterwards
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := f`
+help: where the function literal is meant to have the last value, make it after the last change of `f`
+
+error[E0818]: `f` is given another value after a function literal took it over
+  at fail/held_literal_took_variable_that_gets_another_value.cb:35:2
+   |
+34 |     defer run(func() { f.Close() })
+   |     ~~~~~ and it may run when the function returns
+   |               ~~~~ this literal gives `f` away, so it takes it over here
+35 |     f = open("d")
+   |     ^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := f`
+help: where the function literal is meant to have the last value, make it after the last change of `f`
+
+error[E0818]: `p.a` is given another value after a function literal took it over
+  at fail/held_literal_took_variable_that_gets_another_value.cb:42:2
+   |
+41 |     g := func() { p.a.Close() }
+   |          ~~~~ this literal gives `p.a` away, so it takes it over here
+42 |     p.a = open("g")
+   |     ^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+43 |     println(p.a.name)
+44 |     g()
+   |     ~~~ and it may run here, afterwards
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p.a`
+help: where the function literal is meant to have the last value, make it after the last change of `p.a`
+
+error[E0818]: `h` is given another value after a function literal took it over
+  at fail/held_literal_took_variable_that_gets_another_value.cb:51:3
+   |
+49 |     g := func() { h.Close() }
+   |          ~~~~ this literal gives `h` away, so it takes it over here
+50 |     if again {
+51 |         h = open("i")
+   |         ^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+52 |     }
+53 |     g()
+   |     ~~~ and it may run here, afterwards
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := h`
+help: where the function literal is meant to have the last value, make it after the last change of `h`
+
+error[E0818]: `n` is given another value after a function literal took it over
+  at fail/held_literal_took_variable_that_gets_another_value.cb:62:4
+   |
+60 |         g := func() { n.Close() }
+   |              ~~~~ this literal gives `n` away, so it takes it over here
+61 |         if i == 1 {
+62 |             n = open("k")
+   |             ^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+  ...
+65 |         g()
+   |         ~~~ and it may run here, afterwards
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := n`
+help: where the function literal is meant to have the last value, make it after the last change of `n`
+
+error[E0818]: `m` is given another value after a function literal took it over
+  at fail/held_literal_took_variable_that_gets_another_value.cb:73:2
+   |
+71 |     g := func() { m.Close() }
+   |          ~~~~ this literal gives `m` away, so it takes it over here
+72 |     defer func() { g() }()
+   |     ~~~~~ and it may run when the function returns
+73 |     m = open("m")
+   |     ^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := m`
+help: where the function literal is meant to have the last value, make it after the last change of `m`
+
+error[E0818]: `q` is given another value after a function literal took it over
+  at fail/held_literal_took_variable_that_gets_another_value.cb:85:3
+   |
+84 |     two(func() { q.Close() }, n or {
+   |         ~~~~ this literal gives `q` away, so it takes it over here, before the rest of the statement is worked out
+85 |         q = open("r")
+   |         ^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
+   |
+note: a `File` is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
+help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := q`
+help: where the function literal is meant to have the last value, make it after the last change of `q`
+
+cb: found 7 errors; run `cb explain E0818` to read more about the first

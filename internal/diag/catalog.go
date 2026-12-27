@@ -5090,6 +5090,17 @@ literal would see it in Go, and here goes on with the first one:
 
 Give the first value a name of its own, full := batch, and use that one in the literal.
 
+A literal that gives a variable away takes it over as well, also one that is only held in a
+variable or passed to a function. Another value is the same mistake as long as the literal
+may still run:
+
+    f := open("a")
+    done := func() { f.Close() }
+    f = open("b")
+    done()
+
+This closes the first file, and in Go it closes the second.
+
 A literal that a goroutine runs is one of these: go func() { n++ }() changes a copy of n,
 and the function that started it never sees the change. The same is said of go c.count(),
 where count changes its receiver and c is copied. What two goroutines change together lies

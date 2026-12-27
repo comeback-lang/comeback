@@ -35,7 +35,9 @@ import (
 //
 // A literal like that takes a variable of a move type over. The function cannot use what the
 // variable held any more, but it can give the variable another value, which the literal does not
-// see: in Go it would. So that is followed like an assignment after a copy that is only read.
+// see: in Go it would. So that is followed like an assignment after a copy that is only read. A
+// literal that is not kept, and gives the variable away, has it from where it is written as well: for
+// that one another value counts where the literal is used afterwards.
 //
 // Two more forms have the same difference. A method value that is kept holds a copy of
 // its receiver; when the method takes the receiver as `inout`, Go's method value shares
@@ -58,6 +60,9 @@ type kept struct {
 	started bool
 	shipped bool
 	moved   bool // the literal took the variable over, and another value of it is what can differ
+	// hands is set for a literal that is not kept and gives the variable away: the local that hands it the
+	// value, plus one. The literal has the value from where it is written, and may run until its last use.
+	hands int32
 	// late is set for a copy that a deferred literal makes, of a variable that it borrows: it is made
 	// when the function ends, so only what runs or is read later than that can tell. again is the
 	// place in the list of the same copy as the next run of the function that is checked finds it,
@@ -159,9 +164,11 @@ type strayed struct {
 	writes bool
 	made   source.Span
 	user   int32
-	bound  bool // the use is a method value that is made
-	runs   bool // the use is a goroutine that is started, whose method changes its receiver
-	gone   bool // the variable is given away there, so nothing uses it later
+	bound  bool        // the use is a method value that is made
+	runs   bool        // the use is a goroutine that is started, whose method changes its receiver
+	last   source.Span // where the literal is used afterwards, for one that is not kept
+	defers bool        // it is a deferred call that uses it there
+	gone   bool        // the variable is given away there, so nothing uses it later
 }
 
 // firstWrite returns where a function assigns one of its parameters, or no span.
@@ -450,6 +457,9 @@ func (c *checker) copies() {
 			if s, ok := ls.stmtAt(b, j); ok {
 				if s.Kind == mir.StmtAssign && (s.Rv == mir.RvClosure || s.Rv == mir.RvDefer) {
 					found, late = c.held(s.Func, unslotted(given, s), s.Rv == mir.RvClosure && s.Flag, s.Span, 0), s.Rv == mir.RvDefer
+					if s.Rv == mir.RvClosure && !s.Flag {
+						found = append(found, c.handed(s, given)...)
+					}
 				}
 			} else if t := block.Term; t.Kind == mir.TermCall {
 				found = c.held(t.Func, throughSlots(given, t.Args), false, t.Span, 0)
@@ -661,9 +671,19 @@ func (c *checker) copies() {
 					}
 					if k.moved {
 						// Nothing but another value can stand there.
-						if a.how == accWrite && !holder {
-							found = append(found, strayed{copy: id, how: useAssigned, span: a.span})
+						if a.how != accWrite || holder {
+							continue
 						}
+						x := strayed{copy: id, how: useAssigned, span: a.span}
+						if k.hands > 0 {
+							if lent.words == 0 || len(later) == 0 {
+								continue
+							}
+							if x.last, x.defers = c.runsLater(ls, &lent, later[j], k.hands-1, b, j); x.last.End == x.last.Start {
+								continue // it has run, and in Go too it was given the value before
+							}
+						}
+						found = append(found, x)
 						continue
 					}
 					if holder {
@@ -751,6 +771,41 @@ func (c *checker) copies() {
 	for _, root := range roots {
 		c.strays(list, found[first[root]])
 	}
+}
+
+// handed returns what a literal that is only called or lent takes over all the same, since it gives it
+// away. A method value that does so has its receiver as it was where it was made, in Go as well.
+func (c *checker) handed(s mir.Stmt, given map[int32]mir.Place) []kept {
+	out := []kept{}
+	if s.Func < 0 || int(s.Func) >= len(c.p.Funcs) || c.p.Funcs[s.Func].Bound {
+		return out
+	}
+	for _, arg := range s.Passed() {
+		if place, ok := given[whole(arg.Value)]; ok {
+			out = append(out, kept{place: place, lit: s.Span, moved: true, hands: arg.Value.Place.Root + 1})
+		}
+	}
+	return out
+}
+
+// runsLater returns where the literal that is lent the local slot is used after a position, or no span, and
+// whether it is by a deferred call.
+func (c *checker) runsLater(ls loans, lent *held, later []bool, slot int32, b int, j int) (source.Span, bool) {
+	pending := c.pending(ls, lent, later)
+	for id, l := range ls.list {
+		if l.place.Global || l.place.Root != slot {
+			continue
+		}
+		for h, call := range pending {
+			if call >= 0 && ls.holds(lent, int32(h), int32(id)) {
+				return c.deferredAt(call), true
+			}
+		}
+		if span, user, _ := ls.next(lent, later, []int32{}, int32(id), b, j); user >= 0 {
+			return span, false
+		}
+	}
+	return source.Span{}, false
 }
 
 // pending returns, for each holder, the local that stands for the deferred call which reaches it when
@@ -1453,19 +1508,34 @@ func (c *checker) replaced(k kept, x strayed, text string) {
 		first.Text = "a goroutine is given this literal, so it takes " + name + " over"
 	}
 	d.Related = []diag.Label{first}
-	if k.stored.End > k.stored.Start && !k.started {
+	if k.hands > 0 {
+		d.Related[0].Text = "this literal gives " + name + " away, so it takes it over here"
+		at := diag.Label{Span: x.last, Text: "and it may run here, afterwards"}
+		if x.defers {
+			at.Text = "and it may run when the function returns"
+		}
+		if covers(k.lit, x.last) || covers(x.last, k.lit) {
+			// It is passed on in the statement that gives the variable another value further on.
+			d.Related[0].Text += ", before the rest of the statement is worked out"
+		} else {
+			d.Related = append(d.Related, at)
+		}
+	} else if k.stored.End > k.stored.Start && !k.started {
 		d.Related = append(d.Related, diag.Label{Span: k.stored, Text: "the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later"})
 	}
 	t := mir.PlaceType(c.p, c.f, k.place)
 	d.Notes = []string{
 		c.p.Types.A(t) + " is moved and not copied, so a " + holder + " that may run when the function has returned takes the variable over",
-		"in Go the " + holder + " and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence",
+		"in Go the " + holder + " and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence",
+	}
+	if k.hands > 0 {
+		d.Notes[0] = c.p.Types.A(t) + " is moved and not copied, so a function literal that gives one away has it from where the literal is written, and nothing else gives it away meanwhile"
 	}
 	if k.started {
 		d.Notes[1] = "in Go the goroutine and the function share one variable, so a goroutine that is still at work sees the new value there: cb reports it in place of letting the difference pass in silence"
 	}
 	if k.method != "" {
-		d.Notes[1] = "`" + k.method + "` takes its receiver as `inout`. In Go that is a pointer receiver, and the " + holder + " shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence"
+		d.Notes[1] = "`" + k.method + "` takes its receiver as `inout`. In Go that is a pointer receiver, and the " + holder + " shares the variable: this program may behave differently there, and cb reports it in place of letting the difference pass in silence"
 	}
 	d.Help = []string{
 		"to go on with another value here, give the first one a name of its own before " + before + ", and use that there: `mine := " + text + "`",

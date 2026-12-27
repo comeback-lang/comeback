@@ -1,0 +1,98 @@
+package main
+
+// A function literal that gives a variable away has it from where it is written. In Go it
+// would find the value that the variable has when the literal runs.
+
+type File struct {
+	name string
+	fd   []int
+}
+
+func (f inout File) cleanup() { println("cleanup", f.name) }
+
+func (f sink File) Close() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, fd: []int{1}} }
+
+type Pair struct {
+	a File
+	b File
+}
+
+func run(f once func()) { f() }
+
+func held() {
+	f := open("a")
+	g := func() { f.Close() }
+	f = open("b")
+	println(f.name)
+	g()
+}
+
+func deferred() {
+	f := open("c")
+	defer run(func() { f.Close() })
+	f = open("d")
+	println(f.name)
+}
+
+func part() {
+	p := Pair{a: open("e"), b: open("f")}
+	g := func() { p.a.Close() }
+	p.a = open("g")
+	println(p.a.name)
+	g()
+}
+
+func onOneWay(again bool) {
+	h := open("h")
+	g := func() { h.Close() }
+	if again {
+		h = open("i")
+	}
+	g()
+	println("done")
+}
+
+func inTurns() {
+	for i := range 2 {
+		n := open("j")
+		g := func() { n.Close() }
+		if i == 1 {
+			n = open("k")
+			println(n.name)
+		}
+		g()
+	}
+}
+
+func throughAnother() {
+	m := open("l")
+	g := func() { m.Close() }
+	defer func() { g() }()
+	m = open("m")
+	println(m.name)
+}
+
+func two(f once func(), n int) {
+	f()
+	println(n)
+}
+
+func sameStatement(n int?) {
+	q := open("q")
+	two(func() { q.Close() }, n or {
+		q = open("r")
+		5
+	})
+}
+
+func main() {
+	held()
+	sameStatement(none)
+	deferred()
+	part()
+	onOneWay(true)
+	inTurns()
+	throughAnother()
+}

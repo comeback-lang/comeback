@@ -7,7 +7,7 @@ error[E0818]: `p` is given another value after a function literal took it over
    |     ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
    |
 note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
 help: where the function literal is meant to have the last value, make it after the last change of `p`
 
@@ -20,7 +20,7 @@ error[E0818]: `batch` is given another value after a function literal took it ov
    |             ^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
    |
 note: a `[]int` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := batch`
 help: where the function literal is meant to have the last value, make it after the last change of `batch`
 
@@ -36,7 +36,7 @@ error[E0818]: `p` is given another value after a function literal took it over
    |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
    |
 note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
 help: where the function literal is meant to have the last value, make it after the last change of `p`
 
@@ -49,7 +49,7 @@ error[E0818]: `p` is given another value after a method value took it over
    |     ^^^^^^^^^ this does not reach the method value, which goes on with the value it has
    |
 note: a `Page` is moved and not copied, so a method value that may run when the function has returned takes the variable over
-note: `grow` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares the variable: this program would behave differently there, and cb reports it in place of letting the difference pass in silence
+note: `grow` takes its receiver as `inout`. In Go that is a pointer receiver, and the method value shares the variable: this program may behave differently there, and cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the method value is made, and use that there: `mine := p`
 help: where the method value is meant to have the last value, make it after the last change of `p`
 
@@ -65,7 +65,7 @@ error[E0818]: `p.items` is given another value after a function literal took it 
    |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
    |
 note: a `[]int` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p.items`
 help: where the function literal is meant to have the last value, make it after the last change of `p.items`
 
@@ -81,7 +81,7 @@ error[E0818]: `o` is given another value after a function literal took it over
    |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
    |
 note: a `Page?` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := o`
 help: where the function literal is meant to have the last value, make it after the last change of `o`
 
@@ -95,7 +95,7 @@ error[E0818]: `p` is given another value after a function literal took it over
    |     ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
    |
 note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
 help: where the function literal is meant to have the last value, make it after the last change of `p`
 
@@ -125,7 +125,7 @@ error[E0818]: `v` is given another value after a function literal took it over
     |            ~ the literal is not only called: here it is stored, returned, given away or lent as the variable that holds it, so it may run later
     |
 note: a `T` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := v`
 help: where the function literal is meant to have the last value, make it after the last change of `v`
 
@@ -138,7 +138,7 @@ error[E0818]: `w` is given another value after a function literal took it over
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
     |
 note: a `T` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := w`
 help: where the function literal is meant to have the last value, make it after the last change of `w`
 
@@ -151,7 +151,7 @@ error[E0818]: `v` is given another value after a function literal took it over
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^ this does not reach the literal, which goes on with the value it has
     |
 note: a `T` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := v`
 help: where the function literal is meant to have the last value, make it after the last change of `v`
 
@@ -164,7 +164,7 @@ error[E0818]: `p` is given another value after a function literal took it over
     |                           ~~~~ this literal may run later, so it takes `p` over
     |
 note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
 help: where the function literal is meant to have the last value, make it after the last change of `p`
 
@@ -177,7 +177,7 @@ error[E0818]: `p` is given another value after a function literal took it over
     |         ^^^^^^^^^ this does not reach the literal, which goes on with the value it has
     |
 note: a `Page` is moved and not copied, so a function literal that may run when the function has returned takes the variable over
-note: in Go the function literal and the function share one variable, and this program would behave differently there: cb reports it in place of letting the difference pass in silence
+note: in Go the function literal and the function share one variable, and this program may behave differently there: cb reports it in place of letting the difference pass in silence
 help: to go on with another value here, give the first one a name of its own before the literal is made, and use that there: `mine := p`
 help: where the function literal is meant to have the last value, make it after the last change of `p`
 
