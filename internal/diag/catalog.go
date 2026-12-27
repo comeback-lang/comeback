@@ -245,12 +245,14 @@ Remove the character. If it was meant to be text, put it inside a string literal
 
     println("hi #")
 
-A source file is UTF-8 text. Three things are refused everywhere in it, also in strings and
+A source file is UTF-8 text. Four things are refused everywhere in it, also in strings and
 in comments, because editors do not show them or show something else: bytes that are not
-valid UTF-8, a zero byte, and a byte order mark that is not at the start of the file. A
-string that needs one of them holds it as an escape sequence:
+valid UTF-8, a zero byte, a byte order mark that is not at the start of the file, and the
+characters that control the direction of text, U+202A to U+202E and U+2066 to U+2069. With
+one of these a line can be shown in another order than the one that is compiled. A string
+that needs one of the four holds it as an escape sequence:
 
-    println(len("a\x00b"), len("\uFEFF"), len("\xff"))
+    println(len("a\x00b"), len("\uFEFF"), len("\xff"), len("\u202E"))
 
 If all accented letters of a file are reported, or if the file is said to be in UTF-16, it
 was saved in another encoding: open it in an editor and save it as UTF-8.

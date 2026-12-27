@@ -29,6 +29,21 @@ func TestPositions(t *testing.T) {
 	}
 }
 
+func TestTurnsText(t *testing.T) {
+	turns := "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069"
+	for _, r := range turns {
+		if !TurnsText(r) {
+			t.Errorf("%U controls the direction of text", r)
+		}
+	}
+	// The marks without a stretch of their own (U+200E, U+200F, U+061C) turn nothing around.
+	for _, r := range "a\u05D0\u200E\u200F\u061C\u2029\u202F\u2065\u206A" {
+		if TurnsText(r) {
+			t.Errorf("%U does not control the direction of a stretch of text", r)
+		}
+	}
+}
+
 func TestEmptyFile(t *testing.T) {
 	f := New("e.cb", "")
 	line, col := f.Position(0)

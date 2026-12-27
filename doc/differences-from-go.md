@@ -254,3 +254,7 @@ The features themselves are described, with programs, in the pages of the
   and moves them where it is moved: `more` is then given away, as `v` is in `append(all, v)`.
   `append(all, clone(more)...)` keeps it.
 * A variable that is only ever written counts as unused.
+* A source file holds none of the characters that turn the direction in which text is shown
+  (U+202A to U+202E and U+2066 to U+2069), not in a comment either: with them a program
+  reads in another order than the one it is compiled in. A string has them as escapes,
+  `"\u202e"`.

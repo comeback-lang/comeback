@@ -1,0 +1,34 @@
+error[E0001]: source holds the character U+2067, which controls the direction of text
+  at fail/direction_of_text_turned.cb:3:47
+  |
+3 | // may says whether a user may read the page. �A comment can turn what follows it.
+  |                                               ^ nothing shows this character
+  |
+note: editors show the text beside such a character in another order than the one that is compiled, so a program can look as if it did something else
+help: take it out
+  |
+3 | // may says whether a user may read the page. �A comment can turn what follows it.
+  |                                               -
+
+error[E0001]: source holds the character U+202E, which controls the direction of text
+  at fail/direction_of_text_turned.cb:5:23
+  |
+5 |     return level != "user�// admins only"
+  |                          ^ nothing shows this character
+  |
+note: editors show the text beside such a character in another order than the one that is compiled, so a program can look as if it did something else
+help: write it as an escape sequence
+  |
+5 |     return level != "user\u202E// admins only"
+  |                          ~~~~~~
+
+error[E0001]: source holds the characters U+2066 U+202B, which control the direction of text
+  at fail/direction_of_text_turned.cb:10:28
+   |
+10 |         println("the page", `raw �� text`)
+   |                                  ^^ nothing shows these characters
+   |
+note: editors show the text beside such a character in another order than the one that is compiled, so a program can look as if it did something else
+help: a raw string cannot hold it: write it between double quotes, as `\u2066\u202B`
+
+cb: found 3 errors; run `cb explain E0001` to read more about the first

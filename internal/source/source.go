@@ -188,3 +188,10 @@ func (f File) Where(offset int) (string, int, int) {
 	line, column := part.Position(offset - part.Start)
 	return part.Path, line, column
 }
+
+// TurnsText reports a character that controls the direction in which text is shown: the
+// embeddings, the overrides and the isolates of Unicode, and what ends them. An editor or
+// a terminal shows nothing of it, and may show the text beside it in another order.
+func TurnsText(r rune) bool {
+	return r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069
+}

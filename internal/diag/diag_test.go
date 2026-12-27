@@ -215,6 +215,39 @@ func TestMarksAlignAfterWideCharacters(t *testing.T) {
 	}
 }
 
+// TestDirectionOfTextIsShown: a character that would turn a line around on the screen is not
+// shown as it is, in no part of a message, and the marks stand where they should. The JSON form
+// writes it as an escape sequence.
+func TestDirectionOfTextIsShown(t *testing.T) {
+	file := source.New("t.cb", "x := \"a\u202Eb\u2069c\" + y\n")
+	at := strings.Index(file.Text, "y")
+	got := Render(file, Diagnostic{Code: "E0001", Message: "m", Primary: Label{Span: source.Span{Start: at, End: at + 1}, Text: "here"},
+		Fixes: []Fix{{Span: source.Span{Start: at, End: at + 1}, Replacement: "z", Text: "change it"}}})
+	want := "error[E0001]: m\n  at t.cb:1:16\n  |\n" +
+		"1 | x := \"a\uFFFDb\uFFFDc\" + y\n  |                ^ here\n  |\n" +
+		"help: change it\n  |\n1 | x := \"a\uFFFDb\uFFFDc\" + z\n  |                ~\n"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	all := Diagnostic{Code: "E0001", Message: "m\u202A", Primary: Label{Span: source.Span{Start: at, End: at + 1}, Text: "here\u2066"},
+		Related: []Label{{Span: source.Span{Start: 0, End: 1}, Text: "there\u202C"}}, Notes: []string{"n\u202D"}, Help: []string{"h\u2067"}}
+	named := source.New("t\u2068.cb", file.Text)
+	if text := Render(named, all); strings.ContainsFunc(text, source.TurnsText) || strings.Count(text, "\uFFFD") != 8 {
+		t.Errorf("the message shows such a character, or lost one:\n%q", text)
+	}
+	form := JSON(named, all)
+	if strings.ContainsFunc(form, source.TurnsText) {
+		t.Errorf("the JSON form holds such a character:\n%q", form)
+	}
+	var read struct {
+		Message string   `json:"message"`
+		Notes   []string `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(form), &read); err != nil || read.Message != all.Message || len(read.Notes) != 1 || read.Notes[0] != all.Notes[0] {
+		t.Errorf("the JSON form says something else: %v, %+v", err, read)
+	}
+}
+
 // TestRenderFixes checks how each kind of change is shown: only what really changes is
 // marked, with `+` on the fixed line when text is added and `-` on the present line when
 // text is only removed.

@@ -253,7 +253,18 @@ func render(file source.File, d Diagnostic, color bool) string {
 		}
 		b.WriteString("\n")
 	}
-	return b.String()
+	return turned(b.String())
+}
+
+// turned returns a message with U+FFFD in place of each character that would turn a line around on
+// the screen: the message may name a file, quote a line or hold a word of the program.
+func turned(text string) string {
+	return strings.Map(func(r rune) rune {
+		if source.TurnsText(r) {
+			return '\uFFFD'
+		}
+		return r
+	}, text)
 }
 
 // fixMarks works out how to show a fix. Unless the fix wraps the old text, it first drops what the old and the new text
@@ -511,12 +522,13 @@ func displayWidth(text string) int {
 // runeWidth returns the number of terminal columns a character takes: none for marks
 // that combine with the character before them, two for the wide characters of East Asian
 // scripts and for emoji, and one for everything else. A tab counts as tabWidth because
-// source lines are shown with tabs replaced by that many spaces.
+// source lines are shown with tabs replaced by that many spaces. A character that controls
+// the direction of text counts as the one that is shown in its place.
 func runeWidth(r rune) int {
 	switch {
 	case r == '\t':
 		return tabWidth
-	case r < 0x300:
+	case r < 0x300 || source.TurnsText(r):
 		return 1
 	case unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf):
 		return 0
@@ -635,7 +647,16 @@ func quote(s string) string {
 	const hex = "0123456789abcdef"
 	var b strings.Builder
 	b.WriteString(`"`)
-	for i := 0; i < len(s); i++ {
+	for i, r := range s {
+		if source.TurnsText(r) {
+			b.WriteString(`\u` + strconv.FormatInt(int64(r), 16)) // whoever shows the JSON sees what it holds
+			continue
+		}
+		if r >= utf8.RuneSelf {
+			_, width := utf8.DecodeRuneInString(s[i:])
+			b.WriteString(s[i : i+width])
+			continue
+		}
 		c := s[i]
 		switch {
 		case c == '"':

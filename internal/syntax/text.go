@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/nfc"
 	"github.com/comeback-lang/comeback/internal/source"
 )
 
@@ -19,7 +20,8 @@ const (
 	isText notText = iota
 	notUTF8
 	zeroByte
-	lostMark // a byte order mark that is not at the start of the file
+	lostMark  // a byte order mark that is not at the start of the file
+	turnsText // a character that controls the direction in which text is shown
 	kindsOfText
 )
 
@@ -31,6 +33,8 @@ func kindOf(r rune, width int) notText {
 		return zeroByte
 	case r == byteOrderMark:
 		return lostMark
+	case source.TurnsText(r):
+		return turnsText
 	}
 	return isText
 }
@@ -87,7 +91,9 @@ func (l *lexer) checkText(from int) {
 		if at < len(l.toks) && l.toks[at].Span.Start < start {
 			switch in := l.toks[at]; in.Kind {
 			case String:
-				quote = l.src[in.Span.Start]
+				if quote = l.src[in.Span.Start]; l.inImport(at) {
+					quote = 0 // the path of a package holds no escape sequence
+				}
 			case Rune:
 				if in.Span.Start+1 == start && l.byteAt(i) == '\'' {
 					quote = '\'' // beside another character it is one too many
@@ -103,6 +109,20 @@ func (l *lexer) checkText(from int) {
 			d.Notes = append(d.Notes, "the file has "+strconv.Itoa(n-most)+" more such places")
 		}
 	}
+}
+
+// inImport reports whether the token at a position is the path of an import.
+func (l *lexer) inImport(at int) bool {
+	for at--; at >= 0; at-- {
+		switch l.toks[at].Kind {
+		case Import:
+			return true
+		case Ident, String, Semicolon, LeftParen, Period:
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // notTextAt returns the message for a stretch that is not text. quote is how the literal begins
@@ -128,6 +148,20 @@ func (l *lexer) notTextAt(kind notText, span source.Span, quote byte) diag.Diagn
 	case lostMark:
 		d.Message = "source holds a byte order mark that is not at the start of the file"
 		d.Primary.Text = "this is the character U+FEFF, which nothing shows"
+	case turnsText:
+		const named = 4
+		text := l.src[span.Start:span.End]
+		d.Message = "source holds the character " + nfc.Points(text) + ", which controls the direction of text"
+		d.Primary.Text = "nothing shows this character"
+		if n := utf8.RuneCountInString(text); n > 1 {
+			which := "the characters " + nfc.Points(text)
+			if n > named {
+				which = strconv.Itoa(n) + " characters in a row"
+			}
+			d.Message = "source holds " + which + ", which control the direction of text"
+			d.Primary.Text = "nothing shows these characters"
+		}
+		d.Notes = []string{"editors show the text beside such a character in another order than the one that is compiled, so a program can look as if it did something else"}
 	}
 	if quote != '`' && l.src[max(span.Start-1, 0)] == '\\' {
 		quote = 0 // an escape sequence begins already
@@ -150,6 +184,12 @@ func escaped(text string, kind notText) string {
 		return strings.Repeat(`\uFEFF`, len(text)/len(string(byteOrderMark)))
 	}
 	var b strings.Builder
+	if kind == turnsText {
+		for _, r := range text {
+			b.WriteString(`\u` + strings.ToUpper(strconv.FormatInt(int64(r), 16)))
+		}
+		return b.String()
+	}
 	for i := 0; i < len(text); i++ {
 		b.WriteString(`\x`)
 		b.WriteByte(digits[text[i]>>4])

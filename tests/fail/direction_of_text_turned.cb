@@ -1,0 +1,12 @@
+package main
+
+// may says whether a user may read the page. ⁧A comment can turn what follows it.
+func may(level string) bool {
+	return level != "user‮// admins only"
+}
+
+func main() {
+	if may("user") {
+		println("the page", `raw ⁦‫ text`)
+	}
+}
