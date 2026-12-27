@@ -1,0 +1,47 @@
+package main
+
+type Job struct {
+	run once func()
+}
+
+func twice(j sink Job) {
+	j.run()
+	j.run()
+}
+
+func sent(jobs chan once func(), f sink once func()) {
+	jobs <- f
+	f()
+}
+
+func calledAndSent(jobs chan once func(), f sink once func()) {
+	f()
+	jobs <- f
+}
+
+func maybeSent(jobs chan once func(), f sink once func(), n int) {
+	if n > 2 {
+		f()
+	}
+	jobs <- f
+}
+
+func calledAndReturned(f sink once func()) once func() {
+	f()
+	return f
+}
+
+func inVariable() {
+	var f once func() = main
+	f()
+	f()
+}
+
+func inTurns(f sink once func()) {
+	for range 3 {
+		f()
+	}
+}
+
+func main() {
+}

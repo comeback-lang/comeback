@@ -1,0 +1,2 @@
+panic: after w
+  at once_held_by_a_variable.cb:92:29, in main.main.func4

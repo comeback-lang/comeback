@@ -1,0 +1,17 @@
+package main
+
+func tested(visit (once func(n int))?) {
+	if v := visit {
+		v(1)
+	}
+}
+
+func unwrapped(visit (once func(n int))?) {
+	v := visit or { return }
+	v(2)
+}
+
+func main() {
+	tested(func(n int) { println(n) })
+	unwrapped(none)
+}

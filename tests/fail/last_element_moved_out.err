@@ -153,7 +153,7 @@ note: an `Ints` is a slice, and a slice is a move type: each value has one owner
 help: to store a copy of its own, write `clone(rows[0])`
 help: to take the value and leave another in its place, write `replace(&rows[0], ...)`
 
-error[E0701]: `rows[len(rows)-1]` cannot be returned: that would move it out of the variable `rows`, which the function literal captured
+error[E0701]: `rows[len(rows)-1]` cannot be returned: that would move it out of the slice `rows`
   at fail/last_element_moved_out.cb:55:28
    |
 50 |     rows := []Ints{Ints{1}, Ints{2}}
@@ -163,7 +163,6 @@ error[E0701]: `rows[len(rows)-1]` cannot be returned: that would move it out of 
    |                               ^^^^^^^^^^^^^^^^^ an `Ints` is moved, not copied
    |
 note: an `Ints` is a slice, and a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
 help: to take the last element out, write `pop(&rows)`: it makes the slice shorter by one as well, so no cut such as `rows = rows[:len(rows)-1]` follows it, and it yields an `Ints?`, `none` when the slice is empty
 help: to store a copy of its own, write `clone(rows[len(rows)-1])`
 help: to take the value and leave another in its place, write `replace(&rows[len(rows)-1], ...)`

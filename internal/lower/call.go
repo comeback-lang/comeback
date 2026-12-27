@@ -390,8 +390,8 @@ func (l *lowerer) arguments(node int32, callee check.Func) []pending {
 					// reads the parameter.
 					p.write = T.HoldsMutating(p.under) && !l.obj(obj).NoCall
 				}
-				if T.IsOnce(t) {
-					p = l.lentOnce(l.tree.ListAt(n.B, i), p)
+				if T.IsOnce(t) && !l.obj(obj).NoCall {
+					p = l.lentOnce(l.tree.ListAt(n.B, i), p, l.deferring == node)
 				}
 				if l.after(n.B, i) {
 					// A slice parameter declared `inout` without `var` is lent a

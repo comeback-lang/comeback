@@ -1,0 +1,46 @@
+// A function literal that only reads a part of what an `or` or a type assertion finds in what it
+// captured leaves that where it is, so it may be called as often as the program wants.
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func name(f File) string { return f.name }
+
+type Named interface{ Len() int }
+
+type Words []string
+
+func (w Words) Len() int { return len(w) }
+
+func twice(f func() int) int { return f() + f() }
+
+func main() {
+	var o ([]int)? = []int{1, 2, 3}
+	first := func() int { return (o or { return -1 })[0] }
+	println(first(), first(), twice(first))
+	size := func() int { return len(o or { return -1 }) }
+	println(size(), size())
+	sum := func() int {
+		all := 0
+		for i := range o or { return -1 } {
+			all += i
+		}
+		return all
+	}
+	println(sum(), sum())
+
+	var f File? = File{name: "a"}
+	shown := func() string { return name(f or { return "none" }) }
+	println(shown(), shown())
+
+	var n Named = Words{"x", "y"}
+	words := func() int { return len(n.(Words) or { return -1 }) }
+	println(words(), words())
+
+	// It may be kept, and called later.
+	all := []func() int{}
+	all = append(all, func() int { return (o or { return -1 })[2] })
+	println(all[0](), all[0]())
+}

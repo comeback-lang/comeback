@@ -116,6 +116,47 @@ func (c *checker) changedBy(s mir.Stmt, gone mir.Place) bool {
 	return false
 }
 
+// refilled reports whether a function literal that takes over a variable at a move gives the
+// variable another value in its body.
+func (c *checker) refilled(move site, name string) bool {
+	b := c.f.Blocks[move.block]
+	slot := b.Stmts[move.stmt].Dest.Root
+	is := func(args []mir.Arg) bool {
+		for _, a := range args {
+			if a.Value.Reads() && !a.Value.Place.Global && a.Value.Place.Root == slot {
+				return true
+			}
+		}
+		return false
+	}
+	literal := int32(-1)
+	if b.Term.Kind == mir.TermCall && is(b.Term.Args) {
+		literal = b.Term.Func
+	}
+	for _, s := range b.Stmts {
+		if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure {
+			continue
+		}
+		for _, a := range s.Args {
+			if a.Reads() && !a.Place.Global && a.Place.Root == slot {
+				literal = s.Func
+			}
+		}
+	}
+	if literal < 0 || int(literal) >= len(c.p.Funcs) {
+		return false
+	}
+	fn, stored := c.p.Funcs[literal], 0
+	for _, block := range fn.Blocks {
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtAssign && !s.Dest.Global && len(s.Dest.Proj) == 0 && fn.Locals[s.Dest.Root].Name == name {
+				stored++
+			}
+		}
+	}
+	return stored > 1 // the first one takes the variable over
+}
+
 // partOfStarted returns what the function that cb made for a `go` statement does with what it
 // captured at a place: it takes it into a variable, and makes the call with that.
 func (c *checker) partOfStarted(fn mir.Func, place int, move site) startedAs {

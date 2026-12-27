@@ -29,16 +29,16 @@ func (c *checker) funcMark(node int32) string {
 
 // markOfResult returns the type of a result without a name of the function that is checked,
 // where that type is a function type with the word name in front, and 0 where there is none:
-// `(mutating func() int)` reads like a result with the name `mutating`.
+// `(once func() int)` reads like a result with the name `once`.
 func (c *checker) markOfResult(name string) int32 {
-	if name != "mutating" || c.fn < 0 || c.info.Funcs[c.fn].Decl == 0 {
+	if name != "mutating" && name != "once" || c.fn < 0 || c.info.Funcs[c.fn].Decl == 0 {
 		return 0
 	}
 	sig := c.tree.Node(c.tree.Node(c.info.Funcs[c.fn].Decl).B)
 	for i := 0; sig.Kind == syntax.NodeSignature && i < c.tree.ListLen(sig.B); i++ {
 		r := c.tree.Node(c.tree.ListAt(sig.B, i))
 		at := c.strip(r.B)
-		if n := c.tree.Node(at); c.tree.ListLen(r.A) == 0 && n.Kind == syntax.NodeFuncType && n.Flag&syntax.FlagMutating != 0 {
+		if n := c.tree.Node(at); c.tree.ListLen(r.A) == 0 && n.Kind == syntax.NodeFuncType && n.Flag&(syntax.FlagMutating|syntax.FlagOnce) != 0 && c.funcMark(at) == name {
 			return at
 		}
 	}
@@ -52,16 +52,6 @@ func unmarked(text string) string {
 		return plain
 	}
 	return text
-}
-
-// namedOnce reports whether one of the variables of a list has the name `once`.
-func (c *checker) namedOnce(list []int32) bool {
-	for _, obj := range list {
-		if c.info.Objects[obj].Name == "once" {
-			return true
-		}
-	}
-	return false
 }
 
 // markMeant reports a list of parameters or results such as `(a, once func() int)`. In Go `once`
@@ -136,6 +126,26 @@ func newName(names []string) string {
 	return "callback"
 }
 
+// promisedOnce says of a function literal, before its body is looked at, whether whoever gets
+// it calls it at most once, and whether the body may give away what it captured. The two differ
+// where nothing says what type the literal has to be, as in `f := func() { ... }`: what the body
+// does decides then, and a literal that gives something away is a `once func`. wanted is the type
+// that is asked for, where one is.
+func (c *checker) promisedOnce(node int32, use uint8, wanted types.Type) (promised bool, mayGive bool) {
+	T := &c.info.Types
+	if c.onceArg == node {
+		return true, true
+	}
+	if wanted != types.Invalid {
+		if T.Under(wanted) == types.KindOptional {
+			wanted = T.Elem(T.Underlying(wanted))
+		}
+		return T.IsOnce(wanted), T.IsOnce(wanted) || T.Under(wanted) == types.KindInterface
+	}
+	// One that is deferred has a rule of its own: see mayGive.
+	return false, c.litArg != node && use != useLent && c.deferring != node
+}
+
 // mayGive reports whether the body that is being checked may give away a variable of a
 // function around it: each literal between the two is called at most once. A deferred literal
 // is, and takes the variable over when the function returns, so it gives away no result: the
@@ -149,6 +159,19 @@ func (c *checker) mayGive(obj int32) bool {
 		}
 	}
 	return true
+}
+
+// undecided reports whether the body that is being checked may give away a variable of a function
+// around it only since nothing says yet whether a literal between the two is called at most once.
+// Where a part of the variable is only read, that is no reason to give it away.
+func (c *checker) undecided(obj int32) bool {
+	home := c.info.Objects[obj].Func
+	for fi := c.fn; fi >= 0 && fi != home; fi = c.info.Funcs[fi].Outer {
+		if c.info.Funcs[fi].Undecided {
+			return true
+		}
+	}
+	return false
 }
 
 // mayCall reports whether the body that is being checked may use up a `once func` of a
@@ -230,14 +253,26 @@ func (c *checker) placeKey(node int32) string {
 	return key
 }
 
+// lentOnce reports whether a variable is a parameter in the default mode that is declared
+// `once func`: the function does not own what it holds, and has the one call of it.
+func (c *checker) lentOnce(obj int32) bool {
+	o := c.info.Objects[obj]
+	return obj != 0 && o.Kind == ObjVar && o.Param && o.Mode == types.ModeDefault && c.info.Types.IsOnce(o.Type)
+}
+
 // usesUp checks a function value that is called, or given to a function that calls it at
-// most once, where its type is a `once func`: a literal around it that may run more than
-// once cannot do that. doing says what happens to it. Every other function is as it was.
+// most once, where its type is a `once func`. That moves it out of where it is, as giving it
+// away does. A parameter that is only lent stays, and its one call is gone: a literal around
+// it that may run more than once cannot do that. doing says what happens to it. Every other
+// function is as it was.
 func (c *checker) usesUp(node int32, x operand, doing string) bool {
-	if x.root == 0 || !c.info.Types.IsOnce(x.typ) {
+	if !c.info.Types.IsOnce(x.typ) {
 		return true
 	}
 	x.node = c.strip(node)
+	if !c.lentOnce(x.root) {
+		return c.consume(&x, doing)
+	}
 	if !c.captured(x.root) || c.mayCall(x.root) {
 		c.gave(x)
 		return true
@@ -328,8 +363,7 @@ func (c *checker) onceWanted() []string {
 }
 
 // onceInstead returns the help for a function literal that a variable is declared with, which
-// could give away what it captured where a function that calls it once is given the literal
-// itself.
+// could give away what it captured where the type of the variable did not say otherwise.
 func (c *checker) onceInstead() []string {
 	fi := c.fn
 	for fi >= 0 && c.info.Funcs[fi].Once {
@@ -338,7 +372,20 @@ func (c *checker) onceInstead() []string {
 	if fi < 0 || !c.info.Funcs[fi].Held {
 		return []string{}
 	}
-	return []string{"a literal that is written as the argument for a parameter declared `once func` may give away what it captured"}
+	T := &c.info.Types
+	want := c.info.Funcs[fi].Wanted
+	maybe := want != types.Invalid && T.Under(want) == types.KindOptional
+	if maybe {
+		want = T.Elem(T.Underlying(want))
+	}
+	if want == types.Invalid || T.Under(want) != types.KindFunc {
+		return []string{}
+	}
+	once := T.Once(T.Underlying(want))
+	if maybe {
+		once = T.Optional(once)
+	}
+	return []string{"declare the variable with the type `" + c.typeName(once) + "`: the literal may give away what it captured then, and is called at most once"}
 }
 
 // sinkWord returns the mode of a parameter that takes its argument over, as it is written.
@@ -355,6 +402,11 @@ func sinkWord(p Object) string {
 func (c *checker) onceApart(d *diag.Diagnostic, found string, wanted string) bool {
 	if !onlyOnce(found, wanted) {
 		return false
+	}
+	if first := func(s string) bool { return strings.HasPrefix(strings.TrimLeft(s, "("), "once func") }; first(found) && !first(wanted) {
+		d.Notes = append(d.Notes, "a `once func` may give away what it captured, so a second call would find nothing; a function of a type without the word may be called any number of times")
+		d.Help = append(d.Help, "a place for a function that is called at most once has the type `"+found+"`")
+		return true
 	}
 	d.Notes = append(d.Notes, "`once` is a part of the type: a function that takes a `once func` calls it at most once, so it can be given a literal that gives away what it captured. One that takes a function without the word may call it any number of times")
 	if strings.Count(wanted, "once func") > strings.Count(found, "once func") {
@@ -431,95 +483,71 @@ func (c *checker) onceKept(node int32, obj int32) {
 	c.report(d)
 }
 
-// onceElsewhere reports a type `once func(...)` that is not the type of a parameter. where is
-// the entry of a list of parameters or of results that has the type, or 0.
-func (c *checker) onceElsewhere(node int32, where int32) {
-	n := c.tree.Node(node)
-	word := n.Span
-	word.End = word.Start + len("once")
-	d := diag.Diagnostic{
-		Code:    diag.NotImplemented,
-		Message: "`once func` is supported only as the type of a parameter",
-		Primary: diag.Label{Span: word, Text: "not supported by this version of cb here"},
-		Notes:   []string{"`once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`"},
-		Help:    []string{"for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not"},
-	}
-	if w := c.tree.Node(where); where != 0 && w.Flag&syntax.FlagVariadic != 0 {
-		// The functions of such a parameter are only read, so none is a `mutating func`.
-		d.Help = []string{"for functions that are called any number of times and change nothing they captured, write `func`"}
-	} else if text := c.tree.File.Text; where != 0 && c.tree.ListLen(w.A) == 0 && word.Start > 0 && text[word.Start-1] == '(' {
-		// `func f() (once func() int)`: in Go a result with the name `once`.
-		plain := unmarked(c.text(node))
-		d.Notes = append(d.Notes, "in front of `func`, `once` is a word of the language, so `once "+plain+"` is a type here, and the result has no name")
-		d.Help = append(d.Help, "for a result with a name, take another one, as in `f "+plain+"`")
-	}
-	c.report(d)
-}
-
-// onceBound reports a type parameter that would stand for a `once func`, and reports whether
-// there is one. A value of a type parameter can be kept in a field or a slice, and what is kept
-// can be called again: nothing would count the calls. blame has, for each type parameter, the
-// node that says what it stands for. asked has the type that the node is needed as, where that
-// is known, and is empty where the caller knows none: a function type in which the word stands
-// is then met by a literal that has it too, and one with the type parameter in its place by a
-// literal that has the plain type. A package that comes with cb may keep one: it counts itself.
-func (c *checker) onceBound(d genericDecl, blame []int32, bound []types.Type, asked []types.Type) bool {
-	for k, t := range bound {
-		if !c.info.Types.IsOnce(t) || c.partOfCb(blame[k]) {
-			continue
-		}
-		name, plain := "`"+c.typeName(d.params[k])+"`", c.typeName(c.withoutOnce(t))
-		help := "write `" + plain + "` in its place, and hand that on: every function can be given for a `once func`"
-		if k < len(asked) {
-			if form := c.takesOnly(asked[k], d.params, bound); form != "" {
-				help = "give a function literal of the type `" + form + "`, and call the function in it: every function can be given for a `once func`"
-			}
-		}
-		c.report(diag.Diagnostic{
-			Code:    diag.NotImplemented,
-			Message: name + " cannot stand for `" + c.typeName(t) + "`, which is supported only as the type of a parameter",
-			Primary: diag.Label{Span: c.span(blame[k]), Text: "with this, " + name + " would be `" + c.typeName(t) + "`"},
-			Related: []diag.Label{{Span: c.span(d.idents[k]), Text: name + " is declared here"}},
-			Notes:   []string{"a value of a type parameter can be kept, and a function that is kept can be called again; a `once func` is called at most once"},
-			Help:    []string{help},
-		})
-		return true
-	}
-	return false
-}
-
-// takesOnly returns the function type t as it is written, without its results, for a literal that
-// is given for it, or "" where t is no function type. params are replaced in it by what they are
-// bound to, and a `once func` among that by its plain type.
-func (c *checker) takesOnly(t types.Type, params []types.Type, bound []types.Type) string {
+// holdsOnce reports whether a type is a `once func`, or an optional of one.
+func (c *checker) holdsOnce(t types.Type) bool {
 	T := &c.info.Types
-	for {
-		if T.IsParam(t) && T.Core(t) != types.Invalid {
-			t = T.Core(t)
-		} else if T.Under(t) == types.KindOptional {
-			t = T.Elem(T.Underlying(t))
-		} else {
-			break
+	return T.IsOnce(t) || T.Under(t) == types.KindOptional && T.IsOnce(T.Elem(T.Underlying(t)))
+}
+
+// onceTaken returns the helps for a `once func` that is called, or given away, where it lies in
+// a value that has to stay whole: a place that may hold none gives it up.
+func (c *checker) onceTaken(x operand, first string, at string) []string {
+	T := &c.info.Types
+	maybe := "(" + c.typeName(x.typ) + ")?"
+	help := []string{}
+	if o := c.info.Objects[x.root]; x.root != 0 && o.Borrow && o.From != 0 && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
+		// It is a second name for a place, which the function is taken out of.
+		of := c.borrowedAt(o.From)
+		from, held := c.text(of), c.info.TypeOf[of]
+		if held != types.Invalid && T.Under(held) == types.KindOptional {
+			return []string{"take the function out of `" + from + "`, which holds none afterwards, in place of borrowing it: `if " + o.Name + " := take(&" + from + ") { ... }`"}
 		}
-	}
-	if T.Under(t) != types.KindFunc {
-		return ""
-	}
-	to := []types.Type{}
-	for _, b := range bound {
-		if T.IsOnce(b) {
-			b = c.withoutOnce(b)
+		if held != types.Invalid && T.IsInterface(held) {
+			return []string{"leave out the `&`: the function is then taken out of `" + from + "`, and `" + o.Name + "` owns it"}
 		}
-		to = append(to, b)
+		if c.tree.Node(of).Kind == syntax.NodeIdent && held != types.Invalid && T.IsOnce(held) {
+			return []string{"call `" + from + "` itself: `" + o.Name + "` is another name for it, and a borrow gives nothing away"}
+		}
+		if held != types.Invalid && !T.IsOnce(held) {
+			return help
+		}
+		return []string{"to take the function out and leave none behind, let `" + from + "` be an optional, `" + maybe + "`, and take it in place of borrowing it: `if " + o.Name + " := take(&" + from + ") { ... }`"}
 	}
-	t = T.Promising(T.Underlying(t))
-	in, modes, wholes := []types.Type{}, []types.Mode{}, []bool{}
-	for i := range T.Count(t) {
-		in = append(in, T.Subst(T.At(t, i), params, to))
-		modes = append(modes, T.ParamMode(t, i))
-		wholes = append(wholes, T.ParamWhole(t, i))
+	if n := c.tree.Node(c.bare(x.node)); n.Kind == syntax.NodeIndex && c.info.TypeOf[n.A] != types.Invalid && T.Under(c.info.TypeOf[n.A]) == types.KindSlice {
+		slice := c.text(c.strip(n.A))
+		if x.root != 0 && c.tree.Node(c.strip(n.A)).Kind != syntax.NodeSlice {
+			help = append(help, "to take the last function out of the slice, write `pop(&"+slice+")`, which yields it as an optional")
+		}
+		help = append(help, "to take one out at any index and leave none behind, "+first+"let the elements be optionals, `[]"+maybe+"`, and write `take(&"+at+")`")
+		return help
 	}
-	return c.typeName(T.Func(in, modes, wholes, T.Variadic(t), T.Tuple([]types.Type{})))
+	if o := c.info.Objects[x.root]; x.root != 0 && o.Param && o.Mode == types.ModeInout && x.reach == reachField && o.Func >= 0 && !c.info.Funcs[o.Func].Lit {
+		help = append(help, "to take the caller's value over, with the function in it, declare the "+c.what(x.root)+" `sink`")
+	}
+	help = append(help, "to take the function out and leave none behind, "+first+"let the place be an optional, `"+maybe+"`, and write `take(&"+at+")`")
+	return help
+}
+
+// onceLent reports a parameter that is lent a `once func` for writing: a call would leave
+// nothing in the place of the caller.
+func (c *checker) onceLent(group int32, t types.Type) {
+	g := c.tree.Node(group)
+	name := "f"
+	if c.tree.ListLen(g.A) > 0 {
+		name = c.tree.Name(c.tree.ListAt(g.A, 0))
+	}
+	form := c.typeName(t)
+	c.report(diag.Diagnostic{
+		Code:    diag.MovedOutOfPlace,
+		Message: "a `once func` cannot be lent for writing: a call would use up what the caller still has",
+		Primary: diag.Label{Span: c.modeSpan(group), Text: "with `inout` the variable of the caller holds the function again when this one returns"},
+		Related: []diag.Label{{Span: c.span(g.B), Text: "this is " + c.a(t)}},
+		Notes:   []string{"a `once func` is called at most once, and the call uses it up, since the function may have given away what it captured"},
+		Help: []string{
+			"to call the function, declare the parameter `" + name + " " + form + "`, and `" + name + " sink " + form + "` to keep it",
+			"to take the function out and leave none behind, let the variable be an optional, `" + name + " inout (" + form + ")?`, and write `take(&" + name + ")`",
+		},
+	})
 }
 
 // withoutOnce returns the plain function type of a `once func`, for a message that says what

@@ -1,0 +1,33 @@
+package main
+
+// A literal that gives a variable away has taken it over: what it stores there afterwards is its own.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() { return func() { println(name) } }
+
+func main() {
+	a := File{name: "a"}
+	func() {
+		eat(a)
+		a = File{name: "new"}
+	}()
+	println(a.name)
+
+	b := File{name: "b"}
+	for range 2 {
+		func() {
+			eat(b)
+			b = File{name: "new"}
+		}()
+	}
+
+	f := job("f")
+	f()
+	func() { f = job("next") }()
+	f()
+}

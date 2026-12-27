@@ -1,0 +1,15 @@
+error[E0804]: `f` borrows from `xs`, and a function literal cannot take it over
+  at fail/once_func_that_borrows_in_a_literal.cb:10:19
+   |
+ 5 | func first(xs []int) (once func() int) from xs { return func() int { return xs[0] } }
+   |                                        ~~~~~~~ what `first` returns borrows from `xs`
+  ...
+ 9 |     f := first(xs)
+   |     ~ `f` holds the result of `first(xs)`
+10 |     func() { println(f()) }()
+   |                      ^ this function value borrows from `xs`
+   |
+note: a function literal takes over a variable that it gives away; a function value that borrows stays in the one variable that holds it, through which this version of cb follows what it borrows from
+help: call `f` in the function that declares it, where the call uses it up, and use what it returns in the function literal
+
+cb: found 1 error; run `cb explain E0804` to read more about it

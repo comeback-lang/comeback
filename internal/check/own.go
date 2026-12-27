@@ -299,7 +299,9 @@ func (c *checker) entryMoved(x operand, unwrapped bool, lendable bool) {
 		Notes:   []string{c.moves(x.typ) + ": each value has one owner, and an entry stays in its map until `delete` takes it out"},
 	}
 	d.Notes = append(d.Notes, c.whyTaken(c.unwrappedIn(x.node), x.typ)...)
-	if unwrapped && lendable {
+	if c.holdsOnce(x.typ) {
+		// A borrow of it could not call it: the function is taken out of the map.
+	} else if unwrapped && lendable {
 		at := c.span(x.node).Start
 		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "&", Text: "to look at the entry where it is, borrow it"}}
 	} else if unwrapped {
@@ -355,6 +357,11 @@ func (c *checker) entryOptional(x *operand) {
 // borrowedPlace returns the text of the place that a variable declared from `&...`
 // borrows from.
 func (c *checker) borrowedPlace(from int32) string {
+	return c.text(c.borrowedAt(from))
+}
+
+// borrowedAt returns the place that a borrow stands for, or that it looks for a value in.
+func (c *checker) borrowedAt(from int32) int32 {
 	node := c.strip(from)
 	if n := c.tree.Node(node); n.Kind == syntax.NodeUnary && n.Op == syntax.And {
 		node = c.strip(n.A)
@@ -362,7 +369,7 @@ func (c *checker) borrowedPlace(from int32) string {
 	if n := c.tree.Node(node); n.Kind == syntax.NodeOr || n.Kind == syntax.NodeTypeAssert {
 		node = c.strip(n.A)
 	}
-	return c.text(node)
+	return node
 }
 
 // spare returns the first of some names that nothing in scope has, to offer for a
@@ -2817,6 +2824,9 @@ func (c *checker) cleanedAsMade(node int32) (string, types.Type) {
 	}
 }
 
+// heldByNone is what movable says of a place inside of a value that the expression made.
+const heldByNone = "a value that no variable holds"
+
 // movable reports whether a value of a move type can be taken out of a place: the
 // place is a whole local variable or `sink` parameter, or a field of one. When it
 // cannot, the second result says what the place is part of, to follow "out of".
@@ -2893,7 +2903,7 @@ func (c *checker) movable(x operand) (bool, string) {
 			part = whole
 		}
 		if part == "" {
-			part = "a value that no variable holds"
+			part = heldByNone
 		}
 		return false, part
 	}
@@ -3012,6 +3022,8 @@ func (c *checker) consume(x *operand, how string) bool {
 	}
 	ok, from := c.movable(*x)
 	switch {
+	case !ok && c.takenAfterAll(*x):
+		return true
 	case !ok:
 		c.cannotMove(*x, how, from)
 	case c.captured(x.root) && len(c.info.Objects[x.root].Lenders) > 0:
@@ -3270,6 +3282,11 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 			return
 		}
 	}
+	once := c.holdsOnce(x.typ)
+	if once && how == unwrapping && o.Param && o.Mode == types.ModeDefault && !o.NoCall && c.info.Funcs[o.Func].Recv != x.root && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent {
+		c.notYet(c.span(x.node), "calls of the function that an optional parameter lends, where that is a `once func`,", []string{"declare the parameter `" + o.Name + " sink " + c.typeName(o.Type) + "`: it owns what it is given then, and the function in it is called through `if f := " + o.Name + " { ... }`"})
+		return
+	}
 	d := diag.Diagnostic{
 		Code:    diag.MovedOutOfPlace,
 		Message: "`" + text + "` cannot be " + how + ": that would move it out of " + from,
@@ -3278,6 +3295,12 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	if strings.HasPrefix(how, spreading) {
 		d.Notes = append(d.Notes, "`append` with `...` takes over a slice whose elements are moved; it only reads one whose elements are copied")
+	}
+	if T.IsOnce(x.typ) && (how == "called" || strings.HasPrefix(how, "given to ")) {
+		d.Primary.Text = "this is " + c.a(x.typ) + ", and it is used up here"
+		notes := []string{"a call of a `once func` uses it up, since the function may have given away what it captured"}
+		notes = append(notes, d.Notes...)
+		d.Notes = notes
 	}
 	if how == capturing && c.started != "" {
 		d.Message = "`" + text + "` cannot be captured by " + c.escaping() + ": that would move it out of " + from
@@ -3438,6 +3461,9 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	case lent && o.Mode == types.ModeDefault && (x.reach == reachField || x.reach == reachPointee):
 		// A field of a `sink` parameter can be given away, and so can what it points at.
 		help = append(help, "to take the caller's value over, declare the "+c.what(x.root)+" `sink`")
+	case how == unwrapping && once && x.root != 0 && o.Func != -1 && !c.sealed(x.root, x.node):
+		// A borrow would leave it in place, and could not call it.
+		help = append(help, "to take the function out and leave none behind, "+first+"unwrap `take(&"+at+")`")
 	case how == unwrapping:
 		// The form takes out what the value holds: only a borrow leaves it in place.
 	case x.root != 0 && o.Func == -1 && !c.starting():
@@ -3462,6 +3488,8 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 		help = append(help, "to take the value and leave none behind, "+first+"write `take(&"+at+")`")
 	case open:
 		// A function over every type has no other value of the type to leave behind.
+	case once:
+		help = append(help, c.onceTaken(x, first, at)...)
 	default:
 		help = append(help, "to take the value and leave another in its place, "+first+"write `replace(&"+at+", ...)`")
 	}
@@ -3531,6 +3559,8 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	}
 	if lends {
 		// A borrow in a variable of the function could not be returned.
+	} else if once {
+		// A borrow of it could not call it.
 	} else if (strings.HasPrefix(how, newVariable) || how == unwrapping) && !passes && made {
 		// A borrow of a part of a value that no variable holds is gone with it.
 		borrow := "&" + at

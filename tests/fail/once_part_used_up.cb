@@ -1,0 +1,37 @@
+package main
+
+// A value whose `once func` was called is not whole until it is given another one.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) { f() }
+
+type Box struct {
+	run once func()
+	n   int
+}
+
+func give(b sink Box) { println(b.n) }
+
+func num(b Box) int { return b.n }
+
+func main() {
+	b := Box{run: job("b"), n: 1}
+	b.run()
+	give(b)
+	c := Box{run: job("c"), n: 2}
+	run(c.run)
+	give(c)
+	e := Box{run: job("e"), n: 3}
+	e.run()
+	println(num(e))
+}

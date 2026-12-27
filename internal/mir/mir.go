@@ -356,6 +356,10 @@ type Func struct {
 	// captured. It is empty for a literal that is kept where it is written, and for
 	// every other function. Only messages use it.
 	Kept source.Span
+	// Gave is what a function literal gives away of what it captured, where the body first does
+	// so: it may be called once for that reason. It is empty for every other function. Only
+	// messages use it.
+	Gave source.Span
 	// Cold is set for a function that does nothing but lead to a panic: it never returns, and
 	// it is run once at most, unless a panic is recovered. The emitter keeps it out of the
 	// functions that call it. Part is set with it for one that was made of a part of another

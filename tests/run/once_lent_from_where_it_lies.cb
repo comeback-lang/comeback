@@ -1,0 +1,93 @@
+package main
+
+// A `once func` is lent from any place that can give it away: a field, what a pointer owns, a
+// value under another name for its type.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) { f() }
+
+type Task once func()
+
+type Job struct {
+	first  once func()
+	second once func()
+}
+
+type Worker interface { inout with(f once func()) }
+
+type Lock struct{ n int }
+
+func (l inout Lock) with(f once func()) {
+	l.n++
+	f()
+}
+
+func core[T ~once func()](f T) { f() }
+
+func look[T any](f T) { println("looked") }
+
+func fields() {
+	j := Job{first: job("a"), second: job("b")}
+	run(j.first)
+	var w Worker = Lock{}
+	w.with(j.second)
+	k := Job{first: job("c"), second: job("d")}
+	look(k.first)
+	core(k.first)
+	defer run(k.second)
+	println("deferred")
+}
+
+func pointers() {
+	p := new(job("p"))
+	run(*p)
+	q := new(job("q"))
+	(*q)()
+}
+
+func names(yes bool) {
+	f := job("task")
+	run(Task(f))
+	g := job("perhaps")
+	if yes {
+		run(Task(g))
+		return
+	}
+	println("not run")
+}
+
+// A place that is written gets another function, with a call of its own.
+func again() {
+	j := Job{first: job("one"), second: job("two")}
+	set := func() { j.first = job("three") }
+	set()
+	set()
+	j.first()
+	each := func(f func()) {
+		f()
+		f()
+	}
+	each(func() {
+		old := replace(&j.second, job("four"))
+		old()
+	})
+	j.second()
+}
+
+func main() {
+	fields()
+	pointers()
+	names(true)
+	names(false)
+	again()
+}

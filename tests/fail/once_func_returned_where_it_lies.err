@@ -1,0 +1,23 @@
+error[E0701]: `p.jobs[i]` cannot be returned: that would move it out of the receiver `p`, which the caller lent for writing
+  at fail/once_func_returned_where_it_lies.cb:20:61
+   |
+20 | func (p inout Pool) at(i int) (once func()) from p { return p.jobs[i] }
+   |       ~ `p` is declared in the mode `inout`, which borrows it from the caller
+   |                                                             ^^^^^^^^^ a `once func()` is moved, not copied
+   |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: a function that stays where it is, for the caller to call, has a type without `once`: a call of a `once func` takes it from where it is
+help: to take the last function out of the slice, write `pop(&p.jobs)`, which yields it as an optional
+help: to take one out at any index and leave none behind, let the elements be optionals, `[](once func())?`, and write `take(&p.jobs[i])`
+
+error[E0701]: `p.jobs[i]` cannot be returned: that would move it out of the receiver `p`, which the caller lent
+  at fail/once_func_returned_where_it_lies.cb:22:57
+   |
+22 | func (p Pool) look(i int) (once func()) from p { return p.jobs[i] }
+   |       ~ `p` is declared in the default mode, which borrows it from the caller
+   |                                                         ^^^^^^^^^ a `once func()` is moved, not copied
+   |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: a function that stays where it is, for the caller to call, has a type without `once`: a call of a `once func` takes it from where it is
+
+cb: found 2 errors; run `cb explain E0701` to read more about the first

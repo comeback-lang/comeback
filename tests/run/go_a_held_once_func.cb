@@ -1,0 +1,36 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func main() {
+	done := make(chan int)
+	f := job("called by a goroutine")
+	go func() {
+		f()
+		done <- 1
+	}()
+	println(<-done or { 0 })
+	y := File{name: "y"}
+	g := func() {
+		eat(y)
+		done <- 2
+	}
+	go g()
+	println(<-done or { 0 })
+	println("end")
+}

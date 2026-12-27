@@ -1,0 +1,41 @@
+error[E0701]: `b` cannot be called: that would move it out of `f`, which `b` only borrows
+  at fail/once_func_called_through_a_borrow.cb:21:2
+   |
+21 |     b()
+   |     ^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: call `f` itself: `b` is another name for it, and a borrow gives nothing away
+
+error[E0701]: `v` cannot be called: that would move it out of `o`, which `v` only borrows
+  at fail/once_func_called_through_a_borrow.cb:24:3
+   |
+24 |         v()
+   |         ^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: take the function out of `o`, which holds none afterwards, in place of borrowing it: `if v := take(&o) { ... }`
+
+error[E0701]: `p` cannot be called: that would move it out of `fs[0]`, which `p` only borrows
+  at fail/once_func_called_through_a_borrow.cb:28:2
+   |
+28 |     p()
+   |     ^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the function out and leave none behind, let `fs[0]` be an optional, `(once func())?`, and take it in place of borrowing it: `if p := take(&fs[0]) { ... }`
+
+error[E0701]: `x` cannot be called: that would move it out of `w`, which `x` only borrows
+  at fail/once_func_called_through_a_borrow.cb:32:3
+   |
+32 |         x()
+   |         ^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: leave out the `&`: the function is then taken out of `w`, and `x` owns it
+
+cb: found 4 errors; run `cb explain E0701` to read more about the first

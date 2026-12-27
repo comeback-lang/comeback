@@ -1,0 +1,74 @@
+error[E0703]: `count` is called a second time, and a `once func` is called at most once
+  at fail/once_literal_called_twice.cb:24:10
+   |
+22 |     count := func() int { return keep(xs) }
+   |                                       ~~ `xs` is given away here, by the function literal that `count` holds
+23 |     println(count())
+   |             ~~~~~ `count` is called here
+24 |     println(count())
+   |             ^^^^^ this calls `count` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls
+help: to call `count` more than once, have the function literal keep `xs`, and give a copy away: `clone(xs)`
+
+error[E0703]: `first` is called again in a later turn of the loop, and a `once func` is called at most once
+  at fail/once_literal_called_twice.cb:30:3
+   |
+27 |     first := func() { eat(f) }
+   |                           ~ `f` is given away here, by the function literal that `first` holds
+  ...
+30 |         first()
+   |         ^^^^^ a later turn of the loop comes here again, and would call `first` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: call `first` outside the loop, or leave the loop right after the call
+help: to call `first` more than once, have the function literal keep `f`
+
+error[E0703]: `again` is called a second time, and a `once func` is called at most once
+  at fail/once_literal_called_twice.cb:39:2
+   |
+34 |     again := func() { eat(p.f) }
+   |                           ~~~ `p.f` is given away here, by the function literal that `again` holds
+35 |     again()
+   |     ~~~~~ `again` is called here
+  ...
+39 |     again()
+   |     ^^^^^ this calls `again` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls
+help: to call `again` more than once, have the function literal keep `p.f`
+
+error[E0703]: `third` may be called a second time, and a `once func` is called at most once
+  at fail/once_literal_called_twice.cb:46:6
+   |
+42 |     var third once func() = func() { eat(g) }
+   |                                          ~ `g` is given away here, by the function literal that `third` holds
+43 |     if p.n > 2 {
+44 |         third()
+   |         ~~~~~ `third` is called here
+45 |     }
+46 |     run(third)
+   |         ^^^^^ the function that `third` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+note: the first call is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: return after the first call, or call `third` in one place that every way leads to
+help: to call `third` more than once, have the function literal keep `g`
+
+error[E0703]: `fourth` is given away after it was called, and a `once func` is called at most once
+  at fail/once_literal_called_twice.cb:51:11
+   |
+49 |     fourth := func() { eat(h) }
+   |                            ~ `h` is given away here, by the function literal that `fourth` holds
+50 |     run(fourth)
+   |         ~~~~~~ `fourth` is given here to a function that calls it
+51 |     other := fourth
+   |              ^^^^^^ whoever has `fourth` from here on could not call it
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: give `fourth` away, or call it, and not both
+help: to call `fourth` more than once, have the function literal keep `h`
+
+cb: found 5 errors; run `cb explain E0703` to read more about the first

@@ -1,0 +1,51 @@
+package main
+
+// A conversion between names for one type makes no other function: a lend of it is the one call.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) { f() }
+
+type Task once func()
+
+type Box struct{ run once func() }
+
+func given() {
+	f := job("x")
+	run(Task(f))
+	g := f
+	g()
+}
+
+func called(f sink once func()) {
+	run(Task(f))
+	f()
+}
+
+func perhaps(f sink once func(), yes bool) {
+	if yes {
+		run((once func())(Task(f)))
+	}
+	f()
+}
+
+func field(b sink Box) {
+	run(Task(b.run))
+	run(b.run)
+}
+
+func main() {
+	given()
+	called(job("y"))
+	perhaps(job("z"), true)
+	field(Box{run: job("b")})
+}

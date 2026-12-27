@@ -55,7 +55,31 @@ func (c *checker) unwrapsTo(node int32) {
 // in `(c.base or { return }).name` for a `c` that the caller lent: the part is all that the
 // program wants. It decides that when it knows the place (see staysFound).
 func (c *checker) readPart(node int32) operand {
+	return c.readPartFor(node, partUse{})
+}
+
+// partUse says what is done with what an `or` finds where only a part of it is read, for what
+// takes the whole of it all the same: a call of a `once func`, and of a method with a `sink`
+// receiver.
+type partUse struct {
+	called bool   // it is called, or lent to a function that may call it
+	method string // the method of this name is called on it
+}
+
+// usesUpWhole reports whether a use of a value of the type t takes the value from where it is.
+func (c *checker) usesUpWhole(t types.Type, use partUse) bool {
+	T := &c.info.Types
+	if use.method != "" {
+		sel := T.LookupFrom(t, use.method, c.at)
+		return sel.Kind == types.MethodSel && len(sel.Path) == 0 && sel.Method.Mode == types.ModeSink
+	}
+	return use.called && T.IsOnce(t)
+}
+
+// readPartFor is readPart where the part is a method that is called.
+func (c *checker) readPartFor(node int32, use partUse) operand {
 	c.onlyLooks(node)
+	c.partUse = use
 	x := c.expr(node)
 	c.partRead = 0
 	return x
@@ -64,6 +88,7 @@ func (c *checker) readPart(node int32) operand {
 // onlyLooks notes that what an expression gives is only read, by a parameter in the default
 // mode, by `len` or by a loop, so that an `or` there need not take it out (see readPart).
 func (c *checker) onlyLooks(node int32) {
+	c.partUse = partUse{}
 	if at := c.strip(node); c.tree.Node(at).Kind == syntax.NodeOr {
 		c.partRead = at
 	}
@@ -71,8 +96,9 @@ func (c *checker) onlyLooks(node int32) {
 
 // staysFound reports whether an `or` that a part is read of leaves the value in the place x
 // that it looks into: the value is of a move type, and the place cannot give it away. It is
-// one that `&` would borrow as well (see foundIn). The block is known to leave.
-func (c *checker) staysFound(x operand) bool {
+// one that `&` would borrow as well (see foundIn). The block is known to leave. use says what is
+// done with it.
+func (c *checker) staysFound(x operand, use partUse) bool {
 	T := &c.info.Types
 	if x.mode != modeVar && x.mode != modeMapEntry && !x.place || x.typ == types.Invalid {
 		return false
@@ -90,7 +116,64 @@ func (c *checker) staysFound(x operand) bool {
 		}
 		value = T.Value(x.typ)
 	}
-	return !T.IsCopy(value) && T.Kind(value) != types.KindTuple && (T.HasCleanup(x.typ) || !c.givesAway(x))
+	return !T.IsCopy(value) && T.Kind(value) != types.KindTuple && (T.HasCleanup(x.typ) || c.leftWhole(x, value, use))
+}
+
+// leftWhole reports whether what is found in a place, of the type t, stays there where only a
+// part of it is read: the place cannot give it away, or could do so only by making the literal
+// around this one that is called at most once, and use does not take the whole of it.
+func (c *checker) leftWhole(x operand, t types.Type, use partUse) bool {
+	return !c.givesAway(x) || c.captured(x.root) && c.undecided(x.root) && !c.usesUpWhole(t, use)
+}
+
+// mayGiveLater keeps the place x that an `or`, or the type assertion that it asks, looks into,
+// where that place could give the value away, or lies in what another one like it found.
+func (c *checker) mayGiveLater(node int32, x operand) {
+	if x.mode != modeVar && !x.place || c.info.Types.HasCleanup(x.typ) {
+		return // the second is cleaned up as a whole
+	}
+	x.node = c.tree.Node(node).A
+	if around := c.foundOn(x.node); around != 0 {
+		if _, may := c.mayTake[around]; !may {
+			return
+		}
+	} else if !c.givesAway(x) {
+		return
+	}
+	c.mayTake[node] = x
+}
+
+// takenAfterAll has an `or` take out what it finds, where it looked into a place that could have
+// given it away and the part x that is read of it turns out to be given away itself, as in
+// `eat((o or { return }).file)`. The literal around it is then one that is called at most once. It
+// reports whether that is so.
+func (c *checker) takenAfterAll(x operand) bool {
+	or := c.foundOn(x.node)
+	from, may := c.mayTake[or]
+	at := or
+	if asked := c.strip(c.tree.Node(or).A); c.lookedInto[asked] {
+		from, may = c.mayTake[asked]
+		at = asked
+	}
+	if or == 0 || !may {
+		return false
+	}
+	c.info.InPlace[or], c.lookedInto[or] = false, false
+	c.info.InPlace[at], c.lookedInto[at] = false, false
+	// The value is one that no variable holds then, and gives away what such a value does.
+	x.root = 0
+	ok, part := c.movable(x)
+	ok = ok || part == heldByNone
+	if ok && c.foundOn(from.node) != 0 {
+		ok = c.takenAfterAll(from)
+	} else if ok {
+		c.gave(from)
+	}
+	if !ok {
+		c.info.InPlace[or], c.lookedInto[or] = true, true
+		c.info.InPlace[at], c.lookedInto[at] = true, true
+	}
+	return ok
 }
 
 // foundOn finds, in a place, the `or` without an `&` that it is reached through and that

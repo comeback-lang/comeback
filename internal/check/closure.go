@@ -220,12 +220,6 @@ func (c *checker) through(sel types.Selection, on types.Type) types.Selection {
 
 // funcType resolves `func(...) ...` written as a type.
 func (c *checker) funcType(node int32) types.Type {
-	once := c.tree.Node(node).Flag&syntax.FlagOnce != 0
-	stands, where := c.onceAt == node, c.onceIn
-	if where != 0 && c.strip(c.tree.Node(where).B) != node {
-		where = 0
-	}
-	c.onceAt, c.onceIn = 0, 0
 	fi := int32(len(c.info.Funcs))
 	obj := c.add(Object{Kind: ObjFunc, Func: fi})
 	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Abstract: true, Value: true, Outer: -1, Pkg: c.at, File: c.file})
@@ -235,11 +229,7 @@ func (c *checker) funcType(node int32) types.Type {
 	}
 	sig := c.info.Funcs[fi].Sig
 	c.signatureOf(sig, fi)
-	if once && !stands && !c.partOfCb(node) {
-		c.onceElsewhere(node, where)
-		return types.Invalid
-	}
-	if once {
+	if c.tree.Node(node).Flag&syntax.FlagOnce != 0 {
 		return c.info.Types.Once(sig)
 	}
 	if c.tree.Node(node).Flag&syntax.FlagMutating != 0 {
@@ -334,7 +324,8 @@ func (c *checker) funcLit(node int32) operand {
 	if c.litArg == node {
 		given = c.argFor
 	}
-	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Once: c.onceArg == node, Held: use == useHeld, Deferred: c.deferring == node, Started: use == useStarted, Gives: []int32{}, GivenFor: given, Pkg: c.at, File: c.file})
+	promised, mayGive := c.promisedOnce(node, use, wanted)
+	c.info.Funcs = append(c.info.Funcs, Func{Decl: node, Object: obj, Lit: true, Outer: c.fn, Wanted: wanted, Once: mayGive, Undecided: mayGive && !promised, Held: use == useHeld, Deferred: c.deferring == node, Started: use == useStarted, Gives: []int32{}, GivenFor: given, Pkg: c.at, File: c.file})
 	c.onceArg, c.litArg = 0, 0
 	c.signature(fi)
 	if c.wantLit == node+1 {
@@ -374,6 +365,8 @@ func (c *checker) funcLit(node int32) operand {
 	}
 	if len(c.info.Funcs[fi].Gives) > 0 {
 		sig = c.info.Types.Once(sig)
+	} else if !promised {
+		c.info.Funcs[fi].Once = false // it may be called again
 	}
 	switch use {
 	case useStored, useGiven, useStarted:
@@ -1334,6 +1327,7 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		c.sharedReceiver(n.A, by, "`"+name+"` consumes its receiver", diag.Label{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"})
 		return invalid()
 	}
+	once := c.onceArg == c.strip(node) || c.forNode == c.strip(node) && c.forType != types.Invalid && c.holdsOnce(c.forType)
 	if mode == types.ModeSink {
 		d := diag.Diagnostic{
 			Code:    diag.MovedOutOfPlace,
@@ -1349,6 +1343,24 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 			// A method that an interface lists: the interface says what a call does.
 			d.Notes = []string{"a method value is a function that holds the value its method is called on; a method that an interface lists as `sink` takes that value over when it is called, and a second call would find nothing"}
 			d.Related = []diag.Label{{Span: c.span(decl), Text: "the interface lists `" + name + "` as `sink`: a call consumes the value"}}
+		}
+		if once {
+			// A literal may give the value away there: it is called at most once.
+			d.Message = "`" + c.text(node) + "` cannot be used as a value: `" + name + "` consumes its receiver, and a method value never gives away what it holds"
+			d.Primary.Text = "a method value would keep `" + c.text(n.A) + "`, and the call needs to take it"
+			d.Notes = []string{"a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured"}
+			d.Help = []string{"write a function literal that calls the method: it takes `" + c.text(n.A) + "` over"}
+			f := c.info.Funcs[fi]
+			switch {
+			case !c.givesAway(x):
+				d.Help = []string{"take the value over first, as a `sink` parameter does, and write a function literal that calls the method"}
+				if c.cloneable(x.typ) {
+					d.Help = []string{"write a function literal that calls the method on a copy: `func() { clone(" + c.text(n.A) + ")." + name + pick(len(f.Params) == 0, "()", "(...)") + " }`"}
+				}
+			case len(f.Params) == 0 && len(f.Results) == 0:
+				d.Help = []string{}
+				d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "func() { " + c.text(node) + "() }", Text: "write a function literal that calls the method: it takes `" + c.text(n.A) + "` over"}}
+			}
 		}
 		c.report(d)
 		return invalid()
@@ -1606,10 +1618,20 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 	if doing != "called" {
 		how = changePass
 	}
+	once := c.info.Types.IsOnce(held)
+	if once && !(o.Param && o.Mode == types.ModeDefault && (direct || o.NoCall)) {
+		// The call uses the function up: it is moved out of its place, which is checked as
+		// every move is (see usesUp).
+		return true
+	}
 	d := diag.Diagnostic{
 		Code:    diag.CallNeedsExclusive,
 		Primary: diag.Label{Span: c.span(node), Text: "the function may change what it captured"},
 		Notes:   []string{"a `mutating func` may change what it captured, so every call through a value of such a type counts as a write to the place that holds it; a parameter of a function type in the default mode is one, with the word or without it"},
+	}
+	if once {
+		d.Primary.Text = "a call uses the function up"
+		d.Notes = []string{"a `once func` may give away what it captured, so a call of it uses it up, and leaves nothing for whoever lent it for reading"}
 	}
 	if doing != "called" {
 		d.Notes = append(d.Notes, "a function that is passed for a parameter is lent to be called, which counts as a call")
@@ -1638,6 +1660,10 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		d.Related = []diag.Label{{Span: c.span(o.Ident), Text: "`" + o.Name + "` is a receiver in the default mode"}}
 		d.Notes = append(d.Notes, "a call of `"+method+"` does not say that it writes: it is accepted on a value that can only be read, through an interface value too. A method that calls its receiver therefore takes it `inout`, and its callers then need the place that holds the function for writing")
 		d.Help = []string{"to call the receiver, declare it `inout`: `" + o.Name + " inout " + c.typeName(o.Type) + "`; a call of the method is written as before"}
+		if once {
+			d.Notes[1] = "a call of `" + method + "` does not say that it uses up what it is called on: it is accepted on a value that can only be read, through an interface value too"
+			d.Help = []string{"to call the receiver, declare it `sink`: `" + o.Name + " sink " + c.typeName(o.Type) + "`; a call of the method is written as before, and takes the function over"}
+		}
 		c.report(d)
 		return false
 	case o.Param && o.Mode == types.ModeDefault && direct:

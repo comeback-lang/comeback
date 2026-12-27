@@ -13,18 +13,21 @@ func (f File) Read() int { return f.fd }
 
 func open(fd int) File { return File{fd: fd} }
 
-func keep(f sink func() int) func() int { return f }
+func twice(f func()) {
+	f()
+	f()
+}
 
 // A copy of the part would not help here: the literal changes another part of the file.
 func reads() {
 	g := open(4)
 	fs := []mutating func(){}
-	func() {
+	twice(func() {
 		fs = append(fs, func() {
 			println(g.fd)
 			g.seen = append(g.seen, 1)
 		})
-	}()
+	})
 	fs[0]()
 }
 
@@ -32,8 +35,8 @@ func main() {
 	reads()
 	f := open(3)
 	fs := []func() int{}
-	func() {
+	twice(func() {
 		fs = append(fs, func() int { return f.fd })
-	}()
+	})
 	println(fs[0]())
 }

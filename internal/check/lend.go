@@ -993,6 +993,9 @@ func (c *checker) calledInPlace(x operand) []string {
 			continue
 		}
 		name := c.info.Objects[p].Name
+		if T.IsOnce(x.typ) {
+			return []string{"a function that stays where it is, for the caller to call, has a type without `once`: a call of a `once func` takes it from where it is"}
+		}
 		if len(f.Results) > 1 {
 			return []string{"to let the caller call the function where it is, " + lentBeside}
 		}

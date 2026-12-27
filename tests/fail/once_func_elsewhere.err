@@ -1,102 +1,22 @@
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:3:11
+error[E0701]: a `once func` cannot be lent for writing: a call would use up what the caller still has
+  at fail/once_func_elsewhere.cb:3:13
   |
-3 | type Task once func()
-  |           ^^^^ not supported by this version of cb here
+3 | func lent(f inout once func()) {
+  |             ^^^^^^ with `inout` the variable of the caller holds the function again when this one returns
+  |                   ~~~~~~~~~~~ this is a `once func()`
   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
+note: a `once func` is called at most once, and the call uses it up, since the function may have given away what it captured
+help: to call the function, declare the parameter `f once func()`, and `f sink once func()` to keep it
+help: to take the function out and leave none behind, let the variable be an optional, `f inout (once func())?`, and write `take(&f)`
 
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:6:4
+error[E0433]: a `...` parameter cannot hold functions of the type `once func()`
+  at fail/once_func_elsewhere.cb:7:20
   |
-6 |     f once func()
-  |       ^^^^ not supported by this version of cb here
+7 | func several(fs ...once func()) {
+  |                    ^^^^^^^^^^^ no function in this parameter could be called
   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
+note: the values of a `...` parameter are put in a slice made for the call, which the function only reads; a call of a `once func` uses it up, so a function in that slice could never be called
+help: to take functions that are called at most once, declare the parameter `fs sink []once func()`, and take them out with `pop(&fs)`; the caller then gives a slice of them away
+help: where the functions give away nothing they captured, write the type without `once`: `fs ...func()`
 
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:9:9
-  |
-9 | var top once func() = main
-  |         ^^^^ not supported by this version of cb here
-  |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:11:15
-   |
-11 | func result() once func() {
-   |               ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:15:21
-   |
-15 | func inout1(f inout once func()) {
-   |                     ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:18:20
-   |
-18 | func several(fs ...once func()) {
-   |                    ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for functions that are called any number of times and change nothing they captured, write `func`
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:21:18
-   |
-21 | func optional(f (once func())?) {
-   |                  ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:25:8
-   |
-25 |     var f once func() = main
-   |           ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:26:10
-   |
-26 |     fs := []once func(){main}
-   |             ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:27:23
-   |
-27 |     m := make(map[string]once func())
-   |                          ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-
-error[E0199]: `once func` is supported only as the type of a parameter
-  at fail/once_func_elsewhere.cb:28:15
-   |
-28 |     g := func() (once func()) { return main }
-   |                  ^^^^ not supported by this version of cb here
-   |
-note: `once` is a promise of the function that has the parameter: it calls the function it is given at most once. The parameter is written in the default mode or with `sink`, without `...`
-note: in front of `func`, `once` is a word of the language, so `once func()` is a type here, and the result has no name
-help: for a function that is kept and called any number of times, write `mutating func` where it may change what it captured, and `func` where it does not
-help: for a result with a name, take another one, as in `f func()`
-
-cb: found 11 errors; run `cb explain E0199` to read more about the first
+cb: found 2 errors; run `cb explain E0701` to read more about the first

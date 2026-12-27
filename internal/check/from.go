@@ -1903,13 +1903,17 @@ func (c *checker) carriedTaken(x operand) {
 	lenders := c.info.Objects[x.root].Lenders
 	text := "`" + c.text(x.node) + "`"
 	what := c.borrowedFrom(lenders)
+	help := "use " + text + " itself in the function literal: it is called, ranged over and lent under its own name"
+	if c.info.Types.IsOnce(x.typ) {
+		help = "call " + text + " in the function that declares it, where the call uses it up, and use what it returns in the function literal"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.DependentEscapes,
 		Message: text + " " + what + ", and a function literal cannot take it over",
 		Primary: diag.Label{Span: c.span(x.node), Text: "this function value " + what},
 		Related: c.lentBy(x.node, lenders),
 		Notes:   []string{"a function literal takes over a variable that it gives away; a function value that borrows stays in the one variable that holds it, through which this version of cb follows what it borrows from"},
-		Help:    []string{"use " + text + " itself in the function literal: it is called, ranged over and lent under its own name"},
+		Help:    []string{help},
 	})
 }
 

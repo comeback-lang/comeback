@@ -1,0 +1,7 @@
+ate called by a goroutine
+closed called by a goroutine
+1
+ate y
+closed y
+2
+end

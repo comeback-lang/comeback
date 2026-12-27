@@ -22,7 +22,7 @@ func result() (r []int) {
 
 func inKeptLiteral() {
 	b := Buf{xs: []int{1, 2, 3}}
-	f := func() {
+	var f func() = func() {
 		defer func() { b.Close() }()
 	}
 	f()

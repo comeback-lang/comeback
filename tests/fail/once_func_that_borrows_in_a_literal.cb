@@ -1,0 +1,11 @@
+package main
+
+// A `once func` that borrows is used up by the function that holds it.
+
+func first(xs []int) (once func() int) from xs { return func() int { return xs[0] } }
+
+func main() {
+	xs := []int{1, 2}
+	f := first(xs)
+	func() { println(f()) }()
+}

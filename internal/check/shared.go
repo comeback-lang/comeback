@@ -650,6 +650,12 @@ func (c *checker) sharedCalled(node int32, by int32, doing string) {
 	}
 	d.Notes = []string{c.a(c.info.TypeOf[by]) + " may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write"}
 	d.Help = []string{"where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it"}
+	if c.info.Types.IsOnce(c.info.TypeOf[node]) {
+		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": a call uses a `once func` up, and what `" + c.text(by) + "` shares is never written"
+		d.Primary.Text = "the function is called at most once"
+		d.Notes = []string{c.a(c.info.TypeOf[by]) + " may have any number of owners, and each of them may call the function at any time: the first call would use it up for all of them"}
+		d.Help = []string{"where the function that is kept there gives away and changes nothing it captured, its type is written without `once`, and every owner may call it, as often as it wants"}
+	}
 	c.sharedTold(by)
 	c.report(d)
 }

@@ -1,0 +1,127 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+type Box[T any] struct {
+	v T
+}
+
+func box[T any](v sink T) Box[T] {
+	return Box[T]{v: v}
+}
+
+func (b Box[T]) look(f func(T)) {
+	f(b.v)
+}
+
+func (b sink Box[T]) open() T {
+	return b.v
+}
+
+type Queue[T any] struct {
+	items []T
+}
+
+func (q inout Queue[T]) push(v sink T) {
+	q.items = append(q.items, v)
+}
+
+func (q inout Queue[T]) next() T? {
+	return pop(&q.items)
+}
+
+func same[T any](x sink T) T {
+	return x
+}
+
+func each[T any](xs []T, f func(T)) {
+	for i := range xs {
+		f(xs[i])
+	}
+}
+
+func drain[T any](xs sink []T, f func(_ sink T)) {
+	for {
+		f(pop(&xs) or { break })
+	}
+}
+
+func first[T any](x sink T?, d sink T) T {
+	if v := x {
+		return v
+	}
+	return d
+}
+
+func apply[R any](f func(_ sink once func()) R, g sink once func()) R {
+	return f(g)
+}
+
+type Runner interface {
+	run(f once func() int) int
+}
+
+type Tenfold struct{}
+
+func (t Tenfold) run(f once func() int) int {
+	return f() * 10
+}
+
+func with[T Runner](r T, f once func() int) int {
+	return r.run(f)
+}
+
+func size(xs sink []int) int {
+	return len(xs)
+}
+
+func number(n int) once func() int {
+	xs := []int{n, n}
+	return func() int {
+		mine := xs
+		return mine[0] + mine[1]
+	}
+}
+
+func main() {
+	q := Queue[once func()]{items: []once func(){}}
+	q.push(job("first in"))
+	q.push(job("last in"))
+	for run := q.next() {
+		run()
+	}
+	b := box(job("in a box"))
+	b.look(func(f once func()) { println("looked") })
+	b.open()()
+	unused := box(job("never called"))
+	unused.look(func(f once func()) { println("looked again") })
+	apply(same, job("handed through"))()
+
+	fs := []once func() int{}
+	for i := range 3 {
+		fs = append(fs, number(i))
+	}
+	each(fs, func(f once func() int) { println("one more") })
+	total := 0
+	drain(fs, func(f sink once func() int) { total += f() })
+	println(total)
+	println(first(number(5), number(6))(), first(none, number(7))())
+	println(with(Tenfold{}, number(10)))
+	xs := []int{1, 2, 3}
+	println(with(Tenfold{}, func() int { return size(xs) }))
+}

@@ -1,0 +1,37 @@
+package main
+
+// What an optional holds keeps the word: a function that is called at most once is no other.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) { f() }
+
+func plain(o sink (once func())?) {
+	var p (func())? = o
+	println(p == none)
+}
+
+func mutates(o sink (once func())?) {
+	var p (mutating func())? = o
+	println(p == none)
+}
+
+type Task func()
+
+func main() {
+	plain(job("a"))
+	mutates(job("b"))
+	f := (func())(job("c"))
+	g := Task(job("d"))
+	f()
+	g()
+}

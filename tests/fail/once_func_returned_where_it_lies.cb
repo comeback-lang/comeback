@@ -1,0 +1,28 @@
+package main
+
+// A `once func` cannot stay where it is and be called by the caller.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) { f() }
+
+type Pool struct{ jobs []once func() }
+
+func (p inout Pool) at(i int) (once func()) from p { return p.jobs[i] }
+
+func (p Pool) look(i int) (once func()) from p { return p.jobs[i] }
+
+func main() {
+	p := Pool{jobs: []once func(){job("x")}}
+	p.at(0)()
+	p.look(0)()
+}

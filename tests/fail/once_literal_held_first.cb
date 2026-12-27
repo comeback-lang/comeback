@@ -22,7 +22,7 @@ func store(f once func()) (mutating func()) {
 
 func main() {
 	f := File{name: "f"}
-	g := func() { eat(f) }
+	var g mutating func() = func() { eat(f) }
 	run(g)
 	h := store(main)
 	h()

@@ -1,0 +1,14 @@
+error[E0813]: what a function literal took over does not live until the function returns, where a deferred call uses it
+  at fail/once_held_literal_deferred_in_a_block.cb:21:8
+   |
+21 |         f := func() { eat(x) }
+   |              ^^^^^^^^^^^^^^^^^ this literal takes over what it gives away, and the deferred call runs when the function returns
+  ...
+24 |     }
+   |     ~ what the literal took over is freed here, where the scope of the literal ends
+   |
+note: a deferred call runs when the function returns, and what it uses has to be there until then; what a function literal took over is freed with the literal, where the block that holds it ends
+help: give the value to a deferred function literal as an argument, as in `defer func(v sink T) { ... }(v)`: each deferred call then owns what it was given
+help: or put what the block does into a function of its own: a call that it defers runs when that function returns
+
+cb: found 1 error; run `cb explain E0813` to read more about it

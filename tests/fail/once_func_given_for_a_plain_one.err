@@ -12,19 +12,20 @@ error[E0701]: `f` cannot be given to `each`, which does not promise to call it a
 note: a `once func` is called at most once, so the function that is given for it may give away what it captured: a second call would find nothing
 help: if `each` calls `f` at most once, declare the parameter `f once func()`
 
-error[E0701]: `f` cannot be given to `kept`, which does not promise to call it at most once
+error[E0402]: `f` is called at most once, but parameter `f` of `kept` is `func()`, which may be called any number of times
   at fail/once_func_given_for_a_plain_one.cb:21:7
    |
  8 | func kept(f sink func()) {
-   |           ~ `f` is a `func()`
+   |           ~ parameter `f` of `kept` is declared here
   ...
-20 | func giveOwned(f sink once func()) {
-   |                ~ `f` is a `once func()`
 21 |     kept(f)
    |          ^ this is a `once func()`
    |
-note: a `once func` is called at most once, so the function that is given for it may give away what it captured: a second call would find nothing
-help: if `kept` calls `f` at most once, declare the parameter `f sink once func()`
+note: a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs
+help: say in the type that the function is called at most once
+   |
+ 8 | func kept(f sink once func()) {
+   |                  ++++
 
 error[E0701]: `f` cannot be given to `apply`, which does not promise to call it at most once
   at fail/once_func_given_for_a_plain_one.cb:25:8

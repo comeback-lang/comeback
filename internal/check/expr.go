@@ -313,7 +313,7 @@ func (c *checker) ident(node int32) operand {
 		if o.Type == types.Invalid {
 			return invalid()
 		}
-		if c.info.Types.IsOnce(o.Type) && !toCall(c.usedAs(node)) && c.onceArg != node && !c.partOfCb(node) {
+		if c.lentOnce(obj) && !toCall(c.usedAs(node)) && c.onceArg != node && !c.partOfCb(node) {
 			c.onceKept(node, obj)
 			return invalid()
 		}
@@ -1285,6 +1285,10 @@ func (c *checker) wrongPromise(x operand, target types.Type, inner types.Type, c
 func (c *checker) brokenPromise(x operand, lender int32, target types.Type, inner types.Type, context string, decl int32, asIs bool) {
 	T := &c.info.Types
 	marked := c.typeName(T.Mutating(T.Underlying(inner)))
+	word, once := "mutating", c.holdsOnce(x.typ)
+	if once {
+		word, marked = "once", c.typeName(T.Once(T.Underlying(inner)))
+	}
 	d := diag.Diagnostic{
 		Code:    diag.WrongType,
 		Message: "`" + c.text(x.node) + "` may change what it captured, but " + context + " is `" + c.typeName(target) + "`, which promises that a call changes nothing",
@@ -1292,16 +1296,23 @@ func (c *checker) brokenPromise(x operand, lender int32, target types.Type, inne
 		Notes:   []string{"a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing"},
 		Help:    []string{"a place for a function that changes what it captured has the type `" + marked + "`"},
 	}
-	if lender != x.node {
+	if once {
+		d.Message = "`" + c.text(x.node) + "` is called at most once, but " + context + " is `" + c.typeName(target) + "`, which may be called any number of times"
+		d.Notes = []string{"a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs"}
+		d.Help = []string{"a place for a function that is called at most once has the type `" + marked + "`"}
+	}
+	if lender != x.node && !once {
 		d.Message = "`" + c.text(lender) + "` lends a function that may change what it captured, but " + context + " is `" + c.typeName(target) + "`, which promises that a call changes nothing"
 		d.Primary = diag.Label{Span: c.span(lender), Text: "`" + c.text(x.node) + "` is " + c.a(x.typ) + ", and it is lent as the place it is"}
 	}
-	if inner != target {
+	if inner != target && once {
+		d.Message = strings.TrimSuffix(d.Message, ", which may be called any number of times") + ", and " + c.a(inner) + " may be called any number of times"
+	} else if inner != target {
 		d.Message = strings.TrimSuffix(d.Message, ", which promises that a call changes nothing") + ", and " + c.a(inner) + " promises that a call changes nothing"
 	}
 	node := c.bare(x.node)
 	d.Related = append(d.Related, c.firstChange(node)...)
-	if n := c.tree.Node(node); n.Kind == syntax.NodeSelector {
+	if n := c.tree.Node(node); n.Kind == syntax.NodeSelector && !once {
 		d.Notes = append(d.Notes, "`"+c.text(node)+"` holds the value its method is called on, and `"+c.tree.Name(n.B)+"` takes that value by `inout`: each call changes what the function value holds")
 	}
 	written := decl
@@ -1320,16 +1331,22 @@ func (c *checker) brokenPromise(x operand, lender int32, target types.Type, inne
 	case T.Underlying(inner) != inner:
 		// The type has a name, and its declaration is where the word goes.
 		d.Help = []string{"`" + c.typeName(inner) + "` is declared without `mutating`. A type for functions that may change what they captured says so in its declaration: `type " + c.typeName(inner) + " " + marked + "`"}
+		if once {
+			d.Help = []string{"`" + c.typeName(inner) + "` is declared without `once`. A type for functions that are called at most once says so in its declaration: `type " + c.typeName(inner) + " " + marked + "`"}
+		}
 	case param && c.tree.Node(group).Flag&syntax.FlagVariadic != 0:
 		// A `...` parameter is only read, so a `mutating func` in it could not be
 		// called: the word in front of its type would lead nowhere.
 		name := c.tree.Name(decl)
 		d.Help = []string{"the functions of a `...` parameter are reached through a slice that is only read, so none of them can be one that changes what it captured. To take such functions, declare the parameter `" + name + " inout []" + marked + "`; the caller then lends a slice of them, as in `&fs`"}
+		if once {
+			d.Help = []string{"the functions of a `...` parameter are reached through a slice that is only read, so none of them can be used up. To take such functions, declare the parameter `" + name + " sink []" + marked + "`; the caller then gives a slice of them away"}
+		}
 	case at != 0 && c.tree.Node(at).Flag&syntax.FlagMutating == 0:
 		// The type is written here, in this package: the word goes in front of it.
 		start := c.span(at).Start
 		d.Help = []string{}
-		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: "mutating ", Text: "say in the type that the function may change what it captured"}}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: start, End: start}, Replacement: word + " ", Text: "say in the type that the function " + pick(once, "is called at most once", "may change what it captured")}}
 	}
 	c.report(d)
 }
@@ -3115,6 +3132,13 @@ func (c *checker) converted(node int32, target types.Type) operand {
 				d.Help = []string{"a type for functions that may change what they captured says so in its declaration: `type " + c.typeName(target) + " " + c.typeName(T.Mutating(T.Underlying(target))) + "`; a method of such a type that calls its receiver takes it `inout`"}
 			}
 			d.Notes = []string{"a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read: a function that may change what it captured is never converted to one"}
+			if T.IsOnce(x.typ) {
+				d.Primary.Text = "this is called at most once, and " + c.a(target) + " may be called any number of times"
+				d.Notes = []string{"a `once func` may give away what it captured, so a second call would find nothing: it is never converted to a type without the word"}
+				if T.Underlying(target) != target {
+					d.Help = []string{"a type for functions that are called at most once says so in its declaration: `type " + c.typeName(target) + " " + c.typeName(T.Once(T.Underlying(target))) + "`"}
+				}
+			}
 		}
 		if i := c.passedOtherwise(x.typ, target); i >= 0 {
 			// Two function types that differ only in how a parameter is passed.

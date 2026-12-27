@@ -4,6 +4,6 @@ func keep(xs sink []int) int { return len(xs) }
 
 func main() {
 	xs := []int{1, 2}
-	f := func() int { return keep(xs) }
+	var f func() int = func() int { return keep(xs) }
 	println(f())
 }

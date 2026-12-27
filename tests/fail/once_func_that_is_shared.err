@@ -1,0 +1,21 @@
+error[E1509]: `*s` cannot be called: a call uses a `once func` up, and what `s` shares is never written
+  at fail/once_func_that_is_shared.cb:21:3
+   |
+21 |     (*s)()
+   |      ^^ the function is called at most once
+   |       ~ this is a `shared (once func())`
+   |
+note: a `shared (once func())` may have any number of owners, and each of them may call the function at any time: the first call would use it up for all of them
+help: where the function that is kept there gives away and changes nothing it captured, its type is written without `once`, and every owner may call it, as often as it wants
+
+error[E1509]: `*t` cannot be lent to be called: a call uses a `once func` up, and what `t` shares is never written
+  at fail/once_func_that_is_shared.cb:22:6
+   |
+22 |     run(*t)
+   |         ^^ the function is called at most once
+   |          ~ this is a `shared (once func())`
+   |
+note: a `shared (once func())` may have any number of owners, and each of them may call the function at any time: the first call would use it up for all of them
+help: where the function that is kept there gives away and changes nothing it captured, its type is written without `once`, and every owner may call it, as often as it wants
+
+cb: found 2 errors; run `cb explain E1509` to read more about the first

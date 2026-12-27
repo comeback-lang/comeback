@@ -336,6 +336,9 @@ type Func struct {
 	// that it gives away, as the body names them.
 	Once  bool
 	Gives []int32
+	// Undecided is set with Once while the body is looked at, where nothing else says that the
+	// literal is called at most once: the body does, by what it gives away.
+	Undecided bool
 	// GivenFor is, for a literal that is an argument, the parameter that it is given for.
 	GivenFor int32
 	// Held is set for a literal that a variable is declared with.
@@ -936,7 +939,11 @@ type checker struct {
 	// `(c.base or { return }).name`. lookedInto marks each one that looks into its place for
 	// that, and takes nothing out: nothing is written through it (see readPart).
 	partRead   int32
+	partUse    partUse
 	lookedInto map[int32]bool
+	// mayTake holds, for one that could give its value away as well, the place that it looks
+	// into (see takenAfterAll).
+	mayTake map[int32]operand
 	// ampHolds is the expression of ampFor where the `&` is that of a `range`: a loop holds a
 	// value that no variable holds, and lends the elements of it.
 	ampHolds int32
@@ -1067,13 +1074,8 @@ type checker struct {
 	// it: the messages about a parameter of a function type read there how its type
 	// was written.
 	paramGroup map[int32]int32
-	// onceAt is the node of a function type that is written as the type of a parameter,
-	// while that type is read: the one place where `once func` may stand. onceIn is the entry of
-	// a list where it may not, which the message then speaks of. onceArg is the
-	// argument that is being read for a parameter of such a type, and argFor the parameter
-	// that the argument litArg is given for.
-	onceAt  int32
-	onceIn  int32
+	// onceArg is the argument that is being read for a parameter that is declared `once func`,
+	// and argFor the parameter that the argument litArg is given for.
 	onceArg int32
 	// Where the call goes through a function value, no parameter that was declared stands for
 	// it, and argThrough is the node of that value.
@@ -1560,7 +1562,7 @@ func checkAll(tree syntax.Tree, packages []Package, imports []Import, goal int, 
 	copy(lists, tree.Lists)
 	tree.Lists = lists
 	tree.Names = tree.Names.Clone()
-	c := checker{tree: tree, fn: -1, typesAhead: map[int32]types.Type{}, toPlace: map[int32]bool{}, lookedInto: map[int32]bool{}, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, litParts: map[int32][]int32{}, spelled: map[int32]string{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, sharedSaid: map[string]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, madeNames: map[int32]wroteFunc{}, cursorMethods: []cursorMethod{}, graphTold: map[types.Type]bool{}, readAs: map[int32]operand{}, parts: map[int32]callParts{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
+	c := checker{tree: tree, fn: -1, typesAhead: map[int32]types.Type{}, toPlace: map[int32]bool{}, lookedInto: map[int32]bool{}, mayTake: map[int32]operand{}, enums: map[int32][]int32{}, bases: map[int32]types.Type{}, circled: map[int32]bool{}, basing: map[int32]bool{}, importOf: map[int32]int32{}, refusedName: map[int32]bool{}, litParts: map[int32][]int32{}, spelled: map[int32]string{}, copiedPlace: map[int32]bool{}, unsure: map[int32]bool{}, uses: map[int32][]int32{}, broken: map[int32]bool{}, unclaused: map[int32]bool{}, sharedSaid: map[string]bool{}, resultsSaid: []resultSaid{}, askedHow: map[int32]asking{}, embedded: map[int32]bool{}, namedAs: map[int32]types.Type{}, stored: map[types.Type]bool{}, indirectUse: map[edge]bool{}, cleanupUse: map[edge]types.Type{}, funcOf: map[types.Type]int32{}, methodOf: map[methodAs]int32{}, partial: map[int32][]types.Type{}, madeNames: map[int32]wroteFunc{}, cursorMethods: []cursorMethod{}, graphTold: map[types.Type]bool{}, readAs: map[int32]operand{}, parts: map[int32]callParts{}, infersLater: []inferCheck{}, litFor: map[int32]string{}, loopOf: map[int32]int32{}, wantOpen: []types.Type{}, refused: map[string]bool{}, bound: map[int32]operand{}, windowLent: map[int32]source.Span{}, calledLent: map[int32]source.Span{}, narrowLent: map[int32]source.Span{}, loopLent: map[int32]source.Span{}, kept: map[int32]source.Span{}, asValue: map[int32]bool{}, rebinds: map[int32]map[string]int32{}, assignedAgain: map[int32]bool{}, refusedAgain: map[int32]bool{}, windowGiven: map[int32]bool{}, standGiven: map[int32]string{}, standPlace: map[int32]string{}, placed: map[int32]int32{}, externs: map[string]int32{}, paramGroup: map[int32]int32{}, markNoName: map[int32]int32{}, leftOut: map[string]bool{}, leftLocal: map[string]bool{}, leftMethods: map[string]bool{}, leftSel: map[int32]bool{}, afterName: map[int32]int32{}, gdecls: []genericDecl{}, gAt: map[string]int32{}, gFuncs: map[int32]int32{}, gTypes: map[int32]int32{}, wantedInsts: []int32{}, typeAt: map[types.Type]int32{}, aside: []foundInPlace{}, heldBack: []diag.Diagnostic{}, reading: []int32{}, aliasRead: map[string]types.Type{}, aliasFailed: map[string]bool{}, aliasUses: []aliasUse{}, aliasUsed: map[types.Type]bool{}, deepSaid: map[types.Type]bool{}, unmetSaid: map[int64]bool{}, declaredOver: map[int32]types.Type{}, keysWait: []keyLater{}, resultsWait: []resultLater{}, viewsWait: []viewLater{}, indistinct: map[types.Type]bool{}, insts: map[string]int32{}, askedBy: map[int32]int32{}, askedAt: map[int32]int32{}, formedAs: map[types.Type]unformed{}, paramStored: []typeUse{}, notFormed: map[int64]diag.Diagnostic{}, notFormedAt: []int64{}, inListLit: map[int32]bool{}, argsLater: []argCheck{}, gSel: map[int32]int32{}, asConstraint: map[int32]bool{}, valueUses: []valueUse{}, keysLater: []keyLater{}, resultsLater: []resultLater{}, termsLater: []rawTerm{}, drafts: []int32{}, isDraft: map[int32]bool{}, draftLists: []int32{}, withheld: []diag.Diagnostic{}}
 	n := len(tree.Nodes)
 	c.info = Info{
 		Types:      types.New(),
@@ -2230,7 +2232,8 @@ func (c *checker) undefinedAs(ident int32, typed bool) {
 	}
 	if at := c.markOfResult(name); at != 0 {
 		d.Related = []diag.Label{{Span: c.span(at), Text: "`" + name + "` belongs to the type here, and the result has no name"}}
-		d.Notes = []string{"in front of `func` in a type, `" + name + "` says that the function may change what it captured: `(" + c.text(at) + ")` is one result without a name"}
+		says := pick(name == "once", "is called at most once", "may change what it captured")
+		d.Notes = []string{"in front of `func` in a type, `" + name + "` says that the function " + says + ": `(" + c.text(at) + ")` is one result without a name"}
 		d.Help = []string{"give the result a name, as in `(f " + c.text(at) + ")`, and assign to that name"}
 		c.report(d)
 		return

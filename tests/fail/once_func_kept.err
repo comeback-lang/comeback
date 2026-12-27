@@ -42,15 +42,18 @@ error[E0701]: `f` can only be called, or given for a parameter that is declared 
 note: a `once func` is called at most once, so the function that is given for it may give away what it captured. A second name for it, or a place that keeps it, could call it again
 help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
 
-error[E0701]: `f` can only be called, or given for a parameter that is declared `once func`
+error[E0402]: `f` is called at most once, but the result of `returned` is `func()`, which may be called any number of times
   at fail/once_func_kept.cb:28:9
    |
 27 | func returned(f sink once func()) (func()) {
-   |               ~ `f` is a `once func()`
+   |                                    ~~~~~~ the result of `returned` is declared here
 28 |     return f
-   |            ^ neither happens to it here
+   |            ^ this is a `once func()`
    |
-note: a `once func` is called at most once, so the function that is given for it may give away what it captured. A second name for it, or a place that keeps it, could call it again
-help: to keep the function, or to call it more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
+note: a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs
+help: say in the type that the function is called at most once
+   |
+27 | func returned(f sink once func()) (once func()) {
+   |                                    ++++
 
 cb: found 5 errors; run `cb explain E0701` to read more about the first

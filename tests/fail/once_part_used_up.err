@@ -1,0 +1,34 @@
+error[E0703]: `b` is used after a part of it, `b.run`, was used up
+  at fail/once_part_used_up.cb:30:7
+   |
+29 |     b.run()
+   |     ~~~~~ `b.run` is used up here: a `once func` is called at most once
+30 |     give(b)
+   |          ^ `b` is not whole here
+   |
+note: a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: the parts of `b` that were not moved can still be used by name, and `b` is whole again once `b.run` is given a value
+
+error[E0703]: `c` is used after a part of it, `c.run`, was used up
+  at fail/once_part_used_up.cb:33:7
+   |
+32 |     run(c.run)
+   |         ~~~~~ `c.run` is used up here: a `once func` is called at most once
+33 |     give(c)
+   |          ^ `c` is not whole here
+   |
+note: a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: the parts of `c` that were not moved can still be used by name, and `c` is whole again once `c.run` is given a value
+
+error[E0703]: `e` is used after a part of it, `e.run`, was used up
+  at fail/once_part_used_up.cb:36:14
+   |
+35 |     e.run()
+   |     ~~~~~ `e.run` is used up here: a `once func` is called at most once
+36 |     println(num(e))
+   |                 ^ `e` is not whole here
+   |
+note: a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: the parts of `e` that were not moved can still be used by name, and `e` is whole again once `e.run` is given a value
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first

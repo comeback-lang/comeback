@@ -86,6 +86,7 @@ func (c *checker) call(node int32) operand {
 		c.expect(n.A, useStarted)
 	} else {
 		c.onlyLooks(n.A)
+		c.partUse.called = true
 	}
 	f := c.expr(n.A)
 	c.useNode, c.partRead = 0, 0
@@ -409,6 +410,7 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 						c.expect(arg, useStored) // the goroutine owns it, and lends it
 					} else {
 						c.onlyLooks(arg)
+						c.partUse.called = true
 					}
 					x := c.argument(arg)
 					c.useNode, c.partRead = 0, 0

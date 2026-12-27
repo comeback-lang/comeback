@@ -259,8 +259,7 @@ MapType   = "map" "[" PlainType "]" CoreType .
 // type and not the name of a parameter. A function literal is not written with it.
 //
 // once func(...) is the type of a function that is called at most once, and once is a
-// keyword only where func follows it, too. This version of the compiler accepts the type
-// for a parameter in the default mode or with sink, and nowhere else. A function literal is
+// keyword only where func follows it, too. A function literal is
 // not written with either word, and a type has one of the two: in (once mutating func())
 // the first word is the name of the parameter, and in (f once mutating func()) the second
 // is an error.

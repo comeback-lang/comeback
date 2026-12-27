@@ -1,0 +1,92 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+type Task once func()
+
+type Job struct {
+	id  int
+	run once func()
+}
+
+func (j sink Job) start() {
+	println("job", j.id)
+	j.run()
+}
+
+func (t sink Task) start() {
+	t()
+}
+
+type Pool struct {
+	jobs []once func()
+	next (once func())?
+	by   map[string]once func()
+}
+
+func (p inout Pool) add(f sink once func()) {
+	p.jobs = append(p.jobs, f)
+}
+
+func (p inout Pool) drain() {
+	for {
+		run := pop(&p.jobs) or { break }
+		run()
+	}
+}
+
+func choose(first bool) once func() int {
+	f := File{name: "chosen"}
+	if first {
+		return func() int { eat(f); return 1 }
+	}
+	return func() int { return 2 }
+}
+
+func main() {
+	job("made")()
+	j := Job{id: 1, run: job("in a field")}
+	println(j.id)
+	j.run()
+	Job{id: 2, run: job("in a receiver")}.start()
+	var t Task = job("under a name")
+	t.start()
+
+	p := Pool{by: map[string]once func(){}}
+	p.add(job("first in a slice"))
+	p.add(func() { println("gives nothing away") })
+	y := File{name: "last in a slice"}
+	p.add(func() { eat(y) })
+	p.drain()
+	p.next = job("in an optional")
+	if run := take(&p.next) {
+		run()
+	}
+	println(p.next == none)
+	p.by["a"] = job("in a map")
+	p.by["b"] = job("never called")
+	if run := delete(p.by, "a") {
+		run()
+	}
+	println(len(p.by))
+	println(choose(true)(), choose(false)())
+
+	list := [2]once func(){job("in an array"), job("in the array too")}
+	println(len(list))
+	println("end")
+}

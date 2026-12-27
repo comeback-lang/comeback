@@ -11,13 +11,27 @@ help: call `f` in the body of the function that has it as a parameter
 help: to call it later, or more than once, take it with `sink` and without the word, as in `f sink func()`: what is given for it then gives away nothing that it captured
 help: if `each` calls `f` at most once, declare the parameter `f once func()`: a literal that is given for it may give away what it captured
 
+error[E0402]: `func() { f() }` may change what it captured, but variable `g` is `func()`, which promises that a call changes nothing
+  at fail/once_func_in_a_body_that_runs_again.cb:21:17
+   |
+21 |     var g func() = func() { f() }
+   |           ~~~~~~ variable `g` is declared here
+   |                    ^^^^^^^^^^^^^^ this is a `mutating func()`
+   |                             ~ the literal calls `f` here, a `once func()` of the function around it
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: say in the type that the function may change what it captured
+   |
+21 |     var g mutating func() = func() { f() }
+   |           ++++++++
+
 error[E0701]: `f` cannot be called in this function literal: it is called at most once, and the literal may run more than once
-  at fail/once_func_in_a_body_that_runs_again.cb:21:16
+  at fail/once_func_in_a_body_that_runs_again.cb:21:26
    |
 20 | func inHeldLiteral(f once func()) {
    |                    ~ `f` is a `once func()`
-21 |     g := func() { f() }
-   |                   ^ a second run of the literal would call `f` again
+21 |     var g func() = func() { f() }
+   |                             ^ a second run of the literal would call `f` again
    |
 note: a call of a `once func` uses it up, since the function may have given away what it captured
 help: call `f` in the body of the function that has it as a parameter
@@ -35,4 +49,4 @@ error[E0701]: `f` cannot be called in the body of this loop: it is called at mos
 note: a call of a `once func` uses it up, since the function may have given away what it captured
 help: call `f` before the loop or after it
 
-cb: found 3 errors; run `cb explain E0701` to read more about the first
+cb: found 4 errors; run `cb explain E0701` to read more about the first

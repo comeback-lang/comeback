@@ -1,0 +1,19 @@
+error[E0199]: calls of the function that an optional parameter lends, where that is a `once func`, are not supported yet
+  at fail/once_func_in_an_optional_parameter.cb:4:10
+  |
+4 |     if v := visit {
+  |             ^^^^^ not supported by this version of cb
+  |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the parameter `visit sink (once func(int))?`: it owns what it is given then, and the function in it is called through `if f := visit { ... }`
+
+error[E0199]: calls of the function that an optional parameter lends, where that is a `once func`, are not supported yet
+  at fail/once_func_in_an_optional_parameter.cb:10:7
+   |
+10 |     v := visit or { return }
+   |          ^^^^^ not supported by this version of cb
+   |
+note: this is part of the comeback language, but this version of cb does not compile it yet
+help: declare the parameter `visit sink (once func(int))?`: it owns what it is given then, and the function in it is called through `if f := visit { ... }`
+
+cb: found 2 errors; run `cb explain E0199` to read more about the first

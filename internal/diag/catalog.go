@@ -3384,9 +3384,8 @@ literal, a captured variable is never moved from: the literal may be called twic
 the second call would find nothing. There, replace and take are the way to take a value
 out, and pop is the one for the last element of a slice.
 
-A literal that is given for a parameter declared once func is the exception. The parameter
-promises that the function is called at most once, so the literal may give away what it
-captured:
+A literal that is a once func is the exception. The type promises that the function is
+called at most once, so the literal may give away what it captured:
 
     func (b inout Store) Update(f once func(pages inout map[string][]byte)) {
         f(&b.pages)
@@ -3395,8 +3394,16 @@ captured:
     s.Update(func(pages inout map[string][]byte) { pages[name] = page })
 
 The literal takes page over where it is written. In Update the parameter f can be called,
-or given for another parameter that is declared once func, and nothing else: it cannot be
-stored, and a function literal that may run more than once cannot call it.
+or given for another parameter that is declared once func, and nothing else: the caller
+only lends it, so it cannot be stored, and a function literal that may run more than once
+cannot call it.
+
+A variable, a field, an element or a result of the type owns the function. A call gives the
+function away, so it has to be in a place that can be left without a value: j.run() is an
+error where j is lent, and so is p.jobs[0](). Take the function out first:
+
+    run := pop(&p.jobs) or { return }
+    run()
 
 A type with a cleanup method is a move type also when it is a number or a string, and
 three forms that would make a second value with the contents of the first are this error:
@@ -3519,11 +3526,11 @@ literal would go on with the number of a file that is closed. So f cannot be use
 the literal is made. A literal that is only called, or deferred, borrows f and leaves
 it where it is.
 
-A literal that is given for a parameter declared once func takes over, where it is written,
-what its body gives away, whether it is called or not.
+A literal that is a once func takes over, where it is written, what its body gives away,
+whether it is called or not.
 
-A call of a parameter declared once func uses it up, since the function may have given
-away what it captured. A second call is this error, and so is a call in a loop:
+A call of a once func uses it up, since the function may have given away what it captured. A
+second call is this error, and so is a call in a loop:
 
     func run(f once func()) {
         f()
@@ -3531,7 +3538,8 @@ away what it captured. A second call is this error, and so is a call in a loop:
     }
 
 Call it in one place, or declare the parameter without once: a literal that is given for
-it then gives nothing away.
+it then gives nothing away. To give the function on after a call is the same error, and so
+is a call after it was given on.
 `},
 	{UsedBeforeValue, "a variable or a result is used before it has a value", `
 Most types have a zero value, and a variable of such a type that is declared without a

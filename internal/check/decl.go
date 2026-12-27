@@ -1457,9 +1457,7 @@ func (c *checker) signature(fi int32) {
 	eachMark, markType := int32(0), types.Invalid
 	if each == 0 {
 		if eachMark = c.markMeant(sig.A, "parameter"); eachMark != 0 {
-			c.onceAt = eachMark
 			markType = c.info.Types.Mutating(c.withoutOnce(c.sigType(eachMark, f.Abstract)))
-			c.onceAt = 0
 		}
 	}
 	for i := 0; i < count; i++ {
@@ -1467,12 +1465,6 @@ func (c *checker) signature(fi int32) {
 		g := c.tree.Node(group)
 		meant := c.nameAsType(sig.A, i, 0, "parameter")
 		t := types.Invalid
-		if g.Flag&(syntax.FlagInout|syntax.FlagVariadic) == 0 {
-			c.onceAt = c.strip(g.B)
-		}
-		if g.Flag&syntax.FlagVariadic != 0 {
-			c.onceIn = group
-		}
 		if each != 0 {
 			meant, t = g.B, c.sigType(each, f.Abstract)
 		} else if eachMark != 0 {
@@ -1480,7 +1472,6 @@ func (c *checker) signature(fi int32) {
 		} else if meant == 0 {
 			t = c.sigType(g.B, f.Abstract)
 		}
-		c.onceAt, c.onceIn = 0, 0
 		mode := types.ModeDefault
 		switch {
 		case g.Flag&syntax.FlagInout != 0:
@@ -1540,6 +1531,10 @@ func (c *checker) signature(fi int32) {
 			}
 			whole = c.wholeSlice(t, "parameter", name, from, c.span(g.B).Start)
 		}
+		if mode == types.ModeInout && !whole && t != types.Invalid && c.info.Types.IsOnce(t) {
+			c.onceLent(group, t)
+			t = types.Invalid // a call in the body is no second mistake
+		}
 		if g.Flag&syntax.FlagVariadic != 0 {
 			switch {
 			case i != count-1 || c.tree.ListLen(g.A) > 1:
@@ -1566,7 +1561,14 @@ func (c *checker) signature(fi int32) {
 						Notes:   []string{"the values of a `...` parameter are put in a slice made for the call, which the function only reads; a call through a `mutating func` is a write of the place that holds it, so a function in that slice could never be called"},
 						Help:    []string{"to take functions that change what they captured, declare the parameter `" + name + " inout []" + elem + "`; the caller then lends a slice of them, as in `&" + name + "`"},
 					}
-					if c.info.Types.Underlying(t) == t {
+					if c.info.Types.IsOnce(t) {
+						d.Notes = []string{"the values of a `...` parameter are put in a slice made for the call, which the function only reads; a call of a `once func` uses it up, so a function in that slice could never be called"}
+						d.Help = []string{"to take functions that are called at most once, declare the parameter `" + name + " sink []" + elem + "`, and take them out with `pop(&" + name + ")`; the caller then gives a slice of them away"}
+						if c.info.Types.Underlying(t) == t {
+							d.Help = append(d.Help, "where the functions give away nothing they captured, write the type without `once`: `"+name+" ..."+c.typeName(c.info.Types.Promising(t))+"`")
+							t = c.info.Types.Promising(t)
+						}
+					} else if c.info.Types.Underlying(t) == t {
 						d.Help = append(d.Help, "where the functions change nothing they captured, write the type without `mutating`: `"+name+" ..."+c.typeName(c.info.Types.Promising(t))+"`")
 						// The body is checked as if the word were not there, so that
 						// one mistake gives one message.
@@ -1607,9 +1609,7 @@ func (c *checker) signature(fi int32) {
 	eachMark, markType = 0, types.Invalid
 	if each == 0 {
 		if eachMark = c.markMeant(sig.B, "result"); eachMark != 0 {
-			c.onceAt = eachMark
 			markType = c.withoutOnce(c.sigType(eachMark, f.Abstract))
-			c.onceAt = 0
 		}
 	}
 	for i := 0; i < c.tree.ListLen(sig.B); i++ {
@@ -1622,9 +1622,7 @@ func (c *checker) signature(fi int32) {
 		} else if eachMark != 0 {
 			meant, t = g.B, markType
 		} else if meant == 0 {
-			c.onceIn = group
 			t = c.sigType(g.B, f.Abstract)
-			c.onceIn = 0
 		}
 		if g.Flag&syntax.FlagVariadic != 0 {
 			c.report(diag.Diagnostic{
@@ -1647,10 +1645,6 @@ func (c *checker) signature(fi int32) {
 				// type `! E` starts as success.
 			} else if meant != 0 {
 				o.Ident, o.Name = meant, c.nameMeant(meant)
-			} else if of := c.strip(g.B); c.tree.Node(of).Kind == syntax.NodeFuncType && c.tree.Node(of).Flag&syntax.FlagOnce != 0 && !c.namedOnce(f.Params) && !c.namedOnce(f.Results) {
-				// `func f() (once func() int)`: refused as a type, and most likely a result
-				// with that name, which the body then knows.
-				o.Ident, o.Name = of, "once"
 			}
 			f.Results = append(f.Results, c.add(o))
 			resultTypes = append(resultTypes, t)

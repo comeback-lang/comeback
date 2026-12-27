@@ -1,0 +1,49 @@
+package main
+
+type Job struct {
+	name string
+	run  once func()
+}
+
+func (j Job) read() {
+	j.run()
+}
+
+func (j inout Job) written() {
+	j.run()
+}
+
+type Pool struct {
+	jobs []once func()
+	last (once func())?
+	by   map[string]once func()
+}
+
+func (p inout Pool) called() {
+	p.jobs[0]()
+	f := p.jobs[1]
+	f()
+	g := p.last or { return }
+	g()
+	p.by["a"]()
+}
+
+type Task once func()
+
+func (t Task) start() {
+	t()
+}
+
+func changed(f inout var once func()) {
+	f()
+}
+
+func hello() {
+	println("hello")
+}
+
+var top once func() = hello
+
+func main() {
+	top()
+}

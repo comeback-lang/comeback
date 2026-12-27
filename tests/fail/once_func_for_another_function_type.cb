@@ -1,0 +1,28 @@
+package main
+
+type Plain func()
+
+func mk() once func() {
+	return func() { println("called") }
+}
+
+func several(fs ...func()) {
+	println(len(fs))
+}
+
+func takes(f sink func()) {
+	f()
+}
+
+func main() {
+	var named Plain = mk()
+	named()
+	several(mk())
+	takes(mk())
+	var maybe (func())? = mk()
+	println(maybe == none)
+	var changes mutating func() = mk()
+	changes()
+	list := []func(){mk()}
+	println(len(list))
+}

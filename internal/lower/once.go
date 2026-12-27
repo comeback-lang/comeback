@@ -27,14 +27,18 @@ import (
 // value. A parameter that is taken with `sink` is owned, and is itself moved to where it is
 // called, or lent to that other function.
 
-// calledOnce reports whether a variable is a parameter in the default mode whose type is a
-// `once func`.
+// calledOnce reports whether a variable holds a `once func` that it does not own, and may
+// call: a parameter in the default mode, or a variable with a literal that borrows what it
+// captured. A parameter that generic code declares with a type parameter is only read.
 func (l *lowerer) calledOnce(obj int32) bool {
 	if obj == 0 {
 		return false
 	}
 	o := l.obj(obj)
-	return o.Kind == check.ObjVar && o.Param && o.Mode == types.ModeDefault && l.info.Types.IsOnce(o.Type)
+	if o.Kind != check.ObjVar || !l.info.Types.IsOnce(o.Type) {
+		return false
+	}
+	return o.Param && o.Mode == types.ModeDefault && !o.NoCall || o.Lit != 0 && !l.info.Funcs[o.Lit-1].Escapes
 }
 
 // oneCall is the type of the temporary that stands for the one call: an array of no
@@ -106,41 +110,94 @@ func (l *lowerer) emptied(slot int32, t types.Type, own int32, says string, span
 
 // holdsCall makes the temporary that stands for the one call of a parameter.
 func (l *lowerer) holdsCall(obj int32, param int32) {
-	o, t := l.obj(obj), l.oneCall()
-	span := l.f.Locals[param].Span
-	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Name: o.Name, Type: t, Once: param + 1, Span: span})
-	at := int32(len(l.f.Locals) - 1)
+	at := l.oneCallOf(obj, param)
 	l.keep(at)
-	l.single[obj] = at
-	l.use(mir.LocalPlace(at), mir.Zero(t), span)
+	l.use(mir.LocalPlace(at), mir.Zero(l.oneCall()), l.f.Locals[at].Span)
 }
 
-// lentOnce is what an argument for a `once func` parameter becomes where it names one of the
-// function: being lent on may be its one call, so it uses the parameter up as a call does.
-func (l *lowerer) lentOnce(node int32, p pending) pending {
-	at := l.strip(node)
-	if l.tree.Node(at).Kind != syntax.NodeIdent {
+// oneCallOf makes the temporary that stands for the one call of the function that a local holds.
+// It has a value from where the local gets its own.
+func (l *lowerer) oneCallOf(obj int32, holder int32) int32 {
+	l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Name: l.obj(obj).Name, Type: l.oneCall(), Once: holder + 1, Span: l.f.Locals[holder].Span})
+	at := int32(len(l.f.Locals) - 1)
+	l.single[obj] = at
+	return at
+}
+
+// lentOnce is what an argument for a `once func` parameter becomes: being lent on may be the one
+// call of the function, so it uses the function up as a call does. waits is set for an argument of
+// a deferred call.
+func (l *lowerer) lentOnce(node int32, p pending, waits bool) pending {
+	at := l.renamedFrom(node)
+	if l.tree.Node(at).Kind == syntax.NodeIdent && l.calledOnce(l.info.Ref[at]) {
+		l.spend(l.info.Ref[at], l.span(at))
 		return p
 	}
-	obj := l.info.Ref[at]
-	switch {
-	case l.calledOnce(obj):
-		l.spend(obj, l.span(at))
-	case obj != 0 && l.obj(obj).Kind == check.ObjVar && l.info.Types.IsOnce(l.obj(obj).Type):
-		place, t := l.commit(l.pathFor(at, true))
-		return pending{pass: p.pass, typ: p.typ, value: mir.Copy(l.usedUp(place, t, l.span(at)), t), span: p.span}
+	if !p.late || p.wide || p.as != 0 || !l.placeUnder(node) && !l.partUnder(node) {
+		return p // a value that is made for the call
 	}
-	return p
+	place, t := l.commit(p.path)
+	if !l.info.Types.IsOnce(t) || !l.info.Types.IsOnce(l.nodeType(at)) {
+		return p // a function that can be called again, whatever the parameter calls it
+	}
+	return pending{pass: p.pass, typ: p.typ, value: mir.Copy(l.usedUp(place, t, l.span(at), waits), t), span: p.span}
+}
+
+// renamedFrom returns what stands in an expression under parentheses, and under conversions
+// between names for one type: the `f` of `Task(f)`.
+func (l *lowerer) renamedFrom(node int32) int32 {
+	node = l.strip(node)
+	for !l.isPlace(node) && l.placeUnder(node) {
+		node = l.strip(l.tree.ListAt(l.tree.Node(node).B, 0))
+	}
+	return node
 }
 
 // usedUp moves a `once func` that the function owns into a temporary, where it is called or
-// lent on, and returns the temporary.
-func (l *lowerer) usedUp(place mir.Place, t types.Type, span source.Span) mir.Place {
+// lent on, and returns the temporary. waits is set where a deferred call does that: what borrows
+// then stays for as long as the variable would have that held it.
+func (l *lowerer) usedUp(place mir.Place, t types.Type, span source.Span, waits bool) mir.Place {
 	held := mir.Copy(place, t)
 	held.Span = span
+	if c, ok := l.carriedBy(held); ok {
+		// It borrows. What is moved is its owner, which then has a carrier of its own.
+		stays := func(local mir.Local) int32 {
+			l.f.Locals = append(l.f.Locals, local)
+			at := int32(len(l.f.Locals) - 1)
+			if !waits || !l.livesWith(at, c.owner) {
+				l.keep(at)
+			}
+			return at
+		}
+		owner := stays(mir.Local{Kind: mir.LocalTemp, Type: t, Carried: true, Span: span})
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: mir.LocalPlace(owner), A: l.give(held), Span: span})
+		carrier := l.carry(owner, c.sources, span)
+		if !waits {
+			return carrier.Place
+		}
+		kept := mir.LocalPlace(stays(mir.Local{Kind: mir.LocalTemp, Type: t, Dependent: true, Span: span}))
+		l.emit(mir.Stmt{Kind: mir.StmtAssign, Rv: mir.RvUse, Dest: kept, A: carrier, Span: span})
+		l.carriers[kept.Root] = carried{owner: owner, sources: c.sources}
+		return kept
+	}
 	own := mir.LocalPlace(l.temp(t, span))
 	l.use(own, held, span)
 	return own
+}
+
+// livesWith puts a local in the scope that another one is in, and reports whether there is one.
+func (l *lowerer) livesWith(local int32, other int32) bool {
+	for i := len(l.scopes) - 1; i >= 0; i-- {
+		for _, at := range l.scopes[i].locals {
+			if at == other {
+				locals := l.scopes[i].locals
+				locals = append(locals, local)
+				l.scopes[i].locals = locals
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // spend gives the one call of a parameter away, where the parameter is called, or given to a
@@ -193,6 +250,13 @@ func (l *lowerer) waits(node int32) {
 func (l *lowerer) slot(fi int32, i int, t types.Type, span source.Span) int32 {
 	if slots, ok := l.waiting[fi]; ok && slots[i] >= 0 {
 		return slots[i]
+	}
+	if f := l.info.Funcs[fi]; f.Held && !f.Escapes {
+		// A variable holds the literal, which is lent the slot: that lives as long.
+		l.f.Locals = append(l.f.Locals, mir.Local{Kind: mir.LocalTemp, Type: t, Slot: true, Span: span})
+		at := int32(len(l.f.Locals) - 1)
+		l.declared(at)
+		return at
 	}
 	at := l.temp(t, span)
 	l.f.Locals[at].Slot = true

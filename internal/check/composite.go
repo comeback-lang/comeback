@@ -44,7 +44,11 @@ func (c *checker) selector(node int32) operand {
 	} else {
 		c.selecting, c.selectedAt = c.strip(n.A), node
 	}
-	x := c.readPart(n.A)
+	use := partUse{}
+	if lend {
+		use.method = name
+	}
+	x := c.readPartFor(n.A, use)
 	c.selecting, c.selectedAt = 0, 0
 	if lend || x.typ != types.Invalid && T.HoldsBorrow(x.typ) {
 		// A method value of a view is lent, also of one that no variable holds: it could not
@@ -765,9 +769,12 @@ func (c *checker) receiver(node int32, x operand, sel types.Selection) bool {
 		// has been checked. A window of a slice is never given a new value.
 		c.renewed(n.A, node, sel.Method.Func, renewByCall)
 	}
-	c.wrote(x.root, n.A)
+	if sel.Method.Mode != types.ModeSink || !c.captured(x.root) {
+		c.wrote(x.root, n.A)
+	}
 	if sel.Method.Mode == types.ModeSink {
-		// The method takes the value over: it moves out of the place it is called on.
+		// The method takes the value over: it moves out of the place it is called on. A literal
+		// that has it do so gives away what it captured, which is no change that it makes.
 		return c.consume(&x, "consumed by `"+name+"`")
 	}
 	return true

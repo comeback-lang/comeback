@@ -1,0 +1,95 @@
+package main
+
+// A `once func` that borrows from an argument is called once, through any name it has.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) { f() }
+
+func first(xs []int, y sink File) (once func() int) from xs {
+	return func() int {
+		eat(y)
+		return xs[0]
+	}
+}
+
+func all(xs []int, y sink File) (once func(yield func(int) bool)) from xs {
+	return func(yield func(int) bool) {
+		for _, x := range xs {
+			if !yield(x) {
+				return
+			}
+		}
+		eat(y)
+	}
+}
+
+type Box struct{ file File }
+
+type Named interface { name() (once func() string) from receiver }
+
+func (b Box) name() (once func() string) from b {
+	return func() string { return b.file.name }
+}
+
+func ask(f once func() int) int {
+	println("asked")
+	return f()
+}
+
+func calls() {
+	xs := []int{4, 5}
+	println(first(xs, File{name: "called at once"})())
+	f := first(xs, File{name: "held"})
+	println(f())
+	g := first(xs, File{name: "lent"})
+	println(ask(g))
+	h := first(xs, File{name: "never called"})
+	if len(xs) == 0 {
+		println(h())
+	}
+}
+
+func sequences() {
+	xs := []int{1, 2, 3}
+	for x := range all(xs, File{name: "left early"}) {
+		if x == 2 {
+			break
+		}
+		println(x)
+	}
+	for x := range all(xs, File{name: "to the end"}) {
+		println(x)
+	}
+}
+
+func deferred(yes bool) {
+	xs := []int{4, 5}
+	f := first(xs, File{name: "deferred"})
+	g := first(xs, File{name: "perhaps"})
+	defer f()
+	if yes {
+		defer ask(g)
+	}
+	println("returns")
+}
+
+func main() {
+	calls()
+	sequences()
+	deferred(true)
+	deferred(false)
+	var n Named = Box{file: File{name: "in a box"}}
+	println(n.name()())
+	f := n.name()
+	println(f())
+}

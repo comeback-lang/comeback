@@ -99,7 +99,7 @@ func spending(s spender) []string {
 // Without this rule a function that gives away what it captured could be called twice.
 func TestOneCallIsGivenAway(t *testing.T) {
 	const kept = "is a `once func`, and is called or lent on where its one call may be gone"
-	const other = "stands for the one call of a parameter that is no `once func`"
+	const other = "stands for the one call of a local that borrows no `once func`"
 	mutating := func(T *types.Table, plain types.Type) types.Type { return T.Mutating(plain) }
 	cases := []struct {
 		name string
@@ -205,7 +205,7 @@ func TestOneCallAlongEveryWay(t *testing.T) {
 				{Stmts: []Stmt{set(4, Move(LocalPlace(2), one))}, Term: call(0, once, 2)},
 				end,
 			}}
-		}, "two locals stand for the one call of parameter _0"},
+		}, "two locals stand for the one call of _0"},
 		{"the temporary is given a value again", func(once types.Type, one types.Type) Func {
 			return Func{Locals: []Local{lent(once), temp(one, 1), temp(one, 0), temp(one, 0)}, Blocks: []Block{
 				{Stmts: []Stmt{set(1, Zero(one)), set(2, Move(LocalPlace(1), one))}, Term: call(0, once, 1)},
@@ -277,6 +277,56 @@ func TestOneCallAlongEveryWay(t *testing.T) {
 			found = found || c.want != "" && strings.Contains(p, "main.pass") && strings.Contains(p, c.want)
 		}
 		if !found {
+			t.Errorf("%s: the verifier says %q, want %q", c.name, problems, c.want)
+		}
+	}
+}
+
+// TestOneCallOfWhatIsOwned: a function that a call yields, or that is moved out of another value,
+// has one call from there on. A function that generic code only reads is lent, and not called.
+func TestOneCallOfWhatIsOwned(t *testing.T) {
+	const gone = "is called or lent on where its one call may be gone"
+	const inside = "a `once func` that lies inside another value is called or lent on"
+	table := types.New()
+	once := table.Once(table.Func([]types.Type{}, []types.Mode{}, []bool{}, false, table.Tuple([]types.Type{})))
+	maybe := table.Optional(once)
+	call := func(then int32) Block {
+		return Block{Stmts: []Stmt{}, Term: Term{Kind: TermCallValue, A: Copy(LocalPlace(0), once), Args: []Arg{}, Dests: []Place{}, Then: then}}
+	}
+	yields := Block{Term: Term{Kind: TermCall, Func: 0, Args: []Arg{}, Dests: []Place{LocalPlace(0)}, Then: 1}}
+	moved := Block{Stmts: []Stmt{{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Move(Payload(1, AltPresent), once)}}, Term: Term{Kind: TermGoto, Then: 1}}
+	copied := Block{Stmts: []Stmt{{Kind: StmtAssign, Rv: RvUse, Dest: LocalPlace(0), A: Copy(Payload(1, AltPresent), once)}}, Term: Term{Kind: TermGoto, Then: 1}}
+	reads := Block{Term: Term{Kind: TermCall, Func: 1, Args: []Arg{{Value: Copy(LocalPlace(0), once), Pass: PassLend}}, Dests: []Place{}, Then: 2}}
+	literal := Block{Term: Term{Kind: TermCall, Func: 4, Args: []Arg{{Value: Copy(LocalPlace(0), once), Pass: PassInout}}, Dests: []Place{}, Then: 2}}
+	end := Block{Term: Term{Kind: TermReturn}}
+	for _, c := range []struct {
+		name   string
+		blocks []Block
+		want   string
+	}{
+		{"yielded and called", []Block{yields, call(2), end}, ""},
+		{"yielded and called twice", []Block{yields, call(2), call(3), end}, gone},
+		{"yielded in every turn, and called", []Block{yields, call(0)}, ""},
+		{"moved out and called", []Block{moved, call(2), end}, ""},
+		{"moved out and called twice", []Block{moved, call(2), call(3), end}, gone},
+		{"copied out and called", []Block{copied, call(2), end}, inside},
+		{"read by generic code, and called", []Block{yields, reads, call(3), end}, ""},
+		{"called in a literal that is called where it stands", []Block{yields, literal, end}, ""},
+		{"called in such a literal, and called", []Block{yields, literal, call(3), end}, gone},
+		{"called, and read by generic code", []Block{yields, call(2), {Term: Term{Kind: TermCall, Func: 1, Args: reads.Term.Args, Dests: []Place{}, Then: 3}}, end}, ""},
+	} {
+		makes := Func{Name: "main.make", Results: []int32{0}, Locals: []Local{{Kind: LocalResult, Type: once}}, Blocks: []Block{end}}
+		looks := Func{Name: "main.look", Params: []int32{0}, Locals: []Local{{Kind: LocalParam, Name: "x", Type: once, Dependent: true, ReadOnly: true}}, Blocks: []Block{end}}
+		pass := Func{Name: "main.pass", Params: []int32{1}, Locals: []Local{{Kind: LocalTemp, Type: once}, {Kind: LocalParam, Name: "f", Type: maybe}}, Blocks: c.blocks}
+		main := Func{Name: "main.main", Blocks: []Block{end}}
+		calls := Func{Name: "main.pass.func1", Params: []int32{0}, Captures: 1, Locals: []Local{{Kind: LocalParam, Name: "f", Type: once, Ref: true}, {Kind: LocalTemp, Type: types.Bool, Once: 1}}, Blocks: []Block{
+			{Term: Term{Kind: TermCallValue, A: Copy(LocalPlace(0), once), Args: []Arg{}, Dests: []Place{}, Then: 1}},
+			end,
+		}}
+		v := verifier{p: Program{Types: table, File: source.New("sample.cb", ""), Funcs: []Func{makes, looks, pass, main, calls}, Main: 3}, f: pass, problems: []string{}}
+		v.once()
+		problems := strings.Join(v.problems, "\n")
+		if c.want == "" && problems != "" || !strings.Contains(problems, c.want) {
 			t.Errorf("%s: the verifier says %q, want %q", c.name, problems, c.want)
 		}
 	}

@@ -1202,7 +1202,7 @@ func (c *checker) orExpr(node int32) operand {
 	// place a function returns.
 	amp, lends := c.ampFor == node || c.info.InPlace[node], c.orLends == node
 	holds := c.ampHolds == node
-	looks := c.partRead == node && !amp
+	looks, used := c.partRead == node && !amp, c.partUse
 	part := looks && c.leavesAhead(n.C)
 	c.ampFor, c.unwrapOf, c.ampHolds, c.partRead = 0, 0, 0, 0
 	if part && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
@@ -1232,9 +1232,10 @@ func (c *checker) orExpr(node int32) operand {
 	if amp && c.loopFor == node && c.leadsLoop(x) {
 		amp = false
 	}
-	if part && !lent && (c.lookedInto[c.strip(n.A)] || c.staysFound(x)) {
+	if part && !lent && (c.lookedInto[c.strip(n.A)] || c.staysFound(x, used)) {
 		amp = true
 		c.info.InPlace[node], c.lookedInto[node] = true, true
+		c.mayGiveLater(node, x)
 	}
 	stays := lent || (x.mode == modeVar || x.mode == modeMapEntry || x.place) && (x.root != 0 || x.lent != 0 || c.rootOf(n.A) != 0 || c.behindRaw(n.A) != 0)
 	if at := c.strip(n.A); c.tree.Node(at).Kind == syntax.NodeTypeAssert {

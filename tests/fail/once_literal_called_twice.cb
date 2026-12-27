@@ -1,0 +1,53 @@
+// A function literal that gives away what it captured is a `once func`, also where a variable holds
+// it and the program does not write the word: the message shows what it gives away.
+package main
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("eats", f.name) }
+
+func keep(xs sink []int) int { return len(xs) }
+
+type Pair struct {
+	f File
+	n int
+}
+
+func run(f once func()) { f() }
+
+func main() {
+	xs := []int{1, 2}
+	count := func() int { return keep(xs) }
+	println(count())
+	println(count())
+
+	f := File{name: "a"}
+	first := func() { eat(f) }
+	for i := range 2 {
+		println(i)
+		first()
+	}
+
+	p := Pair{f: File{name: "b"}, n: 1}
+	again := func() { eat(p.f) }
+	again()
+	if p.n > 3 {
+		return
+	}
+	again()
+
+	g := File{name: "c"}
+	var third once func() = func() { eat(g) }
+	if p.n > 2 {
+		third()
+	}
+	run(third)
+
+	h := File{name: "d"}
+	fourth := func() { eat(h) }
+	run(fourth)
+	other := fourth
+	other()
+}

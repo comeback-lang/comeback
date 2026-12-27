@@ -1,0 +1,31 @@
+ate called at once
+closed called at once
+4
+ate held
+closed held
+4
+asked
+ate lent
+closed lent
+4
+closed never called
+1
+closed left early
+1
+2
+3
+ate to the end
+closed to the end
+returns
+asked
+ate perhaps
+closed perhaps
+ate deferred
+closed deferred
+returns
+ate deferred
+closed deferred
+closed perhaps
+in a box
+in a box
+closed in a box

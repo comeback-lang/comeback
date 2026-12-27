@@ -1,0 +1,106 @@
+error[E0701]: `j.run` cannot be called: that would move it out of the receiver `j`, which the caller lent
+  at fail/once_func_called_where_it_lies.cb:9:2
+  |
+8 | func (j Job) read() {
+  |       ~ `j` is declared in the default mode, which borrows it from the caller
+9 |     j.run()
+  |     ^^^^^ this is a `once func()`, and it is used up here
+  |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the receiver `sink`
+
+error[E0701]: `j.run` cannot be called: that would move it out of the receiver `j`, which the caller lent for writing
+  at fail/once_func_called_where_it_lies.cb:13:2
+   |
+12 | func (j inout Job) written() {
+   |       ~ `j` is declared in the mode `inout`, which borrows it from the caller
+13 |     j.run()
+   |     ^^^^^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, with the function in it, declare the receiver `sink`
+help: to take the function out and leave none behind, let the place be an optional, `(once func())?`, and write `take(&j.run)`
+
+error[E0701]: `p.jobs[0]` cannot be called: that would move it out of the receiver `p`, which the caller lent for writing
+  at fail/once_func_called_where_it_lies.cb:23:2
+   |
+22 | func (p inout Pool) called() {
+   |       ~ `p` is declared in the mode `inout`, which borrows it from the caller
+23 |     p.jobs[0]()
+   |     ^^^^^^^^^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the last function out of the slice, write `pop(&p.jobs)`, which yields it as an optional
+help: to take one out at any index and leave none behind, let the elements be optionals, `[](once func())?`, and write `take(&p.jobs[0])`
+
+error[E0701]: `p.jobs[1]` cannot be stored in the new variable `f`: that would move it out of the receiver `p`, which the caller lent for writing
+  at fail/once_func_called_where_it_lies.cb:24:7
+   |
+22 | func (p inout Pool) called() {
+   |       ~ `p` is declared in the mode `inout`, which borrows it from the caller
+23 |     p.jobs[0]()
+24 |     f := p.jobs[1]
+   |          ^^^^^^^^^ a `once func()` is moved, not copied
+   |
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the last function out of the slice, write `pop(&p.jobs)`, which yields it as an optional
+help: to take one out at any index and leave none behind, let the elements be optionals, `[](once func())?`, and write `take(&p.jobs[1])`
+
+error[E0701]: `p.last` cannot be unwrapped as a value: that would move what it holds out of the receiver `p`, which the caller lent for writing
+  at fail/once_func_called_where_it_lies.cb:26:7
+   |
+22 | func (p inout Pool) called() {
+   |       ~ `p` is declared in the mode `inout`, which borrows it from the caller
+  ...
+26 |     g := p.last or { return }
+   |          ^^^^^^ a `(once func())?` is moved, not copied
+   |
+note: a `(once func())?` holds a function value, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the function out and leave none behind, unwrap `take(&p.last)`
+
+error[E0701]: `p.by["a"]` cannot be read as a value: that would move the entry out of the map `p.by`
+  at fail/once_func_called_where_it_lies.cb:28:2
+   |
+28 |     p.by["a"]()
+   |     ^^^^^^^^^ a `once func()` is moved, not copied
+   |
+note: a function value is a move type: each value has one owner, and an entry stays in its map until `delete` takes it out
+help: to take the entry out of the map, write `delete(p.by, "a")`, which yields it as an optional
+
+error[E0808]: `t` cannot be called: it is the receiver of `start`, which is lent for reading
+  at fail/once_func_called_where_it_lies.cb:34:2
+   |
+33 | func (t Task) start() {
+   |       ~ `t` is a receiver in the default mode
+34 |     t()
+   |     ^ a call uses the function up
+   |
+note: a `once func` may give away what it captured, so a call of it uses it up, and leaves nothing for whoever lent it for reading
+note: a call of `start` does not say that it uses up what it is called on: it is accepted on a value that can only be read, through an interface value too
+help: to call the receiver, declare it `sink`: `t sink Task`; a call of the method is written as before, and takes the function over
+
+error[E0701]: `f` cannot be called: that would move it out of the parameter `f`, which the caller lent for writing
+  at fail/once_func_called_where_it_lies.cb:38:2
+   |
+37 | func changed(f inout var once func()) {
+   |              ~ `f` is declared in the mode `inout`, which borrows it from the caller
+38 |     f()
+   |     ^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `top` cannot be called: that would move it out of the package variable `top`
+  at fail/once_func_called_where_it_lies.cb:48:2
+   |
+48 |     top()
+   |     ^^^ this is a `once func()`, and it is used up here
+   |
+note: a call of a `once func` uses it up, since the function may have given away what it captured
+note: a function value is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+
+cb: found 9 errors; run `cb explain E0701` to read more about the first

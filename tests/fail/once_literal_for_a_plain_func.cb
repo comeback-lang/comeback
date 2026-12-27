@@ -30,7 +30,7 @@ func main() {
 	g := File{name: "g"}
 	kept(func() { eat(g) })
 	h := File{name: "h"}
-	held := func() { eat(h) }
+	var held func() = func() { eat(h) }
 	run(held)
 	i := File{name: "i"}
 	run(func() {

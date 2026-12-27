@@ -1,0 +1,99 @@
+package main
+
+type File struct {
+	name string
+}
+
+func (f inout File) cleanup() {
+	println("closed", f.name)
+}
+
+func eat(f sink File) {
+	println("ate", f.name)
+}
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) {
+	f()
+}
+
+func maybe(yes bool, f sink once func()) {
+	if yes {
+		f()
+	}
+}
+
+func inTurns() {
+	for i := range 3 {
+		f := File{name: "of a turn"}
+		g := func() { eat(f); println(i) }
+		if i == 1 {
+			continue
+		}
+		g()
+	}
+}
+
+func another() {
+	a, b := File{name: "of the first"}, File{name: "of the second"}
+	f := func() { eat(a) }
+	f()
+	f = func() { eat(b) }
+	run(f)
+}
+
+func exchanged() {
+	var a, b once func() = job("a"), job("b")
+	a, b = b, a
+	a()
+	b()
+}
+
+func recovered(f sink once func()) {
+	defer func() {
+		if recover() != none {
+			println("recovered")
+		}
+	}()
+	f()
+}
+
+func deferred(f sink once func(), g sink once func()) {
+	defer f()
+	defer run(g)
+	println("before the deferred calls")
+}
+
+func main() {
+	x := File{name: "x"}
+	n := 1
+	f := func() { eat(x); n++ }
+	f()
+	println(n)
+	y := File{name: "y"}
+	g := func() { eat(y) }
+	h := g
+	h()
+	z := File{name: "z"}
+	outer := func() {
+		inner := func() { eat(z) }
+		inner()
+	}
+	run(outer)
+	maybe(false, job("not called"))
+	inTurns()
+	another()
+	exchanged()
+	w := File{name: "w"}
+	recovered(func() { eat(w); panic("after w") })
+	recovered(func() { panic("no") })
+	deferred(job("deferred"), job("lent to a deferred call"))
+	for range 2 {
+		defer job("late")()
+	}
+	println("end")
+}

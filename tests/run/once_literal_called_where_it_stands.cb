@@ -1,0 +1,105 @@
+package main
+
+// A literal that is called where it stands is called once: it may give away what it captured.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+func eat(f sink File) { println("ate", f.name) }
+
+func job(name string) once func() {
+	f := File{name: name}
+	return func() { eat(f) }
+}
+
+func run(f once func()) { f() }
+
+type Job struct {
+	n    int
+	file File
+}
+
+func (j sink Job) end() { println("end", j.n) }
+
+func values() {
+	x := File{name: "x"}
+	func() { func() { eat(x) }() }()
+	n, y := 1, File{name: "y"}
+	r := func(k int) int {
+		n += k
+		eat(y)
+		return n
+	}(4)
+	println(n, r)
+	xs := []File{File{name: "a"}}
+	ys := func() []File { return xs }()
+	println(len(ys))
+}
+
+func perhaps(all bool) {
+	f := File{name: "f"}
+	func() {
+		if all {
+			eat(f)
+		}
+		println("perhaps")
+	}()
+	println("after")
+}
+
+func turns() {
+	for i := range 2 {
+		z := File{name: "z"}
+		func() {
+			println(i)
+			eat(z)
+		}()
+	}
+	for v := range func(yield mutating func(int) bool) {
+		z := File{name: "in the sequence"}
+		func() { eat(z) }()
+		yield(1)
+	} {
+		println(v)
+	}
+}
+
+func parts() {
+	var o Job? = Job{n: 3, file: File{name: "o"}}
+	func() { println((o or { return }).n) }() // a part is read: the job stays where it is
+	println(o == none)
+	func() { (o or { return }).end() }()
+	var f (once func())? = job("in an optional")
+	func() { (f or { return })() }()
+	s := Job{n: 1, file: File{name: "s"}}
+	func() { eat(s.file) }()
+	println(s.n)
+}
+
+func panics() {
+	x := File{name: "p"}
+	func() {
+		defer func() {
+			if recover() != none {
+				println("recovered")
+			}
+		}()
+		func() {
+			eat(x)
+			panic("after")
+		}()
+	}()
+	q := File{name: "deferred"}
+	defer func() { func() { eat(q) }() }()
+	println("last")
+}
+
+func main() {
+	values()
+	perhaps(true)
+	perhaps(false)
+	turns()
+	parts()
+	panics()
+}

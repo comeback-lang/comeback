@@ -1,0 +1,78 @@
+error[E0703]: `j.run` is called a second time, and a `once func` is called at most once
+  at fail/once_func_given_away_and_called.cb:9:2
+  |
+8 |     j.run()
+  |     ~~~~~ `j.run` is called here
+9 |     j.run()
+  |     ^^^^^ this calls `j.run` again
+  |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the type without `once` where the function has to be called more than once: what is stored there then gives away nothing that it captured
+
+error[E0703]: `f` is used after it was moved
+  at fail/once_func_given_away_and_called.cb:14:2
+   |
+13 |     jobs <- f
+   |             ~ `f` is sent here, and belongs to the goroutine that receives it
+14 |     f()
+   |     ^ `f` holds no value here
+   |
+note: a function value is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `f` is given away after it was called, and a `once func` is called at most once
+  at fail/once_func_given_away_and_called.cb:19:10
+   |
+18 |     f()
+   |     ~ `f` is called here
+19 |     jobs <- f
+   |             ^ whoever has `f` from here on could not call it
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: give `f` away, or call it, and not both
+
+error[E0703]: `f` is given away where it may have been called, and a `once func` is called at most once
+  at fail/once_func_given_away_and_called.cb:26:10
+   |
+24 |         f()
+   |         ~ `f` is called here
+25 |     }
+26 |     jobs <- f
+   |             ^ whoever has `f` from here on could not call it
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+note: the first call is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: return after the first call, or call `f` in one place that every way leads to
+
+error[E0703]: `f` is given away after it was called, and a `once func` is called at most once
+  at fail/once_func_given_away_and_called.cb:31:9
+   |
+30 |     f()
+   |     ~ `f` is called here
+31 |     return f
+   |            ^ whoever has `f` from here on could not call it
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: give `f` away, or call it, and not both
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_given_away_and_called.cb:37:2
+   |
+36 |     f()
+   |     ~ `f` is called here
+37 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the type without `once` where the function has to be called more than once: what is stored there then gives away nothing that it captured
+
+error[E0703]: `f` is called again in a later turn of the loop, and a `once func` is called at most once
+  at fail/once_func_given_away_and_called.cb:42:3
+   |
+42 |         f()
+   |         ^ a later turn of the loop comes here again, and would call `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: call `f` outside the loop, or leave the loop right after the call
+
+cb: found 7 errors; run `cb explain E0703` to read more about the first

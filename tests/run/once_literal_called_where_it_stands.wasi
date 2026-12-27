@@ -1,0 +1,2 @@
+panic: after
+  at once_literal_called_where_it_stands.cb:90:4, in main.panics.func1.func2

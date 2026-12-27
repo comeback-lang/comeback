@@ -1481,7 +1481,7 @@ func (c *checker) typeAssert(node int32) operand {
 	}
 	// Under `&` the assertion borrows what it finds, where it is.
 	amp, direct, asked, holds := c.ampFor == node, c.unwrapOf == node, c.askedOf == node, c.ampHolds == node
-	part := c.partRead == node && !amp
+	part, used := c.partRead == node && !amp, c.partUse
 	c.ampFor, c.unwrapOf, c.askedOf, c.ampHolds = 0, 0, 0, 0
 	x := c.readPart(n.A)
 	c.single(&x)
@@ -1509,10 +1509,11 @@ func (c *checker) typeAssert(node int32) operand {
 		amp = false // what is found is taken out of a value that no variable holds
 	}
 	found := operand{mode: modeValue, typ: c.optional(t, node)}
-	if part && place && !T.IsCopy(t) && !c.givesAway(x) && !(T.Under(t) == types.KindParam && T.MayBeInterface(t)) && !(T.IsUnion(t) && T.MemberIndex(x.typ, t) < 0) {
+	if part && place && !T.IsCopy(t) && c.leftWhole(x, t, used) && !(T.Under(t) == types.KindParam && T.MayBeInterface(t)) && !(T.IsUnion(t) && T.MemberIndex(x.typ, t) < 0) {
 		// Only a part of what it finds is read: it stays where it is (see readPart).
 		amp = true
 		c.info.InPlace[node], c.lookedInto[node] = true, true
+		c.mayGiveLater(node, x)
 	}
 	switch {
 	case amp && !place:

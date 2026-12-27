@@ -223,11 +223,14 @@ func (c *checker) carrierOf(owner int32) string {
 	if l := c.f.Locals[owner]; !l.Carried || l.Kind != mir.LocalTemp {
 		return ""
 	}
-	carrier := int32(-1)
+	carrier, before := int32(-1), int32(-1)
 	for _, block := range c.f.Blocks {
 		for _, s := range block.Stmts {
 			if s.Kind != mir.StmtAssign || s.Dest.Global || len(s.Dest.Proj) != 0 {
 				continue
+			}
+			if s.Rv == mir.RvUse && s.Dest.Root == owner && s.A.Kind == mir.OperandMove && !s.A.Place.Global && len(s.A.Place.Proj) == 0 {
+				before = s.A.Place.Root // a call used the variable up, and this is what it left with
 			}
 			switch {
 			case s.Rv == mir.RvClosure && len(s.Args) > 0 && int(s.Func) >= 0 && int(s.Func) < len(c.p.Funcs) && c.p.Funcs[s.Func].Carrier:
@@ -240,6 +243,9 @@ func (c *checker) carrierOf(owner int32) string {
 				}
 			}
 		}
+	}
+	if before >= 0 && before != owner {
+		return c.carrierOf(before)
 	}
 	return ""
 }
@@ -659,6 +665,14 @@ func (c *checker) breaks(ls loans, x clash) {
 			if l.slot {
 				d.Notes = append(d.Notes, c.windowNote(l)...)
 				d.Help[0] = "lend the place that has the slice, as `rows[0]` is one, and not the window that " + what + " has"
+			}
+			if at := x.acc.place; !at.Global && deferred && c.f.Locals[at.Root].Kind == mir.LocalTemp && c.f.Locals[at.Root].Carried {
+				// A `once func` that borrows, which the deferred call will use up.
+				d.Message = what + " does not live until the function returns, where a deferred call uses it"
+				d.Primary.Text = what + " is given to a deferred call here, and the call runs when the function returns"
+				used.Text = "the deferred call runs here"
+				d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; a variable is freed where the block that declares it ends"}
+				d.Help = []string{d.Help[0]}
 			}
 		} else {
 			// A value the statement made, which no variable holds.
@@ -1714,6 +1728,13 @@ func (c *checker) heldByDefer(x clash, l loan, what string, lent string) {
 			d.Related[0].Text = "the value is freed here, where its statement ends"
 			d.Notes = []string{"a deferred call runs when the function returns, and what it is lent has to be there until then; a value that no variable holds is freed when its statement ends"}
 			d.Help = []string{"give the value a name in the outermost block of the function, and defer the call with that variable"}
+			if !x.acc.place.Global && c.f.Locals[x.acc.place.Root].Slot {
+				d.Message = "what a function literal took over does not live until the function returns, where a deferred call uses it"
+				d.Primary.Text = "this literal takes over what it gives away, and the deferred call runs when the function returns"
+				d.Related[0].Text = "what the literal took over is freed here, where the scope of the literal ends"
+				d.Notes = []string{"a deferred call runs when the function returns, and what it uses has to be there until then; what a function literal took over is freed with the literal, where the block that holds it ends"}
+				d.Help = []string{"give the value to a deferred function literal as an argument, as in `defer func(v sink T) { ... }(v)`: each deferred call then owns what it was given", "or put what the block does into a function of its own: a call that it defers runs when that function returns"}
+			}
 		}
 	case x.acc.how == accMove:
 		d.Code = diag.MovedWhileBorrowed

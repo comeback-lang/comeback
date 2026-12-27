@@ -955,11 +955,14 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 	}
 	at := mir.Place{}
 	t := l.typeOf(fn)
-	rest := []pending{}
-	if l.info.Types.IsOnce(t) && l.tree.Node(fn).Kind == syntax.NodeIdent {
+	rest, waits := []pending{}, l.deferring == node
+	if l.info.Types.IsOnce(t) && l.placeUnder(fn) {
 		// The call uses the function up: one that is only lent with the call that stands for
 		// it, and one that the function owns by moving it to where it is called.
-		obj := l.info.Ref[fn]
+		obj := int32(0)
+		if at := l.renamedFrom(fn); l.tree.Node(at).Kind == syntax.NodeIdent {
+			obj = l.info.Ref[at]
+		}
 		from := l.pathFor(fn, true)
 		rest = l.arguments(node, callee)
 		at, _ = l.commit(from)
@@ -967,7 +970,7 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 			if l.calledOnce(obj) {
 				l.spend(obj, l.span(fn))
 			} else {
-				at = l.usedUp(at, t, l.span(fn))
+				at = l.usedUp(at, t, l.span(fn), waits)
 			}
 			return mir.Term{Kind: mir.TermCallValue, A: mir.Copy(at, t), Args: args, Dests: dests, Span: span}
 		}, span)
@@ -982,6 +985,9 @@ func (l *lowerer) callValue(node int32) []mir.Operand {
 	} else {
 		// A function value that is made for the call is held until the call is over.
 		at = l.hold(l.fix(l.value(fn, types.Invalid), span), span)
+		if l.info.Types.IsOnce(t) {
+			at = l.usedUp(at, t, l.span(fn), waits)
+		}
 		rest = l.arguments(node, callee)
 	}
 	return l.yielding(node, callee, rest, false, func(args []mir.Arg, dests []mir.Place) mir.Term {
@@ -1012,9 +1018,10 @@ type frame struct {
 	loops   int
 	defers  int
 	held    map[int32]int32
-	// received, single and waiting are as in the lowerer.
+	// received, single, beside and waiting are as in the lowerer.
 	received []int32
 	single   map[int32]int32
+	beside   map[int32]int32
 	waiting  map[int32][]int32
 	// taking and mates are as in the lowerer.
 	taking []int32
@@ -1033,7 +1040,7 @@ func (l *lowerer) thunk(name string, span source.Span, params []mir.Local, resul
 // captured: lead says how many they are. The last of them is what a clause of sig that names
 // the receiver is about.
 func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, results []types.Type, captures int32, lead int32, sig types.Type, body func(params []int32, results []int32)) int32 {
-	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.waiting, l.taking, l.mates}
+	saved := frame{l.fn, l.f, l.cur, l.locals, l.jumps, l.through, l.scopes, l.falls, l.gone, l.loose, l.writes, l.unused, l.caps, l.holders, l.order, l.loops, l.defers, l.held, l.received, l.single, l.beside, l.waiting, l.taking, l.mates}
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{}, Results: []int32{}, Locals: []mir.Local{}, Blocks: []mir.Block{}, Captures: captures, UnsafeBlocks: l.f.UnsafeBlocks}
 	f.From = []types.Source{}
 	for _, s := range l.info.Types.Sources(sig) {
@@ -1066,6 +1073,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.caps, l.holders, l.order, l.loops, l.defers = []capture{}, map[int32]int32{}, []int32{}, 0, 0
 	l.held = map[int32]int32{}
 	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
+	l.beside = map[int32]int32{}
 	l.taking, l.mates = []int32{}, map[int32][]int32{}
 	carriers, literals, leads, parts := l.carriers, l.literals, l.leads, l.parts
 	l.carriers, l.literals, l.leads = map[int32]carried{}, map[int32]int32{}, map[int32]bool{}
@@ -1083,6 +1091,7 @@ func (l *lowerer) thunkOf(name string, span source.Span, params []mir.Local, res
 	l.caps, l.holders, l.order, l.loops, l.defers = saved.caps, saved.holders, saved.order, saved.loops, saved.defers
 	l.held = saved.held
 	l.received, l.single, l.waiting = saved.received, saved.single, saved.waiting
+	l.beside = saved.beside
 	l.taking, l.mates = saved.taking, saved.mates
 	l.carriers, l.literals, l.leads, l.parts = carriers, literals, leads, parts
 	return index

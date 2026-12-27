@@ -200,17 +200,15 @@ help: to lend the caller elements that stay in `p` or `q`, say so in the signatu
 52 | func of(p Conn, q Conn, own bool) []byte from (p, q) {
    |                                          +++++++++++
 
-error[E0701]: `(r.base or { panic("no base") }).name` cannot be returned: that would move it out of the variable `r`, which the function literal captured
+error[E0701]: `(r.base or { panic("no base") }).name` cannot be returned: that would move it out of the parameter `r`, which the caller lent
   at fail/lending_through_or_without_clause.cb:60:30
    |
 59 | func lit(r Conn) []byte {
-   |          ~ `r` is declared here
+   |          ~ `r` is declared in the default mode, which borrows it from the caller
 60 |     f := func() []byte { return (r.base or { panic("no base") }).name }
    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `[]byte` is moved, not copied
    |
 note: a slice is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
-note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
 help: to store a copy of its own, write `clone((r.base or { panic("no base") }).name)`
-help: to take the value and leave another in its place, write `replace(&(r.base or { panic("no base") }).name, ...)`
 
 cb: found 15 errors; run `cb explain E0701` to read more about the first

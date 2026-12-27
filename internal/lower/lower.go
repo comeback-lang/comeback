@@ -116,10 +116,12 @@ type lowerer struct {
 	mates  map[int32][]int32
 	// received has, for each place that the literal being lowered captured, the variable
 	// that the place is in where the literal took it over, and -1 for every other. single has,
-	// for each parameter that is a `once func` and is only lent, the temporary that stands
-	// for its one call (see once.go).
+	// for each variable with a `once func` that it does not own, the temporary that stands for
+	// its one call, and beside has the same by the local of the variable, where the call comes
+	// back with another value (see once.go).
 	received []int32
 	single   map[int32]int32
+	beside   map[int32]int32
 	// came has, for the receive of a case of a `select`, what it received, once the case that
 	// it is in was taken.
 	came map[int32]mir.Operand
@@ -235,6 +237,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	l.given, l.held = map[int32][]int32{}, map[int32]int32{}
 	l.late, l.taking, l.mates = map[int32][]takenLate{}, []int32{}, map[int32][]int32{}
 	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
+	l.beside = map[int32]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -524,6 +527,9 @@ func (l *lowerer) signature(name string, cf check.Func, caps []capture) mir.Func
 	if cf.Lit && cf.Escapes && cf.EscapesAt != cf.Decl {
 		f.Kept = l.tree.Node(cf.EscapesAt).Span
 	}
+	if cf.Lit && len(cf.Gives) > 0 {
+		f.Gave = l.tree.Node(cf.Gives[0]).Span
+	}
 	f.Unsafe = cf.Unsafe
 	f.Loop, f.Once, f.Started, f.Shipped = cf.Loop, cf.Once, cf.Started, cf.Shipped
 	f.NoPreempt, f.NoPanic = cf.NoPreempt, cf.NoPanic
@@ -707,6 +713,7 @@ func (l *lowerer) body(fi int32) {
 		l.taking = append(l.taking, -1)
 	}
 	l.received, l.single, l.waiting = []int32{}, map[int32]int32{}, map[int32][]int32{}
+	l.beside = map[int32]int32{}
 	l.carriers = map[int32]carried{}
 	l.literals = map[int32]int32{}
 	l.leads = map[int32]bool{}
@@ -1098,6 +1105,15 @@ func (l *lowerer) temp(t types.Type, span source.Span) int32 {
 // owns nothing: it borrows what an owner holds, or takes the bits another dependent
 // local has.
 func (l *lowerer) use(dest mir.Place, value mir.Operand, span source.Span) {
+	l.useAlone(dest, value, span)
+	if at, ok := l.beside[dest.Root]; ok && !dest.Global && len(dest.Proj) == 0 {
+		// The variable holds another function from here on, with a call of its own.
+		l.useAlone(mir.LocalPlace(at), mir.Zero(l.f.Locals[at].Type), span)
+	}
+}
+
+// useAlone is use for a place that no other local stands beside.
+func (l *lowerer) useAlone(dest mir.Place, value mir.Operand, span source.Span) {
 	if l.bits(dest) {
 		if value.Kind == mir.OperandCopy && !l.info.Types.IsCopy(value.Type) && !l.bits(value.Place) {
 			if value.Span.End > value.Span.Start {
@@ -1415,6 +1431,11 @@ func (l *lowerer) variable(obj int32) mir.Place {
 	l.mates[l.locals[obj]] = mates
 	if !l.loose {
 		l.declared(l.locals[obj])
+	}
+	if holder := l.locals[obj]; l.calledOnce(obj) {
+		at := l.oneCallOf(obj, holder)
+		l.declared(at)
+		l.beside[holder] = at
 	}
 	return mir.LocalPlace(l.locals[obj])
 }

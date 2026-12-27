@@ -1,0 +1,76 @@
+package main
+
+// A literal that is called where it stands, or held and called, gives away what an `or` in it finds, also
+// where only a part of that is wanted.
+
+type File struct{ name string }
+
+func (f inout File) cleanup() { println("closed", f.name) }
+
+type Job struct {
+	file File
+	run  once func()
+	list []int
+}
+
+type Ender interface{ sink end() }
+
+func (j sink Job) end() { println("end of", j.file.name) }
+
+type Slot struct{ job Job? }
+
+type Task once func()
+
+func eat(f sink File) { println("ate", f.name) }
+
+func take(j sink Job) { println("took", j.file.name) }
+
+func call(f once func()) { f() }
+
+func job(name string) Job {
+	return Job{file: File{name: name}, run: func() { println("running", name) }, list: []int{1, 2}}
+}
+
+func ends[T Ender](v sink T) {
+	var o T? = v
+	func() { (o or { return }).end() }()
+}
+
+func main() {
+	var a Job? = job("a")
+	func() { eat((a or { return }).file) }()
+
+	var b Job? = job("b")
+	func() {
+		println(len((b or { return }).list)) // this only looks
+		(b or { return }).run()
+	}()
+
+	var c Ender? = job("c")
+	ending := func() { (c or { return }).end() }
+	ending()
+
+	var d (*Job)? = new(job("d"))
+	func() { take(*(d or { return })) }()
+
+	var e Slot? = Slot{job: job("e")}
+	func() { ((e or { return }).job or { return }).end() }()
+
+	var f any = job("f")
+	func() { (f.(Job) or { return }).end() }()
+
+	var g (once func(yield mutating func(int) bool))? = func(yield mutating func(int) bool) { _ = yield(7) }
+	func() {
+		for x := range g or { return } {
+			println(x)
+		}
+	}()
+
+	ends(job("h"))
+
+	// A function that can be called again stays, whatever the parameter calls its type.
+	again := func() { println("again") }
+	call(Task(again))
+	call(Task(again))
+	again()
+}

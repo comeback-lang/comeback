@@ -1,0 +1,47 @@
+error[E0703]: `f` is given away after it was called, and a `once func` is called at most once
+  at fail/once_func_lent_under_another_type.cb:25:7
+   |
+24 |     run(Task(f))
+   |              ~ `f` is given here to a function that calls it
+25 |     g := f
+   |          ^ whoever has `f` from here on could not call it
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: give `f` away, or call it, and not both
+
+error[E0703]: `f` is called a second time, and a `once func` is called at most once
+  at fail/once_func_lent_under_another_type.cb:31:2
+   |
+30 |     run(Task(f))
+   |              ~ `f` is given here to a function that calls it
+31 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the parameter without `once` where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` may be called a second time, and a `once func` is called at most once
+  at fail/once_func_lent_under_another_type.cb:38:2
+   |
+36 |         run((once func())(Task(f)))
+   |                                ~ `f` is given here to a function that calls it
+37 |     }
+38 |     f()
+   |     ^ this calls `f` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+note: the first call is on one of the ways that lead here, and one is enough: the compiler follows every way through the function
+help: return after the first call, or call `f` in one place that every way leads to
+
+error[E0703]: `b.run` is called a second time, and a `once func` is called at most once
+  at fail/once_func_lent_under_another_type.cb:43:6
+   |
+42 |     run(Task(b.run))
+   |              ~~~~~ `b.run` is given here to a function that calls it
+43 |     run(b.run)
+   |         ^^^^^ the function that `b.run` is given to here calls it again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or declare the type without `once` where the function has to be called more than once: what is stored there then gives away nothing that it captured
+
+cb: found 4 errors; run `cb explain E0703` to read more about the first

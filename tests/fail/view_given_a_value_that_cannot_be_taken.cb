@@ -51,6 +51,6 @@ func main() {
 	println(parameter(p), element([]Page{p}))
 	q := Page{data: []byte("z"), n: 3}
 	println(borrowed(&q))
-	count := func() int { return Maybe{page: q}.size() }
+	var count func() int = func() int { return Maybe{page: q}.size() }
 	println(count())
 }

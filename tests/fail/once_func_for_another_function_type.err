@@ -1,0 +1,70 @@
+error[E0402]: `mk()` is called at most once, but variable `named` is `Plain`, which may be called any number of times
+  at fail/once_func_for_another_function_type.cb:18:20
+   |
+18 |     var named Plain = mk()
+   |               ~~~~~ variable `named` is declared here
+   |                       ^^^^ this is a `once func()`
+   |
+note: a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs
+help: `Plain` is declared without `once`. A type for functions that are called at most once says so in its declaration: `type Plain once func()`
+
+error[E0402]: `mk()` is called at most once, but parameter `fs` of `several` is `func()`, which may be called any number of times
+  at fail/once_func_for_another_function_type.cb:20:10
+   |
+ 9 | func several(fs ...func()) {
+   |              ~~ parameter `fs` of `several` is declared here
+  ...
+20 |     several(mk())
+   |             ^^^^ this is a `once func()`
+   |
+note: a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs
+help: the functions of a `...` parameter are reached through a slice that is only read, so none of them can be used up. To take such functions, declare the parameter `fs sink []once func()`; the caller then gives a slice of them away
+
+error[E0402]: `mk()` is called at most once, but parameter `f` of `takes` is `func()`, which may be called any number of times
+  at fail/once_func_for_another_function_type.cb:21:8
+   |
+13 | func takes(f sink func()) {
+   |            ~ parameter `f` of `takes` is declared here
+  ...
+21 |     takes(mk())
+   |           ^^^^ this is a `once func()`
+   |
+note: a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs
+help: say in the type that the function is called at most once
+   |
+13 | func takes(f sink once func()) {
+   |                   ++++
+
+error[E0402]: `mk()` is called at most once, but variable `maybe` is `(func())?`, and a `func()` may be called any number of times
+  at fail/once_func_for_another_function_type.cb:22:24
+   |
+22 |     var maybe (func())? = mk()
+   |               ~~~~~~~~~ variable `maybe` is declared here
+   |                           ^^^^ this is a `once func()`
+   |
+note: a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs
+help: say in the type that the function is called at most once
+   |
+22 |     var maybe (once func())? = mk()
+   |                ++++
+
+error[E0402]: `mk()` is of type `once func()`, but variable `changes` is `mutating func()`
+  at fail/once_func_for_another_function_type.cb:24:32
+   |
+24 |     var changes mutating func() = mk()
+   |                 ~~~~~~~~~~~~~~~ variable `changes` is declared here
+   |                                   ^^^^ expected `mutating func()`, found `once func()`
+   |
+note: a `once func` may give away what it captured, so a second call would find nothing; a function of a type without the word may be called any number of times
+help: a place for a function that is called at most once has the type `once func()`
+
+error[E0402]: `mk()` is called at most once, but an element of `[]func()` is `func()`, which may be called any number of times
+  at fail/once_func_for_another_function_type.cb:26:19
+   |
+26 |     list := []func(){mk()}
+   |                      ^^^^ this is a `once func()`
+   |
+note: a `once func` may give away what it captured, so a second call would find nothing; a function type without the word promises that every call finds what it needs
+help: a place for a function that is called at most once has the type `once func()`
+
+cb: found 6 errors; run `cb explain E0402` to read more about the first

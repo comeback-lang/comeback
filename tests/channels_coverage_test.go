@@ -35,7 +35,7 @@ var channelRules = []bodyRule{
 	},
 	{
 		section: chanType, rule: "A channel carries values of any type that owns what it holds, also none at all, a result, or another channel. What only borrows is not sent",
-		accepts: []use{{"chan_order_and_room", "big := make(chan Big, 2)"}, {"chan_order_and_room", "done := make(chan struct{}, 2)"}, {"chan_of_results", "pages := make(chan (Page ! Broken))"}, {"chan_gives_ownership", "maybe := make(chan (File?), 2)"}, {"chan_gives_ownership", "outer := make(chan chan []int, 1)"}, {"chan_gives_ownership", "calls := make(chan func(int) int, 1)"}},
+		accepts: []use{{"chan_of_once_funcs", "jobs <- func() { eat(x) }"}, {"chan_of_once_funcs", "for run := range jobs {"}, {"chan_order_and_room", "big := make(chan Big, 2)"}, {"chan_order_and_room", "done := make(chan struct{}, 2)"}, {"chan_of_results", "pages := make(chan (Page ! Broken))"}, {"chan_gives_ownership", "maybe := make(chan (File?), 2)"}, {"chan_gives_ownership", "outer := make(chan chan []int, 1)"}, {"chan_gives_ownership", "calls := make(chan func(int) int, 1)"}},
 		fails:   []string{"chan_of_what_only_borrows", "chan_carries_another_type"},
 	},
 

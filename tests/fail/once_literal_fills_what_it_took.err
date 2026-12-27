@@ -1,0 +1,37 @@
+error[E0703]: `a.name` is used after `a` was moved
+  at fail/once_literal_fills_what_it_took.cb:19:10
+   |
+16 |         eat(a)
+   |             ~ `a` is given away here, by a function literal that takes it over
+  ...
+19 |     println(a.name)
+   |             ^^^^^^ `a` holds no value here
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+note: the literal gives `a` a new value, and that is a variable of its own then: what it stores there does not come back to the function around it
+help: use `a` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `b` is used after it was moved in an earlier turn of the loop
+  at fail/once_literal_fills_what_it_took.cb:24:8
+   |
+24 |             eat(b)
+   |                 ^ `b` is moved here, and a later turn of the loop comes here again
+   |
+note: a `File` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not
+note: the literal gives `b` a new value, and that is a variable of its own then: what it stores there does not come back to the function around it
+help: give `b` a new value before the turn ends, or move it once, outside the loop
+
+error[E0703]: `f` is used after it was called, and a `once func` is called at most once
+  at fail/once_literal_fills_what_it_took.cb:31:11
+   |
+30 |     f()
+   |     ~ `f` is called here
+31 |     func() { f = job("next") }()
+   |              ^ this is lent `f` to change it, and it holds no function here
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: give `f` its next function in the function that declares it: `f = ...`
+
+cb: found 3 errors; run `cb explain E0703` to read more about the first
