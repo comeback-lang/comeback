@@ -11,7 +11,6 @@ import (
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/lower"
 	"github.com/comeback-lang/comeback/internal/mir"
-	"github.com/comeback-lang/comeback/internal/own"
 	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/syntax"
@@ -65,33 +64,6 @@ func rendered(file source.File, diags []diag.Diagnostic) string {
 		out = append(out, diag.Render(file, d))
 	}
 	return strings.Join(out, "\n")
-}
-
-// TestRuntimeIsCorrectOnEveryTarget sends all of the package `runtime` through every pass,
-// for every target: a program only has the part of it that it reaches, and a mistake in
-// the rest would wait for the first program that needs it.
-func TestRuntimeIsCorrectOnEveryTarget(t *testing.T) {
-	for _, on := range every {
-		program, _ := withRuntime(t, "package main\n\nfunc main() {}\n", on)
-		name := on.System + "/" + on.Processor
-		if problems := mir.Verify(program); len(problems) > 0 {
-			t.Errorf("%s: the verifier found %v", name, problems)
-			continue
-		}
-		if found := own.Check(program); len(found) > 0 {
-			t.Errorf("%s:\n%s", name, rendered(program.File, found))
-			continue
-		}
-		program = drop.Elaborate(program)
-		problems := append(append(mir.Verify(program), mir.VerifyFrees(program)...), mir.VerifyBorrows(program)...)
-		if len(problems) > 0 {
-			t.Errorf("%s: the verifier found %v", name, problems)
-			continue
-		}
-		if len(program.Start) > 0 {
-			t.Errorf("%s: the package gives a variable a value or has an `init`, and nothing says when that runs", name)
-		}
-	}
 }
 
 // TestEmitterFindsWhatItCallsOfRuntime emits, for every target, a program that does all of

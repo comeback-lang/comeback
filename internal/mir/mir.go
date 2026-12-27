@@ -41,8 +41,25 @@ type Program struct {
 type Package struct {
 	Prefix string // what its symbols start with, before the dot
 	Name   string // the name in its package clause
-	Held   bool   // cb holds it: the package `runtime`, which is compiled with every program
+	Held   bool   // cb holds it: the package `runtime`, which is compiled with every program, or another that comes with cb
 }
+
+// Known says, for each function, whether it is the same in every program: a declaration or a function
+// literal of a package that cb holds wrote it, and it is no instance that the program asks for of a
+// function with type parameters. An instance for stand in types is that function as it is written, and
+// the same everywhere. The tests of cb follow these functions once, on every target, and a build leaves
+// them out. A function that the compiler made is never known: it may stand in such a package for what an
+// instance does.
+func (p Program) Known() []bool {
+	out := make([]bool, len(p.Funcs))
+	for i, f := range p.Funcs {
+		out[i] = f.Inst == "" && !f.Made && f.Pkg >= 0 && int(f.Pkg) < len(p.Packages) && p.Packages[f.Pkg].Held
+	}
+	return out
+}
+
+// left reports whether a pass leaves the function at a position out.
+func left(skip []bool, at int) bool { return at < len(skip) && skip[at] }
 
 // File is one source file of the program.
 type File struct {

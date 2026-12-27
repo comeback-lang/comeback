@@ -168,7 +168,7 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	// Every program is compiled with the package `runtime` and keeps what it reaches of
 	// it.
 	for i, p := range prog.Packages {
-		if p.Held {
+		if p.Held && !followsAll {
 			lowered = mir.Reached(lowered, int32(i), roots)
 		}
 	}
@@ -180,7 +180,13 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 
 // checked runs the passes on MIR that follow lowering.
 func checked(program mir.Program) (mir.Program, []diag.Diagnostic) {
-	if found := mir.VerifyEach(program); len(found.Problems) > 0 {
+	// The functions that cb brings with it, and that are the same in every program, are followed once,
+	// by its tests (TestWhatCbHoldsPassesBothNets).
+	known := []bool{}
+	if !followsAll {
+		known = program.Known()
+	}
+	if found := mir.VerifyEachBut(program, known); len(found.Problems) > 0 {
 		out := mistake(found.Problems)
 		if !found.Malformed {
 			// cb compiled some functions wrong, and every function can still be
@@ -196,24 +202,28 @@ func checked(program mir.Program) (mir.Program, []diag.Diagnostic) {
 	}
 	// The ownership checker follows every way through every function: what it finds
 	// is wrong with the program, and is said in the program's own names.
-	if found := own.Check(program); len(found) > 0 {
+	if found := own.CheckNew(program, known); len(found) > 0 {
 		return mir.Program{}, found
 	}
 	// The frees are written into the program by what the checker found, and what was
 	// written is checked again: a free that is missing, or one too many, is a mistake
 	// of cb that must not reach a running program.
 	program = drop.Elaborate(program)
-	if problems := mir.Verify(program); len(problems) > 0 {
+	if problems := mir.VerifyBut(program, known); len(problems) > 0 {
 		return mir.Program{}, mistake(problems)
 	}
-	if problems := mir.VerifyFrees(program); len(problems) > 0 {
+	if problems := mir.VerifyFreesBut(program, known); len(problems) > 0 {
 		return mir.Program{}, mistake(problems)
 	}
-	if problems := mir.VerifyBorrows(program); len(problems) > 0 {
+	if problems := mir.VerifyBorrowsBut(program, known); len(problems) > 0 {
 		return mir.Program{}, mistake(problems)
 	}
 	return program, []diag.Diagnostic{}
 }
+
+// followsAll is set by a test: every function of the program is followed, and every function of the
+// packages that cb holds is kept, whether the program uses it or not.
+var followsAll = false
 
 // noStandIns is set by a test that compares what is compiled with and without the
 // program that is followed for the stand in instances.

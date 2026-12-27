@@ -38,9 +38,15 @@ import (
 
 // VerifyFrees checks the frees of a program that drop elaboration has been through. It
 // returns one line for each problem found.
-func VerifyFrees(p Program) []string {
+func VerifyFrees(p Program) []string { return VerifyFreesBut(p, []bool{}) }
+
+// VerifyFreesBut is VerifyFrees without the functions that skip names.
+func VerifyFreesBut(p Program, skip []bool) []string {
 	problems := []string{}
-	for _, f := range p.Funcs {
+	for i, f := range p.Funcs {
+		if left(skip, i) {
+			continue
+		}
 		c := newFreeCheck(p, f)
 		c.run()
 		problems = append(problems, c.problems...)

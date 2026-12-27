@@ -13,9 +13,11 @@ import (
 // index into a slice or string was checked with no call since. It returns
 // one line for each problem found. A problem is always a defect of the compiler, never
 // of the program that was compiled.
-func Verify(p Program) []string {
-	return VerifyEach(p).Problems
-}
+func Verify(p Program) []string { return VerifyBut(p, []bool{}) }
+
+// VerifyBut is Verify, and follows the functions that skip names along none of their paths: that each
+// is well formed is checked as in every other.
+func VerifyBut(p Program, skip []bool) []string { return VerifyEachBut(p, skip).Problems }
 
 // Findings is what the verifier found in a program, function by function.
 type Findings struct {
@@ -29,7 +31,10 @@ type Findings struct {
 }
 
 // VerifyEach is Verify, and says where the problems are.
-func VerifyEach(p Program) Findings {
+func VerifyEach(p Program) Findings { return VerifyEachBut(p, []bool{}) }
+
+// VerifyEachBut is VerifyBut, and says where the problems are.
+func VerifyEachBut(p Program, skip []bool) Findings {
 	v := verifier{p: p, problems: []string{}}
 	out := Findings{Faulty: make([]bool, len(p.Funcs))}
 	v.borrowTypes()
@@ -83,7 +88,9 @@ func VerifyEach(p Program) Findings {
 			v.fail("the mark of `//cb:nopreempt` on a function that no declaration with a body wrote")
 		}
 		v.function()
-		if len(v.problems) == before {
+		if len(v.problems) > before {
+			out.Malformed = true
+		} else if !left(skip, i) {
 			// Only a function that is well formed can be followed along its paths.
 			v.once()
 			v.fresh()
@@ -104,8 +111,6 @@ func VerifyEach(p Program) Findings {
 			if !starts[i] {
 				v.zeroed()
 			}
-		} else {
-			out.Malformed = true
 		}
 		out.Faulty[i] = len(v.problems) > before
 	}

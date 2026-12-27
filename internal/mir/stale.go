@@ -25,10 +25,16 @@ import (
 
 // VerifyBorrows checks the borrows of a program that drop elaboration has been
 // through. It returns one line for each problem found.
-func VerifyBorrows(p Program) []string {
+func VerifyBorrows(p Program) []string { return VerifyBorrowsBut(p, []bool{}) }
+
+// VerifyBorrowsBut is VerifyBorrows without the functions that skip names.
+func VerifyBorrowsBut(p Program, skip []bool) []string {
 	problems := []string{}
 	names := globalsNamed(p)
-	for _, f := range p.Funcs {
+	for i, f := range p.Funcs {
+		if left(skip, i) {
+			continue
+		}
 		c := newStaleCheck(p, f)
 		c.names = names
 		c.run()

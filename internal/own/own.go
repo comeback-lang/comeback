@@ -22,7 +22,16 @@ func Check(p mir.Program) []diag.Diagnostic {
 // in one function does not hide the mistakes of the program in the rest. A finding
 // that would be a mistake of cb is left out too: the verifier has reported one.
 func CheckBut(p mir.Program, skip []bool) []diag.Diagnostic {
-	diags := followed(p, skip)
+	return shown(p, followed(p, skip, len(skip) == 0))
+}
+
+// CheckNew is Check without the functions that are known to pass, see mir.Program.Known.
+func CheckNew(p mir.Program, known []bool) []diag.Diagnostic {
+	return shown(p, followed(p, known, true))
+}
+
+// shown adds to each message what the program hides where it stands.
+func shown(p mir.Program, diags []diag.Diagnostic) []diag.Diagnostic {
 	for i, d := range diags {
 		at := d.Primary.Span.Start
 		if d.HelpAt.End > 0 {
@@ -58,8 +67,9 @@ func hiddenAt(hides []diag.Hidden, at int) []diag.Hidden {
 	return out
 }
 
-// followed follows every function that is not left out, and returns what is wrong.
-func followed(p mir.Program, skip []bool) []diag.Diagnostic {
+// followed follows every function that is not left out, and returns what is wrong. ours says that a
+// finding which would be a mistake of cb is reported as well.
+func followed(p mir.Program, skip []bool, ours bool) []diag.Diagnostic {
 	diags := []diag.Diagnostic{}
 	made := map[string]int{}
 	found := []inInstances{}
@@ -88,7 +98,7 @@ func followed(p mir.Program, skip []bool) []diag.Diagnostic {
 			c.copies()
 		}
 		for _, d := range c.diags {
-			if len(skip) > 0 && d.Code == diag.InternalError {
+			if !ours && d.Code == diag.InternalError {
 				continue
 			}
 			if c.f.Inst == "" {
