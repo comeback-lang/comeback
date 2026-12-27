@@ -113,7 +113,12 @@ const (
 // where they are two: a correct program that does not compile. A row of up to about a
 // hundred borrows stays within what each borrow adds, and is checked over any number
 // of blocks: what that takes grows with the length of the function.
+//
+// maxHandedOn is how many functions a captured variable is followed through, one inside the
+// other, to see whether any of them gives it another value.
 const (
+	maxHandedOn = 8
+
 	maxWork  = 1 << 27
 	workEach = 256
 	maxHeld  = 1 << 20
@@ -2917,6 +2922,72 @@ func (c *staleCheck) wholeOf(fn int32, i int) bool {
 	return f.Locals[f.Params[i]].Whole
 }
 
+// replaces reports whether a function may put another value into the variable that its parameter i
+// stands for: by itself, through a borrow or an address of it that can be written through, or
+// through a function that it hands the variable on to. One that is not known, or that hands it on
+// through too many others, may.
+func (c *staleCheck) replaces(fn int32, i int, depth int) bool {
+	if fn < 0 || int(fn) >= len(c.p.Funcs) || i < 0 || i >= len(c.p.Funcs[fn].Params) || depth > maxHandedOn {
+		return true
+	}
+	f := c.p.Funcs[fn]
+	at := f.Params[i]
+	is := func(p Place) bool { return !p.Global && p.Root == at && len(p.Proj) == 0 }
+	for _, block := range f.Blocks {
+		for _, s := range block.Stmts {
+			if (s.Kind == StmtAssign || s.Kind == StmtSwap) && is(s.Dest) || lentToWrite(s, is) {
+				return true
+			}
+			for _, p := range direct(s) {
+				if is(p) {
+					return true
+				}
+			}
+			for j, arg := range s.Passed() {
+				made := s.Kind == StmtAssign && (s.Rv == RvClosure || s.Rv == RvDefer)
+				if made && arg.Pass != PassLend && arg.Value.Kind == OperandCopy && is(arg.Value.Place) && c.replaces(s.Func, j, depth+1) {
+					return true
+				}
+			}
+		}
+		for _, d := range block.Term.Dests {
+			if is(d) {
+				return true
+			}
+		}
+		for j, arg := range block.Term.Args {
+			if arg.Pass != PassInout || arg.Value.Kind != OperandCopy || !is(arg.Value.Place) {
+				continue
+			}
+			if block.Term.Kind != TermCall || block.Term.Func < 0 || int(block.Term.Func) >= len(c.p.Funcs) {
+				return true
+			}
+			if j < int(c.p.Funcs[block.Term.Func].Captures) {
+				if c.replaces(block.Term.Func, j, depth+1) {
+					return true
+				}
+			} else if c.wholeOf(block.Term.Func, j) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// lentToWrite reports whether a statement makes a borrow, an interface value or an address of a
+// place that the place may be written through.
+func lentToWrite(s Stmt, is func(Place) bool) bool {
+	switch {
+	case s.Kind == StmtBorrow:
+		return s.Mut && is(s.Base)
+	case s.Kind == StmtAssign && s.Rv == RvAddr:
+		return is(s.Base)
+	case s.Kind == StmtAssign && (s.Rv == RvInterface || s.Rv == RvAs):
+		return s.Mut && s.A.Kind == OperandCopy && is(s.A.Place)
+	}
+	return false
+}
+
 // readsOf reports whether parameter i of a function only reads what it is lent, so
 // that a function which is lent to it is not called. Written here, as readsArg is.
 func (c *staleCheck) readsOf(fn int32, i int) bool {
@@ -3954,6 +4025,13 @@ func (c *staleCheck) termStep(t Term, edge func(to int32)) {
 					// (the function that is called is held to that where its own
 					// parameters are checked, in lends): a call of it writes what
 					// the value writes, and nothing more.
+					if Mutates(c.p, c.f, arg.Value) {
+						c.called(arg.Value.Place)
+					}
+				} else if i < captures && c.p.Types.CalledUnder(arg.Value.Type) && c.wholeDep(arg.Value.Place) >= 0 && !c.replaces(t.Func, i, 0) {
+					// The same for one that a literal captured which is called where it stands: it
+					// calls the value, or hands it on to be called, and puts no other one in its
+					// place.
 					if Mutates(c.p, c.f, arg.Value) {
 						c.called(arg.Value.Place)
 					}

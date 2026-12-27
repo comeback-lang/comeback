@@ -83,6 +83,8 @@ func TestFunctionValuesHaveTwoNets(t *testing.T) {
 		{"closure_grows_ranged_slice", diag.HeldByLoop},
 		{"closure_lent_twice", diag.OperandsOverlap},
 		{"borrow_beside_writing_closure", diag.UsedWhileLent},
+		{"borrow_beside_function_value_called_in_literal", diag.UsedWhileLent},
+		{"function_value_replaced_in_literal_while_another_calls_it", diag.UsedWhileLent},
 		{"deferred_argument_changed", diag.ChangedWhileBorrowed},
 		{"deferred_calls_conflict", diag.ChangedWhileBorrowed},
 		{"moved_while_deferred_call_needs_it", diag.MovedWhileBorrowed},

@@ -579,8 +579,8 @@ var ownershipRules = []rule{
 	},
 	{
 		section: functions, rule: "What a borrowing function value captured is lent to it while it is live, and a call through it writes what it writes",
-		runs:  []use{{"callbacks", "each(players, add)\n\tadd(0, players[0])"}, {"callbacks", "sort(&players, func(a Player, b Player) bool { return rank(a) > rank(b) })"}},
-		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing"},
+		runs:  []use{{"callbacks", "each(players, add)\n\tadd(0, players[0])"}, {"callbacks", "sort(&players, func(a Player, b Player) bool { return rank(a) > rank(b) })"}, {"function_value_called_in_literal_beside_borrow", "func() { twice(add) }()"}},
+		fails: []string{"closure_grows_lent_slice", "closure_grows_beside_window", "closure_grows_ranged_slice", "closure_that_captures_only_the_slice_grows_it_in_range_loop", "closure_that_captures_only_the_slice_replaces_it_in_range_loop", "closure_lent_twice", "borrow_beside_writing_closure", "literal_captures_slice_and_its_writer", "literal_passes_on_writer_in_loop", "literal_captures_receiver_and_method_value", "literal_lends_two_writers", "deferred_call_beside_writing_literal", "window_rebound_while_captured", "window_rebound_while_captured_for_writing", "borrow_beside_function_value_called_in_literal", "function_value_replaced_in_literal_while_another_calls_it"},
 	},
 	{
 		section: functions, rule: "An argument for an optional parameter in the default mode is lent, as it is for a parameter of its own type: the function sees it inside an optional that borrows it. One that such an optional cannot borrow is moved",

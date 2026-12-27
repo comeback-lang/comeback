@@ -1,0 +1,15 @@
+error[E0812]: `xs` is borrowed while `g` captures it for writing
+  at fail/borrow_beside_function_value_called_in_literal.cb:8:7
+  |
+7 |     g := func() { xs = append(xs, 1) }
+  |                   ~~ the function literal writes `xs` here
+8 |     v := &xs[0]
+  |          ^^^^^^ `xs` is borrowed here
+9 |     func() { func() { g() }() }()
+  |                       ~ `g` is used here, after that
+  |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+note: a function literal that is only called, or lent to a call, borrows the variables it uses from the function around it: from where the literal is written to the last use of the function value
+help: use `g` for the last time before this, or reach the value through `g` until then
+
+cb: found 1 error; run `cb explain E0812` to read more about it

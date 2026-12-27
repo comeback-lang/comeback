@@ -1,0 +1,10 @@
+package main
+
+// A literal that is called where it stands gives a variable another function value, while a second
+// literal has the variable for itself.
+func main() {
+	var g mutating func() = func() { println("one") }
+	h := func() { g() }
+	func() { g = func() { println("two") } }()
+	h()
+}

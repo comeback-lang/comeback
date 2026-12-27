@@ -1,0 +1,14 @@
+n is 1
+close a
+cleanup a
+1
+2 12
+close c
+cleanup c
+close b
+cleanup b
+cleanup c
+cleanup b
+one 3
+two 3
+3

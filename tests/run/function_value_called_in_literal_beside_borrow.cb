@@ -1,0 +1,88 @@
+package main
+
+// A literal that is called where it stands calls a function value of the function around it, or
+// lends it on. That writes what the value writes, and leaves alone what it only reads.
+
+type File struct {
+	name string
+	fd   []int
+}
+
+func (f inout File) cleanup() { println("cleanup", f.name) }
+
+func (f sink File) Close() { println("close", f.name) }
+
+func open(name string) File { return File{name: name, fd: []int{1}} }
+
+func twice(f mutating func()) {
+	f()
+	f()
+}
+
+func maybe(f (mutating func())?) {
+	if g := &f {
+		g()
+	}
+}
+
+func run(f once func()) { f() }
+
+func once() {
+	n := 1
+	f := open("a")
+	r := &n
+	g := func() {
+		println("n is", n)
+		f.Close()
+	}
+	func() { g() }()
+	println(r)
+}
+
+func several() {
+	n, sum := 2, 0
+	r := &n
+	add := func() { sum += n }
+	func() { twice(add) }()
+	func() {
+		again := func() { add() }
+		again()
+		twice(again)
+	}()
+	func() { maybe(add) }()
+	println(r, sum)
+}
+
+func both(yes bool) {
+	a, b := open("b"), open("c")
+	first := func() {
+		if yes {
+			a.Close()
+		}
+	}
+	second := func() {
+		if yes {
+			b.Close()
+		}
+	}
+	func() { run(second) }()
+	first()
+}
+
+func replaced() {
+	n := 3
+	r := &n
+	var g mutating func() = func() { println("one", n) }
+	func() { g() }()
+	func() { g = func() { println("two", n) } }()
+	func() { g() }()
+	println(r)
+}
+
+func main() {
+	once()
+	several()
+	both(true)
+	both(false)
+	replaced()
+}

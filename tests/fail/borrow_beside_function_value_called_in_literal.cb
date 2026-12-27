@@ -1,0 +1,11 @@
+package main
+
+// A literal that is called where it stands calls a function value of the function around it, which
+// then writes what it captured, under a borrow.
+func main() {
+	xs := []int{1}
+	g := func() { xs = append(xs, 1) }
+	v := &xs[0]
+	func() { func() { g() }() }()
+	println(v)
+}
