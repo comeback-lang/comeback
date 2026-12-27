@@ -1351,6 +1351,14 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 		c.report(d)
 		return false
 	}
+	if T.IsDynamic(xt) && c.neverStored(t) {
+		d.Message = "`" + c.text(value) + "` never holds " + c.a(t) + ", which one goroutine at a time may reach"
+		_, declared := c.ofOne(t)
+		d.Related = append(d.Related, declared...)
+		d.Notes = []string{"the type of an interface value does not say what it holds, so the value may be shared, and then several goroutines reach it at once: so none of such a type is ever stored in one"}
+		c.report(d)
+		return false
+	}
 	if T.IsUnion(xt) {
 		found := false
 		for i := 0; i < T.NumMembers(xt); i++ {
@@ -1364,7 +1372,7 @@ func (c *checker) canHold(xt types.Type, t types.Type, at int32, value int32, wh
 			}
 		}
 		if found {
-			return true
+			return !c.seenAsMethods(xt, t, at, value)
 		}
 		if !T.IsInterface(t) {
 			c.notAMember(at, t, xt, value, where)
@@ -1720,12 +1728,6 @@ func (c *checker) typeSwitch(node int32, label string) {
 				continue
 			}
 			seen[t] = v
-			if x.mode == modeInvalid || !c.canHold(x.typ, t, v, value, "this case can never be chosen") {
-				continue
-			}
-			if amp && c.askedToGrow(value, t, v) {
-				continue
-			}
 			if union {
 				// A case covers every member that is of its type: an interface may
 				// cover several.
@@ -1737,6 +1739,12 @@ func (c *checker) typeSwitch(node int32, label string) {
 				if at := T.MemberIndex(x.typ, t); at >= 0 {
 					c.info.Aux[v] = int32(at)
 				}
+			}
+			if x.mode == modeInvalid || !c.canHold(x.typ, t, v, value, "this case can never be chosen") {
+				continue
+			}
+			if amp && c.askedToGrow(value, t, v) {
+				continue
 			}
 			if count == 1 {
 				narrowed = t

@@ -1,0 +1,46 @@
+package main
+
+import (
+	"sync"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Step func()
+
+func several(s Step) { s() }
+
+func keep[T unshared](v sink T) Step {
+	return func() {
+		w := &v
+		_ = w
+	}
+}
+
+func main() {
+	c := Count{}
+	several(func() { c.Add() })
+	several(c.Add)
+	// A literal in the literal uses it, and only reads.
+	several(func() {
+		inner := func() int { return c.Load() }
+		println(inner())
+	})
+	xs := []int{1, 2, 3}
+	sync.Each(&xs, func(i int, x inout int) { c.Add() })
+	f := func() { c.Add() }
+	s := shared(f)
+	(*s)()
+}

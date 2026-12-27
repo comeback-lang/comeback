@@ -17,7 +17,7 @@ error[E1404]: `arena.Handle` is no type without its type arguments
    |           ^^^^^^^^^^^^ `Handle` of what?
   at cb:arena/arena.cb:57:6
    |
-57 | type Handle[T any] struct {
+57 | type Handle[T unshared] struct {
    |      ~~~~~~ `Handle` is declared with 1 type parameter here
    |
 note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type

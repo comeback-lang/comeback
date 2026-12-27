@@ -1,0 +1,47 @@
+package main
+
+import "unsafe"
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Adder interface{ Add() }
+
+func more(a inout Adder) { a.Add() }
+
+func twice[T interface {
+	unshared
+	Adder
+}](a inout T) {
+	a.Add()
+	a.Add()
+}
+
+func look(c Count) {
+	var a any = c
+	_ = a
+}
+
+func first(cs []Count) {
+	var a Adder = &cs[0]
+	a.Add()
+}
+
+func main() {
+	c := Count{}
+	more(&c)
+	twice(&c)
+	var a Adder = &c
+	a.Add()
+	println(c.Load())
+}

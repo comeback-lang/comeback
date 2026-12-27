@@ -57,7 +57,7 @@ error[E0219]: `arena.Ref[Node]` has no field or method `index`
    |               ^^^^^ nothing in `arena.Ref[Node]` has this name
   at cb:arena/log.cb:16:6
    |
-16 | type Ref[T any] struct {
+16 | type Ref[T unshared] struct {
    |      ~~~ `arena.Ref[Node]` is declared here
    |
 help: a method with a similar name exists

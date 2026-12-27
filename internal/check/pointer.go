@@ -197,6 +197,9 @@ func (c *checker) uncloneable(t types.Type, seen map[types.Type]bool) string {
 	case types.KindFunc:
 		return name + " is a function type: what a function value captured cannot be copied"
 	case types.KindNoCopy:
+		if T.IsNoShare(t) {
+			return "a type with the marker `" + c.markerName() + "` is a move type, and only its author knows what a second value of it would be"
+		}
 		return "a `nocopy` field marks a value that must not be copied"
 	case types.KindInterface:
 		if T.IsDynamic(t) {

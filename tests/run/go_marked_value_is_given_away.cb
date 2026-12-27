@@ -1,0 +1,56 @@
+package main
+
+import "unsafe"
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Job struct {
+	name string
+	uses Count
+}
+
+func work(j sink Job, done chan Job) {
+	for range 100 {
+		j.uses.Add()
+	}
+	done <- j
+}
+
+func count(n int) Count {
+	c := Count{}
+	for range n {
+		c.Add()
+	}
+	return c
+}
+
+func main() {
+	// One goroutine at a time has the value: whoever it was given to last.
+	done := make(chan Job, 1)
+	first := Job{name: "a", uses: Count{}}
+	first.uses.Add()
+	go work(first, done)
+	j := <-done or return
+	j.uses.Add()
+	println(j.name, j.uses.Load())
+	go func() {
+		j.uses.Add()
+		done <- j
+	}()
+	k := <-done or return
+	println(k.name, k.uses.Load())
+	c := <-go count(7) or return
+	c.Add()
+	println(c.Load())
+}

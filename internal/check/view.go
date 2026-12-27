@@ -62,9 +62,6 @@ func (c *checker) composed(node int32) {
 // composedLater asks the same of the types that were written too early.
 func (c *checker) composedLater() {
 	for _, v := range c.viewsWait {
-		if !c.anyView {
-			break
-		}
 		c.enterFile(v.file)
 		c.madeOfViews(v.node)
 	}
@@ -73,11 +70,20 @@ func (c *checker) composedLater() {
 
 // madeOfViews reports a type that is made of a view and may not be.
 func (c *checker) madeOfViews(node int32) {
-	if !c.anyView {
-		return
-	}
 	T := &c.info.Types
 	n := c.tree.Node(node)
+	of := int32(0)
+	switch n.Kind {
+	case syntax.NodeSharedType:
+		of = n.A
+	case syntax.NodeCall:
+		of = c.tree.ListAt(n.B, 0)
+	case syntax.NodeBinary:
+		of = n.B
+	}
+	if of != 0 && c.info.TypeOf[of] != types.Invalid && c.sharedByMany(c.span(of), c.info.TypeOf[of]) || !c.anyView {
+		return
+	}
 	// held returns the type that is written at a node when a value of it may hold a view.
 	held := func(at int32) types.Type {
 		if at == 0 {
@@ -330,6 +336,7 @@ func (c *checker) isSpanRead(view types.Type) bool {
 // viewsAtTop reports the package variables that hold a view, and the methods that a view
 // cannot have.
 func (c *checker) viewsAtTop(last int32) {
+	c.markedAtTop(last)
 	if !c.anyView {
 		return
 	}
@@ -459,12 +466,12 @@ func (c *checker) viewField(field int32, t types.Type) bool {
 		c.report(d)
 		return false
 	}
-	if t == types.NoCopy {
+	if t == types.NoCopy || c.info.Types.IsNoShare(t) {
 		c.report(diag.Diagnostic{
 			Code:    diag.ViewDeclared,
-			Message: "a view has no use for a `nocopy` field",
+			Message: "a view has no use for a `" + c.typeName(t) + "` field",
 			Primary: diag.Label{Span: f.Span, Text: "a view that owns nothing is copied, and each copy borrows the same values"},
-			Notes:   []string{"`nocopy` marks a struct whose values stand for something that exists once; a view only refers to such a value"},
+			Notes:   []string{pick(t == types.NoCopy, "`nocopy` marks a struct whose values stand for something that exists once; a view only refers to such a value", "`"+c.typeName(t)+"` marks a struct whose values one goroutine at a time may reach; a view only refers to such a value, and is held to the same where it does")},
 			Help:    []string{"put the marker in the struct that owns the value, and let the view borrow that"},
 		})
 		return false
@@ -1186,7 +1193,7 @@ const (
 // holds none.
 func (c *checker) viewFits(d genericDecl, at int, constraint types.Type) int {
 	T := &c.info.Types
-	if !d.isType || at >= len(d.params) || len(T.Terms(constraint)) > 0 || T.NumIMethods(constraint) > 0 || T.ConstraintFlags(constraint)&^types.ConsReturnable != 0 {
+	if !d.isType || at >= len(d.params) || len(T.Terms(constraint)) > 0 || T.NumIMethods(constraint) > 0 || T.ConstraintFlags(constraint)&^(types.ConsReturnable|types.ConsUnshared|types.ConsOnly) != 0 {
 		return viewKept
 	}
 	t := d.typ

@@ -1,0 +1,49 @@
+error[E1606]: an interface value cannot hold a `Count`, and an `any` is asked for here
+  at fail/noshare_lent_as_interface.cb:31:14
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+31 |     var a any = c
+   |                 ^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: a variable of the type `Count` holds it, and so does one of an interface that lists the type among others: `interface { Count | ... }`
+
+error[E1606]: an interface value cannot hold a `Count`, and an `Adder` is asked for here
+  at fail/noshare_lent_as_interface.cb:36:16
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+36 |     var a Adder = &cs[0]
+   |                   ^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: declare the borrow as what it is, `a := &cs[0]`
+
+error[E1606]: an interface value cannot hold a `Count`, and an `Adder` is asked for here
+  at fail/noshare_lent_as_interface.cb:42:7
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+42 |     more(&c)
+   |          ^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: to take every such type, make the function generic, with a constraint that says it shares nothing: a type parameter `T interface { unshared; Adder }` in place of `Adder`
+
+error[E1606]: an interface value cannot hold a `Count`, and an `Adder` is asked for here
+  at fail/noshare_lent_as_interface.cb:44:16
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+44 |     var a Adder = &c
+   |                   ^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: declare the borrow as what it is, `a := &c`
+
+cb: found 4 errors; run `cb explain E1606` to read more about the first

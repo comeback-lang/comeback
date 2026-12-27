@@ -4,7 +4,7 @@ package sync
 
 // A Turn is what Each calls for one element. It is a type of its own, which promises that the function
 // changes nothing that it captured: several goroutines call it at once.
-type Turn[T any] func(i int, v inout T)
+type Turn[T unshared] func(i int, v inout T)
 
 // Each calls f once for each element of xs, on several goroutines, and returns when all these calls have
 // ended. A call has the element for itself, and may change it. What f reads around it is read where it is:
@@ -27,7 +27,7 @@ type Turn[T any] func(i int, v inout T)
 // # Concurrency
 //
 // It may be called by any goroutine, also in a call of another Each.
-func Each[T any](xs inout []T, f Turn[T]) {
+func Each[T unshared](xs inout []T, f Turn[T]) {
 	for i := range xs {
 		f(i, &xs[i])
 	}

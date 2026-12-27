@@ -1,0 +1,58 @@
+package main
+
+import (
+	"sync"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Job struct {
+	name string
+	uses []Count
+}
+
+type Config struct{ hits shared Count }
+
+type Loop struct {
+	parts []Loop
+	count *Count?
+}
+
+type Raw struct{ at unsafe.Ptr[Count] }
+
+func share[T unshared](v sink T) shared T { return shared(v) }
+
+func shareMaybe[T unshared](v sink T) {
+	var held T? = v
+	s := shared(held)
+	println(s == none)
+}
+
+func main() {
+	c := shared(Count{})
+	c.Add()
+	j := shared(Job{name: "a", uses: []Count{}})
+	println(j.name)
+	l := shared(Loop{parts: []Loop{}, count: none})
+	println(len(l.parts))
+	r := shared(Raw{at: unsafe.Null})
+	println(r.at == unsafe.Null)
+	var s (shared Count)? = none
+	println(s == none)
+	// A lock, a channel, and a cell that somebody else writes hide what they hold.
+	m := shared(sync.NewMutex(Count{}))
+	m.Lock(func(c inout Count) { c.Add() })
+	println(len(shared(make(chan Count))))
+}

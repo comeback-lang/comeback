@@ -345,6 +345,9 @@ type Table struct {
 	// unsafe is the package `unsafe` among those of the program, plus one; 0 when the
 	// program does not import it. The raw pointer types are written with its name.
 	unsafe int32
+	// noShare is the type `unsafe.NoShare`, which marks a struct whose values one goroutine
+	// at a time may reach.
+	noShare Type
 	// insts holds the instances of declared types in the order they were asked for, and
 	// making the one that is being given its underlying type (see instance.go).
 	insts  []Type
@@ -513,6 +516,12 @@ func (t Table) IsRune(x Type) bool {
 func (t *Table) SetUnsafe(pkg int32) {
 	t.unsafe = pkg + 1
 }
+
+// SetNoShare says which type is the marker `unsafe.NoShare`.
+func (t *Table) SetNoShare(x Type) { t.noShare = x }
+
+// IsNoShare reports whether x is the marker `unsafe.NoShare`.
+func (t Table) IsNoShare(x Type) bool { return x != Invalid && x == t.noShare }
 
 // held returns the name package `unsafe` is written with in messages.
 func (t Table) held() string {
@@ -1908,6 +1917,8 @@ func (t Table) text(x Type, brief bool) string {
 				return "cloneable"
 			case ConsReturnable:
 				return "returnable"
+			case ConsUnshared:
+				return "unshared"
 			}
 		}
 		parts := []string{}
@@ -1919,6 +1930,9 @@ func (t Table) text(x Type, brief bool) string {
 		}
 		if n.cflags&ConsCloneable != 0 {
 			parts = append(parts, "cloneable")
+		}
+		if n.cflags&ConsUnshared != 0 {
+			parts = append(parts, "unshared")
 		}
 		for i := 0; i < int(n.mcount); i++ {
 			m := t.imethods[int(n.mfirst)+i]

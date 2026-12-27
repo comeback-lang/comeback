@@ -125,15 +125,29 @@ func (c *checker) cleanupAsked(ident int32) {
 	})
 }
 
-// noCopyHere reports `nocopy` anywhere but as the type of a field of a struct.
-func (c *checker) noCopyHere(node int32) {
-	c.report(diag.Diagnostic{
+// noCopyHere reports `nocopy`, or the marker `unsafe.NoShare`, anywhere but as the type of a field of a
+// struct.
+func (c *checker) noCopyHere(node int32, t types.Type) {
+	name, example := "`nocopy`", "`type Token struct { id int; _ nocopy }`"
+	does := "a struct with a field of this type is a move type, so its values are never copied silently"
+	if c.info.Types.IsNoShare(t) {
+		name, example = "`"+c.typeName(t)+"`", "`type Count struct { n "+c.unsafeName()+".Cell[int]; _ "+c.typeName(t)+" }`"
+		does = "one goroutine at a time reaches a value of a struct with a field of this type, so its methods need no lock"
+	}
+	d := diag.Diagnostic{
 		Code:    diag.BadNoCopy,
-		Message: "`nocopy` can only be the type of a field of a struct",
+		Message: name + " can only be the type of a field of a struct",
 		Primary: diag.Label{Span: c.span(node), Text: "not the type of a field"},
-		Notes:   []string{"`nocopy` holds nothing and takes no space; a struct with a field of this type is a move type, so its values are never copied silently"},
-		Help:    []string{"declare a struct with the marker, as in `type Token struct { id int; _ nocopy }`, and use that type here"},
-	})
+		Notes:   []string{name + " holds nothing and takes no space; " + does},
+		Help:    []string{"declare a struct with the marker, as in " + example + ", and use that type here"},
+	}
+	if at := c.span(node).Start; node == c.embeds {
+		d.Message = name + " cannot be embedded: it marks a struct as the type of one of its fields"
+		d.Primary.Text = "this would give the struct the fields and methods of the marker, which has none"
+		d.Help = []string{}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: at, End: at}, Replacement: "_ ", Text: "a field that nothing reads is named `_`"}}
+	}
+	c.report(d)
 }
 
 // lendsUnderOther reports a conversion under `&`, or as the receiver of a method that

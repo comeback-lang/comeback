@@ -59,7 +59,7 @@ import (
 // Such a method takes the cursor in the default mode, and its name is none of a field or a method
 // of the value. Any package may declare a type over a cursor, as in type Place NodeAt: it reads as
 // the cursor does and has methods of its own, and what its links lead to are cursors.
-type Cursor[G any, T any] view struct {
+type Cursor[G unshared, T unshared] view struct {
 	graph G
 	ref   Ref[T]
 }
@@ -71,7 +71,7 @@ type Cursor[G any, T any] view struct {
 // # Panics
 //
 // It panics when r is out of range, as [Log.Get] does.
-func CursorOf[G any, T any](g G, r Ref[T]) Cursor[G, T] from g {
+func CursorOf[G unshared, T unshared](g G, r Ref[T]) Cursor[G, T] from g {
 	if int(r.Index()) >= logIn(g, r).Len() {
 		logIn(g, r).outside(r)
 	}
@@ -84,18 +84,18 @@ func CursorOf[G any, T any](g G, r Ref[T]) Cursor[G, T] from g {
 // # Panics
 //
 // It panics when r is out of range, as [Log.Get] does.
-func Follow[G any, T any, U any](c Cursor[G, T], r Ref[U]) Cursor[G, U] from c {
+func Follow[G unshared, T unshared, U unshared](c Cursor[G, T], r Ref[U]) Cursor[G, U] from c {
 	return CursorOf(c.graph, r)
 }
 
 // RefOf returns the Ref of the value that a cursor is at. It is what a graph and a map keep.
-func RefOf[G any, T any](c Cursor[G, T]) Ref[T] {
+func RefOf[G unshared, T unshared](c Cursor[G, T]) Ref[T] {
 	return c.ref
 }
 
 // Items is a run of values in a graph, which a field of the type Span[T] reads as. It is a view,
 // as a [Cursor] is.
-type Items[G any, T any] view struct {
+type Items[G unshared, T unshared] view struct {
 	graph G
 	span  Span[T]
 }
@@ -130,7 +130,7 @@ func (s Items[G, T]) All() iter.Seq2[int, Cursor[G, T]] from s {
 // Links is a list of links in a graph, which a field of the type Span[Ref[T]] reads as. It is a
 // view, as a [Cursor] is, and has the values that the links lead to. The graph has the links in
 // the one field that is a Log[Ref[T]], and the values in the one that is a Log[T].
-type Links[G any, T any] view struct {
+type Links[G unshared, T unshared] view struct {
 	graph G
 	span  Span[Ref[T]]
 }
@@ -164,7 +164,7 @@ func (s Links[G, T]) All() iter.Seq2[int, Cursor[G, T]] from s {
 // ---- What cb writes for a cursor
 
 // logIn lends the one field of g that is a Log[T]. logOffset is where it lies in g, in bytes.
-func logIn[G any, T any](g G, r Ref[T]) Log[T] from g {
+func logIn[G unshared, T unshared](g G, r Ref[T]) Log[T] from g {
 	at := logOffset(g, r)
 	if at&1 != 0 {
 		// What cb says for a graph that has no such field, or several. It lets no cursor of one
@@ -178,12 +178,12 @@ func logIn[G any, T any](g G, r Ref[T]) Log[T] from g {
 
 // element lends the value that a cursor is at. It is *c, and what the fields and the methods
 // of c are read from.
-func element[G any, T any](c Cursor[G, T]) T from c {
+func element[G unshared, T unshared](c Cursor[G, T]) T from c {
 	return logIn(c.graph, c.ref).items[c.ref.Index()]
 }
 
 // field lends the field of the value at c that lies at an offset, in bytes, and has the type F.
-func field[G any, T any, F any](c Cursor[G, T], at uintptr) F from c {
+func field[G unshared, T unshared, F unshared](c Cursor[G, T], at uintptr) F from c {
 	v := element(c)
 	unsafe {
 		return *unsafe.Ptr[F](unsafe.Pointer(unsafe.Add(unsafe.Ptr[byte](unsafe.Pointer(unsafe.Addr(&v))), int(at))))
@@ -191,33 +191,33 @@ func field[G any, T any, F any](c Cursor[G, T], at uintptr) F from c {
 }
 
 // link is a field of the type Ref[U] that is read through a cursor.
-func link[G any, T any, U any](c Cursor[G, T], at uintptr) Cursor[G, U] from c {
+func link[G unshared, T unshared, U unshared](c Cursor[G, T], at uintptr) Cursor[G, U] from c {
 	return CursorOf(c.graph, field[G, T, Ref[U]](c, at))
 }
 
 // linkMaybe is a field of the type Ref[U]? that is read through a cursor.
-func linkMaybe[G any, T any, U any](c Cursor[G, T], at uintptr) Cursor[G, U]? from c {
+func linkMaybe[G unshared, T unshared, U unshared](c Cursor[G, T], at uintptr) Cursor[G, U]? from c {
 	r := field[G, T, Ref[U]?](c, at) or { return none }
 	return CursorOf(c.graph, r)
 }
 
 // items is a field of the type Span[U] that is read through a cursor.
-func items[G any, T any, U any](c Cursor[G, T], at uintptr) Items[G, U] from c {
+func items[G unshared, T unshared, U unshared](c Cursor[G, T], at uintptr) Items[G, U] from c {
 	return Items[G, U]{graph: c.graph, span: field[G, T, Span[U]](c, at)}
 }
 
 // links is a field of the type Span[Ref[U]] that is read through a cursor.
-func links[G any, T any, U any](c Cursor[G, T], at uintptr) Links[G, U] from c {
+func links[G unshared, T unshared, U unshared](c Cursor[G, T], at uintptr) Links[G, U] from c {
 	return Links[G, U]{graph: c.graph, span: field[G, T, Span[Ref[U]]](c, at)}
 }
 
 // same is a == b for two cursors: the same place of the same graph.
-func same[G any, T any](a Cursor[G, T], b Cursor[G, T]) bool {
+func same[G unshared, T unshared](a Cursor[G, T], b Cursor[G, T]) bool {
 	return a.ref == b.ref && unsafe.Addr(&a.graph) == unsafe.Addr(&b.graph)
 }
 
 // sameMaybe is a == b where one of them, or each, may be none.
-func sameMaybe[G any, T any](a Cursor[G, T]?, b Cursor[G, T]?) bool {
+func sameMaybe[G unshared, T unshared](a Cursor[G, T]?, b Cursor[G, T]?) bool {
 	if x := a {
 		y := b or { return false }
 		return same(x, y)

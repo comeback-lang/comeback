@@ -387,6 +387,15 @@ func (c *checker) sharedByCalls(x operand, target types.Type, decl int32) bool {
 		},
 	}
 	for _, f := range c.info.Funcs {
+		if f.Lit && f.Decl == c.bare(x.node) && f.MutatesAt != 0 && f.MutatesHow == changeByOne {
+			d.Message = "`sync.Each` calls its function on several goroutines at once, and this one uses a value that one goroutine at a time may reach"
+			d.Notes = []string{"the methods of a type with the marker `" + c.markerName() + "` may write where they only read their receiver, and take no lock, so the function that `sync.Each` calls uses no such value"}
+			d.Help = []string{
+				"read what the function needs before the call, into a variable of its own: a number or a string may be read by several goroutines at once",
+				"or let a lock hold the value, which lends it to one goroutine at a time: `sync.NewMutex(...)`",
+			}
+			break
+		}
 		if !f.Lit || f.Decl != c.bare(x.node) || f.MutatesAt == 0 || f.MutatesHow != changeCall && f.MutatesHow != changePass {
 			continue
 		}

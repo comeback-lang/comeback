@@ -1,0 +1,56 @@
+package main
+
+import "unsafe"
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Adder interface{ Add() }
+
+type Either interface{ Count | int }
+
+type Other interface{ Count | string }
+
+func ask(x any) {
+	if x.(Count) != none {
+		println("never")
+	}
+	switch x.(type) {
+	case []Count:
+		println("never")
+	case Other:
+		println("a string")
+	default:
+		println("something")
+	}
+}
+
+func main() {
+	var e Either = Count{}
+	if a := &e.(Adder) {
+		a.Add()
+	}
+	switch v := &e.(type) {
+	case Adder:
+		v.Add()
+	case int:
+		println(v)
+	}
+	if o := &e.(Count) {
+		o.Add()
+	}
+	if a := e.(Adder) {
+		a.Add()
+	}
+	ask(1)
+}

@@ -229,7 +229,7 @@ func (c *checker) constraintAsType(node int32, t types.Type) {
 	case flags&^types.ConsOnly != 0:
 		d.Notes = []string{"`" + name + "` embeds `" + flagName(flags) + "`, the set of the types " + flagMeans(flags) + ": such an interface is a set of types for a type parameter to stand for"}
 	default:
-		d.Notes = []string{"an interface that has a `~T` term, or that embeds `comparable`, `copyable`, `cloneable`, `returnable` or another such interface, is a set of types for a type parameter to stand for"}
+		d.Notes = []string{"an interface that has a `~T` term, or that embeds `comparable`, `copyable`, `cloneable`, `returnable`, `unshared` or another such interface, is a set of types for a type parameter to stand for"}
 	}
 	d.Help = []string{"declare a type parameter with this constraint, as in `func f[T " + name + "](x T)`, and give the value the type `T`"}
 	if tilde != "" && T.NumIMethods(t) == 0 && flags&^types.ConsOnly == 0 {
@@ -291,6 +291,8 @@ func flagName(flags uint8) string {
 		return "copyable"
 	case flags&types.ConsReturnable != 0:
 		return "returnable"
+	case flags&types.ConsUnshared != 0 && flags&types.ConsCloneable == 0:
+		return "unshared"
 	}
 	return "cloneable"
 }
@@ -305,6 +307,8 @@ func flagMeans(flags uint8) string {
 		return "whose values are copied, the copy types"
 	case flags&types.ConsReturnable != 0:
 		return "a function may return, the result types among them"
+	case flags&types.ConsUnshared != 0 && flags&types.ConsCloneable == 0:
+		return "there are, those with the marker `unsafe.NoShare` among them, whose values one goroutine at a time may reach"
 	}
 	return "that `clone` accepts and that hold no raw pointer"
 }
@@ -1410,6 +1414,10 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 		c.viewRefused(c.span(node), arg, "`"+name+"` cannot be given for the type parameter `"+param+"` of `"+d.name+"`", why, help...)
 		return
 	}
+	if u.Kind == types.UnmetShared {
+		c.unsharedWanted(node, arg, d, at)
+		return
+	}
 	declared := T.ParamConstraint(d.params[at])
 	r := diag.Diagnostic{
 		Code:    diag.UnsatisfiedConstraint,
@@ -1442,7 +1450,8 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 			if decl := T.Decl(p); decl != 0 {
 				r.Related = append(r.Related, diag.Label{Span: c.span(decl), Text: "`" + c.typeName(p) + "` is declared here, with the constraint " + c.asReturnable(p)})
 			}
-			r.Notes = append(r.Notes, "`returnable` admits result types such as `int ! error`, and no other constraint does: code written for `"+c.constraintName(declared)+"` may store the value in an interface value or drop it, and the error would be lost without a trace")
+			may := pick(T.ConstraintFlags(constraint)&types.ConsUnshared != 0, "drop the value", "store the value in an interface value or drop it")
+			r.Notes = append(r.Notes, "`returnable` admits result types such as `int ! error`, and no other constraint does: code written for `"+c.constraintName(declared)+"` may "+may+", and the error would be lost without a trace")
 			r.Help = append(r.Help, "where `"+d.name+"` only moves the value on, declare `"+param+"` with `returnable` as well")
 			if p == T.Underlying(arg) {
 				// For an optional of the parameter the constraint asked for would
@@ -1469,6 +1478,16 @@ func (c *checker) unsatisfied(node int32, arg types.Type, constraint types.Type,
 		default:
 			r.Primary.Text = c.outside(name, terms)
 			for _, term := range terms {
+				if u := T.Underlying(arg); T.Kind(u) == types.KindFunc && T.IsMutating(u) && T.Mutating(term.Type) == u && term.Type != u {
+					// The one word is what keeps it out.
+					related, note := c.whyChanges(node)
+					r.Related = append(r.Related, related...)
+					r.Notes = append(r.Notes, "a `"+c.typeName(term.Type)+"` promises that a call changes nothing the function captured, and "+c.a(arg)+" does not")
+					if note != "" {
+						r.Notes = append(r.Notes, note)
+					}
+					break
+				}
 				if !term.Tilde && T.Underlying(arg) == term.Type && arg != term.Type {
 					r.Notes = append(r.Notes, "the constraint lists `"+c.typeName(term.Type)+"` itself: a term written `~"+c.typeName(term.Type)+"` admits every type declared as "+c.a(term.Type)+", `"+name+"` among them")
 					break

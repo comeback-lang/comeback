@@ -288,6 +288,10 @@ func (c *checker) follow(x *operand, w way, target types.Type) {
 		x.mode = modeInvalid
 		return
 	}
+	if x.mode != modeNone && c.storedAsInterface(c.span(x.node), x.typ, w.steps) {
+		x.mode = modeInvalid
+		return
+	}
 	if x.mode != modeNone && x.window && T.Under(x.typ) == types.KindSlice && !(c.lendsWindow && (shown(w.steps) || c.lendsWithin && within(w.steps))) {
 		c.noWindow(*x, "stored in "+c.a(target))
 		x.mode = modeInvalid
@@ -1497,6 +1501,9 @@ func (c *checker) orReturn(node int32, x operand, quiet bool) bool {
 		case f.Fails:
 			w := c.way(typed(err), f.Err)
 			if w.state == wayFound {
+				if !quiet && c.storedAsInterface(c.handlerSpan(node), err, w.steps, c.errorNamed(err)...) {
+					return false
+				}
 				if !quiet && len(w.steps) > 0 {
 					c.info.Conv[c.tree.Node(node).C] = c.steps(w.steps, err)
 				}

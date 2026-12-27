@@ -1,0 +1,23 @@
+error[E0703]: `a.n` is used after `a` was moved
+  at fail/noshare_as_a_value_that_is_copied.cb:26:10
+   |
+25 |     b := a
+   |          ~ `a` is moved here
+26 |     println(a.n, b.n)
+   |             ^^^ `a` holds no value here
+   |
+note: a `Plain` holds the marker `unsafe.NoShare`, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: use `a` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `c` is used after it was moved
+  at fail/noshare_as_a_value_that_is_copied.cb:29:2
+   |
+28 |     d := c
+   |          ~ `c` is moved here
+29 |     c.Add()
+   |     ^ `c` holds no value here
+   |
+note: a `Count` holds a cell, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: use `c` before it is moved, or read the value afterwards from where it went
+
+cb: found 2 errors; run `cb explain E0703` to read more about the first

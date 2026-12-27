@@ -1,0 +1,31 @@
+package main
+
+import "unsafe"
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Plain struct {
+	n int
+	_ unsafe.NoShare
+}
+
+func main() {
+	a := Plain{n: 1}
+	b := a
+	println(a.n, b.n)
+	c := Count{}
+	d := c
+	c.Add()
+	println(d.Load())
+}

@@ -1,0 +1,106 @@
+error[E1606]: a `Count` cannot be shared
+  at fail/noshare_shared.cb:26:33
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+26 | type Config struct{ hits shared Count }
+   |                                 ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+error[E1606]: a `T` cannot be shared
+  at fail/noshare_shared.cb:35:41
+   |
+35 | func share[T unshared](v sink T) shared T { return shared(v) }
+   |                                         ^ `T` may stand for a type whose values one goroutine at a time may reach
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: leave `unshared` out of the constraint of `T`: every other type can be shared
+
+error[E1606]: a `T` cannot be shared
+  at fail/noshare_shared.cb:35:59
+   |
+35 | func share[T unshared](v sink T) shared T { return shared(v) }
+   |                                                           ^ `T` may stand for a type whose values one goroutine at a time may reach
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: leave `unshared` out of the constraint of `T`: every other type can be shared
+
+error[E1606]: a `T?` cannot be shared
+  at fail/noshare_shared.cb:39:14
+   |
+39 |     s := shared(held)
+   |                 ^^^^ a `T?` may hold a value of the type parameter `T`, which may stand for a type whose values one goroutine at a time may reach
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: leave `unshared` out of the constraint of `T`: every other type can be shared
+
+error[E1606]: a `Count` cannot be shared
+  at fail/noshare_shared.cb:44:14
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+44 |     c := shared(Count{})
+   |                 ^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+error[E1606]: a `Job` cannot be shared
+  at fail/noshare_shared.cb:46:14
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+46 |     j := shared(Job{name: "a", uses: []Count{}})
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Job` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+error[E1606]: a `Loop` cannot be shared
+  at fail/noshare_shared.cb:48:14
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+48 |     l := shared(Loop{parts: []Loop{}, count: none})
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Loop` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+error[E1606]: a `Raw` cannot be shared
+  at fail/noshare_shared.cb:50:14
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+50 |     r := shared(Raw{at: unsafe.Null})
+   |                 ^^^^^^^^^^^^^^^^^^^^ a `Raw` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+error[E1606]: a `Count` cannot be shared
+  at fail/noshare_shared.cb:52:16
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+52 |     var s (shared Count)? = none
+   |                   ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+cb: found 9 errors; run `cb explain E1606` to read more about the first

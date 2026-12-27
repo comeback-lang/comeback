@@ -1,0 +1,40 @@
+error[E1606]: the package variable `total` cannot hold a `Count`
+  at fail/noshare_in_package_variable.cb:23:5
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+23 | var total = Count{}
+   |     ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every goroutine may read a package variable at any time; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: make the value in the function that uses it, and pass it on from there
+help: or let a lock hold it: `var total = sync.NewMutex(...)`, which lends it to one goroutine at a time
+
+error[E1606]: the package variable `second` cannot hold a `Count`
+  at fail/noshare_in_package_variable.cb:25:12
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+25 | var first, second = 1, Count{}
+   |            ^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every goroutine may read a package variable at any time; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: make the value in the function that uses it, and pass it on from there
+help: or let a lock hold it: `var second = sync.NewMutex(...)`, which lends it to one goroutine at a time
+
+error[E1606]: the package variable `perhaps` cannot hold a `Job?`
+  at fail/noshare_in_package_variable.cb:27:5
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+27 | var perhaps Job?
+   |     ^^^^^^^ a `Job?` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: every goroutine may read a package variable at any time; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: make the value in the function that uses it, and pass it on from there
+help: or let a lock hold it: `var perhaps = sync.NewMutex(...)`, which lends it to one goroutine at a time
+
+cb: found 3 errors; run `cb explain E1606` to read more about the first

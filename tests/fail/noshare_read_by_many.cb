@@ -1,0 +1,49 @@
+package main
+
+import (
+	"sync"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Held struct {
+	seen  Count
+	limit int
+}
+
+func each[R returnable](f func() R, xs inout []int) R {
+	r := f()
+	sync.Each(&xs, func(i int, x inout int) {
+		v := &r
+		_ = v
+		x = i
+	})
+	return r
+}
+
+func main() {
+	h := new(Held{seen: Count{}, limit: 2})
+	c := Count{}
+	xs := []int{1, 2}
+	sync.Each(&xs, func(i int, x inout int) { x = h.limit })
+	sync.Each(&xs, func(i int, x inout int) { x = c.Load() })
+	limit := h.limit
+	sync.Each(&xs, func(i int, x inout int) { x = limit })
+	m := sync.NewRWMutex(c)
+	l := sync.NewLazy(func() Count { return Count{} })
+	l.Get().Add()
+	var r sync.RWMutex[[]Count]
+	r.RLock(func(cs []Count) { println(len(cs)) })
+}

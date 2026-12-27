@@ -34,11 +34,11 @@ package iter
 //
 // A Seq may change what it captured when it is called, as a function that counts its
 // calls does, so a call of it needs the place that holds it to itself.
-type Seq[V any] mutating func(yield func(V) bool)
+type Seq[V unshared] mutating func(yield func(V) bool)
 
 // Seq2 is a function that hands pairs of values to `yield`, one pair with each call,
 // and stops when `yield` returns false. A loop with two variables ranges over it: the
 // keys and the values of a map, or the indices and the elements of a list.
 //
 // A Seq2 may change what it captured when it is called, as a Seq may.
-type Seq2[K any, V any] mutating func(yield func(K, V) bool)
+type Seq2[K unshared, V unshared] mutating func(yield func(K, V) bool)

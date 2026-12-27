@@ -83,6 +83,7 @@ func (c *checker) sharedCall(node int32) operand {
 		return invalid()
 	}
 	if x.mode == modeType {
+		// The type by itself is looked at with every other type that is written.
 		return operand{mode: modeType, typ: T.Shared(x.typ)}
 	}
 	if x.mode == modeNone {
@@ -91,7 +92,7 @@ func (c *checker) sharedCall(node int32) operand {
 	}
 	c.single(&x)
 	c.defaultType(&x)
-	if x.mode == modeInvalid {
+	if x.mode == modeInvalid || c.sharedByMany(c.span(arg), x.typ) {
 		return invalid()
 	}
 	before := x

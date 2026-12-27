@@ -88,6 +88,15 @@ The features themselves are described, with programs, in the pages of the
   channel on which the result comes, so `page := <-r or return` waits for it. The channel
   has room for the result and is closed after it. For a function that may fail the error
   comes the same way, `<-chan (Page ! Fault)`, and is handled where it is received.
+* What Go says in a comment, that a type is not safe for concurrent use, the compiler knows. A
+  value that is only read may be read by several goroutines at once, and nothing else is
+  shared but what a lock, a channel or an atomic type takes care of. A type written with
+  `unsafe` whose methods write without a lock although they only read their receiver, as a
+  counter or a cache does, has a field `_ unsafe.NoShare`. Its values are given to a
+  goroutine and sent over a channel, and it is an error to share one, to keep one in a
+  package variable or in an interface value, or to use one in generic code that may do so.
+  `shared(sync.NewMutex(c))` shares such a value, since the lock lends it to one goroutine
+  at a time.
 * The number of threads that run goroutines is set with `CB_PROCS` in the environment, where Go has
   `GOMAXPROCS`. In a container that is given less processor time, it is less by itself.
 * A goroutine that is started in an `init` function runs once `main` has started, so that it
@@ -102,10 +111,11 @@ The features themselves are described, with programs, in the pages of the
   for a `node` of type `ID[Node]`: the program makes the other value, `ID[Symbol]{n: node.n}`.
 * Generics are written as in Go, and a body over a type parameter is checked once, for
   every type its constraint admits. A value of a type parameter over `any` is therefore
-  moved and never copied, and it has no zero value. Three constraints say more:
+  moved and never copied, and it has no zero value. Four constraints say more:
   `copyable` admits the types that are copied, `cloneable` those that `clone` accepts,
-  and `returnable` every type and every result type, so that a function which returns
-  what another function returns is written once.
+  `returnable` every type and every result type, so that a function which returns
+  what another function returns is written once, and `unshared` every type, also those
+  whose values one goroutine at a time may reach.
 * A loop over a function is Go's, `for v := range seq`, and its variables are the
   parameters of `yield` with their modes: an item is lent to the body, lent to be
   changed with `inout`, or given to it with `sink`. `iter.Seq[V]` lends its items, so a

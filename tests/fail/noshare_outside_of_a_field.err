@@ -1,0 +1,70 @@
+error[E0224]: `u.NoShare` cannot be embedded: it marks a struct as the type of one of its fields
+  at fail/noshare_outside_of_a_field.cb:7:2
+  |
+7 |     u.NoShare
+  |     ^^^^^^^^^ this would give the struct the fields and methods of the marker, which has none
+  |
+note: `u.NoShare` holds nothing and takes no space; one goroutine at a time reaches a value of a struct with a field of this type, so its methods need no lock
+help: a field that nothing reads is named `_`
+  |
+7 |     _ u.NoShare
+  |     +
+
+error[E0224]: `nocopy` cannot be embedded: it marks a struct as the type of one of its fields
+  at fail/noshare_outside_of_a_field.cb:12:2
+   |
+12 |     nocopy
+   |     ^^^^^^ this would give the struct the fields and methods of the marker, which has none
+   |
+note: `nocopy` holds nothing and takes no space; a struct with a field of this type is a move type, so its values are never copied silently
+help: a field that nothing reads is named `_`
+   |
+12 |     _ nocopy
+   |     +
+
+error[E0224]: `u.NoShare` can only be the type of a field of a struct
+  at fail/noshare_outside_of_a_field.cb:15:11
+   |
+15 | type Mark u.NoShare
+   |           ^^^^^^^^^ not the type of a field
+   |
+note: `u.NoShare` holds nothing and takes no space; one goroutine at a time reaches a value of a struct with a field of this type, so its methods need no lock
+help: declare a struct with the marker, as in `type Count struct { n u.Cell[int]; _ u.NoShare }`, and use that type here
+
+error[E1504]: a view has no use for a `u.NoShare` field
+  at fail/noshare_outside_of_a_field.cb:19:2
+   |
+19 |     _ u.NoShare
+   |     ^^^^^^^^^^^ a view that owns nothing is copied, and each copy borrows the same values
+   |
+note: `u.NoShare` marks a struct whose values one goroutine at a time may reach; a view only refers to such a value, and is held to the same where it does
+help: put the marker in the struct that owns the value, and let the view borrow that
+
+error[E0224]: `u.NoShare` can only be the type of a field of a struct
+  at fail/noshare_outside_of_a_field.cb:22:10
+   |
+22 | func f(x u.NoShare) {}
+   |          ^^^^^^^^^ not the type of a field
+   |
+note: `u.NoShare` holds nothing and takes no space; one goroutine at a time reaches a value of a struct with a field of this type, so its methods need no lock
+help: declare a struct with the marker, as in `type Count struct { n u.Cell[int]; _ u.NoShare }`, and use that type here
+
+error[E0224]: `u.NoShare` can only be the type of a field of a struct
+  at fail/noshare_outside_of_a_field.cb:25:8
+   |
+25 |     var n u.NoShare
+   |           ^^^^^^^^^ not the type of a field
+   |
+note: `u.NoShare` holds nothing and takes no space; one goroutine at a time reaches a value of a struct with a field of this type, so its methods need no lock
+help: declare a struct with the marker, as in `type Count struct { n u.Cell[int]; _ u.NoShare }`, and use that type here
+
+error[E0224]: `u.NoShare` can only be the type of a field of a struct
+  at fail/noshare_outside_of_a_field.cb:26:10
+   |
+26 |     xs := []u.NoShare{}
+   |             ^^^^^^^^^ not the type of a field
+   |
+note: `u.NoShare` holds nothing and takes no space; one goroutine at a time reaches a value of a struct with a field of this type, so its methods need no lock
+help: declare a struct with the marker, as in `type Count struct { n u.Cell[int]; _ u.NoShare }`, and use that type here
+
+cb: found 7 errors; run `cb explain E0224` to read more about the first

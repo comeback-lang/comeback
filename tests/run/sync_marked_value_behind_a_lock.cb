@@ -1,0 +1,47 @@
+package main
+
+import (
+	"sync"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+func main() {
+	// A lock lends what it guards to one goroutine at a time, so the value needs no lock itself.
+	total := shared(sync.NewMutex(Count{}))
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 50 {
+				total.Lock(func(c inout Count) { c.Add() })
+			}
+		})
+	}
+	wg.Wait()
+	println(total.LockGet(func(c inout Count) int { return c.Load() }))
+	// Each element is lent to one call.
+	xs := []Count{}
+	for range 5 {
+		xs = append(xs, Count{})
+	}
+	sync.Each(&xs, func(i int, c inout Count) {
+		for range i * 10 {
+			c.Add()
+		}
+	})
+	for i := range xs {
+		println(i, xs[i].Load())
+	}
+}

@@ -1,0 +1,69 @@
+package main
+
+import "unsafe"
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Bad struct {
+	why  string
+	seen Count
+}
+
+func (b Bad) Error() string { return b.why }
+
+type Late struct{ _ unsafe.NoShare }
+
+func (l Late) Error() string { return "late" }
+
+type Kept[T unshared] struct{ v T }
+
+func (k Kept[T]) Error() string { return "kept" }
+
+func open(n int) (int ! Bad) {
+	if n == 0 {
+		return Bad{why: "zero", seen: Count{}}
+	}
+	return n
+}
+
+func half(n int) int ! error {
+	v := open(n) or return
+	return v / 2
+}
+
+func count(n int) Count ! error {
+	if n == 0 {
+		return Late{}
+	}
+	return Count{}
+}
+
+func pair() (Count, int) ! error { return Late{} }
+
+func keep[T unshared](v sink T, n int) T ! error {
+	if n == 0 {
+		return Kept[T]{v: v}
+	}
+	return v
+}
+
+func two() (Late, int) { return Late{}, 1 }
+
+func seen() (error, int) { return two() }
+
+func main() {
+	println(half(1) or { 0 })
+	c := count(1) or { return }
+	c.Add()
+}

@@ -1,0 +1,131 @@
+error[E1403]: `R` does not satisfy `unshared`
+  at fail/noshare_against_another_constraint.cb:41:14
+   |
+37 | func hold[T unshared](v sink T) T { return v }
+   |           ~ `T` is declared here, with the constraint `unshared`
+38 |
+39 | func pass[R returnable](f func() R) R {
+   |           ~ `R` is declared here, with the constraint `returnable`
+40 |     r := f()
+41 |     return hold(r)
+   |                 ^ `R` may stand for a result type, which may hold an error that nothing has handled
+   |
+note: `returnable` admits result types such as `int ! error`, and no other constraint does: code written for `unshared` may drop the value, and the error would be lost without a trace
+note: `T` is `R` in this call: cb worked it out from this argument
+help: where `hold` only moves the value on, declare `T` with `returnable` as well
+help: or give `R` the constraint `unshared` in place of `returnable`: `R` then stands for no result type
+
+error[E1606]: an `R` cannot be shared
+  at fail/noshare_against_another_constraint.cb:44:44
+   |
+44 | func kept[R returnable](f func() R) shared R { return shared(f()) }
+   |                                            ^ `R` may stand for a type whose values one goroutine at a time may reach
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: give `R` the constraint `any` in place of `returnable`, which admits such types as well: every other type can be shared
+
+error[E1606]: an `R` cannot be shared
+  at fail/noshare_against_another_constraint.cb:44:62
+   |
+44 | func kept[R returnable](f func() R) shared R { return shared(f()) }
+   |                                                              ^^^ `R` may stand for a type whose values one goroutine at a time may reach
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: give `R` the constraint `any` in place of `returnable`, which admits such types as well: every other type can be shared
+
+error[E1606]: an `R` cannot be shared
+  at fail/noshare_against_another_constraint.cb:46:40
+   |
+46 | func moved[R Moves](f func() R) shared R { return shared(f()) }
+   |                                        ^ `R` may stand for a type whose values one goroutine at a time may reach
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: give `R` the constraint `any` in place of `Moves`, which admits such types as well: every other type can be shared
+
+error[E1606]: an `R` cannot be shared
+  at fail/noshare_against_another_constraint.cb:46:58
+   |
+46 | func moved[R Moves](f func() R) shared R { return shared(f()) }
+   |                                                          ^^^ `R` may stand for a type whose values one goroutine at a time may reach
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: give `R` the constraint `any` in place of `Moves`, which admits such types as well: every other type can be shared
+
+error[E1403]: `Count` does not satisfy `copyable`
+  at fail/noshare_against_another_constraint.cb:52:6
+   |
+28 | func dup[T copyable](x T) T { return x }
+   |          ~ `T` is declared here, with the constraint `copyable`
+  ...
+52 |     dup(c)
+   |         ^ `Count` is a move type
+   |
+note: a `Count` holds a cell, which makes it a move type
+note: `copyable` admits the copy types: numbers, booleans, strings, and the arrays, structs, optionals and unions made of them alone
+note: `T` is `Count` in this call: cb worked it out from this argument
+
+error[E1403]: `Count` does not satisfy `Ordered`
+  at fail/noshare_against_another_constraint.cb:53:7
+   |
+30 | func most[T Ordered](a T, b T) T {
+   |           ~ `T` is declared here, with the constraint `Ordered`
+  ...
+53 |     most(c, c)
+   |          ^ `Count` is none of `~int`, `~string`
+   |
+note: `T` is `Count` in this call: cb worked it out from this argument
+
+error[E1403]: `Count` does not satisfy `comparable`
+  at fail/noshare_against_another_constraint.cb:54:11
+   |
+18 | type Set[K comparable] struct{ all map[K]bool }
+   |          ~ `K` is declared here, with the constraint `comparable`
+  ...
+54 |     s := Set[Count]{}
+   |              ^^^^^ `Count` cannot be compared with `==`
+   |
+note: a `Count` holds a cell, and a cell is never compared: a comparison would read what the cell holds, which another may be writing while the value is lent for reading
+
+error[E1606]: `Count` cannot be given for the type parameter `U` of `put`
+  at fail/noshare_against_another_constraint.cb:56:16
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+56 |     Box{n: 1}.put(c)
+   |                   ^ one goroutine at a time may reach a `Count`
+   |
+note: code that is written for every type may share the value with `shared`, or store it in an interface value, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: `U` is `Count` in this call: cb worked it out from this argument
+help: where `put` does neither, let the constraint say so: `U unshared`
+
+error[E1403]: `mutating func()` does not satisfy `~func()`
+  at fail/noshare_against_another_constraint.cb:57:6
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+48 | func run[F ~func()](f F) { f() }
+   |          ~ `F` is declared here, with the constraint `~func()`
+  ...
+57 |     run(c.Add)
+   |         ^^^^^ `~func()` does not admit `mutating func()`
+   |
+note: a `func()` promises that a call changes nothing the function captured, and a `mutating func()` does not
+note: `c.Add` holds the value its method is called on, and one goroutine at a time may reach a `Count`, so a function that promises to change nothing, which several may call at once, does not hold it
+note: `F` is `mutating func()` in this call: cb worked it out from this argument
+
+error[E1403]: `mutating func()` does not satisfy `~func()`
+  at fail/noshare_against_another_constraint.cb:59:6
+   |
+48 | func run[F ~func()](f F) { f() }
+   |          ~ `F` is declared here, with the constraint `~func()`
+  ...
+59 |     run(func() { n += 1 })
+   |         ^^^^^^^^^^^^^^^^^ `~func()` does not admit `mutating func()`
+   |                  ~ the literal changes `n` here, a variable of the function around it
+   |
+note: a `func()` promises that a call changes nothing the function captured, and a `mutating func()` does not
+note: `F` is `mutating func()` in this call: cb worked it out from this argument
+
+cb: found 11 errors; run `cb explain E1403` to read more about the first

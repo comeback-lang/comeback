@@ -1,0 +1,28 @@
+package main
+
+import u "unsafe"
+
+type Count struct {
+	n u.Cell[int]
+	u.NoShare
+}
+
+type Other struct {
+	n int
+	nocopy
+}
+
+type Mark u.NoShare
+
+type Row view struct {
+	n int
+	_ u.NoShare
+}
+
+func f(x u.NoShare) {}
+
+func main() {
+	var n u.NoShare
+	xs := []u.NoShare{}
+	println(len(xs))
+}

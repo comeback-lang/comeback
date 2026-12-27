@@ -1,0 +1,22 @@
+package main
+
+import "unsafe"
+
+type Plain struct {
+	n int
+	_ unsafe.NoShare
+}
+
+type Token struct {
+	id int
+	_ nocopy
+}
+
+func main() {
+	a := Plain{n: 1}
+	b := clone(a)
+	println(b.n)
+	t := Token{id: 1}
+	u := clone(t)
+	println(u.id, Plain{n: 1} == Plain{n: 1}, Token{id: 1} == Token{id: 1})
+}

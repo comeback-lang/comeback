@@ -2172,6 +2172,10 @@ func (c *checker) lend(x *operand, t types.Type, context string, decl int32, par
 	case w.state == wayFound && len(w.steps) == 0:
 	case w.state == wayFound && len(w.steps) == 1 && w.steps[0].Kind == ConvInterface:
 		// The function gets the method table and the address of the caller's value.
+		if c.storedAsInterface(c.span(node), x.typ, w.steps, "to take every such type, make the function generic, with a constraint that says it shares nothing: a type parameter `T "+pick(T.NumIMethods(t) == 0, "unshared", "interface { unshared; "+c.typeName(t)+" }")+"` in place of `"+c.typeName(t)+"`") {
+			x.mode = modeInvalid
+			return
+		}
 		if x.window && T.Under(x.typ) == types.KindSlice {
 			for i := 0; i < T.NumIMethods(t); i++ {
 				m := T.IMethod(t, i)
@@ -3987,6 +3991,7 @@ const (
 	changeLend                // it lends the variable for writing
 	changeCall                // it calls a `mutating func` that the variable holds
 	changePass                // it lends such a function to a call, to be called
+	changeByOne               // it uses a value that one goroutine at a time may reach
 )
 
 // wrote records that the function writes through a variable. A local borrow or a
@@ -4198,6 +4203,9 @@ func (c *checker) initial(value int32, name string, typed bool, declared types.T
 	}
 	if typed && c.way(x, declared).state != wayFound {
 		return x, local{} // the types are what is wrong, which the declaration reports
+	}
+	if typed && c.storedAsInterface(c.span(value), x.typ, c.way(x, declared).steps) {
+		return invalid(), local{} // before a borrow is offered, which would lead here again
 	}
 	if !c.consume(&x, newVariable+" `"+name+"`") {
 		return invalid(), local{}

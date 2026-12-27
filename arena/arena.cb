@@ -54,7 +54,7 @@ import "iter"
 //
 // The zero value of a Handle names no value. A handle belongs to the arena that gave it. In
 // another arena of the same type it may find another value, as an index may in another slice.
-type Handle[T any] struct {
+type Handle[T unshared] struct {
 	slot       uint32
 	generation uint32
 }
@@ -71,7 +71,7 @@ type Handle[T any] struct {
 // find another value in the other arena. The same holds for an arena that is given a new one
 // in its place, as in `nodes = arena.Arena[Node]{}`: it starts again, and a handle from before
 // may find a value that is added later. [Arena.Clear] empties an arena without that.
-type Arena[T any] struct {
+type Arena[T unshared] struct {
 	slots []slot[T]
 	free  []uint32 // the slots that hold no value, and may be used again
 	count int
@@ -80,7 +80,7 @@ type Arena[T any] struct {
 // slot has the room of one value. Its generation is the one that the handle of the value has:
 // it is 1 for the first value in the slot, and one more each time a value leaves it. Where
 // it would start again it is 0, which no handle has that was given, and the slot stays empty.
-type slot[T any] struct {
+type slot[T unshared] struct {
 	generation uint32
 	value      T?
 }

@@ -1,0 +1,82 @@
+error[E0402]: `sync.Each` calls its function on several goroutines at once, and this one uses a value that one goroutine at a time may reach
+  at fail/noshare_read_by_many.cb:28:17
+   |
+28 |     sync.Each(&xs, func(i int, x inout int) {
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^ several goroutines call this at once
+29 |         v := &r
+   |               ~ the literal uses `r` here, a variable of the function around it, and `R` may stand for a type whose values one goroutine at a time may reach
+   |
+note: the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock, so the function that `sync.Each` calls uses no such value
+note: `T` is `int` in this call: cb worked it out from `&xs`, the first argument that says what `T` is
+help: read what the function needs before the call, into a variable of its own: a number or a string may be read by several goroutines at once
+help: or let a lock hold the value, which lends it to one goroutine at a time: `sync.NewMutex(...)`
+
+error[E0402]: `sync.Each` calls its function on several goroutines at once, and this one uses a value that one goroutine at a time may reach
+  at fail/noshare_read_by_many.cb:40:17
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+40 |     sync.Each(&xs, func(i int, x inout int) { x = h.limit })
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ several goroutines call this at once
+   |                                                   ~ the literal uses `h` here, a variable of the function around it, and a `*Held` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock, so the function that `sync.Each` calls uses no such value
+note: `T` is `int` in this call: cb worked it out from `&xs`, the first argument that says what `T` is
+help: read what the function needs before the call, into a variable of its own: a number or a string may be read by several goroutines at once
+help: or let a lock hold the value, which lends it to one goroutine at a time: `sync.NewMutex(...)`
+
+error[E0402]: `sync.Each` calls its function on several goroutines at once, and this one uses a value that one goroutine at a time may reach
+  at fail/noshare_read_by_many.cb:41:17
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+41 |     sync.Each(&xs, func(i int, x inout int) { x = c.Load() })
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ several goroutines call this at once
+   |                                                   ~ the literal uses `c` here, a variable of the function around it, and one goroutine at a time may reach a `Count`
+   |
+note: the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock, so the function that `sync.Each` calls uses no such value
+note: `T` is `int` in this call: cb worked it out from `&xs`, the first argument that says what `T` is
+help: read what the function needs before the call, into a variable of its own: a number or a string may be read by several goroutines at once
+help: or let a lock hold the value, which lends it to one goroutine at a time: `sync.NewMutex(...)`
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `NewRWMutex`
+  at fail/noshare_read_by_many.cb:44:23
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+44 |     m := sync.NewRWMutex(c)
+   |                          ^ one goroutine at a time may reach a `Count`
+   |
+note: every goroutine that waits in `RLock` is lent the value, several at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: `T` is `Count` in this call: cb worked it out from this argument
+help: `sync.Mutex[Count]` lends the value to one goroutine at a time, also for reading
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `NewLazy`
+  at fail/noshare_read_by_many.cb:45:20
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+45 |     l := sync.NewLazy(func() Count { return Count{} })
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every goroutine that calls `Get` is lent the value, several at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: `T` is `Count` in this call: cb worked it out from this argument
+help: `sync.Mutex[Count]` lends the value to one goroutine at a time, also for reading
+
+error[E1606]: `[]Count` cannot be given for the type parameter `T` of `RWMutex`
+  at fail/noshare_read_by_many.cb:47:21
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+47 |     var r sync.RWMutex[[]Count]
+   |                        ^^^^^^^ a `[]Count` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: every goroutine that waits in `RLock` is lent the value, several at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: `sync.Mutex[[]Count]` lends the value to one goroutine at a time, also for reading
+
+cb: found 6 errors; run `cb explain E0402` to read more about the first

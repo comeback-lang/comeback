@@ -235,6 +235,9 @@ func (T Table) owns(t Type, seen map[Type]bool) (string, bool) {
 	case KindFunc:
 		return "a function value", true
 	case KindNoCopy:
+		if T.IsNoShare(t) {
+			return "the marker `unsafe.NoShare`", false
+		}
 		return "a `nocopy` field", false
 	case KindInterface:
 		if T.IsDynamic(t) {
@@ -299,6 +302,58 @@ func (T Table) Cloneable(t Type) bool {
 // so a type parameter that a slice of it is to be cloned for stands for none.
 func (T Table) Clones(t Type) bool {
 	return T.Cloneable(t) && !T.HoldsRaw(t)
+}
+
+// OfOneGoroutine reports whether one goroutine at a time may reach a value of a type: the marker
+// `unsafe.NoShare` lies in it, or behind it in what a slice, a map or a pointer leads to, a raw one
+// too. What a cell holds does not count, since whoever wrote the cell answers for who comes to it: a
+// lock lets one goroutine at a time come to what its cell holds. Nor does what a channel carries, which
+// one goroutine takes out of it. For a type parameter the constraint says whether it may stand for such a type.
+func (T Table) OfOneGoroutine(t Type) bool {
+	return T.ofOneGoroutine(t, map[Type]bool{})
+}
+
+func (T Table) ofOneGoroutine(t Type, seen map[Type]bool) bool {
+	if t == Invalid || seen[t] {
+		return false
+	}
+	seen[t] = true
+	if T.IsNoShare(t) {
+		return true
+	}
+	switch T.Under(t) {
+	case KindParam:
+		return T.grants(T.Underlying(t), ConsUnshared|ConsReturnable)
+	case KindMap:
+		return T.ofOneGoroutine(T.Key(T.Underlying(t)), seen) || T.ofOneGoroutine(T.Elem(T.Underlying(t)), seen)
+	case KindArray, KindOptional, KindSlice, KindPointer, KindShared, KindRaw:
+		return T.ofOneGoroutine(T.Elem(T.Underlying(t)), seen)
+	case KindInterface:
+		for i := 0; i < T.NumMembers(t); i++ {
+			if T.ofOneGoroutine(T.Member(t, i), seen) {
+				return true
+			}
+		}
+	case KindResult:
+		return T.ofOneGoroutine(T.Value(t), seen) || T.ofOneGoroutine(T.Err(t), seen)
+	case KindStruct:
+		if T.IsCell(t) {
+			return false
+		}
+		for i := 0; i < T.NumFields(t); i++ {
+			if T.ofOneGoroutine(T.Field(t, i).Type, seen) {
+				return true
+			}
+		}
+	}
+	if T.Kind(t) == KindTuple {
+		for i := 0; i < T.Count(t); i++ {
+			if T.ofOneGoroutine(T.At(t, i), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // HoldsRaw reports whether a value of a type holds a raw pointer anywhere: in a field,

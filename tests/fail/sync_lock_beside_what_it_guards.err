@@ -5,7 +5,7 @@ error[E1404]: `sync.Mutex` is no type without its type arguments
    |          ^^^^^^^^^^ `Mutex` of what?
   at cb:sync/sync.cb:22:6
    |
-22 | type Mutex[T any] struct {
+22 | type Mutex[T unshared] struct {
    |      ~~~~~ `Mutex` is declared with 1 type parameter here
    |
 note: a type with type parameters stands for one type for each list of type arguments, and is written with all of them wherever it is used as a type

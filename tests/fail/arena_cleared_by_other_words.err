@@ -28,7 +28,7 @@ error[E0219]: `arena.Arena[Node]` has no field or method `Reset`
    |           ^^^^^ nothing in `arena.Arena[Node]` has this name
   at cb:arena/arena.cb:74:6
    |
-74 | type Arena[T any] struct {
+74 | type Arena[T unshared] struct {
    |      ~~~~~ `arena.Arena[Node]` is declared here
    |
 help: that is what `Clear` does here
@@ -43,7 +43,7 @@ error[E0219]: `arena.Arena[Node]` has no field or method `clear`
    |           ^^^^^ nothing in `arena.Arena[Node]` has this name
   at cb:arena/arena.cb:74:6
    |
-74 | type Arena[T any] struct {
+74 | type Arena[T unshared] struct {
    |      ~~~~~ `arena.Arena[Node]` is declared here
    |
 help: a field or method with a similar name exists
@@ -66,7 +66,7 @@ error[E0219]: `arena.Log[Node]` has no field or method `Clear`
     |             ^^^^^ nothing in `arena.Log[Node]` has this name
   at cb:arena/log.cb:106:6
     |
-106 | type Log[T any] struct {
+106 | type Log[T unshared] struct {
     |      ~~~ `arena.Log[Node]` is declared here
     |
 help: a new one in its place is empty: `t.nodes = arena.Log[Node]{}`
@@ -78,7 +78,7 @@ error[E0219]: `arena.Table[Node, bool]` has no field or method `Reset`
     |             ^^^^^ nothing in `arena.Table[Node, bool]` has this name
   at cb:arena/log.cb:268:6
     |
-268 | type Table[T any, V any] struct {
+268 | type Table[T unshared, V unshared] struct {
     |      ~~~~~ `arena.Table[Node, bool]` is declared here
     |
 help: a new one in its place is empty: `t.marks = arena.Table[Node, bool]{}`
@@ -90,7 +90,7 @@ error[E0219]: `arena.Log[Node]` has no field or method `Clear`
     |       ^^^^^ nothing in `arena.Log[Node]` has this name
   at cb:arena/log.cb:106:6
     |
-106 | type Log[T any] struct {
+106 | type Log[T unshared] struct {
     |      ~~~ `arena.Log[Node]` is declared here
     |
 help: a new one in its place is empty: `*p = arena.Log[Node]{}`
@@ -120,7 +120,7 @@ error[E0219]: `arena.Log[int]` has no field or method `Clear`
     |            ^^^^^ nothing in `arena.Log[int]` has this name
   at cb:arena/log.cb:106:6
     |
-106 | type Log[T any] struct {
+106 | type Log[T unshared] struct {
     |      ~~~ `arena.Log[int]` is declared here
     |
 note: none of its fields is exported
@@ -138,7 +138,7 @@ error[E0219]: `arena.Log[Node]` has no field or method `Clear`
     |             ^^^^^ nothing in `arena.Log[Node]` has this name
   at cb:arena/log.cb:106:6
     |
-106 | type Log[T any] struct {
+106 | type Log[T unshared] struct {
     |      ~~~ `arena.Log[Node]` is declared here
     |
 help: where `t` is declared `inout`, a new one in its place is empty: `t.nodes = arena.Log[Node]{}`

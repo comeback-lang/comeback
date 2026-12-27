@@ -919,6 +919,8 @@ type checker struct {
 	// fieldType is the type expression of the field of a struct that is being
 	// resolved: the one place where `nocopy` may stand.
 	fieldType int32
+	// embeds is the type of the embedded field that is being read, which a marker cannot be.
+	embeds int32
 	// orStmt is an `or` expression that stands as a statement: nothing takes its value.
 	orStmt int32
 	// orWhole is the `or` expression that was entered last, and orOperand what it
@@ -2100,7 +2102,7 @@ func (c *checker) declareUniverse() {
 	for _, p := range []struct {
 		name string
 		flag uint8
-	}{{"comparable", types.ConsComparable}, {"copyable", types.ConsCopyable}, {"cloneable", types.ConsCloneable}, {"returnable", types.ConsReturnable}} {
+	}{{"comparable", types.ConsComparable}, {"copyable", types.ConsCopyable}, {"cloneable", types.ConsCloneable}, {"returnable", types.ConsReturnable}, {"unshared", types.ConsUnshared}} {
 		c.declare(c.add(Object{Kind: ObjType, Name: p.name, Type: T.Constraint([]types.IMethod{}, []types.Term{}, p.flag|types.ConsOnly), state: resolved, Func: -1}))
 	}
 	c.info.Error = T.NewNamed("error", 0)
@@ -2277,7 +2279,7 @@ func (c *checker) undefinedAs(ident int32, typed bool) {
 			d.Primary.Text = "no package with this name is imported"
 			d.Help = []string{"check the spelling, or import the package that declares what follows the dot"}
 			if name == "constraints" || name == "cmp" {
-				d.Notes = []string{"comeback has no package `" + name + "`. The constraints `any`, `comparable`, `copyable`, `cloneable` and `returnable` are predeclared, and any other is an interface that lists the types it admits"}
+				d.Notes = []string{"comeback has no package `" + name + "`. The constraints `any`, `comparable`, `copyable`, `cloneable`, `returnable` and `unshared` are predeclared, and any other is an interface that lists the types it admits"}
 				d.Help = []string{"declare the constraint in this package, as in `type Ordered interface { ~int | ~float64 | ~string }`, and name it without a package"}
 			}
 			c.report(d)

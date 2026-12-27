@@ -1,0 +1,17 @@
+error[E0702]: `clone` cannot copy a `Plain`
+  at fail/noshare_cloned.cb:17:13
+   |
+17 |     b := clone(a)
+   |                ^ this cannot be copied
+   |
+note: a type with the marker `unsafe.NoShare` is a move type, and only its author knows what a second value of it would be
+
+error[E0702]: `clone` cannot copy a `Token`
+  at fail/noshare_cloned.cb:20:13
+   |
+20 |     u := clone(t)
+   |                ^ this cannot be copied
+   |
+note: a `nocopy` field marks a value that must not be copied
+
+cb: found 2 errors; run `cb explain E0702` to read more about the first

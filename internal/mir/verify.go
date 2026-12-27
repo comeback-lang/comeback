@@ -54,6 +54,12 @@ func VerifyEach(p Program) Findings {
 			starts[f] = true
 		}
 	}
+	for _, g := range p.Globals {
+		if p.Types.OfOneGoroutine(g.Type) {
+			v.problems = append(v.problems, "the package variable "+g.Name+" is a "+p.Types.String(g.Type)+", which one goroutine at a time may reach")
+			out.Malformed = true
+		}
+	}
 	shares := sharing(p.Types)
 	channels := holdsKind(p.Types, types.KindChan)
 	for i := range p.Funcs {
@@ -1229,6 +1235,8 @@ func (v *verifier) stmt(s Stmt) {
 			v.fail("a value that owners share goes to a " + v.name(dest) + ", which is no shared value")
 		} else if a != types.Invalid && !v.same(a, T.Elem(T.Underlying(dest))) {
 			v.fail("a " + v.name(a) + " is shared as a " + v.name(dest))
+		} else if T.OfOneGoroutine(a) {
+			v.fail("a " + v.name(a) + " is shared, which one goroutine at a time may reach")
 		}
 	case RvReplace:
 		a, base := v.operand(s.A), v.place(s.Base)
@@ -1264,6 +1272,8 @@ func (v *verifier) stmt(s Stmt) {
 		switch {
 		case !T.IsDynamic(dest):
 			v.fail("a value is stored in a " + v.name(dest) + ", which is no interface value")
+		case T.OfOneGoroutine(a):
+			v.fail("a " + v.name(a) + " is stored in a " + v.name(dest) + ", which does not say that one goroutine at a time may reach it")
 		case T.IsInterface(a):
 			v.fail("a " + v.name(a) + " is stored in an interface value as if it were of a type that is no interface")
 		case T.Implements(a, dest).Kind != types.NoFlaw:
@@ -1454,6 +1464,11 @@ func (v *verifier) closure(s Stmt, dest types.Type) {
 		// lends a function that others reach.
 		if T.ParamReads(sig, i) && !param.ReadOnly {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of " + callee.Name + " may call the function it is lent, and " + v.name(dest) + " lends it for reading only")
+		}
+	}
+	for i := 0; i < int(callee.Captures) && !T.IsMutating(sig) && !T.IsOnce(sig); i++ {
+		if of := callee.Locals[callee.Params[i]].Type; T.OfOneGoroutine(of) {
+			v.fail("a function value of " + callee.Name + ", which uses a " + v.name(of) + " that one goroutine at a time may reach, as a " + v.name(dest))
 		}
 	}
 	for _, o := range s.Args {

@@ -1,0 +1,215 @@
+package main
+
+import (
+	"arena"
+	"iter"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+// A cache counts what it found, also in a method that only reads it.
+type Cache struct {
+	hits  Count
+	names map[string]int
+}
+
+func (c Cache) get(name string) int? {
+	n := c.names[name] or return
+	c.hits.Add()
+	return n
+}
+
+func (c Cache) all() iter.Seq[int] from c {
+	return func(yield func(int) bool) {
+		for _, n := range c.names {
+			c.hits.Add()
+			if !yield(n) {
+				return
+			}
+		}
+	}
+}
+
+type Node struct {
+	next *Node?
+	seen Count
+}
+
+func (n Node) depth() int {
+	n.seen.Add()
+	if m := &n.next {
+		return 1 + m.depth()
+	}
+	return 1
+}
+
+// Code that shares nothing says so in the constraint, and takes such a value.
+type Box[T unshared] struct{ v T }
+
+func (b Box[T]) lend() T from b { return b.v }
+
+func keep[T unshared](v sink T) T { return v }
+
+type Adder interface {
+	unshared
+	Add()
+}
+
+func twice[T Adder](v T) {
+	v.Add()
+	v.Add()
+}
+
+func upto(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func counts(n int) iter.Seq[Count] {
+	return func(yield func(Count) bool) {
+		for range n {
+			if !yield(Count{}) {
+				return
+			}
+		}
+	}
+}
+
+// Of a closed union every member is known, so it holds such values.
+type Either interface{ Count | Cache }
+
+func total(e Either) int {
+	switch v := &e.(type) {
+	case Count:
+		v.Add()
+		return v.Load()
+	case Cache:
+		return v.hits.Load()
+	}
+}
+
+func fields() {
+	c := Cache{hits: Count{}, names: map[string]int{"a": 1, "b": 2}}
+	println(c.get("a") or { 0 }, c.get("z") or { 0 }, c.get("b") or { 0 }, c.hits.Load())
+	sum := 0
+	for n := range c.all() {
+		sum += n
+	}
+	println(sum, c.hits.Load())
+	es := []Either{Count{}, c}
+	println(total(es[0]), total(es[0]), total(es[1]))
+	n := Node{next: new(Node{next: none, seen: Count{}}), seen: Count{}}
+	println(n.depth(), n.depth(), n.seen.Load())
+}
+
+func literals() {
+	c := Count{}
+	// What a literal does with it may change it, so the literal has a `mutating func` type.
+	add := func() { c.Add() }
+	add()
+	add()
+	for range upto(3) {
+		c.Add()
+	}
+	println(c.Load())
+	step := c.Add
+	step()
+	step()
+	defer func() { println("deferred", c.Load()) }()
+	calls := []mutating func() int{}
+	d := Count{}
+	calls = append(calls, func() int { d.Add(); return d.Load() })
+	println(calls[0](), calls[0]())
+	// A parameter of a function type takes a literal of either kind, and is called by one goroutine.
+	each(func(n int) { c.Add(); println(n, c.Load()) })
+	// The method is one of the embedded value, which holds no marker, and nothing else is used.
+	t := Tagged{Tag: Tag{k: 7}, seen: Count{}}
+	println(run(t.key), run(func() int { return t.key() }), run(t.Tag.key))
+}
+
+// A type with a name that is declared without `mutating` promises that a call changes nothing.
+type Step func() int
+
+func run(s Step) int { return s() }
+
+type Tag struct{ k int }
+
+func (t Tag) key() int { return t.k }
+
+type Tagged struct {
+	Tag
+	seen Count
+}
+
+func each(f func(int)) {
+	f(1)
+	f(2)
+}
+
+func containers() {
+	xs := []Count{}
+	for range 3 {
+		xs = append(xs, Count{})
+	}
+	for i := range xs {
+		for range i {
+			xs[i].Add()
+		}
+	}
+	println(xs[0].Load(), xs[1].Load(), xs[2].Load())
+	last := pop(&xs) or return
+	last.Add()
+	println(last.Load())
+	named := map[string]Count{}
+	named["x"] = Count{}
+	if c := &named["x"] {
+		c.Add()
+		println(c.Load())
+	}
+	pages := arena.Arena[Cache]{}
+	h := pages.Insert(Cache{hits: Count{}, names: map[string]int{"b": 2}})
+	if c := pages.Get(h) {
+		println(c.get("b") or { 0 }, c.hits.Load())
+	}
+	log := arena.Log[Count]{}
+	r := log.Push(Count{})
+	log.At(r).Add()
+	println(log.At(r).Load())
+	for c := range counts(2) {
+		c.Add()
+		println(c.Load())
+	}
+}
+
+func main() {
+	fields()
+	literals()
+	containers()
+	b := Box[Count]{v: keep(Count{})}
+	b.v.Add()
+	twice(b.v)
+	println(b.lend().Load())
+	var maybe Count? = none
+	maybe = Count{}
+	if c := &maybe {
+		twice(c)
+		println(c.Load())
+	}
+}

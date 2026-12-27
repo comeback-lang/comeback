@@ -1,0 +1,99 @@
+error[E1606]: `T` cannot be given for the type parameter `T` of `show`
+  at fail/noshare_as_type_argument.cb:31:40
+   |
+31 | func pass[T unshared](v sink T) { show(v) }
+   |                                        ^ `T` may stand for a type whose values one goroutine at a time may reach
+   |
+note: code that is written for every type may share the value with `shared`, or store it in an interface value, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: in this call, the `T` of `show` is the `T` of the function that makes the call: cb worked it out from this argument
+help: leave `unshared` out of the constraint of `T`, or let `show` say it as well
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `show`
+  at fail/noshare_as_type_argument.cb:34:7
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+34 |     show(Count{})
+   |          ^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: code that is written for every type may share the value with `shared`, or store it in an interface value, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: `T` is `Count` in this call: cb worked it out from this argument
+help: where `show` does neither, let the constraint say so: `T unshared`
+
+error[E1606]: `[]Count` cannot be given for the type parameter `T` of `show`
+  at fail/noshare_as_type_argument.cb:35:7
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+35 |     show[[]Count]([]Count{})
+   |          ^^^^^^^ a `[]Count` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: code that is written for every type may share the value with `shared`, or store it in an interface value, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: where `show` does neither, let the constraint say so: `T unshared`
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `add`
+  at fail/noshare_as_type_argument.cb:36:6
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+36 |     add(Count{})
+   |         ^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: code that is written for every type may share the value with `shared`, or store it in an interface value, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: `T` is `Count` in this call: cb worked it out from this argument
+help: where `add` does neither, embed `unshared` in the constraint of `T`: `interface { unshared; ... }`
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `Pair`
+  at fail/noshare_as_type_argument.cb:37:12
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+37 |     p := Pair[Count]{a: Count{}, b: Count{}}
+   |               ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: code that is written for every type may share the value with `shared`, or store it in an interface value, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: where `Pair` does neither, let the constraint say so: `T unshared`
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `Adds`
+  at fail/noshare_as_type_argument.cb:39:12
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+39 |     d := Adds[Count]{v: Count{}}
+   |               ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: code that is written for every type may share the value with `shared`, or store it in an interface value, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: where `Adds` does neither, embed `unshared` in the constraint of `T`: `interface { unshared; ... }`
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `NewRWMutex`
+  at fail/noshare_as_type_argument.cb:41:23
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+41 |     m := sync.NewRWMutex(Count{})
+   |                          ^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every goroutine that waits in `RLock` is lent the value, several at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: `T` is `Count` in this call: cb worked it out from this argument
+help: `sync.Mutex[Count]` lends the value to one goroutine at a time, also for reading
+
+error[E1606]: `Count` cannot be given for the type parameter `T` of `NewLazy`
+  at fail/noshare_as_type_argument.cb:43:20
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+43 |     l := sync.NewLazy(func() Count { return Count{} })
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: every goroutine that calls `Get` is lent the value, several at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+note: `T` is `Count` in this call: cb worked it out from this argument
+help: `sync.Mutex[Count]` lends the value to one goroutine at a time, also for reading
+
+cb: found 8 errors; run `cb explain E1606` to read more about the first

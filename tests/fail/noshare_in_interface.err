@@ -1,0 +1,71 @@
+error[E1606]: an interface value cannot hold a `T`, and an `any` is asked for here
+  at fail/noshare_in_interface.cb:26:45
+   |
+26 | func box[T unshared](v sink T) any { return v }
+   |                                             ^ `T` may stand for a type whose values one goroutine at a time may reach
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: leave `unshared` out of the constraint of `T`: a value of every other type can be stored in an interface value
+
+error[E1606]: an interface value cannot hold a `Count`, and an `Adder` is asked for here
+  at fail/noshare_in_interface.cb:30:16
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+30 |     var a Adder = Count{}
+   |                   ^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: a variable of the type `Count` holds it, and so does one of an interface that lists the type among others: `interface { Count | ... }`
+
+error[E1606]: an interface value cannot hold a `Count`, and an `Adder` is asked for here
+  at fail/noshare_in_interface.cb:32:7
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+32 |     show(c)
+   |          ^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: a variable of the type `Count` holds it, and so does one of an interface that lists the type among others: `interface { Count | ... }`
+
+error[E1606]: an interface value cannot hold a `Seen`, and an `any` is asked for here
+  at fail/noshare_in_interface.cb:33:14
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+33 |     var x any = Seen{all: []Count{}}
+   |                 ^^^^^^^^^^^^^^^^^^^^ a `Seen` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: a variable of the type `Seen` holds it, and so does one of an interface that lists the type among others: `interface { Seen | ... }`
+
+error[E1606]: an `Either` cannot be shared
+  at fail/noshare_in_interface.cb:40:14
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+40 |     s := shared(e)
+   |                 ^ an `Either` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: every owner of a shared value may read it at any time, several goroutines at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: let a lock hold it, which lends it to one goroutine at a time: `sync.NewMutex(...)`, and a value of that is shared
+help: or give it away, to a goroutine or over a channel, where only one needs it at a time
+
+error[E1606]: an interface value cannot hold a `Count`, and an `any` is asked for here
+  at fail/noshare_in_interface.cb:42:8
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+42 |     panic(Count{})
+   |           ^^^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: a variable of the type `Count` holds it, and so does one of an interface that lists the type among others: `interface { Count | ... }`
+
+cb: found 6 errors; run `cb explain E1606` to read more about the first

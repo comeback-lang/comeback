@@ -19,13 +19,13 @@ import (
 )
 
 // A Mutex holds a value for one goroutine at a time.
-type Mutex[T any] struct {
+type Mutex[T unshared] struct {
 	m unsafe.Cell[runtime.mutex]
 	v unsafe.Cell[T]
 }
 
 // NewMutex returns a Mutex that holds v, which nobody has locked.
-func NewMutex[T any](v sink T) Mutex[T] {
+func NewMutex[T unshared](v sink T) Mutex[T] {
 	return Mutex[T]{m: unsafe.Cell[runtime.mutex](runtime.mutex{}), v: unsafe.Cell[T](v)}
 }
 

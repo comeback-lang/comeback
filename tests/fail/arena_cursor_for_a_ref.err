@@ -71,11 +71,11 @@ error[E1409]: cb cannot work out the type argument `T` of `CursorOf` from this c
    |
 44 |     println(f.nodes.Get(p).name, arena.CursorOf(f, n.parent) == none)
    |                                                    ^^^^^^^^ this is an `arena.Cursor[File, Node]?`, and a Ref is asked for
-  at cb:arena/cursor.cb:74:22
+  at cb:arena/cursor.cb:74:27
    |
-74 | func CursorOf[G any, T any](g G, r Ref[T]) Cursor[G, T] from g {
-   |                      ~ `T` is declared here
-   |                                  ~ parameter `r` is declared as `arena.Ref[T]`
+74 | func CursorOf[G unshared, T unshared](g G, r Ref[T]) Cursor[G, T] from g {
+   |                           ~ `T` is declared here
+   |                                            ~ parameter `r` is declared as `arena.Ref[T]`
    |
 note: a link that is read through a cursor is a cursor already, of what the link leads to
 help: the Ref itself is read from the value: `(*n).parent`, which may be none too
@@ -85,11 +85,11 @@ error[E1409]: cb cannot work out the type argument `U` of `Follow` from this cal
    |
 45 |     println(arena.Follow(n, p).name)
    |                             ^ this is an `arena.Cursor[File, Node]`, and a Ref is asked for
-  at cb:arena/cursor.cb:87:27
+  at cb:arena/cursor.cb:87:37
    |
-87 | func Follow[G any, T any, U any](c Cursor[G, T], r Ref[U]) Cursor[G, U] from c {
-   |                           ~ `U` is declared here
-   |                                                  ~ parameter `r` is declared as `arena.Ref[U]`
+87 | func Follow[G unshared, T unshared, U unshared](c Cursor[G, T], r Ref[U]) Cursor[G, U] from c {
+   |                                     ~ `U` is declared here
+   |                                                                 ~ parameter `r` is declared as `arena.Ref[U]`
    |
 note: a link that is read through a cursor is a cursor already, of what the link leads to
 help: take the Ref of the value

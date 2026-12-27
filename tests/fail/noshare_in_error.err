@@ -1,0 +1,61 @@
+error[E1606]: an interface value cannot hold a `Bad`, and an `error` is asked for here
+  at fail/noshare_in_error.cb:41:15
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+41 |     v := open(n) or return
+   |                  ^^^^^^^^^ a `Bad` leads to a `Count`, and one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: name the type of the error in the result, `! Bad` in place of `! error`: such a result says what it holds
+help: or let the error hold what it says, and not a `Count`
+
+error[E1606]: an interface value cannot hold a `Late`, and an `error` is asked for here
+  at fail/noshare_in_error.cb:47:10
+   |
+25 | type Late struct{ _ unsafe.NoShare }
+   |                     ~~~~~~~~~~~~~~ `Late` says so here
+  ...
+47 |         return Late{}
+   |                ^^^^^^ one goroutine at a time may reach a `Late`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: name the type of the error in the result, `! Late` in place of `! error`: such a result says what it holds
+
+error[E1606]: an interface value cannot hold a `Late`, and an `error` is asked for here
+  at fail/noshare_in_error.cb:52:43
+   |
+25 | type Late struct{ _ unsafe.NoShare }
+   |                     ~~~~~~~~~~~~~~ `Late` says so here
+  ...
+52 | func pair() (Count, int) ! error { return Late{} }
+   |                                           ^^^^^^ one goroutine at a time may reach a `Late`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: name the type of the error in the result, `! Late` in place of `! error`: such a result says what it holds
+
+error[E1606]: an interface value cannot hold a `Kept[T]`, and an `error` is asked for here
+  at fail/noshare_in_error.cb:56:10
+   |
+56 |         return Kept[T]{v: v}
+   |                ^^^^^^^^^^^^^ a `Kept[T]` may hold a value of the type parameter `T`, which may stand for a type whose values one goroutine at a time may reach
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: name the type of the error in the result, `! Kept[T]` in place of `! error`: such a result says what it holds
+help: or let the error hold what it says, and not a `T`
+help: or leave `unshared` out of the constraint of `T`: a value of every other type can be stored in an interface value
+
+error[E1606]: an interface value cannot hold a `Late`, and an `error` is asked for here
+  at fail/noshare_in_error.cb:63:35
+   |
+25 | type Late struct{ _ unsafe.NoShare }
+   |                     ~~~~~~~~~~~~~~ `Late` says so here
+  ...
+63 | func seen() (error, int) { return two() }
+   |                                   ^^^^^ one goroutine at a time may reach a `Late`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: a variable of the type `Late` holds it, and so does one of an interface that lists the type among others: `interface { Late | ... }`
+
+cb: found 5 errors; run `cb explain E1606` to read more about the first

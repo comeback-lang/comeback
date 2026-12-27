@@ -112,12 +112,12 @@ error[E0914]: a method cannot be declared on `arena.Items`, a type of another pa
    |         ^^^^^^^^^^^ `Items` is declared in package `arena`
   at cb:arena/cursor.cb:98:6
    |
-98 | type Items[G any, T any] view struct {
+98 | type Items[G unshared, T unshared] view struct {
    |      ~~~~~ `Items` is declared here, and its methods are declared in the same package
    |
 note: if a package could add methods to the types of another, it could change what those types do in all of the program, and two packages could give one type two methods of one name
-help: write a function that takes the value: `func Nine[G any, T any](v arena.Items[G, T], ...)`
-help: or declare a type of this package over it, `type MyItems[G any, T any] arena.Items[G, T]`, and declare the method on `MyItems`; a value converts between the two where the conversion is written
+help: write a function that takes the value: `func Nine[G unshared, T unshared](v arena.Items[G, T], ...)`
+help: or declare a type of this package over it, `type MyItems[G unshared, T unshared] arena.Items[G, T]`, and declare the method on `MyItems`; a value converts between the two where the conversion is written
 
 error[E0222]: the receiver of `Ten` names no type for `G`
   at fail/arena_cursor_method_receivers.cb:62:22

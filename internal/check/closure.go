@@ -355,6 +355,7 @@ func (c *checker) funcLit(node int32) operand {
 		c.litWrites = []litWrite{}
 	}
 	c.captures(fi)
+	c.usesOne(fi)
 	if !c.sound(fi) {
 		return invalid()
 	}
@@ -749,6 +750,22 @@ func (c *checker) promotedOn(callee int32, fi int32) int32 {
 		return 0
 	}
 	return c.embeddedIn(at, sel.Path)
+}
+
+// embeddedOn returns the type of the embedded value that the selector at reaches a method on, in a
+// struct of the type t, or types.Invalid where the method is one of t itself or a pointer is on the way.
+func (c *checker) embeddedOn(at int32, t types.Type) types.Type {
+	T := &c.info.Types
+	if c.info.Sel[at] == 0 || len(c.info.Selections[c.info.Sel[at]].Path) == 0 {
+		return types.Invalid
+	}
+	for _, step := range c.info.Selections[c.info.Sel[at]].Path {
+		if T.Under(t) != types.KindStruct {
+			return types.Invalid
+		}
+		t = T.Field(T.Underlying(t), int(step)).Type
+	}
+	return t
 }
 
 // capturePath returns the variable a node is a place of, when the variable belongs to a
@@ -1382,10 +1399,6 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		// An instance used as a value: its template is written under a function type.
 		c.asValue[of-1] = true
 	}
-	if mode == types.ModeInout {
-		// A call of the value changes the receiver it holds.
-		sig = c.info.Types.Mutating(sig)
-	}
 	// The method value of a variable, held in a new local: it borrows the receiver
 	// for as long as the local is only called or lent, like a literal held that way.
 	// A place behind a raw pointer is borrowed the same way: no variable holds it,
@@ -1397,8 +1410,16 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		rooted = c.rawReceiver(behind) || c.behindRaw(n.A) != 0
 	}
 	held := use == useHeld && x.mode == modeVar && rooted && !(x.window && c.info.Types.Under(x.typ) == types.KindSlice)
+	on := x.typ
 	if use == useLent || held {
 		c.info.Aux[node] = ValueLent
+		if part := c.embeddedOn(node, x.typ); part != types.Invalid {
+			on = part // it borrows the embedded value, and not all that the value is in
+		}
+	}
+	if mode == types.ModeInout || c.info.Types.OfOneGoroutine(on) {
+		// A call of the value changes the receiver it holds, or may do so.
+		sig = c.info.Types.Mutating(sig)
 	}
 	if held {
 		y := x

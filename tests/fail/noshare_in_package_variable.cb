@@ -1,0 +1,36 @@
+package main
+
+import (
+	"sync"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Job struct{ uses map[string]Count }
+
+var total = Count{}
+
+var first, second = 1, Count{}
+
+var perhaps Job?
+
+var guarded = sync.NewMutex(Count{})
+
+func main() {
+	total.Add()
+	second.Add()
+	println(first, perhaps == none)
+	guarded.Lock(func(c inout Count) { c.Add() })
+}

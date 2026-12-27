@@ -35,6 +35,10 @@ const (
 	// has handled (MayCarryError). The constraint stands alone: no interface joins it
 	// with methods, with terms or with another predeclared constraint.
 	ConsReturnable
+	// ConsUnshared is set for `unshared` and for an interface that embeds it: the set also
+	// has the types whose values one goroutine at a time may reach (OfOneGoroutine), which
+	// no other constraint admits.
+	ConsUnshared
 )
 
 // Constraint returns an interface type with all that a constraint may say: the methods
@@ -1003,6 +1007,9 @@ const (
 	// stand for one: no constraint but `returnable` admits a value that may hold an
 	// error nothing has handled.
 	UnmetResult
+	// UnmetShared is a type whose values one goroutine at a time may reach, or a type parameter that may
+	// stand for one: `unshared` alone admits it, since code written for every type may share the value.
+	UnmetShared
 	// UnmetView is a view, or a type that is made of one: no constraint admits it, since code
 	// written for every type may keep the value anywhere.
 	UnmetView
@@ -1056,7 +1063,8 @@ type Unmet struct {
 // the one asked: every type of its set is admitted, and it lists the methods.
 //
 // A result type, and a type parameter that may stand for one, satisfy `returnable` and
-// no other constraint.
+// no other constraint. A type whose values one goroutine at a time may reach satisfies that one
+// and `unshared`.
 func (t *Table) Satisfies(x Type, constraint Type) Unmet {
 	if x == Invalid || constraint == Invalid {
 		return Unmet{}
@@ -1115,6 +1123,10 @@ func (t *Table) Satisfies(x Type, constraint Type) Unmet {
 	}
 	if f := t.lists(x, constraint); f.Kind != NoFlaw {
 		return Unmet{Kind: UnmetMethod, Flaw: f}
+	}
+	// Last, since a constraint that says so as well may refuse the type for another reason.
+	if flags&(ConsUnshared|ConsReturnable) == 0 && t.OfOneGoroutine(x) {
+		return Unmet{Kind: UnmetShared}
 	}
 	return Unmet{}
 }

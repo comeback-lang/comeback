@@ -1325,10 +1325,13 @@ func (c *checker) brokenPromise(x operand, lender int32, target types.Type, inne
 	} else if inner != target {
 		d.Message = strings.TrimSuffix(d.Message, ", which promises that a call changes nothing") + ", and " + c.a(inner) + " promises that a call changes nothing"
 	}
-	node := c.bare(x.node)
-	d.Related = append(d.Related, c.firstChange(node)...)
-	if n := c.tree.Node(node); n.Kind == syntax.NodeSelector && !once {
-		d.Notes = append(d.Notes, "`"+c.text(node)+"` holds the value its method is called on, and `"+c.tree.Name(n.B)+"` takes that value by `inout`: each call changes what the function value holds")
+	if related, note := c.whyChanges(x.node); !once {
+		d.Related = append(d.Related, related...)
+		if note != "" {
+			d.Notes = append(d.Notes, note)
+		}
+	} else {
+		d.Related = append(d.Related, c.firstChange(c.bare(x.node))...)
 	}
 	written := decl
 	if decl != 0 {
@@ -1407,6 +1410,24 @@ func (c *checker) lentToBeCalled(x operand, context string) bool {
 	return true
 }
 
+// whyChanges says why the function value that node is may change what it captured: where a literal
+// does, as labels, and for a method value what the value that it holds is.
+func (c *checker) whyChanges(node int32) ([]diag.Label, string) {
+	node = c.bare(node)
+	related := c.firstChange(node)
+	n := c.tree.Node(node)
+	if n.Kind != syntax.NodeSelector || c.info.Sel[node] == 0 || c.info.Selections[c.info.Sel[node]].Kind != types.MethodSel {
+		return related, ""
+	}
+	held := "`" + c.text(node) + "` holds the value its method is called on, and "
+	if on := c.info.TypeOf[n.A]; on != types.Invalid && c.info.Types.OfOneGoroutine(on) {
+		one, declared := c.ofOne(on)
+		related = append(related, declared...)
+		return related, held + one + ", so a function that promises to change nothing, which several may call at once, does not hold it"
+	}
+	return related, held + "`" + c.tree.Name(n.B) + "` takes that value by `inout`: each call changes what the function value holds"
+}
+
 // firstChange returns, for a function literal that may change what it captured, or for
 // a variable that was declared from such a literal, a label at the first place where
 // the literal does so, in the words of what it does there.
@@ -1432,6 +1453,12 @@ func (c *checker) firstChange(node int32) []diag.Label {
 		}
 		text := who + " changes " + what + " here" + where
 		switch {
+		case f.MutatesHow == changeByOne:
+			one, declared := c.ofOne(c.info.TypeOf[f.MutatesAt])
+			text = who + " uses " + what + " here" + where + ", and " + one
+			labels := []diag.Label{{Span: c.span(f.MutatesAt), Text: text}}
+			labels = append(labels, declared...)
+			return labels
 		case f.MutatesHow == changeLend:
 			text = who + " lends " + what + " for writing here" + where
 		case (f.MutatesHow == changeCall || f.MutatesHow == changePass) && T.Under(o.Type) == types.KindFunc:
@@ -1835,6 +1862,9 @@ func (c *checker) assignable(v types.Type, target types.Type, at int32, index in
 		return true
 	}
 	if w := c.way(typed(v), target); w.state == wayFound {
+		if c.storedAsInterface(c.span(at), v, w.steps) {
+			return false
+		}
 		c.info.Parts = append(c.info.Parts, PartConv{Node: at, Index: int32(index), Conv: c.steps(w.steps, v)})
 		return true
 	}

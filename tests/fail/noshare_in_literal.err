@@ -1,0 +1,88 @@
+error[E0402]: `func() { ...` may change what it captured, but the result of `keep` is `Step`, which promises that a call changes nothing
+  at fail/noshare_in_literal.cb:26:9
+   |
+25 | func keep[T unshared](v sink T) Step {
+   |                                 ~~~~ the result of `keep` is declared here
+26 |     return func() {
+   |            ^^^^^^^^ this is a `mutating func()`
+27 |         w := &v
+   |               ~ the literal uses `v` here, a variable of the function around it, and `T` may stand for a type whose values one goroutine at a time may reach
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: `Step` is declared without `mutating`. A type for functions that may change what they captured says so in its declaration: `type Step mutating func()`
+
+error[E0402]: `func() { c.Add() }` may change what it captured, but parameter `s` of `several` is `Step`, which promises that a call changes nothing
+  at fail/noshare_in_literal.cb:34:10
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+23 | func several(s Step) { s() }
+   |              ~ parameter `s` of `several` is declared here
+  ...
+34 |     several(func() { c.Add() })
+   |             ^^^^^^^^^^^^^^^^^^ this is a `mutating func()`
+   |                      ~ the literal uses `c` here, a variable of the function around it, and one goroutine at a time may reach a `Count`
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: `Step` is declared without `mutating`. A type for functions that may change what they captured says so in its declaration: `type Step mutating func()`
+
+error[E0402]: `c.Add` may change what it captured, but parameter `s` of `several` is `Step`, which promises that a call changes nothing
+  at fail/noshare_in_literal.cb:35:10
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+23 | func several(s Step) { s() }
+   |              ~ parameter `s` of `several` is declared here
+  ...
+35 |     several(c.Add)
+   |             ^^^^^ this is a `mutating func()`
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+note: `c.Add` holds the value its method is called on, and one goroutine at a time may reach a `Count`, so a function that promises to change nothing, which several may call at once, does not hold it
+help: `Step` is declared without `mutating`. A type for functions that may change what they captured says so in its declaration: `type Step mutating func()`
+
+error[E0402]: `func() { ...` may change what it captured, but parameter `s` of `several` is `Step`, which promises that a call changes nothing
+  at fail/noshare_in_literal.cb:37:10
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+23 | func several(s Step) { s() }
+   |              ~ parameter `s` of `several` is declared here
+  ...
+37 |     several(func() {
+   |             ^^^^^^^^ this is a `mutating func()`
+38 |         inner := func() int { return c.Load() }
+   |                                      ~ the literal uses `c` here, a variable of the function around it, and one goroutine at a time may reach a `Count`
+   |
+note: a function type without `mutating` promises that calling the function changes nothing the function captured, so a function of such a type can be called through a place that is only read. A function that keeps a state of its own has a `mutating func` type, and a call through a value of that type needs the place that holds it for writing
+help: `Step` is declared without `mutating`. A type for functions that may change what they captured says so in its declaration: `type Step mutating func()`
+
+error[E0402]: `sync.Each` calls its function on several goroutines at once, and this one uses a value that one goroutine at a time may reach
+  at fail/noshare_in_literal.cb:42:17
+   |
+10 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+42 |     sync.Each(&xs, func(i int, x inout int) { c.Add() })
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ several goroutines call this at once
+   |                                               ~ the literal uses `c` here, a variable of the function around it, and one goroutine at a time may reach a `Count`
+   |
+note: the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock, so the function that `sync.Each` calls uses no such value
+note: `T` is `int` in this call: cb worked it out from `&xs`, the first argument that says what `T` is
+help: read what the function needs before the call, into a variable of its own: a number or a string may be read by several goroutines at once
+help: or let a lock hold the value, which lends it to one goroutine at a time: `sync.NewMutex(...)`
+
+error[E1509]: `*s` cannot be called: a `mutating func` may change what it captured, and what `s` shares is never written
+  at fail/noshare_in_literal.cb:45:3
+   |
+45 |     (*s)()
+   |      ^^ the function may change what it captured
+   |       ~ this is a `shared (mutating func())`
+   |
+note: a `shared (mutating func())` may have any number of owners, and each of them may call the function at any time: a call that changes what others call is a write
+help: where the function that is kept there changes nothing it captured, its type is written without `mutating`, and every owner may call it
+
+cb: found 6 errors; run `cb explain E0402` to read more about the first

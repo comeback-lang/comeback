@@ -1,0 +1,61 @@
+package main
+
+import "unsafe"
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Set[K comparable] struct{ all map[K]bool }
+
+type Ordered interface{ ~int | ~string }
+
+type Box struct{ n int }
+
+type Moves interface{ returnable }
+
+func (b Box) put[U any](v U) { println(b.n) }
+
+func dup[T copyable](x T) T { return x }
+
+func most[T Ordered](a T, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func hold[T unshared](v sink T) T { return v }
+
+func pass[R returnable](f func() R) R {
+	r := f()
+	return hold(r)
+}
+
+func kept[R returnable](f func() R) shared R { return shared(f()) }
+
+func moved[R Moves](f func() R) shared R { return shared(f()) }
+
+func run[F ~func()](f F) { f() }
+
+func main() {
+	c := Count{}
+	dup(c)
+	most(c, c)
+	s := Set[Count]{}
+	println(len(s.all))
+	Box{n: 1}.put(c)
+	run(c.Add)
+	n := 0
+	run(func() { n += 1 })
+	println(n)
+}

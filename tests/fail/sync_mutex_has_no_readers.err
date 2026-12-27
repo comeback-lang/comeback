@@ -5,7 +5,7 @@ error[E0219]: `sync.Mutex[Account]` has no field or method `RLock`
    |       ^^^^^ a `Mutex` has one user at a time, also for reading
   at cb:sync/sync.cb:22:6
    |
-22 | type Mutex[T any] struct {
+22 | type Mutex[T unshared] struct {
    |      ~~~~~ `sync.Mutex[Account]` is declared here
    |
 help: use `Lock`, or make the value a `sync.RWMutex`, with `sync.NewRWMutex`, which many goroutines may read at a time
@@ -17,7 +17,7 @@ error[E0219]: `sync.Mutex[Account]` has no field or method `RLockGet`
    |               ^^^^^^^^ a `Mutex` has one user at a time, also for reading
   at cb:sync/sync.cb:22:6
    |
-22 | type Mutex[T any] struct {
+22 | type Mutex[T unshared] struct {
    |      ~~~~~ `sync.Mutex[Account]` is declared here
    |
 help: use `LockGet`, or make the value a `sync.RWMutex`, with `sync.NewRWMutex`, which many goroutines may read at a time
@@ -29,7 +29,7 @@ error[E0219]: `sync.Mutex[Account]` has no field or method `sum`
    |       ^^^ what the lock holds has this name, and is reached under the lock
   at cb:sync/sync.cb:22:6
    |
-22 | type Mutex[T any] struct {
+22 | type Mutex[T unshared] struct {
    |      ~~~~~ `sync.Mutex[Account]` is declared here
    |
 note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
@@ -42,7 +42,7 @@ error[E0219]: `sync.Mutex[Account]` has no field or method `owner`
    |               ^^^^^ what the lock holds has this name, and is reached under the lock
   at cb:sync/sync.cb:22:6
    |
-22 | type Mutex[T any] struct {
+22 | type Mutex[T unshared] struct {
    |      ~~~~~ `sync.Mutex[Account]` is declared here
    |
 note: a lock holds what it guards, and lends it to a function that is called while the lock is held: so nothing reaches the value without the lock, and the lock is given back when the function returns, also where that panics
@@ -55,7 +55,7 @@ error[E0219]: `sync.Mutex[Account]` has no field or method `balance`
    |       ^^^^^^^ nothing in `sync.Mutex[Account]` has this name
   at cb:sync/sync.cb:22:6
    |
-22 | type Mutex[T any] struct {
+22 | type Mutex[T unshared] struct {
    |      ~~~~~ `sync.Mutex[Account]` is declared here
    |
 note: none of its fields is exported

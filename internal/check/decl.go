@@ -1289,7 +1289,12 @@ func (c *checker) initializers(names int32, declared types.Type, typeNode int32,
 					// slice is lent like any other, and so is a slice that can only
 					// be read, for reading; a window that is cut where it is written
 					// is no place, and is lent to a call only.
-					c.info.Conv[x.node] = c.steps(c.way(x, declared).steps, x.typ)
+					steps := c.way(x, declared).steps
+					if c.storedAsInterface(c.span(value), x.typ, steps, "declare the borrow as what it is, `"+name+" := "+c.text(value)+"`") {
+						x.mode = modeInvalid
+						break
+					}
+					c.info.Conv[x.node] = c.steps(steps, x.typ)
 					kind = local{borrow: true, seen: true, ro: kind.ro}
 				case typed && (kind.window || kind.borrow):
 					if w := c.way(x, declared); declared != types.Invalid && (w.state != wayFound || len(w.steps) != 0) {
@@ -1978,8 +1983,8 @@ func (c *checker) typeOf(node int32) types.Type {
 		default:
 			c.resolve(obj)
 		}
-		if c.info.Objects[obj].Type == types.NoCopy && node != c.fieldType {
-			c.noCopyHere(node)
+		if t := c.info.Objects[obj].Type; (t == types.NoCopy || c.info.Types.IsNoShare(t)) && node != c.fieldType {
+			c.noCopyHere(node, t)
 			return types.Invalid
 		}
 		if c.isDraft[obj] && c.isAlias(obj) {
@@ -2213,11 +2218,12 @@ func (c *checker) structType(node int32) types.Type {
 	for i := 0; i < c.tree.ListLen(n.A); i++ {
 		f := c.tree.Node(c.tree.ListAt(n.A, i))
 		embedded := f.Flag&syntax.FlagEmbedded != 0
-		if !embedded {
-			c.fieldType = f.B
+		c.fieldType, c.embeds = f.B, 0
+		if embedded {
+			c.fieldType, c.embeds = 0, f.B
 		}
 		t := c.typeExpr(f.B)
-		c.fieldType = 0
+		c.fieldType, c.embeds = 0, 0
 		if t == types.Invalid {
 			valid = false
 		}

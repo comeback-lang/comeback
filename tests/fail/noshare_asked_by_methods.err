@@ -1,0 +1,62 @@
+error[E0608]: `x` never holds a `Count`, which one goroutine at a time may reach
+  at fail/noshare_asked_by_methods.cb:25:8
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+25 |     if x.(Count) != none {
+   |        ~ this is an `any`
+   |           ^^^^^ this type assertion can never succeed
+   |
+note: the type of an interface value does not say what it holds, so the value may be shared, and then several goroutines reach it at once: so none of such a type is ever stored in one
+
+error[E0608]: `x` never holds a `[]Count`, which one goroutine at a time may reach
+  at fail/noshare_asked_by_methods.cb:29:7
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+28 |     switch x.(type) {
+   |            ~ this is an `any`
+29 |     case []Count:
+   |          ^^^^^^^ this case can never be chosen
+   |
+note: the type of an interface value does not say what it holds, so the value may be shared, and then several goroutines reach it at once: so none of such a type is ever stored in one
+
+error[E1606]: `e` may hold a `Count`, and an `Adder` cannot
+  at fail/noshare_asked_by_methods.cb:40:14
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+40 |     if a := &e.(Adder) {
+   |                 ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: ask for the types that the union lists, one by one: `Count` in place of `Adder`
+
+error[E1606]: `e` may hold a `Count`, and an `Adder` cannot
+  at fail/noshare_asked_by_methods.cb:44:7
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+44 |     case Adder:
+   |          ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: ask for the types that the union lists, one by one: `Count` in place of `Adder`
+
+error[E1606]: `e` may hold a `Count`, and an `Adder` cannot
+  at fail/noshare_asked_by_methods.cb:52:13
+   |
+ 7 |     _ unsafe.NoShare
+   |       ~~~~~~~~~~~~~~ `Count` says so here
+  ...
+52 |     if a := e.(Adder) {
+   |                ^^^^^ one goroutine at a time may reach a `Count`
+   |
+note: the type of an interface value does not say what it holds, so it may be shared, and then several goroutines reach it at once; the methods of a type with the marker `unsafe.NoShare` may write where they only read their receiver, and take no lock
+help: ask for the types that the union lists, one by one: `Count` in place of `Adder`
+
+cb: found 5 errors; run `cb explain E0608` to read more about the first

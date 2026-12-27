@@ -100,6 +100,11 @@ var syncRules = []bodyRule{
 		fails:   []string{"sync_lock_moved_into_a_goroutine", "sync_value_counted_by_goroutines", "sync_package_variable_changed"},
 	},
 	{
+		section: syncShared, rule: "A `Mutex` holds a value that one goroutine at a time may reach, and `Each` lends the elements of a slice of them, since either lends a value to one goroutine at a time",
+		accepts:     []use{{"sync_marked_value_behind_a_lock", "total := shared(sync.NewMutex(Count{}))"}, {"sync_marked_value_behind_a_lock", "sync.Each(&xs, func(i int, c inout Count) {"}},
+		onlyAccepts: "what is refused is in the table of the marker",
+	},
+	{
 		section: syncShared, rule: "The packages hold the names of Go that have a use here. The message on another one says what is written in its place",
 		accepts: []use{{"sync_once_and_atomics", "\"sync/atomic\""}},
 		fails:   []string{"sync_names_that_only_go_has", "sync_not_imported"},

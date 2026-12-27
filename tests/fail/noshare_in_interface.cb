@@ -1,0 +1,43 @@
+package main
+
+import "unsafe"
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Adder interface{ Add() }
+
+type Seen struct{ all []Count }
+
+type Either interface{ Count | Seen }
+
+func show(a Adder) { a.Add() }
+
+func box[T unshared](v sink T) any { return v }
+
+func main() {
+	c := Count{}
+	var a Adder = Count{}
+	a.Add()
+	show(c)
+	var x any = Seen{all: []Count{}}
+	println(x.(int) == none)
+	// Of a closed union every member is known, and it is such a type itself.
+	var e Either = Count{}
+	if v := &e.(Count) {
+		v.Add()
+	}
+	s := shared(e)
+	println(s.(Seen) == none)
+	panic(Count{})
+}

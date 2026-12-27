@@ -72,6 +72,12 @@ var runtimeRules = []bodyRule{
 		fails:   []string{"go_error_that_nobody_sees"},
 	},
 
+	{
+		section: goGiven, rule: "A value that one goroutine at a time may reach is given to a goroutine, comes back over a channel, and is the result of a `go`",
+		accepts:     []use{{"go_marked_value_is_given_away", "go work(first, done)"}, {"go_marked_value_is_given_away", "c := <-go count(7) or return"}},
+		onlyAccepts: "what is refused is in the table of the marker",
+	},
+
 	// ---- The result.
 	{
 		section: goValue, rule: "Where a value is needed, `go` and a call are a channel to receive from. The result of the call comes on it, an error or `none` as well, and then the channel is closed. The call is the call of a statement, computed in the same way, and the goroutine ends though nobody receives",

@@ -34,6 +34,11 @@ func (c *checker) holdPackages() {
 			put(Object{Kind: ObjType, Name: "Pointer", Type: T.Raw(types.Invalid)})
 			put(Object{Kind: ObjGeneric, Name: "Ptr", Builtin: BuiltinPtr})
 			put(Object{Kind: ObjGeneric, Name: "Cell", Builtin: BuiltinCell})
+			marker := T.NewNamed("NoShare", 0)
+			T.SetUnderlying(marker, types.NoCopy)
+			T.SetPackage(marker, pkg)
+			T.SetNoShare(marker)
+			put(Object{Kind: ObjType, Name: "NoShare", Type: marker})
 			put(Object{Kind: ObjConst, Name: "Null", Type: types.UntypedNull, Value: constant.MakeInt(constant.FromInt64(0))})
 			for b := BuiltinAddr; b <= BuiltinAtomicOr; b++ {
 				put(Object{Kind: ObjBuiltin, Name: bare(builtinNames[b]), Builtin: b})

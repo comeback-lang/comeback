@@ -5,7 +5,7 @@ error[E1503]: the field `at` of `Holder`, which is no view, cannot hold a view
    |        ^^^^^^^^^^^^^^^^^^^^^^^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere
   at cb:arena/cursor.cb:62:6
    |
-62 | type Cursor[G any, T any] view struct {
+62 | type Cursor[G unshared, T unshared] view struct {
    |      ~~~~~~ `arena.Cursor[File, Node]` is declared here, as a `view struct`
    |
 note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a struct that is no view can be kept anywhere, and for any time
@@ -19,7 +19,7 @@ error[E1503]: a map cannot hold views
    |                     ^^ an `arena.Cursor[File, Node]` refers to values that live elsewhere
   at cb:arena/cursor.cb:62:6
    |
-62 | type Cursor[G any, T any] view struct {
+62 | type Cursor[G unshared, T unshared] view struct {
    |      ~~~~~~ `arena.Cursor[File, Node]` is declared here, as a `view struct`
    |
 note: a view must not outlive what it borrows from, so it is held by a variable of a function, a parameter, a result or another view, by itself or in a slice, an array or an optional; a map can be kept anywhere, and for any time

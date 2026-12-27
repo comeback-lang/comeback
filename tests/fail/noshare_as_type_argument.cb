@@ -1,0 +1,48 @@
+package main
+
+import (
+	"sync"
+	"unsafe"
+)
+
+type Count struct {
+	n unsafe.Cell[int]
+	_ unsafe.NoShare
+}
+
+func (c Count) Add() {
+	unsafe { *unsafe.CellData(&c.n) += 1 }
+}
+
+func (c Count) Load() int {
+	unsafe { return *unsafe.CellData(&c.n) }
+}
+
+type Pair[T any] struct{ a, b T }
+
+type Adder interface{ Add() }
+
+type Adds[T Adder] struct{ v T }
+
+func show[T any](v T) { println("shown") }
+
+func add[T Adder](v T) { v.Add() }
+
+func pass[T unshared](v sink T) { show(v) }
+
+func main() {
+	show(Count{})
+	show[[]Count]([]Count{})
+	add(Count{})
+	p := Pair[Count]{a: Count{}, b: Count{}}
+	p.a.Add()
+	d := Adds[Count]{v: Count{}}
+	d.v.Add()
+	m := sync.NewRWMutex(Count{})
+	m.RLock(func(c Count) { c.Add() })
+	l := sync.NewLazy(func() Count { return Count{} })
+	l.Get().Add()
+	// The reader of many goroutines at a time may hold the lock of one.
+	q := sync.NewRWMutex(sync.NewMutex(Count{}))
+	q.RLock(func(m sync.Mutex[Count]) { m.Lock(func(c inout Count) { c.Add() }) })
+}

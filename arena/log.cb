@@ -13,12 +13,12 @@ import "iter"
 // A Ref always names a value, so it has no zero value: a struct with a field of this type is given
 // a Ref for it where it is made. A link that may be absent is a Ref[T]?, which is none until it is
 // given a Ref, and takes 4 bytes as well.
-type Ref[T any] struct {
+type Ref[T unshared] struct {
 	number uint32 // the index plus one: 0 is what a Ref[T]? holds that is none
 }
 
 // refAt returns the Ref with an index, which is less than most.
-func refAt[T any](i uint32) Ref[T] {
+func refAt[T unshared](i uint32) Ref[T] {
 	return Ref[T]{number: i + 1}
 }
 
@@ -33,7 +33,7 @@ const most = 1<<32 - 256
 // # Panics
 //
 // It panics when i is one of the 256 largest numbers, which are the index of no value.
-func RefFrom[T any](i uint32) Ref[T] {
+func RefFrom[T unshared](i uint32) Ref[T] {
 	if i >= most {
 		panic("arena: no value of a Log has an index above 4294967039")
 	}
@@ -47,7 +47,7 @@ func (r Ref[T]) Index() uint32 {
 
 // Span names a run of values in a [Log] that were added together, by [Log.PushAll]. It is a
 // small value that owns nothing, as a [Ref] is. The zero value names no values.
-type Span[T any] struct {
+type Span[T unshared] struct {
 	start uint32
 	count uint32
 }
@@ -103,7 +103,7 @@ func (s Span[T]) Refs() iter.Seq[Ref[T]] {
 // Ref of another Log can be out of range, and so can one that was made by [RefFrom], or that
 // was given before a new Log took the place of this one: a lookup panics then, as an index out
 // of range does. Where values are removed one at a time, an [Arena] is the right one.
-type Log[T any] struct {
+type Log[T unshared] struct {
 	items []T
 }
 
@@ -265,7 +265,7 @@ func (l inout Log[T]) Each(yield func(r Ref[T], v inout T) bool) {
 // Ref up to the largest one that it was given a value for, whether or not it has a value, so
 // a map is the right one where few Refs have a value. A Ref that comes from outside of the
 // program is looked up in the Log first: a large one would ask for a lot of memory here.
-type Table[T any, V any] struct {
+type Table[T unshared, V unshared] struct {
 	slots [](V?)
 }
 

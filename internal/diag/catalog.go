@@ -220,6 +220,7 @@ const (
 	SelectLoses           = "E1603"
 	SelectBreak           = "E1604"
 	SelectCase            = "E1605"
+	OfOneGoroutine        = "E1606"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -1070,7 +1071,8 @@ Example of the mistake:
 
     var mark nocopy
 
-Declare a struct with the marker and use that type.
+Declare a struct with the marker and use that type. The marker unsafe.NoShare, which says
+that one goroutine at a time may reach a value, stands in the same place and in no other.
 `},
 	{ConstantWithCleanup, "a constant of a type with a cleanup method", `
 A constant cannot have a type with a cleanup method. A constant is not a value that
@@ -8533,6 +8535,45 @@ Example of the mistake:
 A condition is asked with an if before the select, or by a channel that may be absent: a
 case whose channel is none is never taken. What is done with a value that was received is
 written in the statements of the case.
+`},
+	{OfOneGoroutine, "a value that one goroutine at a time may reach is given to several", `
+A type that writes through an unsafe.Cell from a method that only reads its receiver is safe
+to use from several goroutines at once, or it holds the marker unsafe.NoShare. The marker is
+a field that takes no space:
+
+    type Count struct {
+        n unsafe.Cell[int]
+        _ unsafe.NoShare
+    }
+
+    func (c Count) Add() {
+        unsafe { *unsafe.CellData(&c.n) += 1 }
+    }
+
+Add takes no lock, so two goroutines that count at once would lose what one of them wrote. A
+value of such a type is given to a goroutine, sent over a channel, and returned. It is not
+given to what several goroutines may reach at once.
+
+Example of the mistake:
+
+    func main() {
+        c := shared(Count{})
+        go c.Add()
+        c.Add()
+    }
+
+A package variable and an interface value do not hold such a value either, and a type
+parameter stands for its type only where the constraint is unshared. So code that is written
+for every type may share a value, and need not ask.
+
+Let a lock hold the value. It lends it to one goroutine at a time, and can be shared:
+
+    c := shared(sync.NewMutex(Count{}))
+    c.Lock(func(n inout Count) { n.Add() })
+
+A cell hides what it holds: who writes a type with an unsafe.Cell[T] sees to it that one
+goroutine at a time reaches the T, and may then declare the type parameter as T unshared.
+That is what sync.Mutex does.
 `},
 }
 
