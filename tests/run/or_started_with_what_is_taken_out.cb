@@ -1,0 +1,84 @@
+// A goroutine is given what an `or` finds in a variable, whatever the method does with its receiver,
+// and so is a deferred call.
+package main
+
+import "sync"
+
+type Pages struct {
+	name  string
+	sizes []int
+	done  shared sync.WaitGroup
+}
+
+func (p inout Pages) Grow() {
+	p.sizes = append(p.sizes, 1)
+	p.done.Done()
+}
+
+func (p sink Pages) Eat() { p.done.Done() }
+
+type Book struct {
+	title string
+	pages Pages
+	next  mutating func()
+}
+
+func pages(name string, done shared sync.WaitGroup) Pages {
+	done.Add(1)
+	return Pages{name: name, sizes: []int{1}, done: done}
+}
+
+// book makes one of whose pages, or next, a goroutine makes a call, and not of both.
+func book(done shared sync.WaitGroup) Book {
+	turns := 0
+	more := done
+	return Book{title: "book", pages: pages("in a book", done), next: func() {
+		turns++
+		if turns == 1 {
+			more.Done()
+		}
+	}}
+}
+
+func changed(done shared sync.WaitGroup) {
+	var o Pages? = pages("whole", done)
+	go (o or { return }).Grow()
+	var b Book? = book(done)
+	go (b or { return }).pages.Grow()
+	var a any = pages("in an interface", done)
+	go (a.(Pages) or { return }).Grow()
+}
+
+func called(done shared sync.WaitGroup) {
+	turns, more := 0, done
+	done.Add(1)
+	var f (mutating func())? = func() {
+		turns++
+		if turns == 1 {
+			more.Done()
+		}
+	}
+	go (f or { return })()
+	var b Book? = book(done)
+	go (b or { return }).next()
+}
+
+func eaten(done shared sync.WaitGroup) {
+	var a any = pages("in an interface", done)
+	go (a.(Pages) or { return }).Eat()
+	var o (Pages?)? = pages("twice", done)
+	go ((o or { return }) or { return }).Eat()
+	var late Pages? = pages("late", done)
+	defer (late or { return }).Grow()
+	var twice (Pages?)? = pages("late and twice", done)
+	defer ((twice or { return }) or { return }).Eat()
+}
+
+func main() {
+	done := shared(sync.WaitGroup{})
+	changed(done)
+	called(done)
+	eaten(done)
+	done.Wait()
+	println("all of them ran")
+}

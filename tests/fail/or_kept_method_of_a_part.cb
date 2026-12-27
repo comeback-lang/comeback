@@ -1,0 +1,56 @@
+// A method that changes its receiver takes what an `or` finds out of the variable. Where it is kept
+// as a value and called on a part, that part has to leave the rest, as everywhere.
+package main
+
+type Counter struct {
+	counts []int
+}
+
+func (c inout Counter) Grow() { c.counts = append(c.counts, 1) }
+
+type Meter struct {
+	name    string
+	counter Counter
+}
+
+func (m inout Meter) cleanup() { println("freed", m.name) }
+
+func meter() Meter { return Meter{name: "m", counter: Counter{counts: []int{1}}} }
+
+func cleaned() {
+	var o Meter? = meter()
+	grow := (o or { return }).counter.Grow
+	grow()
+}
+
+func element() {
+	var o []Counter? = []Counter{Counter{counts: []int{1}}}
+	grow := (o or { return })[0].Grow
+	grow()
+}
+
+func behindAPointer() {
+	var o *Meter? = new(meter())
+	grow := (o or { return }).counter.Grow
+	grow()
+}
+
+func asserted() {
+	var a any = meter()
+	grow := (a.(Meter) or { return }).counter.Grow
+	grow()
+}
+
+func inALiteral() {
+	var o []Counter? = []Counter{Counter{counts: []int{1}}}
+	all := []mutating func(){(o or { return })[0].Grow}
+	all[0]()
+}
+
+func main() {
+	cleaned()
+	element()
+	behindAPointer()
+	asserted()
+	inALiteral()
+}

@@ -63,8 +63,8 @@ The features themselves are described, with programs, in the pages of the
   `(o or { return }).Warm()` is an error: what an optional `o` holds is changed through
   `v := &o or { return }`. On the way to a place under `&` an `or` whose block leaves
   unwraps in place: `inc(&(o or { return }).x)` changes what `o` holds. What is only read is
-  looked at where it is, without the `&`: `println((c.base or { return }).name)` moves nothing
-  out of a `c` that the caller lent, and neither does `look(c.base or { return })`.
+  looked at where it is, without the `&`: `println((o or { return }).name)` moves nothing out
+  of `o`, and neither does `look(o or { return })`.
 * `for _, b := range &xs` lends the loop each element where it is, and `range xs` copies
   each one. A loop also holds a value that no variable does, until it is left:
   `range &(load(name) or return)` lends the elements of what the call returned.

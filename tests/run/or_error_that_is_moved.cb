@@ -1,0 +1,54 @@
+// The block of an `or` is given the error, so where the error is moved the result is taken out of
+// where another `or` found it, also when only a part of the value is read. What cannot be taken out
+// is looked at in its place, and so is its error.
+package main
+
+type Failure struct {
+	why  string
+	seen []int
+}
+
+type Leaf struct {
+	name string
+	xs   []int
+}
+
+func leaf(fails bool) Leaf ! Failure {
+	if fails {
+		return Failure{why: "too small", seen: []int{1, 2}}
+	}
+	return Leaf{name: "leaf", xs: []int{1}}
+}
+
+func eat(l sink Leaf) { println("eat", l.name) }
+
+func read(fails bool) {
+	var o (Leaf ! Failure)? = leaf(fails)
+	println(((o or { return }) or e { println("read:", e.why, len(e.seen)); return }).name)
+}
+
+func passed(fails bool) int ! Failure {
+	var o (Leaf ! Failure)? = leaf(fails)
+	return len(((o or { return 0 }) or return).xs)
+}
+
+func given(fails bool) {
+	var o (Leaf ! Failure)? = leaf(fails)
+	eat((o or { return }) or e { println("given:", e.why, len(e.seen)); return })
+}
+
+func lent(o (Leaf ! Failure)?) {
+	println(((o or { return }) or e { println("lent:", e.why, len(e.seen)); return }).name)
+	println(len(((o or { return }) or { println("lent:", err.why, err.seen[1]); return }).xs))
+}
+
+func main() {
+	for _, fails := range []bool{false, true} {
+		read(fails)
+		println(passed(fails) or e { println("passed:", e.why, len(e.seen)); 0 })
+		given(fails)
+		var o (Leaf ! Failure)? = leaf(fails)
+		lent(o)
+		lent(o)
+	}
+}

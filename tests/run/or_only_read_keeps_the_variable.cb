@@ -1,0 +1,136 @@
+// What an `or` finds in a local variable and only reads stays there: the variable is whole
+// afterwards, and is freed where it ends. What is given away is taken out, as before.
+package main
+
+type Leaf struct {
+	name string
+	xs   []int
+}
+
+func (l inout Leaf) cleanup() { println("freed", l.name) }
+
+func (l inout Leaf) Grow() { l.xs = append(l.xs, 1) }
+
+func (l Leaf) Size() int { return len(l.xs) }
+
+func (l sink Leaf) Eat() { println("eaten", l.name) }
+
+type Two struct {
+	a, b Leaf
+	n    int
+}
+
+func eat(l sink Leaf) { println("eat", l.name) }
+
+func leaf(n string) Leaf { return Leaf{name: n, xs: []int{1, 2}} }
+
+func two(n string) Two { return Two{a: leaf(n + "a"), b: leaf(n + "b"), n: 3} }
+
+func read() {
+	var o Leaf? = leaf("read")
+	println((o or { return }).name, (o or { return }).Size(), len((o or { return }).xs))
+	if v := &o {
+		println("still there", v.name)
+	}
+}
+
+func given(o sink Leaf?) int {
+	n := (o or { return 0 }).Size()
+	m := (o or { return 0 }).xs[1]
+	eat(o or { return 0 })
+	return n + m
+}
+
+func part() {
+	var o Two? = two("part")
+	println((o or { return }).a.name, (o or { return }).n)
+	eat((o or { return }).a)
+	println("after part")
+}
+
+func moved() {
+	var o Two? = two("moved")
+	x := (o or { return }).b
+	println("x", x.name)
+}
+
+func sunk() {
+	var o Leaf? = leaf("sunk")
+	(o or { return }).Eat()
+	println("after sunk")
+}
+
+func looped() {
+	var o []Leaf? = []Leaf{leaf("l0"), leaf("l1")}
+	for i := range o or { return } {
+		println(i, (o or { return })[i].name)
+	}
+	for _, x := range &(o or { return }) {
+		println("x", x.name)
+	}
+	println("after loop")
+}
+
+func literal() {
+	var o Leaf? = leaf("literal")
+	f := func() int { return (o or { return 0 }).Size() }
+	println(f(), f())
+	g := func() { (o or { return }).Eat() }
+	g()
+}
+
+func nested() {
+	var o (Two?) ! string = two("nested")
+	println(((o or { return }) or { return }).a.name)
+	eat(((o or { return }) or { return }).b)
+	println("after nested")
+}
+
+func asked() {
+	var a any = leaf("asked")
+	println((a.(Leaf) or { return }).name, (a.(Leaf) or { return }).Size())
+	eat(a.(Leaf) or { return })
+}
+
+func generic[T any](o sink T?, size func(x T) int) int {
+	n := size(o or { return 0 })
+	return n + size(o or { return 0 })
+}
+
+func assigned() {
+	var o Leaf? = leaf("first")
+	n := (o or { return }).Size()
+	o = leaf("second")
+	println(n, (o or { return }).name)
+}
+
+func borrowed() {
+	var o Leaf? = leaf("borrowed")
+	v := &o or { return }
+	println(v.name)
+	v.Grow()
+	println((o or { return }).Size())
+}
+
+func deferred() {
+	var o Leaf? = leaf("deferred")
+	defer println("at the end", (o or { return }).name)
+	println("before", (o or { return }).name)
+}
+
+func main() {
+	read()
+	println(given(leaf("given")))
+	part()
+	moved()
+	sunk()
+	looped()
+	literal()
+	nested()
+	asked()
+	println(generic(leaf("generic"), func(l Leaf) int { return l.Size() }))
+	assigned()
+	borrowed()
+	deferred()
+	println("end")
+}

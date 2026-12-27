@@ -3248,12 +3248,15 @@ func (c *checker) keptFirst(x operand) (declared string, part string, ok bool) {
 		return "", "", false
 	}
 	node := c.bare(x.node)
-	whole := node
+	whole, written := node, node // the second with its parentheses, which a name needs no more
 	for down := true; down; {
 		n := c.tree.Node(whole)
 		switch {
 		case n.Kind == syntax.NodeSelector && c.info.Sel[whole] != 0, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
-			whole = c.bare(n.A)
+			whole, written = c.bare(n.A), n.A
+			if c.strip(n.A) != whole {
+				written = whole // a conversion stands around it
+			}
 		default:
 			down = false
 		}
@@ -3262,7 +3265,7 @@ func (c *checker) keptFirst(x operand) (declared string, part string, ok bool) {
 		return "", "", false
 	}
 	name := c.spare("whole", "kept")
-	at, in := c.span(whole), c.span(node)
+	at, in := c.span(written), c.span(node)
 	text := c.tree.File.Text
 	return name + " := " + c.text(whole), text[in.Start:at.Start] + name + text[at.End:in.End], true
 }

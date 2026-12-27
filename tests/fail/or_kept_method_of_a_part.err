@@ -1,0 +1,54 @@
+error[E0701]: `(o or { return }).counter` cannot be captured by the method value `(o or { return }).counter.Grow`: that would move it out of `o or { return }`, whose type `Meter` has a cleanup method
+  at fail/or_kept_method_of_a_part.cb:22:10
+   |
+22 |     grow := (o or { return }).counter.Grow
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^ a `Counter` is moved, not copied
+   |
+note: a `Counter` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone((o or { return }).counter)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := o or { return }`, and write `replace(&whole.counter, ...)`
+
+error[E0701]: `(o or { return })[0]` cannot be captured by the method value `(o or { return })[0].Grow`: that would move it out of the slice `(o or { return })`
+  at fail/or_kept_method_of_a_part.cb:28:10
+   |
+28 |     grow := (o or { return })[0].Grow
+   |             ^^^^^^^^^^^^^^^^^^^^ a `Counter` is moved, not copied
+   |
+note: a `Counter` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone((o or { return })[0])`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := o or { return }`, and write `replace(&whole[0], ...)`
+
+error[E0701]: `(o or { return }).counter` cannot be captured by the method value `(o or { return }).counter.Grow`: that would move it out of `*(o or { return })`, whose type `Meter` has a cleanup method
+  at fail/or_kept_method_of_a_part.cb:34:10
+   |
+34 |     grow := (o or { return }).counter.Grow
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^ a `Counter` is moved, not copied
+   |
+note: a `Counter` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone((o or { return }).counter)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := o or { return }`, and write `replace(&whole.counter, ...)`
+
+error[E0701]: `(a.(Meter) or { return }).counter` cannot be captured by the method value `(a.(Meter) or { return }).counter.Grow`: that would move it out of `a.(Meter) or { return }`, whose type `Meter` has a cleanup method
+  at fail/or_kept_method_of_a_part.cb:40:10
+   |
+40 |     grow := (a.(Meter) or { return }).counter.Grow
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Counter` is moved, not copied
+   |
+note: a `Counter` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: the cleanup method runs when the owner of the value dies, and it must find every field in place
+help: to store a copy of its own, write `clone((a.(Meter) or { return }).counter)`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := a.(Meter) or { return }`, and write `replace(&whole.counter, ...)`
+
+error[E0701]: `(o or { return })[0]` cannot be captured by the method value `(o or { return })[0].Grow`: that would move it out of the slice `(o or { return })`
+  at fail/or_kept_method_of_a_part.cb:46:27
+   |
+46 |     all := []mutating func(){(o or { return })[0].Grow}
+   |                              ^^^^^^^^^^^^^^^^^^^^ a `Counter` is moved, not copied
+   |
+note: a `Counter` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone((o or { return })[0])`
+help: to take the value and leave another in its place, keep the whole in a variable, `whole := o or { return }`, and write `replace(&whole[0], ...)`
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first

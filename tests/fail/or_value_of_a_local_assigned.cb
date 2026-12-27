@@ -1,0 +1,14 @@
+package main
+
+type Leaf struct {
+	name string
+	xs   []int
+}
+
+func main() {
+	var o Leaf? = Leaf{name: "a", xs: []int{1}}
+	(o or { return }).name = "b"
+	(o or { return }).xs[0]++
+	(o or { return }).xs = append((o or { return }).xs, 2)
+	println((o or { return }).name)
+}

@@ -519,6 +519,20 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			d.Help = []string{more}
 			break
 		}
+		if by, asked := c.changedApart(move); whole && by != mir.TermReturn {
+			// `(o or { return }).Grow()`: what was changed is not what the variable held.
+			changed, call := "a method that changes its receiver is called on a value of its own there", "call the method on `v`"
+			if by == mir.TermCallValue {
+				changed, call = "a function that changes what it captured is a value of its own there", "call `v`"
+			}
+			d.Notes = append(d.Notes, changed+": the `or` takes it out of `"+goneName+"`, and leaves nothing behind")
+			from := goneName
+			if asked != types.Invalid {
+				from += ".(" + T.String(asked) + ")"
+			}
+			d.Help = []string{"to change what `" + goneName + "` holds, borrow it first, `v := &" + from + " or { ... }`, and " + call}
+			break
+		}
 		if T.Cloneable(t) {
 			d.Help = append(d.Help, "to keep `"+goneName+"`, move a copy of it: `clone("+goneName+")`")
 		}
@@ -580,6 +594,47 @@ func (c *checker) usedUp(move site) bool {
 		}
 	}
 	return false
+}
+
+// changedApart reports whether a move takes a value to a place of its own, out of which an `or`
+// unwraps what a method or a call of a function value then changes: it returns the kind of that
+// call, and mir.TermReturn where there is none. Where the `or` follows a type assertion, the
+// type that is asked for is returned as well.
+func (c *checker) changedApart(move site) (mir.TermKind, types.Type) {
+	asked := types.Invalid
+	if move.stmt < 0 {
+		return mir.TermReturn, asked
+	}
+	out := func(from mir.Operand, at int32) bool {
+		return from.Kind == mir.OperandMove && !from.Place.Global && from.Place.Root == at && len(from.Place.Proj) > 0
+	}
+	at := assigned(c.f.Blocks[move.block].Stmts[move.stmt])
+	unwrapped := false
+	for steps := 0; at >= 0 && steps < len(c.f.Locals) && c.f.Locals[at].Kind == mir.LocalTemp; steps++ {
+		next := int32(-1)
+		for _, b := range c.f.Blocks {
+			for _, s := range b.Stmts {
+				switch {
+				case s.Kind != mir.StmtAssign:
+				case s.Rv == mir.RvUse && out(s.A, at):
+					next, unwrapped = assigned(s), true
+				case s.Rv == mir.RvBuild && len(s.Args) == 1 && out(s.Args[0], at):
+					next, asked = assigned(s), mir.PlaceType(c.p, c.f, s.Args[0].Place) // what an assertion finds, as an optional
+				}
+			}
+			t := b.Term
+			for i, arg := range t.Args {
+				if i == 0 && unwrapped && arg.Pass == mir.PassInout && arg.Value.Reads() && !arg.Value.Place.Global && arg.Value.Place.Root == at {
+					return t.Kind, asked
+				}
+			}
+			if t.Kind == mir.TermCallValue && unwrapped && t.A.Reads() && !t.A.Place.Global && t.A.Place.Root == at && mir.Mutates(c.p, c.f, t.A) {
+				return t.Kind, asked
+			}
+		}
+		at = next
+	}
+	return mir.TermReturn, asked
 }
 
 // changesAt reports whether a use lends the place to be changed and not called, as a function

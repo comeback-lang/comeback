@@ -95,9 +95,8 @@ func (c *checker) onlyLooks(node int32) {
 }
 
 // staysFound reports whether an `or` that a part is read of leaves the value in the place x
-// that it looks into: the value is of a move type, and the place cannot give it away. It is
-// one that `&` would borrow as well (see foundIn). The block is known to leave. use says what is
-// done with it.
+// that it looks into: the value is of a move type, and use does not take the whole of it. It is
+// one that `&` would borrow as well (see foundIn). The block is known to leave.
 func (c *checker) staysFound(x operand, use partUse) bool {
 	T := &c.info.Types
 	if x.mode != modeVar && x.mode != modeMapEntry && !x.place || x.typ == types.Invalid {
@@ -120,10 +119,10 @@ func (c *checker) staysFound(x operand, use partUse) bool {
 }
 
 // leftWhole reports whether what is found in a place, of the type t, stays there where only a
-// part of it is read: the place cannot give it away, or could do so only by making the literal
-// around this one that is called at most once, and use does not take the whole of it.
+// part of it is read: what is only read is never moved. It is taken out where use takes the
+// whole of it and the place can give it away.
 func (c *checker) leftWhole(x operand, t types.Type, use partUse) bool {
-	return !c.givesAway(x) || c.captured(x.root) && c.undecided(x.root) && !c.usesUpWhole(t, use)
+	return !c.usesUpWhole(t, use) || !c.givesAway(x)
 }
 
 // mayGiveLater keeps the place x that an `or`, or the type assertion that it asks, looks into,
@@ -148,6 +147,38 @@ func (c *checker) mayGiveLater(node int32, x operand) {
 // `eat((o or { return }).file)`. The literal around it is then one that is called at most once. It
 // reports whether that is so.
 func (c *checker) takenAfterAll(x operand) bool {
+	return c.takeOut(x, false)
+}
+
+// changedAfterAll is takenAfterAll for a part at a node that is written: where the value can be
+// given away, the write is one to a value that no variable holds, as in `(o or { return }).Close()`
+// for a method that changes its receiver. A literal is not made one that is called at most once
+// for that.
+func (c *checker) changedAfterAll(node int32) bool {
+	return c.takeOut(operand{node: node}, true)
+}
+
+// letGo makes the receiver x of a method that changes it a value of its own, where an `or` on the
+// way to it looked into a place that can give the value away (see changedAfterAll).
+func (c *checker) letGo(node int32, x *operand) {
+	if (x.mode == modeVar || x.place) && c.changedAfterAll(node) {
+		c.asTakenOut(node, x)
+	}
+}
+
+// asTakenOut makes the operand x at a node, which was read while an `or` on the way to it looked into
+// a place, the one that it is since that `or` takes out what it finds: no variable holds it, and a
+// part that cannot leave what it is a part of stays there.
+func (c *checker) asTakenOut(node int32, x *operand) {
+	y := *x
+	y.node, y.root = node, 0
+	ok, part := c.movable(y)
+	x.mode, x.root, x.lent, x.place = modeValue, 0, 0, !ok && part != heldByNone
+}
+
+// takeOut has the `or` that x is reached through take out what it finds. changed says that x is
+// written, and not given away itself.
+func (c *checker) takeOut(x operand, changed bool) bool {
 	or := c.foundOn(x.node)
 	from, may := c.mayTake[or]
 	at := or
@@ -155,15 +186,18 @@ func (c *checker) takenAfterAll(x operand) bool {
 		from, may = c.mayTake[asked]
 		at = asked
 	}
-	if or == 0 || !may {
+	if or == 0 || !may || changed && c.captured(from.root) && c.undecided(from.root) {
 		return false
 	}
 	c.info.InPlace[or], c.lookedInto[or] = false, false
 	c.info.InPlace[at], c.lookedInto[at] = false, false
 	// The value is one that no variable holds then, and gives away what such a value does.
-	x.root = 0
-	ok, part := c.movable(x)
-	ok = ok || part == heldByNone
+	ok := changed
+	if !changed {
+		x.root = 0
+		movable, part := c.movable(x)
+		ok = movable || part == heldByNone
+	}
 	if ok && c.foundOn(from.node) != 0 {
 		ok = c.takenAfterAll(from)
 	} else if ok {
@@ -173,6 +207,7 @@ func (c *checker) takenAfterAll(x operand) bool {
 		c.info.InPlace[or], c.lookedInto[or] = true, true
 		c.info.InPlace[at], c.lookedInto[at] = true, true
 	}
+	c.tookOut[or] = ok
 	return ok
 }
 
@@ -180,8 +215,13 @@ func (c *checker) takenAfterAll(x operand) bool {
 // left what it found where it was (see staysFound). Nothing is written through it. It
 // returns 0 where there is none.
 func (c *checker) foundOn(node int32) int32 {
+	return c.orOn(node, c.lookedInto)
+}
+
+// orOn finds, in a place, the `or` of a set that it is reached through, or returns 0.
+func (c *checker) orOn(node int32, set map[int32]bool) int32 {
 	for node = c.bare(node); node != 0; {
-		if c.lookedInto[node] {
+		if set[node] {
 			return node
 		}
 		n := c.tree.Node(node)

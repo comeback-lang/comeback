@@ -1,0 +1,47 @@
+read 2 2
+still there read
+freed read
+eat given
+freed given
+4
+parta 3
+eat parta
+freed parta
+freed partb
+after part
+freed moveda
+x movedb
+freed movedb
+eaten sunk
+freed sunk
+after sunk
+0 l0
+1 l1
+x l0
+x l1
+after loop
+freed l0
+freed l1
+2 2
+eaten literal
+freed literal
+nesteda
+eat nestedb
+freed nestedb
+freed nesteda
+after nested
+asked 2
+eat asked
+freed asked
+freed generic
+4
+freed first
+2 second
+freed second
+borrowed
+3
+freed borrowed
+before deferred
+at the end deferred
+freed deferred
+end

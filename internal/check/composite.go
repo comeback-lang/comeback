@@ -212,6 +212,9 @@ func (c *checker) selector(node int32) operand {
 			c.cleanupUsed(node, x, sel)
 			return invalid()
 		}
+		if sel.Method.Mode == types.ModeInout {
+			c.letGo(n.A, &x)
+		}
 		if lend && !c.lentToMethod(n.A, &x, sel.Method.Mode, sel.Method.Whole, sel.Method.Func) {
 			return invalid()
 		}
@@ -295,6 +298,9 @@ func (c *checker) selector(node int32) operand {
 		}
 		if T.Mentions(x.typ) && c.depends != 0 {
 			c.paramCalls = append(c.paramCalls, dynamicCall{from: c.depends, iface: x.typ, name: name, pkg: sel.Pkg})
+		}
+		if sel.Asked.Mode == types.ModeInout {
+			c.letGo(n.A, &x)
 		}
 		if lend && !c.lentToMethod(n.A, &x, sel.Asked.Mode, sel.Asked.Whole, sel.Asked.Func) {
 			return invalid()

@@ -1,0 +1,67 @@
+package main
+
+type Leaf struct {
+	name string
+	xs   []int
+}
+
+func (l inout Leaf) Grow() { l.xs = append(l.xs, 1) }
+
+func (l Leaf) Size() int { return len(l.xs) }
+
+func (l sink Leaf) Eat() {}
+
+func eat(l sink Leaf) {}
+
+// changed uses the variable after a method changed what was taken out of it.
+func changed(o sink Leaf?) {
+	(o or { return }).Grow()
+	println((o or { return }).Size())
+}
+
+func given(o sink Leaf?) {
+	println((o or { return }).Size())
+	eat(o or { return })
+	println((o or { return }).Size())
+}
+
+func eaten(o sink Leaf?) {
+	println((o or { return }).name)
+	(o or { return }).Eat()
+	println((o or { return }).name)
+}
+
+// borrowed reads the variable while a borrow of it may change it.
+func borrowed(o sink Leaf?) {
+	v := &o or { return }
+	println((o or { return }).Size())
+	n := (o or { return }).xs[:]
+	v.Grow()
+	println(len(n))
+}
+
+// asserted does the same to what an interface value holds.
+func asserted(a sink any) {
+	(a.(Leaf) or { return }).Grow()
+	println((a.(Leaf) or { return }).Size())
+}
+
+// called calls a function that changes what it captured.
+func called() {
+	turns := 0
+	var next (mutating func())? = func() {
+		turns++
+		println(turns)
+	}
+	(next or { return })()
+	(next or { return })()
+}
+
+func main() {
+	changed(Leaf{name: "a", xs: []int{}})
+	given(none)
+	eaten(none)
+	borrowed(none)
+	asserted(1)
+	called()
+}

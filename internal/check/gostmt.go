@@ -418,6 +418,9 @@ func (c *checker) startedWrites(f Func, why diag.Label) {
 
 // functionStarted gives the goroutine the function value that it calls, written at node.
 func (c *checker) functionStarted(node int32, f operand) bool {
+	if c.orOn(node, c.tookOut) != 0 {
+		c.asTakenOut(node, &f) // as in receiverStarted
+	}
 	return c.partStarted(node, f)
 }
 
@@ -459,6 +462,9 @@ func (c *checker) receiverStarted(call int32) bool {
 		mode = sel.Asked.Mode
 	}
 	x.node = on
+	if c.orOn(on, c.tookOut) != 0 {
+		c.asTakenOut(on, &x) // it was read before the method was known to take or to change it
+	}
 	T := &c.info.Types
 	if mode != types.ModeInout {
 		if at := c.strip(on); c.rawReceiver(x) && T.IsCopy(T.Elem(T.Underlying(c.info.TypeOf[at]))) {

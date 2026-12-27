@@ -1855,6 +1855,9 @@ func (c *checker) alone(node int32, f operand, doing string) bool {
 		return false
 	case c.foundOn(node) != 0:
 		or := c.foundOn(node)
+		if c.changedAfterAll(node) {
+			return true
+		}
 		held := c.text(c.tree.Node(or).A)
 		v := c.spare("v", "w", "found")
 		d.Message = "`" + c.text(node) + "` cannot be " + doing + ": what an `or` without an `&` finds is only read"

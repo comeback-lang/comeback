@@ -1211,7 +1211,7 @@ func (c *checker) orExpr(node int32) operand {
 	looks, used := c.partRead == node && !amp, c.partUse
 	part := looks && c.leavesAhead(n.C)
 	c.ampFor, c.unwrapOf, c.ampHolds, c.partRead = 0, 0, 0, 0
-	if part && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
+	if kind := c.tree.Node(c.strip(n.A)).Kind; part && (kind == syntax.NodeTypeAssert || kind == syntax.NodeOr) {
 		c.partRead = c.strip(n.A)
 	}
 	if amp && c.tree.Node(c.strip(n.A)).Kind == syntax.NodeTypeAssert {
@@ -1237,6 +1237,16 @@ func (c *checker) orExpr(node int32) operand {
 	// where it looked.
 	if amp && c.loopFor == node && c.leadsLoop(x) {
 		amp = false
+	}
+	if part && c.lookedInto[c.strip(n.A)] && x.typ != types.Invalid && T.Under(x.typ) == types.KindResult && !T.IsCopy(T.Err(x.typ)) {
+		// `((o or { return }) or e { ... }).name`: the block is given the error, so the result is
+		// taken out of where the first `or` found it, if it can be.
+		y := x
+		y.node = n.A
+		if c.takenAfterAll(y) {
+			c.asTakenOut(n.A, &x)
+			part = false
+		}
 	}
 	if part && !lent && (c.lookedInto[c.strip(n.A)] || c.staysFound(x, used)) {
 		amp = true

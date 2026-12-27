@@ -478,6 +478,11 @@ var ownershipRules = []rule{
 		fails: []string{"what_or_finds_lent_twice", "what_or_finds_lent_read_only"},
 	},
 	{
+		section: values, rule: "What an `or` finds in a variable stays there where it is only read: a field, an element, a method that reads. What is given away, and what a method changes, is taken out of the variable, which has no value afterwards. A part of what is found is not assigned",
+		runs:  []use{{"or_only_read_keeps_the_variable", "println((o or { return }).name, (o or { return }).Size(), len((o or { return }).xs))"}, {"or_only_read_keeps_the_variable", "for _, x := range &(o or { return }) {"}, {"or_changed_value_is_taken_out", "(o or { return }).Grow()"}, {"or_changed_value_is_taken_out", "println((o or { return }).bump())"}, {"or_started_with_what_is_taken_out", "go (b or { return }).pages.Grow()"}, {"or_error_that_is_moved", "eat((o or { return }) or e {"}},
+		fails: []string{"or_value_used_after_it_was_taken_out", "or_value_of_a_local_assigned", "or_kept_method_of_a_part"},
+	},
+	{
 		section: values, rule: "What a type assertion finds as an interface type, under an `&`, only lends what the value holds, also where another assertion asks it on the same way: that one's slice or function value is not lent as a variable, given a new value or asked for a method that grows",
 		runs:  []use{{"what_or_finds_lent_in_place", "inc(&((h.shape.(Shape) or { return }).(Point) or { return }).x)"}},
 		fails: []string{"what_or_finds_asked_again"},

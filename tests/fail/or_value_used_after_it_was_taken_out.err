@@ -1,0 +1,89 @@
+error[E0703]: `o` is used after it was moved
+  at fail/or_value_used_after_it_was_taken_out.cb:19:11
+   |
+18 |     (o or { return }).Grow()
+   |      ~ `o` is moved here
+19 |     println((o or { return }).Size())
+   |              ^^^^^^^^^^^^^^^ `o` holds no value here
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `o`, and leaves nothing behind
+help: to change what `o` holds, borrow it first, `v := &o or { ... }`, and call the method on `v`
+
+error[E0703]: `o` is used after it was moved
+  at fail/or_value_used_after_it_was_taken_out.cb:25:11
+   |
+24 |     eat(o or { return })
+   |         ~ `o` is moved here
+25 |     println((o or { return }).Size())
+   |              ^^^^^^^^^^^^^^^ `o` holds no value here
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `o`, move a copy of it: `clone(o)`
+help: use `o` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `o` is used after it was moved
+  at fail/or_value_used_after_it_was_taken_out.cb:31:11
+   |
+30 |     (o or { return }).Eat()
+   |      ~ `o` is moved here
+31 |     println((o or { return }).name)
+   |              ^^^^^^^^^^^^^^^ `o` holds no value here
+   |
+note: a `Leaf?` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+help: to keep `o`, move a copy of it: `clone(o)`
+help: use `o` before it is moved, or read the value afterwards from where it went
+
+error[E0812]: `o` is borrowed while `v` borrows from it for writing
+  at fail/or_value_used_after_it_was_taken_out.cb:37:11
+   |
+36 |     v := &o or { return }
+   |           ~~~~~~~~~~~~~~~ `v` borrows `o` here, to write through it
+37 |     println((o or { return }).Size())
+   |              ^^^^^^^^^^^^^^^ `o` is borrowed here
+38 |     n := (o or { return }).xs[:]
+39 |     v.Grow()
+   |     ~ `v` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `v` for the last time before this, or reach the value through `v` until then
+
+error[E0812]: `o` is borrowed while `v` borrows from it for writing
+  at fail/or_value_used_after_it_was_taken_out.cb:38:8
+   |
+36 |     v := &o or { return }
+   |           ~~~~~~~~~~~~~~~ `v` borrows `o` here, to write through it
+37 |     println((o or { return }).Size())
+38 |     n := (o or { return }).xs[:]
+   |           ^^^^^^^^^^^^^^^ `o` is borrowed here
+39 |     v.Grow()
+   |     ~ `v` is written through here, after that
+   |
+note: a borrow that is written through has its value to itself, from where it is made to where it is last used: until then, no other name reads or changes the value
+help: use `v` for the last time before this, or reach the value through `v` until then
+
+error[E0703]: `a` is used after it was moved
+  at fail/or_value_used_after_it_was_taken_out.cb:46:11
+   |
+45 |     (a.(Leaf) or { return }).Grow()
+   |      ~ `a` is moved here
+46 |     println((a.(Leaf) or { return }).Size())
+   |              ^^^^^^^^^^^^^^^^^^^^^^ `a` holds no value here
+   |
+note: an interface value owns what it holds, so `any` is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a method that changes its receiver is called on a value of its own there: the `or` takes it out of `a`, and leaves nothing behind
+help: to change what `a` holds, borrow it first, `v := &a.(Leaf) or { ... }`, and call the method on `v`
+
+error[E0703]: `next` is used after it was moved
+  at fail/or_value_used_after_it_was_taken_out.cb:57:3
+   |
+56 |     (next or { return })()
+   |      ~~~~ `next` is moved here
+57 |     (next or { return })()
+   |      ^^^^ `next` holds no value here
+   |
+note: a `(mutating func())?` holds a function value, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: a function that changes what it captured is a value of its own there: the `or` takes it out of `next`, and leaves nothing behind
+help: to change what `next` holds, borrow it first, `v := &next or { ... }`, and call `v`
+
+cb: found 7 errors; run `cb explain E0703` to read more about the first

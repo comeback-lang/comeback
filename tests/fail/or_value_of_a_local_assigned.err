@@ -1,0 +1,42 @@
+error[E0410]: `(o or { return }).name` is assigned, but what an `or` without an `&` finds is only read
+  at fail/or_value_of_a_local_assigned.cb:10:2
+   |
+10 |     (o or { return }).name = "b"
+   |     ^^^^^^^^^^^^^^^^^^^^^^ this would change what `o` holds
+   |      ~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &o or { ... }`, and change `v`
+
+error[E0410]: `(o or { return }).xs[0]` is changed, but what an `or` without an `&` finds is only read
+  at fail/or_value_of_a_local_assigned.cb:11:2
+   |
+11 |     (o or { return }).xs[0]++
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ this would change what `o` holds
+   |      ~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &o or { ... }`, and change `v`
+
+error[E0410]: `(o or { return }).xs` is assigned, but what an `or` without an `&` finds is only read
+  at fail/or_value_of_a_local_assigned.cb:12:2
+   |
+12 |     (o or { return }).xs = append((o or { return }).xs, 2)
+   |     ^^^^^^^^^^^^^^^^^^^^ this would change what `o` holds
+   |      ~~~~~~~~~~~~~~~ this `or` looks at the value where it is
+   |
+note: a borrow that is written through is made with `&`, so that the program shows where a value may change
+help: borrow the value first, `v := &o or { ... }`, and change `v`
+
+error[E0423]: the result of `append` must be assigned back to `(o or { return }).xs`
+  at fail/or_value_of_a_local_assigned.cb:12:25
+   |
+12 |     (o or { return }).xs = append((o or { return }).xs, 2)
+   |     ~~~~~~~~~~~~~~~~~~~~ this is computed on its own, and may name another place
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `append` takes over `(o or { return }).xs` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+note: `(o or { return }).xs` assigns to a variable where it is computed, and would do so twice
+help: compute what the brackets hold once, into a variable, and use the variable in both places
+
+cb: found 4 errors; run `cb explain E0410` to read more about the first

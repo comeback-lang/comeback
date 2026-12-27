@@ -1,0 +1,94 @@
+// A method that changes what an `or` finds in a local variable is called on a value of its own:
+// the `or` takes it out of the variable, which holds nothing afterwards.
+package main
+
+type Leaf struct {
+	name string
+	xs   []int
+}
+
+func (l inout Leaf) cleanup() { println("freed", l.name) }
+
+func (l inout Leaf) Grow() { l.xs = append(l.xs, 1) }
+
+func (l Leaf) Size() int { return len(l.xs) }
+
+type Pair struct {
+	Leaf
+	other Leaf
+	bump  mutating func() int
+}
+
+func pair(n string) Pair {
+	k := 0
+	return Pair{Leaf: Leaf{name: n, xs: []int{}}, other: Leaf{name: n + "2", xs: []int{}}, bump: func() int {
+		k++
+		return k
+	}}
+}
+
+func whole() {
+	var o Leaf? = Leaf{name: "whole", xs: []int{}}
+	(o or { return }).Grow()
+	println("after whole")
+}
+
+func promoted() {
+	var o Pair? = pair("promoted")
+	(o or { return }).Grow()
+	println("after promoted")
+}
+
+func part() {
+	var o Pair? = pair("part")
+	(o or { return }).other.Grow()
+	println("after part")
+}
+
+func field() {
+	var o Pair? = pair("field")
+	println((o or { return }).bump())
+	println("after field")
+}
+
+func twice() {
+	var o (Pair?)? = pair("twice")
+	((o or { return }) or { return }).other.Grow()
+	println("after twice")
+}
+
+func asked() {
+	var a any = Leaf{name: "asked", xs: []int{}}
+	(a.(Leaf) or { return }).Grow()
+	println("after asked")
+}
+
+func element() {
+	var o []Leaf? = []Leaf{Leaf{name: "element", xs: []int{}}}
+	(o or { return })[0].Grow()
+	println("after element")
+}
+
+func pointer() {
+	var o (*Leaf)? = new(Leaf{name: "pointer", xs: []int{}})
+	(o or { return }).Grow()
+	println("after pointer")
+}
+
+func call() {
+	var o (mutating func() int)? = pair("call").bump
+	println((o or { return })())
+	println("after call")
+}
+
+func main() {
+	whole()
+	promoted()
+	part()
+	field()
+	twice()
+	asked()
+	element()
+	pointer()
+	call()
+}
