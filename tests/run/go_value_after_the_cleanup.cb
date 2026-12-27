@@ -1,0 +1,135 @@
+package main
+
+// What a call was given is cleaned up before its result arrives, as after a plain call: whoever
+// receives the result finds done what the cleanup did.
+
+type Fault struct{ code int }
+
+func (f Fault) Error() string { return "fault" }
+
+type Page struct {
+	name string
+	nums []int
+}
+
+func turn() int { return 1 }
+
+// A cleanup that waits leaves the processor to whoever could go on.
+func (p inout Page) cleanup() {
+	for range 3 {
+		_ = <-go turn()
+	}
+	println("closed", p.name)
+}
+
+func (p Page) first() int from p { return p.nums[0] }
+
+func (p sink Page) title() string { return "title of " + p.name }
+
+func page(name string) Page { return Page{name: name, nums: []int{4, 5}} }
+
+func size(p Page) int { return len(p.nums) }
+
+func renamed(p Page, name string) Page { return Page{name: name, nums: clone(p.nums)} }
+
+func second(_ Page, q sink Page) Page { return q }
+
+func checked(p Page, i int) (Page ! Fault) {
+	if i >= len(p.nums) {
+		return Fault{code: i}
+	}
+	return page("checked")
+}
+
+func found(p Page, i int) Page? {
+	if i >= len(p.nums) {
+		return none
+	}
+	return page("found")
+}
+
+func both(name string) (Page, int) { return page(name), 1 }
+
+func at(p Page, i int) int { return p.nums[i] }
+
+func calls() {
+	println("size", <-go size(page("a")) or { 0 })
+	println("first", <-go page("b").first() or { 0 })
+	println("title", <-go page("c").title() or { "" })
+	// The call yields the two arguments, and the page ends with it.
+	println("at", <-go at(both("d")) or { 0 })
+	// A temporary of the call, which nothing else owns.
+	println("inside", <-go size(renamed(page("e"), "of e")) or { 0 })
+}
+
+func moved() {
+	r := <-go renamed(page("f"), "renamed") or return
+	println("got", r.name)
+	// What goes on to the receiver is not cleaned up.
+	q := <-go second(page("g"), page("h")) or return
+	println("got", q.name)
+}
+
+func maybe() {
+	r := <-go checked(page("i"), 1) or return
+	println("ok", (r or { return }).name)
+	s := <-go checked(page("j"), 2) or return
+	println("instead", (s or f { println("fault", f.code); page("instead") }).name)
+	t := <-go found(page("k"), 1) or return
+	println("ok", (t or { return }).name)
+	u := <-go found(page("l"), 2) or return
+	println("nothing", u == none)
+}
+
+func literals() {
+	p := page("m")
+	println("literal", <-go func() int { return len(p.nums) }() or { 0 })
+	x := page("n")
+	println("with a page", <-go func(y Page) int { return len(x.nums) + len(y.nums) }(page("o")) or { 0 })
+}
+
+type Doc struct {
+	page  shared Page
+	count int
+}
+
+func (d Doc) total() int { return d.count + len(d.page.nums) }
+
+func pages(p shared Page) int { return len(p.nums) }
+
+func each(ps ...shared Page) int { return len(ps) }
+
+func waiting(c <-chan Page) int { return len(c) }
+
+func full(name string) <-chan Page {
+	c := make(chan Page, 1)
+	c <- page(name)
+	return c
+}
+
+// A shared value and a channel end with their last owner, and the call was given that one.
+func counted() {
+	r := go pages(shared(page("p")))
+	println("shared", <-r or { 0 })
+	s := go Doc{page: shared(page("q")), count: 1}.total()
+	println("in a struct", <-s or { 0 })
+	t := go waiting(full("r"))
+	println("in a channel", <-t or { 0 })
+	u := go each(shared(page("s")), shared(page("t")))
+	println("several", <-u or { 0 })
+	v := go pages2(shared(page("u")))
+	println("there", <-v or { 0 })
+	p := shared(page("w"))
+	w := go pages(p)
+	println("with another owner", <-w or { 0 })
+}
+
+func pages2(p (shared Page)?) int { return len((p or { return 0 }).nums) }
+
+func main() {
+	calls()
+	counted()
+	moved()
+	maybe()
+	literals()
+}

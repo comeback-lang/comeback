@@ -91,8 +91,9 @@ The features themselves are described, with programs, in the pages of the
   nobody would see: `go func() { save(p) or { ... } }()` deals with it.
 * `go` gives a value where one is needed: `r := go load(url)` starts the goroutine and is a
   channel on which the result comes, so `page := <-r or return` waits for it. The channel
-  has room for the result and is closed after it. For a function that may fail the error
-  comes the same way, `<-chan (Page ! Fault)`, and is handled where it is received.
+  has room for the result and is closed after it. What the call was given is cleaned up
+  before the result is sent. For a function that may fail the error comes the same way,
+  `<-chan (Page ! Fault)`, and is handled where it is received.
 * What Go says in a comment, that a type is not safe for concurrent use, the compiler knows. A
   value that is only read may be read by several goroutines at once, and nothing else is
   shared but what a lock, a channel or an atomic type takes care of. A type written with

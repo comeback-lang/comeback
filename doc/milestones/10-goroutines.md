@@ -272,8 +272,9 @@ nothing at /news
 
 `go load("/")` is a `<-chan ([]string ! error)`: the error travels as the result does, and
 is handled where it is received. The channel has room for the one value, so the goroutine
-ends whether anybody receives it or not. As a statement, `go load("/")` is refused, since
-nobody would see the error.
+ends whether anybody receives it or not. What the call was given is cleaned up before the
+result is sent: whoever has the result of `<-go size(file)` finds the file closed. As a
+statement, `go load("/")` is refused, since nobody would see the error.
 
 ## Locks that hold what they protect
 

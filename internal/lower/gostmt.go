@@ -18,7 +18,9 @@ import (
 // statement stands, and the function starts by taking each into a variable of its own. Then it
 // makes the call as the program wrote it, with the variables in the places of the parts. So
 // the call lends, converts and moves them as it would anywhere else, and what is left of them
-// is freed when it has returned.
+// is freed when it has returned. Where the result goes to a channel, that comes before the
+// result is sent: whoever receives it finds everything done that the call left behind, as after
+// a plain call.
 
 // goPart is a part of the call of a `go` statement: a value that is computed where the
 // statement stands. A call that yields several values is a part with one for each.
@@ -105,7 +107,7 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 	for _, part := range parts {
 		at := l.span(part.node)
 		for _, v := range part.values {
-			if T.IsCopy(v.Type) {
+			if l.staysHeld(v.Type, back) {
 				held = append(held, mir.Arg{Value: v, Pass: mir.PassCopy})
 				params = append(params, paramFor("", v.Type, mir.PassInout))
 				continue
@@ -114,7 +116,11 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 			slot := l.temp(t, at)
 			l.f.Locals[slot].Slot = true
 			l.build(mir.LocalPlace(slot), mir.AltPresent, []mir.Operand{v}, at)
-			held = append(held, mir.Arg{Value: l.give(mir.Copy(mir.LocalPlace(slot), t)), Pass: mir.PassMove})
+			pass := mir.PassMove
+			if T.IsCopy(t) {
+				pass = mir.PassCopy
+			}
+			held = append(held, mir.Arg{Value: l.give(mir.Copy(mir.LocalPlace(slot), t)), Pass: pass})
 			params = append(params, paramFor("", t, mir.PassInout))
 		}
 	}
@@ -127,13 +133,18 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 	fn := l.thunk(name, span, params, []types.Type{}, int32(len(params)), types.Invalid, func(ps []int32, rs []int32) {
 		olds := []standsFor{}
 		next := 0
+		result := int32(-1)
+		if back.Reads() {
+			result = l.ownVar(T.Elem(back.Type), span)
+			l.open(true)
+		}
 		for _, part := range parts {
 			names := []mir.Operand{}
 			obj := int32(0)
 			for _, v := range part.values {
 				at := l.span(part.node)
 				own := l.ownVar(v.Type, at)
-				if T.IsCopy(v.Type) {
+				if l.staysHeld(v.Type, back) {
 					l.use(mir.LocalPlace(own), mir.Copy(mir.LocalPlace(ps[next]), v.Type), at)
 				} else {
 					l.emptied(ps[next], T.Optional(v.Type), own, "a goroutine was started twice", at)
@@ -155,7 +166,9 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 			elem := T.Elem(back.Type)
 			v := l.give(l.call(call)[0])
 			v.Type = elem
-			left := l.compute(T.Optional(elem), mir.Stmt{Rv: mir.RvSend, A: ch, B: v}, span)
+			l.use(mir.LocalPlace(result), v, span)
+			l.close(span)
+			left := l.compute(T.Optional(elem), mir.Stmt{Rv: mir.RvSend, A: ch, B: l.give(mir.Copy(mir.LocalPlace(result), elem))}, span)
 			l.check(mir.PanicSend, left, mir.Operand{}, span)
 			was := l.compute(types.Bool, mir.Stmt{Rv: mir.RvClose, A: ch}, span)
 			l.check(mir.PanicClose, was, mir.Operand{}, span)
@@ -175,6 +188,14 @@ func (l *lowerer) callLater(call int32, nodes []int32, back mir.Operand, task ty
 	made.Started = true
 	l.prog.Funcs[fn] = made
 	return l.closure(task, fn, held, true, span)
+}
+
+// staysHeld reports whether the function that a goroutine starts with may keep a value of type t
+// until it has returned: a copy of one that nobody sees the end of. A shared value and a channel
+// are counted, so whoever waits for the result, on the channel back, would find them held still.
+func (l *lowerer) staysHeld(t types.Type, back mir.Operand) bool {
+	T := &l.info.Types
+	return T.IsCopy(t) && (!back.Reads() || !T.NeedsDrop(t) || T.IsString(t))
 }
 
 // ownVar adds a variable to the function being lowered, which ends with the block that is open.
