@@ -1,0 +1,119 @@
+package main
+
+// What a case makes of a variable leaves the rest of it alone: another case may send another field,
+// as it is or made into something too, and copy what it likes before the choice.
+type Failure struct {
+	step  string
+	lines []int
+	count int
+}
+
+func (f Failure) Error() string { return f.step }
+
+type Task once func()
+
+type Both struct {
+	first  Failure
+	second Failure
+	spare  []([]int?)
+	limit  int?
+}
+
+func (b Both) Error() string { return "both" }
+
+func failure(step string, count int) Failure { return Failure{step: step, lines: []int{count, count}, count: count} }
+
+func both() Both { return Both{first: failure("one", 1), second: failure("two", 2), spare: []([]int?){[]int{5, 6}}, limit: 9} }
+
+func size() int { return 1 }
+
+// The other fields of one variable, in every form.
+func apart(errs chan error, more chan error, plain chan Failure, lists chan []int) {
+	b := both()
+	select {
+	case errs <- b.first:
+		println("sent the first,", b.second.step, "stays")
+	case more <- b.second:
+		println("sent the second,", b.first.step, "stays")
+	case lists <- b.spare[0]:
+		println("sent the list,", b.first.step, b.second.step, b.spare[0] == none)
+	default:
+		println("kept", b.first.step, b.second.step, b.first.lines[1]+b.second.lines[1])
+	}
+	c := both()
+	select {
+	case plain <- c.second:
+		println("sent the second as it is,", c.first.step, "stays")
+	case errs <- c.first:
+		println("sent the first beside it,", c.second.step, "stays")
+	default:
+		println("kept", c.first.step, c.second.step)
+	}
+}
+
+// A copy is taken before anything is made.
+func copies(errs chan error, ints chan int) {
+	e := failure("copied", 7)
+	select {
+	case errs <- e:
+	case ints <- e.count + e.lines[0]:
+		println(e.step, <-ints or { 0 })
+	}
+	limits := make(chan (int?), 1)
+	b := both()
+	select {
+	case errs <- b:
+	case limits <- b.limit:
+		println("the limit was copied,", b.limit or { 0 }, "stays")
+	}
+}
+
+// A function is sent under a type that asks for more, and a later case calls something. It is the same
+// with the conversion written out.
+func calls(once chan once func(), changing chan mutating func(), lists chan func(s inout var []int), ints chan int) {
+	n := 3
+	f := func() { println("called", n) }
+	select {
+	case once <- f:
+	case ints <- size():
+		f()
+	}
+	g := func() { println("called again", n) }
+	select {
+	case changing <- g:
+	default:
+		g()
+	case ints <- size() + 1:
+		g()
+	}
+	k := []int{2}
+	h := func(s inout []int) { s[0] += len(k) }
+	select {
+	case lists <- h:
+	case ints <- size() + 2:
+		s := []int{1}
+		h(&s)
+		println(s[0])
+	}
+	maybe, tasks := make(chan ((once func())?)), make(chan Task)
+	q := func() { println("called in the end", n) }
+	var o (func())? = func() { println("called at last", n) }
+	select {
+	case once <- (once func())(q):
+	case tasks <- Task(q):
+	case maybe <- ((once func())?)(o):
+	case ints <- size() + 3:
+		q()
+		if last := &o { last() }
+	}
+}
+
+func main() {
+	full := make(chan error)
+	apart(full, full, make(chan Failure), make(chan []int))
+	apart(make(chan error, 1), full, make(chan Failure), make(chan []int))
+	apart(full, make(chan error, 1), make(chan Failure, 1), make(chan []int))
+	apart(full, full, make(chan Failure), make(chan []int, 1))
+	copies(full, make(chan int, 1))
+	calls(make(chan once func()), make(chan mutating func()), make(chan func(s inout var []int)), make(chan int, 4))
+}

@@ -64,9 +64,14 @@ var selectRules = []bodyRule{
 		fails:   []string{"select_or_that_goes_on"},
 	},
 	{
-		section: selectSends, rule: "What a case sends is worked out before the choice. So nothing may be taken out of a place for it, or made of a variable that is moved: with every other case it would be lost",
+		section: selectSends, rule: "What a case sends is worked out before the choice. So nothing may be taken out of a place for it: with every other case it would be lost",
 		accepts: []use{{"select_gives_ownership", "case files <- File{name: \"d\", data: []int{4}}:"}, {"select_sends_from_a_place_that_is_found_again", "case c <- off or { b <- ys; 3 }:"}, {"select_sends_from_a_place_that_is_found_again", "case ch <- count:"}, {"select_or_that_leaves", "case b <- none1 or { if n := pop(&names) { println(\"took\", n) }; println(<-more or { 0 }); 3 }:"}},
-		fails:   []string{"select_takes_out_what_it_sends", "select_value_made_into_another_type", "select_or_that_goes_on"},
+		fails:   []string{"select_takes_out_what_it_sends", "select_or_that_goes_on"},
+	},
+	{
+		section: selectSends, rule: "A variable that is sent as a value of another type has its value again where another case is taken. So what is made of it has to say what it was, one case alone sends it, and no borrow of it lasts over the choice",
+		accepts: []use{{"select_makes_another_type", "case errs <- f:"}, {"select_makes_another_type", "case maybe <- count:"}, {"select_makes_another_type", "case names <- both.second.Error() + \" of \" + both.first.Error():"}, {"select_makes_another_type", "case calls <- f:"}, {"select_frees_what_it_made", "case any1 <- b:"}, {"select_frees_what_it_made", "case errs <- c:"}, {"select_makes_parts_apart", "case more <- b.second:"}, {"select_makes_parts_apart", "case ints <- e.count + e.lines[0]:"}, {"select_makes_parts_apart", "case once <- f:"}},
+		fails:   []string{"select_value_made_into_another_type", "select_borrow_over_what_is_made"},
 	},
 	{
 		section: selectSends, rule: "A case that sends on a closed channel panics once it is taken, and frees the value",

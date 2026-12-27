@@ -713,6 +713,19 @@ func (c *checker) breaks(ls loans, x clash) {
 		d.Related = []diag.Label{made}
 		d.Notes = []string{"a borrow refers to a value where it is; a value that is moved is no longer there, and the borrow would be left with storage that holds nothing"}
 		d.Help = []string{"use " + whose + " for the last time before " + what + " is moved: a borrow ends where it is last used"}
+		if t := c.madeForCase(int32(x.block), x.acc.span); t != types.Invalid && !deferred {
+			// The place is left before the choice, and given its value back with every other case.
+			into := c.p.Types.String(t)
+			d.Message = what + " leaves its place before the `select` has chosen, while " + who
+			d.Primary.Text = "the `" + into + "` that this case sends is made of " + what + " before the choice"
+			d.Notes = []string{"a case that sends a variable as a value of another type has that value made before one of the cases is chosen. With every other case the variable gets its value back, and a borrow that was made before does not lead to it any more"}
+			d.Help = []string{"borrow " + what + " in the body of the case that needs it", "or use " + whose + " for the last time before the `select`"}
+			if x.use.End > x.use.Start && x.use != d.Primary.Span {
+				d.Related = append(d.Related, used)
+			}
+			c.diags = append(c.diags, d)
+			return
+		}
 		around := x.use.Start <= x.acc.span.Start && x.acc.span.End <= x.use.End && x.use.End > x.use.Start
 		if t := mir.PlaceType(c.p, c.f, x.acc.place); (x.now || before && !looped || around) && !deferred && c.p.Types.Cloneable(t) {
 			// One statement borrows the value and gives it away: no use comes before.
@@ -2108,8 +2121,34 @@ func (c *checker) offered(l loan) bool {
 				return true
 			}
 		}
+		// What a case sends as a value of another type is lent until that value is made, which
+		// a second borrow at the same place in the program says.
+		for _, s := range block.Stmts {
+			if s.Kind == mir.StmtBorrow && !s.Base.Global && s.Base.Root == l.holder && s.Span == l.span && c.f.Locals[l.holder].Dependent && c.madeFor(l.holder) == "" && !s.Dest.Global && c.f.Locals[s.Dest.Root].Dependent {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+// madeForCase returns the type of the value that a case of a `select` sends in place of a variable,
+// where the statement stmt of a block moves the variable into it, and the invalid type otherwise.
+func (c *checker) madeForCase(block int32, span source.Span) types.Type {
+	stmts := c.f.Blocks[block].Stmts
+	if len(stmts) == 0 {
+		return types.Invalid
+	}
+	s := stmts[len(stmts)-1]
+	if s.Kind != mir.StmtAssign || s.Rv != mir.RvSelect {
+		return types.Invalid
+	}
+	for i := 1; i < len(s.Args); i += 2 {
+		if at := s.Args[i]; at.Reads() && !at.Place.Global && len(at.Place.Proj) == 0 && c.f.Locals[at.Place.Root].Name == "" && c.f.Locals[at.Place.Root].Span == span {
+			return at.Type
+		}
+	}
+	return types.Invalid
 }
 
 // madeFor returns the name of the variable a holder is, or was made for: a borrow is

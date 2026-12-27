@@ -56,6 +56,16 @@ type commCase struct {
 	ch     mir.Operand // the channel
 	sent   mir.Operand // what the case sends, where it is
 	taken  bool        // which is an optional that the case leaves empty
+	made   made        // what sent was made of, where the channel carries another type
+}
+
+// made says what a case sends in place of a variable: a value of another type, which is made of the
+// variable before the choice. Where another case is taken the variable gets its value back.
+type made struct {
+	of   mir.Operand // the variable, or a part of one; none where nothing is made
+	conv int32       // the first of the steps to the other type
+	lent int32       // the local that borrows the variable until then, or -1
+	span source.Span
 }
 
 // selectStmt lowers a `select`. Every channel and every value is worked out first, in the order in
@@ -101,14 +111,24 @@ func (l *lowerer) selectStmt(node int32) {
 		} else {
 			c.ch = l.waitedFor(op.A, later[i+1] || l.calls(op.B))
 			looked := mir.Operand{}
-			c.sent, looked, c.taken = l.sentIn(op.B, l.carriedOn(c.ch.Type), later[i+1])
+			if c.made = l.madeFor(op.B); c.made.of.Kind == mir.OperandNone {
+				c.sent, looked, c.taken = l.sentIn(op.B, l.carriedOn(c.ch.Type), later[i+1])
+			} else if later[i+1] {
+				c.made.lent = l.stand(c.made.of.Place, c.made.of.Type, false, c.made.span)
+			}
 			args = append(args, c.ch, looked)
 		}
 		cases[i] = c
 	}
+	for i, c := range cases {
+		// After everything that the cases wait for, which may read the variable until here.
+		if c.made.of.Kind != mir.OperandNone {
+			cases[i].sent, args[2*i+1] = l.makeSent(c.made)
+		}
+	}
 	index := l.compute(types.Int, mir.Stmt{Rv: mir.RvSelect, Args: args, Flag: fallback != 0}, word)
 	// What was made for the choice is over on each way that goes on from it.
-	made := l.scopes[len(l.scopes)-1].locals
+	held := l.scopes[len(l.scopes)-1].locals
 	open := []scope{}
 	open = append(open, l.scopes[:len(l.scopes)-1]...)
 	l.scopes = open
@@ -137,7 +157,8 @@ func (l *lowerer) selectStmt(node int32) {
 			elem := l.carriedOn(c.ch.Type)
 			if c.from != 0 {
 				l.came[c.from] = l.compute(T.Optional(elem), mir.Stmt{Rv: mir.RvReceived, Alt: int32(i)}, l.span(c.from))
-				l.ended(made, word)
+				l.giveBack(cases, i)
+				l.ended(held, word)
 				l.stmt(operation)
 			} else {
 				at := l.span(operation)
@@ -149,11 +170,13 @@ func (l *lowerer) selectStmt(node int32) {
 				}
 				left := l.compute(T.Optional(elem), mir.Stmt{Rv: mir.RvSent, Alt: int32(i), A: c.sent}, at)
 				l.check(mir.PanicSend, left, mir.Operand{}, at)
-				l.ended(made, word)
+				l.giveBack(cases, i)
+				l.ended(held, word)
 			}
 			l.close(l.span(operation))
 		} else {
-			l.ended(made, word)
+			l.giveBack(cases, i)
+			l.ended(held, word)
 		}
 		cn := l.tree.Node(clause)
 		l.stmts(cn.B)
@@ -161,6 +184,98 @@ func (l *lowerer) selectStmt(node int32) {
 		l.jump(exit, n.Span)
 	}
 	l.cur = exit
+}
+
+// madeFor says whether a case sends a variable of a move type as a value of another type.
+func (l *lowerer) madeFor(node int32) made {
+	T := &l.info.Types
+	first := l.info.Conv[node]
+	if first == 0 || l.conv(first).Kind == check.ConvNone || l.info.ValueOf[node].Kind != constant.Unknown || T.IsCopy(l.typeOf(node)) || !l.writtenPlace(node) {
+		return made{}
+	}
+	builds := false // whether a step makes anything: a function under another type is the same one
+	for at := first; at != 0; at = l.conv(at).Next {
+		builds = builds || l.conv(at).Kind != check.ConvFunc
+	}
+	if !builds {
+		return made{}
+	}
+	p, t := l.place(l.strip(node))
+	return made{of: mir.Copy(p, t), conv: first, lent: -1, span: l.span(node)}
+}
+
+// writtenPlace reports whether an expression is a variable or a field of one, by its form.
+func (l *lowerer) writtenPlace(node int32) bool {
+	node = l.strip(node)
+	switch n := l.tree.Node(node); n.Kind {
+	case syntax.NodeIdent:
+		return l.info.Ref[node] != 0 && l.obj(l.info.Ref[node]).Kind == check.ObjVar
+	case syntax.NodeSelector:
+		return l.info.Sel[node] != 0 && l.selection(l.info.Sel[node]).Kind == types.FieldSel && l.writtenPlace(n.A)
+	}
+	return false
+}
+
+// makeSent makes what a case sends in place of a variable. It returns the value as one that is given
+// away, and as the choice looks at it.
+func (l *lowerer) makeSent(m made) (mir.Operand, mir.Operand) {
+	if m.lent >= 0 {
+		// The borrow is over only here, so nothing has changed the variable since its turn.
+		l.stand(mir.LocalPlace(m.lent), m.of.Type, false, m.span)
+	}
+	v := l.wrap(m.of, m.conv, m.span)
+	v = mir.Copy(l.hold(v, m.span), v.Type)
+	looked := v
+	v.Kind = mir.OperandMove
+	return v, looked
+}
+
+// giveBack gives the variables that other cases than the one at index i would have sent as values of
+// another type what they held. It takes the steps to the other type back, last one first: each led
+// to one alternative, so no other one is there.
+func (l *lowerer) giveBack(cases []commCase, i int) {
+	T := &l.info.Types
+	for k, c := range cases {
+		if k == i || c.made.of.Kind == mir.OperandNone {
+			continue
+		}
+		steps, from := []check.Conv{}, []types.Type{}
+		of := c.made.of.Type
+		for at := c.made.conv; at != 0; at = l.conv(at).Next {
+			steps, from = append(steps, l.conv(at)), append(from, of)
+			of = l.conv(at).To
+		}
+		v := c.sent
+		for s := len(steps) - 1; s >= 0; s-- {
+			alt := mir.AltPresent
+			switch steps[s].Kind {
+			case check.ConvInterface:
+				way := l.is(v.Place.Root, v.Type, from[s], c.made.span)
+				l.end(mir.Term{Kind: mir.TermUnreachable, Span: c.made.span})
+				l.cur = way.block
+				v = mir.Copy(l.hold(way.value, c.made.span), from[s])
+				continue
+			case check.ConvError:
+				alt = mir.AltAbsent
+			case check.ConvMember:
+				alt = int(steps[s].Index)
+			}
+			targets := []int32{}
+			for a := 0; a < mir.Alternatives(*T, v.Type); a++ {
+				targets = append(targets, l.block())
+			}
+			l.split(v.Place.Root, v.Type, targets, c.made.span)
+			for a, target := range targets {
+				if a != alt {
+					l.cur = target
+					l.end(mir.Term{Kind: mir.TermUnreachable, Span: c.made.span})
+				}
+			}
+			l.cur = targets[alt]
+			v = l.taken(v.Place.Root, v.Type, alt, c.made.span)[0]
+		}
+		l.use(c.made.of.Place, l.give(v), c.made.span)
+	}
 }
 
 // carriedOn returns what the channel of a case carries, which may be absent.
@@ -207,8 +322,11 @@ func (l *lowerer) sentIn(node int32, elem types.Type, later bool) (mir.Operand, 
 	}
 	looked := mir.Copy(v.Place, v.Type)
 	if later && !l.isTemp(looked) {
-		// It is lent until the choice, so that nothing else is made of it before.
-		looked.Place = mir.LocalPlace(l.stand(v.Place, v.Type, false, span))
+		// It is lent until the choice, so that nothing else is made of it before. What stands for
+		// the place has the type that the place has: a function may be sent under one that asks
+		// for more, whether or not the program writes the conversion.
+		held := mir.PlaceType(mir.Program{Types: l.info.Types, Globals: l.prog.Globals}, l.f, v.Place)
+		looked.Place = mir.LocalPlace(l.stand(v.Place, held, false, span))
 	}
 	return v, looked, maybe
 }

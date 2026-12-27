@@ -1,0 +1,114 @@
+package main
+
+// A case may send a variable as a value of another type: as an `error`, as an optional, as a
+// member of a union. Where another case is taken, the variable has its value again.
+type Failure struct {
+	step  string
+	lines []int
+}
+
+func (f Failure) Error() string {
+	return f.step
+}
+
+type Text struct {
+	words []string
+}
+
+type Count struct {
+	of []int
+}
+
+type Item interface {
+	Text | Count
+}
+
+// report tries to hand a failure over until somebody asks it to stop. It says how often it tried.
+func report(f sink Failure, errs chan<- error, stop <-chan int, more chan<- int) int {
+	for tries := 1; ; tries++ {
+		select {
+		case errs <- f:
+			return tries
+		case n := <-stop or { return -tries }:
+			f.lines = append(f.lines, n)
+			more <- len(f.lines)
+		}
+	}
+}
+
+// each case makes something else, and none is taken.
+func everyForm(lists chan ([]int?), items chan Item, maybe chan (Item?), results chan ([]int ! error)) {
+	xs, ys := []int{1, 2, 3}, []int{4}
+	text, count := Text{words: []string{"a", "b"}}, Count{of: []int{7, 8}}
+	select {
+	case lists <- xs:
+		return
+	case items <- text:
+		return
+	case maybe <- count:
+		return
+	case results <- ys:
+		return
+	default:
+		println(len(xs), text.words[1], count.of[0], ys[0])
+	}
+	xs = append(xs, 5)
+	text.words = append(text.words, "c")
+	println(xs[3], text.words[2])
+}
+
+func offer[T any](out chan<- (T?), v sink T) T? {
+	select {
+	case out <- v:
+		return none
+	default:
+		return v
+	}
+}
+
+type Both struct {
+	first  Failure
+	second Failure
+}
+
+func main() {
+	errs, stop, more := make(chan error), make(chan int, 2), make(chan int, 2)
+	stop <- 3
+	stop <- 4
+	close(stop)
+	println(report(Failure{step: "one", lines: []int{}}, errs, stop, more), <-more or { 0 }, <-more or { 0 })
+
+	ready := make(chan error, 1)
+	println(report(Failure{step: "two", lines: []int{}}, ready, make(chan int), more))
+	if e := <-ready {
+		println(e.Error())
+	}
+
+	everyForm(make(chan ([]int?)), make(chan Item), make(chan (Item?)), make(chan ([]int ! error)))
+
+	lists := make(chan ([]int?), 1)
+	println(offer(lists, []int{1, 2}) == none)
+	back := offer(lists, []int{1, 2, 3}) or { []int{} }
+	println(len(back), len((<-lists or { none }) or { []int{} }))
+
+	// A part of a variable, and a variable that a case after it reads.
+	both := Both{first: Failure{step: "first", lines: []int{1}}, second: Failure{step: "second", lines: []int{2, 3}}}
+	names := make(chan string, 1)
+	select {
+	case errs <- both.second:
+		return
+	case names <- both.second.Error() + " of " + both.first.Error():
+		println(<-names or { "" }, len(both.second.lines))
+	}
+
+	// A function under a type that asks for more is the same function, so nothing is made.
+	calls := make(chan once func(), 1)
+	n := len(back)
+	f := func() { println("called", n) }
+	select {
+	case calls <- f:
+		(<-calls or return)()
+	case <-errs:
+		f()
+	}
+}

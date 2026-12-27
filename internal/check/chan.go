@@ -238,21 +238,161 @@ func (c *checker) writtenIn(node int32, whole int32) bool {
 	return at.Start >= in.Start && at.End <= in.End
 }
 
-// madeOf reports a variable of a move type that a case sends as a value of another type: what is
-// made of it is made before the choice, and it would be gone with every other case.
+// A madeSend is a variable of a move type that a case sends as a value of another type. What is made of
+// it is made before the choice, and unmade where another case is taken.
+type madeSend struct {
+	value int32 // what the case sends, as it is written
+	root  int32 // its variable
+	elem  types.Type
+}
+
+// madeOf looks at the value of a send in a case that is made into what the channel carries on the way.
 func (c *checker) madeOf(ch int32, value int32, x operand, elem types.Type) {
-	if x.mode != modeVar || c.info.Conv[x.node] == 0 || c.info.Types.IsCopy(x.typ) {
+	T := &c.info.Types
+	if x.mode != modeVar && !x.place || c.info.Conv[x.node] == 0 || T.IsCopy(x.typ) {
 		return
 	}
-	name, into := "`"+c.text(value)+"`", c.typeName(elem)
+	from, kept := x.typ, c.writtenPlace(value)
+	renamed, steps := 0, 0
+	for at := c.info.Conv[x.node]; at != 0; at = c.info.Convs[at].Next {
+		step := c.info.Convs[at]
+		if step.Kind == ConvInterface && (T.IsInterface(from) || T.IsUnion(from) || T.Under(from) == types.KindParam) {
+			kept = false // what such a value holds is one of several types
+		}
+		if step.Kind == ConvFunc {
+			renamed++
+		}
+		steps++
+		from = step.To
+	}
+	if renamed == steps {
+		return // the same function under another type, so nothing is made
+	}
+	if kept && renamed == 0 {
+		c.madeSends = append(c.madeSends, madeSend{value: value, root: x.root, elem: elem})
+		return
+	}
+	name, into, next := "`"+c.text(value)+"`", c.typeName(elem), c.spare("next", "made")
+	why := "The `" + c.typeName(x.typ) + "` that it was cannot be found again in the `" + into + "` that is made of it"
+	if !c.writtenPlace(value) {
+		why = "A variable and a field of one get their value back there; " + name + " is neither"
+	}
 	c.report(diag.Diagnostic{
 		Code:    diag.SelectLoses,
 		Message: name + " would be lost where another case is taken",
 		Primary: diag.Label{Span: c.span(value), Text: "made into " + c.a(elem) + " before the choice, whichever case it falls on"},
 		Related: []diag.Label{{Span: c.span(ch), Text: "carries `" + into + "`, and " + name + " is " + c.a(x.typ)}},
-		Notes:   []string{"a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. That needs a variable of the type that the channel carries"},
-		Help:    []string{"make the `" + into + "` before the `select`, and send the variable that holds it: `var next " + into + " = " + c.text(value) + "`, then `case " + c.text(ch) + " <- next:`"},
+		Notes:   []string{"a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. " + why},
+		Help:    []string{"make the `" + into + "` before the `select`, and send the variable that holds it: `var " + next + " " + into + " = " + c.text(value) + "`, then `case " + c.text(ch) + " <- " + next + ":`"},
 	})
+}
+
+// writtenPlace reports whether an expression is a variable or a field of one, by its form.
+func (c *checker) writtenPlace(node int32) bool {
+	node = c.strip(node)
+	switch n := c.tree.Node(node); n.Kind {
+	case syntax.NodeIdent:
+		return c.info.Ref[node] != 0 && c.info.Objects[c.info.Ref[node]].Kind == ObjVar
+	case syntax.NodeSelector:
+		return c.info.Sel[node] != 0 && c.info.Selections[c.info.Sel[node]].Kind == types.FieldSel && c.writtenPlace(n.A)
+	}
+	return false
+}
+
+// fieldsTo returns the fields that lead from a variable to a place, up to the first step that is no
+// field, and whether there is none.
+func (c *checker) fieldsTo(node int32) ([]int32, bool) {
+	node = c.placeIn(node)
+	switch n := c.tree.Node(node); n.Kind {
+	case syntax.NodeIdent:
+		return []int32{}, true
+	case syntax.NodeSelector:
+		path, all := c.fieldsTo(n.A)
+		if !all || c.info.Sel[node] == 0 || c.info.Selections[c.info.Sel[node]].Kind != types.FieldSel {
+			return path, false
+		}
+		for _, field := range c.info.Selections[c.info.Sel[node]].Path {
+			path = append(path, int32(field))
+		}
+		return path, true
+	case syntax.NodeIndex, syntax.NodeUnary:
+		path, _ := c.fieldsTo(n.A)
+		return path, false
+	}
+	return []int32{}, false
+}
+
+// partShared reports whether two places of one variable have a part in common: the way to one of them is
+// the beginning of the way to the other.
+func (c *checker) partShared(a int32, b int32) bool {
+	one, _ := c.fieldsTo(a)
+	other, _ := c.fieldsTo(b)
+	for i := range min(len(one), len(other)) {
+		if one[i] != other[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// leavesPlace reports whether the case of a send needs what it sends in its place until the choice: a
+// value that is copied is not, unless the case empties the optional that holds it. It does where the
+// channel carries what the optional holds, and not where it carries such optionals.
+func (c *checker) leavesPlace(send int32) bool {
+	T := &c.info.Types
+	op := c.tree.Node(send)
+	t, ch := c.info.TypeOf[op.B], T.Underlying(c.info.TypeOf[op.A])
+	if T.Kind(ch) == types.KindOptional {
+		ch = T.Underlying(T.Elem(ch)) // the channel of a case may be absent
+	}
+	return !T.IsCopy(t) || T.Kind(t) == types.KindOptional && T.Kind(ch) == types.KindChan && T.Elem(ch) == T.Elem(t)
+}
+
+// madeTwice reports a variable that a case of the `select` node sends as a value of another type where
+// a second case sends it too, or a part of it: only one of the two can have it before the choice.
+func (c *checker) madeTwice(node int32, sends []madeSend) {
+	n := c.tree.Node(node)
+	for _, m := range sends {
+		seen := false // whether the case of m was met: a pair is reported once
+		for i := 0; i < c.tree.ListLen(n.A) && m.root != 0; i++ {
+			op := c.tree.Node(c.tree.Node(c.tree.ListAt(n.A, i)).A)
+			if op.Kind != syntax.NodeSend || op.B == m.value || c.rootOf(op.B) != m.root || !c.leavesPlace(c.tree.Node(c.tree.ListAt(n.A, i)).A) || !c.partShared(op.B, m.value) {
+				seen = seen || op.Kind == syntax.NodeSend && op.B == m.value
+				continue
+			}
+			other := types.Invalid // what the other case makes of it
+			for _, o := range sends {
+				if o.value == op.B {
+					other = o.elem
+				}
+			}
+			if other != types.Invalid && !seen {
+				break
+			}
+			name, into, next := "`"+c.text(m.value)+"`", c.typeName(m.elem), c.spare("next", "made")
+			help := "let one case alone send " + name
+			if other == m.elem && c.text(op.B) == c.text(m.value) {
+				help = "make the `" + into + "` before the `select`, and let both cases send the variable that holds it: `var " + next + " " + into + " = " + c.text(m.value) + "`"
+			} else if c.cloneable(c.info.TypeOf[m.value]) {
+				help += ", or give each a value of its own: `var " + next + " " + into + " = clone(" + c.text(m.value) + ")` before the `select`"
+			}
+			missing := "this case would find nothing in it"
+			if mine, _ := c.fieldsTo(m.value); true {
+				if theirs, _ := c.fieldsTo(op.B); len(theirs) < len(mine) {
+					missing = "this case would send it without " + name
+				}
+			}
+			c.report(diag.Diagnostic{
+				Code:    diag.SelectLoses,
+				Message: name + " is made into " + c.a(m.elem) + " for one case, and another case of this `select` sends `" + c.text(op.B) + "`",
+				Primary: diag.Label{Span: c.span(m.value), Text: "made into " + c.a(m.elem) + " before the choice, and given back where another case is taken"},
+				Related: []diag.Label{{Span: c.span(op.B), Text: missing}},
+				Notes:   []string{"a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away"},
+				Help:    []string{help},
+			})
+			break
+		}
+	}
 }
 
 // absentSent reports an optional of a move type that a case sends where its value would first be
@@ -467,7 +607,8 @@ func (c *checker) selectStmt(node int32, label string) {
 	c.targets = append(c.targets, target{node: node, label: label, fn: c.fn})
 	defaultAt := int32(0)
 	around, sent := c.leaving, c.leaving
-	outer := c.around
+	outer, before := c.around, c.madeSends
+	made := []madeSend{}
 	c.around = around
 	for i := 0; i < c.tree.ListLen(n.A); i++ {
 		clause := c.tree.ListAt(n.A, i)
@@ -484,8 +625,9 @@ func (c *checker) selectStmt(node int32, label string) {
 		case cn.Flag&syntax.FlagDefault != 0:
 			defaultAt = clause
 		case cn.A != 0:
-			c.leaving = sent
+			c.leaving, c.madeSends = sent, []madeSend{}
 			c.commCase(cn.A)
+			made = append(made, c.madeSends...)
 			if c.tree.Node(cn.A).Kind == syntax.NodeSend {
 				sent = c.leaving
 			}
@@ -494,7 +636,8 @@ func (c *checker) selectStmt(node int32, label string) {
 		c.stmtList(cn.B)
 		c.closeScope()
 	}
-	c.around = outer
+	c.around, c.madeSends = outer, before
+	c.madeTwice(node, made)
 	c.leaveTarget()
 }
 

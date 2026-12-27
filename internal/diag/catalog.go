@@ -8500,6 +8500,21 @@ Take it out before the select, and send the variable:
 
 The variable next is an optional here. Where it is none its case is left out, and where the
 case is taken the value goes and leaves none in it.
+
+A variable may also be sent as a value of another type, as a Failure is on a chan error. The
+error is made of it before the choice, and the variable has its value again where another
+case is taken. That asks for three things. The type that it had can be found again in what
+is made of it, which is not so for an interface value or a type parameter that becomes
+another interface value. One case alone sends the variable, though another one may send
+another field of it. And no borrow of the variable from before the select is used after it,
+since the value was away for a while: borrow it again in the body of a case. For the first
+two, the value of the other type is made before the select:
+
+    var next error = e
+    select {
+    case errs <- next:
+    case more <- next:
+    }
 `},
 	{SelectBreak, "a break without a label leaves only the select", `
 A break without a label leaves the innermost for, switch or select around it, as in Go. In

@@ -1,21 +1,106 @@
 error[E1603]: `e` would be lost where another case is taken
-  at fail/select_value_made_into_another_type.cb:13:15
+  at fail/select_value_made_into_another_type.cb:24:15
    |
-13 |     case errs <- e:
-   |          ~~~~ carries `error`, and `e` is a `Lost`
+24 |     case errs <- e:
+   |          ~~~~ carries `error`, and `e` is an `E`
    |                  ^ made into an `error` before the choice, whichever case it falls on
    |
-note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. That needs a variable of the type that the channel carries
+note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. The `E` that it was cannot be found again in the `error` that is made of it
 help: make the `error` before the `select`, and send the variable that holds it: `var next error = e`, then `case errs <- next:`
 
-error[E1603]: `ids` would be lost where another case is taken
-  at fail/select_value_made_into_another_type.cb:14:16
+error[E1603]: `job` would be lost where another case is taken
+  at fail/select_value_made_into_another_type.cb:33:15
    |
-14 |     case lists <- ids:
-   |          ~~~~~ carries `[]int?`, and `ids` is a `[]int`
-   |                   ^^^ made into a `[]int?` before the choice, whichever case it falls on
+33 |     case jobs <- job:
+   |          ~~~~ carries `(once func())?`, and `job` is a `func()`
+   |                  ^^^ made into a `(once func())?` before the choice, whichever case it falls on
    |
-note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. That needs a variable of the type that the channel carries
-help: make the `[]int?` before the `select`, and send the variable that holds it: `var next []int? = ids`, then `case lists <- next:`
+note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. The `func()` that it was cannot be found again in the `(once func())?` that is made of it
+help: make the `(once func())?` before the `select`, and send the variable that holds it: `var next (once func())? = job`, then `case jobs <- next:`
 
-cb: found 2 errors; run `cb explain E1603` to read more about the first
+error[E1603]: `a` is made into an `error` for one case, and another case of this `select` sends `a`
+  at fail/select_value_made_into_another_type.cb:44:15
+   |
+44 |     case errs <- a:
+   |                  ^ made into an `error` before the choice, and given back where another case is taken
+45 |     case more <- a:
+   |                  ~ this case would find nothing in it
+   |
+note: a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away
+help: make the `error` before the `select`, and let both cases send the variable that holds it: `var made error = a`
+
+error[E1603]: `b` is made into an `error` for one case, and another case of this `select` sends `b`
+  at fail/select_value_made_into_another_type.cb:47:15
+   |
+46 |     case plain <- b:
+   |                   ~ this case would find nothing in it
+47 |     case errs <- b:
+   |                  ^ made into an `error` before the choice, and given back where another case is taken
+   |
+note: a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away
+help: let one case alone send `b`, or give each a value of its own: `var made error = clone(b)` before the `select`
+
+error[E1603]: `*held` would be lost where another case is taken
+  at fail/select_value_made_into_another_type.cb:53:15
+   |
+53 |     case errs <- *held:
+   |          ~~~~ carries `error`, and `*held` is a `Lost`
+   |                  ^^^^^ made into an `error` before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. A variable and a field of one get their value back there; `*held` is neither
+help: make the `error` before the `select`, and send the variable that holds it: `var made error = *held`, then `case errs <- made:`
+
+error[E1603]: `next.lost` is made into an `error` for one case, and another case of this `select` sends `next`
+  at fail/select_value_made_into_another_type.cb:54:15
+   |
+54 |     case errs <- next.lost:
+   |                  ^^^^^^^^^ made into an `error` before the choice, and given back where another case is taken
+55 |     case more <- next:
+   |                  ~~~~ this case would send it without `next.lost`
+   |
+note: a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away
+help: let one case alone send `next.lost`, or give each a value of its own: `var made error = clone(next.lost)` before the `select`
+
+error[E1603]: `next` is made into an `error` for one case, and another case of this `select` sends `next.lists[0]`
+  at fail/select_value_made_into_another_type.cb:60:15
+   |
+60 |     case errs <- next:
+   |                  ^^^^ made into an `error` before the choice, and given back where another case is taken
+61 |     case lists <- next.lists[0]:
+   |                   ~~~~~~~~~~~~~ this case would find nothing in it
+   |
+note: a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away
+help: let one case alone send `next`, or give each a value of its own: `var made error = clone(next)` before the `select`
+
+error[E1603]: `Names(names)` would be lost where another case is taken
+  at fail/select_value_made_into_another_type.cb:65:15
+   |
+65 |     case errs <- Names(names):
+   |          ~~~~ carries `error`, and `Names(names)` is a `Names`
+   |                  ^^^^^^^^^^^^ made into an `error` before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. A variable and a field of one get their value back there; `Names(names)` is neither
+help: make the `error` before the `select`, and send the variable that holds it: `var made error = Names(names)`, then `case errs <- made:`
+
+error[E1603]: `Lost(gone)` would be lost where another case is taken
+  at fail/select_value_made_into_another_type.cb:66:15
+   |
+66 |     case more <- Lost(gone):
+   |          ~~~~ carries `error`, and `Lost(gone)` is a `Lost`
+   |                  ^^^^^^^^^^ made into an `error` before the choice, whichever case it falls on
+   |
+note: a variable that a case sends is given away only where that case is taken, and with every other case it holds its value. A variable and a field of one get their value back there; `Lost(gone)` is neither
+help: make the `error` before the `select`, and send the variable that holds it: `var made error = Lost(gone)`, then `case more <- made:`
+
+error[E1603]: `b` is made into an `error` for one case, and another case of this `select` sends `b.limit`
+  at fail/select_value_made_into_another_type.cb:85:15
+   |
+85 |     case errs <- b:
+   |                  ^ made into an `error` before the choice, and given back where another case is taken
+86 |     case maybe <- b.limit:
+   |                   ~~~~~~~ this case would find nothing in it
+   |
+note: a variable may stand in several cases where each sends it as it is: only the case that is taken gives it away
+help: let one case alone send `b`, or give each a value of its own: `var next error = clone(b)` before the `select`
+
+cb: found 10 errors; run `cb explain E1603` to read more about the first

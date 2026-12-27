@@ -6,13 +6,83 @@ type Lost struct {
 
 func (l Lost) Error() string { return l.names[0] }
 
-func main() {
-	errs, lists, stop := make(chan error, 1), make(chan ([]int?), 1), make(chan int, 1)
-	e, ids := Lost{names: []string{"a"}}, []int{1, 2}
+type Pair struct {
+	lost  Lost
+	lists []([]int?)
+}
+
+func (p Pair) Error() string { return "pair" }
+
+type Names []string
+
+func (n Names) Error() string { return n[0] }
+
+type Gone Lost
+
+func offer[E error](errs chan error, e sink E, stop chan int) {
 	select {
 	case errs <- e:
-	case lists <- ids:
 	case <-stop:
-		println(e.names[0], len(ids))
+	}
+}
+
+func calls(jobs chan ((once func())?), lists chan ([]int?), stop chan int) {
+	ids := []int{1, 2}
+	job := func() { println(len(ids)) }
+	select {
+	case jobs <- job:
+	case <-stop:
+	}
+}
+
+func main() {
+	errs, more, plain, stop := make(chan error, 1), make(chan error, 1), make(chan Lost, 1), make(chan int, 1)
+	offer(errs, Lost{names: []string{"a"}}, stop)
+	calls(make(chan ((once func())?)), make(chan ([]int?)), stop)
+	a, b := Lost{names: []string{"a"}}, Lost{names: []string{"b"}}
+	select {
+	case errs <- a:
+	case more <- a:
+	case plain <- b:
+	case errs <- b:
+	case <-stop:
+	}
+	held, next := new(Lost{names: []string{"c"}}), Pair{lost: Lost{names: []string{"d"}}, lists: []([]int?){[]int{1}}}
+	lists := make(chan []int, 1)
+	select {
+	case errs <- *held:
+	case errs <- next.lost:
+	case more <- next:
+	case lists <- next.lists[0]:
+	case <-stop:
+	}
+	select {
+	case errs <- next:
+	case lists <- next.lists[0]:
+	}
+	names, gone := []string{"e"}, Gone{names: []string{"f"}}
+	select {
+	case errs <- Names(names):
+	case more <- Lost(gone):
+	case <-stop:
+	}
+	absent()
+}
+
+type Both struct {
+	names []string
+	limit int?
+}
+
+func (b Both) Error() string { return b.names[0] }
+
+// A channel that may be absent carries what its case takes out of an optional as any other does.
+func absent() {
+	errs, ints := make(chan error), make(chan int, 1)
+	var maybe (chan int)? = ints
+	b := Both{names: []string{"g"}, limit: 9}
+	select {
+	case errs <- b:
+	case maybe <- b.limit:
 	}
 }

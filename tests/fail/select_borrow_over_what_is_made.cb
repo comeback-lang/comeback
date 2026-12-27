@@ -1,0 +1,68 @@
+package main
+
+type Lost struct {
+	names []string
+}
+
+func (l Lost) Error() string { return l.names[0] }
+
+func lost(name string) Lost { return Lost{names: []string{name, "x"}} }
+
+func grow(l inout Lost) int {
+	l.names = append(l.names, "y")
+	return 1
+}
+
+// The error is made of the variable before the choice, so a borrow from before does not last.
+func borrows(errs chan error, stop chan int) {
+	a := lost("a")
+	p := &a
+	select {
+	case errs <- a:
+	case <-stop:
+		println(p.names[0])
+	}
+	b := lost("b")
+	head := b.names[:1]
+	select {
+	case errs <- b:
+	default:
+		println(len(head))
+	}
+	c := lost("c")
+	show := func() { println(c.names[0]) }
+	select {
+	case errs <- c:
+	case <-stop:
+		show()
+	}
+	// Here nothing of it is used afterwards.
+	d := lost("d")
+	q := &d
+	println(q.names[0])
+	select {
+	case errs <- d:
+	case <-stop:
+		println(d.names[0])
+	}
+}
+
+// Nor may what a later case works out change the variable.
+func changes(errs chan error, ints chan int, off int?) {
+	a := lost("a")
+	select {
+	case errs <- a:
+	case ints <- off or { a = lost("other"); 3 }:
+	}
+	b := lost("b")
+	select {
+	case errs <- b:
+	case ints <- grow(&b):
+	}
+}
+
+func main() {
+	errs, stop := make(chan error, 9), make(chan int, 9)
+	borrows(errs, stop)
+	changes(errs, stop, none)
+}

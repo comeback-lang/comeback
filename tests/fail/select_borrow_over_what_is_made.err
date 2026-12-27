@@ -1,0 +1,71 @@
+error[E0811]: `a` leaves its place before the `select` has chosen, while `p` borrows from it
+  at fail/select_borrow_over_what_is_made.cb:21:15
+   |
+19 |     p := &a
+   |          ~~ `p` borrows `a` here
+20 |     select {
+21 |     case errs <- a:
+   |                  ^ the `error` that this case sends is made of `a` before the choice
+22 |     case <-stop:
+23 |         println(p.names[0])
+   |                 ~~~~~~~~~~ `p` is used here, after that
+   |
+note: a case that sends a variable as a value of another type has that value made before one of the cases is chosen. With every other case the variable gets its value back, and a borrow that was made before does not lead to it any more
+help: borrow `a` in the body of the case that needs it
+help: or use `p` for the last time before the `select`
+
+error[E0811]: `b` leaves its place before the `select` has chosen, while `head` borrows from it
+  at fail/select_borrow_over_what_is_made.cb:28:15
+   |
+26 |     head := b.names[:1]
+   |             ~~~~~~~~~~~ `head` borrows from `b` here
+27 |     select {
+28 |     case errs <- b:
+   |                  ^ the `error` that this case sends is made of `b` before the choice
+29 |     default:
+30 |         println(len(head))
+   |                     ~~~~ `head` is used here, after that
+   |
+note: a case that sends a variable as a value of another type has that value made before one of the cases is chosen. With every other case the variable gets its value back, and a borrow that was made before does not lead to it any more
+help: borrow `b` in the body of the case that needs it
+help: or use `head` for the last time before the `select`
+
+error[E0811]: `c` leaves its place before the `select` has chosen, while `show` captures it
+  at fail/select_borrow_over_what_is_made.cb:35:15
+   |
+33 |     show := func() { println(c.names[0]) }
+   |                              ~~~~~~~ the function literal uses `c.names` here
+34 |     select {
+35 |     case errs <- c:
+   |                  ^ the `error` that this case sends is made of `c` before the choice
+36 |     case <-stop:
+37 |         show()
+   |         ~~~~~~ `show` is used here, after that
+   |
+note: a case that sends a variable as a value of another type has that value made before one of the cases is chosen. With every other case the variable gets its value back, and a borrow that was made before does not lead to it any more
+help: borrow `c` in the body of the case that needs it
+help: or use `show` for the last time before the `select`
+
+error[E0810]: `a` is changed before the `select` has chosen, and a case sends `a`
+  at fail/select_borrow_over_what_is_made.cb:55:24
+   |
+54 |     case errs <- a:
+   |                  ~ what `a` holds is sent where this case is taken
+55 |     case ints <- off or { a = lost("other"); 3 }:
+   |                           ^^^^^^^^^^^^^^^^^ `a` is changed here
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+error[E0810]: `b` is lent for writing before the `select` has chosen, and a case sends `b`
+  at fail/select_borrow_over_what_is_made.cb:60:20
+   |
+59 |     case errs <- b:
+   |                  ~ what `b` holds is sent where this case is taken
+60 |     case ints <- grow(&b):
+   |                       ^^ `b` is lent for writing here: the call may change it
+   |
+note: every channel and every value of a `select` is worked out before one of its cases is chosen, and what a case sends stays in its place until that case is taken
+help: do this before the `select`, or in the body of a case
+
+cb: found 5 errors; run `cb explain E0811` to read more about the first

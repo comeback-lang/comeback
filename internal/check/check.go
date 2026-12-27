@@ -806,6 +806,8 @@ type checker struct {
 	leaving []reached
 	// around is what leaving was before the `select` whose cases are being checked.
 	around []reached
+	// madeSends has the variables that the cases of a `select` send as values of another type.
+	madeSends []madeSend
 
 	scopes   []scope
 	universe int32

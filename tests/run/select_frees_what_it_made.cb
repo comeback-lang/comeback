@@ -1,0 +1,75 @@
+package main
+
+// What a case makes of a variable is freed once, by whoever has it in the end: the variable, the
+// channel, or the `select` that a panic leaves.
+type File struct {
+	name string
+	data []int
+}
+
+func (f inout File) cleanup() {
+	println("closing", f.name)
+}
+
+type Broken struct {
+	file File
+	at   int
+}
+
+func (b Broken) Error() string {
+	return "broken " + b.file.name
+}
+
+func broken(name string) Broken {
+	return Broken{file: File{name: name, data: []int{1, 2}}, at: len(name)}
+}
+
+func keep(errs chan error, any1 chan any) {
+	a, b := broken("a"), broken("bb")
+	for i := range 3 {
+		select {
+		case errs <- a:
+			return
+		case any1 <- b:
+			return
+		default:
+			println("kept", i, a.file.name, b.at, len(b.file.data))
+		}
+	}
+	println("leaving")
+}
+
+func onClosed(errs chan error, any1 chan any) {
+	defer func() {
+		println("recovered:", recover() != none)
+	}()
+	c, d := broken("closed"), broken("other")
+	select {
+	case errs <- c:
+		println("sent")
+	case any1 <- d:
+		println("sent")
+	}
+}
+
+func main() {
+	keep(make(chan error), make(chan any))
+
+	errs := make(chan error, 1)
+	e := broken("sent")
+	select {
+	case errs <- e:
+		println("handed over")
+	case <-make(chan int):
+		println(e.at)
+	}
+	if got := <-errs {
+		println(got.Error())
+	}
+	println("done with it")
+
+	gone := make(chan error)
+	close(gone)
+	onClosed(gone, make(chan any))
+	println("end")
+}
