@@ -136,14 +136,21 @@ func (c *checker) promisedOnce(node int32, use uint8, wanted types.Type) (promis
 	if c.onceArg == node {
 		return true, true
 	}
-	if wanted != types.Invalid {
+	if wanted != types.Invalid && !c.givenAsItIs(node) {
 		if T.Under(wanted) == types.KindOptional {
 			wanted = T.Elem(T.Underlying(wanted))
 		}
 		return T.IsOnce(wanted), T.IsOnce(wanted) || T.Under(wanted) == types.KindInterface
 	}
 	// One that is deferred has a rule of its own: see mayGive.
-	return false, c.litArg != node && use != useLent && c.deferring != node
+	return false, (c.litArg != node || c.givenAsItIs(node)) && use != useLent && c.deferring != node
+}
+
+// givenAsItIs reports whether the argument at node is given to a `sink` parameter whose type is a type
+// parameter, as `x sink T` is: T is the type of the function then, also that of a `once func`.
+func (c *checker) givenAsItIs(node int32) bool {
+	p := c.info.Objects[c.argFor]
+	return c.litArg == node && c.argFor != 0 && p.Mode == types.ModeSink && c.info.Types.Kind(p.Type) == types.KindParam
 }
 
 // mayGive reports whether the body that is being checked may give away a variable of a
@@ -350,16 +357,33 @@ func (c *checker) onceWanted() []string {
 	if fi < 0 || !c.info.Funcs[fi].Lit || c.info.Funcs[fi].Loop || c.info.Funcs[fi].GivenFor == 0 {
 		return []string{}
 	}
-	p := c.info.Objects[c.info.Funcs[fi].GivenFor]
-	if p.Ident == 0 || p.Name == "" || p.Name == "_" || p.Func < 0 || c.info.Funcs[p.Func].Pkg != c.at || c.info.Types.Under(p.Type) != types.KindFunc {
+	help := c.onceParam(c.info.Funcs[fi].GivenFor)
+	if help == "" {
 		return []string{}
+	}
+	return []string{help + ": a literal that is given for it may give away what it captured"}
+}
+
+// onceParam returns the help for a function that is given for a parameter of a function type, where
+// that could promise to call it once, and "" where the program declares no such parameter.
+func (c *checker) onceParam(param int32) string {
+	p := c.info.Objects[param]
+	if p.Ident == 0 || p.Name == "" || p.Name == "_" || p.Func < 0 || c.info.Funcs[p.Func].Pkg != c.at || c.info.Types.Under(p.Type) != types.KindFunc {
+		return ""
 	}
 	to := c.info.Funcs[p.Func].Name
 	if to == "" {
-		return []string{}
+		return ""
 	}
 	form := c.typeName(c.info.Types.Once(c.info.Types.Underlying(p.Type)))
-	return []string{"if `" + to + "` calls `" + p.Name + "` at most once, declare the parameter `" + p.Name + " " + sinkWord(p) + form + "`: a literal that is given for it may give away what it captured"}
+	if f := c.info.Funcs[p.Func]; f.Of != 0 {
+		for i, at := range f.Params {
+			if at == param && c.info.Types.Kind(c.info.Objects[c.info.Funcs[f.Of-1].Params[i]].Type) == types.KindParam {
+				return "the type of `" + p.Name + "` is the type argument: with `" + form + "` there, the call takes a function that is called at most once"
+			}
+		}
+	}
+	return "if `" + to + "` calls `" + p.Name + "` at most once, declare the parameter `" + p.Name + " " + sinkWord(p) + form + "`"
 }
 
 // onceInstead returns the help for a function literal that a variable is declared with, which

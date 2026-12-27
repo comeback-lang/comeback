@@ -102,7 +102,17 @@ var onceRules = []bodyRule{
 			{"once_literal_gives_captures_away", "run(func() { eat(*p) })"}, {"once_called_and_given_on", "m.Lock(func(v inout map[string]File) { v[\"k\"] = f })"},
 			{"once_in_generic_code", "keep(func() { take(x, say) })"}, {"once_held_by_a_variable", "f := func() { eat(x); n++ }"}, {"once_held_by_a_variable", "outer := func() {"}, {"once_func_is_not_made_by_reading", "return (o or { return -1 })[0]"}, {"once_func_is_not_made_by_reading", "range o or { return -1 }"}, {"once_func_is_not_made_by_reading", "len(n.(Words) or { return -1 })"},
 		},
-		fails: []string{"once_literal_for_a_plain_func", "once_literal_gives_what_it_cannot", "once_literal_held_first", "once_method_value_that_consumes"},
+		fails: []string{"once_literal_for_a_plain_func", "once_literal_gives_what_it_cannot", "once_literal_held_first"},
+	},
+	{
+		section: onceLiteral, rule: "The method value of a method that consumes its receiver is a `once func`, also of an interface value and of a union. It takes the receiver over where it is written, from where a call of the method could. Of a copied receiver it is a function that may be called again",
+		accepts: []use{
+			{"once_method_values_that_consume", "run(f.Close)"}, {"once_method_values_that_consume", "defer run(f.Close)"}, {"once_method_values_that_consume", "var g once func() = f.Close"}, {"once_method_values_that_consume", "println(ask(f.Finish))"},
+			{"once_method_values_that_consume", "run(open(\"h\").Close)"}, {"once_method_values_that_consume", "jobs = append(jobs, open(\"l\").Close)"}, {"once_method_values_that_consume", "g := d.Close"}, {"once_method_values_that_consume", "run(p.a.Close)"},
+			{"once_method_values_that_consume", "var f func() = x.Print"}, {"once_method_values_that_consume", "println(take(b.Take).name)"}, {"once_method_value_for_a_goroutine", "go work(f.Close, done)"},
+			{"once_func_for_a_type_parameter", "first := keep(a.Close)"}, {"once_func_for_a_type_parameter", "second := keep(func() { eat(d) })"},
+		},
+		fails: []string{"once_method_value_that_consumes", "once_method_value_owns_its_receiver"},
 	},
 	{
 		section: onceLiteral, rule: "A literal that is called where it stands is called once, and may give away what it captured as well. An `or` of which it only reads a part takes nothing out",

@@ -1350,42 +1350,9 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		c.sharedReceiver(n.A, by, "`"+name+"` consumes its receiver", diag.Label{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"})
 		return invalid()
 	}
-	once := c.onceArg == c.strip(node) || c.forNode == c.strip(node) && c.forType != types.Invalid && c.holdsOnce(c.forType)
-	if mode == types.ModeSink {
-		d := diag.Diagnostic{
-			Code:    diag.MovedOutOfPlace,
-			Message: "`" + c.text(node) + "` cannot be used as a value: `" + name + "` consumes its receiver, and a function value may be called more than once",
-			Primary: diag.Label{Span: c.span(node), Text: "each call would give `" + c.text(n.A) + "` away again"},
-			Notes:   []string{"a method value is a function that holds its receiver; a method with a `sink` receiver takes the receiver over when it is called, and a second call would find nothing"},
-			Help:    []string{"call the method where the value is given away: `" + c.text(node) + pick(len(c.info.Funcs[fi].Params) == 0, "()", "(...)") + "`, or wrap the call in a function literal that takes the value as a `sink` parameter"},
-		}
-		switch decl := c.info.Funcs[fi].Decl; {
-		case c.declOf(fi) != 0 && c.tree.Node(c.declOf(fi)).D != 0:
-			d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(c.declOf(fi)).D).B), Text: "`" + name + "` takes its receiver by `sink`"}}
-		case decl != 0 && c.tree.Node(decl).Kind == syntax.NodeMethodSpec:
-			// A method that an interface lists: the interface says what a call does.
-			d.Notes = []string{"a method value is a function that holds the value its method is called on; a method that an interface lists as `sink` takes that value over when it is called, and a second call would find nothing"}
-			d.Related = []diag.Label{{Span: c.span(decl), Text: "the interface lists `" + name + "` as `sink`: a call consumes the value"}}
-		}
-		if once {
-			// A literal may give the value away there: it is called at most once.
-			d.Message = "`" + c.text(node) + "` cannot be used as a value: `" + name + "` consumes its receiver, and a method value never gives away what it holds"
-			d.Primary.Text = "a method value would keep `" + c.text(n.A) + "`, and the call needs to take it"
-			d.Notes = []string{"a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured"}
-			d.Help = []string{"write a function literal that calls the method: it takes `" + c.text(n.A) + "` over"}
-			f := c.info.Funcs[fi]
-			switch {
-			case !c.givesAway(x):
-				d.Help = []string{"take the value over first, as a `sink` parameter does, and write a function literal that calls the method"}
-				if c.cloneable(x.typ) {
-					d.Help = []string{"write a function literal that calls the method on a copy: `func() { clone(" + c.text(n.A) + ")." + name + pick(len(f.Params) == 0, "()", "(...)") + " }`"}
-				}
-			case len(f.Params) == 0 && len(f.Results) == 0:
-				d.Help = []string{}
-				d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: "func() { " + c.text(node) + "() }", Text: "write a function literal that calls the method: it takes `" + c.text(n.A) + "` over"}}
-			}
-		}
-		c.report(d)
+	gives := mode == types.ModeSink && !c.info.Types.IsCopy(c.selfType(x.typ))
+	if gives && !c.calledAtMostOnce(node, use) {
+		c.notOnce(node, fi)
 		return invalid()
 	}
 	if sig == types.Invalid {
@@ -1404,6 +1371,14 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 	if of := c.info.Funcs[fi].Of; of != 0 {
 		// An instance used as a value: its template is written under a function type.
 		c.asValue[of-1] = true
+	}
+	if gives {
+		// The function value takes the receiver over where it is written, as a call of the
+		// method would, and gives it to the one call.
+		if !c.receiver(node, x, c.info.Selections[c.info.Sel[node]]) {
+			return invalid()
+		}
+		return operand{mode: modeValue, typ: c.info.Types.Once(sig)}
 	}
 	// The method value of a variable, held in a new local: it borrows the receiver
 	// for as long as the local is only called or lent, like a literal held that way.
@@ -1452,6 +1427,57 @@ func (c *checker) methodValue(node int32, x operand, mode types.Mode, sig types.
 		}
 	}
 	return operand{mode: modeValue, typ: sig}
+}
+
+// selfType returns the type of what a method is called on, for an operand of the type t: what a
+// pointer leads to, and every other value itself.
+func (c *checker) selfType(t types.Type) types.Type {
+	if T := &c.info.Types; T.Points(t) || T.Under(t) == types.KindRaw {
+		return T.Elem(T.Underlying(t))
+	}
+	return t
+}
+
+// calledAtMostOnce reports whether the method value written at node, which is used as use says, may
+// be a `once func`: where one is asked for, and where nothing says which type it has to be.
+func (c *checker) calledAtMostOnce(node int32, use uint8) bool {
+	wanted := types.Invalid
+	if c.forNode == c.strip(node) {
+		wanted = c.forType
+	}
+	_, may := c.promisedOnce(c.strip(node), use, wanted)
+	return may
+}
+
+// notOnce reports the method value written at node, of the method fi that consumes its receiver, where
+// a function is asked for that may be called more than once.
+func (c *checker) notOnce(node int32, fi int32) {
+	n := c.tree.Node(node)
+	name := c.tree.Name(n.B)
+	f := c.info.Funcs[fi]
+	d := diag.Diagnostic{
+		Code:    diag.MovedOutOfPlace,
+		Message: "`" + c.text(node) + "` cannot be used here: `" + name + "` consumes its receiver, and the function that is asked for may be called more than once",
+		Primary: diag.Label{Span: c.span(node), Text: "each call would give `" + c.text(n.A) + "` away again"},
+		Notes:   []string{"a method value is a function that holds its receiver. One of a method with a `sink` receiver gives the receiver to the method when it is called, and a second call would find nothing: so it is a `once func`, which is called at most once"},
+		Help:    []string{},
+	}
+	switch decl := c.declOf(fi); {
+	case decl != 0 && c.tree.Node(decl).D != 0:
+		d.Related = []diag.Label{{Span: c.span(c.tree.Node(c.tree.Node(decl).D).B), Text: "`" + name + "` takes its receiver by `sink`"}}
+	case f.Decl != 0 && c.tree.Node(f.Decl).Kind == syntax.NodeMethodSpec:
+		// A method that an interface lists: the interface says what a call does.
+		d.Related = []diag.Label{{Span: c.span(f.Decl), Text: "the interface lists `" + name + "` as `sink`: a call consumes the value"}}
+	}
+	if c.litArg == c.strip(node) && c.argFor != 0 {
+		if help := c.onceParam(c.argFor); help != "" {
+			d.Help = append(d.Help, help)
+		}
+	} else if T := &c.info.Types; c.forNode == c.strip(node) && T.Kind(T.Underlying(c.forType)) == types.KindFunc {
+		d.Help = append(d.Help, "a place for a function that is called at most once has the type `"+c.typeName(T.Once(T.Underlying(c.forType)))+"`")
+	}
+	d.Help = append(d.Help, "call the method where the value is given away: `"+c.text(node)+pick(len(f.Params) == 0, "()", "(...)")+"`")
+	c.report(d)
 }
 
 // fieldKept checks the method value written at node that owns its receiver, a value of the type t. A

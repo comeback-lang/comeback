@@ -110,6 +110,19 @@ func (k kept) what() string {
 	return "literal"
 }
 
+// givesReceiver reports whether the function behind a method value gives the receiver that the value
+// holds to the method: it takes the receiver out of its slot first.
+func givesReceiver(f mir.Func) bool {
+	for _, b := range f.Blocks {
+		for _, s := range b.Stmts {
+			if s.Kind == mir.StmtAssign && s.Rv == mir.RvReplace && !s.Base.Global && s.Base.Root == f.Params[0] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // methodOf returns the name of the method behind the function of a method value,
 // which is named `main.Counter.Add.value`.
 func methodOf(symbol string) string {
@@ -308,6 +321,11 @@ func (c *checker) held(fn int32, passed []mir.Arg, owning bool, span source.Span
 		// `inout`, Go's method value shares the variable: a copy here is one that
 		// every call changes.
 		if !owning || len(passed) == 0 || len(callee.Params) == 0 || passed[0].Pass != mir.PassCopy && passed[0].Pass != mir.PassMove {
+			return out
+		}
+		if givesReceiver(callee) {
+			// The receiver was given away where the value was made, as a call of the method
+			// gives it: what the variable is given later is another value, in Go as well.
 			return out
 		}
 		place, ok := rooted(passed[0].Value)

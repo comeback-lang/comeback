@@ -3417,7 +3417,11 @@ called at most once, so the literal may give away what it captured:
 
     s.Update(func(pages inout map[string][]byte) { pages[name] = page })
 
-The literal takes page over where it is written. In Update the parameter f can be called,
+The literal takes page over where it is written. The method value of a method with a sink
+receiver is a once func as well: run(f.Close) takes f over there, and gives it to Close
+when run calls it. Where a function is asked for that may be called again, it is this error.
+
+In Update the parameter f can be called,
 or given for another parameter that is declared once func, and nothing else: the caller
 only lends it, so it cannot be stored, and a function literal that may run more than once
 cannot call it.

@@ -1,0 +1,58 @@
+package main
+
+// The method value of a method that consumes its receiver owns the receiver from where it is written.
+
+type File struct {
+	name string
+	fd   []int
+}
+
+func (f sink File) Close() { println("close", f.name) }
+
+type Closer interface{ sink Close() }
+
+func open(name string) File { return File{name: name, fd: []int{1}} }
+
+func run(f once func()) { f() }
+
+func used() {
+	f := open("a")
+	run(f.Close)
+	println(f.name)
+}
+
+func calledTwice() {
+	g := open("b").Close
+	g()
+	g()
+}
+
+func inEachTurn() {
+	f := open("c")
+	for range 2 {
+		run(f.Close)
+	}
+}
+
+func ofAnInterface() {
+	var c Closer = open("d")
+	defer run(c.Close)
+	c.Close()
+}
+
+func ofAPart() {
+	type Pair struct{ a, b File }
+	p := Pair{a: open("e"), b: open("f")}
+	first := p.a.Close
+	q := p
+	first()
+	q.b.Close()
+}
+
+func main() {
+	used()
+	calledTwice()
+	inEachTurn()
+	ofAnInterface()
+	ofAPart()
+}

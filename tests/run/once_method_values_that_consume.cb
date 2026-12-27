@@ -1,0 +1,290 @@
+package main
+
+// The method value of a method with a `sink` receiver is a `once func`: it takes the receiver over
+// where it is written, gives it to the method when it is called, and frees it where it is never called.
+
+type File struct {
+	name string
+	fd   []int
+}
+
+func (f inout File) cleanup() {
+	println("cleanup", f.name, len(f.fd))
+}
+
+func (f sink File) Close() {
+	println("close", f.name)
+}
+
+func (f sink File) Finish(code int) int {
+	println("finish", f.name)
+	return code + len(f.fd)
+}
+
+func (f sink File) Rename(name string) File {
+	return File{name: name + f.name, fd: []int{1, 2, 3}}
+}
+
+func open(name string) File {
+	println("open", name)
+	return File{name: name, fd: []int{1}}
+}
+
+type Closer interface {
+	sink Close()
+	Size() int
+}
+
+func (f File) Size() int { return len(f.fd) }
+
+type Socket struct {
+	port []int
+}
+
+func (s Socket) Close() { println("socket", len(s.port)) }
+
+func (s Socket) Size() int { return 0 }
+
+type Either interface {
+	File | Socket
+	sink Close()
+}
+
+type Pair struct {
+	a File
+	b File
+}
+
+func run(f once func()) { f() }
+
+func skip(f once func()) { println("skipped") }
+
+func keep(f sink once func()) once func() { return f }
+
+func ask(f once func(int) int) int { return f(3) }
+
+func change(f once func(string) File) File { return f("new ") }
+
+func given() {
+	f := open("a")
+	run(f.Close)
+	println("end")
+}
+
+func deferred() {
+	f := open("b")
+	defer run(f.Close)
+	println("body")
+}
+
+func declared() {
+	f := open("c")
+	var g once func() = f.Close
+	println("made")
+	g()
+	println("end")
+}
+
+func withResults() {
+	f := open("d")
+	println(ask(f.Finish))
+	g := open("g")
+	println(change(g.Rename).name)
+}
+
+func held() {
+	f := open("e")
+	g := f.Close
+	println("made")
+	g()
+	println("end")
+}
+
+func neverCalled() {
+	f := open("f")
+	g := f.Close
+	println("never called")
+	if false {
+		g()
+	}
+}
+
+func skipped() {
+	f := open("g")
+	skip(f.Close)
+	println("end")
+}
+
+func ofACall() {
+	run(open("h").Close)
+	g := open("i").Close
+	println("made")
+	g()
+}
+
+func kept() {
+	k := keep(open("k").Close)
+	println("kept")
+	k()
+	jobs := [](once func()){}
+	jobs = append(jobs, open("l").Close)
+	jobs = append(jobs, open("m").Close)
+	println("in a slice")
+	for len(jobs) > 0 {
+		j := pop(&jobs) or { return }
+		j()
+	}
+}
+
+func ofAnInterface() {
+	var c Closer = open("j")
+	run(c.Close)
+	var d Closer = open("d")
+	g := d.Close
+	println("made")
+	g()
+	var e Closer = open("e")
+	h := e.Close
+	skip(h)
+	println("end")
+}
+
+func ofAUnion() {
+	var u Either = open("u")
+	run(u.Close)
+	var v Either = Socket{port: []int{1, 2}}
+	g := v.Close
+	g()
+	var w Either = open("w")
+	h := w.Close
+	skip(h)
+	println("end")
+}
+
+func ofAField() {
+	p := Pair{a: open("pa"), b: open("pb")}
+	run(p.a.Close)
+	println("between")
+	g := p.b.Close
+	g()
+	println("end")
+}
+
+func throughAPointer() {
+	p := new(File{name: "n", fd: []int{4}})
+	run(p.Close)
+	println("end")
+}
+
+func inALiteral() {
+	f := open("p")
+	func() {
+		run(f.Close)
+	}()
+	println("end")
+}
+
+func inALoop() {
+	for i := range 2 {
+		f := open("q")
+		g := f.Close
+		if i == 1 {
+			g()
+		}
+		println("turn")
+	}
+}
+
+func inAnOptional() {
+	var o (once func())? = open("r").Close
+	(o or { return })()
+	println("end")
+}
+
+type Number struct{ n int }
+
+func (n sink Number) Print() { println(n.n) }
+
+// A receiver of a copied type is copied: such a value may be called any number of times.
+func ofACopiedType() {
+	x := Number{n: 7}
+	var f func() = x.Print
+	f()
+	f()
+	x.n++
+	println(x.n)
+}
+
+func throughAny[T Closer](v sink T) once func() { return v.Close }
+
+func generic() {
+	run(throughAny(open("t")))
+	g := throughAny(Socket{port: []int{1}})
+	g()
+}
+
+type Box[T unshared] struct{ v T }
+
+func (b sink Box[T]) Take() T { return b.v }
+
+func take[T unshared](f once func() T) T { return f() }
+
+func ofAnInstance() {
+	b := Box[File]{v: open("x")}
+	println(take(b.Take).name)
+	n := Box[int]{v: 5}
+	println(take(n.Take))
+}
+
+func givenBack() {
+	f := open("first")
+	run(f.Close)
+	f = open("second")
+	println(f.name)
+	defer run(f.Close)
+	f = open("third")
+	println(f.name)
+}
+
+func main() {
+	println("-- given")
+	given()
+	println("-- deferred")
+	deferred()
+	println("-- declared")
+	declared()
+	println("-- withResults")
+	withResults()
+	println("-- held")
+	held()
+	println("-- neverCalled")
+	neverCalled()
+	println("-- skipped")
+	skipped()
+	println("-- ofACall")
+	ofACall()
+	println("-- kept")
+	kept()
+	println("-- ofAnInterface")
+	ofAnInterface()
+	println("-- ofAUnion")
+	ofAUnion()
+	println("-- ofAField")
+	ofAField()
+	println("-- throughAPointer")
+	throughAPointer()
+	println("-- inALiteral")
+	inALiteral()
+	println("-- inALoop")
+	inALoop()
+	println("-- inAnOptional")
+	inAnOptional()
+	println("-- ofACopiedType")
+	ofACopiedType()
+	println("-- generic")
+	generic()
+	println("-- ofAnInstance")
+	ofAnInstance()
+	println("-- givenBack")
+	givenBack()
+}

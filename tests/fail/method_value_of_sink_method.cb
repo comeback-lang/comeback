@@ -1,11 +1,28 @@
 package main
 
-type File struct{ fd int }
+// A method value that gives its receiver away is a `once func`, and none is asked for here.
 
-func (f sink File) Close() int { return f.fd }
+type File struct{ fd []int }
+
+func (f sink File) Close() int { return len(f.fd) }
+
+func twice(f func() int) int { return f() + f() }
+
+type Hooks struct{ last func() int }
+
+func open(n int) File { return File{fd: []int{n}} }
+
+func keep[T any](x sink T) T { return x }
 
 func main() {
-	f := File{fd: 3}
-	done := f.Close
+	f := File{fd: []int{3}}
+	var done func() int = f.Close
 	println(done())
+	g := File{fd: []int{3}}
+	println(twice(g.Close))
+	h := Hooks{last: g.Close}
+	println(h.last())
+	println(twice(open(4).Close))
+	again := keep[func() int](open(5).Close)
+	println(again())
 }

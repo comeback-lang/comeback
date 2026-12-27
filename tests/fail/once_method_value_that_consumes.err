@@ -1,79 +1,73 @@
-error[E0701]: `job.start` cannot be used as a value: `start` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:26:27
+error[E0410]: `start` consumes its receiver, but the parameter `job` is read only
+  at fail/once_method_value_that_consumes.cb:18:27
    |
-20 | func (j sink Job) start() { eat(j.file) }
+16 | func (j sink Job) start() { eat(j.file) }
    |              ~~~ `start` takes its receiver by `sink`
-  ...
-26 | func later(job Job) { run(job.start) }
-   |                           ^^^^^^^^^ a method value would keep `job`, and the call needs to take it
+17 |
+18 | func later(job Job) { run(job.start) }
+   |            ~~~ `job` is declared in the default mode, which borrows it for reading
+   |                           ^^^ this would take over what the caller only lent
    |
-note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
-help: take the value over first, as a `sink` parameter does, and write a function literal that calls the method
+note: a `Job` holds a type with a cleanup method, which makes it a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `job sink Job`; the caller then gives it away
 
-error[E0701]: `all[0].send` cannot be used as a value: `send` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:35:6
+error[E0701]: `job` cannot be consumed by `start`: that would move it out of the parameter `job`, which the caller lent for writing
+  at fail/once_method_value_that_consumes.cb:20:32
    |
-30 | func (n sink Note) send() { println(len(n.words)) }
+20 | func soon(job inout Job) { run(job.start) }
+   |           ~~~ `job` is declared in the mode `inout`, which borrows it from the caller
+   |                                ^^^ a `Job` is moved, not copied
+   |
+note: a `Job` holds a type with a cleanup method, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0410]: `send` consumes its receiver, but the parameter `all` is read only
+  at fail/once_method_value_that_consumes.cb:29:6
+   |
+24 | func (n sink Note) send() { println(len(n.words)) }
    |              ~~~~ `send` takes its receiver by `sink`
   ...
-35 |     run(all[0].send)
-   |         ^^^^^^^^^^^ a method value would keep `all[0]`, and the call needs to take it
+28 | func post(all []Note) {
+   |           ~~~ `all` is declared in the default mode, which borrows it for reading
+29 |     run(all[0].send)
+   |         ^^^^^^ this would take over what the caller only lent
    |
-note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
-help: write a function literal that calls the method on a copy: `func() { clone(all[0]).send() }`
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `all sink []Note`; the caller then gives it away
 
-error[E0701]: `all[last(all)].send` cannot be used as a value: `send` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:36:6
+error[E0410]: `send` consumes its receiver, but the parameter `all` is read only
+  at fail/once_method_value_that_consumes.cb:30:6
    |
-30 | func (n sink Note) send() { println(len(n.words)) }
+24 | func (n sink Note) send() { println(len(n.words)) }
    |              ~~~~ `send` takes its receiver by `sink`
   ...
-36 |     run(all[last(all)].send)
-   |         ^^^^^^^^^^^^^^^^^^^ a method value would keep `all[last(all)]`, and the call needs to take it
+28 | func post(all []Note) {
+   |           ~~~ `all` is declared in the default mode, which borrows it for reading
+29 |     run(all[0].send)
+30 |     run(all[last(all)].send)
+   |         ^^^^^^^^^^^^^^ this would take over what the caller only lent
    |
-note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
-help: write a function literal that calls the method on a copy: `func() { clone(all[last(all)]).send() }`
+note: a slice is a move type, and a parameter of a move type is lent by the caller; only the mode `sink` gives the function the value, to keep or to give away
+help: to take the value over, declare the parameter `sink`: `all sink []Note`; the caller then gives it away
 
-error[E0701]: `j.start` cannot be used as a value: `start` consumes its receiver, and a method value never gives away what it holds
+error[E0701]: `kept` cannot be consumed by `send`: that would move it out of the package variable `kept`
   at fail/once_method_value_that_consumes.cb:41:6
    |
-20 | func (j sink Job) start() { eat(j.file) }
-   |              ~~~ `start` takes its receiver by `sink`
-  ...
-41 |     run(j.start)
-   |         ^^^^^^^ a method value would keep `j`, and the call needs to take it
+41 |     run(kept.send)
+   |         ^^^^ a `Note` is moved, not copied
    |
-note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
-help: write a function literal that calls the method: it takes `j` over
-   |
-41 |     run(func() { j.start() })
-   |         ++++++++        ++++
+note: a `Note` holds a slice, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to store a copy of its own, write `clone(kept)`
 
-error[E0701]: `k.start` cannot be used as a value: `start` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:43:22
+error[E0701]: `j` cannot be consumed by `start`: that would move it out of the variable `j`, which the function literal captured
+  at fail/once_method_value_that_consumes.cb:43:21
    |
-20 | func (j sink Job) start() { eat(j.file) }
-   |              ~~~ `start` takes its receiver by `sink`
-  ...
-43 |     var f once func() = k.start
-   |                         ^^^^^^^ a method value would keep `k`, and the call needs to take it
+43 |     twice(func() { run(j.start) })
+   |                        ^ a `Job` is moved, not copied
    |
-note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
-help: write a function literal that calls the method: it takes `k` over
-   |
-43 |     var f once func() = func() { k.start() }
-   |                         ++++++++        ++++
+note: a `Job` holds a type with a cleanup method, which makes it a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+note: a function literal may be called more than once, so it cannot give away what it captured: the second call would find nothing
+help: if `twice` calls `f` at most once, declare the parameter `f once func()`: a literal that is given for it may give away what it captured
+help: to take the value and leave another in its place, write `replace(&j, ...)`
 
-error[E0701]: `m.stop` cannot be used as a value: `stop` consumes its receiver, and a method value never gives away what it holds
-  at fail/once_method_value_that_consumes.cb:46:6
-   |
-22 | func (j sink Job) stop(why string) int { return len(why) }
-   |              ~~~ `stop` takes its receiver by `sink`
-  ...
-46 |     ask(m.stop)
-   |         ^^^^^^ a method value would keep `m`, and the call needs to take it
-   |
-note: a method value is a function that holds its receiver, and may be called any number of times. A function literal that is given for a `once func` may give away what it captured
-help: write a function literal that calls the method: it takes `m` over
-
-cb: found 6 errors; run `cb explain E0701` to read more about the first
+cb: found 6 errors; run `cb explain E0410` to read more about the first

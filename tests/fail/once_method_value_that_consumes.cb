@@ -1,6 +1,7 @@
 package main
 
-// A method value never gives its receiver away. A literal that is called at most once does.
+// A method value of a method that consumes its receiver takes the receiver over where it is written,
+// so it is made only where a call of the method could be.
 
 type File struct{ name string }
 
@@ -8,22 +9,15 @@ func (f inout File) cleanup() { println("closed", f.name) }
 
 func eat(f sink File) { println("ate", f.name) }
 
-func job(name string) once func() {
-	f := File{name: name}
-	return func() { eat(f) }
-}
-
 func run(f once func()) { f() }
 
 type Job struct{ file File }
 
 func (j sink Job) start() { eat(j.file) }
 
-func (j sink Job) stop(why string) int { return len(why) }
-
-func ask(f once func(string) int) { println(f("why")) }
-
 func later(job Job) { run(job.start) }
+
+func soon(job inout Job) { run(job.start) }
 
 type Note struct{ words []string }
 
@@ -36,12 +30,15 @@ func post(all []Note) {
 	run(all[last(all)].send)
 }
 
-func main() {
-	j := Job{file: File{name: "j"}}
-	run(j.start)
-	k := Job{file: File{name: "k"}}
-	var f once func() = k.start
+var kept = Note{words: []string{"kept"}}
+
+func twice(f func()) {
 	f()
-	m := Job{file: File{name: "m"}}
-	ask(m.stop)
+	f()
+}
+
+func main() {
+	run(kept.send)
+	j := Job{file: File{name: "j"}}
+	twice(func() { run(j.start) })
 }

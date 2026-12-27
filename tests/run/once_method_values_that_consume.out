@@ -1,0 +1,137 @@
+-- given
+open a
+close a
+cleanup a 1
+end
+-- deferred
+open b
+body
+close b
+cleanup b 1
+-- declared
+open c
+made
+close c
+cleanup c 1
+end
+-- withResults
+open d
+finish d
+cleanup d 1
+4
+open g
+cleanup g 1
+new g
+cleanup new g 3
+-- held
+open e
+made
+close e
+cleanup e 1
+end
+-- neverCalled
+open f
+never called
+cleanup f 1
+-- skipped
+open g
+skipped
+cleanup g 1
+end
+-- ofACall
+open h
+close h
+cleanup h 1
+open i
+made
+close i
+cleanup i 1
+-- kept
+open k
+kept
+close k
+cleanup k 1
+open l
+open m
+in a slice
+close m
+cleanup m 1
+close l
+cleanup l 1
+-- ofAnInterface
+open j
+close j
+cleanup j 1
+open d
+made
+close d
+cleanup d 1
+open e
+skipped
+cleanup e 1
+end
+-- ofAUnion
+open u
+close u
+cleanup u 1
+socket 2
+open w
+skipped
+cleanup w 1
+end
+-- ofAField
+open pa
+open pb
+close pa
+cleanup pa 1
+between
+close pb
+cleanup pb 1
+end
+-- throughAPointer
+close n
+cleanup n 1
+end
+-- inALiteral
+open p
+close p
+cleanup p 1
+end
+-- inALoop
+open q
+turn
+cleanup q 1
+open q
+close q
+cleanup q 1
+turn
+-- inAnOptional
+open r
+close r
+cleanup r 1
+end
+-- ofACopiedType
+7
+7
+8
+-- generic
+open t
+close t
+cleanup t 1
+socket 1
+-- ofAnInstance
+open x
+x
+cleanup x 1
+5
+-- givenBack
+open first
+close first
+cleanup first 1
+open second
+second
+open third
+third
+close second
+cleanup second 1
+cleanup third 1

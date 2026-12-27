@@ -1,0 +1,60 @@
+error[E0703]: `f.name` is used after `f` was moved
+  at fail/once_method_value_owns_its_receiver.cb:21:10
+   |
+20 |     run(f.Close)
+   |         ~ `f` is given away here: the method value `f.Close` takes it over
+21 |     println(f.name)
+   |             ^^^^^^ `f` holds no value here
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `Close` consumes its receiver, so the method value owns `f` from where it is written, whether it is called or not
+help: to keep `f`, move a copy of it: `clone(f)`
+help: use `f` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `g` is called a second time, and a `once func` is called at most once
+  at fail/once_method_value_owns_its_receiver.cb:27:2
+   |
+26 |     g()
+   |     ~ `g` is called here
+27 |     g()
+   |     ^ this calls `g` again
+   |
+note: a call of a `once func` uses it up: the function may have given away what it captured, so a second call would find nothing
+help: remove one of the two calls, or leave `once` out of the type where the function has to be called more than once: what is given for it then gives away nothing that it captured
+
+error[E0703]: `f` is used after it was moved in an earlier turn of the loop
+  at fail/once_method_value_owns_its_receiver.cb:33:7
+   |
+33 |         run(f.Close)
+   |             ^ `f` is moved here, and a later turn of the loop comes here again
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `Close` consumes its receiver, so the method value owns `f` from where it is written, whether it is called or not
+help: give `f` a new value before the turn ends, or move it once, outside the loop
+
+error[E0703]: `c` is used after it was moved
+  at fail/once_method_value_owns_its_receiver.cb:40:2
+   |
+39 |     defer run(c.Close)
+   |               ~ `c` is given away here: the method value `c.Close` takes it over
+40 |     c.Close()
+   |     ^ `c` holds no value here
+   |
+note: an interface value owns what it holds, so `Closer` is a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `Close` consumes its receiver, so the method value owns `c` from where it is written, whether it is called or not
+help: for one value that several owners read and none of them changes, share it: `shared(c)` is a `shared Closer`, whose methods are called as before, and each copy of it is one more owner
+help: use `c` before it is moved, or read the value afterwards from where it went
+
+error[E0703]: `p` is used after a part of it, `p.a`, was moved
+  at fail/once_method_value_owns_its_receiver.cb:47:7
+   |
+46 |     first := p.a.Close
+   |              ~~~ `p.a` is given away here: the method value `p.a.Close` takes it over
+47 |     q := p
+   |          ^ `p` is not whole here
+   |
+note: a `File` holds a slice, which makes it a move type: each value has one owner, and a value that is moved is no longer where it was
+note: `Close` consumes its receiver, so the method value owns `p.a` from where it is written, whether it is called or not
+help: the parts of `p` that were not moved can still be used by name, and `p` is whole again once `p.a` is given a value
+
+cb: found 5 errors; run `cb explain E0703` to read more about the first

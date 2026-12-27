@@ -1,0 +1,10 @@
+open a
+close a
+cleanup a 1
+open b
+open c
+close b
+cleanup b 1
+close c
+cleanup c 1
+end

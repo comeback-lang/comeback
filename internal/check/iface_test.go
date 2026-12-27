@@ -208,7 +208,7 @@ func TestRejectsInterfaces(t *testing.T) {
 		{"an inout method of an interface on a read only parameter", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc peek(g Grower) float64 { return g.Area() }\nfunc main() { println(peek(Counter{1})) }"), "E0410@49:38"},
 		{"an interface that lists inout into one that only reads", iface("type Grower interface {\n\tinout Area() float64\n}\nfunc main() {\n\tvar g Grower = Counter{1}\n\tvar s Shape = g\n\t_ = s\n}"), "E0606@51:16"},
 		{"a sink method of an interface on a read only parameter", iface("type Eater interface {\n\tsink Eat()\n}\nfunc feed(e Eater) { e.Eat() }\nfunc main() {}"), "E0410@49:22"},
-		{"a sink method of an interface as a value", iface("type Eater interface {\n\tsink Eat()\n}\nfunc feed(e sink Eater) {\n\tf := e.Eat\n\tf()\n}\nfunc main() {}"), "E0701@50:7"},
+		{"a sink method of an interface as a value that may be called again", iface("type Eater interface {\n\tsink Eat()\n}\nfunc feed(e sink Eater) {\n\tvar f func() = e.Eat\n\tf()\n}\nfunc main() {}"), "E0701@50:17"},
 		{"a sink method of an interface on an element", iface("type Eater interface {\n\tsink Eat()\n}\nfunc feed(es sink []Eater) { es[0].Eat() }\nfunc main() {}"), "E0701@49:30"},
 		{"an interface that lists sink into one that only reads", iface("type Eater interface {\n\tsink Area() float64\n}\nfunc main() {\n\tvar e Eater = Counter{1}\n\tvar s Shape = e\n\t_ = s\n}"), "E0606@51:16"},
 		{"a sink receiver into an interface that only reads", iface("type Gone struct{ xs []int }\nfunc (g sink Gone) Area() float64 { return 0 }\nfunc main() {\n\tvar s Shape = Gone{}\n\t_ = s\n}"), "E0606@49:16"},

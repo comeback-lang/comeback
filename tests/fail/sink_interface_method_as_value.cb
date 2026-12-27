@@ -28,6 +28,6 @@ func (f File) Name() string {
 
 func main() {
 	var c Closer = File{tok: Token{id: 1}, name: "a"}
-	f := c.Close
+	var f func() = c.Close
 	f()
 }

@@ -394,12 +394,19 @@ func (c *checker) noValue(facts Facts, pr problem) {
 			label.Text = "`" + goneName + "` is sent here, and belongs to the goroutine that receives it"
 		}
 	}
-	slot := false
+	slot, value, by := false, "", ""
 	if move.stmt >= 0 {
 		// A function literal that is called at most once takes over what its body gives away.
 		if s := c.f.Blocks[move.block].Stmts[move.stmt]; s.Kind == mir.StmtAssign && s.Rv == mir.RvBuild && !s.Dest.Global && c.f.Locals[s.Dest.Root].Slot {
 			slot = true
 			label.Text = "`" + goneName + "` is given away here, by a function literal that takes it over"
+			if value, by = c.valueOver(move, s.Dest.Root); by != "" {
+				slot = false
+				label.Text = "`" + goneName + "` is given away here, by a method value that takes it over"
+				if value != "" {
+					label.Text = "`" + goneName + "` is given away here: the method value `" + value + "` takes it over"
+				}
+			}
 		}
 	}
 	taken, ships, shipped, changed := false, false, source.Span{}, false
@@ -473,6 +480,9 @@ func (c *checker) noValue(facts Facts, pr problem) {
 	}
 	if slot {
 		d.Notes = append(d.Notes, "a function literal that is given for a `once func` may give away what it captured. It takes that over where it is written, whether it is called or not")
+	}
+	if by != "" && !started && !ships {
+		d.Notes = append(d.Notes, "`"+by+"` consumes its receiver, so the method value owns `"+goneName+"` from where it is written, whether it is called or not")
 	}
 	if slot && c.refilled(move, goneName) {
 		d.Notes = append(d.Notes, "the literal gives `"+goneName+"` a new value, and that is a variable of its own then: what it stores there does not come back to the function around it")
@@ -858,6 +868,21 @@ func (c *checker) givenTo(move site, gone mir.Place) (string, bool) {
 	}
 	name := c.f.Locals[s.Dest.Root].Given
 	return name, name != ""
+}
+
+// valueOver returns, for the statement that moves a place into a slot, the method value that is handed
+// the slot, as the program writes it, and the name of its method. The first is "" where the value is long,
+// and both are where the slot is that of a function literal.
+func (c *checker) valueOver(at site, slot int32) (string, string) {
+	for _, s := range c.f.Blocks[at.block].Stmts[at.stmt:] {
+		if s.Kind != mir.StmtAssign || s.Rv != mir.RvClosure || s.Func < 0 || int(s.Func) >= len(c.p.Funcs) || len(s.Args) == 0 {
+			continue
+		}
+		if o := s.Args[0]; o.Kind == mir.OperandMove && !o.Place.Global && o.Place.Root == slot && c.p.Funcs[s.Func].Bound {
+			return c.text(s.Span), methodOf(c.p.Funcs[s.Func].Name)
+		}
+	}
+	return "", ""
 }
 
 // header returns what stands before a span on its line when that is the start of a

@@ -706,6 +706,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 	recvType := xt
 	recvPass := mir.PassRef
 	name := ""
+	gives := false // the method takes the receiver over
 	if sel.Kind == types.MethodSel {
 		if len(sel.Path) > 0 {
 			receiver.steps = append(receiver.steps, step{deref: true}) // as in a call of the method
@@ -719,6 +720,7 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		if l.passOf(callee.Recv) == mir.PassInout {
 			recvPass = mir.PassInout
 		}
+		gives = callee.Recv != 0 && l.obj(callee.Recv).Mode == types.ModeSink && !T.IsCopy(recvType)
 		name = l.prog.Funcs[l.funcAt[sel.Method.Func]].Name + ".value"
 	} else {
 		callee = l.info.Funcs[sel.Asked.Func]
@@ -738,11 +740,18 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 		if sel.Asked.Mode == types.ModeInout {
 			recvPass = mir.PassInout
 		}
+		gives = sel.Asked.Mode == types.ModeSink && !T.IsCopy(xt)
+	}
+	heldType := recvType
+	if gives {
+		// The function value holds the receiver in a slot, which its one call empties: what is
+		// never called frees the receiver with the slot.
+		heldType, recvPass, owning = T.Optional(recvType), mir.PassInout, true
 	}
 	fn, ok := l.thunks[name]
 	if !ok {
 		// The receiver is what the function value captured, which is the variable itself.
-		params := []mir.Local{paramFor("", recvType, recvPass)}
+		params := []mir.Local{paramFor("", heldType, recvPass)}
 		more, passes := l.paramsOf(callee)
 		params = append(params, more...)
 		fn = l.thunk(name, span, params, l.resultsOf(callee), 1, callee.Sig, func(ps []int32, rs []int32) {
@@ -757,17 +766,25 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 			for _, r := range rs {
 				dests = append(dests, mir.LocalPlace(r))
 			}
-			self := mir.Copy(mir.LocalPlace(ps[0]), recvType)
+			from := ps[0]
+			self := mir.Copy(mir.LocalPlace(from), recvType)
+			if gives {
+				from = l.temp(recvType, span)
+				l.emptied(ps[0], heldType, from, "a `once func` was called a second time", span)
+				self = l.give(mir.Copy(mir.LocalPlace(from), recvType))
+			}
 			switch {
 			case sel.Kind == types.MethodSel:
 				args := []mir.Arg{{Value: self, Pass: l.passOf(callee.Recv)}}
 				args = append(args, rest()...)
 				l.handsOn(mir.Term{Kind: mir.TermCall, Func: l.funcAt[sel.Method.Func], Args: args, Dests: dests, Span: span})
 			case T.IsUnion(xt):
-				l.dispatch(ps[0], xt, sel.Asked.Name, sel.Asked.Pkg, false, rest, dests, span)
+				l.dispatch(from, xt, sel.Asked.Name, sel.Asked.Pkg, gives, rest, dests, span)
 			default:
 				args := []mir.Arg{{Value: self, Pass: mir.PassLend}}
-				if recvPass == mir.PassInout {
+				if gives {
+					args[0].Pass = mir.PassMove
+				} else if recvPass == mir.PassInout {
 					args[0].Pass = mir.PassInout
 				}
 				args = append(args, rest()...)
@@ -783,6 +800,13 @@ func (l *lowerer) methodValue(node int32) mir.Operand {
 	v := mir.Copy(place, recvType)
 	v.Span = l.span(n.A)
 	held := mir.Arg{Value: v, Pass: recvPass}
+	if gives {
+		slot := l.temp(heldType, span)
+		l.f.Locals[slot].Slot = true
+		l.build(mir.LocalPlace(slot), mir.AltPresent, []mir.Operand{l.give(v)}, span)
+		held = mir.Arg{Value: l.give(mir.Copy(mir.LocalPlace(slot), heldType)), Pass: mir.PassMove}
+		return l.closure(l.typeOf(node), fn, []mir.Arg{held}, true, span)
+	}
 	if owning {
 		held.Pass = mir.PassCopy
 		if !T.IsCopy(recvType) {

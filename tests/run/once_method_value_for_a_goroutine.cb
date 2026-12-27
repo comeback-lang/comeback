@@ -1,0 +1,54 @@
+package main
+
+// Goroutines are given the method values of methods that consume their receivers.
+
+type File struct {
+	name string
+	fd   []int
+}
+
+func (f inout File) cleanup() {
+	println("cleanup", f.name, len(f.fd))
+}
+
+func (f sink File) Close() {
+	println("close", f.name)
+}
+
+func (f sink File) Finish(code int) int {
+	println("finish", f.name)
+	return code + len(f.fd)
+}
+
+func (f sink File) Rename(name string) File {
+	return File{name: name + f.name, fd: []int{1, 2, 3}}
+}
+
+func open(name string) File {
+	println("open", name)
+	return File{name: name, fd: []int{1}}
+}
+
+func work(f sink once func(), done chan int) {
+	f()
+	done <- 1
+}
+
+func main() {
+	done := make(chan int)
+	f := open("a")
+	go work(f.Close, done)
+	<-done
+	jobs := make(chan once func(), 2)
+	jobs <- open("b").Close
+	jobs <- open("c").Close
+	close(jobs)
+	go func() {
+		for job := range jobs {
+			job()
+		}
+		done <- 2
+	}()
+	<-done
+	println("end")
+}

@@ -55,6 +55,8 @@ func (c *checker) selector(node int32) operand {
 	lend := called || listed && c.listedCalled
 	c.listed, c.listedCalled = 0, false
 	useNode, useKind, onceArg := c.useNode, c.useKind, c.onceArg
+	litArg, argFor, argThrough := c.litArg, c.argFor, c.argThrough
+	forNode, forType, forWhat := c.forNode, c.forType, c.forWhat
 	if lend {
 		// What a method is called on is lent for the call where the receiver is in
 		// the default mode, as an argument is for a function parameter: a function
@@ -74,7 +76,9 @@ func (c *checker) selector(node int32) operand {
 	}
 	x := c.readPartFor(n.A, use)
 	c.selecting, c.selectedAt = 0, 0
-	c.onceArg = onceArg
+	// What the selector itself is read for, which a call on the way to its operand has overwritten.
+	c.onceArg, c.litArg, c.argFor, c.argThrough = onceArg, litArg, argFor, argThrough
+	c.forNode, c.forType, c.forWhat = forNode, forType, forWhat
 	if lend || c.receiverStays(n.A, x, name) || x.typ != types.Invalid && T.HoldsBorrow(x.typ) {
 		// What is known of the use of a method value is so whatever was read on the way to its
 		// receiver, as the call in `xs[len(xs)-1].Show`. A method value of a view is lent, also of
@@ -307,7 +311,8 @@ func (c *checker) selector(node int32) operand {
 		}
 		// A method that the interface lists as `inout` changes what the value holds:
 		// the value has to be one the function may change.
-		if sel.Asked.Mode != types.ModeDefault && !c.receiver(node, x, sel) {
+		// A method value of one that is listed as `sink` looks at that itself.
+		if (sel.Asked.Mode == types.ModeInout || sel.Asked.Mode == types.ModeSink && called) && !c.receiver(node, x, sel) {
 			return invalid()
 		}
 		if !called {

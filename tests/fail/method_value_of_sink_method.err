@@ -1,13 +1,66 @@
-error[E0701]: `f.Close` cannot be used as a value: `Close` consumes its receiver, and a function value may be called more than once
-  at fail/method_value_of_sink_method.cb:9:10
-  |
-5 | func (f sink File) Close() int { return f.fd }
-  |              ~~~~ `Close` takes its receiver by `sink`
- ...
-9 |     done := f.Close
-  |             ^^^^^^^ each call would give `f` away again
-  |
-note: a method value is a function that holds its receiver; a method with a `sink` receiver takes the receiver over when it is called, and a second call would find nothing
-help: call the method where the value is given away: `f.Close()`, or wrap the call in a function literal that takes the value as a `sink` parameter
+error[E0701]: `f.Close` cannot be used here: `Close` consumes its receiver, and the function that is asked for may be called more than once
+  at fail/method_value_of_sink_method.cb:19:24
+   |
+ 7 | func (f sink File) Close() int { return len(f.fd) }
+   |              ~~~~ `Close` takes its receiver by `sink`
+  ...
+19 |     var done func() int = f.Close
+   |                           ^^^^^^^ each call would give `f` away again
+   |
+note: a method value is a function that holds its receiver. One of a method with a `sink` receiver gives the receiver to the method when it is called, and a second call would find nothing: so it is a `once func`, which is called at most once
+help: a place for a function that is called at most once has the type `once func() int`
+help: call the method where the value is given away: `f.Close()`
 
-cb: found 1 error; run `cb explain E0701` to read more about it
+error[E0701]: `g.Close` cannot be used here: `Close` consumes its receiver, and the function that is asked for may be called more than once
+  at fail/method_value_of_sink_method.cb:22:16
+   |
+ 7 | func (f sink File) Close() int { return len(f.fd) }
+   |              ~~~~ `Close` takes its receiver by `sink`
+  ...
+22 |     println(twice(g.Close))
+   |                   ^^^^^^^ each call would give `g` away again
+   |
+note: a method value is a function that holds its receiver. One of a method with a `sink` receiver gives the receiver to the method when it is called, and a second call would find nothing: so it is a `once func`, which is called at most once
+help: if `twice` calls `f` at most once, declare the parameter `f once func() int`
+help: call the method where the value is given away: `g.Close()`
+
+error[E0701]: `g.Close` cannot be used here: `Close` consumes its receiver, and the function that is asked for may be called more than once
+  at fail/method_value_of_sink_method.cb:23:19
+   |
+ 7 | func (f sink File) Close() int { return len(f.fd) }
+   |              ~~~~ `Close` takes its receiver by `sink`
+  ...
+23 |     h := Hooks{last: g.Close}
+   |                      ^^^^^^^ each call would give `g` away again
+   |
+note: a method value is a function that holds its receiver. One of a method with a `sink` receiver gives the receiver to the method when it is called, and a second call would find nothing: so it is a `once func`, which is called at most once
+help: a place for a function that is called at most once has the type `once func() int`
+help: call the method where the value is given away: `g.Close()`
+
+error[E0701]: `open(4).Close` cannot be used here: `Close` consumes its receiver, and the function that is asked for may be called more than once
+  at fail/method_value_of_sink_method.cb:25:16
+   |
+ 7 | func (f sink File) Close() int { return len(f.fd) }
+   |              ~~~~ `Close` takes its receiver by `sink`
+  ...
+25 |     println(twice(open(4).Close))
+   |                   ^^^^^^^^^^^^^ each call would give `open(4)` away again
+   |
+note: a method value is a function that holds its receiver. One of a method with a `sink` receiver gives the receiver to the method when it is called, and a second call would find nothing: so it is a `once func`, which is called at most once
+help: if `twice` calls `f` at most once, declare the parameter `f once func() int`
+help: call the method where the value is given away: `open(4).Close()`
+
+error[E0701]: `open(5).Close` cannot be used here: `Close` consumes its receiver, and the function that is asked for may be called more than once
+  at fail/method_value_of_sink_method.cb:26:28
+   |
+ 7 | func (f sink File) Close() int { return len(f.fd) }
+   |              ~~~~ `Close` takes its receiver by `sink`
+  ...
+26 |     again := keep[func() int](open(5).Close)
+   |                               ^^^^^^^^^^^^^ each call would give `open(5)` away again
+   |
+note: a method value is a function that holds its receiver. One of a method with a `sink` receiver gives the receiver to the method when it is called, and a second call would find nothing: so it is a `once func`, which is called at most once
+help: the type of `x` is the type argument: with `once func() int` there, the call takes a function that is called at most once
+help: call the method where the value is given away: `open(5).Close()`
+
+cb: found 5 errors; run `cb explain E0701` to read more about the first
