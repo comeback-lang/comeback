@@ -1,5 +1,5 @@
 package main
 
 func main() {
-	println("Welcome back, World!")
+	println("Welcome back, World.")
 }
