@@ -502,7 +502,7 @@ func TestSanitize(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases = inPart(shard, cases)
-	run := runner(bin)
+	run := runnerWith(bin, noLeftovers)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			t.Parallel()

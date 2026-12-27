@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,6 +35,21 @@ const (
 // between, and what panics here is a function it calls there.
 var unready = map[string]bool{"unsafe_func": true, "raw_places_move": true}
 
+// leaves names the cases that hand something back in a statement of their own, which a panic
+// before it passes by: what lies in a room, which nothing cleans up by itself, and shared
+// values that hold each other until the program opens the ring. Their leaks are not looked at.
+var leaves = map[string]bool{"room_calls_what_it_holds": true, "room_ring": true, "sync_lazy_without_a_value": true}
+
+// The leak checker takes everything for used whose address it finds in the stack or in a
+// register, where one is often left over from a call that has ended. Whether it finds one
+// there differs from one machine and one version of clang to the next, so it is told to leave
+// both out. No function of the program runs any more when it looks: one thread runs all
+// goroutines here, and the runtime tells the checker what those hold that wait.
+const (
+	noLeftovers = "LSAN_OPTIONS=use_stacks=0:use_registers=0"
+	noLeaks     = "LSAN_OPTIONS=detect_leaks=0"
+)
+
 // TestPanicsInTurn runs the ways that a panic takes through every run case. Each case is
 // built with the address sanitizer and with checks that fail when their turn has come: one
 // at the start of every function, and every check of the program. It is run again and
@@ -55,6 +71,13 @@ func TestPanicsInTurn(t *testing.T) {
 	cases, err := golden.Discover("run")
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, names := range []map[string]bool{unready, leaves} {
+		for name := range names {
+			if !slices.ContainsFunc(cases, func(c golden.Case) bool { return c.Name == name }) {
+				t.Errorf("%s is named as a case that does not stand every panic, and there is no such case", name)
+			}
+		}
 	}
 	cases = inPart(shard, cases)
 	build := runner(bin)
@@ -90,7 +113,11 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 		return 0
 	}
 	// Without a turn the program does what it always does.
-	plain, err := atTurn(program, 0)
+	leaks := noLeftovers
+	if leaves[c.Name] {
+		leaks = noLeaks
+	}
+	plain, err := atTurn(program, 0, leaks)
 	if err != nil {
 		t.Errorf("%v: %v", flags, err)
 		return 0
@@ -101,7 +128,7 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 		last = missedRecovered
 	}
 	for turn <= lastTurn && same < last {
-		res, err := atTurn(program, turn)
+		res, err := atTurn(program, turn, leaks)
 		if err != nil {
 			t.Errorf("%v, turn %d: %v", flags, turn, err)
 			return panicked
@@ -126,12 +153,12 @@ func inTurn(t *testing.T, c golden.Case, build golden.Runner, flags []string) in
 }
 
 // atTurn runs a program built with --panic-in-turn and has the check fail whose turn it
-// is, or none for 0. Addresses in the code are left out of what it wrote.
-func atTurn(program string, turn int) (golden.Result, error) {
+// is, or none for 0. What the leak checker looks at is said by leaks.
+func atTurn(program string, turn int, leaks string) (golden.Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program)
-	cmd.Env = os.Environ()
+	cmd.Env = append(os.Environ(), leaks)
 	if turn > 0 {
 		cmd.Env = append(cmd.Env, "CB_PANIC_AT="+strconv.Itoa(turn))
 	}
