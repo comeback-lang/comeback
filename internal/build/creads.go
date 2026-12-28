@@ -44,7 +44,7 @@ func isRoot(program mir.Program, path string) bool {
 func filesRead(rule string) []string {
 	_, rest, _ := strings.Cut(rule, ":")
 	files := []string{}
-	name := ""
+	var name strings.Builder
 	for i := 0; i < len(rest); i++ {
 		b := rest[i]
 		next := byte(0)
@@ -53,23 +53,23 @@ func filesRead(rule string) []string {
 		}
 		switch {
 		case b == '\\' && (next == ' ' || next == '#' || next == '\\'):
-			name += string(rune(next))
+			name.WriteByte(next)
 			i++
 		case b == '\\' && next == '\n':
 		case b == '$' && next == '$':
-			name += "$"
+			name.WriteByte('$')
 			i++
 		case b == ' ' || b == '\n':
-			if name != "" {
-				files = append(files, name)
+			if name.Len() > 0 {
+				files = append(files, name.String())
 			}
-			name = ""
+			name.Reset()
 		default:
-			name += rest[i : i+1]
+			name.WriteByte(b)
 		}
 	}
-	if name != "" {
-		files = append(files, name)
+	if name.Len() > 0 {
+		files = append(files, name.String())
 	}
 	return files
 }
@@ -137,6 +137,38 @@ func climbed(path string) (string, error) {
 		}
 	}
 	return out, nil
+}
+
+// ofEach reports whether the way to a file leads through a folder in which each process finds files of its
+// own, such as `/proc/self/cwd`: clang may have read another file there than the one that cb finds.
+func ofEach(path string) bool {
+	const separator = string(filepath.Separator)
+	const mostSteps = 10000 // a path has at most 4096 bytes, and links may lead to each other
+	at, rest := "", path
+	for steps := 0; rest != ""; steps++ {
+		element, behind, _ := strings.Cut(rest, separator)
+		rest = behind
+		above := at[:max(strings.LastIndex(at, separator), 0)]
+		switch element {
+		case "", ".":
+			continue
+		case "..":
+			at = above
+			continue
+		}
+		above = at
+		at += separator + element
+		if at == "/proc" || at == "/dev/fd" || steps > mostSteps {
+			return true
+		}
+		if to, link := host.LinkAt(at); link {
+			at, rest = above, to+separator+rest
+			if filepath.IsAbs(to) {
+				at = ""
+			}
+		}
+	}
+	return false
 }
 
 // inFolder reports whether a path names a file below a folder of the system, both as climbed returns
@@ -230,15 +262,15 @@ func misspelt(program mir.Program, path string, looked map[string]bool) (string,
 // visible returns a path in which each control character is written with its number: `\x1b`. A tab is
 // none that anything here stumbles over, and the end of a line is the matter of misspelt.
 func visible(path string) string {
-	out := ""
+	var out strings.Builder
 	for i := 0; i < len(path); i++ {
 		if b := path[i]; (b < ' ' || b == 0x7f) && b != '\t' && b != '\n' {
-			out += "\\x" + strconv.FormatUint(uint64(b)+0x100, 16)[1:]
+			out.WriteString("\\x" + strconv.FormatUint(uint64(b)+0x100, 16)[1:])
 			continue
 		}
-		out += path[i : i+1]
+		out.WriteByte(path[i])
 	}
-	return out
+	return out.String()
 }
 
 // readElsewhere reports each file that a C file reads and that belongs neither to the program nor to
@@ -264,6 +296,10 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 				Help:      []string{"give it a name of letters, digits and signs"},
 			}}
 		}
+		if missing && !filepath.IsAbs(path) {
+			// clang finds no file by such a path (see cFlags), so it is the name of one that is not there.
+			continue
+		}
 		name, err := misspelt(program, path, looked)
 		if err != nil {
 			return fileError("cannot read a directory on the way to `"+path+"`", err)
@@ -281,15 +317,19 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 				Help:      []string{"give it a name without " + sign},
 			}}
 		}
-		if missing && (!filepath.IsAbs(path) || !host.Exists(path)) {
-			continue
-		}
 		at, err := climbed(path)
 		system := false
 		for _, folder := range folders {
 			system = system || err == nil && inFolder(at, folder)
 		}
 		if system {
+			continue
+		}
+		if !filepath.IsAbs(path) || ofEach(path) {
+			others = append(others, path)
+			continue
+		}
+		if missing && !host.Exists(path) {
 			continue
 		}
 		if inTree(program, path) {
@@ -299,9 +339,13 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 		}
 	}
 	for _, path := range others {
+		shown := path
+		if !ofEach(path) {
+			shown = filepath.Clean(shownBelow(f, path))
+		}
 		d := diag.Diagnostic{
 			Code:    diag.CFileReads,
-			Message: "the C file `" + f.Shown + "` reads `" + filepath.Clean(shownBelow(f, path)) + "`, which is no file of the program",
+			Message: "the C file `" + f.Shown + "` reads `" + shown + "`, which is no file of the program",
 			Notes:   []string{onlyOwn},
 			Help:    []string{"copy the file to the program; or, where it is a header of a library, name its folder when you build: `cb build --c-include=FOLDER`"},
 		}

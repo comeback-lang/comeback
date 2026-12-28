@@ -437,13 +437,14 @@ func TestUntilMissing(t *testing.T) {
 // TestReadsFile takes the lines apart that have clang read a file.
 func TestReadsFile(t *testing.T) {
 	for line, want := range map[string][2]string{
-		"#include \"a.h\" // b":     {"include", "\"a.h\" // b"},
-		" #\tinclude_next <a.h>":    {"include", "<a.h>"},
-		"# embed NAME limit(3)":     {"embed", "NAME limit(3)"},
-		"#import<a.h>":              {"include", "<a.h>"},
-		"#include":                  {"include", ""},
-		"#included \"a.h\"":         {"", ""},
-		"#error 'x' file not found": {"", ""},
+		`_Pragma("GCC dependency \"include.h\"")`:        {"", ""},
+		"#include \"a.h\" // b":                          {"include", "\"a.h\" // b"},
+		" #\tinclude_next <a.h>":                         {"include", "<a.h>"},
+		"# embed NAME limit(3)":                          {"embed", "NAME limit(3)"},
+		"#import<a.h>":                                   {"include", "<a.h>"},
+		"#include":                                       {"include", ""},
+		"#included \"a.h\"":                              {"", ""},
+		"#error 'x' file not found":                      {"", ""},
 		"#pragma GCC error \"'include' file not found\"": {"", ""},
 		"int i;":                     {"", ""},
 		"#include /* a */ \"a.h\"":   {"include", "\"a.h\""},

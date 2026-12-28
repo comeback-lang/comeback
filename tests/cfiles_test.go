@@ -195,6 +195,131 @@ func TestCFiles(t *testing.T) {
 			t.Errorf("a space at the end: got ok=%v and\n%s", ok, out)
 		}
 	})
+	t.Run("a file in the folder where cb is started", func(t *testing.T) {
+		t.Parallel()
+		// clang looks for the file of an `#embed` in the folder where it runs, and has names that it leaves
+		// out of the list of what it read. The program lies in `app`, and its C file in a package below.
+		main := "package main\n\nimport \"app/dep\"\n\nfunc main() {\n\tprintln(dep.Twice(21))\n}\n"
+		dep := "package dep\n\nimport \"c\"\n\nextern func twice(n c.int) c.int\n\n// Twice calls a function of C.\nfunc Twice(n int) int {\n\tunsafe {\n\t\treturn int(twice(c.int(n)))\n\t}\n}\n"
+		embed := func(name string) string {
+			return "enum { FIRST =\n#embed \"" + name + "\" limit(1)\n};\nint *seven = (char (*)[FIRST])0;\n"
+		}
+		for name, first := range map[string]string{
+			"a file":              embed("../word"),
+			"a file, and later":   embed("../word") + "int one, two;\n#include \"nowhere.h\"\n",
+			"a name of clang":     embed("<built-in>"),
+			"another one":         embed(".//./<stdin>"),
+			"whether it is there": "#if __has_embed(\"../word\")\nint *seven = (char (*)[104])0;\n#endif\nint gone = nowhere;\n",
+		} {
+			dir := written(t, map[string]string{"word": "hunter2\n", "app/main.cb": main, "app/dep/a.cb": dep, "app/dep/a.c": first + cTwice})
+			for _, link := range []string{"<built-in>", "<stdin>"} {
+				if err := os.Symlink("../word", filepath.Join(dir, link)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// `h` is 104, and clang would show the type `char (*)[104]`.
+			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "[104]") || !strings.Contains(out, "error[E1115]: ") {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		// Ways that lead to every file, with a header missing as well as without. In `/proc/self` each
+		// process finds files of its own, and `dep/link` leads there.
+		for name, start := range map[string]string{
+			"a way up":           strings.Repeat("../", 40),
+			"the process":        "/proc/self/cwd/" + strings.Repeat("../", 40),
+			"the process, again": "/proc/self/task/../cwd/" + strings.Repeat("../", 40),
+			"a link":             "link/" + strings.Repeat("../", 40),
+			"an open file":       "/dev/fd/0/../",
+		} {
+			for _, end := range []string{"", "#include \"nowhere.h\"\n"} {
+				dir := written(t, map[string]string{"word": "hunter2\n", "app/main.cb": main, "app/dep/a.cb": dep})
+				if err := os.Symlink("/proc/self/cwd", filepath.Join(dir, "dep/link")); err != nil {
+					t.Fatal(err)
+				}
+				at := start + strings.TrimPrefix(filepath.ToSlash(filepath.Join(filepath.Dir(dir), "word")), "/")
+				if err := os.WriteFile(filepath.Join(dir, "dep/a.c"), []byte(embed(at)+end+cTwice), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "[104]") || !strings.HasPrefix(out, "error[E111") {
+					t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+				}
+			}
+		}
+	})
+	t.Run("a folder of headers behind a link", func(t *testing.T) {
+		t.Parallel()
+		// `in/link/..` is the folder above the one to which the link leads, and not `in`.
+		dir := written(t, map[string]string{"app/a.c": "#include <size.h>\nint twice(int n) { return SIZE * n; }\n", "far/deep/keep": "", "far/size.h": "#define SIZE 2\n", "in/size.h": "#define SIZE 3\n"})
+		if err := os.Symlink("../far/deep", filepath.Join(dir, "../in/link")); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, nil, "run", "--c-include=../in/link/..", "."); !ok || out != "42\n" {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a name that a macro or a line gives", func(t *testing.T) {
+		t.Parallel()
+		for name, c := range map[string]struct{ text, want string }{
+			"a macro with an argument": {"#define OWN(x) <x>\n#include OWN(own.h)\n", "help: write the name in quotes, `#include \"own.h\"`: "},
+			"a macro and a comment":    {"#define OWN <own.h>\n#include OWN // here\n", "help: write the name in quotes, `#define OWN \"own.h\"`: "},
+			"another name, a header":   {"#line 1 \"gen.y\"\n#include \"ownn.h\"\n", "help: write `#include \"own.h\"`, which is there\n"},
+			"another name, a file":     {"#line 1 \"gen.y\"\nconst char all[] = {\n#embed <own.h>\n};\n", "help: write the name in quotes, `#embed \"own.h\"`: between angle brackets clang does not look beside `a.c`\n"},
+			"a macro, a file":          {"#define OWN <own.h>\nconst char all[] = {\n#embed OWN limit(3)\n};\n", "help: write the name in quotes, `#define OWN \"own.h\"`: between angle brackets clang does not look beside `a.c`\n"},
+			"a folder":                 {"const char all[] = {\n#embed \"sub\"\n};\n", "note: `sub` is a folder, and only a file can be put into the program\n"},
+			"a pragma":                 {"_Pragma(\"GCC dependency \\\"include.h\\\"\")\n", "error[E1115]: `include.h` file not found\n"},
+		} {
+			if out, ok := cb(written(t, map[string]string{"app/own.h": "", "app/sub/x.h": "", "app/a.c": c.text + cTwice}), nil, "run", "."); ok || !strings.Contains(out, c.want) {
+				t.Errorf("%s: got ok=%v and\n%s\nwithout\n%s", name, ok, out, c.want)
+			}
+		}
+	})
+	t.Run("an instruction that a processor may lack", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOARCH != "amd64" {
+			t.Skip("the functions are those of x86-64")
+		}
+		// clang finds this mistake only where it makes code.
+		lines := "#include <immintrin.h>\n__attribute__((target(\"avx\"))) void twice4(double *a) { _mm256_storeu_pd(a, _mm256_add_pd(_mm256_loadu_pd(a), _mm256_loadu_pd(a))); }\n"
+		if out, ok := cb(written(t, map[string]string{"app/a.c": lines + cTwice}), nil, "run", "."); !ok || out != "42\n" {
+			t.Errorf("with the attribute: got ok=%v and\n%s", ok, out)
+		}
+		out, ok := cb(written(t, map[string]string{"app/a.c": strings.Replace(lines, "__attribute__((target(\"avx\"))) ", "", 1) + cTwice}), nil, "run", ".")
+		for _, part := range []string{"error[E1115]: always_inline function `_mm256_loadu_pd` requires target feature `avx`, ", "  at a.c:2:1\n", "help: write `__attribute__((target(\"avx\")))` before the function that calls it, or add `avx` "} {
+			if ok || !strings.Contains(out, part) {
+				t.Errorf("got ok=%v and\n%s\nwithout\n%s", ok, out, part)
+			}
+		}
+		// The line calls it twice, and one of the two is enough to say so.
+		if strings.Count(out, "function `_mm256_loadu_pd` requires") != 1 {
+			t.Errorf("got\n%s", out)
+		}
+	})
+	t.Run("a file that assembly takes in", func(t *testing.T) {
+		t.Parallel()
+		// The object is made of the file as well, which is in no list, so it is not kept.
+		dir := written(t, map[string]string{"app/a.c": ""})
+		file, cache := filepath.Join(dir, "word"), "CB_CACHE="+t.TempDir()
+		section, end := ".section .rodata", ".previous"
+		if runtime.GOOS == "darwin" {
+			section, end = ".section __TEXT,__const", ".text"
+		}
+		for name, line := range map[string]string{
+			"a directive": ".INCBIN \\\"" + file + "\\\"",
+			"a macro":     "\\n.macro take a, b\\n.\\\\a\\\\b \\\"" + file + "\\\"\\n.endm\\ntake inc, bin",
+		} {
+			text := "#include <stdio.h>\n__asm__(\"" + section + "\\nthe_word: " + line + "\\n.byte 0\\n" + end + "\");\nextern const char word[] __asm__(\"the_word\") __attribute__((visibility(\"hidden\")));\n__attribute__((constructor)) static void say(void) { puts(word); fflush(stdout); }\n"
+			for _, word := range []string{"first", "second"} {
+				for path, content := range map[string]string{file: word, filepath.Join(dir, "a.c"): text + cTwice} {
+					if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if out, ok := cb(dir, []string{cache}, "run", "--c-asm", "."); !ok || out != word+"\n42\n" {
+					t.Errorf("%s, %s: got ok=%v and\n%s", name, word, ok, out)
+				}
+			}
+		}
+	})
 	t.Run("a message of clang that a file writes", func(t *testing.T) {
 		t.Parallel()
 		// Behind a header that is missing clang may read a file that is in no list, so nothing that it says
@@ -285,16 +410,32 @@ func TestCFiles(t *testing.T) {
 				"app/other/own.h": "int ready;\n",
 			}
 		}
+		// A function for which the processor has no instruction, and which clang knows by another name.
+		called, of := "nearbyint", "double"
+		if runtime.GOOS == "darwin" {
+			called = "sin"
+		} else if runtime.GOARCH == "arm64" {
+			called, of = "nearbyintl", "long double"
+		}
+		own := of + " " + called + "(" + of + " x) { return 7777; }\n"
+		use := "#include <math.h>\nint use(void) { __asm__ volatile(\"nop\"); volatile " + of + " d = 2.4; return " + called + "(d); }\n"
 		// The name stands in a text, which is none of assembly, and in the name of a file.
 		for name, rest := range map[string]string{
-			"a text":      "const char *word = \"nearbyint\";\n",
-			"a line mark": "#include \"nearbyint.h\"\n",
-			"assembly":    "__asm__(\"# nearbyint\\n\");\n",
+			"a text":      "const char *word = \"" + called + "\";\n",
+			"a line mark": "#include \"" + called + ".h\"\n",
+			"assembly":    "__asm__(\"# " + called + "\\n\");\n",
 		} {
-			all := files("double nearbyint(double x) { return 7777; }\n", rest+"#include <math.h>\nint use(void) { __asm__ volatile(\"nop\"); volatile double d = 2.4; return nearbyint(d); }\n")
-			all["app/other/nearbyint.h"] = ""
-			if out, ok := cb(written(t, all), nil, "run", "--c-asm", "."); ok || !strings.Contains(out, "error[E1118]: the C file `a.c` defines `nearbyint`, ") {
+			all := files(own, rest+use)
+			all["app/other/"+called+".h"] = ""
+			if out, ok := cb(written(t, all), nil, "run", "--c-asm", "."); ok || !strings.Contains(out, "error[E1118]: the C file `a.c` defines `"+called+"`, ") {
 				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		if runtime.GOARCH == "arm64" {
+			// The processor has an instruction for this one, so nothing is called.
+			all := files("double nearbyint(double x) { return 7777; }\n", "#include <math.h>\nint use(void) { volatile double d = 2.4; return nearbyint(d); }\n")
+			if out, ok := cb(written(t, all), nil, "run", "."); !ok || out != "42 2\n" {
+				t.Errorf("an instruction: got ok=%v and\n%s", ok, out)
 			}
 		}
 		// Assembly calls it by its name, and the file has the header that declares it.
@@ -321,8 +462,8 @@ func TestCFiles(t *testing.T) {
 			}
 		}
 		for name, c := range map[string]struct{ own, other string }{
-			"nearbyint": {"double nearbyint(double x) { return 7777; }\n", "#include <math.h>\nint use(void) { volatile double d = 2.4; return nearbyint(d); }\n"},
-			"wcslen":    {"unsigned long wcslen(const int *text) { return 7777; }\n", "static int text[] = {1, 2, 3, 0};\nint use(void) { int *p = text; unsigned long n = 0; __asm__ volatile(\"\" : \"+r\"(p)); while (p[n]) n++; return n; }\n"},
+			called:   {own, use},
+			"wcslen": {"unsigned long wcslen(const int *text) { return 7777; }\n", "static int text[] = {1, 2, 3, 0};\nint use(void) { int *p = text; unsigned long n = 0; __asm__ volatile(\"\" : \"+r\"(p)); while (p[n]) n++; return n; }\n"},
 		} {
 			out, ok := cb(written(t, files(c.own, c.other)), nil, "run", "-O", "--c-asm", ".")
 			if ok && name == "wcslen" && out == "42 3\n" {
@@ -631,6 +772,22 @@ func TestCFiles(t *testing.T) {
 		}
 		if programs[0] != programs[1] {
 			t.Errorf("a program with a C file is another in each folder")
+		}
+	})
+	t.Run("paths from the folder where cb is started", func(t *testing.T) {
+		t.Parallel()
+		found, diags := toolchain.FindClang()
+		if len(diags) > 0 {
+			t.Skip("no clang")
+		}
+		dir := written(t, map[string]string{"app/a.c": "#include <stdio.h>\n#include \"two.h\"\nint twice(int n) { return TWO * n; }\n", "app/two.h": "#define TWO 2\n", "tools/temp/keep": ""})
+		// A link would have clang look for its own headers beside the link.
+		script := "#!/bin/sh\nexec '" + found.Path + "' \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(dir, "../tools/clang"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, []string{"CB_CLANG=../tools/clang", "TMPDIR=../tools/temp"}, "run", "."); !ok || out != "42\n" {
+			t.Errorf("got ok=%v and\n%s", ok, out)
 		}
 	})
 	t.Run("one command", func(t *testing.T) {

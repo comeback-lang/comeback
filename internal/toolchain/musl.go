@@ -89,6 +89,10 @@ func onMusl(clang Clang) bool {
 // cannot, it returns the diagnostic that says what is missing and how it is installed.
 func FindMusl(clang Clang, processor string) (Musl, []diag.Diagnostic) {
 	named, _ := host.Getenv(MuslVariable)
+	if full, err := host.FullPath(named); err == nil && named != "" {
+		// clang reads C files without a folder from which a path could lead on.
+		named = full
+	}
 	if named == "" && onMusl(clang) {
 		return Musl{Own: true}, []diag.Diagnostic{}
 	}

@@ -49,6 +49,10 @@ func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 		// What a C file defines is for the program, and no library that is loaded with it gets it in the
 		// place of its own: glibc would write to a `stdout` that the program defines.
 		"-fvisibility=hidden",
+		// clang looks for the file of an `#embed` beside the C file and then in the folder where it runs,
+		// which is that of the user. No path leads on from here, so it finds nothing there, and a program
+		// is the same wherever its build is started.
+		"-Xclang", "-working-directory", "-Xclang", "/dev/null",
 		"-ffile-compilation-dir=.", "-ffile-prefix-map=" + root + string(filepath.Separator) + "=",
 		"-Wno-builtin-macro-redefined", `-D__DATE__="redacted"`, `-D__TIME__="redacted"`, `-D__TIMESTAMP__="redacted"`}
 	if opts.Target.System == "linux" {
@@ -222,7 +226,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		uses = append(uses, byAssembly...)
 		object.symbols, object.taken = joinedSymbols(read, own), takenFrom(program, text, from, uses)
 		object.written, object.asks = byClang, own.asks
-		if kept.dir != "" {
+		if kept.dir != "" && !read.files {
 			kept.keep(key, packed(listed(object.symbols, object.taken, object.written), code), maxObjects)
 		}
 		made = append(made, object)
@@ -234,7 +238,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 // and its macros expanded. The number at the start is that of the way in which its names are written with
 // it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C 6 ", identity, args, text))
+	return sha256.Sum(objectText("C 7 ", identity, args, text))
 }
 
 // pages is the files that messages show: those of the program and, after them, files of C.
@@ -299,6 +303,7 @@ type cMistake struct {
 type lacking struct {
 	kind   string // the word of the directive: `include` or `embed`
 	name   string // without its quotes
+	in     string // the path of the file that has it read
 	macro  string // the macro that stands for it, where the line has one in its place
 	angled bool   // the line has the name between angle brackets
 	near   string // the name of one that is there: this one without a sign too many at an end
@@ -409,6 +414,18 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 		}
 		out.Stderr = ""
 	}
+	if len(found) == 0 {
+		// Some mistakes show only where code is made: a function that is always inlined and asks for an
+		// instruction which the processor may lack. What clang said then is told by the lines that it
+		// names.
+		for _, m := range mistakes(behindFolders(out.Stderr)) {
+			// The column is one of the text with its macros expanded.
+			m.column = 0
+			if _, _, in := p.place(program, f, m); in {
+				found = joinedMistakes(found, []cMistake{m})
+			}
+		}
+	}
 	folders := foldersOf(opts, program, again.Stderr)
 	const mostNotes = 16 // of one mistake that are looked at: clang names each function that a call may mean
 	notes := 0
@@ -486,9 +503,15 @@ func (p *pages) lacks(program mir.Program, f mir.CFile, m cMistake, folders []st
 		return lacking{}
 	}
 	name, rest, _ := strings.Cut(m.text[1:], noSuchFile)
-	l := lacking{kind: kind, name: name, angled: strings.HasPrefix(behind, "<")}
-	for i := 0; i < len(behind) && isWordByte(behind[i]); i++ {
-		l.macro = behind[:i+1]
+	m.path = p.holder(f, m)
+	l := lacking{kind: kind, name: name, in: m.path, angled: strings.HasPrefix(behind, "<")}
+	end := 0
+	for end < len(behind) && isWordByte(behind[end]) {
+		end++
+	}
+	if !strings.HasPrefix(strings.TrimLeft(behind[end:], " \t"), "(") {
+		// One with arguments, `#include OWN(x.h)`, stands for more than one name.
+		l.macro = behind[:end]
 	}
 	// clang looks for the name without the signs at its ends that are no letters and no digits.
 	if near := strings.TrimFunc(name, isSign); near != "" && rest == ", did you mean '"+near+"'?" && p.offered(program, m, near) {
@@ -496,6 +519,20 @@ func (p *pages) lacks(program mir.Program, f mir.CFile, m cMistake, folders []st
 	}
 	l.quoted = strings.HasPrefix(rest, " with <angled> include") && p.offered(program, m, name)
 	return l
+}
+
+// holder returns the path of the file that holds the line of a mistake: a C file that a tool wrote may name
+// another one with `#line`, and clang looks beside the C file all the same.
+func (p *pages) holder(f mir.CFile, m cMistake) string {
+	if part, read := p.page(f.Path, f.Shown); read {
+		if _, found := renumbered(part, m.path, m.line); found {
+			return f.Path
+		}
+	}
+	if !filepath.IsAbs(m.path) {
+		return filepath.Join(filepath.Dir(f.Path), m.path)
+	}
+	return m.path
 }
 
 // offered reports whether a message may tell a program to have a file read. One outside of the program may
@@ -553,21 +590,22 @@ func (p *pages) lineAt(program mir.Program, f mir.CFile, m cMistake, folders []s
 // `embed`, and what stands behind it. A line that is not known, or in which only the word is found, counts as
 // one that includes a header, with nothing behind it. The word is empty for a line that reads no file.
 func readsFile(line string) (string, string) {
-	bare := ""
+	var code strings.Builder // the line without its comments
 	for rest := line; rest != ""; {
 		before, comment, opens := strings.Cut(rest, "/*")
 		if _, behind, closes := strings.Cut(before, "*/"); closes {
 			// The comment starts on a line before this one.
-			bare, before = "", behind
+			code.Reset()
+			before = behind
 		}
-		bare += before
+		code.WriteString(before)
 		if !opens {
 			break
 		}
 		_, rest, _ = strings.Cut(comment, "*/")
-		bare += " "
+		code.WriteString(" ")
 	}
-	bare = strings.TrimLeft(strings.TrimPrefix(bare, "\ufeff"), " \t\f\v")
+	bare := strings.TrimLeft(strings.TrimPrefix(code.String(), "\ufeff"), " \t\f\v")
 	rest, directive := strings.CutPrefix(bare, "#")
 	if !directive {
 		rest, directive = strings.CutPrefix(bare, "%:")
@@ -581,7 +619,7 @@ func readsFile(line string) (string, string) {
 			return word, strings.TrimSpace(behind)
 		}
 	}
-	if line == "" || !directive && strings.Contains(line, "include") {
+	if line == "" || !directive && strings.Contains(line, "include") && !strings.Contains(line, "_Pragma") {
 		return "include", ""
 	}
 	return "", ""
@@ -701,9 +739,14 @@ func renumbered(part source.File, path string, number int) (int, bool) {
 	return 0, false
 }
 
-// word returns the word, the name of a header, or else the one character at a place that clang names.
+// word returns the word, the name of a header, or else the one character at a place that clang names, and the
+// whole line where the column is not known.
 func word(part source.File, line int, column int) source.Span {
 	text := part.Line(line)
+	if column < 1 {
+		start := part.Start + part.LineStart(line) + len(text) - len(strings.TrimLeft(text, " \t"))
+		return source.Span{Start: start, End: start + len(strings.TrimSpace(text))}
+	}
 	column = min(column, len(text)+1)
 	start := part.LineStart(line) + column - 1
 	end := column - 1
@@ -728,22 +771,22 @@ func isWordByte(b byte) bool {
 // ticked writes what clang says with the quotes of cb: 'x' becomes `x`. An apostrophe between two
 // letters is none of them.
 func ticked(text string) string {
-	out := ""
+	var out strings.Builder
 	open := false
 	for i := 0; i < len(text); i++ {
 		if text[i] != '\'' {
-			out += text[i : i+1]
+			out.WriteByte(text[i])
 			continue
 		}
 		letters := i > 0 && i+1 < len(text) && isWordByte(text[i-1]) && isWordByte(text[i+1])
 		if letters && !open {
-			out += "'"
+			out.WriteByte('\'')
 			continue
 		}
 		open = !open
-		out += "`"
+		out.WriteByte('`')
 	}
-	return out
+	return out.String()
 }
 
 // mistake returns the message about one error that clang found in a C file.
@@ -764,6 +807,15 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 	if strings.Contains(m.text, "inline assembly is disabled") {
 		return assembly(f, d)
 	}
+	if _, rest, asks := strings.Cut(m.text, "requires target feature '"); asks && strings.HasPrefix(m.text, "always_inline function") {
+		feature, _, _ := strings.Cut(rest, "'")
+		who, where := "processor of this kind", "where the processor has it"
+		if on.WASI {
+			who, where = "runtime of WebAssembly", "in a module that is run where the runtime has it"
+		}
+		d.Notes = append(d.Notes, "not every "+who+" has `"+feature+"`, and the program is made for all of them")
+		d.Help = append(d.Help, "write `__attribute__((target(\""+feature+"\")))` before the function that calls it, or add `"+feature+"` behind a comma to the names that stand there already, and call that function only "+where)
+	}
 	switch m.absent.kind {
 	case "embed":
 		return p.noFile(program, m, d)
@@ -777,11 +829,19 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 // that is not there.
 func (p *pages) noFile(program mir.Program, m cMistake, d diag.Diagnostic) diag.Diagnostic {
 	d.Message, d.Primary.Text = notFoundAs("file", m.absent)
-	if beside := filepath.Join(filepath.Dir(m.path), m.absent.name); host.Exists(beside) && inTree(program, beside) {
-		d.Help = append(d.Help, "write the name in quotes, "+m.absent.written("embed", "\""+m.absent.name+"\"")+": between angle brackets clang does not look beside `"+filepath.Base(m.path)+"`")
+	from := filepath.Base(m.absent.in)
+	beside := filepath.Join(filepath.Dir(m.absent.in), m.absent.name)
+	switch {
+	case host.IsDirectory(beside) && inTree(program, beside):
+		d.Notes = append(d.Notes, "`"+m.absent.name+"` is a folder, and only a file can be put into the program")
+		d.Help = append(d.Help, "name a file of the folder")
+		return d
+	case host.Exists(beside) && inTree(program, beside):
+		// clang would have found it but for the brackets, which may stand in a macro.
+		d.Help = append(d.Help, "write the name in quotes, "+m.absent.written("embed", "\""+m.absent.name+"\"")+": between angle brackets clang does not look beside `"+from+"`")
 		return d
 	}
-	d.Help = append(d.Help, "write the path from the folder of `"+filepath.Base(m.path)+"` on, and put the file there where the program does not have it yet")
+	d.Help = append(d.Help, "write the path from the folder of `"+from+"` on, and put the file there where the program does not have it yet")
 	return d
 }
 
@@ -816,8 +876,8 @@ func (p *pages) noHeader(program mir.Program, m cMistake, d diag.Diagnostic, on 
 		d.Help = append(d.Help, "write the name in quotes, "+m.absent.written("include", "\""+header+"\"")+": the name of a file of the program stands in quotes, and that of a header of the system in angle brackets")
 		return d
 	}
-	if inTree(program, m.path) {
-		if near := nearHeader(m.path, header); near != "" {
+	if inTree(program, m.absent.in) {
+		if near := nearHeader(m.absent.in, header); near != "" {
 			d.Help = append(d.Help, "write "+m.absent.written("include", "\""+near+"\"")+", which is there")
 		}
 	}
@@ -874,7 +934,12 @@ func optionForLinker(text string) bool {
 		at += from
 		from = at + len(pragma)
 		if start := strings.LastIndexByte(text[:at], '\n') + 1; strings.TrimSpace(text[start:at]) != "" {
-			// It stands in a string.
+			// It stands in a string, and so does all else on the line.
+			end := strings.IndexByte(text[at:], '\n')
+			if end < 0 {
+				return false
+			}
+			from = at + end
 			continue
 		}
 		line, _, _ := strings.Cut(text[at:], "\n")

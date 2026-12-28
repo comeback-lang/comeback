@@ -308,7 +308,7 @@ func parseRequest(name string, args []string) (request, string) {
 			return request{}, "the folder is part of the flag: write --c-include=FOLDER"
 		case strings.HasPrefix(arg, "--c-include="):
 			folder := strings.TrimPrefix(arg, "--c-include=")
-			full, err := host.Abs(folder)
+			full, err := host.FullPath(folder)
 			if !host.IsDirectory(folder) || err != nil {
 				return request{}, "--c-include names a folder that holds headers of C, and " + strconv.Quote(folder) + " is none"
 			}

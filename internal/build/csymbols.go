@@ -35,6 +35,7 @@ type cRead struct {
 	symbols  []cSymbol       // what it defines for the whole program
 	uses     []cSymbol       // what it asks of others
 	assembly bool            // it holds assembly
+	files    bool            // its assembly may take in a file, also with a macro that puts the word together
 	options  bool            // it holds an option for the linker
 	words    map[string]bool // each word of its assembly
 	inBuilt  map[string]bool // the instructions of the IR that it uses, `rint` for `llvm.rint.f64`
@@ -152,6 +153,8 @@ func (read *cRead) learn(line string, system string) {
 			start = i + 1
 			for _, part := range joined([]string{word}, strings.FieldsFunc(word, func(r rune) bool { return r == '.' || r == '$' })) {
 				read.words[part] = true
+				lower := strings.ToLower(part)
+				read.files = read.files || strings.Contains(lower, "incbin") || strings.Contains(lower, "include") || strings.Contains(lower, "macro") || strings.HasPrefix(lower, "irp")
 				if system == "darwin" {
 					read.words[strings.TrimPrefix(part, "_")] = true
 				}

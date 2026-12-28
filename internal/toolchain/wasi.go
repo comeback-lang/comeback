@@ -43,7 +43,12 @@ func holds(dir string) string {
 // install one.
 func FindWASISysroot() (Sysroot, []diag.Diagnostic) {
 	dir, _ := host.Getenv(WASISysrootVariable)
-	return findSysroot(dir, wasiSysroots)
+	found, diags := findSysroot(dir, wasiSysroots)
+	// clang reads C files without a folder from which a path could lead on.
+	if full, err := host.FullPath(found.Path); err == nil && found.Path != "" {
+		found.Path = full
+	}
+	return found, diags
 }
 
 // findSysroot locates the WASI sysroot: the directory named, when one is, and otherwise

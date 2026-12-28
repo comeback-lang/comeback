@@ -300,9 +300,13 @@ func IsDirectory(path string) bool {
 	return info.IsDir()
 }
 
-// MakeTempDir creates a new directory for temporary files and returns its path.
+// MakeTempDir creates a new directory for temporary files and returns its full path.
 func MakeTempDir(prefix string) (string, error) {
-	return os.MkdirTemp("", prefix)
+	dir, err := os.MkdirTemp("", prefix)
+	if err != nil {
+		return "", err
+	}
+	return FullPath(dir)
 }
 
 // RemoveAll deletes a file or a directory with everything in it.
@@ -422,9 +426,28 @@ func Exists(path string) bool {
 	return err == nil
 }
 
+// LinkAt returns where a symbolic link leads, as it is written, and false for any other file.
+func LinkAt(path string) (string, bool) {
+	to, err := os.Readlink(path)
+	return to, err == nil
+}
+
 // Abs returns a path as an absolute one, from the working directory.
 func Abs(path string) (string, error) {
 	return filepath.Abs(path)
+}
+
+// FullPath returns a path from the root of the file system on. Unlike Abs it leaves a `..` in it, which leads
+// above the folder that really lies there where the element before it is a link.
+func FullPath(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	return dir + string(filepath.Separator) + path, nil
 }
 
 // RealPath returns the path of what a path leads to, with every link on the way followed.
