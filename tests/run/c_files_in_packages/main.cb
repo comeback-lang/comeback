@@ -1,0 +1,24 @@
+package main
+
+import (
+	"c"
+
+	"cfiles/calc"
+	"cfiles/text"
+)
+
+// The C file of this package, whose names are its own.
+extern func start() c.int
+
+// The type of C for each number that goes over.
+extern func mixed(a c.schar, b c.uchar, s c.short, u c.ushort, l c.long, x c.longlong, f c.float, d c.double) c.double
+
+func main() {
+	unsafe {
+		println(int(start()), float64(mixed(-1, 255, -300, 65000, -70000, 1 << 40, 0.5, 0.25)))
+	}
+	println(calc.Area(6, 7), calc.Calls(), calc.System())
+	calc.Area(1, 1)
+	println(calc.Calls())
+	println(text.File(), text.Date(), text.Length("sixteen letters."))
+}

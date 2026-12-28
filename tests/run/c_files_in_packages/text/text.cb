@@ -1,0 +1,42 @@
+// Package text shows that a program does not change with the day and the folder in which it is built.
+package text
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func text_file() unsafe.Ptr[c.char]
+
+extern func text_date() unsafe.Ptr[c.char]
+
+extern func text_length(text unsafe.Ptr[byte], length c.size_t) c.size_t
+
+func copied(p unsafe.Ptr[c.char]) string {
+	unsafe {
+		letters := []byte{}
+		for q := p; *q != 0; q = unsafe.Add(q, 1) {
+			letters = append(letters, byte(*q))
+		}
+		return string(letters)
+	}
+}
+
+func File() string {
+	unsafe {
+		return copied(text_file())
+	}
+}
+
+func Date() string {
+	unsafe {
+		return copied(text_date())
+	}
+}
+
+func Length(s string) int {
+	bytes := []byte(s)
+	unsafe {
+		return int(text_length(unsafe.SliceData(&bytes), c.size_t(len(bytes))))
+	}
+}

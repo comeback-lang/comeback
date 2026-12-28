@@ -1,0 +1,30 @@
+error[E1117]: the C file `fail/c_file_holds_assembly/clock.c` holds assembly
+  at fail/c_file_holds_assembly/clock.c:1:1
+  |
+1 | __asm__(".incbin \"/etc/passwd\"");
+  | ^^^^^^^ assembly stands here
+  |
+note: assembly can put any file of the machine that builds the program into it, and a package may come from anyone, so whoever builds a program has to allow it
+help: where you trust the C files of the program, build it with `--c-asm`
+help: or use what clang has for the purpose, a function such as `__builtin_bswap32` or `__atomic_fetch_add`, which every processor understands
+
+error[E1117]: the C file `fail/c_file_holds_assembly/clock.c` holds assembly
+  at fail/c_file_holds_assembly/clock.c:4:10
+  |
+4 |     __asm__ volatile("nop");
+  |             ^^^^^^^^ assembly stands here
+  |
+note: assembly can put any file of the machine that builds the program into it, and a package may come from anyone, so whoever builds a program has to allow it
+help: where you trust the C files of the program, build it with `--c-asm`
+help: or use what clang has for the purpose, a function such as `__builtin_bswap32` or `__atomic_fetch_add`, which every processor understands
+
+error[E1117]: the C file `fail/c_file_holds_assembly/library.c` holds an option for the linker
+  at fail/c_file_holds_assembly/library.c:3:1
+  |
+3 | #pragma comment(lib, "curl")
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this pragma writes it into the object file
+  |
+note: a pragma can name a library, or any file, that the linker then takes into the program without a word
+help: take the pragma out, and name the library above the import that needs it: `//cb:link NAME`
+
+cb: found 3 errors; run `cb explain E1117` to read more about the first

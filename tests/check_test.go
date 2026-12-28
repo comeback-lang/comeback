@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/tests/golden"
 )
 
@@ -14,9 +15,22 @@ import (
 // they are not programs (E0202), and cb check, which checks any package, accepts them.
 var libraryCases = map[string]bool{"not_main_package": true}
 
+// foundByClang reports whether what a must-fail case shows is found by clang, by the linker, or by a look
+// at what clang made of a C file. cb check runs neither, and accepts the package.
+func foundByClang(want string) bool {
+	for _, m := range errorHeader.FindAllStringSubmatch(want, -1) {
+		switch m[1] {
+		case diag.ExternNotFound, diag.ExternMismatch, diag.CFileRefused, diag.CFileReads, diag.CFileOptions, diag.CSymbolTwice:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // TestCheck holds cb check to cb build (step 5c). Every must-fail case gives, through cb
-// check, the very text it gives through cb build, except a library, which cb check
-// accepts; every run and MIR case checks clean with no output at all. The cases of
+// check, the very text it gives through cb build, except a library and one whose mistakes
+// lie in its C files, which cb check accepts; every run and MIR case checks clean with no output at all. The cases of
 // tests/check are libraries, which only cb check takes: one with a file .err beside it
 // must give that text, the others must check clean, and cb build refuses each. The
 // variable CB_CLANG names a program that does not exist, so a check that looked for
@@ -68,7 +82,7 @@ func TestCheck(t *testing.T) {
 						t.Fatalf("the case is listed as a library, and cb build should report E0202 alone on it:\n%s", want)
 					}
 				}
-				if kind == "run" || kind == "mir" || (kind == "fail" && libraryCases[c.Name]) || (kind == "check" && os.IsNotExist(err)) {
+				if kind == "run" || kind == "mir" || (kind == "fail" && (libraryCases[c.Name] || err == nil && foundByClang(string(want)))) || (kind == "check" && os.IsNotExist(err)) {
 					if res.Exit != 0 || res.Stderr != "" {
 						t.Errorf("cb check refused a correct package: exit code %d\n%s", res.Exit, res.Stderr)
 					}

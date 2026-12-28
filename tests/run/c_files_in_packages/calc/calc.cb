@@ -1,0 +1,31 @@
+package calc
+
+import "c"
+
+extern func calc_area(width c.int, height c.int) c.int
+
+extern func calc_calls() c.int
+
+//cb:symbol calc_system
+extern func system() c.int
+
+func Area(width int, height int) int {
+	unsafe {
+		return int(calc_area(c.int(width), c.int(height)))
+	}
+}
+
+// Calls returns how often Area was called.
+func Calls() int {
+	unsafe {
+		return int(calc_calls())
+	}
+}
+
+// System reports whether the one file for this system was compiled, of the three that define the same
+// function.
+func System() bool {
+	unsafe {
+		return int(system()) == 1
+	}
+}

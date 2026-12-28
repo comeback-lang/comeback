@@ -300,6 +300,12 @@ var unsafeRules = []rule{
 		fails:   []string{"directive_symbol_misused", "extern_named_as_keyword", "extern_keyword_below_symbol", "extern_symbol_reserved", "extern_symbol_in_two_ways"},
 	},
 	{
+		section: directives,
+		rule:    "Milestone 11, decision 17: the `.c` files in the directory of a package are compiled with it, those for the system and the processor of the target; they read the files of the program and the headers of the system, hold no assembly and no option for the linker, define no name that the rest of the program has, and what they define is compared with its declaration",
+		runs:    []use{{"c_files_in_packages", "extern func mixed(a c.schar, b c.uchar, s c.short, u c.ushort, l c.long, x c.longlong, f c.float, d c.double) c.double"}, {"c_files_in_packages", "println(calc.Area(6, 7), calc.Calls(), calc.System())"}},
+		fails:   []string{"c_file_with_mistakes", "c_file_with_header_that_is_not_there", "c_file_reads_elsewhere", "c_file_holds_assembly", "c_symbol_defined_twice", "extern_differs_from_c_file", "c_file_in_package_without_extern", "c_file_with_a_name_that_is_refused"},
+	},
+	{
 		section: sinkMethods,
 		rule:    "Decision 23: an interface lists a method as `sink M()`, and a type implements it with any receiver mode, since `sink` grants the most; a method that asks for more than an interface grants does not fit it, between two interfaces too, and a method with a `sink` receiver that an embedded field has is not a method of the outer type",
 		runs:    []use{{"sink_interface_receivers", "func (f sink File) Close() {"}, {"sink_interface_receivers", "func (p Pipe) Close() {"}, {"sink_interface_receivers", "func (s inout Sock) Close() {"}, {"sink_interface_receivers", "var h Closer = Wrapped{"}, {"sink_interface_forms", "var w Closer = u"}},

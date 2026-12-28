@@ -164,8 +164,8 @@ func typeKinds() map[string]*shape {
 // lower case first letter. A field added to one of these structs fails it until the
 // writer writes the field, the model under proof/ reads it, and its shape here names
 // it. A program leaves out its source text and the names it hides, which only messages
-// use, and the libraries of C, which only the linker does, and adds the format and the version of the
-// form. A function leaves out what only
+// use, and the libraries and the files of C, which only clang and the linker do, and adds the format and the
+// version of the form. A function leaves out what only
 // the messages about it use: the instance it is, where the program asked for that
 // instance, whether it is the body of a loop over a function, whether it is a literal
 // that is called at most once, what such a literal gives away, and whether a goroutine runs it. What says that it is rare, or small, is set after the form
@@ -179,7 +179,7 @@ func TestJSONWritesEveryField(t *testing.T) {
 		left  []string
 		added []string
 	}{
-		{Program{}, programShape, []string{"file", "hides", "libraries"}, []string{"format", "version"}},
+		{Program{}, programShape, []string{"file", "hides", "libraries", "cFiles", "root", "cLeft"}, []string{"format", "version"}},
 		{Package{}, packageShape, nil, nil},
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},

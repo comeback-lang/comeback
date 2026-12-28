@@ -71,18 +71,24 @@ func keptObjects() (objects, []diag.Diagnostic) {
 // IR with the given arguments, the names of files left out of them. It is a digest of
 // what the object depends on. The second result is false when that is not known.
 func objectKey(clang toolchain.Clang, args []string, ir string) (string, bool) {
-	identity, known := clang.Identity(args)
+	identity, known := clang.Identity(args, "ir")
 	if !known {
 		return "", false
 	}
+	return sha256.Sum(objectText("", identity, args, ir)), true
+}
+
+// objectText returns what an object depends on, as one text: what it is made of, which is empty for
+// LLVM IR, the clang that makes it, its arguments, and the text that it is given.
+func objectText(kind string, identity string, args []string, text string) string {
 	var b strings.Builder
-	b.WriteString(objectForm + strconv.Quote(version.Version) + "\n" + identity)
+	b.WriteString(objectForm + kind + strconv.Quote(version.Version) + "\n" + identity)
 	for _, arg := range args {
 		b.WriteString(strconv.Quote(arg) + "\n")
 	}
-	// An empty line ends the arguments, so nothing can pass from them into the IR.
-	b.WriteString("\n" + ir)
-	return sha256.Sum(b.String()), true
+	// An empty line ends the arguments, so nothing can pass from them into the text.
+	b.WriteString("\n" + text)
+	return b.String()
 }
 
 // sealed returns what a kept file holds: a line that says the form of the file and a

@@ -1,0 +1,20 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func area(width int64, height int64) int64
+
+extern func half(x c.double) c.double
+
+extern func count() c.int
+
+extern func say(text unsafe.Ptr[c.char]) c.int
+
+func main() {
+	unsafe {
+		println(area(2, 3), float64(half(1)), int(count()), int(say(unsafe.Null)))
+	}
+}

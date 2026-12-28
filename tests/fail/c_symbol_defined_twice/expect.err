@@ -1,0 +1,60 @@
+error[E1118]: the C file `fail/c_symbol_defined_twice/calc/calc.c` defines `getpid`, which other code of the program calls as well
+  at fail/c_symbol_defined_twice/calc/calc.c:8:5
+   |
+ 8 | int getpid(void) { return 1; }
+   |     ^^^^^^ this one is the function of the whole program
+  at fail/c_symbol_defined_twice/main.cb:12:1
+   |
+12 | extern func getpid() c.int
+   | ~~~~~~~~~~~~~~~~~~~~~~~~~~ the package `main` declares it here
+   |
+note: the linker would give that package the function of this file without a word, whatever it means by the name: the functions of a C file belong to the package that it is compiled with
+help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `calc_getpid`
+help: or, where the other package means this function, declare it in the package `calc` alone, and call it through that
+
+error[E1118]: the C file `fail/c_symbol_defined_twice/calc/calc.c` defines `twice`, which other code of the program calls as well
+  at fail/c_symbol_defined_twice/calc/calc.c:14:5
+   |
+14 | int twice(int n)
+   |     ^^^^^ this one is the function of the whole program
+  at fail/c_symbol_defined_twice/main.cb:9:1
+   |
+ 9 | extern func twice(n c.int) c.int
+   | ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ the package `main` declares it here
+   |
+note: the linker would give that package the function of this file without a word, whatever it means by the name: the functions of a C file belong to the package that it is compiled with
+help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `calc_twice`
+help: or, where the other package means this function, declare it in the package `calc` alone, and call it through that
+
+error[E1118]: `twice` is defined in two C files, `fail/c_symbol_defined_twice/calc/calc.c` and `fail/c_symbol_defined_twice/twice.c`
+  at fail/c_symbol_defined_twice/twice.c:3:5
+   |
+ 3 | int twice(int n) {
+   |     ^^^^^ defined here
+  at fail/c_symbol_defined_twice/calc/calc.c:14:5
+   |
+14 | int twice(int n)
+   |     ~~~~~ and here
+   |
+note: what a C file defines without `static` has one name for the whole program, so two files that define the same name cannot be linked
+help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main_twice`
+
+error[E1118]: the C file `fail/c_symbol_defined_twice/twice.c` defines `write`, which other code of the program calls as well
+  at fail/c_symbol_defined_twice/twice.c:8:9
+  |
+8 | ssize_t write(int file, const void *text, size_t length) {
+  |         ^^^^^ this one is the function of the whole program
+  |
+note: cb calls the `write` of the C library in every program, and the linker would give it this one without a word
+help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main_write`
+
+error[E1118]: the C file `fail/c_symbol_defined_twice/twice.c` defines `main`, which a program has already
+  at fail/c_symbol_defined_twice/twice.c:12:5
+   |
+12 | int main(void) {
+   |     ^^^^ defined here
+   |
+note: a program starts in the function `main` of its package main, and cb writes the `main` of C that calls it
+help: take it out, or give it another name; where the file is a program of its own, put it into another directory
+
+cb: found 5 errors; run `cb explain E1118` to read more about the first

@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/host"
+	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 	"github.com/comeback-lang/comeback/internal/target"
@@ -60,8 +62,9 @@ func undefined(stderr string) (names []string, lines []string) {
 // notFound reports each function of C that the program declares with `extern` and the
 // linker did not find, at its declaration, with the linker's own words. It returns
 // nothing when the linker failed for another reason, which is then no mistake of the
-// program: a function that the package `runtime` declares is none of its.
-func notFound(program mir.Program, stderr string, on target.Target) []diag.Diagnostic {
+// program: a function that the package `runtime` declares is none of its. made has the C files of
+// the program.
+func notFound(program mir.Program, made []cObject, stderr string, on target.Target) []diag.Diagnostic {
 	names, lines := undefined(stderr)
 	diags := []diag.Diagnostic{}
 	for _, f := range program.Funcs {
@@ -75,14 +78,20 @@ func notFound(program mir.Program, stderr string, on target.Target) []diag.Diagn
 			word := source.Span{Start: f.Span.Start, End: f.Span.Start + len("extern")}
 			where := "in the C library"
 			linked := "with the C library of " + target.Or(on).Shown()
+			for _, object := range made {
+				if object.file.Pkg == f.Pkg {
+					where = "in the C files of the package or in the C library"
+				}
+			}
 			more := "a function of another library needs that library, which a directive above the import of `c` names, as in `//cb:link sqlite3`"
 			if len(program.Libraries) > 0 {
 				list := []string{}
 				for _, l := range program.Libraries {
 					list = append(list, l.Name)
 				}
-				if where += " or in a library that the program names"; len(list) == 1 {
-					where = "in the C library or in `" + list[0] + "`"
+				where += " or in a library that the program names"
+				if len(list) == 1 {
+					where = strings.TrimSuffix(where, "a library that the program names") + "`" + list[0] + "`"
 				}
 				linked += " and with " + quoted(list)
 				more = "a function of another library needs that library, which the directive `//cb:link` names"
@@ -103,6 +112,7 @@ func notFound(program mir.Program, stderr string, on target.Target) []diag.Diagn
 			if f.Span.End-f.Span.Start < len("extern") {
 				d.Primary.Span = word
 			}
+			d = inFiles(program, made, f, d)
 			if on.WASI {
 				d.Help = append(d.Help, "wasi-libc leaves out what WebAssembly has no way to do, such as processes and signals: a function that the C library of another system has may be missing here")
 			}
@@ -110,6 +120,53 @@ func notFound(program mir.Program, stderr string, on target.Target) []diag.Diagn
 		}
 	}
 	return diags
+}
+
+// inFiles adds to the message about a function of C that was not found what the C files of its package
+// say: that it is `static` in one of them, that one defines a name like it, or that one was not
+// compiled.
+func inFiles(program mir.Program, made []cObject, f mir.Func, d diag.Diagnostic) diag.Diagnostic {
+	files, names, holders := []string{}, []string{}, []string{}
+	for _, object := range made {
+		if object.file.Pkg != f.Pkg {
+			continue
+		}
+		files = append(files, object.file.Name)
+		for _, s := range object.symbols {
+			if s.form != "" {
+				names = append(names, s.name)
+				holders = append(holders, object.file.Name)
+			}
+		}
+		text, err := host.ReadSource(object.file.Path)
+		if err != nil {
+			continue
+		}
+		if _, static, found := defines(text, f.Extern); found && static {
+			d.Notes = append(d.Notes, "`"+object.file.Name+"` defines `"+f.Extern+"` as `static`, so only that file can call it")
+			d.Help = []string{"take the word `static` away from it in `" + object.file.Name + "`"}
+			return d
+		}
+	}
+	if len(files) > 0 {
+		d.Notes = append(d.Notes, "no C file of the package defines it: "+quoted(files))
+	}
+	if near, found := load.Closest(f.Extern, names); found {
+		for i, name := range names {
+			if name == near {
+				help := []string{"write `" + near + "`, which `" + holders[i] + "` defines"}
+				help = append(help, d.Help...)
+				d.Help = help
+				break
+			}
+		}
+	}
+	for _, left := range program.CLeft {
+		if left.Pkg == f.Pkg {
+			d.Notes = append(d.Notes, "`"+left.Name+"` is not compiled with the package: "+left.Why)
+		}
+	}
+	return d
 }
 
 // mismatch is one function that the linker of WebAssembly found with two signatures:

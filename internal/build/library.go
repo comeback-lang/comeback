@@ -15,6 +15,7 @@ import (
 // and Ubuntu pack them apart from the library itself, and so does Fedora.
 type packing struct {
 	library string
+	header  string // its header, or the folder of its headers
 	debian  string
 	fedora  string
 	arch    string
@@ -23,17 +24,17 @@ type packing struct {
 
 // knownLibraries has the libraries that programs ask for most.
 var knownLibraries = []packing{
-	{"sqlite3", "libsqlite3-dev", "sqlite-devel", "sqlite", "sqlite"},
-	{"z", "zlib1g-dev", "zlib-devel", "zlib", "zlib"},
-	{"zstd", "libzstd-dev", "libzstd-devel", "zstd", "zstd"},
-	{"bz2", "libbz2-dev", "bzip2-devel", "bzip2", "bzip2"},
-	{"lzma", "liblzma-dev", "xz-devel", "xz", "xz"},
-	{"ssl", "libssl-dev", "openssl-devel", "openssl", "openssl"},
-	{"crypto", "libssl-dev", "openssl-devel", "openssl", "openssl"},
-	{"curl", "libcurl4-openssl-dev", "libcurl-devel", "curl", "curl"},
-	{"png", "libpng-dev", "libpng-devel", "libpng", "libpng"},
-	{"xml2", "libxml2-dev", "libxml2-devel", "libxml2", "libxml2"},
-	{"pq", "libpq-dev", "libpq-devel", "postgresql-libs", "libpq"},
+	{"sqlite3", "sqlite3.h", "libsqlite3-dev", "sqlite-devel", "sqlite", "sqlite"},
+	{"z", "zlib.h", "zlib1g-dev", "zlib-devel", "zlib", "zlib"},
+	{"zstd", "zstd.h", "libzstd-dev", "libzstd-devel", "zstd", "zstd"},
+	{"bz2", "bzlib.h", "libbz2-dev", "bzip2-devel", "bzip2", "bzip2"},
+	{"lzma", "lzma.h", "liblzma-dev", "xz-devel", "xz", "xz"},
+	{"ssl", "openssl/", "libssl-dev", "openssl-devel", "openssl", "openssl"},
+	{"crypto", "openssl/", "libssl-dev", "openssl-devel", "openssl", "openssl"},
+	{"curl", "curl/", "libcurl4-openssl-dev", "libcurl-devel", "curl", "curl"},
+	{"png", "png.h", "libpng-dev", "libpng-devel", "libpng", "libpng"},
+	{"xml2", "libxml/", "libxml2-dev", "libxml2-devel", "libxml2", "libxml2"},
+	{"pq", "libpq-fe.h", "libpq-dev", "libpq-devel", "postgresql-libs", "libpq"},
 }
 
 // absent returns the libraries that a linker says it did not find, each with the line that says so.
@@ -108,10 +109,25 @@ func noLibrary(opts Options, clang toolchain.Clang, both []string, program mir.P
 func installs(name string) string {
 	for _, known := range knownLibraries {
 		if known.library == name {
-			return "install the files for building with it: `apt install " + known.debian + "` on Debian and Ubuntu, `dnf install " + known.fedora + "` on Fedora, `pacman -S " + known.arch + "` on Arch Linux, `brew install " + known.brew + "` on macOS"
+			return known.installed()
 		}
 	}
 	return "install the files for building with it: Debian and Ubuntu usually pack them as `lib" + name + "-dev`, and Fedora as `" + name + "-devel`"
+}
+
+// installed says how the package is installed.
+func (p packing) installed() string {
+	return "install the files for building with it: `apt install " + p.debian + "` on Debian and Ubuntu, `dnf install " + p.fedora + "` on Fedora, `pacman -S " + p.arch + "` on Arch Linux, `brew install " + p.brew + "` on macOS"
+}
+
+// installsHeader says how the library is installed that a header belongs to, where cb knows it.
+func installsHeader(header string) []string {
+	for _, known := range knownLibraries {
+		if header == known.header || strings.HasSuffix(known.header, "/") && strings.HasPrefix(header, known.header) {
+			return []string{known.installed()}
+		}
+	}
+	return []string{}
 }
 
 // toRun returns the file of a library that programs load when they run, where the machine has that

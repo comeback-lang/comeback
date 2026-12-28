@@ -311,7 +311,27 @@ type Output struct {
 // Run runs a program to its end and captures its output. The error is set only when the
 // program could not be started; a program that fails reports it through its exit code.
 func Run(program string, args []string) (Output, error) {
+	return captured(exec.Command(program, args...))
+}
+
+// RunWithout runs a program as Run does, without the environment variables that names lists.
+func RunWithout(names []string, program string, args []string) (Output, error) {
 	cmd := exec.Command(program, args...)
+	for _, variable := range os.Environ() {
+		name, _, _ := strings.Cut(variable, "=")
+		left := false
+		for _, n := range names {
+			left = left || n == name
+		}
+		if !left {
+			cmd.Env = append(cmd.Env, variable)
+		}
+	}
+	return captured(cmd)
+}
+
+// captured runs a command to its end and returns what it wrote.
+func captured(cmd *exec.Cmd) (Output, error) {
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -380,6 +400,11 @@ func Exists(path string) bool {
 // Abs returns a path as an absolute one, from the working directory.
 func Abs(path string) (string, error) {
 	return filepath.Abs(path)
+}
+
+// RealPath returns the path of what a path leads to, with every link on the way followed.
+func RealPath(path string) (string, error) {
+	return filepath.EvalSymlinks(path)
 }
 
 // WorkingDirectory returns the directory the command was started in.

@@ -51,6 +51,11 @@ type Package struct {
 	Imports []Import  // the imports of its files, in the order they are written
 	Deps    []int     // the packages it imports, each once
 	Left    []LeftOut // the files of its directory that are not built for the target
+	// C has the C files of its directory, which are compiled with it, and CLeft those that are not.
+	C     []CFile
+	CLeft []LeftOut
+	// Clause is where its first file names it.
+	Clause source.Span
 	// Held is set for the package `runtime`, whose files cb holds: they are compiled with
 	// every program. It stands after the packages of the program, and initializes
 	// nothing.
@@ -59,6 +64,13 @@ type Package struct {
 	// `unsafe`, and `c` with the types of C. Such a package stands after the packages
 	// of the program, and initializes nothing.
 	Builtin bool
+}
+
+// CFile is a file of C in the directory of a package.
+type CFile struct {
+	Name  string // its name in the directory
+	Shown string // its path, as messages show it
+	Path  string // its path from the root of the file system
 }
 
 // builtins lists the import paths of the packages that cb holds itself. While a
@@ -96,7 +108,10 @@ type Program struct {
 	// without a `cb.mod`. So no folder of the machine that built the program is
 	// written into it, and the same sources build to the same program in any folder.
 	Names []string
-	name  string
+	// Root is the directory of `cb.mod`, or that of the package for a program without one, from the
+	// root of the file system. The C files of the program read no other file but those of the system.
+	Root string
+	name string
 }
 
 // PackageOf returns the package of a file of the build.
@@ -151,6 +166,8 @@ type pkg struct {
 	shown   string
 	files   []int
 	left    []LeftOut
+	c       []CFile
+	cLeft   []LeftOut
 	imports []Import
 	state   uint8
 	at      place // the import that loaded it first
@@ -336,6 +353,7 @@ func Load(targets []string, on target.Target) (Program, []diag.Diagnostic) {
 	l.via = append(l.via, place{})
 	// Every file that cannot be read is reported, not only the first.
 	unread := []diag.Diagnostic{}
+	l.addC(0, directory)
 	for _, n := range named {
 		text, err := host.ReadSource(n)
 		if err != nil {
@@ -781,7 +799,7 @@ func (l *loader) resolve(from int, at place, path string) int {
 		}
 		fix, below, empty := "", []string{}, host.IsDirectory(dir)
 		all := l.modulePaths()
-		if near, ok := closest(path, all); ok {
+		if near, ok := Closest(path, all); ok {
 			fix = near
 		}
 		if empty {
@@ -804,6 +822,7 @@ func (l *loader) resolve(from int, at place, path string) int {
 	l.stack = append(l.stack, p)
 	l.via = append(l.via, at)
 	unread := false
+	l.addC(p, true)
 	for _, n := range names {
 		shown := filepath.Join(l.show(dir), n)
 		text, err := host.ReadSource(filepath.Join(dir, n))
@@ -939,9 +958,9 @@ func (l *loader) modulePaths() []string {
 	return paths
 }
 
-// closest returns the candidate closest to a path that names nothing, if one is close
+// Closest returns the candidate closest to a path that names nothing, if one is close
 // enough to be what was meant.
-func closest(path string, candidates []string) (string, bool) {
+func Closest(path string, candidates []string) (string, bool) {
 	best, bestDistance, ok := "", 0, false
 	limit := min(len(path)/4+1, 3)
 	for _, candidate := range candidates {
@@ -1054,15 +1073,24 @@ func (l *loader) finish(target int, name string) (Program, []diag.Diagnostic) {
 		}
 	}
 
-	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name}
+	prog := Program{Module: l.module, Packages: []Package{}, Target: position[target], name: name, Root: l.root}
+	if prog.Root == "" {
+		prog.Root = l.pkgs[target].dir
+	}
 	for _, p := range order {
 		from := l.pkgs[p]
-		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, Held: p == l.runtime || l.isLibrary(p), Imports: []Import{}, Deps: []int{}}
+		out := Package{Path: from.path, Name: l.name(p), Dir: from.shown, Files: from.files, Left: from.left, C: from.c, CLeft: from.cLeft, Held: p == l.runtime || l.isLibrary(p), Imports: []Import{}, Deps: []int{}}
 		if out.Path == "" {
 			out.Path = out.Name
 		}
 		if out.Path == "" {
 			out.Path = "main"
+		}
+		for _, f := range from.files {
+			if l.files[f].name != "" {
+				out.Clause = l.files[f].clause
+				break
+			}
 		}
 		for _, imp := range from.imports {
 			if imp.Package <= -2 {

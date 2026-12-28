@@ -35,6 +35,12 @@ type Program struct {
 	// Libraries has the libraries of C that the program names, in the order in which a linker
 	// wants them: those of a package before those of the packages that it imports.
 	Libraries []Library
+	// CFiles has the C files that are compiled with the packages of the program, and Root the directory
+	// whose files they may read, beside those of the system.
+	CFiles []CFile
+	Root   string
+	// CLeft has the files beside them that are not compiled, each with the reason.
+	CLeft []CFile
 	// Hides says where the program hides a predeclared function, for the helps of the
 	// ownership checker. No pass reads anything else from it.
 	Hides []diag.Hidden
@@ -45,6 +51,15 @@ type Package struct {
 	Prefix string // what its symbols start with, before the dot
 	Name   string // the name in its package clause
 	Held   bool   // cb holds it: the package `runtime`, which is compiled with every program, or another that comes with cb
+}
+
+// CFile is a C file in the directory of a package.
+type CFile struct {
+	Pkg   int32  // the package, an index into the packages of the program
+	Name  string // its name in the directory
+	Shown string // its path, as messages show it
+	Path  string // its path from the root of the file system
+	Why   string // why it is not compiled, for one that is not
 }
 
 // Library is a library of C that a package names with the directive `//cb:link`.

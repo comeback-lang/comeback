@@ -1,0 +1,53 @@
+error[E0309]: the C function `area` does not take and return what this declaration says
+  at fail/extern_differs_from_c_file/main.cb:8:1
+  |
+8 | extern func area(width int64, height int64) int64
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `(i64, i64) -> i64`
+  at fail/extern_differs_from_c_file/area.c:1:5
+  |
+1 | int area(int width, int height) {
+  |     ~~~~ and defined here as `(i32, i32) -> i32`
+  |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+help: declare it as C does, with the types of package `c`: a `long` is a `c.long`, a `char *` is an `unsafe.Ptr[c.char]`
+
+error[E0309]: the C function `half` does not take and return what this declaration says
+  at fail/extern_differs_from_c_file/main.cb:10:1
+   |
+10 | extern func half(x c.double) c.double
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `(f64) -> f64`
+  at fail/extern_differs_from_c_file/area.c:5:7
+   |
+ 5 | float half(float x) {
+   |       ~~~~ and defined here as `(f32) -> f32`
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+help: declare it as C does, with the types of package `c`: a `long` is a `c.long`, a `char *` is an `unsafe.Ptr[c.char]`
+
+error[E0309]: `count` is a variable of C, and declared here as a function
+  at fail/extern_differs_from_c_file/main.cb:12:1
+   |
+12 | extern func count() c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `() -> i32`
+  at fail/extern_differs_from_c_file/area.c:9:5
+   |
+ 9 | int count = 3;
+   |     ~~~~~ defined here as a variable
+   |
+note: a call would run what lies in the variable
+help: write a function of C that returns the variable or its address, and declare that one
+
+error[E0309]: the C function `say` does not take and return what this declaration says
+  at fail/extern_differs_from_c_file/main.cb:14:1
+   |
+14 | extern func say(text unsafe.Ptr[c.char]) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `(pointer) -> i32`
+  at fail/extern_differs_from_c_file/area.c:11:5
+   |
+11 | int say(const char *text, ...) {
+   |     ~~~ and defined here as `(pointer, ...) -> i32`
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+help: declare it as C does, with the types of package `c`: a `long` is a `c.long`, a `char *` is an `unsafe.Ptr[c.char]`
+
+cb: found 4 errors; run `cb explain E0309` to read more about the first

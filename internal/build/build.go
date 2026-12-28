@@ -46,8 +46,12 @@ type Options struct {
 	// on.
 	Target target.Target
 	// Folders are the directories in which the linker looks for libraries of C before those of the
-	// system.
-	Folders []string
+	// system, and Includes those in which clang looks for headers.
+	Folders  []string
+	Includes []string
+	// Assembly says that the C files of the program may hold assembly, which can put any file of this
+	// machine into it.
+	Assembly bool
 }
 
 // Middle runs the passes that understand the program, on one file, and returns its
@@ -130,6 +134,9 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 	if len(checkDiags) > 0 {
 		return mir.Program{}, prog.File, leftOut(prog, forOtherTargets(prog, checkDiags, on), on)
 	}
+	if unused := notUsed(prog, tree); len(unused) > 0 {
+		return mir.Program{}, prog.File, unused
+	}
 	// The functions with type parameters are followed first, each once, on stand in
 	// types: in a program of its own, lowered from a copy of the tables, which is
 	// given up when it has been followed.
@@ -176,6 +183,15 @@ func front(prog load.Program, found []diag.Diagnostic, on target.Target, asProgr
 		}
 	}
 	lowered.Libraries = libraries(tree, prog)
+	lowered.Root = prog.Root
+	for i, p := range prog.Packages {
+		for _, f := range p.C {
+			lowered.CFiles = append(lowered.CFiles, mir.CFile{Pkg: int32(i), Name: f.Name, Shown: f.Shown, Path: f.Path})
+		}
+		for _, f := range p.CLeft {
+			lowered.CLeft = append(lowered.CLeft, mir.CFile{Pkg: int32(i), Name: f.Name, Why: f.Why})
+		}
+	}
 	// A library has no function main to start at: cb check checks it, and nothing
 	// builds it.
 	lowered.Library = !asProgram && info.Packages[info.Target].Name != "main"
@@ -439,6 +455,15 @@ func Build(opts Options) (string, bool) {
 			return Report(file, fileError("cannot write `"+output+".mir`", err), opts), false
 		}
 	}
+	if opts.Manifest != "" && len(program.CFiles) > 0 {
+		return Report(file, []diag.Diagnostic{{
+			Code:      diag.FileError,
+			Message:   "no single command builds this program, so `--manifest` has none to write",
+			Unlocated: true,
+			Notes:     []string{"the program has C files, as `" + program.CFiles[0].Shown + "`, and clang is run several times for each"},
+			Help:      []string{"build it without `--manifest`"},
+		}}, opts), false
+	}
 	if opts.Manifest != "" {
 		diags = manifest(opts, ir, output, program.Libraries)
 		return Report(file, diags, opts), len(diags) == 0
@@ -447,7 +472,7 @@ func Build(opts Options) (string, bool) {
 	if err != nil {
 		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
 	}
-	diags = link(opts, apart, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
+	file, diags = link(opts, apart, file, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
 	if err := host.RemoveAll(dir); err != nil && len(diags) == 0 {
 		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
@@ -578,22 +603,27 @@ func manifest(opts Options, ir string, output string, libraries []mir.Library) [
 // what the checks of the stack leave for it.
 // temporary is the path of the files that go between, without an extension. A function
 // of C that the program declares and the linker does not find is reported where the
-// program declares it.
-func link(opts Options, program mir.Program, how emit.Options, ir string, temporary string, output string) []diag.Diagnostic {
+// program declares it. file has the files of the program, and what is returned those that a message is shown
+// against, C files among them.
+func link(opts Options, program mir.Program, file source.File, how emit.Options, ir string, temporary string, output string) (source.File, []diag.Diagnostic) {
 	if opts.EmitLL {
 		// A copy for the user. clang reads one of its own, which nothing else can change
 		// before it does.
 		if err := host.WriteFile(output+".ll", ir); err != nil {
-			return fileError("cannot write `"+output+".ll`", err)
+			return file, fileError("cannot write `"+output+".ll`", err)
 		}
 	}
 	both, linker, diags := clangFlags(opts)
 	if len(diags) > 0 {
-		return diags
+		return file, diags
 	}
 	clang, diags := toolchain.FindClang()
 	if len(diags) > 0 {
-		return diags
+		return file, diags
+	}
+	made, file, diags := compileC(opts, clang, both, program, file, temporary)
+	if len(diags) > 0 {
+		return file, diags
 	}
 	objectPath := temporary + ".o"
 	args := joined(irFlags(opts), both, []string{"-c"})
@@ -604,7 +634,7 @@ func link(opts Options, program mir.Program, how emit.Options, ir string, tempor
 	for round, done := 1, false; !done; round++ {
 		frames, diags := compile(opts, clang, args, ir, temporary, output, program.Libraries)
 		if len(diags) > 0 {
-			return diags
+			return file, diags
 		}
 		done = true
 		if measured(opts) {
@@ -616,42 +646,50 @@ func link(opts Options, program mir.Program, how emit.Options, ir string, tempor
 				}
 			}
 			if mode, _ := host.Getenv("CB_FRAMES"); done && wrong != "" && mode == "strict" {
-				return mistake([]string{"a frame does not fit what the checks of the stack leave for it: " + wrong})
+				return file, mistake([]string{"a frame does not fit what the checks of the stack leave for it: " + wrong})
 			}
 		}
 		if !done {
 			ir = emit.Emit(program, how)
 			if opts.EmitLL {
 				if err := host.WriteFile(output+".ll", ir); err != nil {
-					return fileError("cannot write `"+output+".ll`", err)
+					return file, fileError("cannot write `"+output+".ll`", err)
 				}
 			}
 		}
 	}
 
-	args = joined(both, linker, []string{"-o", output, objectPath}, libraryFlags(opts, program.Libraries))
+	file, diags = disagreements(program, file, ir, made)
+	if len(diags) > 0 {
+		return file, diags
+	}
+	objects := []string{objectPath}
+	for _, c := range made {
+		objects = append(objects, c.path)
+	}
+	args = joined(both, linker, []string{"-o", output}, objects, libraryFlags(opts, program.Libraries))
 	out, err := host.Run(clang.Path, args)
 	if err != nil || out.Code != 0 {
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
-			return missing
+			return file, missing
 		}
 		if missing := noLibrary(opts, clang, both, program, out.Stderr); len(missing) > 0 {
-			return missing
+			return file, missing
 		}
-		if missing := notFound(program, out.Stderr, opts.Target); len(missing) > 0 {
-			return missing
+		if missing := notFound(program, made, out.Stderr, opts.Target); len(missing) > 0 {
+			return file, missing
 		}
-		return clangFailed(opts, clang, args, out, err, output, program.Libraries)
+		return file, clangFailed(opts, clang, args, out, err, output, program.Libraries)
 	}
 	// The linker of WebAssembly links a call that cannot work, and says so in a
 	// warning. That is an error of the program, and no module is left behind.
 	if wrong := mismatched(program, out.Stderr, opts.Target); len(wrong) > 0 {
 		if err := host.RemoveAll(output); err != nil {
-			return fileError("cannot remove `"+output+"`", err)
+			return file, fileError("cannot remove `"+output+"`", err)
 		}
-		return wrong
+		return file, wrong
 	}
-	return []diag.Diagnostic{}
+	return file, []diag.Diagnostic{}
 }
 
 // mostRounds is how often a program is emitted and compiled at the most. The sizes only

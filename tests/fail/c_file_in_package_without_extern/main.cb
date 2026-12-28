@@ -1,0 +1,7 @@
+package main
+
+import "unused/calc"
+
+func main() {
+	println(calc.Twice(4))
+}

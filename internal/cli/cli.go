@@ -134,6 +134,10 @@ Flags:
                           cb explain E0306)
     --c-lib=folder        look for the libraries of C that the program names in this folder
                           too, before those of the system; it may be given several times
+    --c-include=folder    look for the headers of C in this folder too, before those of the
+                          system; it may be given several times
+    --c-asm               let the C files of the program hold assembly, which can put any
+                          file of this machine into it
     --emit-ll             keep the generated LLVM IR, in a file named as the
                           executable with .ll added
     --emit-mir            write the middle representation of the program, in a file
@@ -166,6 +170,10 @@ Flags:
                           power of two from 256KB to 1GB
     --c-lib=folder        look for the libraries of C that the program names in this folder
                           too, before those of the system; it may be given several times
+    --c-include=folder    look for the headers of C in this folder too, before those of the
+                          system; it may be given several times
+    --c-asm               let the C files of the program hold assembly, which can put any
+                          file of this machine into it
     --sanitize=address    build with AddressSanitizer, which stops the program at the
                           first memory error and says where; for work on cb itself
     --sanitize=thread     build with ThreadSanitizer, which stops the program where two
@@ -282,6 +290,17 @@ func parseRequest(name string, args []string) (request, string) {
 				return request{}, "--c-lib names a folder that holds libraries of C, and " + strconv.Quote(folder) + " is none"
 			}
 			req.opts.Folders = append(req.opts.Folders, folder)
+		case arg == "--c-include":
+			return request{}, "the folder is part of the flag: write --c-include=FOLDER"
+		case strings.HasPrefix(arg, "--c-include="):
+			folder := strings.TrimPrefix(arg, "--c-include=")
+			full, err := host.Abs(folder)
+			if !host.IsDirectory(folder) || err != nil {
+				return request{}, "--c-include names a folder that holds headers of C, and " + strconv.Quote(folder) + " is none"
+			}
+			req.opts.Includes = append(req.opts.Includes, full)
+		case arg == "--c-asm":
+			req.opts.Assembly = true
 		case arg == "--sanitize=address":
 			req.opts.Sanitize = true
 		case arg == "--sanitize=thread":
@@ -426,7 +445,7 @@ func buildsSomething(arg string) bool {
 	case arg == "-O", arg == "-o", arg == "--emit-ll", arg == "--emit-mir":
 		return true
 	}
-	return arg == "--c-lib" || strings.HasPrefix(arg, "--c-lib=") || arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
+	return arg == "--c-asm" || arg == "--c-include" || strings.HasPrefix(arg, "--c-include=") || arg == "--c-lib" || strings.HasPrefix(arg, "--c-lib=") || arg == "--stack-size" || strings.HasPrefix(arg, "--stack-size=") || arg == "--sanitize" || strings.HasPrefix(arg, "--sanitize=") || arg == "--manifest" || strings.HasPrefix(arg, "--manifest=")
 }
 
 // checkRefuses says why cb check takes no such flag, and which command does.
@@ -437,6 +456,8 @@ func checkRefuses(arg string) string {
 		return "cb check generates no code, so it has nothing to optimize: -O belongs to cb build and cb run"
 	case "--c-lib":
 		return "cb check links nothing, so it looks for no library: --c-lib belongs to cb build and cb run"
+	case "--c-include", "--c-asm":
+		return "cb check compiles no C: " + flag + " belongs to cb build and cb run"
 	case "--stack-size":
 		return "cb check runs no program, so there is no stack to size: --stack-size belongs to cb build and cb run"
 	case "--sanitize":

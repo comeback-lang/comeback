@@ -1,0 +1,11 @@
+package calc
+
+import "c"
+
+extern func third(n c.int) c.int
+
+func Third(n int) int {
+	unsafe {
+		return int(third(c.int(n)))
+	}
+}

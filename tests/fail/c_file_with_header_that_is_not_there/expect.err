@@ -1,0 +1,29 @@
+error[E1115]: the header `no/such/header.h` was not found
+  at fail/c_file_with_header_that_is_not_there/first.c:1:10
+  |
+1 | #include <no/such/header.h>
+  |          ^^^^^^^^^^^^^^^^^^ clang finds no file of this name
+  |
+note: `first.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+help: where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`
+
+error[E1115]: the header `shapes.h` was not found
+  at fail/c_file_with_header_that_is_not_there/second.c:1:10
+  |
+1 | #include <shapes.h>
+  |          ^^^^^^^^^^ clang finds no file of this name
+  |
+note: `second.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+help: write the name in quotes, `#include "shapes.h"`: the name of a file of the program stands in quotes, and that of a header of the system in angle brackets
+
+error[E1115]: the header `shaped.h` was not found
+  at fail/c_file_with_header_that_is_not_there/third.c:1:10
+  |
+1 | #include "shaped.h"
+  |          ^^^^^^^^^^ clang finds no file of this name
+  |
+note: `third.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+help: write `#include "shapes.h"`, which is there
+help: where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`
+
+cb: found 3 errors; run `cb explain E1115` to read more about the first

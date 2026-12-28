@@ -169,24 +169,27 @@ func (c Clang) LibraryFolders(args []string) []string {
 }
 
 // Identity returns a text that is the same for two runs only when clang makes the same
-// object file of the same LLVM IR with the given arguments in both: which file clang is,
+// object file of the same text with the given arguments in both: which file clang is,
 // and the command that it says it would run, which it is asked for and does not run. The
 // command names the version, the processor and the system the object is for, and every
 // option, also one that comes from a configuration file, from the environment or from a
 // script that stands before clang. The second result is false when clang does not say.
 //
+// language is that of the text, in the words of clang: "ir" for LLVM IR, "cpp-output" for C whose
+// macros are expanded.
+//
 // What no command shows is not in it: a clang whose libraries alone were built again
 // under the same version, and the contents of a file that an option names.
-func (c Clang) Identity(args []string) (string, bool) {
+func (c Clang) Identity(args []string, language string) (string, bool) {
 	program, err := host.FileAt(c.Path)
 	if err != nil {
 		return "", false
 	}
-	// The command holds the current directory unless it is given another, and LLVM IR
-	// has no use for it.
+	// The command holds the current directory unless it is given another, and no object has
+	// a use for it.
 	asked := []string{"-###"}
 	asked = append(asked, args...)
-	asked = append(asked, "-ffile-compilation-dir=.", "-x", "ir", "-", "-o", "-")
+	asked = append(asked, "-ffile-compilation-dir=.", "-x", language, "-", "-o", "-")
 	out, err := host.Run(c.Path, asked)
 	if err != nil || out.Code != 0 || !strings.Contains(out.Stderr, "\"-cc1\"") {
 		return "", false

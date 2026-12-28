@@ -1,0 +1,18 @@
+package main
+
+import (
+	"c"
+
+	"twice/calc"
+)
+
+extern func twice(n c.int) c.int
+
+// The function of the C library, as this package takes it.
+extern func getpid() c.int
+
+func main() {
+	unsafe {
+		println(int(twice(21)), calc.Third(9), int(getpid()) > 0)
+	}
+}

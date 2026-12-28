@@ -81,7 +81,7 @@ func TestIdentity(t *testing.T) {
 	seen := map[string]string{}
 	add := func(what string, clang Clang, args []string) string {
 		t.Helper()
-		text, known := clang.Identity(args)
+		text, known := clang.Identity(args, "ir")
 		if !known {
 			t.Errorf("%s: no identity", what)
 		}
@@ -98,7 +98,7 @@ func TestIdentity(t *testing.T) {
 	add("options from the environment", clang, args)
 	t.Setenv("CCC_OVERRIDE_OPTIONS", "")
 	t.Chdir(t.TempDir())
-	if again, _ := clang.Identity(args); again != first {
+	if again, _ := clang.Identity(args, "ir"); again != first {
 		t.Errorf("in another directory the identity is\n%s\nand was\n%s", again, first)
 	}
 
@@ -124,12 +124,12 @@ func TestIdentity(t *testing.T) {
 
 	for _, text := range []string{"exit 1\n", "echo 'something else' >&2\n"} {
 		write(text)
-		if _, known := wrapper.Identity(args); known {
+		if _, known := wrapper.Identity(args, "ir"); known {
 			t.Errorf("a clang that does not say what it would run has an identity: %q", text)
 		}
 	}
 	wrapper.Path = filepath.Join(t.TempDir(), "clang")
-	if _, known := wrapper.Identity(args); known {
+	if _, known := wrapper.Identity(args, "ir"); known {
 		t.Errorf("a clang that is not there has an identity")
 	}
 }

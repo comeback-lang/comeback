@@ -1,0 +1,21 @@
+error[E1119]: the C files `more.c` and `twice.c` are compiled with the package `unused/calc`, which declares no function of C
+  at fail/c_file_in_package_without_extern/calc/calc.cb:2:9
+  |
+2 | package calc
+  |         ^^^^ nothing in this package can call what they hold
+  |
+note: a C file in the directory of a package becomes a part of every program that imports the package
+help: declare what the package calls: `extern func name(n c.int) c.int`
+help: or, where the C is no part of the package, put it into another directory, or start its name with `_`
+
+error[E1119]: the C file `tool.c` is compiled with the package `unused`, which declares no function of C
+  at fail/c_file_in_package_without_extern/main.cb:1:9
+  |
+1 | package main
+  |         ^^^^ nothing in this package can call what it holds
+  |
+note: a C file in the directory of a package becomes a part of every program that imports the package
+help: declare what the package calls: `extern func name(n c.int) c.int`
+help: or, where the C is no part of the package, put it into another directory, or start its name with `_`
+
+cb: found 2 errors; run `cb explain E1119` to read more about the first

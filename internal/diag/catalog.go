@@ -182,6 +182,11 @@ const (
 	DirectiveMisused      = "E1112"
 	BuildLineUnreadable   = "E1113"
 	BuildLineName         = "E1114"
+	CFileRefused          = "E1115"
+	CFileReads            = "E1116"
+	CFileOptions          = "E1117"
+	CSymbolTwice          = "E1118"
+	CFileNotTaken         = "E1119"
 	EnumSameValue         = "E1201"
 	NoSuchMember          = "E1202"
 	EnumOperator          = "E1203"
@@ -1289,10 +1294,13 @@ Things to check, against the C header that declares the function:
   * the number of parameters;
   * the result: a function that returns nothing is declared with no result.
 
-The same declaration links without a word on the other systems cb builds for, where a
-symbol is a name and nothing more, and the call is then wrong in ways the compiler
-cannot see. The types of package c are what keeps one declaration right on every
-target.
+A function that a C file of the package defines is compared with its declaration on every
+target, since cb compiles the file and knows what the function takes.
+
+For a function of a library the same declaration links without a word on the other systems
+cb builds for, where a symbol is a name and nothing more, and the call is then wrong in ways
+the compiler cannot see. The types of package c are what keeps one declaration right on
+every target.
 `},
 	{LibraryNotFound, "a library of C that the linker does not find", `
 A directive above an import names the libraries of C that a package needs, and the linker
@@ -6890,6 +6898,116 @@ Write the name the system has here:
 
 Tags of a program's own, which Go sets with its flag -tags, are not part of this version.
 To keep a file out of every build, start its name with an underscore.
+`},
+	{CFileRefused, "a C file that clang refuses", `
+The C files in the directory of a package, those whose names end in .c, are compiled with
+the package. This message is what clang says about one of them, at the place in the C.
+
+Example of the mistake, in the file area.c:
+
+    int area(int width) {
+        return width * heigth;
+    }
+
+clang reads the C as C17 with the extensions of GNU, and its warnings are not shown.
+
+A header that is not found is reported here too. A header of the system stands in angle
+brackets, as in #include <zlib.h>, and its library has to be installed with the files for
+building programs. One that lies in a folder of its own is found when whoever builds names
+the folder:
+
+    cb build --c-include=/opt/zlib/include
+
+A header of the program stands in quotes, and its name starts from the directory of the
+file that includes it: #include "shapes.h".
+
+The name of a C file says for which system and processor it is, as that of a comeback file
+does: poll_linux.c is compiled on Linux alone. A name that starts with _ keeps a file out,
+and so it may be included by another.
+`},
+	{CFileReads, "a C file that reads a file from elsewhere", `
+A C file reads the files of its program, which lie below the directory of cb.mod, and the
+headers of the system. It reads no other file, by #include or by #embed, and a link that
+leads out of the program does not count as a file of it.
+
+Example of the mistake:
+
+    const char secret[] = {
+    #embed "/home/ada/.ssh/id_ed25519"
+    };
+
+A package may come from anyone. A C file that could read every file of the machine on which
+a program is built could put it into the program.
+
+Copy the file to the program. For a library that lies in a folder of its own, whoever builds
+names the folder of its headers:
+
+    cb build --c-include=/opt/zlib/include
+`},
+	{CFileOptions, "assembly, or an option for the linker, in a C file", `
+Two things that a C compiler takes are refused in the C files of a package, since they can
+bring any file of the machine that builds the program into it, and nothing in a build says
+so. Building a package that came from someone else has to be safe.
+
+The first is assembly:
+
+    __asm__(".incbin \"/etc/passwd\"");
+
+Whoever builds the program may allow it, for all of its C files, with a flag:
+
+    cb build --c-asm
+
+Much of what assembly is written for has a function of clang, which every processor
+understands: __builtin_bswap32, __builtin_popcount, __atomic_fetch_add.
+
+The second is a pragma that speaks to the linker:
+
+    #pragma comment(lib, "curl")
+
+A library is named in the comeback source, above the import of the package that needs it:
+
+    //cb:link curl
+    import "c"
+`},
+	{CSymbolTwice, "a name of C that is defined twice", `
+What a C file defines without the word static has one name for the whole program, whatever
+package the file belongs to. So the same name cannot be defined again: not in another C
+file, not by the program itself, whose main is the one of package main, and not where the C
+library has a function of that name which the program calls.
+
+Example of the mistake:
+
+    ssize_t write(int file, const void *text, size_t length) {
+        return length;
+    }
+
+A linker says nothing about this one. It would give the function to everyone who calls
+write, and the program would print nothing any more, though the file belongs to a package
+that has nothing to do with printing.
+
+Write static in front of a function that only its file uses, and begin the names of the
+others with that of the package:
+
+    static ssize_t write_all(int file, const void *text, size_t length);
+    ssize_t calc_write(int file, const void *text, size_t length);
+
+The functions of a C file are called by the package that the file is compiled with. Another
+package that means one of them imports that package, and does not declare the function.
+`},
+	{CFileNotTaken, "a C file that cannot be part of its package", `
+Every file whose name ends in .c in the directory of a package is compiled with it, and is a
+part of every program that imports the package. Two kinds are refused.
+
+A package that declares no function of C cannot call what its C files hold. They are there
+by mistake, or a declaration is missing:
+
+    extern func area(width c.int, height c.int) c.int
+
+And the name of a C file is made of the letters A to Z in either case, digits, _, +, - and
+the period, so that it means the same to every C compiler and on every disk.
+
+A C file that is no part of the package, an example or a tool, lies in another directory, or
+has a name that starts with _ or ends in _test.c.
 `},
 	{EnumSameValue, "two members of a closed enum with the same value", `
 The members of a closed enum are its values. Each has a value of its own: a switch

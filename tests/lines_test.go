@@ -116,6 +116,7 @@ func lineTable(path string) (map[string]map[int]bool, map[string]map[int]bool, [
 		}
 		to[name][line] = true
 	}
+	// The code of comeback is one unit, and each C file is one of its own.
 	units, hasMain := 0, false
 	var files []*dwarf.LineFile // of the compile unit being read
 	reader := data.Reader()
@@ -147,7 +148,9 @@ func lineTable(path string) (map[string]map[int]bool, map[string]map[int]bool, [
 		default:
 			continue
 		}
-		units++
+		if !strings.HasSuffix(shown(name), ".c") {
+			units++
+		}
 		files = nil
 		if dir, _ := entry.Val(dwarf.AttrCompDir).(string); dir != "." {
 			problems = append(problems, "the folder of the build is written as "+strconv.Quote(dir))

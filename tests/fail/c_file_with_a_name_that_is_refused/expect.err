@@ -1,0 +1,9 @@
+error[E1119]: the name of the C file `fail/c_file_with_a_name_that_is_refused/@flags.c` holds `@`
+note: a C file is compiled with the package in whose directory it lies, and its name is made of the letters A to Z, digits, `_`, `+`, `-` and `.`, so that it means the same to every C compiler and on every disk
+help: rename the file; or, where it is no part of the package, put it into another directory
+
+error[E1119]: the name of the C file `fail/c_file_with_a_name_that_is_refused/two words.c` holds a space
+note: a C file is compiled with the package in whose directory it lies, and its name is made of the letters A to Z, digits, `_`, `+`, `-` and `.`, so that it means the same to every C compiler and on every disk
+help: rename the file; or, where it is no part of the package, put it into another directory
+
+cb: found 2 errors; run `cb explain E1119` to read more about the first

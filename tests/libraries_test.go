@@ -46,8 +46,8 @@ func Count(n int) int {
 	}
 }
 `,
-	"outer.c": "int inner_count(int n);\nint outer_count(int n) { return 100 + inner_count(n); }\n",
-	"inner.c": "int inner_count(int n) { return 10 * n; }\n",
+	"c/outer.c": "int inner_count(int n);\nint outer_count(int n) { return 100 + inner_count(n); }\n",
+	"c/inner.c": "int inner_count(int n) { return 10 * n; }\n",
 }
 
 // TestLibraries builds programs with libraries of C that lie in a folder of their own, as archives
@@ -98,7 +98,7 @@ func TestLibraries(t *testing.T) {
 
 	t.Run("archives", func(t *testing.T) {
 		for _, name := range []string{"outer", "inner"} {
-			command(clang.Path, "-c", "-o", name+".o", name+".c")
+			command(clang.Path, "-c", "-o", name+".o", "c/"+name+".c")
 			command("ar", "rcs", filepath.Join(archives, "libcb"+name+".a"), name+".o")
 		}
 		if out, ok := cb("run", "--c-lib="+archives, "."); !ok || out != want {
@@ -112,7 +112,7 @@ func TestLibraries(t *testing.T) {
 		}
 		for _, name := range []string{"inner", "outer"} {
 			path := filepath.Join(shared, "libcb"+name+ending)
-			args := []string{"-shared", "-fPIC", "-o", path, name + ".c"}
+			args := []string{"-shared", "-fPIC", "-o", path, "c/" + name + ".c"}
 			if runtime.GOOS == "darwin" {
 				args = append(args, "-Wl,-install_name,"+path)
 			}

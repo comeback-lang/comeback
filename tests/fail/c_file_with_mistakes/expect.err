@@ -1,0 +1,41 @@
+error[E1115]: no member named `side` in `struct shape`
+  at fail/c_file_with_mistakes/shapes.h:5:47
+  |
+5 | static int corners(struct shape s) { return s.side; }
+  |                                               ^^^^ clang refuses this
+  |
+note: `double.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+
+error[E1115]: use of undeclared identifier `m`
+  at fail/c_file_with_mistakes/double.c:5:13
+  |
+5 |     return 2 * m;
+  |                ^ clang refuses this
+  |
+note: `double.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+
+error[E1115]: too many arguments to function call, expected single argument `__s`, have 2 arguments
+  at fail/c_file_with_mistakes/double.c:9:22
+  |
+9 |     return strlen(text, 3) + undeclared(text);
+  |                         ^ clang refuses this
+  |
+note: `double.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+
+error[E1115]: call to undeclared function `undeclared`; ISO C99 and later do not support implicit function declarations
+  at fail/c_file_with_mistakes/double.c:9:27
+  |
+9 |     return strlen(text, 3) + undeclared(text);
+  |                              ^^^^^^^^^^ clang refuses this
+  |
+note: `double.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+
+error[E1115]: expected `;` after return statement
+  at fail/c_file_with_mistakes/third.c:1:32
+  |
+1 | int third(int n) { return n / 3 }
+  |                                ^ clang refuses this
+  |
+note: `third.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+
+cb: found 5 errors; run `cb explain E1115` to read more about the first

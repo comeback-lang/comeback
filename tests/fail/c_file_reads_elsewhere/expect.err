@@ -1,0 +1,19 @@
+error[E1116]: the C file `fail/c_file_reads_elsewhere/twice.c` reads `fail/c_file_with_mistakes/shapes.h`, which is no file of the program
+  at fail/c_file_reads_elsewhere/twice.c:1:10
+  |
+1 | #include "../c_file_with_mistakes/shapes.h"
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ read from here
+  |
+note: a C file reads the files of its program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program
+help: copy the file to the program; or, where it is a header of a library, name its folder when you build: `cb build --c-include=FOLDER`
+
+error[E1116]: the C file `fail/c_file_reads_elsewhere/users.c` reads `/etc/passwd`, which is no file of the program
+  at fail/c_file_reads_elsewhere/users.c:2:8
+  |
+2 | #embed "/etc/passwd"
+  |        ^^^^^^^^^^^^^ read from here
+  |
+note: a C file reads the files of its program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program
+help: copy the file to the program; or, where it is a header of a library, name its folder when you build: `cb build --c-include=FOLDER`
+
+cb: found 2 errors; run `cb explain E1116` to read more about the first

@@ -1,0 +1,231 @@
+package tests
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// cMain is a program that calls one function of the C file beside it.
+const cMain = `package main
+
+import "c"
+
+extern func twice(n c.int) c.int
+
+func main() {
+	unsafe {
+		println(int(twice(21)))
+	}
+}
+`
+
+const cTwice = "int twice(int n) { return 2 * n; }\n"
+
+// TestCFiles builds programs with C files whose messages, or whose files, are not the same on every
+// machine. The other cases are must-fail cases and run cases, called c_file and so on.
+func TestCFiles(t *testing.T) {
+	if os.Getenv("CB_GOLDEN") == "" {
+		t.Skip("set CB_GOLDEN=1 and CB_BIN to run the test of the C files")
+	}
+	bin := os.Getenv("CB_BIN")
+	// written puts files into a directory of their own, with a program that calls the C beside it.
+	written := func(t *testing.T, files map[string]string) string {
+		t.Helper()
+		dir := t.TempDir()
+		all := map[string]string{"app/cb.mod": "module app\ncb 0.1\n", "app/main.cb": cMain}
+		for name, text := range files {
+			all[name] = text
+		}
+		for name, text := range all {
+			path := filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return filepath.Join(dir, "app")
+	}
+	cb := func(dir string, environment []string, args ...string) (string, bool) {
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), environment...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err == nil
+	}
+	refused := []struct {
+		name  string
+		files map[string]string
+		parts []string
+	}{
+		{"static", map[string]string{"app/a.c": "static " + cTwice + "int use(void) { return twice(1); }\n"}, []string{
+			"error[E0308]: the linker found no function `twice` in the C files of the package or in the C library\n",
+			"note: `a.c` defines `twice` as `static`, so only that file can call it\n",
+			"help: take the word `static` away from it in `a.c`\n",
+		}},
+		{"misspelt", map[string]string{"app/a.c": "int twise(int n) { return 2 * n; }\n"}, []string{
+			"note: no C file of the package defines it: `a.c`\n",
+			"help: write `twise`, which `a.c` defines\n",
+		}},
+		{"left out", map[string]string{"app/a_wasip1.c": cTwice, "app/b.cpp": cTwice, "app/_c.c": cTwice, "app/d_test.c": cTwice}, []string{
+			"error[E0308]: the linker found no function `twice` in the C library\n",
+			"note: `_c.c` is not compiled with the package: its name starts with `_`\n",
+			"note: `a_wasip1.c` is not compiled with the package: its name ends in `_wasip1`\n",
+			"note: `b.cpp` is not compiled with the package: cb compiles C with a package, and no other language\n",
+			"note: `d_test.c` is not compiled with the package: its name ends in `_test`\n",
+		}},
+		{"a mistake that shows in a header of the system", map[string]string{"app/a.c": "#define size_t 3\n#include <string.h>\n" + cTwice}, []string{
+			"2 | #include <string.h>\n  | ^^^^^^^^^^^^^^^^^^^ clang refuses what is read from here\n",
+			"note: the mistake is in line ",
+			"\ncb: found 1 error;",
+		}},
+		{"a struct by value", map[string]string{"app/a.c": "struct point { double x, y; };\nstruct point twice(struct point p) { return p; }\n"}, []string{
+			"error[E0309]: the C function `twice` does not take and return what this declaration says\n",
+			" -> struct`\n",
+			"note: a struct that C takes or returns by value has no way yet from an `extern` declaration\n",
+			"help: let the C function take and return a pointer to the struct\n",
+		}},
+		{"a header of a library that is not installed", map[string]string{"app/a.c": "#include <openssl/no_such_header.h>\n" + cTwice}, []string{
+			"help: install the files for building with it: `apt install libssl-dev` on Debian and Ubuntu, ",
+			"help: where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`\n",
+		}},
+	}
+	for _, c := range refused {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			out, ok := cb(written(t, c.files), nil, "build", "-o", "none", ".")
+			for _, part := range c.parts {
+				if ok || !strings.Contains(out, part) {
+					t.Errorf("got ok=%v and\n%s\nwithout\n%s", ok, out, part)
+				}
+			}
+		})
+	}
+	t.Run("a link that leads out", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"twice.c": cTwice, "shapes.h": "", "app/in/b.h": "#define TWO 2\n"})
+		if err := os.Symlink("../twice.c", filepath.Join(dir, "a.c")); err != nil {
+			t.Fatal(err)
+		}
+		out, ok := cb(dir, nil, "build", "-o", "none", ".")
+		if ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` is a link that leads out of the program\n") {
+			t.Errorf("a C file that is a link to elsewhere: got ok=%v and\n%s", ok, out)
+		}
+		// A header may be such a link no more than the file itself, and one that stays in the program may.
+		if err := os.Remove(filepath.Join(dir, "a.c")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "a.c"), []byte("#include \"b.h\"\n#include \"c.h\"\n"+cTwice), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for link, to := range map[string]string{"b.h": "in/b.h", "c.h": "../shapes.h"} {
+			if err := os.Symlink(to, filepath.Join(dir, link)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, ok = cb(dir, nil, "build", "-o", "none", ".")
+		if want := "2 | #include \"c.h\"\n  |          ^^^^^ read from here\n"; ok || !strings.Contains(out, want) || !strings.Contains(out, "found 1 error") {
+			t.Errorf("a header that is a link to elsewhere: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("folders of headers", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"app/a.c": "#include <two.h>\nint twice(int n) { return TWO * n; }\n", "two words/two.h": "#include \"value.h\"\n", "two words/value.h": "#define TWO 2\n"})
+		folder := filepath.Join(filepath.Dir(dir), "two words")
+		for _, flag := range []string{"--c-include=" + folder, "--c-include=../two words"} {
+			if out, ok := cb(dir, nil, "run", flag, "."); !ok || out != "42\n" {
+				t.Errorf("%s: got ok=%v and\n%s", flag, ok, out)
+			}
+		}
+		// The environment names folders for a C compiler, and not for the C files of a program.
+		if out, ok := cb(dir, []string{"CPATH=" + folder, "C_INCLUDE_PATH=" + folder}, "run", "."); ok || !strings.Contains(out, "the header `two.h` was not found") {
+			t.Errorf("CPATH: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("assembly that is allowed", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"app/a.c": "int twice(int n) {\n\t__asm__ volatile(\"nop\");\n\treturn 2 * n;\n}\n"})
+		cache := "CB_CACHE=" + t.TempDir()
+		for range 2 {
+			if out, ok := cb(dir, []string{cache}, "run", "--c-asm", "."); !ok || out != "42\n" {
+				t.Errorf("with --c-asm: got ok=%v and\n%s", ok, out)
+			}
+			// The object that was kept is not taken where assembly is not allowed.
+			if out, ok := cb(dir, []string{cache}, "run", "."); ok || !strings.Contains(out, "error[E1117]") {
+				t.Errorf("without --c-asm: got ok=%v and\n%s", ok, out)
+			}
+		}
+	})
+	t.Run("objects that are kept", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"app/a.c": "#include \"two.h\"\nint twice(int n) { return TWO * n; }\n", "app/two.h": "#define TWO 2\n"})
+		folder := t.TempDir()
+		cache := "CB_CACHE=" + folder
+		kept := func() int {
+			files, err := os.ReadDir(filepath.Join(folder, "objects"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return len(files)
+		}
+		for i, step := range []struct {
+			header string
+			want   string
+			files  int
+		}{{"#define TWO 2\n", "42\n", 2}, {"#define TWO 2\n", "42\n", 2}, {"#define TWO 3\n", "63\n", 3}} {
+			if err := os.WriteFile(filepath.Join(dir, "two.h"), []byte(step.header), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if out, ok := cb(dir, []string{cache}, "run", "."); !ok || out != step.want {
+				t.Errorf("run %d: got ok=%v and\n%s, want\n%s", i+1, ok, out, step.want)
+			}
+			if got := kept(); got != step.files {
+				t.Errorf("run %d: %d objects are kept, want %d", i+1, got, step.files)
+			}
+		}
+		// What the object was found to define is kept with it.
+		if err := os.WriteFile(filepath.Join(dir, "b.c"), []byte(cTwice), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, []string{cache}, "run", "."); ok || !strings.Contains(out, "error[E1118]: `twice` is defined in two C files, `a.c` and `b.c`\n") {
+			t.Errorf("a second definition beside a kept object: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("the same program in every folder", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("the linker of macOS gives each program a signature")
+		}
+		t.Parallel()
+		programs := []string{}
+		for range 2 {
+			dir := written(t, map[string]string{"app/a.c": "#include <assert.h>\nint twice(int n) { assert(n > 0); return 2 * n; }\n"})
+			if out, ok := cb(dir, []string{"CB_CACHE=off"}, "build", "-o", "program", "."); !ok {
+				t.Fatalf("the build failed:\n%s", out)
+			}
+			text, err := os.ReadFile(filepath.Join(dir, "program"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(text), dir) {
+				t.Errorf("the program holds the folder it was built in")
+			}
+			programs = append(programs, string(text))
+		}
+		if programs[0] != programs[1] {
+			t.Errorf("a program with a C file is another in each folder")
+		}
+	})
+	t.Run("one command", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"app/a.c": cTwice})
+		out, ok := cb(dir, nil, "build", "--manifest", "command", ".")
+		if ok || !strings.HasPrefix(out, "error[E0304]: no single command builds this program, so `--manifest` has none to write\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+}
