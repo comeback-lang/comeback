@@ -3,19 +3,19 @@ package build
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/comeback-lang/comeback/internal/mir"
 )
 
 // TestDirectives finds the lines that have clang read a file, and those that define a macro.
 func TestDirectives(t *testing.T) {
 	for text, want := range map[string]string{
 		"#include \"a.h\" // b\n":                                   "1 include \"a.h\"",
-		" #\tinclude_next <a.h>":                                    "1 include <a.h>",
+		" #\tinclude_next <a.h>":                                    "1 include_next <a.h>",
 		"\n# embed NAME limit(3)\n":                                 "2 embed NAME limit(3)",
-		"#import<a.h>\r\n#include \"b.h\"\r\n":                      "1 include <a.h>|2 include \"b.h\"",
+		"#import<a.h>\r\n#include \"b.h\"\r\n":                      "1 import <a.h>|2 include \"b.h\"",
 		"#included \"a.h\"\n#error 'x' file not found\nint i;":      "",
 		"#include /* a */ \"a.h\"":                                  "1 include \"a.h\"",
 		"/* a */ #/**/include <a.h>":                                "1 include <a.h>",
@@ -32,6 +32,11 @@ func TestDirectives(t *testing.T) {
 		"_Pragma(\"GCC dependency \\\"include.h\\\"\")":             "",
 		"/* never closed\n#include <a.h>":                           "",
 		"#include":                                                  "1 include ",
+		"#warning use src/*.h\n #  error a \"/* b\n#include <a.h>":  "3 include <a.h>",
+		"s = R\"(\n#include <b.h>\n/* \")\";\n#include <a.h>":       "4 include <a.h>",
+		"s = u8R\"x(\n)\"\n)x\"; // \"\n#include <a.h>":             "4 include <a.h>",
+		"s = VAR\"(\";\n#include <a.h>":                             "2 include <a.h>",
+		"#define A \"\\\"/*\"\n#include A(b) // c":                  "1 define A \"\\\"/*\"|2 include A(b)",
 	} {
 		got := []string{}
 		for _, d := range directives("a.c", text) {
@@ -46,10 +51,30 @@ func TestDirectives(t *testing.T) {
 	}
 }
 
-// TestAsking finds the line that asks for a file which is not there.
+// TestWhereANameStands finds the name of the file in the line that asks for it.
+func TestWhereANameStands(t *testing.T) {
+	for text, want := range map[string]string{
+		"#include \"a.h\" // \"a.h\" is ours": "9 \"a.h\"",
+		"#include A /* A is ours */":          "9 A",
+		"/* <a.h> */ # include /* */ <a.h>":   "28 <a.h>",
+		"#include P(a) + 1":                   "9 P(a)",
+		"#embed A limit(1)":                   "7 A",
+		"#embed \"a\" limit(1)":               "7 \"a\"",
+		"#include \\\n<a.h>":                  "11 <a.h>",
+		"#include P(a":                        "9 P(a",
+	} {
+		for _, d := range directives("a.c", text) {
+			if got := strconv.Itoa(d.at) + " " + text[d.at:d.end]; got != want {
+				t.Errorf("%q: got %q, want %q", text, got, want)
+			}
+		}
+	}
+}
+
+// TestAsking finds the line with an `#embed` that asks for a file which is not there.
 func TestAsking(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "there.h"), []byte{}, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "there.bin"), []byte{}, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -57,16 +82,16 @@ func TestAsking(t *testing.T) {
 		line       int // 0 where none is found
 		macro      string
 	}{
-		{"#include <b.h>\n#include <a.h>\n#include <a.h>", "a.h", 2, ""},
-		{"#include \".//a.h\"", "a.h", 1, ""},
-		{"#include \"b\\a.h\"", "b/a.h", 1, ""},
-		{"#include \"there.h\"\n#include <there.h>", "there.h", 2, ""},
-		{"#include \"there.h\"", "there.h", 1, ""},
-		{"#define A <b.h>\n#define B \"a.h\"\n#include A\n#include B", "a.h", 4, "B"},
-		{"#include A(b)\n#include \"b.h\"", "a.h", 1, ""},
-		{"#include A\n#include \"b.h\"", "a.h", 1, "A"},
-		{"#include A\n#include B", "a.h", 0, ""},
-		{"#include \"b.h\"", "a.h", 0, ""},
+		{"#include <a>\n#embed <b>\n#embed <a>\n#embed <a>", "a", 3, ""},
+		{"#embed \".//a\" limit(1)", "a", 1, ""},
+		{"#embed \"b\\a\"", "b/a", 1, ""},
+		{"#embed \"there.bin\"\n#embed <there.bin>", "there.bin", 2, ""},
+		{"#embed \"there.bin\"", "there.bin", 1, ""},
+		{"#define A <b>\n#define B C\n#define C \"a\"\n#embed A\n#embed B", "a", 5, "B"},
+		{"#define A A\n#embed A", "a", 2, "A"},
+		{"#embed A(b)\n#embed \"b\"", "a", 1, "A(b)"},
+		{"#embed A\n#embed B", "a", 0, ""},
+		{"#embed \"b\"", "a", 0, ""},
 	} {
 		l := asking(directives(filepath.Join(root, "a.c"), c.text), c.name)
 		if l.line.line != c.line || l.found != (c.line > 0) || l.macro != c.macro || l.name == "" {
@@ -75,25 +100,114 @@ func TestAsking(t *testing.T) {
 	}
 }
 
-// TestReaching finds the way from the program to a header of the system.
-func TestReaching(t *testing.T) {
+// TestSteps reads what clang carried out from the text that it makes of a C file.
+func TestSteps(t *testing.T) {
+	text := `# 1 "/p/a.c"
+# 1 "<built-in>" 1
+# 1 "<built-in>" 3
+#include "none.h" /* clang -E -dI */
+# 1 "/p/a.c" 2
+#include <s.h> /* clang -E -dI */
+# 1 "/p/a.c"
+# 1 "/sys/s.h" 1 3 4
+
+#include <t.h> /* clang -E -dI */
+int s;
+# 2 "/p/a.c" 2
+
+#include "b\c.h" /* clang -E -dI */
+# 1 "/p/b\\\"c.h" 1
+#include_next <s.h> /* clang -E -dI */
+# 4 "/p/a.c" 2
+# 70 "a.y"
+char s[] = R"(
+#include "raw.h" /* clang -E -dI */
+# 9 "/etc/word" 1
+)" R"x()";
+)x";
+#import "d.h" /* clang -E -dI */`
+	want := []step{
+		{path: "<built-in>", called: "<built-in>", line: 1, kind: "include", name: "none.h", above: -1},
+		{path: "/p/a.c", called: "/p/a.c", line: 1, kind: "include", name: "s.h", angled: true, into: "/sys/s.h", above: -1},
+		{path: "/sys/s.h", called: "/sys/s.h", line: 2, kind: "include", name: "t.h", angled: true, above: 1},
+		{path: "/p/a.c", called: "/p/a.c", line: 3, kind: "include", name: `b\c.h`, into: `/p/b\"c.h`, above: -1},
+		{path: `/p/b\"c.h`, called: `/p/b\"c.h`, line: 1, kind: "include_next", name: "s.h", angled: true, above: 3},
+		{path: "/p/a.c", called: "a.y", line: 71, kind: "import", name: "d.h", above: -1},
+	}
+	if got := steps(text); !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	for _, other := range []string{"", "\n", "# 1 \"/p/a.c\" 2\n# 1 \"b\" 2\n#include", "#include \"a.h\" /* clang -E -dI */", "# 1 \"a", "# x \"a\" 1"} {
+		if got := steps(other); len(got) != 0 {
+			t.Errorf("%q: got %+v", other, got)
+		}
+	}
+}
+
+// TestOpenBehind tells whether a line of C ends in a raw text.
+func TestOpenBehind(t *testing.T) {
+	for _, c := range []struct{ line, open, want string }{
+		{`int a;`, ``, ``},
+		{`s = R"(`, ``, `)"`},
+		{`s = R"(a)" "b" LR"x()"`, ``, `)x"`},
+		{`)" , c = '"', R"(`, `)"`, `)"`},
+		{`)x"`, `)"`, `)"`},
+		{`s = "R\"(" VAR"(" '\''`, ``, ``},
+		{`s = R"a b(`, ``, ``},
+		{``, `)"`, `)"`},
+	} {
+		if got := openBehind(c.line, c.open); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.line, got, c.want)
+		}
+	}
+}
+
+// TestAskedFor tells a file that is not there from one that clang does not read again.
+func TestAskedFor(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "a.c"), []byte{}, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "own.h"), []byte{}, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	lines := []directive{}
-	for path, text := range map[string]string{
-		filepath.Join(root, "a.c"): "#include <b.h>\n#include <sys/a.h>\n",
-		"/usr/include/sys/a.h":     "#include <sys/c.h>\n",
-		"/usr/include/sys/c.h":     "#include <d.h>\n#include <sys/a.h>\n",
-		"/usr/include/e.h":         "#include <e.h>\n",
+	a, lib := filepath.Join(root, "a.c"), filepath.Join(root, "lib", "b.h")
+	read := []string{a, lib}
+	for name, c := range map[string]struct {
+		taken []step
+		want  []int
+	}{
+		"in quotes, beside one file and not the other": {[]step{{path: a, name: "own.h", into: "x"}, {path: a, name: "own.h"}, {path: lib, name: "own.h"}}, []int{2}},
+		"the next one of the name":                     {[]step{{path: a, name: "own.h", angled: true, into: "x"}, {path: a, name: "own.h", angled: true}, {path: lib, name: "own.h", kind: "include_next"}}, []int{2}},
+		"two times":                                    {[]step{{path: a, name: "own.h", angled: true}, {path: a, name: "c.h"}, {path: lib, name: "own.h", angled: true}}, []int{0, 2}},
+		"there, and not to be read":                    {[]step{{path: a, name: "own.h"}}, []int{0}},
+		"in no file that was read":                     {[]step{{path: "/etc/word", name: "own.h", angled: true}}, []int{}},
 	} {
-		lines = append(lines, directives(path, text)...)
+		if got := askedFor(c.taken, read, "own.h"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
 	}
-	program := mir.Program{Root: root}
-	for path, want := range map[string]int{"/usr/include/sys/c.h": 2, "/usr/include/sys/a.h": 2, "/usr/include/b.h": 1, "/usr/include/e.h": 0} {
-		if d, found := reaching(program, lines, path); found != (want > 0) || d.line != want {
-			t.Errorf("%s: got line %d", path, d.line)
+}
+
+// TestLineOf finds the line of a file that clang names by the number which it has after a `#line`.
+func TestLineOf(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		s    step
+		want int // 0 where there is none
+	}{
+		{"int a;\n#include <a.h>\n", step{line: 2, kind: "include", name: "a.h", angled: true}, 2},
+		{"int a;\n#include \"a.h\"\n", step{line: 2, kind: "include", name: "a.h", angled: true}, 0},
+		{"/*\n*/ #include A\n", step{line: 2, kind: "include", name: "a.h"}, 2},
+		{"#line 70 \"a.y\"\n\n#include A\n", step{called: "a.y", line: 71, kind: "include", name: "a.h"}, 3},
+		{"#line 3\n#include \"b.h\"\n#include \"a.h\"\n#include \"a.h\"\n", step{line: 4, kind: "include", name: "a.h"}, 3},
+		{"#include \"a.h\"\n", step{line: 9, kind: "include", name: "a.h"}, 0},
+		{"#include \"a.h\"\n", step{line: 1, kind: "embed", name: "a.h"}, 0},
+	} {
+		c.s.path = "a.c"
+		if c.s.called == "" {
+			c.s.called = c.s.path
+		}
+		d, is := lineOf(c.s, c.text)
+		if is != (c.want > 0) || d.line != c.want || is && !strings.HasPrefix(c.text[d.from:], "#include") {
+			t.Errorf("%q: got line %d", c.text, d.line)
 		}
 	}
 }
@@ -111,7 +225,7 @@ func TestLegible(t *testing.T) {
 // TestPerhapsMisspelt asks whether a name with a backslash may stand behind one that is not there.
 func TestPerhapsMisspelt(t *testing.T) {
 	root := t.TempDir()
-	for _, file := range []string{`a\b.h`, "in/c.h", `in/d\e\f.h`} {
+	for _, file := range []string{`a\b.h`, "in/c.h", `in/d\e\f.h`, `in/\g.h`} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, file)), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +233,7 @@ func TestPerhapsMisspelt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for path, want := range map[string]bool{"/a/b.h": true, "/a/c.h": false, "/in/d/e/f.h": true, "/in/d/e": false, "/in/c.h/x.h": false, "/gone/b.h": false} {
+	for path, want := range map[string]bool{"/a/b.h": true, "/a/c.h": false, "/in/d/e/f.h": true, "/in/d/e": false, "/in/c.h/x.h": false, "/gone/b.h": false, "/in//g.h": true, "/in//c.h": false} {
 		if got := perhapsMisspelt(root + path); got != want {
 			t.Errorf("%s: got %v", path, got)
 		}

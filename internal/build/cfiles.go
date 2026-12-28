@@ -121,7 +121,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			if absent := missingForWASI(opts, clang); len(absent) > 0 {
 				diags = append(diags, absent...)
 			} else {
-				diags = append(diags, files.missing(opts, clang, flags, program, f, asked, base)...)
+				diags = append(diags, files.missing(opts, clang, flags, program, f, asked, base, []string{})...)
 			}
 			continue
 		}
@@ -380,9 +380,9 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
 	if !host.Exists(list) {
-		return p.missing(opts, clang, flags, program, f, asked, base)
+		return p.missing(opts, clang, flags, program, f, asked, base, []string{})
 	}
-	files, elsewhere := p.readElsewhere(opts, program, f, again.Stderr, list, false)
+	_, elsewhere := p.readElsewhere(opts, program, f, again.Stderr, list, false)
 	if len(elsewhere) > 0 {
 		return elsewhere
 	}
@@ -402,6 +402,16 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 			}
 		}
 	}
+	names := []string{} // of files that are not there, where clang went on with others
+	for _, m := range found {
+		if name, is := corrected(m); is {
+			names = append(names, name)
+		}
+	}
+	if len(names) > 0 {
+		diags = p.missing(opts, clang, flags, program, f, asked, base, names)
+	}
+	told := len(diags) > 0
 	const mostNotes = 16 // of one mistake that are looked at: clang names each function that a call may mean
 	notes := 0
 	for _, m := range found {
@@ -417,11 +427,9 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 			continue
 		}
 		notes = 0
-		if name, is := corrected(m); is {
-			if d, known := p.absent(opts, program, f, files, again.Stderr, name); known {
-				diags, follows = append(diags, d), false
-				continue
-			}
+		if _, is := corrected(m); is && told {
+			follows = true // what clang notes of it is told with it
+			continue
 		}
 		// What is wrong in a header of the system comes from the file that includes it, and the first
 		// mistake says it: the others follow from that one.
@@ -505,7 +513,7 @@ func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span
 		}
 	}
 	if part, read := p.page(f.Path, f.Shown); read {
-		if line, found := renumbered(part, m.path, m.line); found {
+		if line, found := renumbered(part, m.path, m.line, f.Path); found {
 			return word(part, line, m.column), false, true
 		}
 	}
@@ -523,9 +531,10 @@ func (p *pages) place(program mir.Program, f mir.CFile, m cMistake) (source.Span
 	return source.Span{}, false, false
 }
 
-// renumbered returns the line of a C file that `#line` directives give another name and another number.
-func renumbered(part source.File, path string, number int) (int, bool) {
-	name, next := "", 0 // of the line that is looked at
+// renumbered returns the line of a C file that `#line` directives give another name and another number. own is
+// the name that the file has before the first of them.
+func renumbered(part source.File, path string, number int, own string) (int, bool) {
+	name, next := own, 1 // of the line that is looked at
 	for line := 1; line <= part.LineCount(); line++ {
 		if name == path && next == number {
 			return line, true
@@ -615,7 +624,7 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 	}
 	if reached {
 		d.Primary.Text = "clang refuses what is read from here"
-		d.Notes = append(d.Notes, "the mistake is in line "+strconv.Itoa(m.line)+" of `"+m.path+"`")
+		d.Notes = append(d.Notes, "the mistake is "+lineOfHeader(m.path, m.line))
 	}
 	if strings.Contains(m.text, "inline assembly is disabled") {
 		return assembly(f, d)

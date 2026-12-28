@@ -180,6 +180,27 @@ func TestCFiles(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a file from elsewhere under another name before one that is missing", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("no file has such a name")
+		}
+		// The list of clang has a path that is not there, for a file that clang read.
+		word := "#pragma GCC error \"cannot open file 'nowhere.h': \" WORD\n"
+		for link, line := range map[string]string{
+			`d/\w.h`:           "#include \"d/\\w.h\"\n",
+			`d/\\w.h`:          "#include \"d/\\\\w.h\"\n",
+			"d/k R\"(\n)\"y.h": "#define H <k R\"(\n)\"y.h>\n#include H\n",
+		} {
+			dir := written(t, map[string]string{"word.h": "#define WORD \"hunter2\"\n", "app/d/a.h": "", "app/a.c": "#include \"nowhere.h\"\n" + line + word + cTwice})
+			if err := os.Symlink("../../word.h", filepath.Join(dir, link)); err != nil {
+				t.Fatal(err)
+			}
+			if out, ok := cb(dir, nil, "run", "--c-include=d", "."); ok || strings.Contains(out, "hunter2") || !strings.HasPrefix(out, "error[E1116]: a name with ") {
+				t.Errorf("%q: got ok=%v and\n%s", link, ok, out)
+			}
+		}
+	})
 	t.Run("a file from elsewhere under a name that clang corrects", func(t *testing.T) {
 		t.Parallel()
 		// clang says that it finds no such file, looks for one of a close name, and goes on in that. Where
@@ -376,21 +397,45 @@ func TestCFiles(t *testing.T) {
 		// clang stops after twenty mistakes, and names the first file that is missing, of which there are two.
 		types := strings.Repeat("uint32_t f(void);\n", 25)
 		for name, c := range map[string][2]string{
-			"mistakes":        {"#include \"types.h\"\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:2:10\n"},
-			"a word":          {"#error \"so much for that\"\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:2:10\n"},
-			"two files":       {"#include \"nowhere.h\"\n#include \"/opt/nowhere/b.h\"\n", "the header `nowhere.h` was not found\n  at a.c:1:10\n"},
-			"a full path":     {"#include \"/opt/nowhere/b.h\"\n#include \"nowhere.h\"\n", "the header `/opt/nowhere/b.h` was not found\n  at a.c:1:10\n"},
-			"a folder":        {"#include \"in\"\n", "the header `in` was not found\n  at a.c:1:10\n"},
-			"a dot":           {"#include \"./b.h\"\n", "the header `./b.h` was not found\n  at a.c:1:10\n"},
-			"in a comment":    {"/*\n#include \"nowhere.h\"\n*/\n#include \"in/own.h\"\n", "the header `nowhere.h` was not found\n  at in/own.h:2:10\n"},
-			"one of the name": {"#include \"in/own.h\"\n", "the header `nowhere.h` was not found\n  at in/own.h:2:10\n"},
+			"mistakes":         {"#include \"types.h\"\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:2:10\n"},
+			"a word":           {"#error \"so much for that\"\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:2:10\n"},
+			"two files":        {"#include \"nowhere.h\"\n#include \"nowhere/b.h\"\n", "the header `nowhere.h` was not found\n  at a.c:1:10\n"},
+			"a raw text":       {"const char s[] = R\"(\n#include \"nowhere.h\"\n/*)\";\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:4:10\n"},
+			"a comment":        {"#include \"nowhere.h\" // \"nowhere.h\" is ours\n", "the header `nowhere.h` was not found\n  at a.c:1:10\n"},
+			"macros":           {"#define S(x) #x\n#define NEAR(x) S(in/x.h)\n#include NEAR(empty)\n#include NEAR(gone)\n", "the header `in/gone.h`, which `NEAR(gone)` stands for, was not found\n  at a.c:4:10\n"},
+			"a line of a tool": {"#line 70 \"a.y\"\nint a;\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:3:10\n"},
+			"a folder":         {"#include \"in\"\n", "the header `in` was not found\n  at a.c:1:10\n"},
+			"a dot":            {"#include \"./b.h\"\n", "the header `./b.h` was not found\n  at a.c:1:10\n"},
+			"in a comment":     {"/*\n#include \"nowhere.h\"\n*/\n#include \"in/own.h\"\n", "the header `nowhere.h` was not found\n  at in/own.h:2:10\n"},
+			"one of the name":  {"#include \"in/own.h\"\n", "the header `nowhere.h` was not found\n  at in/own.h:2:10\n"},
 			"joined by macros": {"#define S(x) #x\n#define A S(nowhere.h)\n#define B S(in/none.h)\n#include A\n#include B\n",
-				"the file `nowhere.h` was not found\n"},
+				"the header `nowhere.h`, which `A` stands for, was not found\n  at a.c:4:10\n"},
+			"joined for an embed": {"#define S(x) #x\n#define A S(nowhere.bin)\n#define B S(none.bin)\nconst char all[] = {\n#embed A\n#embed B\n};\n",
+				"the file `nowhere.bin` was not found\n"},
+			"the next one": {"#include \"in/own.h\"\n#include \"next.h\"\n#include \"in/next.h\"\n", "the header `nowhere.h` was not found\n  at in/own.h:2:10\n"},
 		} {
-			dir := written(t, map[string]string{"app/types.h": types, "app/in/own.h": "int own;\n#include \"nowhere.h\"\n", "app/a.c": c[0] + cTwice})
+			dir := written(t, map[string]string{"app/in/empty.h": "", "app/types.h": types, "app/in/own.h": "int own;\n#include \"nowhere.h\"\n", "app/a.c": c[0] + cTwice})
 			if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1115]: "+c[1]) || strings.Contains(out, "gave up") {
 				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
 			}
+		}
+		// Asked for in two lines, by the next file of a name, and by a full path.
+		for name, c := range map[string][3]string{
+			"twice":       {"#include <own.h>\n#include \"in/two.h\"\n", "error[E1115]: the header `own.h` was not found\n  at a.c:1:10\n", "  at in/two.h:2:10\n  |\n2 | #include <own.h>\n  |          ~~~~~~~ it is asked for here too\n"},
+			"next":        {"#include \"in/next.h\"\n", "error[E1115]: the header `nowhere.h` was not found\n  at in/next.h:1:15\n", "note: `#include_next` looks only in the folders behind the one in which clang found `next.h`\n"},
+			"itself":      {"#include \"in/self.h\"\n", "error[E1115]: the header `selfs.h` was not found\n  at in/self.h:1:10\n", "help: where the header lies in a folder of its own"},
+			"a backslash": {"#include \"in\\two.h\"\n", "error[E1115]: the header `in\\two.h` was not found\n  at a.c:1:10\n", "help: write `#include \"in/two.h\"`, which is there\n"},
+			"a full path": {"#include \"nowhere.h\"\n#include \"/opt/nowhere/b.h\"\n", "error[E1116]: the C file `a.c` reads `/opt/nowhere/b.h`, and there is no file of this name\n  at a.c:2:10\n", "help: write the path from the folder of the C file on"},
+		} {
+			dir := written(t, map[string]string{"app/own.h": "", "app/in/two.h": "\n#include <own.h>\n", "app/in/next.h": "#include_next <nowhere.h>\n", "app/in/self.h": "#include \"selfs.h\"\n", "app/a.c": c[0] + cTwice})
+			if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, c[1]) || !strings.Contains(out, c[2]) || strings.Count(out, "error[") != 1 {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		// A folder that is named already is not to be named once more.
+		folder := written(t, map[string]string{"far/one.h": "", "app/a.c": "#include <one.h >\n" + cTwice})
+		if out, ok := cb(folder, nil, "run", "--c-include=../far", "."); ok || !strings.Contains(out, "help: write `#include <one.h>`, which is there\n") || strings.Contains(out, "FOLDER") {
+			t.Errorf("in a folder that is named: got ok=%v and\n%s", ok, out)
 		}
 		// Asked for by a header that is not the program's.
 		dir := written(t, map[string]string{"far/one.h": "#include <two.h>\n", "far/two.h": "\n\n#include <nowhere.h>\n", "app/a.c": "int i;\n#include <one.h>\n" + cTwice})
@@ -446,7 +491,7 @@ func TestCFiles(t *testing.T) {
 		// A function for which the processor has no instruction, and which clang knows by another name.
 		called, of := "nearbyint", "double"
 		if runtime.GOOS == "darwin" {
-			called = "sin"
+			called = "log2"
 		} else if runtime.GOARCH == "arm64" {
 			called, of = "nearbyintl", "long double"
 		}

@@ -78,23 +78,33 @@ func filesRead(rule string) []string {
 // for a program without one.
 const onlyOwn = "a C file reads the files of its program and the headers of the system, and no others: a package may come from anyone, and could put any file of the machine that builds it into the program"
 
-// included finds the line of a file of the program that has another file read.
+// included finds the line of a file of the program that has another file read. A line that names just this
+// file goes before one whose name is no more than the end of the path.
 func (p *pages) included(f mir.CFile, own []string, path string) (source.Span, bool) {
+	perhaps := []directive{}
 	for _, from := range own {
 		text, err := host.ReadSource(from)
 		if err != nil {
 			continue
 		}
 		for _, d := range directives(from, text) {
-			written, _ := nameIn(d.behind)
+			written, angled := nameIn(d.behind)
 			if d.kind == "define" || written == "" {
 				continue
 			}
-			if written == path || strings.HasSuffix(path, "/"+written) || filepath.Clean(beside(from, written)) == filepath.Clean(path) {
+			if written == path || !angled && filepath.Clean(beside(from, written)) == filepath.Clean(path) {
 				if span, found := p.at(f, d); found {
 					return span, true
 				}
 			}
+			if strings.HasSuffix(path, "/"+written) {
+				perhaps = append(perhaps, d)
+			}
+		}
+	}
+	for _, d := range perhaps {
+		if span, found := p.at(f, d); found {
+			return span, true
 		}
 	}
 	return source.Span{}, false
@@ -312,7 +322,7 @@ func misspelt(program mir.Program, path string, looked map[string]bool) (string,
 func perhapsMisspelt(path string) bool {
 	const separator = string(filepath.Separator)
 	at := ""
-	for rest := strings.TrimLeft(path, separator); rest != ""; {
+	for rest := strings.TrimPrefix(path, separator); rest != ""; {
 		entries, err := host.ListDir(at + separator)
 		if err != nil {
 			return true
@@ -323,8 +333,11 @@ func perhapsMisspelt(path string) bool {
 			}
 		}
 		element, behind, _ := strings.Cut(rest, separator)
+		rest = behind
+		if element == "" {
+			continue
+		}
 		at += separator + element
-		rest = strings.TrimLeft(behind, separator)
 		if !host.IsDirectory(at) {
 			return false
 		}
@@ -376,9 +389,10 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 				Help:      []string{"give it a name of letters, digits and signs"},
 			}}
 		}
-		if missing && (!filepath.IsAbs(path) || !host.Exists(path) && !ofEach(path) && !perhapsMisspelt(path)) {
+		if missing && !filepath.IsAbs(path) {
 			// clang finds no file by a path that is not a full one (see cFlags), so it is the name of one that is
-			// not there.
+			// not there. A full path is none of those, also where no file has it: the one that clang read may have
+			// another name than its list says (see misspelt).
 			files.absent = append(files.absent, path)
 			continue
 		}
@@ -426,8 +440,13 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 			d.Message = "the C file `" + f.Shown + "` reads `" + shown + "` by a path through `/proc` or `/dev/fd`"
 			d.Notes = append(d.Notes, "a process may find files of its own there, so cb cannot say which file clang read")
 			d.Help = []string{"write the path of the file itself: for a file of the program, the one from the folder of the C file on"}
-		case !host.Exists(path) && perhapsMisspelt(path):
-			d.Notes = append(d.Notes, "there is no file of this name now: clang writes a `/` for a backslash in the list of what it read, so the name may have one in its place")
+		case !host.Exists(path):
+			if perhapsMisspelt(path) {
+				d.Notes = append(d.Notes, "there is no file of this name now: clang writes a `/` for a backslash in the list of what it read, so the name may have one in its place")
+			} else {
+				d.Message = "the C file `" + f.Shown + "` reads `" + shown + "`, and there is no file of this name"
+				d.Help = []string{"write the path from the folder of the C file on, and put the file there; or, where it is a header of a library, write `#include <x.h>`, and name its folder when you build: `cb build --c-include=FOLDER`"}
+			}
 		}
 		span, found := p.included(f, own, path)
 		d.Primary = diag.Label{Span: span, Text: "read from here"}

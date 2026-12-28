@@ -557,8 +557,8 @@ func TestRenumbered(t *testing.T) {
 	for _, c := range []struct {
 		path         string
 		number, want int
-	}{{"parse.y", 12, 3}, {"parse.y", 13, 4}, {"parse.y", 5, 6}, {"a.c", 40, 8}, {"parse.y", 40, 0}, {"other.y", 12, 0}} {
-		if got, found := renumbered(part, c.path, c.number); got != c.want || found != (c.want > 0) {
+	}{{"parse.y", 12, 3}, {"parse.y", 13, 4}, {"parse.y", 5, 6}, {"a.c", 40, 8}, {"parse.y", 40, 0}, {"other.y", 12, 0}, {"a.c", 2, 2}, {"a.c", 3, 0}} {
+		if got, found := renumbered(part, c.path, c.number, "a.c"); got != c.want || found != (c.want > 0) {
 			t.Errorf("%s:%d: got line %d, %v, want %d", c.path, c.number, got, found, c.want)
 		}
 	}
