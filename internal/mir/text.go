@@ -456,8 +456,13 @@ func stmtText(p Program, f Func, s Stmt) string {
 		}
 		value = "atomic " + s.Atomic.String() + "(" + strings.Join(parts, ", ") + ")"
 	case RvExtern:
-		parts := []string{}
+		parts, taken := []string{}, 0
 		for _, param := range f.Params {
+			if taken < len(s.Args) && movesWhole(s.Args[taken], param) {
+				parts = append(parts, operandText(p, f, s.Args[taken]))
+				taken++
+				continue
+			}
 			parts = append(parts, "_"+strconv.Itoa(int(param)))
 		}
 		value = "extern " + f.Extern + "(" + strings.Join(parts, ", ") + ")"

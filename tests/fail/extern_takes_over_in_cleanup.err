@@ -1,0 +1,37 @@
+error[E0701]: `f` cannot be passed to parameter `fd` of `close`, which is `sink`: that would move it out of the receiver `f`, which the caller lent for writing
+  at fail/extern_takes_over_in_cleanup.cb:12:9
+   |
+10 | func (f inout Fd) cleanup() {
+   |       ~ `f` is declared in the mode `inout`, which borrows it from the caller
+11 |     unsafe {
+12 |         close(f)
+   |               ^ a `Fd` is moved, not copied
+   |
+note: a `Fd` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: the cleanup method is itself the end of the value, so it passes on what lies under the type, `c.int(f)`, to a function that is declared with a `c.int`
+help: where `close` is used for whole values too, declare the function of C a second time under another name, with `//cb:symbol close` above it
+
+error[E0701]: `fd` cannot be passed to parameter `fd` of `close`, which is `sink`: that would move it out of the parameter `fd`, which the caller lent
+  at fail/extern_takes_over_in_cleanup.cb:18:9
+   |
+16 | func shut(fd Fd) {
+   |           ~~ `fd` is declared in the default mode, which borrows it from the caller
+17 |     unsafe {
+18 |         close(fd)
+   |               ^^ a `Fd` is moved, not copied
+   |
+note: a `Fd` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: to take the caller's value over, declare the parameter `sink`
+
+error[E0701]: `l` cannot be passed to parameter `log` of `flush`, which is `sink`: that would move it out of the receiver `l`, which the caller lent for writing
+  at fail/extern_takes_over_in_cleanup.cb:32:8
+   |
+31 | func (l inout Log) cleanup() {
+   |       ~ `l` is declared in the mode `inout`, which borrows it from the caller
+32 |     flush(l)
+   |           ^ a `Log` is moved, not copied
+   |
+note: a `Log` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and only a whole local variable or a `sink` parameter can give its value away
+help: the cleanup method is itself the end of the value, and gives it to nobody: do the work here, or in a function that takes the value `inout`
+
+cb: found 3 errors; run `cb explain E0701` to read more about the first

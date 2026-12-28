@@ -750,8 +750,10 @@ const (
 	// RvExtern is the call of the function of C that the function it stands in was
 	// declared for with `extern`: the parameters of that function are the arguments,
 	// in their order, and the destination is its result, or a temporary of type `int`
-	// that nothing reads when the C function returns nothing. It is the one statement
-	// of such a function, and stands nowhere else.
+	// that nothing reads when the C function returns nothing. A parameter whose type has
+	// a cleanup method is moved: the function of C takes the value over. Args has those
+	// moves, in the order of the parameters. It is the one statement of such a function,
+	// and stands nowhere else.
 	RvExtern
 	// RvErrno is the number of the last error a function of C reported on this
 	// thread, read from where the C library of the target keeps it: `c.Errno()`.

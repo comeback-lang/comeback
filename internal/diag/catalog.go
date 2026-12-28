@@ -6685,8 +6685,9 @@ Everything else is refused, each with what to write in its place.
     an array          a pointer to its first element
     a struct          a pointer to it; by value is not supported yet
     *T                unsafe.Ptr[T]: C knows nothing of owning pointers
-    a type with a     the type under it, c.int for type Fd c.int: C is handed the
-    cleanup method    number or the pointer, and the function around the call owns it
+    a type with a     sink, where the function takes the value over, as close does: the
+    cleanup method    call ends the value, and the method does not run. Elsewhere the type
+                      under it, c.int for type Fd c.int, and the number of the value
     a closed enum     the integer type it is stored as, also behind a raw pointer: C
                       can hand over any number, so the program converts where the
                       value crosses, with State(n), which yields State?, and c.int(s)
@@ -6718,7 +6719,9 @@ over what the pointer points at, as free does, and inout that it writes there, a
 does. The word is for the reader and for the documentation. The compiler checks nothing
 by it, and the argument is the pointer either way, written without &.
 
-On a number the word would say nothing, so it is refused there.
+On a number the word would say nothing, so it is refused there. A type with a cleanup
+method, over a number or a raw pointer, is another matter: sink says there that the call
+ends the value, and the compiler holds the program to it.
 
 Example of the mistake:
 
@@ -6731,6 +6734,7 @@ Remove the mode:
 Where a mode has its place:
 
     extern func free(p sink unsafe.Pointer)
+    extern func close(fd sink Fd) c.int
     extern func read(fd c.int, buf inout unsafe.Ptr[byte], n c.size_t) c.ssize_t
 `},
 	{ExternResult, "an extern function that fails with ! or returns several values", `

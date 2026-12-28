@@ -131,6 +131,8 @@ func (c *checker) externSignature(fi int32) {
 			refused = true
 		case t == types.Invalid:
 			refused = true
+		case takesOver(T, g, t):
+			// The type has a cleanup method, and the call ends the value: C has it now.
 		case !c.externType(g.B, t, f.Name, "a parameter"):
 			refused = true
 		case g.Flag&(syntax.FlagInout|syntax.FlagSink) != 0 && !T.IsRaw(t):
@@ -147,6 +149,9 @@ func (c *checker) externSignature(fi int32) {
 			o := c.info.Objects[f.Params[at]]
 			// The argument is the pointer or the number either way, written as it is.
 			o.Mode, o.Whole = types.ModeDefault, false
+			if !refused && takesOver(T, g, t) {
+				o.Mode = types.ModeSink
+			}
 			if refused {
 				o.Type = types.Invalid
 			}
@@ -196,7 +201,7 @@ func (c *checker) externSignature(fi int32) {
 	params, modes, wholes := []types.Type{}, []types.Mode{}, []bool{}
 	for _, p := range f.Params {
 		params = append(params, c.info.Objects[p].Type)
-		modes = append(modes, types.ModeDefault)
+		modes = append(modes, c.info.Objects[p].Mode)
 		wholes = append(wholes, false)
 	}
 	f.Sig = T.Func(params, modes, wholes, false, T.Tuple(results))
@@ -206,6 +211,39 @@ func (c *checker) externSignature(fi int32) {
 	c.info.Objects[f.Object] = o
 	if sound {
 		c.externSymbol(fi)
+	}
+}
+
+// takesOver reports whether a group of parameters is one that a function of C takes over, with
+// the cleanup method of its type: `fd sink Fd`, for a number or a raw pointer under the type.
+// The method does not run after such a call, since closing or freeing is what C does there.
+func takesOver(T *types.Table, group syntax.Node, t types.Type) bool {
+	_, passes := T.CValueOf(t)
+	return passes && !T.IsCopy(t) && group.Flag&syntax.FlagSink != 0
+}
+
+// writtenUnder returns what a declared type is defined over, as its declaration writes it: `c.int`
+// and not the number it is on this target.
+func (c *checker) writtenUnder(t types.Type) string {
+	T := &c.info.Types
+	if spec := T.Decl(t); T.Kind(t) == types.KindNamed && spec != 0 && c.tree.Node(spec).Kind == syntax.NodeTypeSpec {
+		return c.text(c.tree.Node(spec).B)
+	}
+	return c.typeName(T.Underlying(t))
+}
+
+// endsItself is the help for a cleanup method that gives its receiver away. The method is what
+// ends the value, so it stays `inout`, and C is handed what lies under the type.
+func (c *checker) endsItself(recv int32) []string {
+	o := c.info.Objects[recv]
+	if c.toExtern == 0 {
+		return []string{"the cleanup method is itself the end of the value, and gives it to nobody: do the work here, or in a function that takes the value `inout`"}
+	}
+	f := c.info.Funcs[c.toExtern-1]
+	under := c.writtenUnder(o.Type)
+	return []string{
+		"the cleanup method is itself the end of the value, so it passes on what lies under the type, `" + under + "(" + o.Name + ")`, to a function that is declared with a `" + under + "`",
+		"where `" + f.Name + "` is used for whole values too, declare the function of C a second time under another name, with `//cb:symbol " + f.Symbol + "` above it",
 	}
 }
 
@@ -256,12 +294,7 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		// A number or a raw pointer under a type with a cleanup method: C would be
 		// handed a copy of a value that is never copied, or would hand cb a value to
 		// clean up that nothing in the program made.
-		// The type as its declaration writes it: `c.int` and not the number it is on
-		// this target.
-		under := c.typeName(T.Underlying(t))
-		if spec := T.Decl(t); T.Kind(t) == types.KindNamed && spec != 0 && c.tree.Node(spec).Kind == syntax.NodeTypeSpec {
-			under = c.text(c.tree.Node(spec).B)
-		}
+		under := c.writtenUnder(t)
 		d := diag.Diagnostic{
 			Code:    diag.ExternType,
 			Message: what + " of the `extern` function `" + name + "` cannot have the type " + written,
@@ -271,7 +304,10 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		if what == "the result" {
 			d.Help = []string{"declare the result as `" + under + "`, and make the " + written + " from it in the function around the call, once the result is checked: `" + c.typeName(t) + "(" + pick(T.IsRaw(t), "p", "n") + ")`"}
 		} else {
-			d.Help = []string{"declare the parameter as `" + under + "`, and pass the " + pick(T.IsRaw(t), "pointer", "number") + " of the value: `" + under + "(v)`"}
+			d.Help = []string{
+				"where the function takes the value over, as `close` and `free` do, write `sink`: the call then ends the value, and its cleanup method does not run",
+				"where it only uses the value, declare the parameter as `" + under + "`, and pass the " + pick(T.IsRaw(t), "pointer", "number") + " of the value: `" + under + "(v)`",
+			}
 		}
 		c.report(d)
 		return false

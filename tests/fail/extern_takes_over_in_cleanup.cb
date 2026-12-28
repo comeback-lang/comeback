@@ -1,0 +1,38 @@
+package main
+
+import "c"
+
+// Fd is a descriptor that closes itself.
+type Fd c.int
+
+extern func close(fd sink Fd) c.int
+
+func (f inout Fd) cleanup() {
+	unsafe {
+		close(f)
+	}
+}
+
+func shut(fd Fd) {
+	unsafe {
+		close(fd)
+	}
+}
+
+// Log is written through a function that takes it over.
+type Log struct {
+	lines []string
+}
+
+func flush(log sink Log) {
+	println(len(log.lines))
+}
+
+func (l inout Log) cleanup() {
+	flush(l)
+}
+
+func main() {
+	shut(Fd(1000))
+	_ = Log{lines: []string{}}
+}

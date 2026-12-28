@@ -23,5 +23,6 @@ func main() {
 	unsafe {
 		_ = dup(-1)
 		free(malloc(8))
+		free(unsafe.Null)
 	}
 }

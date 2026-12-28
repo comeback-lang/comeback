@@ -692,8 +692,14 @@ func (l *lowerer) extern(fi int32) {
 	} else {
 		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalTemp, Type: types.Int, Span: f.Span})
 	}
+	taken := []mir.Operand{}
+	for _, param := range f.Params {
+		if t := f.Locals[param].Type; !l.info.Types.IsCopy(t) {
+			taken = append(taken, mir.Move(mir.LocalPlace(param), t))
+		}
+	}
 	f.Blocks = []mir.Block{{
-		Stmts: []mir.Stmt{{Kind: mir.StmtAssign, Rv: mir.RvExtern, Dest: mir.LocalPlace(dest), Span: f.Span}},
+		Stmts: []mir.Stmt{{Kind: mir.StmtAssign, Rv: mir.RvExtern, Dest: mir.LocalPlace(dest), Args: taken, Span: f.Span}},
 		Term:  mir.Term{Kind: mir.TermReturn, Span: f.Span},
 	}}
 	l.prog.Funcs[l.funcAt[fi]] = f

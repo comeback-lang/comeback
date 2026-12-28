@@ -9,8 +9,11 @@ func (f inout Fd) cleanup() {}
 
 extern func close(fd Fd) c.int
 
+extern func dup(fd inout Fd) c.int
+
 func main() {
 	unsafe {
 		close(Fd(-1))
+		dup(Fd(-1))
 	}
 }

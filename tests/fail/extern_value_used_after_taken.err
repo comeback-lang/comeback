@@ -1,0 +1,12 @@
+error[E0703]: `fd` is used after it was moved
+  at fail/extern_value_used_after_taken.cb:16:10
+   |
+15 |         if close(fd) != 0 {
+   |                  ~~ `fd` is moved here
+16 |             close(fd)
+   |                   ^^ `fd` holds no value here
+   |
+note: a `Fd` is a type with a cleanup method, and a type with a cleanup method is a move type: each value has one owner, and a value that is moved is no longer where it was
+help: a function that only reads a value borrows it: a parameter without `sink` leaves `fd` with its caller
+
+cb: found 1 error; run `cb explain E0703` to read more about it

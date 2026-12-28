@@ -1705,7 +1705,11 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		}
 		told = len(c.diags)
 		c.noWindow(*x, how)
+		if f := c.info.Objects[param].Func; param != 0 && f >= 0 && c.info.Funcs[f].Extern {
+			c.toExtern = f + 1
+		}
 		c.given(before, x, how)
+		c.toExtern = 0
 		if mode == types.ModeDefault && !value {
 			c.notLentWithin(told, before, t, param)
 		}
@@ -3476,6 +3480,8 @@ func (c *checker) cannotMove(x operand, how string, from string) {
 	case lent && T.IsView(o.Type) && c.info.Funcs[o.Func].Recv == x.root:
 		// The methods of a view do not take it over: a function does.
 		help = append(help, "to take the caller's view over, write a function in place of the method, with the view as a `sink` parameter: `func "+lowered(c.info.Funcs[o.Func].Name)+"("+o.Name+" sink "+c.typeName(o.Type)+") ...`")
+	case lent && c.info.Funcs[o.Func].Recv == x.root && c.info.Funcs[o.Func].Name == "cleanup" && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:
+		help = append(help, c.endsItself(x.root)...)
 	case lent && c.tree.Node(c.bare(x.node)).Kind == syntax.NodeIdent:
 		if how == toGoroutine || how == capturing && c.started != "" {
 			help = append(help, c.sharedInstead(x.root)...)

@@ -1,0 +1,20 @@
+package main
+
+import "c"
+
+// Fd is a descriptor that closes itself.
+type Fd c.int
+
+func (f inout Fd) cleanup() {}
+
+extern func close(fd sink Fd) c.int
+
+func main() {
+	fd := Fd(1000)
+	unsafe {
+		if close(fd) != 0 {
+			close(fd)
+		}
+	}
+	println(int(fd))
+}

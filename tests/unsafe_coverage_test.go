@@ -255,7 +255,13 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Decision 18: an `extern` signature names the types of package `c`, raw pointers and the numbers whose width the name fixes, a defined type over one of them included, with one result or none; everything else is an error that says what to write",
 		runs:    []use{{"extern_calls", "extern func llabs(n c.longlong) c.longlong"}, {"extern_calls", "extern func htons(n c.ushort) c.ushort"}, {"extern_calls", "extern func sqrt(x float64) float64"}, {"extern_calls", "extern func floorf(x c.float) c.float"}, {"extern_calls", "extern func strtol(s unsafe.Ptr[c.char], end unsafe.Ptr[unsafe.Ptr[c.char]], base c.int) c.long"}, {"extern_calls", "extern func close(fd Fd) c.int"}},
-		fails:   []string{"extern_parameter_int", "extern_parameter_uint", "extern_parameter_bool", "extern_parameter_string", "extern_parameter_slice", "extern_parameter_array", "extern_parameter_struct", "extern_parameter_owning_pointer", "extern_parameter_function", "extern_parameter_interface", "extern_parameter_map", "extern_result_struct", "extern_result_optional", "extern_result_fails", "extern_two_results", "extern_argument_of_other_type", "extern_parameter_with_cleanup", "extern_result_with_cleanup", "extern_parameter_uintptr"},
+		fails:   []string{"extern_parameter_int", "extern_parameter_uint", "extern_parameter_bool", "extern_parameter_string", "extern_parameter_slice", "extern_parameter_array", "extern_parameter_struct", "extern_parameter_owning_pointer", "extern_parameter_function", "extern_parameter_interface", "extern_parameter_map", "extern_result_struct", "extern_result_optional", "extern_result_fails", "extern_two_results", "extern_argument_of_other_type", "extern_parameter_uintptr"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Milestone 11: a type with a cleanup method, over a number or a raw pointer, is a `sink` parameter of an `extern` function: the call ends the value, and the method does not run. In any other mode, and as a result, the signature names the type under it",
+		runs:    []use{{"extern_takes_over", "extern func free(p sink Block)"}, {"extern_takes_over", "extern func abs(n sink Number) c.int"}, {"extern_takes_over", "defer free(b)"}, {"extern_takes_over", "b = Block(realloc(b, 100))"}, {"extern_takes_over", "//cb:symbol free"}},
+		fails:   []string{"extern_parameter_with_cleanup", "extern_result_with_cleanup", "extern_value_used_after_taken", "extern_takes_over_in_cleanup"},
 	},
 	{
 		section: cFunctions,

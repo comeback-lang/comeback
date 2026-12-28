@@ -1,0 +1,126 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// A type with a cleanup method is a `sink` parameter of a function of C that takes the value over:
+// the call ends the value, and the method does not run.
+
+// Block is memory of C that frees itself. The method says so, and a call of free does not.
+type Block unsafe.Pointer
+
+func (b inout Block) cleanup() {
+	println("  cleaned up")
+	unsafe {
+		freeRaw(unsafe.Pointer(b))
+	}
+}
+
+extern func malloc(n c.size_t) unsafe.Pointer
+
+extern func free(p sink Block)
+
+// The cleanup method is the end of the value, so it passes on the pointer under it.
+//
+//cb:symbol free
+extern func freeRaw(p sink unsafe.Pointer)
+
+extern func realloc(p sink Block, n c.size_t) unsafe.Pointer
+
+extern func memset(p unsafe.Pointer, value c.int, n c.size_t) unsafe.Pointer
+
+func block(letter byte) Block {
+	unsafe {
+		return Block(memset(malloc(8), c.int(letter), 8))
+	}
+}
+
+func first(b Block) string {
+	unsafe {
+		return string(unsafe.Slice(unsafe.Ptr[byte](unsafe.Pointer(b)), 3))
+	}
+}
+
+// Number is over a number, with a function of C that takes and gives one.
+type Number c.int
+
+func (n inout Number) cleanup() {
+	println("  number", int(n), "cleaned up")
+}
+
+extern func abs(n sink Number) c.int
+
+func (n sink Number) Size() int {
+	unsafe {
+		return int(abs(n))
+	}
+}
+
+func deferred() {
+	b := block('d')
+	unsafe {
+		defer free(b)
+	}
+	println("deferred")
+}
+
+func perhaps(yes bool) {
+	b := block('p')
+	if yes {
+		unsafe {
+			free(b)
+		}
+	}
+	println("perhaps", yes)
+}
+
+type Pair struct {
+	a Block
+	b Block
+}
+
+func main() {
+	println("given at once")
+	unsafe {
+		free(block('a'))
+	}
+	println("kept")
+	{
+		println(first(block('k')))
+	}
+	deferred()
+	perhaps(true)
+	perhaps(false)
+
+	println("given and made again")
+	b := block('g')
+	unsafe {
+		b = Block(realloc(b, 100))
+	}
+	println(first(b))
+
+	println("a field")
+	pair := Pair{a: block('x'), b: block('y')}
+	unsafe {
+		free(pair.a)
+	}
+	println(first(pair.b))
+
+	println("a number")
+	n := Number(-7)
+	println(n.Size())
+	kept := Number(3)
+	println(int(kept))
+
+	println("in a function literal")
+	c1 := block('l')
+	end := func() {
+		unsafe {
+			free(c1)
+		}
+	}
+	end()
+	println("end")
+}

@@ -109,3 +109,47 @@ func TestVerifyHoldsAFunctionOfCToItsForm(t *testing.T) {
 		}
 	}
 }
+
+// TestVerifyHoldsACallOfCToWhatItTakesOver checks the second net of a `sink` parameter with a cleanup
+// method: the call of C moves it, so that nothing cleans it up a second time, and moves nothing
+// else.
+func TestVerifyHoldsACallOfCToWhatItTakesOver(t *testing.T) {
+	taken := func() Program {
+		p := foreign()
+		fd := p.Types.NewNamed("Fd", 0)
+		p.Types.SetUnderlying(fd, types.Int32)
+		p.Types.AddMethod(fd, types.Method{Name: types.Cleanup, Mode: types.ModeInout, Func: 1})
+		p.Funcs[0].Locals[0].Type = fd
+		p.Funcs[0].Blocks[0].Stmts[0].Args = []Operand{Move(LocalPlace(0), fd)}
+		p.Funcs[1].Locals = append(p.Funcs[1].Locals, Local{Kind: LocalVar, Name: "fd", Type: fd})
+		p.Funcs[1].Blocks[0].Term.Args = []Arg{{Value: Move(LocalPlace(3), fd), Pass: PassMove}}
+		return p
+	}
+	if problems := Verify(taken()); len(problems) != 0 {
+		t.Fatalf("the program does not verify:\n%s", strings.Join(problems, "\n"))
+	}
+	not := "parameter 1 of the function abs of C has a cleanup method, and the call does not take it over"
+	other := "the call of the function abs of C takes over something that is no parameter with a cleanup method"
+	for _, tc := range []struct {
+		name   string
+		change func(p *Program)
+		want   string
+	}{
+		{"nothing is moved", func(p *Program) { p.Funcs[0].Blocks[0].Stmts[0].Args = []Operand{} }, not},
+		{"the parameter is copied", func(p *Program) { p.Funcs[0].Blocks[0].Stmts[0].Args[0].Kind = OperandCopy }, not},
+		{"another local is moved", func(p *Program) { p.Funcs[0].Blocks[0].Stmts[0].Args[0].Place.Root = 1 }, not},
+		{"it is moved twice", func(p *Program) {
+			s := p.Funcs[0].Blocks[0].Stmts
+			s[0].Args = append(s[0].Args, s[0].Args[0])
+		}, other},
+		{"a number is moved", func(p *Program) { p.Funcs[0].Locals[0].Type = types.Int32 }, other},
+		{"a parameter that is lent", func(p *Program) { p.Funcs[0].Locals[0].Ref = true }, "parameter 1 of the function abs of C is no value that C has"},
+	} {
+		p := taken()
+		tc.change(&p)
+		problems := strings.Join(Verify(p), "\n")
+		if !strings.Contains(problems, tc.want) {
+			t.Errorf("%s: want a finding with %q, got:\n%s", tc.name, tc.want, problems)
+		}
+	}
+}

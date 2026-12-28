@@ -660,16 +660,28 @@ func (v *verifier) extern() {
 	if v.f.Captures != 0 || len(v.f.Results) > 1 {
 		v.fail("a function declared for the function " + v.f.Extern + " of C with captures or several results")
 	}
+	s := v.f.Blocks[0].Stmts[0]
+	taken := 0
 	for i, param := range v.f.Params {
 		if int(param) < 0 || int(param) >= len(v.f.Locals) {
 			continue
 		}
 		l := v.f.Locals[param]
-		if _, passes := T.CValueOf(l.Type); !passes || !T.IsCopy(l.Type) || l.Ref || l.Dependent {
+		if _, passes := T.CValueOf(l.Type); !passes || l.Ref || l.Dependent {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of the function " + v.f.Extern + " of C is no value that C has")
 		}
+		if T.IsCopy(l.Type) {
+			continue
+		}
+		// C takes the value over: the call moves it.
+		if taken >= len(s.Args) || !movesWhole(s.Args[taken], param) {
+			v.fail("parameter " + strconv.Itoa(i+1) + " of the function " + v.f.Extern + " of C has a cleanup method, and the call does not take it over")
+		}
+		taken++
 	}
-	s := v.f.Blocks[0].Stmts[0]
+	if len(s.Args) > taken {
+		v.fail("the call of the function " + v.f.Extern + " of C takes over something that is no parameter with a cleanup method")
+	}
 	if s.Dest.Global || len(s.Dest.Proj) > 0 || int(s.Dest.Root) < 0 || int(s.Dest.Root) >= len(v.f.Locals) {
 		v.fail("the result of the function " + v.f.Extern + " of C goes to something that is no local")
 		return
@@ -683,6 +695,11 @@ func (v *verifier) extern() {
 	case dest.Kind != LocalTemp || dest.Type != types.Int:
 		v.fail("the function " + v.f.Extern + " of C returns nothing, and its call is assigned to something that is no temporary of type int")
 	}
+}
+
+// movesWhole reports whether an operand moves a local out as a whole.
+func movesWhole(o Operand, local int32) bool {
+	return o.Kind == OperandMove && !o.Place.Global && len(o.Place.Proj) == 0 && o.Place.Root == local
 }
 
 // calledByItself checks that nothing calls an `unsafe func`, or a function of C,

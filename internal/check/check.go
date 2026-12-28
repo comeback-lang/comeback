@@ -1237,6 +1237,9 @@ type checker struct {
 	// the function promises.
 	returning   int32
 	returningTo types.Type
+	// toExtern is the function of C that is given the value being moved, as its index and
+	// one, or 0.
+	toExtern int32
 	// captureNote and captureFix are what a report on a value that a function literal
 	// cannot take with it gains, while a literal that a function returns is checked: a
 	// word on the `from` clause of the function, and the fix that writes one.
