@@ -1,0 +1,14 @@
+error[E1118]: the C file `fail/c_symbol_that_clang_calls/twice.c` defines `puts`, and `fail/c_symbol_that_clang_calls/greet/hello.c`, of the package `greet`, means the one of the system
+  at fail/c_symbol_that_clang_calls/twice.c:1:5
+  |
+1 | int puts(const char *text) { return 0; }
+  |     ^^^^ this one is the function of the whole program
+  at fail/c_symbol_that_clang_calls/greet/hello.c:4:2
+  |
+4 |     printf("Hello.\n");
+  |     ~~~~~~ clang may call the `puts` of the system here
+  |
+note: clang writes a call of `puts` for one of `printf` where it does the same, and the linker would give `fail/c_symbol_that_clang_calls/greet/hello.c` this one without a word: what a C file defines without `static` has one name for the whole program
+help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main_puts`
+
+cb: found 1 error; run `cb explain E1118` to read more about it

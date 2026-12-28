@@ -100,12 +100,24 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		asked := joined(flags, []string{"-E", "-v", "-MD", "-MF", base + ".d", "-MT", "x", "-o", base + ".i", f.Path})
 		out, err := host.RunWithout(takenAway, clang.Path, asked)
 		failed := err != nil || out.Code != 0
-		if !failed || host.Exists(base+".d") {
+		list, missing := base+".d", false
+		if err == nil && !host.Exists(list) {
+			// clang takes the list away where a header is missing, and says nothing of a missing file of
+			// `#embed`. Asked for the list alone, it goes on behind such a line.
+			failed, missing, list = true, true, base+".m"
+			host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-M", "-MG", "-MF", list, "-MT", "x", f.Path}))
+		}
+		readable := host.Exists(list)
+		if readable {
 			// Before any mistake, which may show what stands in a file from elsewhere.
-			if found := files.readElsewhere(opts, program, f, out.Stderr, base+".d"); len(found) > 0 {
+			if found := files.readElsewhere(opts, program, f, out.Stderr, list, missing); len(found) > 0 {
 				diags = append(diags, found...)
 				continue
 			}
+		}
+		if failed && err == nil && !readable {
+			diags = append(diags, gaveUp(f, CommandLine(clang.Path, asked), ""))
+			continue
 		}
 		if failed {
 			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err)...)
@@ -114,6 +126,12 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		text, err := host.ReadFile(base + ".i")
 		if err != nil {
 			return []cObject{}, files.file, fileError("cannot read `"+base+".i`", err)
+		}
+		if raw := rawNames(text); raw != text {
+			text = raw
+			if err := host.WriteFile(base+".i", text); err != nil {
+				return []cObject{}, files.file, fileError("cannot write `"+base+".i`", err)
+			}
 		}
 		if optionForLinker(text) {
 			diags = append(diags, files.option(f))
@@ -138,6 +156,9 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			// The driver leaves this one out for a text whose macros are expanded, and `__builtin_FILE()`
 			// is given its value here.
 			"-Xclang", "-fmacro-prefix-map=" + program.Root + string(filepath.Separator) + "=",
+			// clang has a list of what its sanitizers leave out, which is next to empty, and a file that
+			// is read here.
+			"-fno-sanitize-ignorelist",
 			"-S", "-emit-llvm", "-o", base + ".ll", base + ".i"})
 		out, err = host.RunWithout(takenAway, clang.Path, asked)
 		failed = err != nil || out.Code != 0
@@ -146,6 +167,12 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 				diags = append(diags, found...)
 				continue
 			}
+		} else if name := namedLater(text); name != "" {
+			diags = append(diags, files.later(f, name)...)
+			continue
+		} else {
+			// What clang wrote may show a piece of a file that it did not list.
+			out.Stderr = ""
 		}
 		if failed {
 			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err)...)
@@ -155,7 +182,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		if err != nil {
 			return []cObject{}, files.file, fileError("cannot read `"+base+".ll`", err)
 		}
-		read := readIR(ir)
+		read := readIR(ir, opts.Target.System)
 		if found := files.forbidden(opts, f, read); len(found) > 0 {
 			diags = append(diags, found...)
 			continue
@@ -169,7 +196,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		if err != nil || out.Code != 0 {
 			return []cObject{}, files.file, clangFailed(opts, clang, asked, out, err, "", program)
 		}
-		object.symbols, object.taken = read.symbols, takenFrom(text, read.uses)
+		object.symbols, object.taken = read.symbols, takenFrom(program, text, read.uses)
 		if code, err := host.ReadFile(object.path); err == nil && kept.dir != "" {
 			kept.keep(key, packed(listed(object.symbols, object.taken), code), maxObjects)
 		}
@@ -179,9 +206,10 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 }
 
 // cKey returns the name under which the object is kept that clang makes of a text of C with its includes
-// and its macros expanded.
+// and its macros expanded. The number at the start is that of the way in which its names are written with
+// it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C ", identity, args, text))
+	return sha256.Sum(objectText("C 2 ", identity, args, text))
 }
 
 // pages is the files that messages show: those of the program and, after them, files of C.
@@ -346,7 +374,8 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 }
 
 // gaveUp returns the message about a C file that clang fails on without a word about its text, as it
-// does where clang itself has a defect. said is what it wrote, behind the folders it looks in.
+// does where clang itself has a defect. said is what it wrote, behind the folders it looks in, or nothing
+// where cb does not know which files clang read: it may show a piece of any of them.
 func gaveUp(f mir.CFile, command string, said string) diag.Diagnostic {
 	d := diag.Diagnostic{
 		Code:      diag.CFileRefused,
@@ -354,6 +383,9 @@ func gaveUp(f mir.CFile, command string, said string) diag.Diagnostic {
 		Unlocated: true,
 		Notes:     []string{"the command was: " + command},
 		Help:      []string{"compile the file with this command: where clang fails there as well, this is a defect in clang, and else one in cb; please report it"},
+	}
+	if said == "" {
+		d.Notes = append(d.Notes, "what clang wrote is not shown here: clang does not say which files it read for that, and a message of it can hold a piece of any file")
 	}
 	if _, behind, listed := strings.Cut(said, "\nEnd of search list.\n"); listed {
 		said = behind
@@ -496,11 +528,18 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 	if strings.Contains(m.text, "inline assembly is disabled") {
 		return assembly(f, d)
 	}
-	if header, _, missing := strings.Cut(strings.TrimPrefix(m.text, "'"), "' file not found"); missing {
+	header, _, missing := strings.Cut(strings.TrimPrefix(m.text, "'"), "' file not found")
+	if missing && p.embeds(program, f, m) {
+		d.Message = "the file `" + header + "` was not found"
+		d.Primary.Text = "clang finds no file of this name"
+		d.Help = append(d.Help, "write the path from the folder of `"+filepath.Base(m.path)+"` on, and put the file there where the program does not have it yet")
+		return d
+	}
+	if missing {
 		d.Message = "the header `" + header + "` was not found"
 		d.Primary.Text = "clang finds no file of this name"
 		if strings.HasSuffix(m.text, "file not found") {
-			if near := nearHeader(m.path, header); near != "" {
+			if near := nearHeader(m.path, header); near != "" && inTree(program, m.path) {
 				d.Help = append(d.Help, "write `#include \""+near+"\"`, which is there")
 			}
 			switch {
@@ -519,6 +558,19 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 		}
 	}
 	return d
+}
+
+// embeds reports whether a mistake is in a line that puts a file into the program as it is: `#embed "x"`.
+func (p *pages) embeds(program mir.Program, f mir.CFile, m cMistake) bool {
+	if !inTree(program, m.path) {
+		return false
+	}
+	part, read := p.page(m.path, shownAs(f, m.path))
+	if !read || m.line > part.LineCount() {
+		return false
+	}
+	rest, directive := strings.CutPrefix(strings.TrimLeft(part.Line(m.line), " \t"), "#")
+	return directive && strings.HasPrefix(strings.TrimLeft(rest, " \t"), "embed")
 }
 
 // nearHeader returns the header beside a C file whose name is close to one that was not found, or nothing.

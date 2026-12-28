@@ -145,7 +145,97 @@ func TestCFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		out, ok := cb(dir, nil, "run", ".")
-		if ok || !strings.HasPrefix(out, "error[E1116]: a name with a backslash stands beside what the C file `a.c` reads: `x\\value.h`\n") {
+		if ok || !strings.HasPrefix(out, "error[E1116]: a name with a backslash in it stands beside what the C file `a.c` reads: `x\\value.h`\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("names with the end of a line", func(t *testing.T) {
+		t.Parallel()
+		// clang lists the link as two files, `value.h-R"(` in the program and `/usr/include/x)"`. Only the
+		// macro can write the name on two lines, in one text.
+		dir := written(t, map[string]string{"value.h": "#define TWO 2\n", "app/value.h-R\"(": "", "app/value.h-R\"(\n/usr/include/a": ""})
+		if err := os.Symlink("../../../../value.h", filepath.Join(dir, "value.h-R\"(\n", "usr", "include", "x)\"")); err != nil {
+			t.Fatal(err)
+		}
+		text := "#define NAME <" + dir + "/value.h-R\"(\n/usr/include/x)\">\n#include NAME\nint twice(int n) { return TWO * n; }\n"
+		if err := os.WriteFile(filepath.Join(dir, "a.c"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1116]: a name with the end of a line in it stands beside what the C file `a.c` reads: `value.h-R\"(\\n`\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a file from elsewhere before one that is missing", func(t *testing.T) {
+		t.Parallel()
+		// clang gives no list of what it read for these, and its message would show a piece of the file.
+		for name, end := range map[string]string{"a header": "#include \"nowhere.h\"\n", "a file": "const char all[] = {\n#embed \"nowhere.bin\"\n};\n"} {
+			dir := written(t, map[string]string{"word.h": "#define WORD \"a word\"\n", "app/a.c": "#include \"link.h\"\n_Static_assert(0, WORD);\n" + end + cTwice})
+			if err := os.Symlink("../word.h", filepath.Join(dir, "link.h")); err != nil {
+				t.Fatal(err)
+			}
+			if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `link.h`, which is no file of the program\n") || strings.Contains(out, "a word") {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+	})
+	t.Run("a clang that ends without a word on what it read", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"word.h": "#define WORD \"a word\"\n", "app/a.c": "#include \"link.h\"\n_Static_assert(0, WORD);\n#pragma clang __debug crash\n" + cTwice})
+		if err := os.Symlink("../word.h", filepath.Join(dir, "link.h")); err != nil {
+			t.Fatal(err)
+		}
+		out, ok := cb(dir, nil, "run", ".")
+		if ok || !strings.HasPrefix(out, "error[E1115]: clang gave up on the C file `a.c`, and names no line of it\n") || strings.Contains(out, "a word") || strings.Contains(out, "clang said") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a directive that a macro writes, of a file that is not there", func(t *testing.T) {
+		t.Parallel()
+		text := "#define HASH #\nHASH include \"nowhere.h\"\n" + cTwice
+		if out, ok := cb(written(t, map[string]string{"app/a.c": text}), nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `nowhere.h` with a directive that a macro or a pragma writes\n  at a.c:2:15\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a folder of headers in the program", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"value.h": "#define TWO 2\n", "app/in/own.h": "#define TWO 2\n", "app/a.c": "#include <own.h>\nint twice(int n) { return TWO * n; }\n"})
+		if out, ok := cb(dir, nil, "run", "--c-include=in", "."); !ok || out != "42\n" {
+			t.Errorf("a header there: got ok=%v and\n%s", ok, out)
+		}
+		if err := os.Symlink("../../value.h", filepath.Join(dir, "in", "link.h")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "a.c"), []byte("#include <link.h>\nint twice(int n) { return TWO * n; }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, nil, "run", "--c-include=in", "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `in/link.h`, which is no file of the program\n") {
+			t.Errorf("a link out of it: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a folder with letters outside of ASCII", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"caf\u00e9 \u65e5/app/cb.mod": "module app\ncb 0.1\n", "caf\u00e9 \u65e5/app/main.cb": cMain,
+			"caf\u00e9 \u65e5/app/a.c":               "#include \"gr\u00f6\u00dfe.h\"\n#include <stdlib.h>\nint twice(int n) { return TWO * abs(n); }\n",
+			"caf\u00e9 \u65e5/app/gr\u00f6\u00dfe.h": "#define TWO 2\n"})
+		dir = filepath.Join(filepath.Dir(dir), "caf\u00e9 \u65e5", "app")
+		if out, ok := cb(dir, nil, "run", "."); !ok || out != "42\n" {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("names that a header gives to functions", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("the headers of glibc do it")
+		}
+		t.Parallel()
+		dir := written(t, map[string]string{
+			"app/a.c":    cTwice + "int __isoc99_sscanf(const char *s, const char *f, ...) { return 0; }\n",
+			"app/b/b.cb": "package b\n\nimport \"c\"\n\nextern func scan() c.int\n\nfunc Scan() int {\n\tunsafe {\n\t\treturn int(scan())\n\t}\n}\n",
+			// The label comes from a header outside of the program, as those of the system write it.
+			"headers/scan.h": "extern int sscanf(const char *s, const char *f, ...) __asm__(\"\" \"__isoc99_sscanf\");\n",
+			"app/b/b.c":      "#include <scan.h>\nint scan(void) {\n\tint n = 0;\n\treturn sscanf(\"7\", \"%d\", &n) + n;\n}\n",
+			"app/main.cb":    strings.Replace(cMain, "import \"c\"\n", "import (\n\t\"app/b\"\n\t\"c\"\n)\n", 1) + "\nfunc scanned() int {\n\treturn b.Scan()\n}\n",
+		})
+		if out, ok := cb(dir, nil, "run", "--c-include=../headers", "."); ok || !strings.HasPrefix(out, "error[E1118]: the C file `a.c` defines `__isoc99_sscanf`, and `b/b.c`, of the package `b`, means the one of the system\n") {
 			t.Errorf("got ok=%v and\n%s", ok, out)
 		}
 	})

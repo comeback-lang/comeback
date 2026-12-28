@@ -5,7 +5,7 @@ error[E1118]: the C file `fail/c_symbol_of_the_system/twice.c` defines `malloc`,
   |       ^^^^^^ this one is the function of the whole program
   |
 note: the memory of the whole program comes and goes through the functions around `malloc`: that of its comeback code, of the C library and of every other library, and the linker would give them all this one without a word
-help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main_malloc`
+help: give it a name of its own, such as `main_malloc`
 
 error[E1118]: the C file `fail/c_symbol_of_the_system/twice.c` defines `_Unwind_Resume`, which belongs to the system
   at fail/c_symbol_of_the_system/twice.c:10:6
@@ -14,7 +14,7 @@ error[E1118]: the C file `fail/c_symbol_of_the_system/twice.c` defines `_Unwind_
    |      ^^^^^^^^^^^^^^ this one is the function of the whole program
    |
 note: the system finds its way through the stack with `_Unwind_Resume`, and every panic of the program goes that way
-help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main__Unwind_Resume`
+help: give it a name of its own, such as `main__Unwind_Resume`
 
 error[E1118]: the C file `fail/c_symbol_of_the_system/twice.c` defines `_start`, which belongs to the system
   at fail/c_symbol_of_the_system/twice.c:13:6
@@ -23,7 +23,7 @@ error[E1118]: the C file `fail/c_symbol_of_the_system/twice.c` defines `_start`,
    |      ^^^^^^ this one is the function of the whole program
    |
 note: the C library and the linker bring `_start` with them: a program is started, ended and laid out with it
-help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main__start`
+help: give it a name of its own, such as `main__start`
 
 error[E1118]: the C file `fail/c_symbol_of_the_system/twice.c` defines `floor`, which other code of the program calls as well
   at fail/c_symbol_of_the_system/twice.c:16:8

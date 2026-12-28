@@ -724,7 +724,7 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		}
 	}
 
-	file, diags = disagreements(program, file, ir, made)
+	file, diags = disagreements(program, file, ir, made, opts.Target.System, reserved(opts, clang, musl, made))
 	if len(diags) > 0 {
 		return file, diags
 	}

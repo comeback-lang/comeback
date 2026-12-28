@@ -1,0 +1,15 @@
+package main
+
+import (
+	"app/greet"
+	"c"
+)
+
+extern func twice(n c.int) c.int
+
+func main() {
+	greet.Hello()
+	unsafe {
+		println(int(twice(21)))
+	}
+}

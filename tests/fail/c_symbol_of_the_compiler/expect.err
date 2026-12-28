@@ -1,0 +1,10 @@
+error[E1118]: the C file `fail/c_symbol_of_the_compiler/twice.c` defines `__udivti3`, which belongs to the system
+  at fail/c_symbol_of_the_compiler/twice.c:1:19
+  |
+1 | unsigned __int128 __udivti3(unsigned __int128 a, unsigned __int128 b) { return a; }
+  |                   ^^^^^^^^^ this one is the function of the whole program
+  |
+note: the compiler calls `__udivti3` where the processor has no instruction for something, in the comeback code of the program as well, and the linker would give it this one without a word
+help: give it a name of its own, such as `main___udivti3`
+
+cb: found 1 error; run `cb explain E1118` to read more about it

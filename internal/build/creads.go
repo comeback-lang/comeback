@@ -174,8 +174,9 @@ func systemFolders(said string) []string {
 
 // misspelt returns the name of a file or a folder that clang may have read in the place of the one it
 // lists. It writes a `/` for a backslash in its list, so `x\y.h` stands there as `x/y.h`, which may be
-// another file. So no folder of the program that is on the way to a file may hold such a name. looked has
-// those in which there is none.
+// another file. And it writes the end of a line in a name as it is, so that one name passes for two. So
+// no folder of the program that is on the way to a file may hold such a name. looked has those in which
+// there is none.
 func misspelt(program mir.Program, path string, looked map[string]bool) (string, error) {
 	if filepath.Separator != '/' {
 		return "", nil
@@ -196,7 +197,7 @@ func misspelt(program mir.Program, path string, looked map[string]bool) (string,
 			return "", err
 		}
 		for _, e := range entries {
-			if strings.Contains(e.Name, `\`) {
+			if strings.ContainsAny(e.Name, "\\\n") {
 				return e.Name, nil
 			}
 		}
@@ -207,14 +208,23 @@ func misspelt(program mir.Program, path string, looked map[string]bool) (string,
 
 // readElsewhere reports each file that a C file reads and that belongs neither to the program nor to
 // the system. A package comes from anyone, and could put any file of the machine that builds it into
-// the program. said is what clang wrote, and rule the file with the list of what it read.
-func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, said string, rule string) []diag.Diagnostic {
+// the program. said is what clang wrote, and rule the file with the list of what it read. The list may
+// name headers that are not there, as they are written, when missing is set.
+func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, said string, rule string, missing bool) []diag.Diagnostic {
 	text, err := host.ReadFile(rule)
 	if err != nil {
 		return fileError("cannot read `"+rule+"`", err)
 	}
 	folders := []string{}
+	inside := map[string]bool{}
+	for _, folder := range opts.Includes {
+		// What lies there comes with the program, and so does a link that leads out of it.
+		inside[folder] = inTree(program, folder) || isRoot(program, folder)
+	}
 	for _, folder := range joined(systemFolders(said), opts.Includes) {
+		if inside[folder] {
+			continue
+		}
 		if at, err := climbed(folder); err == nil {
 			folders = append(folders, at)
 		}
@@ -228,13 +238,20 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 			return fileError("cannot read a directory on the way to `"+path+"`", err)
 		}
 		if name != "" {
+			sign, why := "a backslash", "clang writes a `/` for a backslash in the list of what it read"
+			if strings.Contains(name, "\n") {
+				sign, why = "the end of a line", "clang writes one name on two lines in the list of what it read"
+			}
 			return []diag.Diagnostic{{
 				Code:      diag.CFileReads,
-				Message:   "a name with a backslash stands beside what the C file `" + f.Shown + "` reads: `" + name + "`",
+				Message:   "a name with " + sign + " in it stands beside what the C file `" + f.Shown + "` reads: `" + strings.ReplaceAll(name, "\n", `\n`) + "`",
 				Unlocated: true,
-				Notes:     []string{onlyOwn, "clang writes a `/` for a backslash in the list of what it read, so with such a name the list does not say which file that was"},
-				Help:      []string{"give it a name without a backslash"},
+				Notes:     []string{onlyOwn, why + ", so with such a name the list does not say which file that was"},
+				Help:      []string{"give it a name without " + sign},
 			}}
+		}
+		if missing && (!filepath.IsAbs(path) || !host.Exists(path)) {
+			continue
 		}
 		at, err := climbed(path)
 		system := false
@@ -275,23 +292,124 @@ func (p *pages) readLater(f mir.CFile, expanded string, rule string) []diag.Diag
 		return fileError("cannot read `"+rule+"`", err)
 	}
 	for _, path := range filesRead(text) {
-		if path == expanded {
-			continue
+		if path != expanded {
+			return p.later(f, path)
 		}
-		d := diag.Diagnostic{
-			Code:      diag.CFileReads,
-			Message:   "the C file `" + f.Shown + "` reads `" + filepath.Clean(shownBelow(f, path)) + "` with a directive that a macro or a pragma writes",
-			Unlocated: true,
-			Notes:     []string{onlyOwn, "a directive of the preprocessor stands in the C file itself: one that comes out of a macro is no directive in C, and cb would not know that the program depends on the file"},
-			Help:      []string{"write the directive itself, as `#include \"x.h\"`"},
-		}
-		if part, read := p.page(f.Path, f.Shown); read {
-			if start, name := strings.Index(part.Text, path), len(path); start >= 0 {
-				d.Unlocated = false
-				d.Primary = diag.Label{Span: source.Span{Start: part.Start + start, End: part.Start + start + name}, Text: "the file is named here, and the line is no directive in C"}
-			}
-		}
-		return []diag.Diagnostic{d}
 	}
 	return []diag.Diagnostic{}
+}
+
+// later reports a file that a directive names which a macro or a pragma of a C file writes.
+func (p *pages) later(f mir.CFile, path string) []diag.Diagnostic {
+	d := diag.Diagnostic{
+		Code:      diag.CFileReads,
+		Message:   "the C file `" + f.Shown + "` reads `" + filepath.Clean(shownBelow(f, path)) + "` with a directive that a macro or a pragma writes",
+		Unlocated: true,
+		Notes:     []string{onlyOwn, "a directive of the preprocessor stands in the C file itself: one that comes out of a macro is no directive in C, and cb would not know that the program depends on the file"},
+		Help:      []string{"write the directive itself, as `#include \"x.h\"`"},
+	}
+	if part, read := p.page(f.Path, f.Shown); read {
+		if start, name := strings.Index(part.Text, path), len(path); start >= 0 {
+			d.Unlocated = false
+			d.Primary = diag.Label{Span: source.Span{Start: part.Start + start, End: part.Start + start + name}, Text: "the file is named here, and the line is no directive in C"}
+		}
+	}
+	return []diag.Diagnostic{d}
+}
+
+// namedLater returns the name of the first file that a directive in a text with every macro expanded has
+// clang read. It is asked where clang gives no list of what it read, as for a file that is not there.
+func namedLater(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		rest, directive := strings.CutPrefix(strings.TrimLeft(line, " \t"), "#")
+		if !directive {
+			continue
+		}
+		rest = strings.TrimLeft(rest, " \t")
+		if !strings.HasPrefix(rest, "include") && !strings.HasPrefix(rest, "embed") && !strings.HasPrefix(rest, "import") {
+			continue
+		}
+		open := strings.IndexAny(rest, "\"<")
+		if open < 0 {
+			continue
+		}
+		if length := strings.IndexAny(rest[open+1:], "\">"); length > 0 {
+			return rest[open+1 : open+1+length]
+		}
+	}
+	return ""
+}
+
+// rawNames writes the bytes outside of ASCII in the names of files as they are, in the lines of a text of
+// C with its includes expanded that say where the next line comes from: `# 1 "/home/jos\303\251/a.c"`.
+// clang writes them so, and refuses them when it reads the text again.
+func rawNames(text string) string {
+	var out strings.Builder
+	from := 0
+	for at := 0; at < len(text); {
+		end := strings.IndexByte(text[at:], '\n')
+		if end < 0 {
+			end = len(text) - at
+		}
+		line := text[at : at+end]
+		if strings.HasPrefix(line, "# ") && strings.Contains(line, "\\") {
+			out.WriteString(text[from:at])
+			for i := 0; i < len(line); i++ {
+				if line[i] != '\\' || i+1 == len(line) {
+					out.WriteString(line[i : i+1])
+					continue
+				}
+				if b, is := octal(line[i+1:]); is && b >= 0x80 {
+					out.WriteByte(b)
+					i += 3
+					continue
+				}
+				out.WriteString(line[i : i+2])
+				i++
+			}
+			from = at + end
+		}
+		at += end + 1
+	}
+	if from == 0 {
+		return text
+	}
+	out.WriteString(text[from:])
+	return out.String()
+}
+
+// octal reads the three digits with which clang writes a byte: `303`.
+func octal(text string) (byte, bool) {
+	if len(text) < 3 {
+		return 0, false
+	}
+	n := 0
+	for i := 0; i < 3; i++ {
+		if text[i] < '0' || text[i] > '7' {
+			return 0, false
+		}
+		n = n*8 + int(text[i]-'0')
+	}
+	return byte(n & 0xff), n <= 0xff
+}
+
+// markedFile returns the file that a line such as `# 12 "/usr/include/stdlib.h" 1 3 4` names, of which the
+// next line is.
+func markedFile(line string) string {
+	start, end := strings.IndexByte(line, '"'), strings.LastIndexByte(line, '"')
+	if start < 0 || start == end {
+		return ""
+	}
+	name := line[start+1 : end]
+	if !strings.Contains(name, "\\") {
+		return name
+	}
+	out := ""
+	for i := 0; i < len(name); i++ {
+		if name[i] == '\\' && i+1 < len(name) {
+			i++
+		}
+		out += name[i : i+1]
+	}
+	return out
 }

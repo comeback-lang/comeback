@@ -128,53 +128,53 @@ func ReadSource(path string) (string, error) {
 // ReadRegular returns the contents of a regular file, or of a link to one, that has at
 // most the given number of bytes, and refuses any other as ReadSource does.
 func ReadRegular(path string, most int64) (string, error) {
-	f, err := openRegular(path, most)
+	text := ""
+	err := opened(path, most, func(f *os.File) error {
+		data, err := io.ReadAll(io.LimitReader(f, most+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(data)) > most {
+			return TooLargeError{Size: int64(len(data))}
+		}
+		text = string(data)
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, most+1))
-	if err != nil {
-		return "", err
-	}
-	if int64(len(data)) > most {
-		return "", TooLargeError{Size: int64(len(data))}
-	}
-	return string(data), nil
+	return text, nil
 }
 
 // CanRead returns the error that ReadSource would meet before it reads a file, which another program
 // is to read.
 func CanRead(path string) error {
-	f, err := openRegular(path, MaxSource)
+	return opened(path, MaxSource, func(f *os.File) error { return nil })
+}
+
+// opened calls a function with a regular file, or with what a link to one leads to, that has at most
+// the given number of bytes.
+func opened(path string, most int64, use func(f *os.File) error) error {
+	info, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
-	return f.Close()
-}
-
-// openRegular opens a regular file, or a link to one, that has at most the given number of bytes.
-func openRegular(path string, most int64) (*os.File, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
 	if err := regular(info, most); err != nil {
-		return nil, err
+		return err
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	defer f.Close()
 	info, err = f.Stat()
-	if err == nil {
-		err = regular(info, most)
-	}
 	if err != nil {
-		f.Close()
-		return nil, err
+		return err
 	}
-	return f, nil
+	if err := regular(info, most); err != nil {
+		return err
+	}
+	return use(f)
 }
 
 // regular checks that what a path names is a regular file of at most that many bytes.

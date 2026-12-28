@@ -1,0 +1,15 @@
+package main
+
+import "c"
+
+extern func größe(n c.int) c.int
+
+extern func fallback() c.int
+
+// The first file has a function that stands in for the one of the second, and one for which no other
+// file has a definition.
+func main() {
+	unsafe {
+		println(int(größe(20)), int(fallback()))
+	}
+}

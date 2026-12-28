@@ -1,0 +1,10 @@
+error[E1118]: the C file `fail/c_symbol_with_a_version/twice.c` defines `calloc`, which belongs to the system
+  at fail/c_symbol_with_a_version/twice.c:1:57
+  |
+1 | void *own(unsigned long n, unsigned long size) __asm__("calloc@@V2");
+  |                                                         ^^^^^^ this one is the function of the whole program
+  |
+note: the memory of the whole program comes and goes through the functions around `malloc`: that of its comeback code, of the C library and of every other library, and the linker would give them all this one without a word
+help: give it a name of its own, such as `main_calloc`
+
+cb: found 1 error; run `cb explain E1118` to read more about it

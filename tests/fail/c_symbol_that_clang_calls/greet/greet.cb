@@ -1,0 +1,10 @@
+package greet
+
+extern func hello()
+
+// Hello greets.
+func Hello() {
+	unsafe {
+		hello()
+	}
+}

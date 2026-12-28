@@ -1,6 +1,7 @@
 package build
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -203,6 +204,7 @@ source_filename = "/p/a.c"
 @chosen = dso_local ifunc i32 (i32), ptr @resolver
 @part = alias i8, getelementptr (i8, ptr @counter, i64 1)
 @"\01_renamed" = global i32 0
+@"gr\C3\B6\C3\9Fe" = weak_odr global i32 0
 @llvm.used = appending global [1 x ptr] [ptr @own], section "llvm.metadata"
 
 define dso_local signext i8 @t1(i8 noundef signext %0, i8 noundef zeroext %1, i16 noundef %2) #0 !dbg !10 {
@@ -218,6 +220,8 @@ define dso_local void @t8(ptr dead_on_unwind noalias writable sret(%struct.big) 
 define i32 @t9(i32 noundef %0, ...) #0 {
 define <2 x float> @"a name, (odd)"(<2 x float> %0, [2 x i64] %1) section "x(y)" {
 define i64 @"\01_write"(i32 noundef %0, ptr noundef %1, i64 noundef %2) #0 {
+define ptr @"calloc@@X"(i64 noundef %0, i64 noundef %1) #0 {
+define ptr @"\01@"(i64 noundef %0) #0 {
 define dso_local win64cc i32 @t10(i32 noundef %0) #0 {
 define dso_local cc 10 i32 @t11(ptr swiftself %0, i32 inreg noundef %1) #0 {
 define aarch64_vector_pcs <4 x i32> @t12(<4 x i32> noundef %0) #0 {
@@ -225,36 +229,38 @@ declare i32 @printf(ptr noundef, ...) #1
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 !llvm.ident = !{!9}
 `
-	read := readIR(ir)
+	read := readIR(ir, "darwin")
 	symbols := []cSymbol{
-		{name: "counter"}, {name: "tentative"},
-		{"second", "(i32) -> i32", ""}, {"third", "(i32) -> i32", ""},
-		{"fourth", "(i8 signext, i8 zeroext, i16) -> i8 signext", ""},
-		{"chosen", unknownForm, ""}, {name: "part"}, {name: "renamed"},
-		{"t1", "(i8 signext, i8 zeroext, i16) -> i8 signext", ""},
-		{"t2", "(i8 zeroext, float, double) -> i8 zeroext", ""},
-		{"t4", "()", ""},
-		{"t7", "(double, double) -> { double, double }", ""},
-		{"t8", "(ptr sret(%struct.big), ptr byval(%struct.big), i32)", ""},
-		{"t9", "(i32, ...) -> i32", ""},
-		{"a name, (odd)", "(<2 x float>, [2 x i64]) -> <2 x float>", ""},
-		{"write", "(i32, ptr, i64) -> i64", ""},
-		{"t10", "(i32) -> i32", "win64cc"},
-		{"t11", "(ptr, i32) -> i32", "cc 10, swiftself, inreg"},
-		{"t12", "(<4 x i32>) -> <4 x i32>", "aarch64_vector_pcs"},
+		{name: "counter"}, {name: "tentative", weak: true},
+		{"second", "(i32) -> i32", "", true}, {"third", "(i32) -> i32", "", false},
+		{"fourth", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false},
+		{"chosen", unknownForm, "", false}, {name: "part"}, {name: "renamed"}, {name: "größe", weak: true},
+		{"t1", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false},
+		{"t2", "(i8 zeroext, float, double) -> i8 zeroext", "", false},
+		{"t4", "()", "", true},
+		{"t7", "(double, double) -> { double, double }", "", false},
+		{"t8", "(ptr sret(%struct.big), ptr byval(%struct.big), i32)", "", false},
+		{"t9", "(i32, ...) -> i32", "", false},
+		{"a name, (odd)", "(<2 x float>, [2 x i64]) -> <2 x float>", "", false},
+		{"write", "(i32, ptr, i64) -> i64", "", false},
+		{"calloc", "(i64, i64) -> ptr", "", false},
+		{"@", "(i64) -> ptr", "", false},
+		{"t10", "(i32) -> i32", "win64cc", false},
+		{"t11", "(ptr, i32) -> i32", "cc 10, swiftself, inreg", false},
+		{"t12", "(<4 x i32>) -> <4 x i32>", "aarch64_vector_pcs", false},
 	}
 	if !reflect.DeepEqual(read.symbols, symbols) {
-		t.Errorf("symbols:\n got %q\nwant %q", read.symbols, symbols)
+		t.Errorf("symbols:\n got %+v\nwant %+v", read.symbols, symbols)
 	}
-	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"printf", "(ptr, ...) -> i32", ""}}; !reflect.DeepEqual(read.uses, uses) {
-		t.Errorf("uses:\n got %q\nwant %q", read.uses, uses)
+	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"printf", "(ptr, ...) -> i32", "", false}}; !reflect.DeepEqual(read.uses, uses) {
+		t.Errorf("uses:\n got %+v\nwant %+v", read.uses, uses)
 	}
 	if read.assembly || read.options {
 		t.Errorf("got assembly=%v and options=%v where the IR has none", read.assembly, read.options)
 	}
 	taken := []string{"abs", "errno"}
 	if got, names := unlisted(listed(symbols, taken)); !reflect.DeepEqual(got, symbols) || !reflect.DeepEqual(names, taken) {
-		t.Errorf("written and read again: got %q and %q", got, names)
+		t.Errorf("written and read again: got %+v and %q", got, names)
 	}
 	for _, line := range []string{
 		`module asm ".incbin \22/etc/passwd\22"`,
@@ -262,27 +268,130 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 		`  %2 = call i32 asm "movl $1, $0", "=r,r"(i32 %1) #3`,
 		`  callbr void asm sideeffect "", ""()`,
 	} {
-		if !readIR(line + "\n").assembly {
+		if !readIR(line+"\n", "linux").assembly {
 			t.Errorf("no assembly is seen in %q", line)
 		}
 	}
 	for _, line := range []string{`!llvm.dependent-libraries = !{!0}`, `!llvm.linker.options = !{!7, !8}`} {
-		if !readIR(line).options {
+		if !readIR(line, "linux").options {
 			t.Errorf("no option for the linker is seen in %q", line)
 		}
 	}
 	if got := renamed(ir, "a.c"); strings.Contains(got, "/p/") || !strings.Contains(got, "\nsource_filename = \"a.c\"\n%struct.pair") {
 		t.Errorf("the name of the source is still in\n%s", got)
 	}
+	if got := renamed(ir, "gr\xf6\"\\.c"); !strings.Contains(got, `source_filename = "gr\F6\22\5C.c"`+"\n") {
+		t.Errorf("a name with signs that the IR writes in another way:\n%s", got)
+	}
+}
+
+// TestNameInC reads names that are written for the linker itself. Only on macOS a `_` stands before each
+// name of C, so on Linux one that a file gives itself with it is another name.
+func TestNameInC(t *testing.T) {
+	for _, c := range []struct{ quoted, system, want string }{
+		{`\01_write`, "darwin", "write"},
+		{`\01_write`, "linux", "_write"},
+		{`\01__libc_start_main`, "linux", "__libc_start_main"},
+		{`\01__libc_start_main`, "wasi", "__libc_start_main"},
+		{`\01write`, "linux", "write"},
+		{`write@@X`, "linux", "write"},
+		{`memcpy@GLIBC_2.2.5`, "linux", "memcpy"},
+		{`gr\C3\B6\C3\9Fe`, "linux", "größe"},
+		{`a\22b\5Cc`, "linux", `a"b\c`},
+	} {
+		if got := nameInC(c.quoted, c.system); got != c.want {
+			t.Errorf("%s on %s: got %q, want %q", c.quoted, c.system, got, c.want)
+		}
+	}
+	for _, c := range []struct{ text, system, want string }{
+		{"@__main_void(", "wasi", "main"},
+		{"@__main_argc_argv", "wasi", "main"},
+		{"@__main_void(", "linux", "__main_void"},
+		{"@__main_voided(", "wasi", "__main_voided"},
+	} {
+		if got, _ := irName(c.text, c.system); got != c.want {
+			t.Errorf("%s on %s: got %q, want %q", c.text, c.system, got, c.want)
+		}
+	}
+}
+
+// TestOfCompiler holds the names that belong to the library of a compiler apart from those that a library
+// of C may have: the ones of GMP start with two underscores as well.
+func TestOfCompiler(t *testing.T) {
+	for _, name := range []string{"__udivti3", "__muloti4", "__aarch64_ldadd8_relax", "__atomic_load_16", "__extendhfsf2", "__truncdfbf2", "__fixdfti", "__floatuntidf", "__popcountdi2", "__muldc3", "__powidf2", "__cpu_model", "__clear_cache", "__unordtf2"} {
+		if !ofCompiler(name) {
+			t.Errorf("%s belongs to the compiler", name)
+		}
+	}
+	for _, name := range []string{"__gmpz_set_si", "__gmp_printf", "__gmpn_add_n", "udivti3", "__db_env", "__own", "__exit", "__notify"} {
+		if ofCompiler(name) {
+			t.Errorf("%s does not belong to the compiler", name)
+		}
+	}
+}
+
+// TestArchived reads the first part of an archive, and nothing of what is no such part.
+func TestArchived(t *testing.T) {
+	head := func(name string, size int) string {
+		return fmt.Sprintf("!<arch>\n%-16s%-12d%-6d%-6d%-8s%-10d`\n", name, 0, 0, 0, "0", size)
+	}
+	names := "__mmap\x00mmap\x00"
+	list := "\x00\x00\x00\x02" + "\x00\x00\x01\x00" + "\x00\x00\x02\x00" + names
+	if got, want := archived(head("/", len(list))+list+"more"), []string{"__mmap", "mmap"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	for _, text := range []string{"", "!<arch>\n", head("/", 400) + list, head("/", 2) + list, head("a.o/", len(list)) + list, head("/", len(list)) + "\xff" + list[1:], head("/", len(list))} {
+		if got := archived(text); len(got) > 0 {
+			t.Errorf("%q: got %q", text, got)
+		}
+	}
+}
+
+// TestRawNames writes the names of files as they are, and leaves alone what is no name of a file.
+func TestRawNames(t *testing.T) {
+	text := "# 1 \"/p/jos\\303\\251/a.c\" 2\nchar s[] = \"\\303\\251\";\n# 7 \"/p/a\\\\303\\\"\\001.h\" 1 3\n #pragma x \"\\303\"\n# 2 \"/p/a.c\"\nint i;\n"
+	want := "# 1 \"/p/jos\xc3\xa9/a.c\" 2\nchar s[] = \"\\303\\251\";\n# 7 \"/p/a\\\\303\\\"\\001.h\" 1 3\n #pragma x \"\\303\"\n# 2 \"/p/a.c\"\nint i;\n"
+	if got := rawNames(text); got != want {
+		t.Errorf("got\n%q, want\n%q", got, want)
+	}
+	for _, text := range []string{"", "# 1 \"\\303", "# 1 \"\\", "int i;"} {
+		if got := rawNames(text); len(got) > len(text) {
+			t.Errorf("%q: got %q", text, got)
+		}
+	}
+}
+
+// TestNamedLater finds the directive that a macro has written.
+func TestNamedLater(t *testing.T) {
+	for text, want := range map[string]string{
+		"# 1 \"/p/a.c\"\n#pragma once\nint i;\n":        "",
+		"int i;\n #include \"nowhere.h\"\n":             "nowhere.h",
+		"int i;\n# embed </nowhere/a.bin>\n":            "/nowhere/a.bin",
+		"#include nothing\n#include_next <next.h>\n":    "next.h",
+		"char s[] = \"#include\";\n#include \"open.h\n": "",
+	} {
+		if got := namedLater(text); got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
 }
 
 // TestTakenFrom finds the names that a C file takes from a header of the system, and leaves out those
-// that a header of the program or the file itself declares.
+// that a header of the program or the file itself declares, also where a pragma has clang take the header
+// for one of the system.
 func TestTakenFrom(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.c", "a.h", "q\".h"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte{}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	text := `# 1 "/p/a.c"
 # 1 "<built-in>" 1
+extern int own(int n);
 # 1 "/p/a.c" 2
 # 1 "/usr/include/stdlib.h" 1 3 4
+extern int sscanf (const char *s, ...) __asm__ ("" "__isoc99_sscanf") ;
 extern int abs (int __x) __attribute__ ((__nothrow__ ));
 extern char *stdout_name; extern int own_name;
 extern int field (int environ, int other);
@@ -290,11 +399,20 @@ extern int field (int environ, int other);
 # 1 "/p/a.h" 1
 int own(int n);
 int abs(int n);
+# 2 "/p/a.h" 3
+int own(int n);
+# 1 "/p/q\".h" 1 3
+int own(int n);
 # 3 "/p/a.c" 2
 int f(int n) { return abs(n) + own(n) + other(n); }
 `
-	uses := []cSymbol{{"abs", "(i32) -> i32", ""}, {"own", "(i32) -> i32", ""}, {"other", "(i32) -> i32", ""}, {name: "stdout_name"}}
-	if got, want := takenFrom(text, uses), []string{"abs", "stdout_name"}; !reflect.DeepEqual(got, want) {
+	text = strings.ReplaceAll(text, "\"/p/", "\""+root+"/")
+	uses := []cSymbol{}
+	for _, name := range []string{"abs", "own", "other", "__isoc99_sscanf"} {
+		uses = append(uses, cSymbol{name: name, form: "(i32) -> i32"})
+	}
+	uses = append(uses, cSymbol{name: "stdout_name"})
+	if got, want := takenFrom(mir.Program{Root: root}, text, uses), []string{"__isoc99_sscanf", "abs", "stdout_name"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

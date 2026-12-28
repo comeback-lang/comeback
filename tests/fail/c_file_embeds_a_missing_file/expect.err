@@ -1,0 +1,10 @@
+error[E1115]: the file `table.bin` was not found
+  at fail/c_file_embeds_a_missing_file/table.c:2:8
+  |
+2 | #embed "table.bin"
+  |        ^^^^^^^^^^^ clang finds no file of this name
+  |
+note: `table.c` is a C file of the package `main`, and is compiled with it, as C17 with the extensions of GNU
+help: write the path from the folder of `table.c` on, and put the file there where the program does not have it yet
+
+cb: found 1 error; run `cb explain E1115` to read more about it
