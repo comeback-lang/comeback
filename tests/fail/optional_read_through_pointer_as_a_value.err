@@ -1,0 +1,14 @@
+error[E0502]: `*p` may be absent, but variable `n` is `int`
+  at fail/optional_read_through_pointer_as_a_value.cb:6:14
+  |
+6 |     var n int = *p
+  |                 ^^ this is an `int?`: an `int`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `(*p) or { ... }` gives a value to use in its place, and `if v := *p { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+6 |     var n int = (*p) or return
+  |                 +  +++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

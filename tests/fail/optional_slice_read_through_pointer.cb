@@ -1,0 +1,19 @@
+package main
+
+// The help that borrows the slice first puts the `*` in parentheses as well.
+
+func sum(a []int) int {
+	total := 0
+	for _, n := range a {
+		total += n
+	}
+	return total
+}
+
+func total(p *([]int?)) int? {
+	return sum(*p)
+}
+
+func main() {
+	println(total(new([]int?)) or { 0 })
+}

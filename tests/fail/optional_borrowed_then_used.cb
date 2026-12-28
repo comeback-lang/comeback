@@ -1,0 +1,12 @@
+package main
+
+// `or` handles what `&` borrows, so the fix writes no parentheses around the borrow.
+
+func next(o int?) int? {
+	n := &o
+	return n + 1
+}
+
+func main() {
+	println(next(7) or { 0 })
+}

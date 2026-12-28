@@ -1,0 +1,16 @@
+error[E0502]: `+` needs a value on each side, and `n` may be absent
+  at fail/optional_borrowed_then_used.cb:7:9
+  |
+6 |     n := &o
+  |     ~ `n` is declared here, as an `int?`
+7 |     return n + 1
+  |            ^ this is an `int?`: an `int`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `n or { ... }` gives a value to use in its place, and `if v := n { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `n` is declared
+  |
+6 |     n := &o or return
+  |             +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

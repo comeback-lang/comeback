@@ -1,0 +1,13 @@
+package main
+
+// `or` binds tighter than `*`, so the fix puts the `*` in parentheses.
+
+func held(p *(int?)) int? {
+	var n int = *p
+	return n
+}
+
+func main() {
+	var start int? = 7
+	println(held(new(start)) or { 0 })
+}

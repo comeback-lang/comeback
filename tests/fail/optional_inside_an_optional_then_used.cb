@@ -1,0 +1,20 @@
+package main
+
+// What follows an `or return` is the value that it returns, so the second one needs the
+// first in parentheses.
+
+func look(name string) ((int?)?) {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func next(name string) int? {
+	n := look(name) or return
+	return n + 1
+}
+
+func main() {
+	println(next("abc") or { 0 })
+}

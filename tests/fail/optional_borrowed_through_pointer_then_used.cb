@@ -1,0 +1,12 @@
+package main
+
+// `or` binds tighter than `*`: the fix borrows `(*p)`.
+
+func next(p *(int?)) int? {
+	n := &*p
+	return n + 1
+}
+
+func main() {
+	println(next(new(int?)) or { 0 })
+}

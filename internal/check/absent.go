@@ -569,7 +569,7 @@ func (c *checker) mayBeAbsent(x operand, headline string, enclosed bool) {
 // mayBeAbsentIn is mayBeAbsent with what is known of where the value goes: taken says that
 // it is taken over there, and more is added to the help, after what holds everywhere.
 func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken bool, more []string) {
-	text := c.text(x.node)
+	text, written := c.beforeOr(x.node, c.text(x.node)), c.beforeOr(x.node, c.tree.Text(x.node))
 	d := c.absentValue(x, headline)
 	failing := c.info.Types.Under(x.typ) == types.KindResult
 	leaves := c.orReturn(0, x, true)
@@ -595,7 +595,10 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		}
 		if enclosed {
 			fix.Span = c.span(x.node)
-			fix.Replacement = "(" + c.tree.Text(x.node) + " or return)"
+			fix.Replacement = "(" + written + " or return)"
+		} else if written != c.tree.Text(x.node) {
+			fix.Span = c.span(x.node)
+			fix.Replacement = written + " or return"
 		}
 		d.Fixes = []diag.Fix{fix}
 		if u, ok := c.declaredFrom(x); ok {
@@ -603,7 +606,7 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		}
 	}
 	if c.inside(x.typ) != types.Invalid {
-		tested := text
+		tested := c.text(x.node)
 		if c.isBorrow(x.node) && c.tree.Node(c.strip(c.operandOf(x.node))).Kind == syntax.NodeCall {
 			tested = c.text(c.operandOf(x.node)) // what a call returns is held by the test itself
 		}
@@ -630,6 +633,27 @@ func (c *checker) absentValue(x operand, headline string) diag.Diagnostic {
 		d.Notes = append(d.Notes, "an optional is unwrapped before it is used: the program says what happens when there is no value")
 	}
 	return d
+}
+
+// beforeOr returns an expression as it is written before an `or`, from its text. An `or`
+// binds tighter than the prefix operators, but for the `<-` and the `&` that it handles, and
+// tighter than all others: `(*p) or return`, and `&(*p) or return` for a borrow of the same.
+// What follows an `or return` is the value that it returns, which it does not take, so that
+// is put in parentheses as well.
+func (c *checker) beforeOr(node int32, text string) string {
+	n := c.tree.Node(node)
+	switch {
+	case n.Kind == syntax.NodeUnary && n.Op == syntax.And:
+		of := c.tree.Node(n.A)
+		if of.Kind == syntax.NodeUnary && of.Op == syntax.Mul || of.Kind == syntax.NodeOr && c.tree.Node(of.C).Kind == syntax.NodeReturn {
+			return "&(" + text[1:] + ")"
+		}
+	case n.Kind == syntax.NodeOr && c.tree.Node(n.C).Kind == syntax.NodeReturn:
+		return "(" + text + ")"
+	case n.Kind == syntax.NodeUnary && n.Op != syntax.Arrow, n.Kind == syntax.NodeBinary:
+		return "(" + text + ")"
+	}
+	return text
 }
 
 // borrowsValue reports whether a variable is declared from `&place`, with no `or` for the
@@ -686,7 +710,11 @@ func (c *checker) borrowFirst(x operand, leaves bool, enclosed bool, taken bool)
 	}
 	out := []string{}
 	if leaves {
-		out = append(out, "to use the value where it is, "+first+"borrow it before this statement: `"+name+" := &"+place+" or return` leaves the function when there is no value"+use)
+		held := place
+		if strings.HasPrefix(place, "*") {
+			held = "(" + place + ")" // `or` binds tighter
+		}
+		out = append(out, "to use the value where it is, "+first+"borrow it before this statement: `"+name+" := &"+held+" or return` leaves the function when there is no value"+use)
 	}
 	out = append(out, pick(leaves, "or ", "to use the value where it is, "+first)+"write `if "+name+" := &"+place+" { ... }`, which runs only when the value is there, and borrows it")
 	return out
@@ -1086,10 +1114,10 @@ func (c *checker) fixAtDeclarations() {
 			help := []string{"to test for the value instead, write `if " + name + " := " + c.text(u.value) + " { ... }` where `" + name + "` is declared: it runs only when the value is there"}
 			help = append(help, d.Help[u.held:]...)
 			d.Help = help
-		} else if v := c.tree.Node(u.value); v.Kind == syntax.NodeUnary && v.Op != syntax.Arrow || v.Kind == syntax.NodeBinary {
-			// `or` binds tighter than an operator, but for the `<-` of a receive.
+		}
+		if written := c.beforeOr(u.value, c.tree.Text(u.value)); written != c.tree.Text(u.value) {
 			fix.Span = span
-			fix.Replacement = "(" + c.tree.Text(u.value) + ") or return"
+			fix.Replacement = written + " or return"
 		}
 		if c.info.Types.Under(c.info.Objects[u.obj].Type) == types.KindResult {
 			fix.Text = "to pass the error on to the caller, write `or return` where `" + name + "` is declared"
