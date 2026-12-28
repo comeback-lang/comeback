@@ -350,9 +350,14 @@ func RunWithout(names []string, program string, args []string) (Output, error) {
 	return captured(cmd)
 }
 
-// captured runs a command to its end and returns what it wrote.
+// captured runs a command to its end and returns what it wrote. The command speaks English, whatever
+// the language of the user is: the linker of GNU is translated, and the compiler reads what it says.
 func captured(cmd *exec.Cmd) (Output, error) {
 	var stdout, stderr strings.Builder
+	if len(cmd.Env) == 0 {
+		cmd.Env = os.Environ()
+	}
+	cmd.Env = append(cmd.Env, "LC_ALL=C")
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	code, cause, err := finish(cmd.Run())

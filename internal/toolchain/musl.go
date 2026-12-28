@@ -52,6 +52,19 @@ var muslParts = []string{"libc.a", "rcrt1.o", "crti.o", "crtn.o"}
 // function, the functions for what the processor cannot do by itself, and what stands around the code.
 var unwinderParts = []string{"libgcc_eh.a", "libgcc.a", "crtbeginS.o", "crtendS.o"}
 
+// muslHeaders are the headers by which musl is known. glibc has a `stdio.h` too, and no file of the
+// second name.
+var muslHeaders = []string{"stdio.h", "bits/alltypes.h"}
+
+// machines has the numbers by which an object file of Linux names its processor.
+var machines = map[string]byte{"x86_64": 62, "aarch64": 183}
+
+// isFor reports whether an object file is one of Linux for a processor in the words of clang.
+func isFor(path string, processor string) bool {
+	text, err := host.ReadRegular(path, 1<<20)
+	return err == nil && len(text) > 19 && strings.HasPrefix(text, "\x7fELF") && text[18] == machines[processor] && text[19] == 0
+}
+
 // lacks returns the first of some files that a folder does not hold, or "".
 func lacks(folder string, files []string) string {
 	for _, name := range files {
@@ -75,15 +88,15 @@ func onMusl(clang Clang) bool {
 // FindMusl finds what a static program is linked with on Linux, for a processor in Go's words. When it
 // cannot, it returns the diagnostic that says what is missing and how it is installed.
 func FindMusl(clang Clang, processor string) (Musl, []diag.Diagnostic) {
-	if onMusl(clang) {
+	named, _ := host.Getenv(MuslVariable)
+	if named == "" && onMusl(clang) {
 		return Musl{Own: true}, []diag.Diagnostic{}
 	}
 	name := "x86_64"
 	if processor == "arm64" {
 		name = "aarch64"
 	}
-	named, _ := host.Getenv(MuslVariable)
-	folders, diags := findMusl(named, muslPlaces(name))
+	folders, diags := findMusl(named, name, muslPlaces(name))
 	if len(diags) > 0 {
 		return Musl{}, diags
 	}
@@ -100,32 +113,37 @@ func FindMusl(clang Clang, processor string) (Musl, []diag.Diagnostic) {
 // purposeOfMusl says what musl is for, in a note.
 const purposeOfMusl = "a static program on Linux is linked with musl, a C library made for that: glibc still loads files of the machine when a program that it is linked into runs"
 
-// findMusl finds the folders of musl: those of the folder that is named, when one is, and otherwise the
-// first of places that hold it.
-func findMusl(named string, places []muslFolders) (muslFolders, []diag.Diagnostic) {
+// findMusl finds the folders of musl for a processor: those of the folder that is named, when one is, and
+// otherwise the first of places that hold it.
+func findMusl(named string, processor string, places []muslFolders) (muslFolders, []diag.Diagnostic) {
 	if named != "" {
 		at := muslFolders{filepath.Join(named, "lib"), filepath.Join(named, "include")}
-		file := lacks(at.libraries, muslParts)
-		if file != "" {
-			file = "lib/" + file
-		} else if lacks(at.headers, []string{"stdio.h"}) != "" {
-			file = "include/stdio.h"
+		wrong := ""
+		if file := lacks(at.libraries, muslParts); file != "" {
+			wrong = "holds no `lib/" + file + "`"
+		} else if file := lacks(at.headers, muslHeaders); file != "" {
+			wrong = "holds no `include/" + file + "`"
+			if file != muslHeaders[0] {
+				wrong += ", which every musl has: the files there belong to another C library"
+			}
+		} else if !isFor(filepath.Join(at.libraries, "crti.o"), processor) {
+			wrong = "holds a musl for another processor: `lib/crti.o` is not for " + processor
 		}
-		if file == "" {
+		if wrong == "" {
 			return at, []diag.Diagnostic{}
 		}
 		return muslFolders{}, []diag.Diagnostic{{
 			Code:      diag.StaticPartMissing,
 			Message:   "`" + named + "` is no folder that musl is installed in",
 			Unlocated: true,
-			Notes:     []string{MuslVariable + " is set to `" + named + "`, which holds no `" + file + "`", purposeOfMusl},
+			Notes:     []string{MuslVariable + " is set to `" + named + "`, which " + wrong, purposeOfMusl},
 			Help:      []string{"set " + MuslVariable + " to the folder that holds `lib` and `include` of musl, as `/usr/local/musl`"},
 		}}
 	}
 	tried, part := []string{}, ""
 	for _, at := range places {
 		file := lacks(at.libraries, muslParts)
-		if file == "" && lacks(at.headers, []string{"stdio.h"}) == "" {
+		if file == "" && lacks(at.headers, muslHeaders) == "" && isFor(filepath.Join(at.libraries, "crti.o"), processor) {
 			return at, []diag.Diagnostic{}
 		}
 		if part == "" && file != "" && len(muslParts) > 0 && host.Exists(filepath.Join(at.libraries, "crti.o")) {

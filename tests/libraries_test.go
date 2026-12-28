@@ -201,6 +201,28 @@ func TestLibraries(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a function of a library that another one brings", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("the linker of macOS finds such a function nowhere")
+		}
+		path := filepath.Join(dir, "brought.cb")
+		if err := os.WriteFile(path, []byte("package main\n\n//cb:link cbouter\nimport \"c\"\n\nextern func outer_count(n c.int) c.int\nextern func inner_count(n c.int) c.int\n\nfunc main() {\n\tunsafe {\n\t\tprintln(int(outer_count(3)), int(inner_count(3)))\n\t}\n}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(bin, "build", "-o", "none", "--c-lib="+shared, "brought.cb")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+shared)
+		out, err := cmd.CombinedOutput()
+		for _, part := range []string{
+			"error[E0308]: `inner_count` is a function of the library `cbinner`, which the program does not name\n  at brought.cb:7:1\n",
+			"note: a library that the program names brings `libcbinner.so` along for its own calls. A program names every library whose functions it calls itself\n",
+			"help: name the library too: `//cb:link cbouter cbinner`\n",
+		} {
+			if err == nil || !strings.Contains(string(out), part) {
+				t.Errorf("got %v and\n%s\nwithout\n%s", err, out, part)
+			}
+		}
+	})
 	t.Run("a library that asks for another one", func(t *testing.T) {
 		path := filepath.Join(dir, "lonely.cb")
 		if err := os.WriteFile(path, []byte("package main\n\n//cb:link cbouter\nimport \"c\"\n\nextern func outer_count(n c.int) c.int\n\nfunc main() {\n\tunsafe {\n\t\tprintln(int(outer_count(3)))\n\t}\n}\n"), 0o644); err != nil {
@@ -235,7 +257,7 @@ func TestLibraries(t *testing.T) {
 		const want = "warning[W0301]: the linker warns of the C function `old_count`\n" +
 			"  at old.cb:6:1\n  |\n6 | extern func old_count(n c.int) c.int\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here, and called by the program\n  |\n" +
 			"note: the linker said: the use of `old_count' is dangerous, better use `new_count'\n" +
-			"note: the program was built. The words come from the C library, and cb cannot tell whether the program calls the function in a way that is safe\n" +
+			"note: the program was built. The words come from the library that has the function, and cb cannot tell whether the program calls it in a way that is safe\n" +
 			"\ncb: found 1 warning; run `cb explain W0301` to read more about it\n3 4 1\n"
 		if !ok || out != want {
 			t.Errorf("got ok=%v and\n%s\nwant\n%s", ok, out, want)

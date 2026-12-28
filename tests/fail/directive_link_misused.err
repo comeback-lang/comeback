@@ -1,4 +1,4 @@
-error[E1112]: `//cb:link` applies to the import of `c` or of a C header
+error[E1112]: `//cb:link` applies to the import of `c`
   at fail/directive_link_misused.cb:3:1
   |
 3 | //cb:link sqlite3
@@ -8,7 +8,7 @@ error[E1112]: `//cb:link` applies to the import of `c` or of a C header
   |
 help: move it into the parentheses, to the line directly above the import of what the library holds
 
-error[E1112]: `//cb:link` applies to the import of `c` or of a C header
+error[E1112]: `//cb:link` applies to the import of `c`
   at fail/directive_link_misused.cb:5:2
   |
 5 |     //cb:link m
@@ -100,7 +100,7 @@ error[E1112]: `//cb:link` is written twice above one import
    |
 help: write all of them behind one directive: `//cb:link ssl crypto`
 
-error[E1112]: `//cb:link` applies to the import of `c` or of a C header
+error[E1112]: `//cb:link` applies to the import of `c`
   at fail/directive_link_misused.cb:33:1
    |
 33 | //cb:link m
@@ -117,7 +117,7 @@ error[E1111]: the directive `//cb:link` stands above no import
   at fail/directive_link_misused.cb:36:1
    |
 36 | //cb:link sqlite3
-   | ^^^^^^^^^^^^^^^^^ a library is named directly above the import of `c` or of a C header
+   | ^^^^^^^^^^^^^^^^^ a library is named directly above the import of `c`
    |
 note: a directive stands on a line of its own, directly above what it is about, also inside of the parentheses of an `import (`
 help: move it to the line directly above the import of what the library holds; a comment that is no directive has a space after `//`

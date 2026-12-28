@@ -66,6 +66,10 @@ func librariesFor(opts Options, musl toolchain.Musl, libraries []mir.Library) ([
 		}
 		switch {
 		case archive != "":
+			if !filepath.IsAbs(archive) {
+				// clang takes what starts with a `-` or a `@` for something else than a file.
+				archive = "." + string(filepath.Separator) + archive
+			}
 			args = append(args, archive)
 		case apple && shared == "":
 			// One of the system, which stays apart from every program there.

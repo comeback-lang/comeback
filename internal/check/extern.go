@@ -70,6 +70,13 @@ func (c *checker) externReserved(decl int32) bool {
 	case "__executable_start", "_mh_execute_header":
 		d.Primary.Text = "the linker marks a place in memory with this name, and no function"
 		d.Notes = []string{"`" + name + "` is where a program starts in memory: a call of it would run what lies there, which is no function, so no program declares one, whatever it is built for"}
+	case "_Unwind_RaiseException", "_Unwind_Resume", "_Unwind_Resume_or_Rethrow", "_Unwind_ForcedUnwind":
+		if c.at >= 0 && c.info.Packages[c.at].Held {
+			return false
+		}
+		d.Primary.Text = "every panic goes up the stack through this function, and nothing else does"
+		d.Notes = []string{"the cleanups on the way read what the runtime of cb wrote about the panic, and one that a program raises by itself would have nothing of that"}
+		d.Help = []string{"call `panic`, which a deferred function can `recover` from"}
 	case "init":
 		d.Primary.Text = "`init` is no name that code can call"
 		d.Notes = []string{"in comeback `init` names the functions of a package that run by themselves before `main`: nothing can call one, so a C function of that name could not be called either"}
@@ -85,6 +92,29 @@ func (c *checker) externReserved(decl int32) bool {
 	}
 	c.report(d)
 	return true
+}
+
+// importsUsed notes the packages that a part of a refused declaration names, so that their imports do
+// not count as unused: one mistake, one message.
+func (c *checker) importsUsed(node int32) {
+	n := c.tree.Node(node)
+	if n.Kind == syntax.NodeSelector && c.tree.Node(n.A).Kind == syntax.NodeIdent {
+		c.refusedUses = append(c.refusedUses, n.A)
+	}
+	for _, child := range c.tree.Children(node) {
+		c.importsUsed(child)
+	}
+}
+
+// usedInRefused reports whether a refused declaration of the file of an import names the package.
+func (c *checker) usedInRefused(spec int32, name string) bool {
+	file := c.tree.File.Index(c.span(spec).Start)
+	for _, use := range c.refusedUses {
+		if c.tree.Name(use) == name && c.tree.File.Index(c.span(use).Start) == file {
+			return true
+		}
+	}
+	return false
 }
 
 // externSignature checks the signature of an `extern` function, after its types were

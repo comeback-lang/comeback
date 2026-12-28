@@ -1,12 +1,18 @@
 package main
 
-import "c"
+import (
+	"c"
+	"unsafe"
+)
 
 //cb:symbol main
 extern func start() c.int
 
 //cb:symbol stdout
 extern func output() c.int
+
+//cb:symbol _Unwind_RaiseException
+extern func raise(exception unsafe.Pointer) c.int
 
 //cb:symbol getpid
 extern func _() c.int

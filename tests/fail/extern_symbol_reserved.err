@@ -1,39 +1,50 @@
 error[E1106]: `main` cannot be declared with `extern`
-  at fail/extern_symbol_reserved.cb:5:13
+  at fail/extern_symbol_reserved.cb:8:13
   |
-5 | //cb:symbol main
+8 | //cb:symbol main
   |             ^^^^ every program has a `main` of its own under this name
-6 | extern func start() c.int
+9 | extern func start() c.int
   | ~~~~~~ `extern` declares a function that is written in C
   |
 note: the system starts a program in the C function `main`, which cb writes for every program around the `main` of comeback: a second function of that name cannot be linked
 
 error[E1106]: `stdout` cannot be declared with `extern`
-  at fail/extern_symbol_reserved.cb:8:13
-  |
-8 | //cb:symbol stdout
-  |             ^^^^^^ the C library has a variable of this name, and no function
-9 | extern func output() c.int
-  | ~~~~~~ `extern` declares a function that is written in C
-  |
+  at fail/extern_symbol_reserved.cb:11:13
+   |
+11 | //cb:symbol stdout
+   |             ^^^^^^ the C library has a variable of this name, and no function
+12 | extern func output() c.int
+   | ~~~~~~ `extern` declares a function that is written in C
+   |
 note: `stdout` is no function in C: a call of it would run what the variable holds, which is no code
 
-error[E1106]: `_` cannot be declared with `extern`
-  at fail/extern_symbol_reserved.cb:12:13
+error[E1106]: `_Unwind_RaiseException` cannot be declared with `extern`
+  at fail/extern_symbol_reserved.cb:14:13
    |
-12 | extern func _() c.int
+14 | //cb:symbol _Unwind_RaiseException
+   |             ^^^^^^^^^^^^^^^^^^^^^^ every panic goes up the stack through this function, and nothing else does
+15 | extern func raise(exception unsafe.Pointer) c.int
+   | ~~~~~~ `extern` declares a function that is written in C
+   |
+note: the cleanups on the way read what the runtime of cb wrote about the panic, and one that a program raises by itself would have nothing of that
+help: call `panic`, which a deferred function can `recover` from
+
+error[E1106]: `_` cannot be declared with `extern`
+  at fail/extern_symbol_reserved.cb:18:13
+   |
+18 | extern func _() c.int
    | ~~~~~~ `extern` declares a function that is written in C
    |             ^ `_` is no name that code can call
    |
 note: the name of an `extern` function is the name the function has in C, letter for letter, or another one below the directive `//cb:symbol`; it is what the program calls the function by
 
 error[E1106]: `init` cannot be declared with `extern`
-  at fail/extern_symbol_reserved.cb:15:13
+  at fail/extern_symbol_reserved.cb:21:13
    |
-15 | extern func init() c.int
+21 | extern func init() c.int
    | ~~~~~~ `extern` declares a function that is written in C
    |             ^^^^ `init` is no name that code can call
    |
 note: in comeback `init` names the functions of a package that run by themselves before `main`: nothing can call one, so a C function of that name could not be called either
 
-cb: found 4 errors; run `cb explain E1106` to read more about the first
+cb: found 5 errors; run `cb explain E1106` to read more about the first

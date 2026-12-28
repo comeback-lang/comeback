@@ -1238,10 +1238,9 @@ clang. The message says which one is missing and names its package.
 `},
 	{ExternNotFound, "the linker found no function for an extern declaration", `
 An extern declaration promises that C has a function of that name, in the C library or in
-a library that the program names. The
-compiler cannot look: the promise is checked last, by the linker, when it puts the
-program together. This message is the linker saying that it found no such function,
-shown at the declaration that named it.
+a library that the program names. The compiler cannot look: the promise is checked last,
+by the linker, when it puts the program together. This message is the linker saying that
+it found no such function, shown at the declaration that named it.
 
 Example of the mistake:
 
@@ -1268,7 +1267,8 @@ Things to check:
   * that the name is a function. Much of a C header is macros, which exist only for the
     C compiler: errno is one, and c.Errno() is how comeback reads it;
   * that the function is in the C library. The program names every other library that it
-    needs, above the import of what the library holds, as with //cb:link sqlite3;
+    needs, above the import of what the library holds, as with //cb:link sqlite3,
+    also one that another library brings along, as libpng does with zlib;
   * the target. wasi-libc leaves out what WebAssembly cannot do, such as processes and
     signals.
 
@@ -1301,8 +1301,9 @@ Things to check, against the C header that declares the function:
 
 A function that a C file of the package defines is compared with its declaration on every
 target, since cb compiles the file and knows what the function takes. It is compared too in
-the way it is called: an attribute such as ms_abi, vectorcall or preserve_most has a function
-look for its values in other registers than C, and an extern function cannot be called so.
+the way it is called: an attribute such as ms_abi, vectorcall or preserve_most has a
+function look for its values in other registers than C, and an extern function cannot be
+called so.
 
 For a function of a library the same declaration links without a word on the other systems
 cb builds for, where a symbol is a name and nothing more, and the call is then wrong in ways
@@ -6012,6 +6013,9 @@ A package that is imported only for what its init functions do is given the blan
 which says so:
 
     import _ "example.com/app/register"
+
+An import of c with a //cb:link above it is used by that alone, since a function of a
+library may be declared with other types than those of c.
 `},
 	{ImportOfProgram, "an import of a package named main", `
 A package named main is a program: a build ends in it, and its function main is where
@@ -6810,6 +6814,9 @@ _mh_execute_header are what the linkers of Linux and macOS mark the start of a p
 with: a call of one would run what is no code. These names are kept on every target as
 well.
 
+_Unwind_RaiseException and the functions beside it that go up the stack belong to panics:
+the cleanups on the way read what the runtime of cb wrote about the panic.
+
 init is no name in comeback: it marks the functions of a package that run before main,
 and nothing can call one. A C function of that name could not be called either. The
 blank name _ names no function of C at all.
@@ -6841,9 +6848,9 @@ package clause and says for which targets the file is built:
 
     package net
 
-One stands above the import of c or of a C header, and names the libraries of C that the
-program is linked with. One stands above an extern function, and says which function of C
-it is, where that one has another name:
+One stands above the import of c, and names the libraries of C that the program is linked
+with. One stands above an extern function, and says which function of C it is, where that
+one has another name:
 
     //cb:link sqlite3
     import "c"
@@ -6880,10 +6887,10 @@ A file has one //cb:build line. Two conditions are written as one:
 
     //cb:build unix && !arm64
 
-//cb:link applies to the import of c or of a C header, and takes the names of one or more
-libraries: without lib in front and without the ending, and never a flag of the linker or
-a path. An import has one such line. //cb:symbol applies to an extern function, and takes
-the one name that the function has in C.
+//cb:link applies to the import of c, and takes the names of one or more libraries: without
+lib in front and without the ending, and never a flag of the linker or a path. An import
+has one such line. //cb:symbol applies to an extern function, and takes the one name that
+the function has in C.
 
 Example of the mistake:
 

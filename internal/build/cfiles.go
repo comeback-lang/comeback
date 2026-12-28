@@ -167,7 +167,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		asked = joined(irFlags(opts), both, []string{"-c", "-o", object.path, base + ".ll"})
 		out, err = host.Run(clang.Path, asked)
 		if err != nil || out.Code != 0 {
-			return []cObject{}, files.file, clangFailed(opts, clang, asked, out, err, "", program.Libraries)
+			return []cObject{}, files.file, clangFailed(opts, clang, asked, out, err, "", program)
 		}
 		object.symbols, object.taken = read.symbols, takenFrom(text, read.uses)
 		if code, err := host.ReadFile(object.path); err == nil && kept.dir != "" {
@@ -307,14 +307,14 @@ func placeOf(text string) (string, int, int) {
 // what failed may have been the text with its macros expanded, where the places are others.
 func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, program mir.Program, f mir.CFile, asked []string, out host.Output, err error) []diag.Diagnostic {
 	if err != nil {
-		return clangFailed(opts, clang, asked, out, err, "", program.Libraries)
+		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
 	if missing := missingForWASI(opts, clang); len(missing) > 0 {
 		return missing
 	}
 	again, err := host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-fsyntax-only", "-fno-caret-diagnostics", f.Path}))
 	if err != nil {
-		return clangFailed(opts, clang, asked, out, err, "", program.Libraries)
+		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
 	diags := []diag.Diagnostic{}
 	reached := map[source.Span]bool{}

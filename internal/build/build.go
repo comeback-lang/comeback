@@ -697,7 +697,7 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 	}
 	how.Frames = map[string]int64{}
 	for round, done := 1, false; !done; round++ {
-		frames, diags := compile(opts, clang, args, ir, temporary, output, program.Libraries)
+		frames, diags := compile(opts, clang, args, ir, temporary, output, program)
 		if len(diags) > 0 {
 			return file, diags
 		}
@@ -733,7 +733,7 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		objects = append(objects, c.path)
 	}
 	if musl.Libraries != "" {
-		if _, diags := compile(opts, clang, args, rtir.StaticText(opts.Target), temporary+".static", output, program.Libraries); len(diags) > 0 {
+		if _, diags := compile(opts, clang, args, rtir.StaticText(opts.Target), temporary+".static", output, program); len(diags) > 0 {
 			return file, diags
 		}
 		objects = append(objects, temporary+".static.o")
@@ -753,7 +753,7 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		if file, missing := neededByC(program, file, made, out.Stderr, opts.Target); len(missing) > 0 {
 			return file, missing
 		}
-		return file, clangFailed(opts, clang, args, out, err, output, program.Libraries)
+		return file, clangFailed(opts, clang, args, out, err, output, program)
 	}
 	// The linker of WebAssembly links a call that cannot work, and says so in a
 	// warning. That is an error of the program, and no module is left behind.
@@ -787,7 +787,7 @@ func measured(opts Options) bool {
 // one that clang made without a word is kept. temporary is the path of the files, without
 // an extension, output is the executable to be, and libraries are those that it is linked with: a
 // message names them.
-func compile(opts Options, clang toolchain.Clang, args []string, ir string, temporary string, output string, libraries []mir.Library) (string, []diag.Diagnostic) {
+func compile(opts Options, clang toolchain.Clang, args []string, ir string, temporary string, output string, program mir.Program) (string, []diag.Diagnostic) {
 	llPath, objectPath := temporary+".ll", temporary+".o"
 	kept, diags := keptObjects()
 	if len(diags) > 0 {
@@ -820,7 +820,7 @@ func compile(opts Options, clang toolchain.Clang, args []string, ir string, temp
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
 			return "", missing
 		}
-		return "", clangFailed(opts, clang, args, out, err, output, libraries)
+		return "", clangFailed(opts, clang, args, out, err, output, program)
 	}
 	if lost := dropped(out.Stderr); lost != "" {
 		return "", mistake([]string{"clang left the debug line information out: " + lost})
@@ -855,7 +855,7 @@ func missingForWASI(opts Options, clang toolchain.Clang) []diag.Diagnostic {
 
 // clangFailed returns the diagnostic for a run of clang that failed for a reason that is
 // not in the program. err is set when clang did not start.
-func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Output, err error, output string, libraries []mir.Library) []diag.Diagnostic {
+func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Output, err error, output string, program mir.Program) []diag.Diagnostic {
 	d := diag.Diagnostic{
 		Code:      diag.ClangFailed,
 		Message:   "clang could not build the program",
@@ -878,7 +878,12 @@ func clangFailed(opts Options, clang toolchain.Clang, args []string, out host.Ou
 	}
 	d.Notes = append(d.Notes, "cb found nothing wrong with the program, so the cause is a defect in cb, or the installation of clang or of the system linker")
 	if both, linker, diags := clangFlags(opts); opts.EmitLL && len(diags) == 0 {
-		d.Help = append(d.Help, "the LLVM IR is kept in `"+output+".ll`; to build from it by hand, run: "+CommandLine(clang.Path, oneStep(opts, both, linker, output, libraries)))
+		kept := "the LLVM IR is kept in `" + output + ".ll`"
+		if len(program.CFiles) == 0 && !opts.Target.Musl() {
+			// One command builds the program from it.
+			kept += "; to build from it by hand, run: " + CommandLine(clang.Path, oneStep(opts, both, linker, output, program.Libraries))
+		}
+		d.Help = append(d.Help, kept)
 	}
 	if !opts.EmitLL {
 		d.Help = append(d.Help, "build again with `cb build --emit-ll` to keep the LLVM IR that clang was given")

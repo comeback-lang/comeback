@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/source"
 )
@@ -55,7 +56,7 @@ func TestWarned(t *testing.T) {
 	const want = "warning[W0301]: the linker warns of the C function `tmpnam`\n" +
 		"  at main.cb:3:1\n  |\n3 | extern func tmpnam()\n  | ^^^^^^^^^^^^^^^^^^^^ declared here, and called by the program\n  |\n" +
 		"note: the linker said: the use of `tmpnam' is dangerous, better use `mkstemp'\n" +
-		"note: the program was built. The words come from the C library, and cb cannot tell whether the program calls the function in a way that is safe\n" +
+		"note: the program was built. The words come from the library that has the function, and cb cannot tell whether the program calls it in a way that is safe\n" +
 		"\ncb: found 1 warning; run `cb explain W0301` to read more about it\n"
 	file := source.New("main.cb", text)
 	if got := Report(file, diags, Options{}); got != want {
@@ -66,6 +67,49 @@ func TestWarned(t *testing.T) {
 	}
 	if got := Report(file, diags, Options{Color: true}); !strings.HasPrefix(got, "\x1b[1;33mwarning[W0301]\x1b[0m") || strings.Contains(got, "\x1b[1;31m") {
 		t.Errorf("a warning has the color of an error: %q", got)
+	}
+}
+
+// TestWarnedWhere: a warning belongs to the function whose call the linker names, whatever its words are,
+// and a call in a C file or in a library is none of the program.
+func TestWarnedWhere(t *testing.T) {
+	program := mir.Program{
+		Packages: []mir.Package{{Name: "main"}},
+		Funcs:    []mir.Func{{Name: "main.main"}, {Name: "main.fresh", Extern: "fresh"}, {Name: "main.stale", Extern: "stale"}, {Name: "main.old", Extern: "stale"}},
+	}
+	const place = "main.cb:7:(.text+0x5): warning: "
+	for _, c := range []struct {
+		name, stderr string
+		want         []string // the functions and what is said of them
+	}{
+		{"another function is named first", "ld: x.o: in function `main.stale':\n" + place + "call `fresh' in place of `stale'\n", []string{"stale: call `fresh' in place of `stale'"}},
+		{"no function is named", "ld: x.o: in function `main.fresh':\n" + place + "this function will go away\n", []string{"fresh: this function will go away"}},
+		{"one of two names of a function", "ld: x.o: in function `main.old':\n" + place + "`stale' is old\n", []string{"stale: `stale' is old"}},
+		{"a call that was put into main", "ld: x.o: in function `main.main':\n" + place + "`fresh' is old\n" + place + "`fresh' is old\n", []string{"fresh: `fresh' is old"}},
+		{"a call in a C file", "ld: a.o: in function `mine':\n" + place + "`fresh' is old\n", []string{}},
+		{"words about a file", "ld: warning: a.o: missing .note.GNU-stack section\n", []string{}},
+	} {
+		got := []string{}
+		for _, d := range warned(program, c.stderr) {
+			_, name, _ := strings.Cut(d.Message, "C function `")
+			got = append(got, strings.TrimSuffix(name, "`")+strings.TrimPrefix(d.Notes[0], "the linker said"))
+		}
+		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestCommandsSpeakEnglish: a program that cb runs for its words gives them in English.
+func TestCommandsSpeakEnglish(t *testing.T) {
+	t.Setenv("LC_ALL", "it_IT.UTF-8")
+	t.Setenv("CB_TEST_VARIABLE", "kept")
+	const script = "echo $LC_ALL $CB_TEST_VARIABLE"
+	if out, err := host.Run("sh", []string{"-c", script}); err != nil || out.Stdout != "C kept\n" {
+		t.Errorf("got %q, %v", out.Stdout, err)
+	}
+	if out, err := host.RunWithout([]string{"CB_TEST_VARIABLE"}, "sh", []string{"-c", script}); err != nil || out.Stdout != "C\n" {
+		t.Errorf("without a variable: got %q, %v", out.Stdout, err)
 	}
 }
 

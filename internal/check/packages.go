@@ -424,6 +424,14 @@ func (c *checker) unusedImports() {
 			continue
 		}
 		spec := c.importOf[obj]
+		if len(c.tree.DirectivesOf(spec)) > 0 {
+			// It names a library of C, whose functions the file may declare with other types than those of
+			// package `c`.
+			continue
+		}
+		if c.usedInRefused(spec, o.Name) {
+			continue
+		}
 		p := c.info.Packages[o.Imported]
 		s := c.tree.Node(spec)
 		d := diag.Diagnostic{

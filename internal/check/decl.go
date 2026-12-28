@@ -60,6 +60,7 @@ func (c *checker) collect() []int32 {
 			case syntax.NodeFuncDecl:
 				extern := decl.Flag&syntax.FlagExtern != 0
 				if extern && c.externReserved(index) {
+					c.importsUsed(decl.B)
 					continue
 				}
 				name := c.tree.Name(decl.A)

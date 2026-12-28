@@ -308,7 +308,7 @@ var unsafeRules = []rule{
 	{
 		section: directives,
 		rule:    "Milestone 11, decision 19: `//cb:symbol` above an `extern` function says which function of C it is, so that one whose name is a keyword can be declared, and one function may have several names; the rules of a symbol hold for the one that is given",
-		runs:    []use{{"link_library", "//cb:symbol select"}, {"link_library", "extern func Magnitude(n c.int) c.int"}, {"link_library", "extern func distance(n int32) int32"}},
+		runs:    []use{{"link_library", "//cb:symbol select"}, {"link_library", "extern func Magnitude(n c.int) c.int"}, {"link_library", "extern func distance(n int32) int32"}, {"link_library_other_types", "//cb:link m"}},
 		fails:   []string{"directive_symbol_misused", "extern_named_as_keyword", "extern_keyword_below_symbol", "extern_symbol_reserved", "extern_symbol_in_two_ways"},
 	},
 	{

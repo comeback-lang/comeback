@@ -11,7 +11,7 @@ import (
 func muslIn(t *testing.T, without ...string) string {
 	t.Helper()
 	dir := t.TempDir()
-	files := []string{"include/stdio.h"}
+	files := []string{"include/stdio.h", "include/bits/alltypes.h"}
 	for _, name := range muslParts {
 		files = append(files, "lib/"+name)
 	}
@@ -27,7 +27,8 @@ func muslIn(t *testing.T, without ...string) string {
 		if left {
 			continue
 		}
-		if err := os.WriteFile(path, []byte{}, 0o644); err != nil {
+		// The head of an object file for x86_64.
+		if err := os.WriteFile(path, append([]byte("\x7fELF"), 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 62, 0), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -41,13 +42,15 @@ func placeIn(dir string) muslFolders {
 func TestFindMusl(t *testing.T) {
 	whole, empty := muslIn(t), t.TempDir()
 	noLibrary, noHeaders := muslIn(t, "lib/libc.a"), muslIn(t, "include/stdio.h")
+	// What glibc installs has the names of musl's files, but for one.
+	glibc := muslIn(t, "include/bits/alltypes.h")
 
 	// The places are tried in order, and one that lacks a part is passed over.
-	if got, diags := findMusl("", []muslFolders{placeIn(empty), placeIn(noLibrary), placeIn(noHeaders), placeIn(whole)}); len(diags) != 0 || got != placeIn(whole) {
+	if got, diags := findMusl("", "x86_64", []muslFolders{placeIn(empty), placeIn(noLibrary), placeIn(noHeaders), placeIn(glibc), placeIn(whole)}); len(diags) != 0 || got != placeIn(whole) {
 		t.Errorf("found %+v, %v", got, diags)
 	}
 	// A folder that is named is the only one tried.
-	if got, diags := findMusl(whole, []muslFolders{placeIn(empty)}); len(diags) != 0 || got != placeIn(whole) {
+	if got, diags := findMusl(whole, "x86_64", []muslFolders{placeIn(empty)}); len(diags) != 0 || got != placeIn(whole) {
 		t.Errorf("found %+v, %v", got, diags)
 	}
 	for _, c := range []struct {
@@ -58,10 +61,16 @@ func TestFindMusl(t *testing.T) {
 	}{
 		{"a folder without musl", empty, []muslFolders{placeIn(whole)}, []string{"`" + empty + "` is no folder that musl is installed in", "holds no `lib/libc.a`", "as `/usr/local/musl`"}},
 		{"a folder without the headers", noHeaders, []muslFolders{}, []string{"holds no `include/stdio.h`"}},
+		{"a folder of glibc", glibc, []muslFolders{}, []string{"holds no `include/bits/alltypes.h`, which every musl has: the files there belong to another C library"}},
+		{"another processor", whole, []muslFolders{}, []string{"holds a musl for another processor: `lib/crti.o` is not for aarch64"}},
 		{"nowhere", "", []muslFolders{placeIn(empty)}, []string{"musl was not found, which a static program is linked with", "none of " + filepath.Join(empty, "lib") + " holds it", "apt install musl-dev", "musl-libc-static", "pacman -S musl"}},
 		{"a part of it", "", []muslFolders{placeIn(empty), placeIn(noLibrary)}, []string{"`" + filepath.Join(noLibrary, "lib") + "` holds a part of musl, and no `libc.a`"}},
 	} {
-		_, diags := findMusl(c.named, c.places)
+		processor := "x86_64"
+		if c.name == "another processor" {
+			processor = "aarch64"
+		}
+		_, diags := findMusl(c.named, processor, c.places)
 		if len(diags) != 1 || diags[0].Code != "E0311" {
 			t.Errorf("%s: got %+v", c.name, diags)
 			continue
@@ -80,6 +89,11 @@ func TestOwnMusl(t *testing.T) {
 	alpine := Clang{Path: "none", Report: "Alpine clang version 22.1.8\nTarget: x86_64-alpine-linux-musl\nThread model: posix\n"}
 	if got, diags := FindMusl(alpine, "amd64"); len(diags) != 0 || !got.Own || got.Libraries != "" {
 		t.Errorf("found %+v, %v", got, diags)
+	}
+	// A folder that the user names is taken there as well.
+	t.Setenv(MuslVariable, t.TempDir())
+	if got, diags := FindMusl(alpine, "amd64"); len(diags) != 1 || got.Own {
+		t.Errorf("with %s: found %+v, %v", MuslVariable, got, diags)
 	}
 	if onMusl(Clang{Report: "clang version 22.1.8\nTarget: x86_64-pc-linux-gnu\n"}) {
 		t.Error("a machine with glibc passes for one with musl")

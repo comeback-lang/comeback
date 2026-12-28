@@ -2090,7 +2090,7 @@ func (p *parser) directive(span source.Span, next Token, starts map[int]int32) {
 		}
 		if name == "link" {
 			d.Message = "the directive " + shown + " stands above no import"
-			d.Primary.Text = "a library is named directly above the import of `c` or of a C header"
+			d.Primary.Text = "a library is named directly above the import of `c`"
 			d.Notes = []string{"a directive stands on a line of its own, directly above what it is about, also inside of the parentheses of an `import (`"}
 			d.Help = []string{"move it to the line directly above the import of what the library holds; a comment that is no directive has a space after `//`"}
 		}
@@ -2265,7 +2265,7 @@ func (p *parser) namesOfC(d Directive, next Token, remove []diag.Fix) {
 			Fixes:   remove,
 		}
 		if link {
-			out.Message = shown + " applies to the import of `c` or of a C header"
+			out.Message = shown + " applies to the import of `c`"
 			out.Primary.Text = "this directive names a library of C that the program is linked with"
 			if node.Kind == NodeImportDecl {
 				out.Fixes = []diag.Fix{}

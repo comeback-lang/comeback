@@ -1,6 +1,7 @@
 package build
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
@@ -40,6 +41,12 @@ func undefined(stderr string) (names []string, lines []string) {
 			if end := strings.Index(rest, "'"); end >= 0 {
 				add(rest[:end], line)
 			}
+			continue
+		}
+		if _, rest, found := strings.Cut(line, "undefined reference to symbol '"); found {
+			name, _, _ := strings.Cut(rest, "'")
+			name, _, _ = strings.Cut(name, "@") // the version of it that the library has
+			add(name, line)
 			continue
 		}
 		if at := strings.Index(line, "undefined symbol: "); at >= 0 {
@@ -115,7 +122,16 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 			if f.Span.End-f.Span.Start < len("extern") {
 				d.Primary.Span = word
 			}
-			d = inFiles(program, made, f, d)
+			if file, name := unnamed(lines[i], stderr); file == "" {
+				d = inFiles(program, made, f, d)
+			} else {
+				d.Message = "`" + f.Extern + "` is a function of the library `" + name + "`, which the program does not name"
+				d.Notes[1] = "a library that the program names brings `" + file + "` along for its own calls. A program names every library whose functions it calls itself"
+				d.Help = []string{"name the library too, above the import of `c`: `//cb:link " + name + "`"}
+				if len(program.Libraries) > 0 {
+					d.Help = []string{"name the library too: `//cb:link " + program.Libraries[len(program.Libraries)-1].Name + " " + name + "`"}
+				}
+			}
 			if on.Musl() {
 				d.Help = append(d.Help, "musl leaves out what only glibc has: a program that is built without `--link=static` finds that")
 			}
@@ -126,6 +142,30 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 		}
 	}
 	return diags
+}
+
+// unnamed returns the library in which GNU ld found a function, where the program does not name it and
+// another library brings it along: the file and the name of the library. said is the line that names
+// the function, and the next one has the file:
+//
+//	ld: main.o: undefined reference to symbol 'crc32'
+//	ld: /usr/lib/libz.so.1: error adding symbols: DSO missing from command line
+func unnamed(said string, stderr string) (string, string) {
+	_, after, found := strings.Cut(stderr, said)
+	if !found || !strings.Contains(said, "undefined reference to symbol '") {
+		return "", ""
+	}
+	line, _, _ := strings.Cut(strings.TrimLeft(after, "\r\n"), "\n")
+	path, _, found := strings.Cut(line, ": error adding symbols: DSO missing")
+	if !found {
+		return "", ""
+	}
+	if at := strings.LastIndex(path, ": "); at >= 0 {
+		path = path[at+2:]
+	}
+	file := filepath.Base(path)
+	name, _, _ := strings.Cut(strings.TrimPrefix(file, "lib"), ".so")
+	return file, name
 }
 
 // neededByC reports each function that C asks for and the linker did not find: a C file of the program, at
@@ -151,6 +191,9 @@ func neededByC(program mir.Program, file source.File, made []cObject, stderr str
 			d.Message = "the C file `" + object.file.Shown + "` calls `" + name + "`, which the linker does not find"
 			d.Primary = diag.Label{Span: source.Span{Start: part.Start + at, End: part.Start + at + len(name)}, Text: "no library that the program names has this function"}
 			d.Help = []string{"where a library has it, name the library above the import of `c`, as in `//cb:link sqlite3`", "where the package is to have it, put the C file that defines it into its folder"}
+			if on.Musl() {
+				d.Notes = append(d.Notes, "a static program is linked with musl, which leaves out what only glibc has: a program that is built without `--link=static` finds that")
+			}
 			if belongs, header := includedOf(part.Text, program.Libraries); header != "" {
 				d.Help[0] = "`" + object.file.Name + "` includes `" + header + "`, whose library is named above the import of `c`: `//cb:link " + strings.Join(belongs, " ") + "`"
 			}
@@ -263,38 +306,61 @@ func inFiles(program mir.Program, made []cObject, f mir.Func, d diag.Diagnostic)
 	return d
 }
 
-// warned returns a warning for each function of C that the program declares and the linker warns of, at
-// the declaration, with the words of the linker. The C library of Linux has such words for functions
-// that nobody should call any more, and GNU ld repeats them:
+// warned returns a warning for each function of C that the program calls and the linker warns of, at its
+// declaration, with the words of the linker. The C library of Linux has such words for functions that
+// nobody should call any more, any other library can have them, and GNU ld repeats them behind the
+// function that has the call:
 //
+//	main.o: in function `main.tmpnam':
 //	main.cb:12:(.text+0x5): warning: the use of `tmpnam' is dangerous, better use `mkstemp'
 //
-// A warning that is about no function of the program is left out: it is about how the machine was
-// installed, or about a library.
+// That is the function of the program that stands for the one of C, or one that clang put its call into.
+// Then the words tell which one is meant, where they begin with its name. A warning about a call in a C
+// file or in a library is left out, and so is one that is about no function.
 func warned(program mir.Program, stderr string) []diag.Diagnostic {
-	diags := []diag.Diagnostic{}
-	for _, f := range program.Funcs {
-		if f.Extern == "" || program.Packages[f.Pkg].Held {
+	said := map[int]string{} // what is said of each function
+	within := ""
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		if _, name, is := strings.Cut(line, ": in function `"); is {
+			within = strings.TrimSuffix(strings.TrimSuffix(name, ":"), "'")
 			continue
 		}
-		for _, line := range strings.Split(stderr, "\n") {
-			_, said, is := strings.Cut(strings.TrimRight(line, " \t\r"), "warning: ")
-			if !is || warnedOf(said) != f.Extern {
+		_, words, is := strings.Cut(line, "warning: ")
+		if !is {
+			continue
+		}
+		at, ours := -1, within == ""
+		for i, f := range program.Funcs {
+			ours = ours || f.Name == within
+			if f.Extern == "" || program.Packages[f.Pkg].Held {
 				continue
 			}
-			diags = append(diags, diag.Diagnostic{
-				Code:    diag.LinkerWarns,
-				Warning: true,
-				Message: "the linker warns of the C function `" + f.Extern + "`",
-				Primary: diag.Label{Span: f.Span, Text: "declared here, and called by the program"},
-				Related: []diag.Label{},
-				Notes: []string{
-					"the linker said: " + said,
-					"the program was built. The words come from the C library, and cb cannot tell whether the program calls the function in a way that is safe",
-				},
-			})
-			break
+			if f.Name == within || at < 0 && warnedOf(words) == f.Extern {
+				at = i
+			}
 		}
+		if _, known := said[at]; ours && at >= 0 && !known {
+			said[at] = words
+		}
+	}
+	diags := []diag.Diagnostic{}
+	for i, f := range program.Funcs {
+		words, is := said[i]
+		if !is {
+			continue
+		}
+		diags = append(diags, diag.Diagnostic{
+			Code:    diag.LinkerWarns,
+			Warning: true,
+			Message: "the linker warns of the C function `" + f.Extern + "`",
+			Primary: diag.Label{Span: f.Span, Text: "declared here, and called by the program"},
+			Related: []diag.Label{},
+			Notes: []string{
+				"the linker said: " + words,
+				"the program was built. The words come from the library that has the function, and cb cannot tell whether the program calls it in a way that is safe",
+			},
+		})
 	}
 	return diags
 }
