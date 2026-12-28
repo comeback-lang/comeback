@@ -1,0 +1,17 @@
+error[E0502]: `size` may be absent, but `new(size)` goes to variable `kept`, which is `*int`
+  at fail/optional_boxed_then_tested.cb:18:22
+   |
+14 |     size := find(name)
+   |     ~~~~ `size` is declared here, as an `int?`
+  ...
+18 |     var kept *int = new(size)
+   |                         ^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `size or { ... }` gives a value to use in its place, and `if v := size { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+18 |     var kept *int = new(size or return)
+   |                              +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

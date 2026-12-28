@@ -1,0 +1,26 @@
+package main
+
+// A test for presence takes the optional whole, and would mean nothing for the value: the
+// fix stays at the use.
+
+func find(name string) int? {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func keep(name string) *int? {
+	size := find(name)
+	if size == none {
+		println("nothing to keep")
+	}
+	var kept *int = new(size)
+	return kept
+}
+
+func main() {
+	if p := keep("abc") {
+		println(*p)
+	}
+}

@@ -1,0 +1,24 @@
+package main
+
+type Node struct {
+	name string
+	next *Node?
+}
+
+func find(name string) Node? {
+	if name == "" {
+		return none
+	}
+	return Node{name, none}
+}
+
+func chain(name string) Node? {
+	first := find(name)
+	return Node{"head", new(first)}
+}
+
+func main() {
+	if n := chain("tail") {
+		println(n.name)
+	}
+}

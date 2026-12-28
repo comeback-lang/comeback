@@ -1,0 +1,16 @@
+error[E0502]: `first` may be absent, but `new(first)` goes to field `next` of `Node`, which is `*Node?`
+  at fail/optional_boxed_for_an_optional_pointer.cb:17:26
+   |
+16 |     first := find(name)
+   |     ~~~~~ `first` is declared here, as a `Node?`
+17 |     return Node{"head", new(first)}
+   |                             ^^^^^ this is a `Node?`: a `Node`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `first or { ... }` gives a value to use in its place, and `if v := first { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `first` is declared
+   |
+16 |     first := find(name) or return
+   |                         +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1070,6 +1070,10 @@ func (c *checker) assign(x *operand, target types.Type, context string, decl int
 		c.optionalsApartWrong(*x, target, context, decl)
 	case c.wraps(x.typ) && c.inside(x.typ) != types.Invalid && c.way(typed(c.inside(x.typ)), target).state == wayFound && !c.unsaid(x.typ, target):
 		c.mayBeAbsentIn(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false, !c.lendsWindow, c.mayMiss(*x, target, context))
+	case c.boxedAbsent(*x, target):
+		// `new(v)`, where a pointer to the value that `v` may hold is asked for.
+		v := c.boxed[c.strip(x.node)]
+		c.mayBeAbsentIn(v, "`"+c.text(v.node)+"` "+c.lost(v.typ)+", but `"+c.text(x.node)+"` goes to "+context+", which is `"+c.typeName(target)+"`", false, true, []string{})
 	case T.Kind(x.typ) == types.KindOptional && c.cursorAt(T.Elem(x.typ), target):
 		// `show(n.next)`, where a cursor is passed as the value that it is at.
 		c.mayBeAbsent(*x, "`"+c.text(x.node)+"` "+c.lost(x.typ)+", but "+context+" is `"+c.typeName(target)+"`", false)

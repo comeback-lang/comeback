@@ -96,6 +96,7 @@ func (c *checker) sharedCall(node int32) operand {
 		return invalid()
 	}
 	before := x
+	c.boxes(node, before)
 	how := "shared"
 	c.noWindow(x, how)
 	c.given(before, &x, how)

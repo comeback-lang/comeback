@@ -941,6 +941,9 @@ type checker struct {
 	// declared with `:=` from the optional or the result it holds; fixAtDeclarations
 	// moves the fix of such a report to the declaration, where `or return` belongs.
 	declUses map[source.Span]declUse
+	// boxed holds, by the call of `new` or of `shared`, the operand that goes to the heap
+	// there, where that is an optional or a result (see boxedAbsent).
+	boxed map[int32]operand
 	// lendable is the value of a new local variable while it is checked: an `&`
 	// written before it would make the variable a borrow, so a fix may offer one.
 	lendable int32

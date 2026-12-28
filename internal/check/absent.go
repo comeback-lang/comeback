@@ -656,6 +656,37 @@ func (c *checker) beforeOr(node int32, text string) string {
 	return text
 }
 
+// boxes remembers what a call of `new` or of `shared` moves to the heap, where that is an
+// optional or a result, for boxedAbsent.
+func (c *checker) boxes(node int32, x operand) {
+	if !c.wraps(x.typ) {
+		return
+	}
+	if len(c.boxed) == 0 {
+		c.boxed = map[int32]operand{}
+	}
+	c.boxed[node] = x
+}
+
+// boxedAbsent reports whether a value that does not fit its place is a call of `new` or of
+// `shared` which was given an optional or a result, where the value inside would have made
+// what the place asks for: `new(v)` for a `*T`, with `v` a `T ! E`. What is wrong is then
+// `v`, which is used as the value that it may hold, and not the pointer.
+func (c *checker) boxedAbsent(x operand, target types.Type) bool {
+	T := &c.info.Types
+	v, ok := c.boxed[c.strip(x.node)]
+	if !ok || c.inside(v.typ) == types.Invalid {
+		return false
+	}
+	switch x.typ {
+	case T.Pointer(v.typ):
+		return c.fits(T.Pointer(c.inside(v.typ)), target)
+	case T.Shared(v.typ):
+		return c.fits(T.Shared(c.inside(v.typ)), target)
+	}
+	return false // the call was checked before for other type arguments
+}
+
 // borrowsValue reports whether a variable is declared from `&place`, with no `or` for the
 // place: `h := &g or return` says already what happens when there is no value, and takes no
 // second `or`.

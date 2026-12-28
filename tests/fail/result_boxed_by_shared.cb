@@ -1,0 +1,26 @@
+package main
+
+type Missing struct {
+	name string
+}
+
+type Settings struct {
+	path string
+	size int
+}
+
+func load(path string) Settings ! Missing {
+	if path == "" {
+		return Missing{path}
+	}
+	return Settings{path, len(path)}
+}
+
+func start(path string) shared Settings ! Missing {
+	return shared(load(path))
+}
+
+func main() {
+	s := start("a.conf") or { return }
+	println(s.path, s.size)
+}

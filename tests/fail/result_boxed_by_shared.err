@@ -1,0 +1,17 @@
+error[E0502]: `load(path)` may hold an error, but `shared(load(path))` goes to the result of `start`, which is `shared Settings ! Missing`
+  at fail/result_boxed_by_shared.cb:20:16
+   |
+12 | func load(path string) Settings ! Missing {
+   |      ~~~~ `load` is declared to return `Settings ! Missing`
+  ...
+20 |     return shared(load(path))
+   |                   ^^^^^^^^^^ this is a `Settings ! Missing`: a `Settings`, or an error of type `Missing`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `load(path) or { ... }` gives a value to use in its place, and `if v := load(path) { ... }` runs only when the value is there
+help: to pass the error on to the caller, write `or return`
+   |
+20 |     return shared(load(path) or return)
+   |                              +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it
