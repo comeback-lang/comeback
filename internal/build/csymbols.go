@@ -2,13 +2,16 @@ package build
 
 import (
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/mir"
+	"github.com/comeback-lang/comeback/internal/rtir"
 	"github.com/comeback-lang/comeback/internal/source"
+	"github.com/comeback-lang/comeback/internal/target"
 	"github.com/comeback-lang/comeback/internal/toolchain"
 )
 
@@ -205,6 +208,8 @@ func nameInC(quoted string, system string) string {
 			own = strings.TrimPrefix(own, "_")
 		}
 	}
+	// In an object file a name ends with a zero byte, also where the IR goes on behind it.
+	own, _, _ = strings.Cut(own, "\x00")
 	if at := strings.IndexByte(own, '@'); at > 0 {
 		own = own[:at]
 	}
@@ -360,9 +365,9 @@ func renamed(ir string, name string) string {
 	return ir[:at] + "\"" + quoted + "\"" + ir[at+end:]
 }
 
-// listed writes the names that a C file defines, and those that it takes from the system, as a text that
-// is kept with its object, and unlisted reads it.
-func listed(symbols []cSymbol, taken []string) string {
+// listed writes the names that a C file defines, those that it takes from the system, and those that clang
+// has it call, as a text that is kept with its object, and unlisted reads it.
+func listed(symbols []cSymbol, taken []string, written []string) string {
 	var b strings.Builder
 	for _, s := range symbols {
 		weak := ""
@@ -374,33 +379,65 @@ func listed(symbols []cSymbol, taken []string) string {
 	for _, name := range taken {
 		b.WriteString(name + "\n")
 	}
+	for _, name := range written {
+		b.WriteString(name + "\tclang\n")
+	}
 	return b.String()
 }
 
-func unlisted(text string) ([]cSymbol, []string) {
-	symbols, taken := []cSymbol{}, []string{}
+func unlisted(text string) ([]cSymbol, []string, []string) {
+	symbols, taken, written := []cSymbol{}, []string{}, []string{}
 	for _, line := range strings.Split(text, "\n") {
-		if parts := strings.Split(line, "\t"); len(parts) == 4 {
+		parts := strings.Split(line, "\t")
+		switch {
+		case len(parts) == 4:
 			symbols = append(symbols, cSymbol{name: parts[0], form: parts[1], way: parts[2], weak: parts[3] != ""})
-		} else if line != "" {
+		case len(parts) == 2:
+			written = append(written, parts[0])
+		case line != "":
 			taken = append(taken, line)
 		}
 	}
-	return symbols, taken
+	return symbols, taken, written
+}
+
+// writtenBy returns the names that an object asks for where the IR it was made of has none of them: clang
+// calls these functions of the system by itself. `rint` is an instruction of the IR, and a call where the
+// processor has none for it. `puts` comes for a `printf`, and `wcslen` for a loop.
+func writtenBy(object string, read cRead) []string {
+	known := map[string]bool{}
+	for _, s := range read.uses {
+		known[s.name] = true
+	}
+	written := []string{}
+	for _, name := range namesOf(object).asks {
+		if !known[name] {
+			known[name] = true
+			written = append(written, name)
+		}
+	}
+	return written
 }
 
 // takenFrom returns the names among those that a C file uses which a header outside of the program
 // declares. text is the file with its includes expanded, where a line such as `# 12
 // "/usr/include/stdlib.h" 1 3 4` says from which file the next one is. The 3 there says that clang takes
-// it for one of the system, as a pragma has it do with any file, so the path is what counts.
-func takenFrom(program mir.Program, text string, uses []cSymbol) []string {
+// it for one of the system, as a pragma has it do with any file, so the path is what counts. from has the
+// files that clang read: a `#line` can write any other name, and what follows it still belongs to the
+// file that it stands in.
+func takenFrom(program mir.Program, text string, from []string, uses []cSymbol) []string {
 	asked, functions := map[string]bool{}, map[string]bool{}
 	for _, s := range uses {
 		asked[s.name] = true
 		functions[s.name] = s.form != ""
 	}
+	wasRead := map[string]bool{}
+	for _, path := range from {
+		wasRead[path] = true
+	}
 	taken := []string{}
 	system, outside := false, map[string]bool{}
+	open := brackets{}
 	for at := 0; at < len(text); {
 		end := strings.IndexByte(text[at:], '\n')
 		if end < 0 {
@@ -408,41 +445,110 @@ func takenFrom(program mir.Program, text string, uses []cSymbol) []string {
 		}
 		line := text[at : at+end]
 		at += end + 1
-		if strings.HasPrefix(line, "# ") {
-			path := markedFile(line)
-			_, known := outside[path]
-			if !known {
-				outside[path] = filepath.IsAbs(path) && !inTree(program, path)
+		if path, is := markedFile(line); is {
+			if wasRead[path] {
+				_, known := outside[path]
+				if !known {
+					outside[path] = filepath.IsAbs(path) && !inTree(program, path)
+				}
+				if !system {
+					open = brackets{}
+				}
+				system = outside[path]
 			}
-			system = outside[path]
 			continue
 		}
 		if !system {
 			continue
 		}
 		for i := 0; i < len(line); i++ {
-			if !isWordByte(line[i]) {
-				continue
-			}
-			start := i
-			for i < len(line) && isWordByte(line[i]) {
-				i++
-			}
-			name := line[start:i]
-			if !asked[name] {
-				continue
-			}
-			behind := strings.TrimLeft(line[i:], " ")
-			// A function is declared with a bracket behind its name, a variable without. And either may have
-			// another name for the linker: `extern int sscanf (...) __asm__ ("" "__isoc99_sscanf")`.
-			label := start > 0 && line[start-1] == '"' && strings.HasPrefix(behind, "\"")
-			if label || functions[name] == strings.HasPrefix(behind, "(") {
-				taken = append(taken, name)
-				asked[name] = false
+			switch b := line[i]; {
+			case b == '"' || b == '\'':
+				length := closing(line[i+1:], b)
+				// Either may have another name for the linker: `extern int sscanf (...) __asm__ (""
+				// "__isoc99_sscanf")`.
+				if name := line[i+1 : i+1+length]; asked[name] {
+					taken = append(taken, name)
+					asked[name] = false
+				}
+				i += length + 1
+			case isWordByte(b):
+				start := i
+				for i+1 < len(line) && isWordByte(line[i+1]) {
+					i++
+				}
+				name := line[start : i+1]
+				call := strings.HasPrefix(strings.TrimLeft(line[i+1:], " "), "(")
+				if asked[name] && functions[name] == call && open.declares(call) {
+					taken = append(taken, name)
+					asked[name] = false
+				}
+				open.before = name
+			default:
+				open.take(b, line[i+1:])
 			}
 		}
 	}
 	return taken
+}
+
+// brackets says in which brackets a place of a C header stands, so that the declaration of a function or
+// a variable is told from a field, a parameter, a tag, or a call in the body of a function.
+type brackets struct {
+	curly  int
+	lists  []bool // for each round bracket, whether parameters stand in it: `int (*hook)(int)` has one that only groups
+	before string // the last word
+}
+
+// take goes on over a byte that belongs to no word.
+func (b *brackets) take(sign byte, behind string) {
+	switch sign {
+	case '{':
+		b.curly++
+	case '}':
+		b.curly = max(b.curly-1, 0)
+	case '(':
+		behind = strings.TrimLeft(behind, " ")
+		b.lists = append(b.lists, !strings.HasPrefix(behind, "*") && !strings.HasPrefix(behind, "^"))
+	case ')':
+		kept := []bool{}
+		for i := 0; i+1 < len(b.lists); i++ {
+			kept = append(kept, b.lists[i])
+		}
+		b.lists = kept
+	case ';':
+		b.lists = []bool{}
+	}
+}
+
+// declares reports whether a name that stands here is declared for the whole program. call says that a
+// bracket stands behind it, as behind that of a function.
+func (b *brackets) declares(call bool) bool {
+	if b.curly > 0 {
+		return false
+	}
+	if call {
+		return true
+	}
+	for _, list := range b.lists {
+		if list {
+			return false
+		}
+	}
+	return b.before != "struct" && b.before != "union" && b.before != "enum"
+}
+
+// closing returns how many bytes stand before the quote that ends a text of C.
+func closing(text string, quote byte) int {
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			i++
+		case quote:
+			return i
+		}
+	}
+	return len(text)
 }
 
 // ofSystem says why no C file of a program may define a name that every program has from its system, or
@@ -484,27 +590,39 @@ func ofCompiler(name string) bool {
 			return true
 		}
 	}
-	if strings.Contains(rest, "_") {
+	bare := strings.TrimRight(rest, "234")
+	kind, to := onType(bare)
+	if to == "" {
 		return false
 	}
-	rest = strings.TrimRight(rest, "234")
-	for _, number := range []string{"si", "di", "ti", "hf", "bf", "sf", "df", "xf", "tf", "sc", "dc", "xc", "tc"} {
-		if kind, is := strings.CutSuffix(rest, number); is && ofNumbers(kind) {
+	// `__floatuntidf` and `__extendhfsf2` make a number of another type.
+	if stem, from := onType(kind); from != "" {
+		switch stem {
+		case "fix", "fixuns", "float", "floatun", "floatuns", "extend", "trunc":
 			return true
 		}
+	}
+	if bare == rest {
+		return false
+	}
+	// The others say how many numbers they have to do with: `__addsf3`, `__popcountdi2`.
+	switch kind {
+	case "abs", "absv", "add", "addv", "sub", "subv", "mul", "mulo", "mulv", "neg", "negv", "div", "udiv", "mod", "umod", "divmod", "udivmod", "powi",
+		"ashl", "ashr", "lshr", "bswap", "clrsb", "clz", "ctz", "ffs", "parity", "popcount",
+		"cmp", "ucmp", "eq", "ne", "lt", "le", "gt", "ge", "unord":
+		return true
 	}
 	return false
 }
 
-// ofNumbers reports whether the name of a function that comes with a compiler goes on in this way before
-// the type it works on, as `udiv` and `floatunsdi` do.
-func ofNumbers(kind string) bool {
-	for _, start := range []string{"abs", "add", "ash", "bswap", "clrsb", "clz", "cmp", "ctz", "div", "eq", "ext", "ffs", "fix", "float", "ge", "gt", "le", "lshr", "lt", "mod", "mul", "ne", "parity", "popcount", "pow", "sub", "trunc", "ucmp", "udiv", "umod", "unord"} {
-		if strings.HasPrefix(kind, start) {
-			return true
+// onType takes the type off the end of the name of a function for numbers, as `ti` off `udivti`.
+func onType(name string) (string, string) {
+	for _, number := range []string{"hi", "si", "di", "ti", "hf", "bf", "sf", "df", "xf", "tf", "hc", "sc", "dc", "xc", "tc"} {
+		if kind, is := strings.CutSuffix(name, number); is {
+			return kind, number
 		}
 	}
-	return false
+	return name, ""
 }
 
 // written is a function of the C library that clang writes a call of where a C file calls another one.
@@ -540,24 +658,38 @@ var insteadOf = []written{
 }
 
 // unasked has the functions of the C library that the machine code of a program calls where nothing in
-// its IR names them.
-var unasked = []string{"memcpy", "memmove", "memset", "memcmp", "bcmp", "bzero", "strlen", "fmod", "fmodf", "pow", "powf", "sqrt", "sqrtf", "floor", "ceil", "trunc", "round", "exp", "log", "sin", "cos", "abort", "memset_pattern16"}
+// its IR names them, and in the second part what the scheduler of goroutines uses.
+var unasked = []string{"memcpy", "memmove", "memset", "memcmp", "bcmp", "bzero", "strlen", "fmod", "fmodf", "pow", "powf", "sqrt", "sqrtf", "floor", "ceil", "trunc", "round", "exp", "log", "sin", "cos", "abort", "memset_pattern16",
+	"usleep", "sched_yield", "sched_getaffinity", "sysconf", "clock_gettime", "open", "read", "close", "munmap",
+	"madvise", "pthread_mutex_init", "pthread_cond_init", "pthread_cond_wait", "pthread_cond_signal", "stdout", "__stdoutp"}
+
+// inAnyProgram returns the names of the C library that some program uses without a word of it in its
+// source. No C file defines one, also where its own program does not come to such a call: a package that
+// was right does not become wrong with the first `go` statement of a program that imports it.
+func inAnyProgram(on target.Target) []string {
+	names := []string{}
+	for name := range rtir.CFunctions(on) {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return joined(unasked, names)
+}
 
 // disagreements reports where the C files of a program and the rest of it do not fit together. A name
 // that a package declares with `extern` and that its C file defines has to take and return the same in
 // both. And a name that a C file defines may be defined nowhere else: in another C file, in the program that
 // cb makes, or in the C library, where the program calls the function of that name. A linker says nothing
 // of the last. It gives every caller the one of the C file, and a file that defines `write` then changes
-// what every program prints that imports its package. ir is the IR of the program, and the file returned
-// has the C files that are shown. inLibrary has the names that the C library of a static program keeps for
-// itself (see reserved).
-func disagreements(program mir.Program, file source.File, ir string, made []cObject, system string, inLibrary map[string]bool) (source.File, []diag.Diagnostic) {
+// what every program prints that imports its package. ir is the IR of the program, object is what clang
+// made of it, and library has the names that the C library of a static program needs for itself (see
+// reserved). The file returned has the C files that are shown.
+func disagreements(program mir.Program, file source.File, ir string, object names, made []cObject, on target.Target, library map[string]reached) (source.File, []diag.Diagnostic) {
 	diags := []diag.Diagnostic{}
 	if len(made) == 0 {
 		return file, diags
 	}
 	files := pages{file: file}
-	own := readIR(ir, system)
+	own := readIR(ir, on.System)
 	defined, used, calls := map[string]bool{}, map[string]bool{}, map[string]cSymbol{}
 	for _, s := range own.symbols {
 		defined[s.name] = true
@@ -566,8 +698,11 @@ func disagreements(program mir.Program, file source.File, ir string, made []cObj
 		used[s.name] = true
 		calls[s.name] = s
 	}
+	for _, name := range object.asks {
+		used[name] = true
+	}
 	always := map[string]bool{}
-	for _, name := range unasked {
+	for _, name := range inAnyProgram(on) {
 		used[name], always[name] = true, true
 	}
 	first, strong := map[string]int{}, map[string]int{}
@@ -625,8 +760,16 @@ func disagreements(program mir.Program, file source.File, ir string, made []cObj
 				continue
 			}
 			why := ofSystem(s.name)
-			if why == "" && inLibrary[s.name] {
-				why = "the C library becomes a part of the program here, and has a `" + s.name + "` for its own use, in the place of which it would call this one: names that start with an underscore are those of the C library and of the compiler"
+			if part, needs := library[s.name]; needs && why == "" {
+				why = "the C library becomes a part of the program here, and "
+				switch {
+				case part.by == "":
+					why += "has a `" + s.name + "` for its own use, in the place of which it would call this one: names that start with an underscore are those of the C library and of the compiler"
+				case part.asks:
+					why += "its `" + part.by + "` needs the `" + s.name + "` of the library: the linker would give it this one without a word"
+				default:
+					why += "brings a `" + s.name + "` of its own with its `" + part.by + "`: the linker would refuse one of the two, or take this one for both"
+				}
 			}
 			if why != "" {
 				d.Message = "the C file `" + object.file.Shown + "` defines `" + s.name + "`, which belongs to the system"
@@ -636,17 +779,20 @@ func disagreements(program mir.Program, file source.File, ir string, made []cObj
 				continue
 			}
 			if !used[s.name] {
-				if other, called := takenElsewhere(made, i, s.name); called != "" {
+				if other, called, takes := takenElsewhere(made, i, s.name); takes {
 					d.Message = "the C file `" + object.file.Shown + "` defines `" + s.name + "`, and `" + other.Shown + "`, of the package `" + program.Packages[other.Pkg].Name + "`, means the one of the system"
 					label := "this means the one of the system"
-					if called == s.name {
+					switch called {
+					case "":
+						d.Notes = []string{"clang has `" + other.Shown + "` call `" + s.name + "` for something that the file writes in another way, and the linker would give it this one without a word: what a C file defines without `static` has one name for the whole program"}
+					case s.name:
 						d.Notes = []string{"`" + other.Shown + "` has the declaration from a header outside of the program, and the linker would give it this one without a word: what a C file defines without `static` has one name for the whole program"}
 						d.Help = append(d.Help, "or, where the other file means this one, let it include a header of the package `"+program.Packages[object.file.Pkg].Name+"` that declares it")
-					} else {
+					default:
 						label = "clang may call the `" + s.name + "` of the system here"
 						d.Notes = []string{"clang writes a call of `" + s.name + "` for one of `" + called + "` where it does the same, and the linker would give `" + other.Shown + "` this one without a word: what a C file defines without `static` has one name for the whole program"}
 					}
-					if span, found := files.call(other, called); found {
+					if span, found := files.call(other, called); found && called != "" {
 						d.Related = append(d.Related, diag.Label{Span: span, Text: label})
 					}
 					diags = append(diags, files.located(object.file, s.name, d))
@@ -678,14 +824,14 @@ func disagreements(program mir.Program, file source.File, ir string, made []cObj
 				}
 				continue
 			}
-			d.Message = "the C file `" + object.file.Shown + "` defines `" + s.name + "`, which other code of the program calls as well"
+			d.Message = "the C file `" + object.file.Shown + "` defines `" + s.name + "`, which other code of the program uses as well"
 			switch {
 			case elsewhere.Text != "":
 				d.Related = append(d.Related, elsewhere)
 				d.Notes = []string{"the linker would give that package the function of this file without a word, whatever it means by the name: the functions of a C file belong to the package that it is compiled with"}
 				d.Help = append(d.Help, "or, where the other package means this function, declare it in the package `"+program.Packages[object.file.Pkg].Name+"` alone, and call it through that")
 			default:
-				d.Notes = []string{"cb may call the `" + s.name + "` of the C library in any program, and the linker would give it this one without a word"}
+				d.Notes = []string{"cb may use the `" + s.name + "` of the C library in any program, and the linker would give it this one without a word"}
 			}
 			diags = append(diags, files.located(object.file, s.name, d))
 		}
@@ -696,8 +842,9 @@ func disagreements(program mir.Program, file source.File, ir string, made []cObj
 
 // takenElsewhere returns the C file of another package that takes a name from the system, where the C file
 // at an index of those that were made defines it, and the function that it calls: the one of that name, or
-// one in the place of which clang may put it.
-func takenElsewhere(made []cObject, at int, name string) (mir.CFile, string) {
+// one in the place of which clang may put it. It is empty where clang calls the function and no one knows
+// for what.
+func takenElsewhere(made []cObject, at int, name string) (mir.CFile, string, bool) {
 	from := []string{}
 	for _, w := range insteadOf {
 		if w.name == name {
@@ -710,7 +857,7 @@ func takenElsewhere(made []cObject, at int, name string) (mir.CFile, string) {
 		}
 		for _, taken := range object.taken {
 			if taken == name {
-				return object.file, name
+				return object.file, name, true
 			}
 		}
 		for _, taken := range object.taken {
@@ -718,28 +865,32 @@ func takenElsewhere(made []cObject, at int, name string) (mir.CFile, string) {
 			plain := strings.TrimSuffix(strings.TrimPrefix(taken, "__"), "_chk")
 			for _, called := range from {
 				if plain == called {
-					return object.file, called
+					return object.file, called, true
 				}
 			}
 		}
+		for _, written := range object.written {
+			if written == name {
+				return object.file, "", true
+			}
+		}
 	}
-	return mir.CFile{}, ""
+	return mir.CFile{}, "", false
 }
 
-// reserved returns the names that the C library of a static program keeps for itself: those in it that
-// start with an underscore. Its functions call each other by them, so a C file that defines one is called
-// by the C library. In a program that is linked to the C library of its system they do not meet.
-func reserved(opts Options, clang toolchain.Clang, musl toolchain.Musl, made []cObject) map[string]bool {
-	names := map[string]bool{}
-	asked := false
+// reserved returns the names that the C library needs for itself where it becomes a part of the program:
+// those that the parts of it ask for which the program takes, and those that start with an underscore. A
+// C file that defines one would be called by the C library. In a program that is linked to the C library
+// of its system the two do not meet. asked has the names that the program asks for without its C files.
+func reserved(opts Options, clang toolchain.Clang, musl toolchain.Musl, made []cObject, asked []string) map[string]reached {
+	found := map[string]reached{}
+	defines := false
 	for _, object := range made {
-		for _, s := range object.symbols {
-			asked = asked || strings.HasPrefix(s.name, "_")
-		}
+		defines = defines || len(object.symbols) > 0
 	}
 	path := ""
 	switch {
-	case !asked:
+	case !defines:
 	case musl.Libraries != "":
 		path = filepath.Join(musl.Libraries, "libc.a")
 	case musl.Own:
@@ -750,47 +901,48 @@ func reserved(opts Options, clang toolchain.Clang, musl toolchain.Musl, made []c
 		}
 	}
 	if path == "" {
-		return names
+		return found
 	}
 	text, err := host.ReadFile(path)
 	if err != nil {
 		// The linker says so.
-		return names
+		return found
 	}
-	for _, name := range archived(text) {
-		if strings.HasPrefix(name, "_") {
-			names[name] = true
+	// A program is started and ended by these.
+	all := []string{"__libc_start_main", "__main_void", "__wasi_proc_exit", "exit"}
+	all = append(all, asked...)
+	all = append(all, inAnyProgram(opts.Target)...)
+	own := map[string]bool{}
+	for _, object := range made {
+		all = append(all, object.asks...)
+		for _, s := range object.symbols {
+			own[s.name] = true
 		}
 	}
-	return names
+	found = reachedFrom(text, all, own)
+	for _, object := range made {
+		for _, s := range object.symbols {
+			if _, known := found[s.name]; !known && strings.HasPrefix(s.name, "_") && inArchive(text, s.name) {
+				found[s.name] = reached{}
+			}
+		}
+	}
+	return found
 }
 
-// archived returns the names that an archive of object files defines, which its first part lists: how many
-// there are, in four bytes, four more for each that say where its object is, and the names, each with a
-// zero behind it.
-func archived(text string) []string {
-	const start, head = "!<arch>\n", 60
-	if !strings.HasPrefix(text, start+"/ ") || len(text) < len(start)+head+4 {
-		return []string{}
-	}
-	size, err := strconv.Atoi(strings.TrimSpace(text[len(start)+48 : len(start)+58]))
-	list := text[len(start)+head:]
-	if err != nil || size < 4 || size > len(list) {
-		return []string{}
-	}
-	list = list[:size]
-	count := int(list[0])<<24 | int(list[1])<<16 | int(list[2])<<8 | int(list[3])
-	if count > (size-4)/4 {
-		return []string{}
-	}
-	names := []string{}
-	for _, name := range strings.Split(list[4+4*count:], "\x00") {
-		if len(names) == count {
-			break
+// inArchive reports whether an archive defines a name.
+func inArchive(archive string, name string) bool {
+	for _, member := range membersOf(archive) {
+		if !strings.Contains(member, name) {
+			continue
 		}
-		names = append(names, name)
+		for _, d := range namesOf(member).defines {
+			if d.name == name {
+				return true
+			}
+		}
 	}
-	return names
+	return false
 }
 
 // differs reports a function of C that the package of its file declares with other parameters or another

@@ -1,7 +1,6 @@
 package build
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -258,9 +257,9 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 	if read.assembly || read.options {
 		t.Errorf("got assembly=%v and options=%v where the IR has none", read.assembly, read.options)
 	}
-	taken := []string{"abs", "errno"}
-	if got, names := unlisted(listed(symbols, taken)); !reflect.DeepEqual(got, symbols) || !reflect.DeepEqual(names, taken) {
-		t.Errorf("written and read again: got %+v and %q", got, names)
+	taken, written := []string{"abs", "errno"}, []string{"rint"}
+	if got, names, more := unlisted(listed(symbols, taken, written)); !reflect.DeepEqual(got, symbols) || !reflect.DeepEqual(names, taken) || !reflect.DeepEqual(more, written) {
+		t.Errorf("written and read again: got %+v, %q and %q", got, names, more)
 	}
 	for _, line := range []string{
 		`module asm ".incbin \22/etc/passwd\22"`,
@@ -298,6 +297,7 @@ func TestNameInC(t *testing.T) {
 		{`memcpy@GLIBC_2.2.5`, "linux", "memcpy"},
 		{`gr\C3\B6\C3\9Fe`, "linux", "größe"},
 		{`a\22b\5Cc`, "linux", `a"b\c`},
+		{`write\00x`, "linux", "write"},
 	} {
 		if got := nameInC(c.quoted, c.system); got != c.want {
 			t.Errorf("%s on %s: got %q, want %q", c.quoted, c.system, got, c.want)
@@ -318,44 +318,29 @@ func TestNameInC(t *testing.T) {
 // TestOfCompiler holds the names that belong to the library of a compiler apart from those that a library
 // of C may have: the ones of GMP start with two underscores as well.
 func TestOfCompiler(t *testing.T) {
-	for _, name := range []string{"__udivti3", "__muloti4", "__aarch64_ldadd8_relax", "__atomic_load_16", "__extendhfsf2", "__truncdfbf2", "__fixdfti", "__floatuntidf", "__popcountdi2", "__muldc3", "__powidf2", "__cpu_model", "__clear_cache", "__unordtf2"} {
+	for _, name := range []string{"__udivti3", "__muloti4", "__aarch64_ldadd8_relax", "__atomic_load_16", "__extendhfsf2", "__truncdfbf2", "__fixdfti", "__floatuntidf", "__popcountdi2", "__muldc3", "__powidf2", "__cpu_model", "__clear_cache", "__unordtf2", "__fixunssfdi", "__ashlti3", "__udivmoddi4", "__addvsi3", "__negdi2", "__bswapsi2", "__absvdi2", "__getf2"} {
 		if !ofCompiler(name) {
 			t.Errorf("%s belongs to the compiler", name)
 		}
 	}
-	for _, name := range []string{"__gmpz_set_si", "__gmp_printf", "__gmpn_add_n", "udivti3", "__db_env", "__own", "__exit", "__notify"} {
+	for _, name := range []string{"__gmpz_set_si", "__gmp_printf", "__gmpn_add_n", "udivti3", "__db_env", "__own", "__exit", "__notify", "__gettc", "__nextdi", "__getsc", "__subdi", "__fixdi", "__powersf2"} {
 		if ofCompiler(name) {
 			t.Errorf("%s does not belong to the compiler", name)
 		}
 	}
 }
 
-// TestArchived reads the first part of an archive, and nothing of what is no such part.
-func TestArchived(t *testing.T) {
-	head := func(name string, size int) string {
-		return fmt.Sprintf("!<arch>\n%-16s%-12d%-6d%-6d%-8s%-10d`\n", name, 0, 0, 0, "0", size)
-	}
-	names := "__mmap\x00mmap\x00"
-	list := "\x00\x00\x00\x02" + "\x00\x00\x01\x00" + "\x00\x00\x02\x00" + names
-	if got, want := archived(head("/", len(list))+list+"more"), []string{"__mmap", "mmap"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("got %q, want %q", got, want)
-	}
-	for _, text := range []string{"", "!<arch>\n", head("/", 400) + list, head("/", 2) + list, head("a.o/", len(list)) + list, head("/", len(list)) + "\xff" + list[1:], head("/", len(list))} {
-		if got := archived(text); len(got) > 0 {
-			t.Errorf("%q: got %q", text, got)
-		}
-	}
-}
-
 // TestRawNames writes the names of files as they are, and leaves alone what is no name of a file.
 func TestRawNames(t *testing.T) {
-	text := "# 1 \"/p/jos\\303\\251/a.c\" 2\nchar s[] = \"\\303\\251\";\n# 7 \"/p/a\\\\303\\\"\\001.h\" 1 3\n #pragma x \"\\303\"\n# 2 \"/p/a.c\"\nint i;\n"
-	want := "# 1 \"/p/jos\xc3\xa9/a.c\" 2\nchar s[] = \"\\303\\251\";\n# 7 \"/p/a\\\\303\\\"\\001.h\" 1 3\n #pragma x \"\\303\"\n# 2 \"/p/a.c\"\nint i;\n"
-	if got := rawNames(text); got != want {
+	text := "# 1 \"/p/jos\\303\\251/a.c\" 2\nchar s[] = \"\\303\\251\";\n# 7 \"/p/a\\\\303\\\"\\001\\351.h\" 1 3\n #pragma x \"\\303\"\n# 2 \"/p/a.c\"\nint i;\n"
+	want := "# 1 \"/p/jos\xc3\xa9/a.c\" 2\nchar s[] = \"\\303\\251\";\n# 7 \"/p/a\\\\303\\\"\\001\xe9.h\" 1 3\n #pragma x \"\\303\"\n# 2 \"/p/a.c\"\nint i;\n"
+	from := []string{"/p/jos\xc3\xa9/a.c", "/p/a\\303\"\x01\xe9.h"}
+	if got := rawNames(text, from); got != want {
 		t.Errorf("got\n%q, want\n%q", got, want)
 	}
-	for _, text := range []string{"", "# 1 \"\\303", "# 1 \"\\", "int i;"} {
-		if got := rawNames(text); len(got) > len(text) {
+	// A string that goes over many lines may have one that looks like these.
+	for _, text := range []string{"", "# 1 \"\\303", "# 1 \"\\", "int i;", "# 1 \\303\\251 \"\\351\" end\n", "# 1 \"\\351\"\n", "# x \"/p/jos\\303\\251/a.c\"\n", "# 1 \"/p/jos\\303\\251/a.c\" z\n"} {
+		if got := rawNames(text, from); got != text {
 			t.Errorf("%q: got %q", text, got)
 		}
 	}
@@ -395,8 +380,13 @@ extern int sscanf (const char *s, ...) __asm__ ("" "__isoc99_sscanf") ;
 extern int abs (int __x) __attribute__ ((__nothrow__ ));
 extern char *stdout_name; extern int own_name;
 extern int field (int environ, int other);
+struct state { int state; char state2[4]; } ; enum { state3 = '(' , state4 = '\"' };
+static __inline int body (void) { return own(3) + state; }
+extern int (*state5) (int), *state6;
+extern void (*signal (int __sig, void (*__handler) (int))) (int);
 # 2 "/p/a.c" 2
 # 1 "/p/a.h" 1
+# 12 "/home/dev/parser.y"
 int own(int n);
 int abs(int n);
 # 2 "/p/a.h" 3
@@ -411,8 +401,12 @@ int f(int n) { return abs(n) + own(n) + other(n); }
 	for _, name := range []string{"abs", "own", "other", "__isoc99_sscanf"} {
 		uses = append(uses, cSymbol{name: name, form: "(i32) -> i32"})
 	}
-	uses = append(uses, cSymbol{name: "stdout_name"})
-	if got, want := takenFrom(mir.Program{Root: root}, text, uses), []string{"__isoc99_sscanf", "abs", "stdout_name"}; !reflect.DeepEqual(got, want) {
+	uses = append(uses, cSymbol{name: "signal", form: "(i32, ptr) -> ptr"})
+	for _, name := range []string{"stdout_name", "state", "state2", "state3", "state5", "state6"} {
+		uses = append(uses, cSymbol{name: name})
+	}
+	from := []string{root + "/a.c", "/usr/include/stdlib.h", root + "/a.h", root + "/q\".h"}
+	if got, want := takenFrom(mir.Program{Root: root}, text, from, uses), []string{"__isoc99_sscanf", "abs", "stdout_name", "state5", "state6", "signal"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

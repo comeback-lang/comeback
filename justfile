@@ -78,7 +78,7 @@ sanitize shard="": build
 # says about a library that cannot be put into one. Needs musl; skipped with a message where it is
 # missing (CB_STATIC=required fails then).
 static shard="": build
-    CB_SHARD="{{shard}}" CB_STATIC="${CB_STATIC:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestStatic|TestStaticPrograms)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_STATIC="${CB_STATIC:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestStatic|TestStaticCFiles|TestStaticPrograms)$' -count=1 -timeout 30m -v
 
 # Every run case built so that its checks fail in turn, and run once for each: what a
 # panic leaves behind on every way through a program, under AddressSanitizer and its leak
@@ -102,7 +102,7 @@ stress seconds="60": build
 # layout of its module. Needs wasi-libc, lld and clang's compiler runtime for wasm32,
 # and Node; skipped with a message where they are missing (CB_WASI=required fails then).
 wasi shard="": build
-    CB_SHARD="{{shard}}" CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -timeout 30m -v
+    CB_SHARD="{{shard}}" CB_WASI="${CB_WASI:-1}" CB_BIN="{{justfile_directory()}}/{{bin}}" go test ./tests -run '^(TestWasi|TestWasiCFiles|TestWasiLimits|TestWasiModule|TestWasiExternMismatch)$' -count=1 -timeout 30m -v
 
 # The model of the ownership rules in Lean, under proof/: builds it, which checks every
 # proof, then fails on any axiom beyond Lean's own three, which a sorry, an axiom the

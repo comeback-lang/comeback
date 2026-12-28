@@ -314,7 +314,7 @@ var unsafeRules = []rule{
 	{
 		section: directives,
 		rule:    "Milestone 11, decision 17: the `.c` files in the directory of a package are compiled with it, those for the system and the processor of the target; they read the files of the program and the headers of the system, hold no assembly and no option for the linker, define no name that the rest of the program has, and what they define is compared with its declaration",
-		runs:    []use{{"c_file_with_weak_function", "println(int(größe(20)), int(fallback()))"}, {"c_files_in_packages", "extern func mixed(a c.schar, b c.uchar, s c.short, u c.ushort, l c.long, x c.longlong, f c.float, d c.double) c.double"}, {"c_files_in_packages", "println(calc.Area(6, 7), calc.Calls(), calc.System())"}},
+		runs:    []use{{"c_files_beside_the_system", "println(parser.Parse())"}, {"c_file_with_weak_function", "println(int(größe(20)), int(fallback()))"}, {"c_files_in_packages", "extern func mixed(a c.schar, b c.uchar, s c.short, u c.ushort, l c.long, x c.longlong, f c.float, d c.double) c.double"}, {"c_files_in_packages", "println(calc.Area(6, 7), calc.Calls(), calc.System())"}},
 		fails: []string{"c_file_with_mistakes", "c_file_with_header_that_is_not_there", "c_file_reads_elsewhere", "c_file_holds_assembly", "c_symbol_defined_twice", "extern_differs_from_c_file", "c_file_in_package_without_extern", "c_file_with_a_name_that_is_refused",
 			"c_file_reads_by_macro", "c_file_with_line_directive", "c_symbol_of_the_system", "c_symbol_taken_from_the_system", "c_function_called_in_another_way",
 			"c_file_embeds_a_missing_file", "c_symbol_with_a_version", "c_symbol_of_the_compiler", "c_symbol_that_clang_calls"},

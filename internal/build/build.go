@@ -724,9 +724,16 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		}
 	}
 
-	file, diags = disagreements(program, file, ir, made, opts.Target.System, reserved(opts, clang, musl, made))
-	if len(diags) > 0 {
-		return file, diags
+	if len(made) > 0 {
+		object, err := host.ReadFile(objectPath)
+		if err != nil {
+			return file, fileError("cannot read `"+objectPath+"`", err)
+		}
+		own := namesOf(object)
+		file, diags = disagreements(program, file, ir, own, made, opts.Target, reserved(opts, clang, musl, made, own.asks))
+		if len(diags) > 0 {
+			return file, diags
+		}
 	}
 	objects := []string{objectPath}
 	for _, c := range made {

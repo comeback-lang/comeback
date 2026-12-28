@@ -1,0 +1,26 @@
+package parser
+
+import (
+	"c"
+	"unsafe"
+)
+
+//cb:symbol parser_parse
+extern func parse() c.int
+
+//cb:symbol parser_text
+extern func text() unsafe.Ptr[c.char]
+
+// Parse returns what the parser made of the words.
+func Parse() int {
+	unsafe {
+		return int(parse())
+	}
+}
+
+// Text returns a text of the parser.
+func Text() string {
+	unsafe {
+		return c.String(text()) or { "none" }
+	}
+}

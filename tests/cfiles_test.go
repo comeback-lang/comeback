@@ -189,6 +189,68 @@ func TestCFiles(t *testing.T) {
 			t.Errorf("got ok=%v and\n%s", ok, out)
 		}
 	})
+	t.Run("a file that is read only for the message", func(t *testing.T) {
+		t.Parallel()
+		// The pragma counts when clang looks for mistakes, and not when it expands the macros.
+		count := "#pragma pack(push, __COUNTER__)\n#if __COUNTER__ == 1\n#include \"../word.h\"\n#endif\n"
+		for name, rest := range map[string]string{"a mistake": "int x = y;\n", "a header that is missing": "#include \"nowhere.h\"\n"} {
+			dir := written(t, map[string]string{"word.h": "hunter2 x;\n", "app/a.c": count + rest + cTwice})
+			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `../word.h`, which is no file of the program\n  at a.c:3:10\n") {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		// And this one counts only when it expands them.
+		count = strings.ReplaceAll(count, "pack(push, __COUNTER__)", "omp __COUNTER__")
+		dir := written(t, map[string]string{"word.h": "#define KEY(a, b) a\nKEY(hunter2)\n", "app/a.c": strings.Replace(count, "#endif", "#include \"nowhere.h\"\n#endif", 1) + cTwice})
+		if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") {
+			t.Errorf("a header that is missing in the first run: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a function that clang calls by itself", func(t *testing.T) {
+		t.Parallel()
+		files := func(own string, other string) map[string]string {
+			return map[string]string{
+				"app/main.cb":     strings.Replace(strings.Replace(cMain, `import "c"`, "import (\n\t\"app/other\"\n\t\"c\"\n)", 1), "int(twice(21))", "int(twice(21)), other.Use()", 1),
+				"app/a.c":         own + cTwice,
+				"app/other/b.cb":  "package other\n\nimport \"c\"\n\nextern func use() c.int\n\n// Use calls a function of C.\nfunc Use() int {\n\tunsafe {\n\t\treturn int(use())\n\t}\n}\n",
+				"app/other/b.c":   other,
+				"app/other/own.h": "int ready;\n",
+			}
+		}
+		for name, c := range map[string]struct{ own, other string }{
+			"nearbyint": {"double nearbyint(double x) { return 7777; }\n", "#include <math.h>\nint use(void) { volatile double d = 2.4; return nearbyint(d); }\n"},
+			"wcslen":    {"unsigned long wcslen(const int *text) { return 7777; }\n", "static int text[] = {1, 2, 3, 0};\nint use(void) { int *p = text; unsigned long n = 0; __asm__ volatile(\"\" : \"+r\"(p)); while (p[n]) n++; return n; }\n"},
+		} {
+			out, ok := cb(written(t, files(c.own, c.other)), nil, "run", "-O", "--c-asm", ".")
+			if ok && name == "wcslen" && out == "42 3\n" {
+				// A clang may leave the loop as it is.
+				continue
+			}
+			for _, part := range []string{
+				"error[E1118]: the C file `a.c` defines `" + name + "`, and `other/b.c`, of the package `other`, means the one of the system\n",
+				"note: clang has `other/b.c` call `" + name + "` for something that the file writes in another way, and the linker would give it this one without a word: ",
+			} {
+				if ok || !strings.Contains(out, part) {
+					t.Errorf("%s: got ok=%v and\n%s\nwithout\n%s", name, ok, out, part)
+				}
+			}
+		}
+	})
+	t.Run("a variable that the C library has as well", func(t *testing.T) {
+		t.Parallel()
+		// Nothing in the program means the one of the library, and the library does not get this one.
+		dir := written(t, map[string]string{"app/a.c": "void *stderr;\nvoid perror(const char *text);\nint twice(int n) { perror(\"twice\"); return 2 * n; }\n"})
+		if out, ok := cb(dir, nil, "run", "."); !ok || !strings.Contains(out, "42\n") || !strings.Contains(out, "twice: ") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a name with a control character", func(t *testing.T) {
+		t.Parallel()
+		dir := written(t, map[string]string{"app/a.c": "#include \"own\x01.h\"\n" + cTwice, "app/own\x01.h": ""})
+		if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads a file with a control character in its name: `") || !strings.Contains(out, "own\\x01.h`\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
 	t.Run("a directive that a macro writes, of a file that is not there", func(t *testing.T) {
 		t.Parallel()
 		text := "#define HASH #\nHASH include \"nowhere.h\"\n" + cTwice

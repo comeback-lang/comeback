@@ -7069,6 +7069,10 @@ program has from its system, whether or not the program calls it: malloc and the
 around it, those with which a program starts and ends, such as _start, and those that find
 the way through the stack, such as _Unwind_RaiseException.
 
+The C library becomes a part of a static program and of a module for WebAssembly, and its
+functions call each other by their names. There no C file defines one that the library
+needs, such as the vsnprintf that is behind snprintf.
+
 Write static in front of a function that only its file uses, and begin the names of the
 others with that of the package:
 

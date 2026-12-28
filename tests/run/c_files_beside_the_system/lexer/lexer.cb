@@ -1,0 +1,13 @@
+package lexer
+
+import "c"
+
+//cb:symbol lexer_state
+extern func state() c.int
+
+// State returns how often the lexer was asked for a word.
+func State() int {
+	unsafe {
+		return int(state())
+	}
+}

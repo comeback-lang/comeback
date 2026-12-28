@@ -33,6 +33,8 @@ type cObject struct {
 	path    string // the object file
 	symbols []cSymbol
 	taken   []string // the names that the file uses and that a header of the system declares
+	written []string // the names that clang has it use, and that the file does not name
+	asks    []string // every name that the object asks of others
 }
 
 // takenAway has the environment variables that would have clang read or write files that no one named
@@ -44,6 +46,9 @@ var takenAway = []string{"CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_
 func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 	args := []string{"-std=gnu17", "-w", "-fno-color-diagnostics", "-fno-autolink", "-fno-diagnostics-show-option",
 		"-fno-crash-diagnostics",
+		// What a C file defines is for the program, and no library that is loaded with it gets it in the
+		// place of its own: glibc would write to a `stdout` that the program defines.
+		"-fvisibility=hidden",
 		"-ffile-compilation-dir=.", "-ffile-prefix-map=" + root + string(filepath.Separator) + "=",
 		"-Wno-builtin-macro-redefined", `-D__DATE__="redacted"`, `-D__TIME__="redacted"`, `-D__TIMESTAMP__="redacted"`}
 	if opts.Target.System == "linux" {
@@ -115,19 +120,28 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 				continue
 			}
 		}
+		if missing {
+			// The list is that of another run, and a file can tell the two apart.
+			out.Stderr = ""
+		}
 		if failed && err == nil && !readable {
 			diags = append(diags, gaveUp(f, CommandLine(clang.Path, asked), ""))
 			continue
 		}
 		if failed {
-			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err)...)
+			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err, base+".s")...)
 			continue
 		}
 		text, err := host.ReadFile(base + ".i")
 		if err != nil {
 			return []cObject{}, files.file, fileError("cannot read `"+base+".i`", err)
 		}
-		if raw := rawNames(text); raw != text {
+		rule, err := host.ReadFile(list)
+		if err != nil {
+			return []cObject{}, files.file, fileError("cannot read `"+list+"`", err)
+		}
+		from := filesRead(rule)
+		if raw := rawNames(text, from); raw != text {
 			text = raw
 			if err := host.WriteFile(base+".i", text); err != nil {
 				return []cObject{}, files.file, fileError("cannot write `"+base+".i`", err)
@@ -147,7 +161,8 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			if err := host.WriteFile(object.path, code); err != nil {
 				return []cObject{}, files.file, fileError("cannot write `"+object.path+"`", err)
 			}
-			object.symbols, object.taken = unlisted(listed)
+			object.symbols, object.taken, object.written = unlisted(listed)
+			object.asks = namesOf(code).asks
 			made = append(made, object)
 			continue
 		}
@@ -175,7 +190,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			out.Stderr = ""
 		}
 		if failed {
-			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err)...)
+			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err, base+".s")...)
 			continue
 		}
 		ir, err := host.ReadFile(base + ".ll")
@@ -196,9 +211,14 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		if err != nil || out.Code != 0 {
 			return []cObject{}, files.file, clangFailed(opts, clang, asked, out, err, "", program)
 		}
-		object.symbols, object.taken = read.symbols, takenFrom(program, text, read.uses)
-		if code, err := host.ReadFile(object.path); err == nil && kept.dir != "" {
-			kept.keep(key, packed(listed(object.symbols, object.taken), code), maxObjects)
+		code, err := host.ReadFile(object.path)
+		if err != nil {
+			return []cObject{}, files.file, fileError("cannot read `"+object.path+"`", err)
+		}
+		object.symbols, object.taken = read.symbols, takenFrom(program, text, from, read.uses)
+		object.written, object.asks = writtenBy(code, read), namesOf(code).asks
+		if kept.dir != "" {
+			kept.keep(key, packed(listed(object.symbols, object.taken, object.written), code), maxObjects)
 		}
 		made = append(made, object)
 	}
@@ -209,7 +229,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 // and its macros expanded. The number at the start is that of the way in which its names are written with
 // it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C 2 ", identity, args, text))
+	return sha256.Sum(objectText("C 3 ", identity, args, text))
 }
 
 // pages is the files that messages show: those of the program and, after them, files of C.
@@ -332,22 +352,44 @@ func placeOf(text string) (string, int, int) {
 
 // refused reports what clang finds wrong with a C file, where it is. asked are the arguments of the run
 // that failed, and out and err what came of it. The file itself is given to clang once more for that:
-// what failed may have been the text with its macros expanded, where the places are others.
-func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, program mir.Program, f mir.CFile, asked []string, out host.Output, err error) []diag.Diagnostic {
+// what failed may have been the text with its macros expanded, where the places are others. It says which
+// files it reads for that as well, in list, since a file can have clang read others in each run:
+// `__COUNTER__` counts what one run looks at and another does not.
+func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, program mir.Program, f mir.CFile, asked []string, out host.Output, err error, list string) []diag.Diagnostic {
 	if err != nil {
 		return clangFailed(opts, clang, asked, out, err, "", program)
 	}
 	if missing := missingForWASI(opts, clang); len(missing) > 0 {
 		return missing
 	}
-	again, err := host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-fsyntax-only", "-fno-caret-diagnostics", f.Path}))
+	look := joined(flags, []string{"-v", "-fsyntax-only", "-fno-caret-diagnostics",
+		"-Xclang", "-dependency-file", "-Xclang", list, "-Xclang", "-MT", "-Xclang", "x", "-Xclang", "-sys-header-deps"})
+	again, err := host.RunWithout(takenAway, clang.Path, joined(look, []string{f.Path}))
 	if err != nil {
 		return clangFailed(opts, clang, asked, out, err, "", program)
+	}
+	missing := !host.Exists(list)
+	if missing {
+		// A header is not there, and with this clang goes on behind it in the same way and gives the list.
+		host.RunWithout(takenAway, clang.Path, joined(look, []string{"-Xclang", "-MG", f.Path}))
+	}
+	if !host.Exists(list) {
+		return []diag.Diagnostic{gaveUp(f, CommandLine(clang.Path, asked), "")}
+	}
+	if found := p.readElsewhere(opts, program, f, again.Stderr, list, missing); len(found) > 0 {
+		return found
 	}
 	diags := []diag.Diagnostic{}
 	reached := map[source.Span]bool{}
 	follows := false
-	for _, m := range mistakes(again.Stderr) {
+	said := mistakes(behindFolders(again.Stderr))
+	if missing {
+		plain, err := host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-fsyntax-only", "-fno-caret-diagnostics", f.Path}))
+		if rule, wrong := host.ReadFile(list); err == nil && wrong == nil {
+			said = joinedMistakes(notThere(mistakes(plain.Stderr), filesRead(rule)), said)
+		}
+	}
+	for _, m := range said {
 		if m.note {
 			if len(diags) == 0 || follows {
 				continue
@@ -373,6 +415,40 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 	return diags
 }
 
+// notThere returns the mistakes about a file of `#embed` that is missing. clang says nothing of one where
+// it lists what it reads, so they come from a run without a list, and nothing else of that run is shown.
+// read has the list, with the files that are missing in it.
+func notThere(said []cMistake, read []string) []cMistake {
+	found := []cMistake{}
+	for _, m := range said {
+		name, _, missing := strings.Cut(strings.TrimPrefix(m.text, "'"), "' file not found")
+		listed := false
+		for _, path := range read {
+			listed = listed || path == name
+		}
+		if missing && listed {
+			found = append(found, m)
+		}
+	}
+	return found
+}
+
+// joinedMistakes returns the first list with what the second one says of other places.
+func joinedMistakes(first []cMistake, second []cMistake) []cMistake {
+	all := []cMistake{}
+	all = append(all, first...)
+	for _, m := range second {
+		known := false
+		for _, other := range first {
+			known = known || m.path == other.path && m.line == other.line && m.text == other.text
+		}
+		if !known {
+			all = append(all, m)
+		}
+	}
+	return all
+}
+
 // gaveUp returns the message about a C file that clang fails on without a word about its text, as it
 // does where clang itself has a defect. said is what it wrote, behind the folders it looks in, or nothing
 // where cb does not know which files clang read: it may show a piece of any of them.
@@ -387,9 +463,7 @@ func gaveUp(f mir.CFile, command string, said string) diag.Diagnostic {
 	if said == "" {
 		d.Notes = append(d.Notes, "what clang wrote is not shown here: clang does not say which files it read for that, and a message of it can hold a piece of any file")
 	}
-	if _, behind, listed := strings.Cut(said, "\nEnd of search list.\n"); listed {
-		said = behind
-	}
+	said = behindFolders(said)
 	const most = 4
 	lines := strings.Split(strings.TrimSpace(said), "\n")
 	for i, line := range lines {
@@ -402,6 +476,14 @@ func gaveUp(f mir.CFile, command string, said string) diag.Diagnostic {
 		}
 	}
 	return d
+}
+
+// behindFolders returns what clang writes behind the folders in which it looks for headers.
+func behindFolders(said string) string {
+	if _, behind, listed := strings.Cut(said, "\nEnd of search list.\n"); listed {
+		return behind
+	}
+	return said
 }
 
 // place returns where in the files of the program a mistake is. One in a header of the system is

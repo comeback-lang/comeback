@@ -175,6 +175,41 @@ func main() {
 	}
 }
 
+// TestEveryFunctionOfCIsKept compiles a program that starts goroutines, and prints and reads numbers. No C
+// file may define a function of the C library that cb calls in it.
+func TestEveryFunctionOfCIsKept(t *testing.T) {
+	text := `package main
+
+func main() {
+	words := make(chan float64, 2)
+	go func() {
+		words <- 1.5
+	}()
+	m := map[string]float64{"one": <-words or { 0 }}
+	println(m["one"] or { 0 })
+}
+`
+	for name, on := range everyTarget() {
+		if on.WASI {
+			// It has no goroutines yet.
+			continue
+		}
+		kept := map[string]bool{}
+		for _, symbol := range inAnyProgram(on) {
+			kept[symbol] = true
+		}
+		read := readIR(irFor(t, text, on), on.System)
+		if len(read.uses) < 5 {
+			t.Errorf("%s: the program calls only %d functions of C", name, len(read.uses))
+		}
+		for _, s := range read.uses {
+			if !kept[s.name] && ofSystem(s.name) == "" {
+				t.Errorf("%s: a C file may define %s, which cb uses", name, s.name)
+			}
+		}
+	}
+}
+
 // TestAFunctionOfCIsCalledInPlace reads how the function that stands for a function of
 // C is defined: it is always inlined, so that a declaration no call uses asks the
 // linker for nothing, and the number of the last error is read where each C library

@@ -2,6 +2,7 @@ package build
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
@@ -206,6 +207,20 @@ func misspelt(program mir.Program, path string, looked map[string]bool) (string,
 	return "", nil
 }
 
+// visible returns a path in which each control character is written with its number: `\x1b`. A tab is
+// none that anything here stumbles over, and the end of a line is the matter of misspelt.
+func visible(path string) string {
+	out := ""
+	for i := 0; i < len(path); i++ {
+		if b := path[i]; (b < ' ' || b == 0x7f) && b != '\t' && b != '\n' {
+			out += "\\x" + strconv.FormatUint(uint64(b)+0x100, 16)[1:]
+			continue
+		}
+		out += path[i : i+1]
+	}
+	return out
+}
+
 // readElsewhere reports each file that a C file reads and that belongs neither to the program nor to
 // the system. A package comes from anyone, and could put any file of the machine that builds it into
 // the program. said is what clang wrote, and rule the file with the list of what it read. The list may
@@ -233,6 +248,15 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 	diags := []diag.Diagnostic{}
 	looked := map[string]bool{}
 	for _, path := range filesRead(text) {
+		if shown := visible(path); shown != path {
+			return []diag.Diagnostic{{
+				Code:      diag.CFileReads,
+				Message:   "the C file `" + f.Shown + "` reads a file with a control character in its name: `" + shown + "`",
+				Unlocated: true,
+				Notes:     []string{"clang names the file in what it makes of the C file, and does not understand such a name when it reads that"},
+				Help:      []string{"give it a name of letters, digits and signs"},
+			}}
+		}
 		name, err := misspelt(program, path, looked)
 		if err != nil {
 			return fileError("cannot read a directory on the way to `"+path+"`", err)
@@ -342,18 +366,23 @@ func namedLater(text string) string {
 
 // rawNames writes the bytes outside of ASCII in the names of files as they are, in the lines of a text of
 // C with its includes expanded that say where the next line comes from: `# 1 "/home/jos\303\251/a.c"`.
-// clang writes them so, and refuses them when it reads the text again.
-func rawNames(text string) string {
+// clang writes them so, and refuses them when it reads the text again. from has the files that it read: no
+// other line of the text is meant, such as one in a string that goes over many lines.
+func rawNames(text string, from []string) string {
+	wasRead := map[string]bool{}
+	for _, path := range from {
+		wasRead[path] = true
+	}
 	var out strings.Builder
-	from := 0
+	last := 0
 	for at := 0; at < len(text); {
 		end := strings.IndexByte(text[at:], '\n')
 		if end < 0 {
 			end = len(text) - at
 		}
 		line := text[at : at+end]
-		if strings.HasPrefix(line, "# ") && strings.Contains(line, "\\") {
-			out.WriteString(text[from:at])
+		if path, is := markedFile(line); is && strings.Contains(line, "\\") && wasRead[path] {
+			out.WriteString(text[last:at])
 			for i := 0; i < len(line); i++ {
 				if line[i] != '\\' || i+1 == len(line) {
 					out.WriteString(line[i : i+1])
@@ -367,14 +396,14 @@ func rawNames(text string) string {
 				out.WriteString(line[i : i+2])
 				i++
 			}
-			from = at + end
+			last = at + end
 		}
 		at += end + 1
 	}
-	if from == 0 {
+	if last == 0 {
 		return text
 	}
-	out.WriteString(text[from:])
+	out.WriteString(text[last:])
 	return out.String()
 }
 
@@ -394,22 +423,32 @@ func octal(text string) (byte, bool) {
 }
 
 // markedFile returns the file that a line such as `# 12 "/usr/include/stdlib.h" 1 3 4` names, of which the
-// next line is.
-func markedFile(line string) string {
-	start, end := strings.IndexByte(line, '"'), strings.LastIndexByte(line, '"')
-	if start < 0 || start == end {
-		return ""
+// next line is, and reports whether the line is one of these: a number, a name in quotes, and numbers.
+func markedFile(line string) (string, bool) {
+	rest, is := strings.CutPrefix(line, "# ")
+	number, rest, quoted := strings.Cut(rest, " \"")
+	if !is || !quoted || number == "" || strings.Trim(number, "0123456789") != "" {
+		return "", false
 	}
-	name := line[start+1 : end]
+	end := closing(rest, '"')
+	if end == len(rest) || strings.Trim(rest[end+1:], " 1234") != "" {
+		return "", false
+	}
+	name := rest[:end]
 	if !strings.Contains(name, "\\") {
-		return name
+		return name, true
 	}
-	out := ""
+	var out strings.Builder
 	for i := 0; i < len(name); i++ {
 		if name[i] == '\\' && i+1 < len(name) {
+			if b, is := octal(name[i+1:]); is {
+				out.WriteByte(b)
+				i += 3
+				continue
+			}
 			i++
 		}
-		out += name[i : i+1]
+		out.WriteString(name[i : i+1])
 	}
-	return out
+	return out.String(), true
 }

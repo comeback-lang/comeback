@@ -1,4 +1,4 @@
-error[E1118]: the C file `fail/c_symbol_defined_twice/calc/calc.c` defines `getpid`, which other code of the program calls as well
+error[E1118]: the C file `fail/c_symbol_defined_twice/calc/calc.c` defines `getpid`, which other code of the program uses as well
   at fail/c_symbol_defined_twice/calc/calc.c:8:5
    |
  8 | int getpid(void) { return 1; }
@@ -12,7 +12,7 @@ note: the linker would give that package the function of this file without a wor
 help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `calc_getpid`
 help: or, where the other package means this function, declare it in the package `calc` alone, and call it through that
 
-error[E1118]: the C file `fail/c_symbol_defined_twice/calc/calc.c` defines `twice`, which other code of the program calls as well
+error[E1118]: the C file `fail/c_symbol_defined_twice/calc/calc.c` defines `twice`, which other code of the program uses as well
   at fail/c_symbol_defined_twice/calc/calc.c:14:5
    |
 14 | int twice(int n)
@@ -39,13 +39,13 @@ error[E1118]: `twice` is defined in two C files, `fail/c_symbol_defined_twice/ca
 note: what a C file defines without `static` has one name for the whole program, and one meaning: of two the linker refuses the second, or takes one and leaves the other out without a word
 help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main_twice`
 
-error[E1118]: the C file `fail/c_symbol_defined_twice/twice.c` defines `write`, which other code of the program calls as well
+error[E1118]: the C file `fail/c_symbol_defined_twice/twice.c` defines `write`, which other code of the program uses as well
   at fail/c_symbol_defined_twice/twice.c:8:9
   |
 8 | ssize_t write(int file, const void *text, size_t length) {
   |         ^^^^^ this one is the function of the whole program
   |
-note: cb may call the `write` of the C library in any program, and the linker would give it this one without a word
+note: cb may use the `write` of the C library in any program, and the linker would give it this one without a word
 help: where only this file uses it, make it `static`; otherwise give it a name of its own, such as `main_write`
 
 error[E1118]: the C file `fail/c_symbol_defined_twice/twice.c` defines `main`, which a program has already

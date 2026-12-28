@@ -1,0 +1,15 @@
+package main
+
+import (
+	"beside/lexer"
+	"beside/parser"
+)
+
+// The files of C below look like some that cb refuses: a variable that is called as a field of a header of
+// the system is, a file that a tool wrote and that names where it came from, a text with a line that
+// looks like one of the preprocessor, and names close to those that belong to the compiler.
+func main() {
+	println(parser.Parse())
+	println(parser.Text())
+	println(lexer.State())
+}
