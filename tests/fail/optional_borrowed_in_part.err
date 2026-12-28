@@ -1,0 +1,139 @@
+error[E0502]: `h.dot.arr` reads from `h.dot`, which may be absent
+  at fail/optional_borrowed_in_part.cb:38:11
+   |
+38 |     part := &h.dot.arr[0:1]
+   |              ^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `h.dot or { ... }` gives a value to use in its place, and `if v := &h.dot { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+38 |     part := &(h.dot or return).arr[0:1]
+   |              +      ++++++++++
+
+error[E0502]: `h.dot.arr` reads from `h.dot`, which may be absent
+  at fail/optional_borrowed_in_part.cb:43:8
+   |
+43 |     fill(&h.dot.arr[0:1])
+   |           ^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `h.dot or { ... }` gives a value to use in its place, and `if v := &h.dot { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+43 |     fill(&(h.dot or return).arr[0:1])
+   |           +      ++++++++++
+
+error[E0502]: `h.dot.next` reads from `h.dot`, which may be absent
+  at fail/optional_borrowed_in_part.cb:47:11
+   |
+47 |     next := &h.dot.next or { return none }
+   |              ^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `h.dot or { ... }` gives a value to use in its place, and `if v := &h.dot { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+47 |     next := &(h.dot or return).next or { return none }
+   |              +      ++++++++++
+
+error[E0502]: `h.table["a"].x` reads from `h.table["a"]`, which may be absent
+  at fail/optional_borrowed_in_part.cb:53:8
+   |
+53 |     bump(&h.table["a"].x)
+   |           ^^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: reading a map yields an optional, because the key may be missing
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `h.table["a"] or { ... }` gives a value to use in its place, and `if v := &h.table["a"] { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+53 |     bump(&(h.table["a"] or return).x)
+   |           +             ++++++++++
+
+error[E0502]: `h.held.(Dot).x` reads from `h.held.(Dot)`, which may be absent
+  at fail/optional_borrowed_in_part.cb:57:8
+   |
+57 |     bump(&h.held.(Dot).x)
+   |           ^^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: a type assertion yields an optional, because the value may hold another type
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `h.held.(Dot) or { ... }` gives a value to use in its place, and `if v := &h.held.(Dot) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+57 |     bump(&(h.held.(Dot) or return).x)
+   |           +             ++++++++++
+
+error[E0502]: `h.Lend().dot.arr` reads from `h.Lend().dot`, which may be absent
+  at fail/optional_borrowed_in_part.cb:62:21
+   |
+62 |     for _, e := range &h.Lend().dot.arr {
+   |                        ^^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &h.Lend().dot or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h.Lend().dot { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `h.See().dot.x` reads from `h.See().dot`, which may be absent
+  at fail/optional_borrowed_in_part.cb:69:8
+   |
+69 |     x := &h.See().dot.x
+   |           ^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &h.See().dot or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h.See().dot { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `h.See().dot.next` reads from `h.See().dot`, which may be absent
+  at fail/optional_borrowed_in_part.cb:74:14
+   |
+74 |     if next := &h.See().dot.next {
+   |                 ^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &h.See().dot or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h.See().dot { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `h.Lend().held.(Dot).x` reads from `h.Lend().held.(Dot)`, which may be absent
+  at fail/optional_borrowed_in_part.cb:81:8
+   |
+81 |     x := &h.Lend().held.(Dot).x
+   |           ^^^^^^^^^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: a type assertion yields an optional, because the value may hold another type
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &h.Lend().held.(Dot) or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h.Lend().held.(Dot) { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `h.Lend().held.(Dot).x` reads from `h.Lend().held.(Dot)`, which may be absent
+  at fail/optional_borrowed_in_part.cb:83:8
+   |
+83 |     bump(&h.Lend().held.(Dot).x)
+   |           ^^^^^^^^^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: a type assertion yields an optional, because the value may hold another type
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &h.Lend().held.(Dot) or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &h.Lend().held.(Dot) { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `h.See().at.x` reads from `*h.See().at`, which may be absent
+  at fail/optional_borrowed_in_part.cb:87:8
+   |
+87 |     x := &h.See().at.x
+   |           ^^^^^^^^^^ `*h.See().at` is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, borrow it before this statement: `v := &(*h.See().at) or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &*h.See().at { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `made().See().dot.arr` reads from `made().See().dot`, which may be absent
+  at fail/optional_borrowed_in_part.cb:97:21
+   |
+97 |     for _, e := range &made().See().dot.arr {
+   |                        ^^^^^^^^^^^^^^^^ this is a `Dot?`: a `Dot`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to use the value where it is, write `if v := &made().See().dot { ... }`, which runs only when the value is there, and borrows it
+
+cb: found 12 errors; run `cb explain E0502` to read more about the first

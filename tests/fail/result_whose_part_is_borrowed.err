@@ -1,0 +1,89 @@
+error[E0502]: `p.count` may hold an error, but result 2 of `Both` is `int`
+  at fail/result_whose_part_is_borrowed.cb:37:18
+   |
+37 |     return p.names, p.count
+   |                     ^^^^^^^ this is an `int ! error`: an `int`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to give away a copy, borrow the value: `if v := &p.count { ... } else { ... }` runs the first block only when the value is there, and `clone(v)` copies it
+
+error[E0502]: `r` may hold an error, but the result of `rows` is `[]string`
+  at fail/result_whose_part_is_borrowed.cb:41:9
+   |
+40 | func rows(r ([]string ! error)) []string from r {
+   |           ~ `r` is declared here, as a `[]string ! error`
+41 |     return r
+   |            ^ this is a `[]string ! error`: a `[]string`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to leave the function where there is no value, say so behind the place: `r or { panic("...") }`
+help: or test for it first: `if v := &r { ... } else { ... }`, which returns `v` in the first block
+
+error[E0502]: `d.arr` reads from `d`, which may hold an error
+  at fail/result_whose_part_is_borrowed.cb:51:22
+   |
+48 | func loop(d sink (Dot ! error)) int ! error {
+   |           ~ `d` is declared here, as a `Dot ! error`
+  ...
+51 |         for _, e := range &d.arr {
+   |                            ^ this is a `Dot ! error`: a `Dot`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to use the value where it is, write `if v := &d { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+
+error[E0502]: `p.See().list.names` reads from `p.See().list`, which may hold an error
+  at fail/result_whose_part_is_borrowed.cb:60:24
+   |
+60 |     for _, name := range &p.See().list.names {
+   |                           ^^^^^^^^^^^^ this is a `List ! Torn`: a `List`, or an error of type `Torn`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `p.See().list or { ... }` gives a value to use in its place, and `if v := &p.See().list { ... } else { ... }` runs the first block only when the value is there
+help: to pass the error on to the caller, write `or return`
+   |
+60 |     for _, name := range &(p.See().list or return).names {
+   |                           +             ++++++++++
+
+error[E0502]: `d.x` reads from `d`, which may hold an error
+  at fail/result_whose_part_is_borrowed.cb:67:8
+   |
+66 | func field(d sink (Dot ! error)) int ! error {
+   |            ~ `d` is declared here, as a `Dot ! error`
+67 |     x := &d.x
+   |           ^ this is a `Dot ! error`: a `Dot`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to use the value where it is, write `if v := &d { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+
+error[E0502]: `dot.arr` reads from `dot`, which may hold an error
+  at fail/result_whose_part_is_borrowed.cb:73:11
+   |
+72 |     dot := made()
+   |     ~~~ `dot` is declared here, as a `Dot ! error`
+73 |     part := &dot.arr[0:1]
+   |              ^^^ this is a `Dot ! error`: a `Dot`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to use the value where it is, write `if v := &dot { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+help: to pass the error on to the caller, write `or return` where `dot` is declared
+   |
+72 |     dot := made() or return
+   |                   +++++++++
+
+error[E0502]: `dot.x` reads from `dot`, which may hold an error
+  at fail/result_whose_part_is_borrowed.cb:75:9
+   |
+72 |     dot := made()
+   |     ~~~ `dot` is declared here, as a `Dot ! error`
+  ...
+75 |     return dot.x + 1
+   |            ^^^ this is a `Dot ! error`: a `Dot`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `dot or { ... }` gives a value to use in its place, and `if v := dot { ... } else { ... }` runs the first block only when the value is there
+help: to pass the error on to the caller, write `or return` where `dot` is declared
+   |
+72 |     dot := made() or return
+   |                   +++++++++
+
+cb: found 7 errors; run `cb explain E0502` to read more about the first

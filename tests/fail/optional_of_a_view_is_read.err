@@ -1,0 +1,46 @@
+error[E0502]: `p.Get(0).n` reads from `p.Get(0)`, which may be absent
+  at fail/optional_of_a_view_is_read.cb:24:9
+   |
+16 | func (p Page) Get(i int) Row? from p {
+   |               ~~~ `Get` is declared to return `Row?`
+  ...
+24 |     return p.Get(0).n
+   |            ^^^^^^^^ this is a `Row?`: a `Row`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p.Get(0) or { ... }` gives a value to use in its place, and `if v := p.Get(0) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+24 |     return (p.Get(0) or return).n
+   |            +         ++++++++++
+
+error[E0502]: `p.Get(0).at` reads from `p.Get(0)`, which may be absent
+  at fail/optional_of_a_view_is_read.cb:28:9
+   |
+16 | func (p Page) Get(i int) Row? from p {
+   |               ~~~ `Get` is declared to return `Row?`
+  ...
+28 |     return p.Get(0).at[1]
+   |            ^^^^^^^^ this is a `Row?`: a `Row`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p.Get(0) or { ... }` gives a value to use in its place, and `if v := p.Get(0) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+28 |     return (p.Get(0) or return).at[1]
+   |            +         ++++++++++
+
+error[E0502]: `get(p).n` reads from `get(p)`, which may be absent
+  at fail/optional_of_a_view_is_read.cb:32:9
+   |
+32 |     return get(p).n
+   |            ^^^^^^ this is a `Row?`: a `Row`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `get(p) or { ... }` gives a value to use in its place, and `if v := get(p) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+32 |     return (get(p) or return).n
+   |            +       ++++++++++
+
+cb: found 3 errors; run `cb explain E0502` to read more about the first

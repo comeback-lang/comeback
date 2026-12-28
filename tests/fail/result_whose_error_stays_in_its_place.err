@@ -114,7 +114,7 @@ error[E0502]: `at.x` reads from `at`, which may hold an error
    |           ^^ this is a `Point ! error`: a `Point`, or an error of type `error`
    |
 note: a result is handled before its value is used: the program says what happens when it holds an error
-help: to change the value where it is, write `if v := &at { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+help: to use the value where it is, write `if v := &at { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
 help: to pass the error on to the caller, write `or return` where `at` is declared
    |
 76 |     at := place() or return

@@ -1,0 +1,83 @@
+package main
+
+// A parameter that is given to the function, and a variable, are borrowed in part behind a test:
+// an `or return` would take the value out, and the next turn of a loop would miss it. An error
+// that can be copied is passed on from behind a call that lends. A result that a function returns
+// beside a place that it lends is copied, and lends nothing.
+
+type Dot struct {
+	x    int
+	next int?
+	arr  [2]int
+}
+
+type Torn struct {
+	line int
+}
+
+func (t Torn) Error() string {
+	return "torn"
+}
+
+type List struct {
+	names []string
+}
+
+type Page struct {
+	names []string
+	count (int ! error)
+	list  (List ! Torn)
+}
+
+func (p Page) See() Page from p {
+	return p
+}
+
+func (p Page) Both() ([]string, int) from p {
+	return p.names, p.count
+}
+
+func rows(r ([]string ! error)) []string from r {
+	return r
+}
+
+func made() Dot ! error {
+	return Dot{1, none, [2]int{1, 2}}
+}
+
+func loop(d sink (Dot ! error)) int ! error {
+	sum := 0
+	for range 2 {
+		for _, e := range &d.arr {
+			sum += e
+		}
+	}
+	return sum
+}
+
+func copied(p Page) int ! Torn {
+	sum := 0
+	for _, name := range &p.See().list.names {
+		sum += len(name)
+	}
+	return sum
+}
+
+func field(d sink (Dot ! error)) int ! error {
+	x := &d.x
+	return x + 1
+}
+
+func slice() int ! error {
+	dot := made()
+	part := &dot.arr[0:1]
+	part[0] = 2
+	return dot.x + 1
+}
+
+func main() {
+	p := Page{[]string{}, 1, List{[]string{}}}
+	names, count := p.Both()
+	println(len(names), count, len(rows([]string{})))
+	println(loop(made()) or { 0 }, field(made()) or { 0 }, slice() or { 0 }, copied(p) or { 0 })
+}

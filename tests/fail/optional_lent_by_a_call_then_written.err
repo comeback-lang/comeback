@@ -8,7 +8,7 @@ error[E0502]: `s.At(0).x` reads from `s.At(0)`, which may be absent
    |     ^^^^^^^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `s.At(0) or { ... }` gives a value to use in its place, and `if v := s.At(0) { ... }` runs only when the value is there
+help: `s.At(0) or { ... }` gives a value to use in its place, and `if v := &s.At(0) { ... }` runs only when the value is there
 help: to leave the function when there is no value, write `or return`
    |
 22 |     (s.At(0) or return).x = 40

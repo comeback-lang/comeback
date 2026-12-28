@@ -1,0 +1,112 @@
+package main
+
+// A part of what may be missing is borrowed in its place, although its type can be copied: an
+// element, a slice, an entry of a map, what an `any` holds. What a call lends is borrowed the
+// same way, in a loop and in a test: for the rest of the function where a variable holds what
+// it is a part of, and otherwise for the block of a test.
+
+type Dot struct {
+	x    int
+	next int?
+	arr  [2]int
+}
+
+type Holder struct {
+	dot   Dot?
+	table map[string]Dot
+	held  any
+	at    *(Dot?)
+}
+
+func (h inout Holder) Lend() Holder from h {
+	return h
+}
+
+func (h Holder) See() Holder from h {
+	return h
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func fill(s inout []int) {
+	s[0] = 9
+}
+
+func slice(h inout Holder) {
+	part := &h.dot.arr[0:1]
+	part[0] = 9
+}
+
+func sliceLent(h inout Holder) {
+	fill(&h.dot.arr[0:1])
+}
+
+func field(h inout Holder) int? {
+	next := &h.dot.next or { return none }
+	next = 9
+	return 1
+}
+
+func entry(h inout Holder) {
+	bump(&h.table["a"].x)
+}
+
+func asserted(h inout Holder) {
+	bump(&h.held.(Dot).x)
+}
+
+func loop(h inout Holder) int? {
+	sum := 0
+	for _, e := range &h.Lend().dot.arr {
+		sum += e
+	}
+	return sum
+}
+
+func read(h Holder) int? {
+	x := &h.See().dot.x
+	return x + 1
+}
+
+func tested(h Holder) int? {
+	if next := &h.See().dot.next {
+		return next
+	}
+	return 1
+}
+
+func assertedAndLent(h inout Holder) {
+	x := &h.Lend().held.(Dot).x
+	x++
+	bump(&h.Lend().held.(Dot).x)
+}
+
+func pointed(h Holder) int? {
+	x := &h.See().at.x
+	return x + 1
+}
+
+func made() Holder {
+	return Holder{none, map[string]Dot{}, 1, new((Dot?)(none))}
+}
+
+func unnamed() int? {
+	sum := 0
+	for _, e := range &made().See().dot.arr {
+		sum += e
+	}
+	return sum
+}
+
+func main() {
+	h := made()
+	slice(&h)
+	sliceLent(&h)
+	entry(&h)
+	asserted(&h)
+	assertedAndLent(&h)
+	println(field(&h) or { 0 }, loop(&h) or { 0 }, read(h) or { 0 }, tested(h) or { 0 })
+	println(pointed(h) or { 0 }, unnamed() or { 0 })
+}

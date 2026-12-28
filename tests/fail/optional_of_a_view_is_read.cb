@@ -1,0 +1,38 @@
+package main
+
+// A call that returns a view, or nothing, gives the view itself: it lends no place, so there is
+// nothing to borrow from what it returns, and the test takes the view as it is.
+
+type Row view struct {
+	text []byte
+	n    int
+	at   [2]int
+}
+
+type Page struct {
+	buf []byte
+}
+
+func (p Page) Get(i int) Row? from p {
+	if i < 0 {
+		return none
+	}
+	return Row{p.buf, 7, [2]int{1, 2}}
+}
+
+func field(p Page) int? {
+	return p.Get(0).n
+}
+
+func element(p Page) int? {
+	return p.Get(0).at[1]
+}
+
+func throughAValue(p Page, get func(p Page) (Row?) from p) int? {
+	return get(p).n
+}
+
+func main() {
+	p := Page{[]byte{}}
+	println(field(p) or { 0 }, element(p) or { 0 })
+}
