@@ -1059,7 +1059,10 @@ func (c *checker) declaredFrom(x operand) (declUse, bool) {
 	}
 	for _, n := range c.tree.Nodes {
 		if n.Kind == syntax.NodeAssign && n.Op == syntax.Define && c.tree.ListLen(n.A) == 1 && c.tree.ListLen(n.B) == 1 && c.tree.ListAt(n.A, 0) == o.Ident {
-			return declUse{obj: obj, use: use, value: c.tree.ListAt(n.B, 0)}, true
+			// In `if v := f() { ... }` and in `switch v := a.(type) { ... }` the variable is not
+			// what the expression is.
+			value := c.tree.ListAt(n.B, 0)
+			return declUse{obj: obj, use: use, value: value}, c.info.TypeOf[c.strip(value)] == o.Type
 		}
 	}
 	return declUse{}, false
@@ -1125,6 +1128,73 @@ func (c *checker) fixAtDeclarations() {
 			fix.Text = "to leave the function when there is no value, write `or return` where `" + name + "` is declared"
 		}
 		d.Fixes = []diag.Fix{fix}
+	}
+}
+
+// noFixOfWrites takes back the fix of E0502 that stands at the use where the program writes
+// through that use, as in `(p or return).x = 4`: what an `or` yields of a place is only read,
+// and for a type that is copied it is a copy, which no method changes either. Behind a call
+// it is what the call made or lends, which may be written, so the fix stays there.
+func (c *checker) noFixOfWrites() {
+	T := &c.info.Types
+	any := false
+	for _, d := range c.diags {
+		any = any || d.Code == diag.MayBeAbsent && len(d.Fixes) == 1 && d.Fixes[0].Span == d.Primary.Span
+	}
+	if !any {
+		return
+	}
+	written := map[source.Span]bool{}
+	for _, n := range c.tree.Nodes {
+		switch {
+		case n.Kind == syntax.NodeAssign && n.Op != syntax.Define:
+			for i := 0; i < c.tree.ListLen(n.A); i++ {
+				c.writtenThrough(c.tree.ListAt(n.A, i), written)
+			}
+		case n.Kind == syntax.NodeIncDec:
+			c.writtenThrough(n.A, written)
+		case n.Kind == syntax.NodeCall:
+			callee := c.tree.Node(c.strip(n.A))
+			if callee.Kind != syntax.NodeSelector {
+				continue
+			}
+			t := c.info.TypeOf[c.strip(callee.A)]
+			if !c.wraps(t) || !T.IsCopy(t) || c.inside(t) == types.Invalid {
+				continue
+			}
+			if sel := T.Lookup(c.inside(t), c.tree.Name(callee.B)); sel.Kind == types.MethodSel && sel.Method.Mode == types.ModeInout {
+				c.writtenThrough(n.A, written)
+			}
+		}
+	}
+	for i := range c.diags {
+		d := &c.diags[i]
+		if d.Code == diag.MayBeAbsent && len(d.Fixes) == 1 && d.Fixes[0].Span == d.Primary.Span && written[d.Primary.Span] {
+			d.Fixes = []diag.Fix{}
+		}
+	}
+}
+
+// writtenThrough marks what a place that is written to is reached through, where that leads
+// to a variable: `p` and `p.at` for `p.at[1] = 4`.
+func (c *checker) writtenThrough(place int32, written map[source.Span]bool) {
+	through := []source.Span{}
+	at := c.strip(place)
+	for down := true; down; {
+		n := c.tree.Node(at)
+		switch {
+		case n.Kind == syntax.NodeSelector, n.Kind == syntax.NodeIndex, n.Kind == syntax.NodeUnary && n.Op == syntax.Mul:
+			through = append(through, c.span(n.A))
+			at = c.strip(n.A)
+		default:
+			down = false
+		}
+	}
+	if c.tree.Node(at).Kind != syntax.NodeIdent {
+		return
+	}
+	for _, span := range through {
+		written[span] = true
 	}
 }
 

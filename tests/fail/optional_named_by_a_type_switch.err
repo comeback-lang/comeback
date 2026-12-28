@@ -1,0 +1,17 @@
+error[E0502]: `+` needs a value on each side, and `v` may be absent
+  at fail/optional_named_by_a_type_switch.cb:8:10
+  |
+6 |     switch v := a.(type) {
+  |            ~ `v` is declared here, as an `int?`
+7 |     case int?:
+8 |         return v + 1
+  |                ^ this is an `int?`: an `int`, or nothing
+  |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `v or { ... }` gives a value to use in its place, and `if v := v { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+  |
+8 |         return (v or return) + 1
+  |                +  ++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

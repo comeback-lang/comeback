@@ -1,0 +1,64 @@
+error[E0502]: `p.x` reads from `p`, which may be absent
+  at fail/optional_written_through.cb:21:3
+   |
+20 |     if p := look(given) {
+   |        ~ `p` is declared here, as a `Point?`
+21 |         p.x = 40
+   |         ^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+
+error[E0502]: `p.at` reads from `p`, which may be absent
+  at fail/optional_written_through.cb:22:3
+   |
+20 |     if p := look(given) {
+   |        ~ `p` is declared here, as a `Point?`
+21 |         p.x = 40
+22 |         p.at[1] = 4
+   |         ^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+
+error[E0502]: `p.x` reads from `p`, which may be absent
+  at fail/optional_written_through.cb:23:3
+   |
+20 |     if p := look(given) {
+   |        ~ `p` is declared here, as a `Point?`
+  ...
+23 |         p.x++
+   |         ^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+
+error[E0502]: `p.Right` reads from `p`, which may be absent
+  at fail/optional_written_through.cb:24:3
+   |
+20 |     if p := look(given) {
+   |        ~ `p` is declared here, as a `Point?`
+  ...
+24 |         p.Right()
+   |         ^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+
+error[E0502]: `p.x` reads from `p`, which may be absent
+  at fail/optional_written_through.cb:25:11
+   |
+20 |     if p := look(given) {
+   |        ~ `p` is declared here, as a `Point?`
+  ...
+25 |         println(p.x)
+   |                 ^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `p or { ... }` gives a value to use in its place, and `if v := p { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+25 |         println((p or return).x)
+   |                 +  ++++++++++
+
+cb: found 5 errors; run `cb explain E0502` to read more about the first

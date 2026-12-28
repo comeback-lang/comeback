@@ -1,0 +1,31 @@
+package main
+
+// What an `or` yields is only read, so no `or return` is offered where the program writes
+// through the use, or calls a method that changes a copy.
+
+type Point struct {
+	x  int
+	at [3]int
+}
+
+func (p inout Point) Right() {
+	p.x++
+}
+
+func look(given Point?) ((Point?)?) {
+	return given
+}
+
+func move(given Point?) {
+	if p := look(given) {
+		p.x = 40
+		p.at[1] = 4
+		p.x++
+		p.Right()
+		println(p.x)
+	}
+}
+
+func main() {
+	move(none)
+}

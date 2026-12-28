@@ -1,0 +1,26 @@
+package main
+
+// `v` is what the test found, an optional again: an `or return` in the header would belong
+// to the optional outside, so the fix stays at the use.
+
+func find(name string) int? {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func look(name string) ((int?)?) {
+	return find(name)
+}
+
+func next(name string) int? {
+	if v := look(name) {
+		return v + 1
+	}
+	return 7
+}
+
+func main() {
+	println(next("abc") or { 0 })
+}

@@ -1,0 +1,17 @@
+error[E0502]: `s.At(0).x` reads from `s.At(0)`, which may be absent
+  at fail/optional_lent_by_a_call_then_written.cb:22:2
+   |
+14 | func (s inout Shelf) At(i int) Point? from s {
+   |                      ~~ `At` is declared to return `Point?`
+  ...
+22 |     s.At(0).x = 40
+   |     ^^^^^^^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `s.At(0) or { ... }` gives a value to use in its place, and `if v := s.At(0) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+22 |     (s.At(0) or return).x = 40
+   |     +        ++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

@@ -1,0 +1,29 @@
+package main
+
+// A method lends a place or nothing: what an `or` finds there is written where it is, so the
+// fix stands at the use.
+
+type Point struct {
+	x int
+}
+
+type Shelf struct {
+	points []Point
+}
+
+func (s inout Shelf) At(i int) Point? from s {
+	if i >= len(s.points) {
+		return none
+	}
+	return s.points[i]
+}
+
+func move(s inout Shelf) {
+	s.At(0).x = 40
+}
+
+func main() {
+	s := Shelf{[]Point{Point{1}}}
+	move(&s)
+	println(s.points[0].x)
+}

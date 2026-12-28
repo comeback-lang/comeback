@@ -1,0 +1,16 @@
+package main
+
+// The header of a `switch` takes no `or return`: the fix stays at the use.
+
+func next(a any) int? {
+	switch v := a.(type) {
+	case int?:
+		return v + 1
+	default:
+		return none
+	}
+}
+
+func main() {
+	println(next(7) or { 0 })
+}
