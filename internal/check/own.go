@@ -1574,7 +1574,7 @@ func (c *checker) pass(x *operand, mode types.Mode, t types.Type, context string
 		return
 	}
 	switch {
-	case x.amp && param != 0 && c.info.Objects[param].Func >= 0 && c.info.Funcs[c.info.Objects[param].Func].Extern:
+	case x.amp && mode != types.ModeSink && param != 0 && c.info.Objects[param].Func >= 0 && c.info.Funcs[c.info.Objects[param].Func].Extern:
 		c.borrowForC(x, t, context, decl)
 		x.mode = modeInvalid
 	case x.amp && mode != types.ModeInout:

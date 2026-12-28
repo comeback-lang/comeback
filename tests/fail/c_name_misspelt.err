@@ -1,0 +1,53 @@
+error[E0911]: package `c` has no `itn`
+  at fail/c_name_misspelt.cb:6:9
+  |
+6 |     a := c.itn(5)
+  |            ^^^ `c` exports nothing with this name
+  |
+help: the package has a type with a similar name
+  |
+6 |     a := c.int(5)
+  |             ~~
+
+error[E0911]: package `c` has no `string`
+  at fail/c_name_misspelt.cb:7:9
+  |
+7 |     b := c.string("x")
+  |            ^^^^^^ `c` exports nothing with this name
+  |
+help: the package has a function with a similar name
+  |
+7 |     b := c.String("x")
+  |            ~
+
+error[E0911]: package `c` has no `uint32_t`
+  at fail/c_name_misspelt.cb:8:9
+  |
+8 |     d := c.uint32_t(5)
+  |            ^^^^^^^^ `c` exports nothing with this name
+  |
+note: the types of C whose width their name fixes are types of comeback, under its own names
+help: write `uint32`
+  |
+8 |     d := uint32(5)
+  |          ~~~~~~
+
+error[E0911]: package `c` has no `bool`
+  at fail/c_name_misspelt.cb:9:9
+  |
+9 |     e := c.bool(true)
+  |            ^^^^ `c` exports nothing with this name
+  |
+note: C has one byte for a `bool`, which a number of comeback holds: 0 is false, and any other is true
+help: write `uint8` in the signature of the function, pass 1 or 0, and compare what comes back with 0
+
+error[E0911]: package `c` has no `puts`
+  at fail/c_name_misspelt.cb:10:9
+   |
+10 |     f := c.puts("x")
+   |            ^^^^ `c` exports nothing with this name
+   |
+note: package `c` has the types of the language C, and none of the functions that a C library has
+help: declare the function with the types that its C header gives it, `extern func puts(...)`, and call it as `puts(...)` in an `unsafe` block
+
+cb: found 5 errors; run `cb explain E0911` to read more about the first

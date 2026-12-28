@@ -620,7 +620,7 @@ func (c *checker) notInPackage(node int32, q int32) {
 		c.report(d)
 		return
 	}
-	if p.Path == "c" && c.notInC(&d, name, c.span(n.B)) {
+	if p.Path == "c" && c.notInC(&d, name, c.span(n.B), c.span(node)) {
 		c.report(d)
 		return
 	}
@@ -655,6 +655,7 @@ func (c *checker) notInPackage(node int32, q int32) {
 		at := c.info.Objects[names[lower]]
 		d.Related = []diag.Label{{Span: c.span(at.Ident), Text: "`" + lower + "` is declared here, and it is not exported: its name starts with a lower case letter"}}
 		d.Help = []string{"use what the package exports; to use `" + lower + "` from other packages, give it a name that starts with an upper case letter where it is declared"}
+	case p.Path == "c" && c.functionOfC(&d, name, c.span(n.B)):
 	default:
 		exported := []string{}
 		for _, candidate := range sorted {
@@ -843,6 +844,10 @@ func (c *checker) unknownPackage(d *diag.Diagnostic, name string) bool {
 		}
 	}
 	if path == "" {
+		return false
+	}
+	if path == "c" && !c.exportedByC(c.behindDot(d.Primary.Span)) {
+		// A variable of this name is as common as the package.
 		return false
 	}
 	d.Primary.Text = "this file does not import the package `" + path + "`"

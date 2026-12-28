@@ -51,13 +51,17 @@ func NewText(s string) Text ! ZeroByte {
 	return Text{bytes: bytes}
 }
 
-// Ptr returns the address of the first byte.
+// Ptr returns the address of the first byte. The zero value of a Text is an empty text, as that of a string is.
 //
 // # Safety
 //
 // The address is good for as long as the Text is there. A variable holds the Text while C reads it, also where the
 // function of C keeps the address.
 func (t Text) Ptr() unsafe.Ptr[char] {
+	if len(t.bytes) == 0 {
+		// The zero byte of a text with no other, which nothing frees.
+		return unsafe.Ptr[char](unsafe.StringData("\x00"))
+	}
 	return unsafe.SliceData(&t.bytes)
 }
 

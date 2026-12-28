@@ -1,16 +1,74 @@
 error[E0402]: `text` is of type `c.Text`, but parameter `text` of `puts` is `unsafe.Ptr[c.char]`
-  at fail/c_text_for_its_address.cb:13:8
+  at fail/c_text_for_its_address.cb:16:8
    |
  8 | extern func puts(text unsafe.Ptr[c.char]) c.int
    |                  ~~~~ parameter `text` of `puts` is declared here
   ...
-13 |         puts(text)
+16 |         puts(text)
    |              ^^^^ expected `unsafe.Ptr[c.char]`, found `c.Text`
    |
 note: a `c.Text` owns the bytes that C reads, and frees them; the function of C is given their address
 help: pass the address
    |
-13 |         puts(text.Ptr())
+16 |         puts(text.Ptr())
    |                  ++++++
 
-cb: found 1 error; run `cb explain E0402` to read more about it
+error[E0402]: `c.NewText("Welcome back, World.") or ...` is of type `c.Text`, but parameter `text` of `puts` is `unsafe.Ptr[c.char]`
+  at fail/c_text_for_its_address.cb:17:8
+   |
+ 8 | extern func puts(text unsafe.Ptr[c.char]) c.int
+   |                  ~~~~ parameter `text` of `puts` is declared here
+  ...
+17 |         puts(c.NewText("Welcome back, World.") or { return })
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `unsafe.Ptr[c.char]`, found `c.Text`
+   |
+note: a `c.Text` owns the bytes that C reads, and frees them; the function of C is given their address
+help: pass the address
+   |
+17 |         puts((c.NewText("Welcome back, World.") or { return }).Ptr())
+   |              +                                               +++++++
+
+error[E0402]: `text` is of type `c.Text`, but parameter `text` of `strlen` is `unsafe.Ptr[c.uchar]`
+  at fail/c_text_for_its_address.cb:18:14
+   |
+ 9 | extern func strlen(text unsafe.Ptr[c.uchar]) c.size_t
+   |                    ~~~~ parameter `text` of `strlen` is declared here
+  ...
+18 |         _ = strlen(text)
+   |                    ^^^^ expected `unsafe.Ptr[c.uchar]`, found `c.Text`
+   |
+note: a `c.Text` owns the bytes that C reads, and frees them; the function of C is given their address
+help: pass the address
+   |
+18 |         _ = strlen(unsafe.Ptr[c.uchar](text.Ptr()))
+   |                    ++++++++++++++++++++    +++++++
+
+error[E0402]: `*boxed` is of type `c.Text`, but parameter `text` of `puts` is `unsafe.Ptr[c.char]`
+  at fail/c_text_for_its_address.cb:22:8
+   |
+ 8 | extern func puts(text unsafe.Ptr[c.char]) c.int
+   |                  ~~~~ parameter `text` of `puts` is declared here
+  ...
+22 |         puts(*boxed)
+   |              ^^^^^^ expected `unsafe.Ptr[c.char]`, found `c.Text`
+   |
+note: a `c.Text` owns the bytes that C reads, and frees them; the function of C is given their address
+help: pass the address
+   |
+22 |         puts((*boxed).Ptr())
+   |              +      +++++++
+
+error[E0402]: `name` is of type `Name`, but parameter `text` of `puts` is `unsafe.Ptr[c.char]`
+  at fail/c_text_for_its_address.cb:26:8
+   |
+ 8 | extern func puts(text unsafe.Ptr[c.char]) c.int
+   |                  ~~~~ parameter `text` of `puts` is declared here
+  ...
+26 |         puts(name)
+   |              ^^^^ expected `unsafe.Ptr[c.char]`, found `Name`
+   |
+note: a string of comeback is bytes with a length, and C reads up to a byte that is 0
+help: `text := c.NewText(string(name)) or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
+help: a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `unsafe.StringData(s)` and `len(s)`
+
+cb: found 5 errors; run `cb explain E0402` to read more about the first

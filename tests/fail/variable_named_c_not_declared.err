@@ -1,0 +1,31 @@
+error[E0201]: undefined name `c`
+  at fail/variable_named_c_not_declared.cb:8:41
+  |
+8 | func (conn Conn) Name() string { return c.name }
+  |                                         ^ nothing with this name is declared
+  |
+help: check the spelling, or declare a variable with this name before this line
+
+error[E0201]: undefined name `c`
+  at fail/variable_named_c_not_declared.cb:13:8
+   |
+13 |         n += c.id
+   |              ^ nothing with this name is declared
+   |
+help: check the spelling, or declare a variable with this name before this line
+
+error[E0201]: undefined name `c`
+  at fail/variable_named_c_not_declared.cb:20:8
+   |
+20 |     var n c.int = 3
+   |           ^ this file does not import the package `c`
+   |
+note: `c` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+   |
+ 1 | package main
+   |             +
+ 3 | import "c"
+   | ++++++++++
+
+cb: found 3 errors; run `cb explain E0201` to read more about the first

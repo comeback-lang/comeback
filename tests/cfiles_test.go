@@ -149,6 +149,17 @@ func TestCFiles(t *testing.T) {
 			t.Errorf("got ok=%v and\n%s", ok, out)
 		}
 	})
+	t.Run("names with a tab", func(t *testing.T) {
+		t.Parallel()
+		// The parts of the name of the link are files of the program, seen from where cb runs.
+		dir := written(t, map[string]string{"value.h": "#define TWO 2\n", "app/x": "", "app/y.h": "", "app/a.c": "#include \"x\ty.h\"\nint twice(int n) { return TWO * n; }\n"})
+		if err := os.Symlink("../value.h", filepath.Join(dir, "x\ty.h")); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, nil, "run", "."); ok || !strings.Contains(out, "error[E1116]: the C file `a.c` reads `x\ty.h`, which is no file of the program\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
 	t.Run("a way up behind a link of the system", func(t *testing.T) {
 		t.Parallel()
 		dir := written(t, map[string]string{"elsewhere/in/a.h": "", "elsewhere/value.h": "#define TWO 2\n", "folder/two.h": "#include \"link/../value.h\"\n", "app/a.c": "#include <two.h>\nint twice(int n) { return TWO * n; }\n"})

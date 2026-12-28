@@ -73,4 +73,10 @@ func main() {
 	unsafe {
 		println(c.String(nothing) == none)
 	}
+
+	// The zero value is an empty text.
+	var empty Entry
+	unsafe {
+		println(uint64(strlen(empty.name.Ptr())), int(strcmp(empty.name.Ptr(), kept)) < 0)
+	}
 }

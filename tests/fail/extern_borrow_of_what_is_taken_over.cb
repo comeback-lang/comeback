@@ -1,0 +1,17 @@
+package main
+
+import "unsafe"
+
+type Block unsafe.Pointer
+
+func (b inout Block) cleanup() { println("gone") }
+
+extern func malloc(n uint64) unsafe.Pointer
+extern func free(p sink Block)
+
+func main() {
+	unsafe {
+		b := Block(malloc(8))
+		free(&b)
+	}
+}

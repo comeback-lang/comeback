@@ -249,7 +249,7 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Decision 17: the types of C are package `c`, held by cb as `unsafe` is; each is a defined type of its own at the width the target's C gives it",
 		runs:    []use{{"c_pointer_types", "var a c.intptr_t = -4"}, {"c_pointer_types", "type Offset c.ptrdiff_t"}, {"c_strings", "back := []c.char(\"hey\")"}, {"c_strings", "string(cs), string(bs), string(ss), string(us)"}, {"c_types", "var n c.int = 21"}, {"c_types", "unsafe.Sizeof(c.long(0)) == unsafe.Sizeof(p)"}, {"c_types", "int(c.ushort(s))"}},
-		fails:   []string{"c_type_mixed_with_int", "c_types_mixed", "c_name_not_in_package", "c_method", "unsafe_name_not_in_package", "unsafe_import_not_used", "string_of_c_numbers"},
+		fails:   []string{"c_type_mixed_with_int", "c_types_mixed", "c_name_not_in_package", "c_name_misspelt", "c_method", "unsafe_name_not_in_package", "unsafe_import_not_used", "string_of_c_numbers"},
 	},
 	{
 		section: cFunctions,
@@ -261,7 +261,7 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Milestone 11: a type with a cleanup method, over a number or a raw pointer, is a `sink` parameter of an `extern` function: the call ends the value, and the method does not run. In any other mode, and as a result, the signature names the type under it",
 		runs:    []use{{"extern_takes_over", "extern func free(p sink Block)"}, {"extern_takes_over", "extern func abs(n sink Number) c.int"}, {"extern_takes_over", "defer free(b)"}, {"extern_takes_over", "b = Block(realloc(b, 100))"}, {"extern_takes_over", "//cb:symbol free"}},
-		fails:   []string{"extern_parameter_with_cleanup", "extern_result_with_cleanup", "extern_value_used_after_taken", "extern_takes_over_in_cleanup"},
+		fails:   []string{"extern_closed_enum_taken_over", "extern_borrow_of_what_is_taken_over", "extern_parameter_with_cleanup", "extern_result_with_cleanup", "extern_value_used_after_taken", "extern_takes_over_in_cleanup"},
 	},
 	{
 		section: cFunctions,
@@ -279,7 +279,7 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Milestone 11: `c.NewText(s)` copies a string for C, with a zero byte behind it, and returns an error for a string with one inside; the `c.Text` owns the copy, and `Ptr` gives its address. `c.String(p)` copies the text at a `char *`, needs a block, and is none for a null pointer. A message about a string and a raw pointer names them",
 		runs:    []use{{"c_text", "text := c.NewText(s) or return"}, {"c_text", "println(\"zero byte at\", err.At, \"of\", len(s))"}, {"c_text", "return c.String(found)"}, {"c_text", "c.String(nothing) == none"}, {"c_text", "kept := entries[1].name.Ptr()"}, {"c_text", "(c.NewText(\"a\") or { return }).Ptr()"}},
-		fails:   []string{"c_string_outside_block", "c_text_by_conversion", "c_text_for_its_address", "c_name_from_cgo", "c_function_of_package_c", "extern_argument_string", "extern_result_string", "raw_pointer_to_string", "import_of_c_missing"},
+		fails:   []string{"c_string_outside_block", "c_text_by_conversion", "c_text_for_its_address", "c_text_in_signature", "c_name_from_cgo", "variable_named_c_not_declared", "c_function_of_package_c", "extern_argument_string", "extern_result_string", "raw_pointer_to_string", "import_of_c_missing"},
 	},
 	{
 		section: cFunctions,

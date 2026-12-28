@@ -1,0 +1,22 @@
+package main
+
+type Conn struct {
+	id   int
+	name string
+}
+
+func (conn Conn) Name() string { return c.name }
+
+func total(all []Conn) int {
+	n := 0
+	for range all {
+		n += c.id
+	}
+	return n
+}
+
+func main() {
+	println(Conn{id: 1, name: "a"}.Name(), total([]Conn{}))
+	var n c.int = 3
+	println(n)
+}

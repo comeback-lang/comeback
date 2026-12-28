@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+func main() {
+	a := c.itn(5)
+	b := c.string("x")
+	d := c.uint32_t(5)
+	e := c.bool(true)
+	f := c.puts("x")
+	println(a, b, d, e, f)
+}

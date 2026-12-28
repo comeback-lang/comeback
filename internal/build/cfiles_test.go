@@ -96,8 +96,8 @@ func TestClimbed(t *testing.T) {
 
 // TestFilesRead reads a rule for make as clang writes it.
 func TestFilesRead(t *testing.T) {
-	rule := "x: /p/a.c /usr/include/string.h \\\n  /p/two\\ words/b.h /p/price$$/c.h \\\r\n  /p/\\#d.h /p/back\\\\\\ slash.h\n"
-	want := []string{"/p/a.c", "/usr/include/string.h", "/p/two words/b.h", "/p/price$/c.h", "/p/#d.h", "/p/back\\ slash.h"}
+	rule := "x: /p/a.c /usr/include/string.h \\\n  /p/two\\ words/b.h /p/price$$/c.h \\\n  /p/\\#d.h /p/x\ty.h /p/back\\\\\\ slash.h\n"
+	want := []string{"/p/a.c", "/usr/include/string.h", "/p/two words/b.h", "/p/price$/c.h", "/p/#d.h", "/p/x\ty.h", "/p/back\\ slash.h"}
 	if got := filesRead(rule); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}

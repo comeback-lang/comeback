@@ -6,10 +6,23 @@ import (
 )
 
 extern func puts(text unsafe.Ptr[c.char]) c.int
+extern func strlen(text unsafe.Ptr[c.uchar]) c.size_t
+
+type Name string
 
 func main() {
 	text := c.NewText("Welcome back, World.") or { return }
 	unsafe {
 		puts(text)
+		puts(c.NewText("Welcome back, World.") or { return })
+		_ = strlen(text)
+	}
+	boxed := new(text)
+	unsafe {
+		puts(*boxed)
+	}
+	name := Name("comeback")
+	unsafe {
+		puts(name)
 	}
 }

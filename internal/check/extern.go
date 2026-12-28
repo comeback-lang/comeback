@@ -161,7 +161,7 @@ func (c *checker) externSignature(fi int32) {
 			refused = true
 		case t == types.Invalid:
 			refused = true
-		case takesOver(T, g, t):
+		case takesOver(T, g, t) && c.enumInside(t, 0) == types.Invalid:
 			// The type has a cleanup method, and the call ends the value: C has it now.
 		case !c.externType(g.B, t, f.Name, "a parameter"):
 			refused = true
@@ -170,7 +170,7 @@ func (c *checker) externSignature(fi int32) {
 			c.report(diag.Diagnostic{
 				Code:    diag.ExternMode,
 				Message: "a parameter of type `" + c.typeName(t) + "` of the `extern` function `" + f.Name + "` cannot be `" + word + "`",
-				Primary: diag.Label{Span: c.modeSpan(group), Text: "a mode stands on a raw pointer only"},
+				Primary: diag.Label{Span: c.modeSpan(group), Text: "a mode stands on a raw pointer, and `sink` on a type with a cleanup method as well"},
 				Notes:   []string{"a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a number it would say nothing"},
 				Fixes:   []diag.Fix{{Span: c.modeSpan(group), Replacement: "", Text: "remove `" + word + "`"}},
 			})
@@ -362,9 +362,9 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		d.Help = []string{"write `uint8` where the C declaration says `bool` or `_Bool`, and `c.int` where it says `int`, as most of the C library does; compare the number with 0"}
 	case k == types.KindString:
 		d.Primary.Text = "a string of comeback is bytes with a length, and C reads up to a byte that is 0"
-		d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textForC("s"), c.bytesForC("s")}
+		d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textForC("s", types.String), c.bytesForC("s")}
 		if what == "the result" {
-			d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textFromC("p")}
+			d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textFromC("p", types.Invalid)}
 		}
 	case T.HoldsBorrow(t):
 		d.Primary.Text = "a view refers to values of comeback, and is not passed to C"
@@ -386,6 +386,13 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 	case T.IsCell(t):
 		d.Primary.Text = "a cell is a type of comeback, which C does not have"
 		d.Help = []string{"declare `" + u + ".Ptr[" + c.typeName(T.CellElem(t)) + "]`, and pass the pointer to what the cell holds: `" + u + ".CellData(&v)`"}
+	case c.inC(t, "Text"):
+		d.Primary.Text = "this is the value of comeback that owns the bytes, and C reads a text at an address"
+		d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`, and pass `text.Ptr()`"}
+		if what == "the result" {
+			d.Primary.Text = "this is a value of comeback that owns its bytes, and C returns the address of a text"
+			d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textFromC("p", types.Invalid)}
+		}
 	case k == types.KindStruct:
 		d.Primary.Text = "a struct is not passed by value yet"
 		d.Notes = append(d.Notes, "how C passes a struct by value differs from one system and processor to the next, and this version of cb does not know those rules")

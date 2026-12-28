@@ -37,7 +37,9 @@ func isRoot(program mir.Program, path string) bool {
 }
 
 // filesRead returns the files that a rule for make names behind its colon, as clang writes it: a space
-// in a name stands behind a backslash, and a dollar sign is doubled.
+// in a name stands behind a backslash, and a dollar sign is doubled. Only a space and the end of a line
+// part two names. A tab belongs to the name it stands in, since clang writes none of its own: a link
+// called `x`, a tab, `y.h` would pass for the files `x` and `y.h` otherwise.
 func filesRead(rule string) []string {
 	_, rest, _ := strings.Cut(rule, ":")
 	files := []string{}
@@ -52,11 +54,11 @@ func filesRead(rule string) []string {
 		case b == '\\' && (next == ' ' || next == '#' || next == '\\'):
 			name += string(rune(next))
 			i++
-		case b == '\\' && (next == '\n' || next == '\r'):
+		case b == '\\' && next == '\n':
 		case b == '$' && next == '$':
 			name += "$"
 			i++
-		case b == ' ' || b == '\n' || b == '\r' || b == '\t':
+		case b == ' ' || b == '\n':
 			if name != "" {
 				files = append(files, name)
 			}

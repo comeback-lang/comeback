@@ -1,0 +1,19 @@
+error[E1102]: a parameter of the `extern` function `puts` cannot have the type `c.Text`
+  at fail/c_text_in_signature.cb:8:23
+  |
+8 | extern func puts(text c.Text) c.int
+  |                       ^^^^^^ this is the value of comeback that owns the bytes, and C reads a text at an address
+  |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.char]`, and pass `text.Ptr()`
+
+error[E1102]: the result of the `extern` function `getenv` cannot have the type `c.Text`
+  at fail/c_text_in_signature.cb:10:45
+   |
+10 | extern func getenv(name unsafe.Ptr[c.char]) c.Text
+   |                                             ^^^^^^ this is a value of comeback that owns its bytes, and C returns the address of a text
+   |
+note: an `extern` signature names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.char]`: `c.String(p)` copies the text up to its zero byte, and returns a `string?`, which is none where the pointer is null
+
+cb: found 2 errors; run `cb explain E1102` to read more about the first

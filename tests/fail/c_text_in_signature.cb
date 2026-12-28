@@ -1,0 +1,12 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func puts(text c.Text) c.int
+
+extern func getenv(name unsafe.Ptr[c.char]) c.Text
+
+func main() { println(c.int(1)) }

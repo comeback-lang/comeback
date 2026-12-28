@@ -1,0 +1,15 @@
+error[E0801]: `&` marks an argument that the function may change, and parameter `p` of `free` is not `inout`
+  at fail/extern_borrow_of_what_is_taken_over.cb:15:8
+   |
+10 | extern func free(p sink Block)
+   |                  ~ declared here without `inout`
+  ...
+15 |         free(&b)
+   |              ^ the function takes its argument over
+   |
+help: remove the `&`
+   |
+15 |         free(&b)
+   |              -
+
+cb: found 1 error; run `cb explain E0801` to read more about it

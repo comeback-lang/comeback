@@ -1,0 +1,20 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Color enum int32 {
+	Red   = 1
+	Green = 2
+}
+
+type Colors unsafe.Ptr[Color]
+
+func (p inout Colors) cleanup() { println("gone") }
+
+// C could write any number where the program sees a Color.
+extern func memset(p sink Colors, value c.int, n c.size_t) unsafe.Pointer
+
+func main() { println(int(Red)) }
