@@ -1,0 +1,51 @@
+package main
+
+// The variable is used by `new`, is given a new value in the loop, and is returned whole: all
+// of that is as right once the declaration has its `or return`, so the fix goes there.
+
+type Problem struct {
+	at int
+}
+
+type Number struct {
+	value int
+}
+
+type Sum struct {
+	left  *Expr
+	right *Expr
+}
+
+type Expr interface {
+	Number | Sum
+}
+
+func number(at int) Expr ! Problem {
+	if at > 9 {
+		return Problem{at}
+	}
+	return Number{at}
+}
+
+func sum(count int) Expr ! Problem {
+	left := number(0)
+	for i := range count {
+		right := number(i + 1) or return
+		left = Sum{new(left), new(right)}
+	}
+	return left
+}
+
+func value(e Expr) int {
+	switch v := &e.(type) {
+	case Number:
+		return v.value
+	case Sum:
+		return value(*v.left) + value(*v.right)
+	}
+}
+
+func main() {
+	e := sum(4) or { return }
+	println(value(e))
+}

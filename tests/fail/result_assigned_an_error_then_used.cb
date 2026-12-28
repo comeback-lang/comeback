@@ -1,0 +1,26 @@
+package main
+
+// The variable is given an error, which only a result can hold: the fix stays at the use.
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func even(text string) int ! Bad {
+	n := size(text)
+	if len(text) % 2 == 1 {
+		n = Bad{2}
+	}
+	return n / 2
+}
+
+func main() {
+	println(even("abcd") or { 0 })
+}

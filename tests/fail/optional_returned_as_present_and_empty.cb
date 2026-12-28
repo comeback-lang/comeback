@@ -1,0 +1,25 @@
+package main
+
+// Returned as it is, an absent `x` is a value that holds nothing, which is not the `none`
+// that an `or return` gives: the fix stays at the use.
+
+func find(name string) int? {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func look(name string) ((int?)?) {
+	x := find(name)
+	if name != "" {
+		println(x + 1)
+	}
+	return x
+}
+
+func main() {
+	if inner := look("") {
+		println("found", inner or { 0 })
+	}
+}

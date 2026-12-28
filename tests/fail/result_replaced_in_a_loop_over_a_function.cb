@@ -1,0 +1,35 @@
+package main
+
+// The body of a loop over a function runs when that function calls it: the fix stays at
+// the use.
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func each(yield func(int) bool) {
+	for i := range 3 {
+		if !yield(i) {
+			return
+		}
+	}
+}
+
+func sum(text string) int ! Bad {
+	n := size(text)
+	for i := range each {
+		n = n + i
+	}
+	return n
+}
+
+func main() {
+	println(sum("abc") or { 0 })
+}

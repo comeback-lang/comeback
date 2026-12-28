@@ -1,0 +1,27 @@
+package main
+
+// The literal returns the result whole at a time of its own: the fix stays at the use.
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func twice(text string) int ! Bad {
+	n := size(text)
+	again := func() int ! Bad {
+		return n
+	}
+	m := again() or return
+	return m + n
+}
+
+func main() {
+	println(twice("abc") or { 0 })
+}

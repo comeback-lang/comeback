@@ -1,0 +1,25 @@
+package main
+
+// An `any` could hold the second optional itself, and the variable is still an `any?`: the
+// fix stays at the use.
+
+func find(name string) any? {
+	if name == "" {
+		return none
+	}
+	return len(name)
+}
+
+func box(name string, again bool) *any? {
+	x := find(name)
+	if again {
+		x = find("again")
+	}
+	return new(x)
+}
+
+func main() {
+	if box("abc", true) != none {
+		println("found")
+	}
+}

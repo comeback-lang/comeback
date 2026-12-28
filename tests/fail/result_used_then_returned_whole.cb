@@ -1,0 +1,26 @@
+package main
+
+// `return n` gives the caller the same once the declaration has its `or return`.
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func half(text string) int ! Bad {
+	n := size(text)
+	if n % 2 == 0 {
+		return n / 2
+	}
+	return n
+}
+
+func main() {
+	println(half("abc") or { 0 })
+}

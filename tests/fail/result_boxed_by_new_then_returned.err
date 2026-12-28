@@ -1,0 +1,17 @@
+error[E0502]: `left` may hold an error, but `new(left)` goes to field `left` of `Sum`, which is `*Expr`
+  at fail/result_boxed_by_new_then_returned.cb:34:18
+   |
+31 |     left := number(0)
+   |     ~~~~ `left` is declared here, as an `Expr ! Problem`
+  ...
+34 |         left = Sum{new(left), new(right)}
+   |                        ^^^^ this is an `Expr ! Problem`: an `Expr`, or an error of type `Problem`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: `left or { ... }` gives a value to use in its place, and `if v := left { ... }` runs only when the value is there
+help: to pass the error on to the caller, write `or return` where `left` is declared
+   |
+31 |     left := number(0) or return
+   |                       +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

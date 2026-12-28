@@ -1,0 +1,27 @@
+package main
+
+// The program puts a value where the result may be missing, which an `or return` at the
+// declaration would never reach: the fix stays at the use.
+
+type Bad struct {
+	at int
+}
+
+func size(text string) int ! Bad {
+	if text == "" {
+		return Bad{1}
+	}
+	return len(text)
+}
+
+func next(text string) int ! Bad {
+	n := size(text)
+	if text == "" {
+		n = 5
+	}
+	return n + 1
+}
+
+func main() {
+	println(next("") or { 0 })
+}

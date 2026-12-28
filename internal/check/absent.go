@@ -1104,30 +1104,34 @@ func (c *checker) declaredFrom(x operand) (declUse, bool) {
 // the use, as `(x or return) + y`. It does so only when every use of the variable is
 // reported by E0502: each then needs the value, so the variable can hold the value
 // from the start. A use that is not reported takes the optional or the result whole,
-// as an `or` or a test for presence does, and the fix stays where it was.
+// as an `or` or a test for presence does, and the fix stays where it was. The uses that
+// are right for the value as well do not keep it there (see rightForValue).
 func (c *checker) fixAtDeclarations() {
 	if len(c.declUses) == 0 {
 		return
 	}
 	// The uses that are reported, and the variables they use in the order first seen.
 	reported := map[declUse]bool{}
+	var uses []declUse
 	var vars []int32
 	seen := map[int32]bool{}
 	for _, d := range c.diags {
 		if u, ok := c.declUses[d.Primary.Span]; ok && d.Code == diag.MayBeAbsent {
 			reported[declUse{obj: u.obj, use: u.use}] = true
+			uses = append(uses, u)
 			if !seen[u.obj] {
 				seen[u.obj] = true
 				vars = append(vars, u.obj)
 			}
 		}
 	}
+	right := c.rightForValue(uses)
 	every := map[int32]bool{}
 	for _, obj := range vars {
 		every[obj] = true
 		decl := c.info.Objects[obj].Ident
 		for node, o := range c.info.Ref {
-			if o == obj && int32(node) != decl && !reported[declUse{obj: obj, use: int32(node)}] {
+			if o == obj && int32(node) != decl && !right[int32(node)] && !reported[declUse{obj: obj, use: int32(node)}] {
 				every[obj] = false
 				break
 			}
@@ -1227,6 +1231,95 @@ func (c *checker) writtenThrough(place int32, written map[source.Span]bool) {
 	for _, span := range through {
 		written[span] = true
 	}
+}
+
+// rightForValue finds, for the variables of the uses that are reported, the uses that take
+// the optional or the result whole, and that are as right for a variable which holds the
+// value itself from the start (see returnedAsValue and replacedAfterUse). A use that a
+// message is about has a fix of its own, and what stands in a function literal inside the
+// function of the variable runs at any other time, or never: neither is one of them.
+func (c *checker) rightForValue(reported []declUse) map[int32]bool {
+	vars := map[int32]bool{}
+	for _, u := range reported {
+		vars[u.obj] = true
+	}
+	told := map[source.Span]bool{}
+	for _, d := range c.diags {
+		told[d.Primary.Span] = true
+	}
+	right := map[int32]bool{}
+	literals := []source.Span{}
+	for _, n := range c.tree.Nodes {
+		if n.Kind == syntax.NodeFuncLit && n.Flag&syntax.FlagLoop == 0 {
+			literals = append(literals, n.Span)
+		}
+	}
+	for _, n := range c.tree.Nodes {
+		returns := n.Kind == syntax.NodeReturn && c.tree.ListLen(n.A) == 1
+		if !returns && (n.Kind != syntax.NodeAssign || n.Op != syntax.Assign || c.tree.ListLen(n.A) != 1 || c.tree.ListLen(n.B) != 1) {
+			continue
+		}
+		use := c.strip(c.tree.ListAt(n.A, 0))
+		obj := c.info.Ref[use]
+		if c.tree.Node(use).Kind != syntax.NodeIdent || !vars[obj] || c.info.Objects[obj].Borrow || told[c.span(use)] {
+			continue
+		}
+		if returns && !c.returnedAsValue(obj) || !returns && !c.replacedAfterUse(obj, c.tree.ListAt(n.B, 0), reported) {
+			continue
+		}
+		at, declared := c.span(use), c.span(c.info.Objects[obj].Ident)
+		apart := false
+		for _, l := range literals {
+			apart = apart || l.Start <= at.Start && at.End <= l.End && !(l.Start <= declared.Start && declared.End <= l.End)
+		}
+		right[use] = !apart
+	}
+	return right
+}
+
+// returnedAsValue reports whether `return x` gives the caller the same for a variable that
+// holds an optional or a result as after an `or return` where it is declared: the value as
+// the value, and what is missing as what the `or return` would have given.
+func (c *checker) returnedAsValue(obj int32) bool {
+	T := &c.info.Types
+	o := c.info.Objects[obj]
+	f := c.info.Funcs[o.Func]
+	for f.Loop {
+		f = c.info.Funcs[f.Outer] // the body of a loop over a function (see returnsFrom)
+	}
+	value := c.inside(o.Type)
+	if len(f.Results) != 1 || value == types.Invalid {
+		return false
+	}
+	result := c.info.Objects[f.Results[0]].Type
+	if T.Under(o.Type) == types.KindOptional && !T.AssignableTo(o.Type, result) {
+		return false // as an `int?` returned for an `(int?)?`: a value that holds nothing
+	}
+	return c.fits(value, result)
+}
+
+// replacedAfterUse reports whether `x = v` gives a variable that holds an optional or a
+// result another value, where working out `v` needs the value that it held, as in
+// `x = Sum{new(x), y}`. Any other assignment may stand there for what is missing, as in
+// `if failed { x = 0 }`, which an `or return` where `x` is declared would never reach.
+func (c *checker) replacedAfterUse(obj int32, v int32, reported []declUse) bool {
+	v = c.strip(v)
+	given := c.info.TypeOf[v]
+	if written := c.tree.Node(v); given == types.Invalid && written.Kind == syntax.NodeCompositeLit && written.A != 0 {
+		given = c.info.TypeOf[written.A] // what is wrong may stand inside the literal
+	}
+	if given == types.Invalid || c.wraps(given) || !c.fits(given, c.inside(c.info.Objects[obj].Type)) {
+		return false
+	}
+	for _, u := range reported {
+		if u.obj != obj {
+			continue
+		}
+		if found, always := c.alwaysRead(v, u.use); found && always {
+			return true
+		}
+	}
+	return false
 }
 
 // prefixBeforeOr reports a prefix operator on an optional or a result, put in

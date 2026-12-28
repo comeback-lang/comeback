@@ -1,0 +1,17 @@
+error[E0502]: `+` needs a value on each side, and `x` may be absent
+  at fail/optional_returned_as_present_and_empty.cb:16:11
+   |
+14 |     x := find(name)
+   |     ~ `x` is declared here, as an `int?`
+15 |     if name != "" {
+16 |         println(x + 1)
+   |                 ^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `x or { ... }` gives a value to use in its place, and `if v := x { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+16 |         println((x or return) + 1)
+   |                 +  ++++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it

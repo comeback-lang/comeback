@@ -1,0 +1,17 @@
+error[E0502]: `x` may be absent, but `new(x)` goes to the result of `box`, which is `*any?`
+  at fail/optional_replaced_by_another_in_any.cb:18:13
+   |
+14 |     x := find(name)
+   |     ~ `x` is declared here, as an `any?`
+  ...
+18 |     return new(x)
+   |                ^ this is an `any?`: an `any`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `x or { ... }` gives a value to use in its place, and `if v := x { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+18 |     return new(x or return)
+   |                  +++++++++
+
+cb: found 1 error; run `cb explain E0502` to read more about it
