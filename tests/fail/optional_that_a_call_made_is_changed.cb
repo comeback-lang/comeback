@@ -1,0 +1,56 @@
+package main
+
+// What a call returns, or a channel gives, is in no variable. It is lost after the statement,
+// so a change of it needs a variable first, and no fix is offered at the use.
+
+type Point struct {
+	x int
+	y int
+}
+
+func (p inout Point) Flip() {
+	p.x, p.y = p.y, p.x
+}
+
+func find(at int) Point? {
+	if at > 1 {
+		return none
+	}
+	return Point{at, 2}
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func turn(p inout Point) {
+	p.Flip()
+}
+
+func assigned() {
+	find(1).x = 4
+}
+
+func counted() {
+	find(1).x++
+}
+
+func lent() {
+	turn(&find(1))
+}
+
+func borrowed() {
+	x := &find(1).x
+	bump(&x)
+}
+
+func received(from chan []Point) {
+	(<-from)[0].x = 4
+}
+
+func main() {
+	assigned()
+	counted()
+	lent()
+	borrowed()
+}

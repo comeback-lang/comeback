@@ -1,0 +1,59 @@
+error[E0502]: `find(1).x` reads from `find(1)`, which may be absent
+  at fail/optional_that_a_call_made_is_changed.cb:31:2
+   |
+15 | func find(at int) Point? {
+   |      ~~~~ `find` is declared to return `Point?`
+  ...
+31 |     find(1).x = 4
+   |     ^^^^^^^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: store the value in a variable, and use that: `v := find(1) or return`
+
+error[E0502]: `find(1).x` reads from `find(1)`, which may be absent
+  at fail/optional_that_a_call_made_is_changed.cb:35:2
+   |
+15 | func find(at int) Point? {
+   |      ~~~~ `find` is declared to return `Point?`
+  ...
+35 |     find(1).x++
+   |     ^^^^^^^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: store the value in a variable, and use that: `v := find(1) or return`
+
+error[E0502]: `find(1)` may be absent, but parameter `p` of `turn` is `Point`
+  at fail/optional_that_a_call_made_is_changed.cb:39:8
+   |
+15 | func find(at int) Point? {
+   |      ~~~~ `find` is declared to return `Point?`
+  ...
+39 |     turn(&find(1))
+   |           ^^^^^^^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: store the value in a variable, and lend that: `v := find(1) or return`, then `&v`
+
+error[E0502]: `find(1).x` reads from `find(1)`, which may be absent
+  at fail/optional_that_a_call_made_is_changed.cb:43:8
+   |
+15 | func find(at int) Point? {
+   |      ~~~~ `find` is declared to return `Point?`
+  ...
+43 |     x := &find(1).x
+   |           ^^^^^^^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: store the value in a variable, and use that: `v := find(1) or return`
+
+error[E0502]: `(<-from)[0]` indexes `(<-from)`, which may be absent
+  at fail/optional_that_a_call_made_is_changed.cb:48:2
+   |
+48 |     (<-from)[0].x = 4
+   |     ^^^^^^^^ this is a `[]Point?`: a `[]Point`, or nothing
+   |
+note: a receive yields an optional, because the channel may be closed, with nothing left in it
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: store the value in a variable, and use that: `v := (<-from) or return`
+
+cb: found 5 errors; run `cb explain E0502` to read more about the first

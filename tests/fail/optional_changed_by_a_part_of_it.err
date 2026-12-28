@@ -1,0 +1,139 @@
+error[E0502]: `s.crew.Add` reads from `s.crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:29:2
+   |
+29 |     s.crew.Add("Ann")
+   |     ^^^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.crew or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.crew { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `s.crew.names` reads from `s.crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:33:2
+   |
+33 |     s.crew.names = append(s.crew.names, "Bob")
+   |     ^^^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.crew or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.crew { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `s.crew.names` reads from `s.crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:33:24
+   |
+33 |     s.crew.names = append(s.crew.names, "Bob")
+   |                           ^^^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.crew or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.crew { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `crew.Add` reads from `crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:38:2
+   |
+37 |     crew := find(1)
+   |     ~~~~ `crew` is declared here, as a `Crew?`
+38 |     crew.Add("Cid")
+   |     ^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &crew or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &crew { ... }`, which runs only when the value is there, and borrows it
+help: to leave the function when there is no value, write `or return` where `crew` is declared
+   |
+37 |     crew := find(1) or return
+   |                     +++++++++
+
+error[E0502]: `crew.names` reads from `crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:39:2
+   |
+37 |     crew := find(1)
+   |     ~~~~ `crew` is declared here, as a `Crew?`
+38 |     crew.Add("Cid")
+39 |     crew.names = append(crew.names, "Dee")
+   |     ^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &crew or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &crew { ... }`, which runs only when the value is there, and borrows it
+help: to leave the function when there is no value, write `or return` where `crew` is declared
+   |
+37 |     crew := find(1) or return
+   |                     +++++++++
+
+error[E0502]: `crew.names` reads from `crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:39:22
+   |
+37 |     crew := find(1)
+   |     ~~~~ `crew` is declared here, as a `Crew?`
+38 |     crew.Add("Cid")
+39 |     crew.names = append(crew.names, "Dee")
+   |                         ^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &crew or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &crew { ... }`, which runs only when the value is there, and borrows it
+help: to leave the function when there is no value, write `or return` where `crew` is declared
+   |
+37 |     crew := find(1) or return
+   |                     +++++++++
+
+error[E0502]: `crew.size` reads from `crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:40:10
+   |
+37 |     crew := find(1)
+   |     ~~~~ `crew` is declared here, as a `Crew?`
+  ...
+40 |     println(crew.size)
+   |             ^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `crew or { ... }` gives a value to use in its place, and `if v := crew { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return` where `crew` is declared
+   |
+37 |     crew := find(1) or return
+   |                     +++++++++
+
+error[E0502]: `s.crew.Add` reads from `s.crew`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:44:2
+   |
+44 |     s.crew.Add("Eve")
+   |     ^^^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `s` is only read here: to change the caller's value, declare the parameter `inout`: `s inout Ship`; the caller then passes it with `&`
+
+error[E0502]: `held.(Crew).Add` reads from `held.(Crew)`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:49:2
+   |
+49 |     held.(Crew).Add("Flo")
+   |     ^^^^^^^^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: a type assertion yields an optional, because the value may hold another type
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &held.(Crew) or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &held.(Crew) { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `held.(Crew).names` reads from `held.(Crew)`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:50:2
+   |
+50 |     held.(Crew).names = append(held.(Crew).names, "Gil")
+   |     ^^^^^^^^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: a type assertion yields an optional, because the value may hold another type
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &held.(Crew) or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &held.(Crew) { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `held.(Crew).names` reads from `held.(Crew)`, which may be absent
+  at fail/optional_changed_by_a_part_of_it.cb:50:29
+   |
+50 |     held.(Crew).names = append(held.(Crew).names, "Gil")
+   |                                ^^^^^^^^^^^ this is a `Crew?`: a `Crew`, or nothing
+   |
+note: a type assertion yields an optional, because the value may hold another type
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &held.(Crew) or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &held.(Crew) { ... }`, which runs only when the value is there, and borrows it
+
+cb: found 11 errors; run `cb explain E0502` to read more about the first

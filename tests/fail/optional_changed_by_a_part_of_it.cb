@@ -1,0 +1,60 @@
+package main
+
+// A method that changes its receiver, and an `append` that gives a field its slice back,
+// change the value where it is. An `or` at the use would take the value out of there, and the
+// change would be lost, so the value is borrowed first.
+
+type Crew struct {
+	size  int
+	names []string
+}
+
+func (c inout Crew) Add(name string) {
+	c.names = append(c.names, name)
+	c.size++
+}
+
+type Ship struct {
+	crew Crew?
+}
+
+func find(at int) Crew? {
+	if at > 1 {
+		return none
+	}
+	return Crew{0, []string{}}
+}
+
+func called(s inout Ship) {
+	s.crew.Add("Ann")
+}
+
+func grown(s inout Ship) {
+	s.crew.names = append(s.crew.names, "Bob")
+}
+
+func declared() {
+	crew := find(1)
+	crew.Add("Cid")
+	crew.names = append(crew.names, "Dee")
+	println(crew.size)
+}
+
+func lent(s Ship) {
+	s.crew.Add("Eve")
+}
+
+func asserted() {
+	var held any = Crew{0, []string{}}
+	held.(Crew).Add("Flo")
+	held.(Crew).names = append(held.(Crew).names, "Gil")
+}
+
+func main() {
+	s := Ship{none}
+	called(&s)
+	grown(&s)
+	declared()
+	lent(s)
+	asserted()
+}
