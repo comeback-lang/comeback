@@ -1533,8 +1533,8 @@ type edge struct {
 }
 
 // Check checks the files of one package, which is the whole program. Of the packages a
-// file may import it knows the two that cb holds itself, `unsafe` and `c`; every other
-// import needs the loader, and CheckProgram.
+// file may import it knows `unsafe` and the types of `c`, which the checker holds itself; every
+// other import, and the rest of `c`, needs the loader, and CheckProgram.
 func Check(tree syntax.Tree) (Info, []diag.Diagnostic) {
 	name := "main"
 	if tree.Package != 0 {

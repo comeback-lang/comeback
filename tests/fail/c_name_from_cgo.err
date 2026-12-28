@@ -1,0 +1,26 @@
+error[E0911]: package `c` has no `GoString`
+  at fail/c_name_from_cgo.cb:12:12
+   |
+12 |         return c.GoString(getenv(c.CString(name)))
+   |                  ^^^^^^^^ `c` exports nothing with this name
+   |
+help: `c.String(p)` copies the text up to its zero byte, and returns a `string?`, which is none where the pointer is null
+
+error[E0911]: package `c` has no `CString`
+  at fail/c_name_from_cgo.cb:12:30
+   |
+12 |         return c.GoString(getenv(c.CString(name)))
+   |                                    ^^^^^^^ `c` exports nothing with this name
+   |
+note: what `c.NewText` returns is a value of comeback, which frees the copy by itself
+help: `text := c.NewText(s) or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
+
+error[E0911]: package `c` has no `GoStringN`
+  at fail/c_name_from_cgo.cb:18:12
+   |
+18 |         return c.GoStringN(p, n)
+   |                  ^^^^^^^^^ `c` exports nothing with this name
+   |
+help: `unsafe.Slice(p, n)` is a window over `n` elements at `p`, and `string(unsafe.Slice(p, n))` copies them into a string
+
+cb: found 3 errors; run `cb explain E0911` to read more about the first

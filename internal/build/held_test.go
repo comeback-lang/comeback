@@ -22,6 +22,7 @@ const importsAll = `package main
 
 import (
 	"arena"
+	"c"
 	"iter"
 	"sync"
 	"sync/atomic"
@@ -29,6 +30,7 @@ import (
 
 type Held struct {
 	names arena.Arena[string]
+	text  c.Text
 	group sync.WaitGroup
 	count atomic.Int64
 }

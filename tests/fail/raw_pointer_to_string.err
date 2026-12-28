@@ -1,0 +1,20 @@
+error[E0408]: `getenv(name.Ptr())`, which is of type `unsafe.Ptr[c.char]`, cannot be converted to `string`
+  at fail/raw_pointer_to_string.cb:13:11
+   |
+13 |         println(string(getenv(name.Ptr())))
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `unsafe.Ptr[c.char]` to `string`
+   |
+note: nothing says how many bytes lie behind a raw pointer: C ends a text with a zero byte, which has to be looked for
+help: `c.String(getenv(name.Ptr()))` copies the text up to its zero byte, and returns a `string?`, which is none where the pointer is null
+
+error[E0408]: `"HOME"`, which is of type `string`, cannot be converted to `unsafe.Ptr[c.char]`
+  at fail/raw_pointer_to_string.cb:15:7
+   |
+15 |     p := unsafe.Ptr[c.char]("HOME")
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `string` to `unsafe.Ptr[c.char]`
+   |
+note: a string of comeback is bytes with a length, and C reads up to a byte that is 0
+help: `text := c.NewText("HOME") or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
+help: a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `unsafe.StringData(s)` and `len(s)`
+
+cb: found 2 errors; run `cb explain E0408` to read more about the first

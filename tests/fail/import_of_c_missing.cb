@@ -1,0 +1,10 @@
+package main
+
+extern func abs(n c.int) c.int
+
+func main() {
+	var p unsafe.Pointer
+	unsafe {
+		println(int(abs(-3)), p == unsafe.Null)
+	}
+}

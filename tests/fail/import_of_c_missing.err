@@ -1,0 +1,57 @@
+error[E0201]: undefined name `c`
+  at fail/import_of_c_missing.cb:3:19
+  |
+3 | extern func abs(n c.int) c.int
+  |                   ^ this file does not import the package `c`
+  |
+note: `c` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+1 | package main
+  |             +
+3 | import "c"
+  | ++++++++++
+
+error[E0201]: undefined name `c`
+  at fail/import_of_c_missing.cb:3:26
+  |
+3 | extern func abs(n c.int) c.int
+  |                          ^ this file does not import the package `c`
+  |
+note: `c` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+1 | package main
+  |             +
+3 | import "c"
+  | ++++++++++
+
+error[E0201]: undefined name `unsafe`
+  at fail/import_of_c_missing.cb:6:8
+  |
+6 |     var p unsafe.Pointer
+  |           ^^^^^^ this file does not import the package `unsafe`
+  |
+note: `unsafe` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+1 | package main
+  |             +
+3 | import "unsafe"
+  | +++++++++++++++
+
+error[E0201]: undefined name `unsafe`
+  at fail/import_of_c_missing.cb:8:30
+  |
+8 |         println(int(abs(-3)), p == unsafe.Null)
+  |                                    ^^^^^^ this file does not import the package `unsafe`
+  |
+note: `unsafe` is a package that comes with cb, and a file uses a package only when the file itself imports it
+help: import the package
+  |
+1 | package main
+  |             +
+3 | import "unsafe"
+  | +++++++++++++++
+
+cb: found 4 errors; run `cb explain E0201` to read more about the first

@@ -1,0 +1,15 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func getenv(name unsafe.Ptr[c.char]) string
+
+func main() {
+	name := c.NewText("HOME") or { return }
+	unsafe {
+		println(getenv(name.Ptr()))
+	}
+}

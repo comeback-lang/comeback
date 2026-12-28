@@ -434,8 +434,8 @@ func (c *checker) unusedImports() {
 			Fixes:   []diag.Fix{{Span: c.wholeLines(c.importSpan(spec)), Replacement: "", Text: "remove the import"}},
 			Help:    []string{"to import a package only for what its `init` functions do, name it `_`: `import _ " + c.text(s.B) + "`"},
 		}
-		if p.Builtin {
-			// A package that cb holds itself has no `init` function.
+		if p.Builtin || p.Held {
+			// A package that is part of cb has no `init` function that a program could want.
 			d.Help = []string{}
 		}
 		c.report(d)
@@ -535,20 +535,30 @@ func (c *checker) member(node int32, q int32) {
 	case declared && !types.Exported(name) && c.info.Packages[pkg].Held && c.info.Packages[c.at].Held:
 		// The packages that come with cb are made together, and one uses what another keeps
 		// from programs.
-	case !declared, c.info.Packages[pkg].Held && !types.Exported(name):
+	case !declared, c.info.Packages[pkg].Held && !c.exports(pkg, name):
 		// What a package that comes with cb keeps to itself is no business of a
 		// program: to the program it does not exist.
 		c.refusedName[node] = true
 		c.notInPackage(node, q)
 		return
-	case !types.Exported(name) && !c.info.Packages[pkg].Builtin:
-		// The types of package `c` have the names C gives them, which start low.
+	case !c.exports(pkg, name):
 		c.refusedName[node] = true
 		c.notExported(node, q, obj)
 		return
 	}
 	id := c.tree.Names.Intern(c.tree.Name(n.A) + "." + name)
 	c.tree.Nodes[node] = syntax.Node{Kind: syntax.NodeIdent, Span: n.Span, Name: id}
+}
+
+// exports reports whether other packages can use a name that a package declares: one that starts
+// with an upper case letter, and in package `c` each type of C, which has the name that C gives
+// it. Those types stand in no file; what the file of package `c` declares follows the rule.
+func (c *checker) exports(pkg int32, name string) bool {
+	if types.Exported(name) {
+		return true
+	}
+	o := c.info.Objects[c.scopes[c.pkgScopes[pkg]].names[name]]
+	return c.info.Packages[pkg].Path == "c" && o.Kind == ObjType && o.Ident == 0 && c.info.Types.OfC(o.Type) != types.NotOfC
 }
 
 // notInPackage reports `q.Name` for a name the package does not declare.
@@ -602,13 +612,15 @@ func (c *checker) notInPackage(node int32, q int32) {
 		c.report(d)
 		return
 	}
+	if p.Path == "c" && c.notInC(&d, name, c.span(n.B)) {
+		c.report(d)
+		return
+	}
 	names := c.scopes[c.pkgScopes[o.Imported]].names
 	best, nearest := "", 3
 	sorted := sortedNames(names)
-	// Every name of a package that cb holds itself can be used: the types of package
-	// `c` have the names C gives them.
 	exports := func(candidate string) bool {
-		return p.Builtin || types.Exported(candidate)
+		return c.exports(o.Imported, candidate)
 	}
 	for _, candidate := range sorted {
 		if !exports(candidate) {
@@ -768,7 +780,17 @@ func (c *checker) hiddenMember(at int32, name string, of types.Type, pkg int32, 
 
 // Library has the import paths of the packages that come with cb and that a program has to
 // import: what the loader finds without a file on the disk.
-var Library = []string{"arena", "iter", "sync", "sync/atomic"}
+var Library = []string{"arena", "c", "iter", "sync", "sync/atomic"}
+
+// inLibrary reports whether an import path is one of those.
+func inLibrary(path string) bool {
+	for _, p := range Library {
+		if p == path {
+			return true
+		}
+	}
+	return false
+}
 
 // importFix returns the edit that adds an import to the file being checked.
 func (c *checker) importFix(path string) []diag.Fix {
@@ -798,7 +820,7 @@ func (c *checker) unknownPackage(d *diag.Diagnostic, name string) bool {
 		return true
 	}
 	for i, p := range c.info.Packages {
-		if p.Name != name || int32(i) == c.at || p.Name == "main" {
+		if p.Name != name || int32(i) == c.at || p.Name == "main" || p.Builtin || inLibrary(p.Path) {
 			continue
 		}
 		d.Primary.Text = "this file does not import a package `" + name + "`"
@@ -806,16 +828,19 @@ func (c *checker) unknownPackage(d *diag.Diagnostic, name string) bool {
 		d.Fixes = c.importFix(p.Path)
 		return true
 	}
-	for _, path := range Library {
-		if path != name && !strings.HasSuffix(path, "/"+name) {
-			continue
+	path := pick(name == "unsafe", name, "")
+	for _, p := range Library {
+		if path == "" && (p == name || strings.HasSuffix(p, "/"+name)) {
+			path = p
 		}
-		d.Primary.Text = "this file does not import the package `" + path + "`"
-		d.Notes = []string{"`" + path + "` is a package that comes with cb, and a file uses a package only when the file itself imports it"}
-		d.Fixes = c.importFix(path)
-		return true
 	}
-	return false
+	if path == "" {
+		return false
+	}
+	d.Primary.Text = "this file does not import the package `" + path + "`"
+	d.Notes = []string{"`" + path + "` is a package that comes with cb, and a file uses a package only when the file itself imports it"}
+	d.Fixes = c.importFix(path)
+	return true
 }
 
 // knownOtherwise completes the message on a name that stands where a package is
@@ -912,8 +937,8 @@ func (c *checker) methodElsewhere(fi int32, base int32, q int32) {
 			"or declare a type of this package over it, `type " + own + list + " " + taken + "`, and declare the method on `" + own + "`; a value converts between the two where the conversion is written",
 		},
 	}
-	if p.Builtin {
-		// A package that cb holds itself: there is no declaration to show.
+	if o.Ident == 0 {
+		// A type that the compiler puts into its package: there is no declaration to show.
 		own = "My" + strings.ToUpper(o.Name[:1]) + o.Name[1:]
 		d.Primary.Text = "`" + o.Name + "` is a type of package `" + p.Path + "`, which is part of cb"
 		d.Related = []diag.Label{}

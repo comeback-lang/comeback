@@ -1,0 +1,19 @@
+20 Welcome back, World.
+0 
+6 città
+zero byte at 3 of 7
+one
+a text of C ends at its first zero byte, and this string has one inside
+zero byte at 0 of 1
+
+a text of C ends at its first zero byte, and this string has one inside
+zero byte at 5 of 6
+three
+a text of C ends at its first zero byte, and this string has one inside
+=value
+none
+0 true
+1 true
+2 true
+0
+true

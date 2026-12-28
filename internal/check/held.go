@@ -10,8 +10,9 @@ import (
 
 // ---- The packages that cb holds itself: `unsafe` and `c`
 
-// holdPackages declares what the packages hold that cb holds itself. Such a package
-// has no files: its names are put into its scope here, each as a predeclared object.
+// holdPackages declares what no file declares of the packages that are part of cb: the
+// names are put into the scope of their package here, each as a predeclared object. Package
+// `unsafe` has no files at all, and the others have some.
 //
 // Package `unsafe` holds the raw pointer types, the null pointer and the functions
 // that work on them. Package `c` holds the types of C, each a defined type of its own
@@ -60,6 +61,9 @@ func (c *checker) holdPackages() {
 				}
 			}
 			put(Object{Kind: ObjBuiltin, Name: "Errno", Builtin: BuiltinErrno})
+			// In the file of the package `int` is the type of C, so the one of comeback, which
+			// counts what a slice has, goes by another name there. No program sees the name.
+			put(Object{Kind: ObjType, Name: "length", Type: types.Int})
 		case "arena":
 			// The package has files, and one name beside those that they declare.
 			put(Object{Kind: ObjBuiltin, Name: "typeName", Builtin: BuiltinTypeName})
@@ -618,6 +622,9 @@ func (c *checker) rawWanted(d *diag.Diagnostic, node int32, found types.Type, ta
 	text := c.tree.Text(node)
 	convert := func(why string) {
 		d.Fixes = []diag.Fix{{Span: c.span(node), Replacement: c.typeName(target) + "(" + text + ")", Text: why}}
+	}
+	if c.textWanted(d, node, found, target) {
+		return true
 	}
 	switch {
 	case T.IsRaw(target) && T.IsRaw(found) && T.IsRawTyped(target):

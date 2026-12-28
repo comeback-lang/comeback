@@ -3234,6 +3234,7 @@ func (c *checker) converted(node int32, target types.Type) operand {
 			}
 		}
 		c.rawConversion(&d, arg, x.typ, target)
+		c.textConverted(&d, arg, x.typ, target)
 		c.eachConverts(&d, x.typ, target)
 		c.heldConverts(&d, x, arg, c.text(c.strip(n.A)), target)
 		if m, p, into := c.paramStep(x.typ, target); m != types.Invalid {

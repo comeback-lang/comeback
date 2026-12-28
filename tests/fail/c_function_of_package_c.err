@@ -1,0 +1,18 @@
+error[E0911]: package `c` has no `puts`
+  at fail/c_function_of_package_c.cb:7:5
+  |
+7 |         c.puts("Welcome back, World.")
+  |           ^^^^ `c` exports nothing with this name
+  |
+note: package `c` has the types of the language C, and none of the functions that a C library has
+help: declare the function with the types that its C header gives it, `extern func puts(...)`, and call it as `puts(...)` in an `unsafe` block
+
+error[E0911]: package `c` has no `length`
+  at fail/c_function_of_package_c.cb:9:10
+  |
+9 |     var n c.length = 1
+  |             ^^^^^^ `c` exports nothing with this name
+  |
+note: package `c` is part of cb, and holds `Errno`, `NewText`, `String`, `Text`, `ZeroByte`, `char` and 17 other names
+
+cb: found 2 errors; run `cb explain E0911` to read more about the first

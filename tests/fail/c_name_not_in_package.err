@@ -2,7 +2,7 @@ error[E0911]: package `c` has no `Int`
   at fail/c_name_not_in_package.cb:6:10
   |
 6 |     var n c.Int = 3
-  |             ^^^ nothing in `c` is declared with this name
+  |             ^^^ `c` exports nothing with this name
   |
 help: the package has a type with a similar name
   |

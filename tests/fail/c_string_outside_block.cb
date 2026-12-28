@@ -1,0 +1,14 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+func name(p unsafe.Ptr[c.char]) string {
+	return c.String(p) or { "" }
+}
+
+func main() {
+	println(name(unsafe.Null))
+}

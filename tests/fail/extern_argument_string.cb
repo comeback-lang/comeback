@@ -1,0 +1,19 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func puts(text unsafe.Ptr[c.char]) c.int
+
+extern func write(fd c.int, bytes unsafe.Ptr[byte], n c.size_t) c.ssize_t
+
+func main() {
+	name := "World"
+	unsafe {
+		puts("Welcome back, World.")
+		puts(name)
+		write(1, name, c.size_t(len(name)))
+	}
+}

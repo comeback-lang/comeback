@@ -1,0 +1,17 @@
+error[E1003]: `c.String` is an `unsafe func`, which only an `unsafe` block may call
+  at fail/c_string_outside_block.cb:9:9
+   |
+ 9 |     return c.String(p) or { "" }
+   |            ^^^^^^^^^^^ this call stands outside every `unsafe` block
+  at cb:c/text.cb:21:1
+   |
+21 | unsafe func String(p unsafe.Ptr[char]) string? {
+   | ~~~~~~ `String` is declared `unsafe func` here
+   |
+note: an `unsafe func` asks of its caller something that the compiler cannot check, such as a pointer that points at a value of the right type which is still there. An `unsafe` block marks the call as a place where the program answers for it
+help: put the statement in an `unsafe` block
+   |
+ 9 |     unsafe { return c.String(p) or { "" } }
+   |     ++++++++                              +
+
+cb: found 1 error; run `cb explain E1003` to read more about it

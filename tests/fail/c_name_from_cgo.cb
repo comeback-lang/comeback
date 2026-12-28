@@ -1,0 +1,24 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func getenv(name unsafe.Ptr[c.char]) unsafe.Ptr[c.char]
+
+func env(name string) string {
+	unsafe {
+		return c.GoString(getenv(c.CString(name)))
+	}
+}
+
+func first(p unsafe.Ptr[c.char], n int) string {
+	unsafe {
+		return c.GoStringN(p, n)
+	}
+}
+
+func main() {
+	println(env("HOME"), first(unsafe.Null, 0))
+}

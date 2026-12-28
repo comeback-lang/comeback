@@ -1,0 +1,71 @@
+// Package c has the types of C, as `c.int` and `c.char`, with the widths that the C of the target gives them, and what a
+// string needs to go to C and to come back.
+//
+// A string of comeback has a length, and a text of C ends at the first zero byte. So a string is copied on its way in
+// either direction.
+package c
+
+// The types of C are names of this package, so `int` is the one of C in this file. The compiler gives the `int` of
+// comeback the name `length` here.
+
+import "unsafe"
+
+extern func strlen(text unsafe.Ptr[char]) size_t
+
+// String returns a copy of the text of C that starts at p and ends before the first zero byte. It returns none where p
+// is null, which many functions of C return where they have no text.
+//
+// # Safety
+//
+// A p that is not null refers to bytes of which one is zero, and nobody writes them during the call.
+unsafe func String(p unsafe.Ptr[char]) string? {
+	if p == unsafe.Null {
+		return none
+	}
+	unsafe {
+		return string(unsafe.Slice(p, length(strlen(p))))
+	}
+}
+
+// A Text is a copy of a string that a function of C can read: its bytes, and a zero byte behind them.
+//
+//	path := c.NewText("notes.txt") or err {
+//		return err
+//	}
+//	unsafe {
+//		fd := open(path.Ptr(), 0)
+//	}
+type Text struct {
+	bytes []char
+}
+
+// NewText returns a Text with the bytes of s. A zero byte in s is an error, since C would take it for the end.
+func NewText(s string) Text ! ZeroByte {
+	bytes := make([]char, len(s)+1)
+	copy(bytes, s)
+	unsafe {
+		if end := length(strlen(unsafe.SliceData(&bytes))); end < len(s) {
+			return ZeroByte{At: end}
+		}
+	}
+	return Text{bytes: bytes}
+}
+
+// Ptr returns the address of the first byte.
+//
+// # Safety
+//
+// The address is good for as long as the Text is there. A variable holds the Text while C reads it, also where the
+// function of C keeps the address.
+func (t Text) Ptr() unsafe.Ptr[char] {
+	return unsafe.SliceData(&t.bytes)
+}
+
+// A ZeroByte is the error of a string that cannot be a text of C.
+type ZeroByte struct {
+	At length // how many bytes stand before the first zero byte
+}
+
+func (e ZeroByte) Error() string {
+	return "a text of C ends at its first zero byte, and this string has one inside"
+}

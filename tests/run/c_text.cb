@@ -1,0 +1,76 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+// A string goes to C as a copy that ends in a zero byte, and comes back as a copy of the bytes
+// before it.
+
+extern func strlen(text unsafe.Ptr[c.char]) c.size_t
+
+extern func strchr(text unsafe.Ptr[c.char], letter c.int) unsafe.Ptr[c.char]
+
+extern func strcmp(a unsafe.Ptr[c.char], b unsafe.Ptr[c.char]) c.int
+
+// from returns what s has from the first place where the letter stands.
+func from(s string, letter byte) string? ! c.ZeroByte {
+	text := c.NewText(s) or return
+	unsafe {
+		found := strchr(text.Ptr(), c.int(letter))
+		return c.String(found)
+	}
+}
+
+type Entry struct {
+	name  c.Text
+	value int
+}
+
+func entry(name string, value int) Entry ! c.ZeroByte {
+	return Entry{name: c.NewText(name) or return, value: value}
+}
+
+func show(s string) {
+	text := c.NewText(s) or err {
+		println("zero byte at", err.At, "of", len(s))
+		println(s[:err.At])
+		println(err.Error())
+		return
+	}
+	unsafe {
+		println(uint64(strlen(text.Ptr())), c.String(text.Ptr()) or { "none" })
+	}
+}
+
+func main() {
+	show("Welcome back, World.")
+	show("")
+	show("città")
+	show("one\x00two")
+	show("\x00")
+	show("three\x00")
+
+	println((from("key=value", '=') or { panic("a zero byte") }) or { "none" })
+	println((from("key", '=') or { panic("a zero byte") }) or { "none" })
+
+	// A Text is a value like any other: it lives in a field, moves and is freed with its owner.
+	entries := []Entry{}
+	for _, name := range []string{"b", "a", "c"} {
+		entries = append(entries, entry(name, len(entries)) or { return })
+	}
+	kept := entries[1].name.Ptr()
+	unsafe {
+		for i := range entries {
+			println(entries[i].value, int(strcmp(entries[i].name.Ptr(), kept)) >= 0)
+		}
+		// One that is made in an argument lives until the statement ends.
+		println(int(strcmp((c.NewText("a") or { return }).Ptr(), kept)))
+	}
+
+	var nothing unsafe.Ptr[c.char]
+	unsafe {
+		println(c.String(nothing) == none)
+	}
+}

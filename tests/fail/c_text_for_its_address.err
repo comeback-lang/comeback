@@ -1,0 +1,16 @@
+error[E0402]: `text` is of type `c.Text`, but parameter `text` of `puts` is `unsafe.Ptr[c.char]`
+  at fail/c_text_for_its_address.cb:13:8
+   |
+ 8 | extern func puts(text unsafe.Ptr[c.char]) c.int
+   |                  ~~~~ parameter `text` of `puts` is declared here
+  ...
+13 |         puts(text)
+   |              ^^^^ expected `unsafe.Ptr[c.char]`, found `c.Text`
+   |
+note: a `c.Text` owns the bytes that C reads, and frees them; the function of C is given their address
+help: pass the address
+   |
+13 |         puts(text.Ptr())
+   |                  ++++++
+
+cb: found 1 error; run `cb explain E0402` to read more about it

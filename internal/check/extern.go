@@ -296,7 +296,10 @@ func (c *checker) externType(node int32, t types.Type, name string, what string)
 		d.Help = []string{"write `uint8` where the C declaration says `bool` or `_Bool`, and `c.int` where it says `int`, as most of the C library does; compare the number with 0"}
 	case k == types.KindString:
 		d.Primary.Text = "a string of comeback is bytes with a length, and C reads up to a byte that is 0"
-		d.Help = []string{"declare `" + u + ".Ptr[c.char]`, and pass the address of bytes that end in a 0: `" + u + ".Ptr[c.char](" + u + ".SliceData(&buf))`, where `buf` is a `[]byte` whose last byte is 0", "a C function that takes a length beside the pointer, as `write` does, can read the bytes of a string where they are: `" + u + ".StringData(s)` and `len(s)`"}
+		d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textForC("s"), c.bytesForC("s")}
+		if what == "the result" {
+			d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textFromC("p")}
+		}
 	case T.HoldsBorrow(t):
 		d.Primary.Text = "a view refers to values of comeback, and is not passed to C"
 		if !T.IsView(t) {

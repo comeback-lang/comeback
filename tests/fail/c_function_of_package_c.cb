@@ -1,0 +1,11 @@
+package main
+
+import "c"
+
+func main() {
+	unsafe {
+		c.puts("Welcome back, World.")
+	}
+	var n c.length = 1
+	println(n == 1)
+}

@@ -1,0 +1,10 @@
+error[E0408]: `"Welcome back, World."`, which is of type `string`, cannot be converted to `c.Text`
+  at fail/c_text_by_conversion.cb:12:8
+   |
+12 |         puts(c.Text("Welcome back, World."))
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from `string` to `c.Text`
+   |
+note: the copy that C can read ends at its first zero byte, so a string with a zero byte inside has none, and a function says so
+help: `text := c.NewText("Welcome back, World.") or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
+
+cb: found 1 error; run `cb explain E0408` to read more about it

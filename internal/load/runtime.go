@@ -2,6 +2,7 @@ package load
 
 import (
 	"github.com/comeback-lang/comeback/arena"
+	"github.com/comeback-lang/comeback/c"
 	"github.com/comeback-lang/comeback/iter"
 	"github.com/comeback-lang/comeback/runtime"
 	"github.com/comeback-lang/comeback/sync"
@@ -44,7 +45,7 @@ func (l *loader) addRuntime() {
 
 // libraryPaths has the import paths of the other packages that come with cb. Each is a part
 // of the programs that import it.
-var libraryPaths = []string{"arena", "iter", "sync", "sync/atomic"}
+var libraryPaths = []string{"arena", "c", "iter", "sync", "sync/atomic"}
 
 // heldFile is a source file that cb holds: its name, and its text.
 type heldFile struct {
@@ -58,6 +59,10 @@ func libraryFiles(path string) []heldFile {
 	switch path {
 	case "arena":
 		for _, f := range arena.Files() {
+			files = append(files, heldFile{name: f.Name, text: f.Text})
+		}
+	case "c":
+		for _, f := range c.Files() {
 			files = append(files, heldFile{name: f.Name, text: f.Text})
 		}
 	case "iter":

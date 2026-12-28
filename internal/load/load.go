@@ -60,9 +60,8 @@ type Package struct {
 	// every program. It stands after the packages of the program, and initializes
 	// nothing.
 	Held bool
-	// Builtin is set for a package that cb holds itself and that has no files:
-	// `unsafe`, and `c` with the types of C. Such a package stands after the packages
-	// of the program, and initializes nothing.
+	// Builtin is set for `unsafe`, a package that cb holds itself and that has no files. It
+	// stands after the packages of the program, and initializes nothing.
 	Builtin bool
 }
 
@@ -73,10 +72,10 @@ type CFile struct {
 	Path  string // its path from the root of the file system
 }
 
-// builtins lists the import paths of the packages that cb holds itself. While a
-// program is loaded, an import of the first is known by the number -2, of the second
-// by -3, and so on; -1 stands for an import that names nothing.
-var builtins = []string{"c", "unsafe"}
+// builtins lists the import paths of the packages that cb holds itself and that have no
+// files. While a program is loaded, an import of the first is known by the number -2, of a
+// second by -3, and so on; -1 stands for an import that names nothing.
+var builtins = []string{"unsafe"}
 
 // IsBuiltin reports whether an import path names a package that cb holds itself.
 func IsBuiltin(path string) bool {
