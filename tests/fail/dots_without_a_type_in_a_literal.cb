@@ -1,0 +1,6 @@
+package main
+
+func main() {
+	add := func(first int, ...) int { return first }
+	println(add(1))
+}

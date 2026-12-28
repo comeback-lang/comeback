@@ -12,6 +12,8 @@ const ENDS_IN_NAME = 6
 const WARNED = 42
 const LOUD = 5
 const DIGRAPHS = 3
+written in C: LOCK_T is struct lock
+written in C: struct_big is struct big
 layout LOCK_T: size 4, align 4, n at 0
 layout struct_big: size 64, align 1, b at 0
 refused ROOM: `ROOM` is a macro that stands for no constant

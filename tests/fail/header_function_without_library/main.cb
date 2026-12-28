@@ -1,9 +1,15 @@
 package main
 
-import calc "calc.h"
+import (
+	"c"
+	calc "calc.h"
+)
 
 func main() {
 	unsafe {
 		println(int(calc.calc_twice(1)))
+		// Each call here is one of its own for clang, and the function is missing once.
+		println(calc.calc_sum(1, c.int(2)), calc.calc_sum(2, c.int(2), c.double(3)))
+		println(calc.calc_of(calc.struct_calc{}), calc.calc_of(calc.struct_calc{}, c.int(1)))
 	}
 }

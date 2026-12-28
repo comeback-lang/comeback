@@ -24,11 +24,8 @@ union number { int i; double d; };
 
 extern int count;
 extern struct pair pairs[];
-int print(const char *form, ...);
 int print_list(const char *form, va_list rest);
 int older();
-struct pair pair_of(int a, int b);
-int pair_sum(struct pair p);
 long double exactly(double n);
 __int128 widest(void);
 _Complex double turned(double n);

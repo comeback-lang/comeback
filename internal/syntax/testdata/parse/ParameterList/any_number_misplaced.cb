@@ -1,0 +1,13 @@
+package main
+
+extern func none(...) c.int
+
+extern func named(n c.int, rest ...) c.int
+
+func ours(n int, ...) {}
+
+func (r row) named(n int, rest ...) {}
+
+func literal() {
+	f := func(n int, ...) {}
+}

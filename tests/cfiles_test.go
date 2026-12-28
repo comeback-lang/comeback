@@ -93,8 +93,7 @@ func TestCFiles(t *testing.T) {
 		{"a struct by value", map[string]string{"app/a.c": "struct point { double x, y; };\nstruct point twice(struct point p) { return p; }\n"}, []string{
 			"error[E0309]: the C function `twice` does not take and return what this declaration says\n",
 			" -> struct`\n",
-			"note: a struct that C takes or returns by value has no way yet from an `extern` declaration\n",
-			"help: let the C function take and return a pointer to the struct\n",
+			"help: declare the struct that C takes or returns by value, with the same fields in the same order, and name it in the declaration; or import the header that declares the function\n",
 		}},
 		{"a header of a library that is not installed", map[string]string{"app/a.c": "#include <openssl/no_such_header.h>\n" + cTwice}, []string{
 			"help: install the files for building with it: `apt install libssl-dev` on Debian and Ubuntu, ",
@@ -969,6 +968,29 @@ func TestCFiles(t *testing.T) {
 		}
 		if out, ok := cb(dir, []string{cache}, "run", "."); ok || !strings.Contains(out, "error[E1118]: `twice` is defined in two C files, `a.c` and `b.c`\n") {
 			t.Errorf("a second definition beside a kept object: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("objects of several headers", func(t *testing.T) {
+		t.Parallel()
+		// The names that the first header gives to fields of the second do not show in what clang reads. A verdict on
+		// one of them is not to be taken for that on another.
+		dir := written(t, map[string]string{
+			"app/two.h":   "#ifdef OTHER\n#define FIELD another\n#else\n#define FIELD a\n#endif\nstruct item { int FIELD, b; };\n",
+			"app/a.c":     "struct small { long a; };\n#include \"two.h\"\nint sum(struct small s, struct item i) { return s.a + i.a + i.b; }\n",
+			"app/main.cb": "package main\n\nimport (\n\t\"c\"\n\tone \"one.h\"\n\ttwo \"two.h\"\n)\n\nextern func sum(s one.struct_small, i two.struct_item) c.int\n\nfunc main() {\n\tunsafe {\n\t\tprintln(sum(one.struct_small{a: 1}, two.struct_item{a: 2, b: 3}))\n\t}\n}\n",
+		})
+		cache := "CB_CACHE=" + t.TempDir()
+		for i, step := range []struct {
+			macro string
+			runs  bool
+		}{{"#define a another", true}, {"#define OTHER", false}, {"#define a another", true}, {"#define OTHER", false}} {
+			if err := os.WriteFile(filepath.Join(dir, "one.h"), []byte("struct small { long a; };\n"+step.macro+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out, ok := cb(dir, []string{cache}, "run", ".")
+			if step.runs && (!ok || out != "6\n") || !step.runs && (ok || !strings.Contains(out, "it has no field `a` there")) {
+				t.Errorf("run %d, behind `%s`: got ok=%v and\n%s", i+1, step.macro, ok, out)
+			}
 		}
 	})
 	t.Run("the same program in every folder", func(t *testing.T) {

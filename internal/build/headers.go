@@ -252,10 +252,12 @@ func inMarkers(path string) string {
 	return out.String()
 }
 
-// withInclude puts the line that includes the header in front of the functions of C that cb wrote for it.
+// withInclude puts the line that includes the header in front of the functions of C that cb wrote for it, and keeps
+// it for those that it writes later.
 func withInclude(made header.Made, include string) header.Made {
+	made.Include = "#include " + include + "\n" + header.End + "\n"
 	if made.C != "" {
-		made.C = "#include " + include + "\n" + header.End + "\n" + made.C
+		made.C = made.Include + made.C
 	}
 	return made
 }
@@ -300,11 +302,25 @@ func firstUse(prog load.Program, p int, span source.Span) source.Span {
 }
 
 // declaredAtUses gives each function of a header the place where the program first writes it, for what is
-// found out about it later, as by the linker. It also keeps which of them have a body that no file has for others.
+// found out about it later, as by the linker. It also keeps which of them have a body that no file has for others,
+// and what a function of C is written with that calls one of them.
 func declaredAtUses(prog load.Program, program mir.Program) {
+	for i, p := range prog.Packages {
+		if p.Header == "" {
+			continue
+		}
+		program.Packages[i].FromC = mir.CFile{Pkg: int32(i), Name: "cb:" + p.Header + ".c", Shown: p.File.Shown, Path: p.File.Path, Text: p.Of.Include}
+		program.Packages[i].Spelled, program.Packages[i].Through = inC(p.Of.Spelled), inC(p.Of.Through)
+	}
 	for i, f := range program.Funcs {
 		if f.Extern == "" || int(f.Pkg) >= len(prog.Packages) {
 			continue
+		}
+		for at, p := range prog.Packages {
+			// The program may declare a function itself that such a header holds.
+			if p.Header != "" && int32(at) != f.Pkg && p.Of.Scan.Body(f.Extern) == header.Whole {
+				program.Packages[at].Whole = append(program.Packages[at].Whole, f.Extern)
+			}
 		}
 		p := prog.Packages[f.Pkg]
 		if p.Header != "" && len(p.Uses) > 0 && !f.Made {
@@ -320,6 +336,15 @@ func declaredAtUses(prog load.Program, program mir.Program) {
 			program.Packages[f.Pkg].Whole = append(program.Packages[f.Pkg].Whole, f.Extern)
 		}
 	}
+}
+
+// inC hands on how C writes what a header declares.
+func inC(names []header.Spelled) []mir.Spelled {
+	list := []mir.Spelled{}
+	for _, n := range names {
+		list = append(list, mir.Spelled{Name: n.Name, C: n.C, Of: n.Of})
+	}
+	return list
 }
 
 // declaredHere says what stands at the place of a function of C.

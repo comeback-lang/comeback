@@ -197,6 +197,7 @@ func TestReadIR(t *testing.T) {
 	ir := `; ModuleID = 'a.i'
 source_filename = "/p/a.c"
 %struct.pair = type { double, double }
+%struct.big = type { [4 x i64], i32 }
 
 @counter = dso_local global i32 3, align 4
 @.str = private unnamed_addr constant [13 x i8] c" asm redacted", align 1
@@ -236,6 +237,7 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 !llvm.ident = !{!9}
 `
 	read := readIR(ir, "darwin")
+	whole := strings.Repeat("i", 36) + "____" // each byte of a `%struct.big`
 	symbols := []cSymbol{
 		{name: "counter"}, {name: "tentative", weak: true},
 		{"second", "(i32) -> i32", "", true}, {"third", "(i32) -> i32", "", false},
@@ -244,10 +246,10 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 		{"t1", "(i8 signext, i8 zeroext, i16) -> i8 signext", "", false},
 		{"t2", "(i8 zeroext, float, double) -> i8 zeroext", "", false},
 		{"t4", "()", "", true},
-		{"t7", "(double, double) -> { double, double }", "", false},
-		{"t8", "(ptr sret(%struct.big), ptr byval(%struct.big), i32)", "", false},
+		{"t7", "(double, double) -> {double, double}", "", false},
+		{"t8", "(ptr sret(40 align 8:" + whole + "), ptr byval(40 align 8:" + whole + "), i32)", "", false},
 		{"t9", "(i32, ...) -> i32", "", false},
-		{"a name, (odd)", "(<2 x float>, [2 x i64]) -> <2 x float>", "", false},
+		{"a name, (odd)", "(<2 x float>, {i64, i64}) -> <2 x float>", "", false},
 		{"write", "(i32, ptr, i64) -> i64", "", false},
 		{"calloc", "(i64, i64) -> ptr", "", false},
 		{"@", "(i64) -> ptr", "", false},
@@ -264,9 +266,9 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 	if read.assembly || read.options {
 		t.Errorf("got assembly=%v and options=%v where the IR has none", read.assembly, read.options)
 	}
-	taken, written := []string{"abs", "errno"}, []string{"rint"}
-	if got, names, more := unlisted(listed(symbols, taken, written)); !reflect.DeepEqual(got, symbols) || !reflect.DeepEqual(names, taken) || !reflect.DeepEqual(more, written) {
-		t.Errorf("written and read again: got %+v, %q and %q", got, names, more)
+	taken, written, calls := []string{"abs", "errno"}, []string{"rint"}, []cSymbol{{"div", "(i32, i32) -> i64", "", false}}
+	if got, names, more, called := unlisted(listed(symbols, taken, written, calls)); !reflect.DeepEqual(got, symbols) || !reflect.DeepEqual(names, taken) || !reflect.DeepEqual(more, written) || !reflect.DeepEqual(called, calls) {
+		t.Errorf("written and read again: got %+v, %q, %q and %+v", got, names, more, called)
 	}
 	for _, line := range []string{
 		`module asm ".incbin \22/etc/passwd\22"`,
@@ -568,11 +570,11 @@ func TestRenumbered(t *testing.T) {
 func TestSpoken(t *testing.T) {
 	for form, want := range map[string]string{
 		"()": "()",
-		"(i8 signext, i8 zeroext, i16) -> i8 signext":          "(i8, u8, i16) -> i8",
-		"(ptr, double, float, ...) -> ptr":                     "(pointer, f64, f32, ...) -> pointer",
-		"(ptr sret(%struct.big), ptr byval(%struct.big), i32)": "(struct, i32) -> struct",
-		"([2 x double]) -> %struct.pair":                       "(struct) -> struct",
-		"(<2 x float>, { i64, i64 }) -> { double, double }":    "(struct, struct) -> struct",
+		"(i8 signext, i8 zeroext, i16) -> i8 signext":       "(i8, u8, i16) -> i8",
+		"(ptr, double, float, ...) -> ptr":                  "(pointer, f64, f32, ...) -> pointer",
+		"(ptr sret(40:iiii), ptr byval(40:pppp), i32)":      "(struct, i32) -> struct",
+		"([2 x double]) -> %struct.pair":                    "(struct) -> struct",
+		"(<2 x float>, { i64, i64 }) -> { double, double }": "(struct, struct) -> struct",
 	} {
 		if got := spoken(form); got != want {
 			t.Errorf("spoken(%q) = %q, want %q", form, got, want)
@@ -606,6 +608,11 @@ long array[] = { 1, 2 };
 EXPORT(int) macro(int n) { return n; }
 int old(a, b) int a; { return a + b; }
 void declared(void);
+struct both { int n; } both(struct both b) { return b; }
+struct __attribute__((packed)) later { int n; };
+enum late { ONE };
+struct later later(enum late l) { return (struct later){ l }; }
+enum late late(void);
 `
 	line := func(at int) int { return strings.Count(text[:at], "\n") + 1 }
 	for _, c := range []struct {
@@ -614,14 +621,14 @@ void declared(void);
 		static bool
 	}{
 		{"f", 13, false}, {"hidden", 11, true}, {"variable", 18, false}, {"first", 19, false}, {"second", 19, false},
-		{"array", 20, false}, {"macro", 21, false}, {"made", 8, false}, {"text", 7, true},
+		{"array", 20, false}, {"macro", 21, false}, {"made", 8, false}, {"text", 7, true}, {"both", 24, false}, {"later", 27, false},
 	} {
 		at, static, found := defines(text, c.name)
 		if !found || line(at) != c.line || static != c.static || !strings.HasPrefix(text[at:], c.name) {
 			t.Errorf("%s: found=%v static=%v in line %d, want line %d and static=%v", c.name, found, static, line(at), c.line, c.static)
 		}
 	}
-	for _, name := range []string{"declared", "nothing", "n"} {
+	for _, name := range []string{"declared", "nothing", "n", "late", "s"} {
 		if at, _, found := defines(text, name); found {
 			t.Errorf("%s is found in line %d, and is defined nowhere", name, line(at))
 		}

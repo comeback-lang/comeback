@@ -41,6 +41,7 @@ const THIRD_SIGN = 122
 const FIRST_SIGN = 120
 const ALL_OF_TEXT = "abcd"
 const FIELD_OF_VALUE = 2
+written in C: struct_place is struct place
 layout struct_place: size 4, align 4, n at 0
 refused INF: `INF` stands for infinity, which is no constant in comeback
 	label: this names a macro
@@ -234,6 +235,14 @@ refused ORIGIN: `ORIGIN` stands for a value that is no constant in comeback
 refused ONE_OF_TWO: `ONE_OF_TWO` stands for a value that is no constant in comeback
 	label: this names a macro
 	note: it stands for `((union { int n; float f; }){.f = 1})`: only a number, a text of `char` and an address that is a number are constants here
+	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+refused TURNED: `TURNED` stands for a value that is no constant in comeback
+	label: this names a macro
+	note: it stands for `(1.0 + 2.0i)`: only a number, a text of `char` and an address that is a number are constants here
+	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
+refused TURNED_WHOLE: `TURNED_WHOLE` stands for a value that is no constant in comeback
+	label: this names a macro
+	note: it stands for `2i`: only a number, a text of `char` and an address that is a number are constants here
 	help: keep it in a variable that is `static const`, in a `.c` file of the package, and declare a function of C that returns the address of that
 
 aarch64-unknown-linux-gnu

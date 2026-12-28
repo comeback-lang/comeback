@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+func show(call c.Func[func(c.int, ..., ...) c.int]) {}
+
+func main() {
+}

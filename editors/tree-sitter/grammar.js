@@ -312,7 +312,7 @@ module.exports = grammar({
     // Mode = "inout" [ "var" ] | "sink" .
     mode: _ => choice(seq('inout', optional('var')), 'sink'),
 
-    // Parameters = "(" [ ParameterList [ "," ] ] ")" .
+    // Parameters = "(" [ ParameterList [ "," "..." ] [ "," ] ] ")" .
     // ParameterList = ParameterDecl { "," ParameterDecl } .
     // Each parameter of a list has a name, or none has.
     //
@@ -323,12 +323,12 @@ module.exports = grammar({
     // the first, and one with names 6 in the others, while each name shared costs 4.
     parameter_list: $ => seq(
       '(',
-      optional(seq(choice($._named_parameters, prec.dynamic(-6, $._unnamed_parameters)), optional(','))),
+      optional(seq(choice($._named_parameters, prec.dynamic(-6, $._unnamed_parameters)), optional(seq(',', $.any_arguments)), optional(','))),
       ')',
     ),
     _typed_parameter_list: $ => seq(
       '(',
-      optional(seq(choice(prec.dynamic(-6, $._named_parameters), $._unnamed_parameters), optional(','))),
+      optional(seq(choice(prec.dynamic(-6, $._named_parameters), $._unnamed_parameters), optional(seq(',', $.any_arguments)), optional(','))),
       ')',
     ),
     _result_list: $ => seq(
@@ -342,6 +342,10 @@ module.exports = grammar({
       alias($._unnamed_parameter, $.parameter_declaration),
       alias($._unnamed_variadic_parameter, $.variadic_parameter_declaration),
     )),
+
+    // A function of C may end its list in "..." alone, without a type: it takes any number of arguments. In a
+    // function of comeback the compiler says what is missing, so the list is read there too.
+    any_arguments: _ => '...',
 
     // ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
     parameter_declaration: $ => seq(...parameterNames($), field('type', $._type)),
@@ -1041,7 +1045,7 @@ module.exports = grammar({
 
 // signature returns the rules of Signature = Parameters [ Result ] [ "!" PlainType ]
 // [ "from" ( Source | "(" Source { "," Source } [ "," ] ")" ) ], with
-// Result = Parameters | PlainType and Source = [ "&" ] identifier { "." identifier }, to be
+// Result = "(" [ ParameterList [ "," ] ] ")" | PlainType and Source = [ "&" ] identifier { "." identifier }, to be
 // spread into the rule that has it.
 // The from clause names the parameter that the result borrows from; a list of sources and
 // a part of a parameter are read, and reported by the compiler as not compiled yet.
@@ -1049,7 +1053,7 @@ module.exports = grammar({
 // with a rule of their own: see parameter_list.
 function signature($, list) {
   const parameters = list ? alias(list, $.parameter_list) : $.parameter_list;
-  const results = alias(list || $._result_list, $.parameter_list);
+  const results = alias($._result_list, $.parameter_list);
   const from = field('from', seq(optional('&'), name($), repeat(seq('.', name($)))));
   return [
     field('parameters', parameters),

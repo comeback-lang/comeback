@@ -1,0 +1,23 @@
+error[E1115]: the headers `one.h` and `two.h` do not go together into one file of C
+  at fail/header_struct_with_fields_of_another_order/main.cb:17:1
+   |
+17 | extern func second(s one.struct_small, p two.struct_pair) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes or returns structs of several headers
+   |
+note: how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file
+note: behind the others, `struct pair` is another struct than where its header is read by itself: its field `a` is at byte 4 there, not at byte 0. Something in the headers before it, such as a macro, changes that
+help: where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`
+help: or declare one of them in the program, with the fields that it has in C, and name that one here
+
+error[E1115]: the headers `one.h` and `three.h` do not go together into one file of C
+  at fail/header_struct_with_fields_of_another_order/main.cb:18:1
+   |
+18 | extern func of_outer(s one.struct_small, o Outer) c.double
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes or returns structs of several headers
+   |
+note: how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file
+note: behind the others, `struct mixed` is another struct than where its header is read by itself: its field `a` is at byte 4 there, not at byte 0. Something in the headers before it, such as a macro, changes that
+help: where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`
+help: or declare one of them in the program, with the fields that it has in C, and name that one here
+
+cb: found 2 errors; run `cb explain E1115` to read more about the first

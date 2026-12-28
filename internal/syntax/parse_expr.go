@@ -767,6 +767,13 @@ func (p *parser) funcLit() (int32, bool) {
 		p.withoutBody(signature)
 		return p.add(Node{Kind: NodeFuncType, Span: p.span(start), B: signature}), true
 	}
+	if p.tree.Nodes[signature].Flag&FlagVariadic != 0 {
+		params := p.tree.Nodes[signature].A
+		from := p.tree.Nodes[p.tree.ListAt(params, p.tree.ListLen(params)-1)].Span.End
+		at := from + strings.Index(p.file.Text[from:], "...")
+		p.dotsWithoutType(source.Span{Start: at, End: at + len("...")}, 0)
+		return 0, false
+	}
 	outer := p.noResult
 	p.noResult = p.returnsNothing(signature)
 	body := p.handlerBlock()

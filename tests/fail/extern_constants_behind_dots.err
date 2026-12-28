@@ -1,0 +1,94 @@
+error[E1102]: argument 2 of `say` is of type `unsafe.Ptr[T]`, which C does not have
+  at fail/extern_constants_behind_dots.cb:13:18
+   |
+13 |     unsafe { say(1, p) }
+   |                     ^ this is made of a type parameter, which stands for another type in each use
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass it as the address of anything
+   |
+13 |     unsafe { say(1, unsafe.Pointer(p)) }
+   |                     +++++++++++++++ +
+
+error[E1102]: argument 2 of `say` is a constant without a type
+  at fail/extern_constants_behind_dots.cb:18:10
+   |
+18 |         say(1, -5)
+   |                ^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: where the function takes a wider number, name that: `c.long(-5)` for a `long`
+help: pass it as an `int` of C
+   |
+18 |         say(1, c.int(-5))
+   |                ++++++  +
+
+error[E1102]: argument 2 of `say` is a constant without a type
+  at fail/extern_constants_behind_dots.cb:19:10
+   |
+19 |         say(1, 0xffffffff)
+   |                ^^^^^^^^^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: where the function takes a wider number, name that: `c.ulong(0xffffffff)` for an `unsigned long`, `c.size_t(0xffffffff)` for a `size_t`
+help: pass it as an `unsigned int` of C
+   |
+19 |         say(1, c.uint(0xffffffff))
+   |                +++++++          +
+
+error[E1102]: argument 2 of `say` is a constant without a type
+  at fail/extern_constants_behind_dots.cb:20:10
+   |
+20 |         say(1, 5000000000)
+   |                ^^^^^^^^^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass it as a `long long` of C
+   |
+20 |         say(1, c.longlong(5000000000))
+   |                +++++++++++          +
+
+error[E1102]: argument 2 of `say` is a constant without a type
+  at fail/extern_constants_behind_dots.cb:21:10
+   |
+21 |         say(1, 1 << 63)
+   |                ^^^^^^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass it as an `unsigned long long` of C
+   |
+21 |         say(1, c.ulonglong(1 << 63))
+   |                ++++++++++++       +
+
+error[E1102]: argument 2 of `say` is a constant without a type
+  at fail/extern_constants_behind_dots.cb:22:10
+   |
+22 |         say(1, 1 << 64)
+   |                ^^^^^^^ no number of C holds this value
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: the widest is `c.ulonglong`, of 64 bits
+
+error[E1102]: argument 2 of `say` is a constant without a type
+  at fail/extern_constants_behind_dots.cb:23:10
+   |
+23 |         say(1, 'x')
+   |                ^^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: where the function takes a wider number, name that: `c.long('x')` for a `long`, `c.size_t('x')` for a `size_t`
+help: pass it as an `int` of C
+   |
+23 |         say(1, c.int('x'))
+   |                ++++++   +
+
+error[E0206]: the results of `two()` cannot go behind the `...` of `say`, a function of C
+  at fail/extern_constants_behind_dots.cb:24:7
+   |
+24 |         say(two())
+   |             ^^^^^ this gives 2 values
+   |
+note: behind `...` each argument goes to C as what it is, so a call writes each of them
+help: store the results in variables first, and pass these
+
+cb: found 8 errors; run `cb explain E1102` to read more about the first

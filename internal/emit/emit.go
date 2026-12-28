@@ -106,6 +106,10 @@ type emitter struct {
 	// externs holds the declaration the module has for each function of C that the
 	// program declares with `extern`, by symbol.
 	externs map[string]string
+	// onlyInC has the number of each function of C that is called through one that cb writes in C (see mir.ThroughC),
+	// by its place among the functions of the program, and index the place of the function being emitted.
+	onlyInC map[int32]int
+	index   int32
 	// guarded is set when the function has a second check of an index, a bound, a
 	// position or a tag: it then gets the block those checks leave to.
 	guarded bool
@@ -172,6 +176,10 @@ func Emit(p mir.Program, opts Options) string {
 	e.allocating = rtir.Allocating()
 	e.ofC = rtir.CFunctions(e.on)
 	e.externs = map[string]string{}
+	e.onlyInC = map[int32]int{}
+	for i, at := range mir.ThroughC(p) {
+		e.onlyInC[at] = i + 1
+	}
 	e.m = llvmir.New(path.Base(strings.ReplaceAll(p.File.Path, "\\", "/")))
 	e.begin(e.mainFile())
 	for _, g := range p.Globals {
@@ -181,9 +189,14 @@ func Emit(p mir.Program, opts Options) string {
 	functions := []string{}
 	for i := range p.Funcs {
 		// A function of the package `runtime` comes when something needs it.
-		if p.Funcs[i].Pkg != e.flight.held {
-			functions = append(functions, e.function(int32(i)))
+		if p.Funcs[i].Pkg == e.flight.held {
+			continue
 		}
+		if _, used := e.onlyInC[int32(i)]; p.OnlyInC(p.Funcs[i]) && !used {
+			// Nobody calls it, and there is no function of C around it.
+			continue
+		}
+		functions = append(functions, e.function(int32(i)))
 	}
 	entry := e.entryPoint()
 	// What is written from here on may need more routines, and those more functions of
@@ -696,7 +709,7 @@ func (e *emitter) slot(ty string) string {
 
 func (e *emitter) function(at int32) string {
 	f := e.p.Funcs[at]
-	e.f = f
+	e.f, e.index = f, at
 	e.head, e.body, e.n, e.guarded, e.frame = []string{}, []string{}, 0, false, 0
 	e.pads, e.panicked, e.resumes, e.hidden, e.noting = []string{}, "", false, false, false
 	e.sealed, e.unwatched = e.flight.bare[at], f.Pkg == e.flight.held

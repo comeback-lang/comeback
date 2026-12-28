@@ -169,7 +169,7 @@ func Article(name string) string {
 
 // article puts a name in a message with its article: "an `int`", "a `User`".
 func article(name string) string {
-	if len(name) > 7 && name[:7] == "unsafe." {
+	if len(name) > 7 && (name[:7] == "unsafe." || name[:7] == "unsigne") {
 		return "an `" + name + "`" // "un" as in "under", not as in "unit"
 	}
 	if len(name) > 5 && name[:5] == "once " {

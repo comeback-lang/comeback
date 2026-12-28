@@ -1,0 +1,7 @@
+error[E0101]: `...` without a type stands behind parameters, and not in a list of results
+  at fail/dots_among_results.cb:5:40
+  |
+5 | extern func each(n c.int, ...) (c.int, ...)
+  |                                        ^^^ a function returns the number of values that it is declared with
+
+cb: found 1 error; run `cb explain E0101` to read more about it

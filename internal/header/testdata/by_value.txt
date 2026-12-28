@@ -1,0 +1,114 @@
+type struct_pair struct {
+	a c.int
+	b c.int
+}
+type point struct {
+	x c.double
+	y c.double
+}
+type struct_inner struct {
+	s c.short
+}
+type struct_outer struct {
+	in struct_inner
+	bare struct_outer_bare
+}
+type struct_outer_bare struct {
+	deep c.int
+}
+type union_number struct {
+	_ [1]uint32
+}
+type struct_level struct {
+	n c.int
+}
+type wide struct{}
+type struct_flags struct {
+	_ [0]uint32
+	_ [4]uint8
+}
+extern func make_pair(a c.int, b c.int) struct_pair
+extern func pair_sum(p struct_pair, at point) c.int
+extern func both_ways(p1 struct_pair, p2 c.int, ...) point
+extern func inner_of(o struct_outer) struct_inner
+extern func number_twice(n union_number) union_number
+extern func nameless_of() unsafe.Ptr[struct_outer]
+extern func hidden_struct_of(n c.int) struct_outer_bare
+//cb:symbol cb_h1_near_of
+extern func near_of(a c.int) struct_pair
+//cb:symbol cb_h1_near_sum
+extern func near_sum(p1 c.int, ...) c.int
+extern func print_to(p1 unsafe.Ptr[c.char], p2 unsafe.Ptr[c.char], ...) c.int
+extern func flags_of(f struct_flags) struct_flags
+//cb:symbol make_pair
+extern func shapes(p1 c.int, p2 c.int) struct_pair
+extern func kept_const(p struct_pair, n c.int) struct_pair
+called in C: make_pair is make_pair
+called in C: pair_sum is pair_sum
+called in C: both_ways is both_ways
+called in C: inner_of is inner_of
+called in C: number_twice is number_twice
+called in C: hidden_struct_of is hidden_struct_of
+called in C: cb_h1_near_of is near_of
+called in C: cb_h1_near_sum is near_sum
+called in C: flags_of is flags_of
+called in C: make_pair is shapes
+called in C: kept_const is kept_const
+written in C: struct_pair is struct pair
+written in C: point is point
+written in C: struct_inner is struct inner
+written in C: struct_outer_bare is __typeof__(((struct outer *)0)->bare)
+written in C: struct_outer is struct outer
+written in C: union_number is union number
+written in C: struct_flags is struct flags
+opaque struct_level: C places it at a multiple of 32 bytes, and comeback at one of 8
+opaque wide: C places it at a multiple of 16 bytes, and comeback at one of 8
+partial union_number: it is a union, and comeback does not know which of its fields has a value
+partial wide: C has the field `n` in it, which comeback does not see
+partial struct_flags: C has the field `a` in it, which comeback does not see
+layout struct_pair: size 8, align 4, a at 0, b at 4
+layout point: size 16, align 8, x at 0, y at 8
+layout struct_inner: size 2, align 2, s at 0
+layout struct_outer_bare: size 4, align 4, deep at 0
+layout struct_outer: size 8, align 4, in at 0, bare at 4
+layout union_number: size 4, align 4
+layout struct_flags: size 4, align 4
+refused union_number.i: `i` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `union_number` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `i` for `T`
+	help: or write a function of C that returns the field
+refused union_number.f: `f` is a field of a union of C, which cannot be selected
+	label: comeback does not know which field of `union_number` has a value
+	help: convert its address: `unsafe.Ptr[T](unsafe.Pointer(unsafe.Addr(&u)))`, with the type of `f` for `T`
+	help: or write a function of C that returns the field
+refused fill_level: `fill_level` takes or returns `struct_level` by value, and that type stands behind a raw pointer only
+	label: no call of it can be written
+	note: no value of `struct_level` stands in comeback: C places it at a multiple of 32 bytes, and comeback at one of 8
+	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+refused level_struct: `level_struct` takes or returns `struct_level` by value, and that type stands behind a raw pointer only
+	label: no call of it can be written
+	note: no value of `struct_level` stands in comeback: C places it at a multiple of 32 bytes, and comeback at one of 8
+	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+refused wide.n: the field `n` of `wide` is a `__int128`
+	label: comeback has no type for it
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused wide_of: `wide_of` takes or returns `wide` by value, and that type stands behind a raw pointer only
+	label: no call of it can be written
+	note: no value of `wide` stands in comeback: C places it at a multiple of 16 bytes, and comeback at one of 8
+	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+refused struct_flags.a: the field `a` of `struct_flags` is a bit field, which has no address
+	label: C keeps it in 3 bits of a number
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused struct_flags.b: the field `b` of `struct_flags` is a bit field, which has no address
+	label: C keeps it in 5 bits of a number
+	help: write a function of C that reads it, and one that sets it, in a `.c` file of the package
+refused old_way: `old_way` is declared without its parameters
+	label: nobody knows what it takes
+	note: empty brackets behind the name of a function say nothing about its parameters in C, where `(void)` says that it takes none
+	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+aarch64-unknown-linux-gnu
+
+arm64-apple-macosx14.0
+
+wasm32-unknown-wasip1

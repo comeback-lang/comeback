@@ -8,12 +8,14 @@ extern func open_db(path unsafe.Ptr[c.char], out unsafe.Ptr[unsafe.Ptr[struct_db
 extern func nothing()
 extern func named(type_ c.int, p2 c.int, len c.ulong, len2 c.int, a unsafe.Ptr[c.int], done c.Func[func(c.int)])
 extern func keyword_args(inout_ c.int, sink_ c.int, func_ c.int, string unsafe.Ptr[c.char]) c.int
+extern func any_args(p1 unsafe.Ptr[c.char], ...) c.int
 //cb:symbol cb_h1_inner
 extern func inner(n c.int, d unsafe.Ptr[struct_db]) c.int
 //cb:symbol select
 extern func select_(n c.int) c.int
 //cb:symbol real_sum
 extern func sum(a c.int, b c.int) c.int
+extern func by_value(a c.int) struct_pair
 extern func func_ptr(which c.int) c.Func[func(c.int) c.int]
 //cb:symbol abs_of
 extern func way(p1 c.int) c.int
@@ -29,17 +31,13 @@ in C: int cb_h1_inner(int cb_p1, void * cb_p2) { return (int)(inner)(cb_p1, cb_p
 in C: int cb_h1_of_volatile(int cb_p1, void * cb_p2) { return (int)(of_volatile)(cb_p1, cb_p2); }
 in C: int cb_h1_traced(int cb_p1) { return (int)(traced)(cb_p1); }
 in C: int cb_h1_also_traced(int cb_p1) { return (int)(also_traced)(cb_p1); }
+called in C: by_value is by_value
+written in C: struct_pair is struct pair
 opaque struct_db: C declares it and does not say what is in it
 layout struct_pair: size 8, align 4, a at 0, b at 4
-refused any_args: `any_args` takes any number of arguments, which a function of comeback does not
-	label: no call of it can be written
-	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
 refused old: `old` is declared without its parameters
 	label: nobody knows what it takes
 	note: empty brackets behind the name of a function say nothing about its parameters in C, where `(void)` says that it takes none
-	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
-refused by_value: `by_value` takes or returns a struct by value
-	label: no call of it can be written
 	help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
 
 aarch64-unknown-linux-gnu

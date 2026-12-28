@@ -1,0 +1,43 @@
+package main
+
+import (
+	"c"
+	lib "lib.h"
+)
+
+// A type that is declared over a struct of a header crosses as that struct does.
+type Entry lib.struct_entry
+type Gaps lib.struct_gaps
+type Tail lib.struct_tail
+
+// A generic type is the struct for each argument.
+type Marked[T any] lib.struct_entry
+
+type Both struct {
+	entry Entry
+	gaps  Gaps
+}
+
+extern func next_entry(e Entry) Entry
+extern func turned(g Gaps) Gaps
+extern func exchanged(t Tail) Tail
+extern func of_both(b Both) Both
+extern func marked(k c.int, e Marked[int]) Marked[string]
+
+func main() {
+	unsafe {
+		e := next_entry(Entry(lib.entry_of(1, 41, 1.5)))
+		println(e.kind, lib.number_of(lib.struct_entry(e)))
+		g := turned(Gaps(lib.gaps_of(3, 4)))
+		println(g.first, g.last)
+		t := exchanged(Tail(lib.tail_of(5, 6)))
+		println(t.a, t.b)
+		println(lib.sum_of(lib.struct_gaps(g), lib.struct_tail(t)))
+		b := of_both(Both{entry: e, gaps: g})
+		println(lib.number_of(lib.struct_entry(b.entry)), b.gaps.first, b.gaps.last)
+		var call c.Func[func(Entry) Entry] = next_entry
+		println(lib.number_of(lib.struct_entry(call(e))))
+		m := marked(7, Marked[int](e))
+		println(m.kind, lib.number_of(lib.struct_entry(m)))
+	}
+}

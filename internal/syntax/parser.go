@@ -39,6 +39,11 @@ type parser struct {
 	// ofC is set while the signature of an `extern` function is parsed, where a C
 	// programmer writes the last parameter as C does, `...` alone.
 	ofC bool
+
+	// hasName is set while the parameters of a function or method that is declared are parsed, and dots is set by
+	// a list of parameters that ends in `...` alone, as that of a function of C may.
+	hasName bool
+	dots    bool
 	// listParens and listBraces are the counts of open brackets and braces right inside
 	// the innermost `[` that follows an operand, and -1 outside one. There a `?` after
 	// `G[int]` makes an optional type, where the checker says what `G` is.

@@ -1,0 +1,17 @@
+package main
+
+import (
+	"c"
+	one "one.h"
+	two "two.h"
+)
+
+// Each field of the dot is where the program has it, but behind the first header the pixel in it is another one.
+extern func dotted(s one.struct_small, d two.struct_dot) c.int
+
+func main() {
+	unsafe {
+		small := one.struct_small{a: 1}
+		println(dotted(small, two.struct_dot{x: 1, y: 2, of: two.struct_rgb{r: 3}}))
+	}
+}

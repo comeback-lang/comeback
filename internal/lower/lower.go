@@ -55,8 +55,9 @@ type lowerer struct {
 	root    int32
 	instAt  map[string]int32
 	litCopy map[int64]int32
-	// pointed has, for each type `c.Func[F]`, the function that calls through one.
-	pointed map[types.Type]int32
+	// pointed has, for each type `c.Func[F]`, the function that calls through one: for each list of types
+	// that a call passes behind the `...` of such a function, where it has one.
+	pointed map[string]int32
 	// pointedAs has the names of those functions.
 	pointedAs map[string]bool
 	cur       int32           // the block statements are added to
@@ -229,7 +230,7 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 	}
 	l.funcAt, l.lits, l.litAt, l.thunks = []int32{}, map[int32][]capture{}, map[int32]int32{}, map[string]int32{}
 	l.from, l.to, l.root = []types.Type{}, []types.Type{}, -1
-	l.instAt, l.litCopy, l.pointed = map[string]int32{}, map[int64]int32{}, map[types.Type]int32{}
+	l.instAt, l.litCopy, l.pointed = map[string]int32{}, map[int64]int32{}, map[string]int32{}
 	l.pointedAs = map[string]bool{}
 	for fi, f := range info.Funcs {
 		switch {
@@ -385,6 +386,13 @@ func Lower(tree syntax.Tree, info check.Info, turns bool) mir.Program {
 			if l.initial(int32(fi)) {
 				l.lits[int32(fi)] = l.lentGlobals(cf.Decl, l.lits[int32(fi)])
 			}
+		} else if cf.Extern && cf.Dots > 0 && len(cf.Params) >= int(cf.Dots) {
+			// Made for a call that passes more than the declaration names.
+			passed := []types.Type{}
+			for _, p := range cf.Params {
+				passed = append(passed, info.Objects[p].Type)
+			}
+			name += l.behindDots(passed, cf.Dots)
 		} else if len(l.prog.Funcs) != fi && cf.Of == 0 && cf.StandIn == 0 {
 			broken("a function the file declares after a signature without a body")
 		}
@@ -688,7 +696,7 @@ func (l *lowerer) extern(fi int32) {
 	if cf.Support != "" {
 		f.Extern = cf.Support
 	}
-	f.Unwinds = cf.Unwinds
+	f.Unwinds, f.Dots = cf.Unwinds, cf.Dots
 	// The blocks of the file say where its calls may stand, not what it holds.
 	f.UnsafeBlocks = []source.Span{}
 	dest := int32(len(f.Locals))

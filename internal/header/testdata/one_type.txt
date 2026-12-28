@@ -25,6 +25,12 @@ extern func uses_node(n unsafe.Ptr[struct_node]) c.int
 extern func also_node(n unsafe.Ptr[struct_node], kind unsafe.Ptr[enum_late]) c.int
 extern func list_of(n unsafe.Ptr[struct_node]) unsafe.Ptr[struct_list]
 extern func uses_enum(kind enum_late) c.int
+written in C: struct_node is struct node
+written in C: pair_of is pair_of
+written in C: unnamed_inside is __typeof__(((unnamed *)0)->inside)
+written in C: unnamed_other is __typeof__(((unnamed *)0)->other)
+written in C: unnamed is unnamed
+written in C: struct_list is struct list
 layout struct_node: size 16, align 8, n at 0, next at 8
 layout pair_of: size 32, align 8, a at 0, b at 16
 layout unnamed_inside: size 4, align 4, n at 0

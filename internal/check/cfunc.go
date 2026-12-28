@@ -31,7 +31,10 @@ func (c *checker) cFunc(arg int32) types.Type {
 	// What a function takes and returns lies elsewhere, so a struct may hold a function that
 	// takes a pointer to such a struct.
 	c.indirect++
+	outer := c.dotsAt // of a signature that names this one
+	c.dotsAt = c.strip(arg)
 	sig := c.typeExpr(arg)
+	c.dotsAt = outer
 	c.indirect--
 	if sig == types.Invalid {
 		return types.Invalid
@@ -94,7 +97,17 @@ func (c *checker) signatureOfC(node int32, sig types.Type) bool {
 		s = c.tree.Node(c.tree.Node(at).B)
 	}
 	if T.Variadic(sig) {
-		c.notYet(c.span(node), "types of functions of C that take any number of arguments", []string{"a function of C that ends in `...`, as `printf` does, cannot be named yet: name one that takes a fixed list"})
+		if written {
+			c.typedDots(diag.ExternType, s.A, c.tree.ListLen(s.A)-1)
+			return false
+		}
+		c.report(diag.Diagnostic{
+			Code:    diag.ExternType,
+			Message: "the `...` of a function of C has no type",
+			Primary: diag.Label{Span: c.span(node), Text: "C says nothing of what these arguments are"},
+			Notes:   []string{"each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there"},
+			Help:    []string{"write `...` alone behind the parameters, as in `" + c.cName() + ".Func[func(" + c.unsafeName() + ".Ptr[" + c.cName() + ".char], ...) " + c.cName() + ".int]`"},
+		})
 		return false
 	}
 	if T.Borrows(sig) {
@@ -214,6 +227,9 @@ func (c *checker) callPointer(node int32, f operand) operand {
 		// The parameters are those of C, whatever function of comeback has the same ones.
 		fi = c.shaped(sig)
 		c.info.Funcs[fi].OfC = true
+		if T.HasDots(sig) {
+			c.info.Funcs[fi].Dots = int32(T.Count(sig)) + 1
+		}
 		c.codeOf[sig] = fi
 	}
 	if c.starts(node) && !c.functionStarted(c.tree.Node(node).A, f) {

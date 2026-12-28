@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/header"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/mir"
 	"github.com/comeback-lang/comeback/internal/rtir"
@@ -46,7 +47,11 @@ type cRead struct {
 func readIR(ir string, system string) cRead {
 	read := cRead{symbols: []cSymbol{}, uses: []cSymbol{}, words: map[string]bool{}, inBuilt: map[string]bool{}}
 	functions, others := map[string]cSymbol{}, map[string]string{} // by name, and the second names of functions
-	inAssembly := false                                            // behind `module asm(...)`, whose texts stand on the lines that follow
+	kinds := map[string]string{}                                   // the structs, whose lines stand before the functions
+	if system == "wasi" {
+		kinds[narrowPointers] = ""
+	}
+	inAssembly := false // behind `module asm(...)`, whose texts stand on the lines that follow
 	for at := 0; at < len(ir); {
 		end := strings.IndexByte(ir[at:], '\n')
 		if end < 0 {
@@ -62,12 +67,16 @@ func readIR(ir string, system string) cRead {
 			continue
 		}
 		switch line[0] {
+		case '%':
+			if name, kind, is := strings.Cut(line, " = type "); is {
+				kinds[name] = kind
+			}
 		case 'd':
 			defines, declares := strings.HasPrefix(line, "define "), strings.HasPrefix(line, "declare ")
 			if !defines && !declares {
 				continue
 			}
-			s, linkage := function(line, system)
+			s, linkage := function(line, system, kinds)
 			s.weak = linkage.weak
 			functions[s.name] = s
 			switch {
@@ -187,6 +196,83 @@ func callsAssembly(line string) bool {
 	return strings.Count(before, "\"")%2 == 0 && (strings.Contains(before, "call ") || strings.Contains(before, "callbr ") || strings.Contains(before, "invoke "))
 }
 
+// onlyRead returns the IR of a C file that cb wrote without what no object is to have twice, or at all. The functions
+// that show how a struct is passed are only looked at (see throughC). And with reads, cb needs nothing of the headers but
+// their types: what they define is left out, with what they start before `main` and all that they ask for by it. The name
+// of a function that cb calls for the linker is written there with labelled in front of it, which is taken away.
+func onlyRead(ir string, system string, reads bool) string {
+	kept, declared := []string{}, map[int]string{} // the lines, and the names that some of them declare
+	var bodies strings.Builder                     // of the functions that stay, where a name is looked for in them
+	inside, leaves := false, false                 // of a function, and of one that is left out
+	inAssembly := false
+	for rest := ir; rest != ""; {
+		line, behind, _ := strings.Cut(rest, "\n")
+		rest = behind
+		if inside {
+			inside = line != "}"
+			if !leaves {
+				kept = append(kept, line)
+			}
+			if !leaves && reads {
+				bodies.WriteString(line + "\n")
+			}
+			continue
+		}
+		if inAssembly = inAssembly && strings.HasPrefix(line, " "); inAssembly {
+			continue
+		}
+		words, defines := strings.CutPrefix(line, "define ")
+		at := line[max(strings.IndexByte(line, '@'), 0):]
+		name, behindName := irName(at, system)
+		switch {
+		case defines:
+			inside, leaves = true, reads && !isOfCb(name) && !strings.HasPrefix(name, formOf)
+			if leaves {
+				continue
+			}
+			if strings.HasPrefix(name, formOf) {
+				for _, word := range []string{"dso_local ", "hidden ", "protected "} {
+					// These are about a name that this file defines: with them the linker looks for it here.
+					words = strings.TrimPrefix(words, word)
+				}
+				line = "define available_externally " + words
+			}
+		case !reads:
+		case strings.HasPrefix(line, "module asm"):
+			inAssembly = true
+			continue
+		case strings.HasPrefix(line, "@") || strings.HasPrefix(line, "$"):
+			continue // a variable, another name for something, or what it belongs together with
+		case strings.HasPrefix(line, "!llvm.dependent-libraries = ") || strings.HasPrefix(line, "!llvm.linker.options = "):
+			continue
+		case strings.HasPrefix(line, "declare "):
+			declared[len(kept)] = strings.TrimSuffix(at, behindName)
+		}
+		kept = append(kept, line)
+	}
+	var b strings.Builder
+	for i, line := range kept {
+		if name, is := declared[i]; !is || mentions(bodies.String(), name) {
+			b.WriteString(line + "\n")
+		}
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(b.String(), "@\""+labelled, "@\""), "@\"\\01"+labelled, "@\"\\01")
+}
+
+// mentions reports whether a text of the IR has a name of it, `@f`, and not only one that starts with that.
+func mentions(text string, name string) bool {
+	for rest := text; ; {
+		_, behind, is := strings.Cut(rest, name)
+		if !is {
+			return false
+		}
+		if strings.HasSuffix(name, "\"") || behind == "" || !isWordByte(behind[0]) && strings.IndexByte(".$-", behind[0]) < 0 {
+			return true
+		}
+		rest = behind
+	}
+}
+
 // linkage says how far a name of the IR reaches.
 type linkage struct {
 	hidden    bool // no other file has it
@@ -274,8 +360,8 @@ func nameInC(quoted string, system string) string {
 	return own
 }
 
-// function reads a line that defines or declares a function.
-func function(line string, system string) (cSymbol, linkage) {
+// function reads a line that defines or declares a function. kinds has the structs that the file names.
+func function(line string, system string, kinds map[string]string) (cSymbol, linkage) {
 	at := strings.IndexByte(line, '@')
 	if at < 0 {
 		return cSymbol{}, linkage{}
@@ -299,7 +385,7 @@ func function(line string, system string) (cSymbol, linkage) {
 		last = word
 	}
 	for _, part := range parted(rest[1:]) {
-		takes = append(takes, irType(part))
+		takes = append(takes, irType(part, kinds))
 		for _, word := range wordsOf(part) {
 			switch word {
 			case "swiftself", "swifterror", "swiftasync", "inreg", "nest", "preallocated":
@@ -307,7 +393,7 @@ func function(line string, system string) (cSymbol, linkage) {
 			}
 		}
 	}
-	gives := irType(before)
+	gives := irType(before, kinds)
 	form := "(" + strings.Join(takes, ", ") + ")"
 	if gives != "void" {
 		form += " -> " + gives
@@ -344,12 +430,24 @@ func parted(text string) []string {
 
 // irType returns the type in a parameter or in front of a function, without the words that only say more
 // about it. How a small integer is widened, and that a struct is copied to the stack, belongs to the way
-// in which a function is called, so these words are kept.
-func irType(text string) string {
+// in which a function is called, so these words are kept. A struct has another name in every file: what counts is what
+// it holds where it goes over in registers, and its size and what each byte belongs to where it lies in memory.
+func irType(text string, kinds map[string]string) string {
 	kind, extra := "", ""
-	for _, part := range wordsOf(text) {
+	words := wordsOf(text)
+	place := "" // of how many bytes the place of a struct in memory is a multiple
+	for i, word := range words {
+		if word == "align" && i+1 < len(words) {
+			place = " align " + words[i+1]
+		}
+	}
+	for _, part := range words {
 		switch {
-		case part == "signext" || part == "zeroext" || strings.HasPrefix(part, "byval(") || strings.HasPrefix(part, "sret("):
+		case strings.HasPrefix(part, "byval(") || strings.HasPrefix(part, "sret("):
+			word, in, _ := strings.Cut(strings.TrimSuffix(part, ")"), "(")
+			size, _ := irSize(in, kinds)
+			extra += " " + word + "(" + strconv.FormatInt(size, 10) + place + ":" + irBytes(in, kinds) + ")"
+		case part == "signext" || part == "zeroext":
 			extra += " " + part
 		case kind == "" && startsType(part):
 			kind = part
@@ -359,7 +457,201 @@ func irType(text string) string {
 		// A _Bool, which goes over as a byte does.
 		kind = "i8"
 	}
+	if held := irParts(kind, kinds); len(held) > 1 {
+		kind = "{" + strings.Join(held, ", ") + "}"
+	} else if len(held) == 1 {
+		kind = held[0]
+	}
 	return kind + extra
+}
+
+// irBytes says of each byte of a type of the IR what it belongs to: `p` for a pointer, `f` and `d` for the two numbers
+// with a fraction, `i` for a whole number of more than one byte, `_` for room between two fields, and `?` where the IR does
+// not say. Such a byte may be a small number or a part of a text, and one of a union belongs to several fields.
+func irBytes(kind string, kinds map[string]string) string {
+	const most = 1 << 16
+	size, _ := irSize(kind, kinds)
+	if size > most {
+		return ""
+	}
+	of, is := kinds[kind]
+	if is && !strings.HasPrefix(kind, "%union.") && !strings.HasPrefix(kind, "%\"union.") {
+		return irBytes(of, kinds)
+	}
+	text := ""
+	if inner, packed := inBrackets(kind, "<{", "}>"); packed {
+		for _, part := range parted(inner + ")") {
+			text += irBytes(part, kinds)
+		}
+	} else if inner, is := inBrackets(kind, "{", "}"); is {
+		for _, part := range parted(inner + ")") {
+			_, at := irSize(part, kinds)
+			for at > 0 && int64(len(text))%at != 0 {
+				text += "_"
+			}
+			text += irBytes(part, kinds)
+		}
+		for int64(len(text)) < size {
+			text += "_"
+		}
+	} else if inner, is := inBrackets(kind, "[", "]"); is {
+		count, of, _ := strings.Cut(inner, " x ")
+		number, _ := strconv.Atoi(count)
+		text = strings.Repeat(irBytes(of, kinds), number)
+	} else if letter, known := map[string]string{"ptr": "p", "float": "f", "double": "d", "i16": "i", "i32": "i", "i64": "i"}[kind]; known {
+		text = strings.Repeat(letter, int(size))
+	}
+	for int64(len(text)) < size {
+		text += "?"
+	}
+	return text
+}
+
+// withoutPlaces returns a form without what it says of the places of structs in memory.
+func withoutPlaces(form string) string {
+	for {
+		before, behind, is := strings.Cut(form, " align ")
+		if !is {
+			return form
+		}
+		form = before + strings.TrimLeft(behind, "0123456789")
+	}
+}
+
+// placeInC returns the first number in the form of a function of C that says of what the address of a struct is a multiple,
+// where the program has another one there, and whether that struct is the result.
+func placeInC(one string, other string) (int64, bool) {
+	places, others := strings.Split(one, " align "), strings.Split(other, " align ")
+	for i := 1; i < len(places) && i < len(others); i++ {
+		digits, _, _ := strings.Cut(places[i], ":")
+		if number, _, _ := strings.Cut(others[i], ":"); number != digits {
+			place, _ := strconv.ParseInt(digits, 10, 64)
+			before := places[i-1]
+			return place, strings.Contains(before[max(strings.LastIndexByte(before, ' '), 0):], "sret(")
+		}
+	}
+	return 0, false
+}
+
+// sameForm reports whether a function takes and returns what the program calls it with, as far as the IR says it. Where a
+// struct lies in memory, a byte that is known on both sides belongs to the same in both. And where C has a field, the
+// program has more than room. The other way round it may be a field of a few bits, for which the program has a number.
+func sameForm(one string, other string) bool {
+	for {
+		before, behind, is := strings.Cut(one, ":")
+		otherBefore, otherBehind, too := strings.Cut(other, ":")
+		if before != otherBefore || is != too {
+			return false
+		}
+		if !is {
+			return true
+		}
+		bytes, rest, _ := strings.Cut(behind, ")")
+		otherBytes, otherRest, _ := strings.Cut(otherBehind, ")")
+		for i := 0; i < len(bytes) && i < len(otherBytes); i++ {
+			if bytes[i] != otherBytes[i] && bytes[i] != '?' && bytes[i] != '_' && otherBytes[i] != '?' {
+				return false
+			}
+		}
+		one, other = rest, otherRest
+	}
+}
+
+// irParts returns the numbers and the pointers that a type of the IR holds, in their order.
+func irParts(kind string, kinds map[string]string) []string {
+	const most = 64
+	if of, is := kinds[kind]; is {
+		return irParts(of, kinds)
+	}
+	if inner, is := inBrackets(kind, "{", "}"); is {
+		parts := []string{}
+		for _, part := range parted(inner + ")") {
+			parts = append(parts, irParts(part, kinds)...)
+		}
+		return parts
+	}
+	if inner, is := inBrackets(kind, "[", "]"); is {
+		count, of, _ := strings.Cut(inner, " x ")
+		number, err := strconv.Atoi(count)
+		held := irParts(of, kinds)
+		if err != nil || number*len(held) > most {
+			return []string{kind}
+		}
+		parts := []string{}
+		for range number {
+			parts = append(parts, held...)
+		}
+		return parts
+	}
+	return []string{kind}
+}
+
+// inBrackets returns what stands between two brackets, which are the first and the last sign of a text.
+func inBrackets(text string, open string, closed string) (string, bool) {
+	inner, is := strings.CutPrefix(text, open)
+	if !is || !strings.HasSuffix(inner, closed) {
+		return "", false
+	}
+	return strings.TrimSuffix(inner, closed), true
+}
+
+// narrowPointers stands among the types of a file for a target whose pointers have 32 bits.
+const narrowPointers = "ptr of 32 bits"
+
+// irSize returns the size of a type of the IR in bytes, and of how many its place is a multiple. Both are 0 for one
+// that cb does not know, or whose file says nothing of it.
+func irSize(kind string, kinds map[string]string) (int64, int64) {
+	if of, is := kinds[kind]; is {
+		return irSize(of, kinds)
+	}
+	if inner, is := inBrackets(kind, "<{", "}>"); is {
+		size := int64(0)
+		for _, part := range parted(inner + ")") {
+			own, _ := irSize(part, kinds)
+			size += own
+		}
+		return size, 1
+	}
+	if inner, is := inBrackets(kind, "{", "}"); is {
+		size, align := int64(0), int64(1)
+		for _, part := range parted(inner + ")") {
+			own, at := irSize(part, kinds)
+			at = max(at, 1)
+			size = (size+at-1)/at*at + own
+			align = max(align, at)
+		}
+		return (size + align - 1) / align * align, align
+	}
+	for _, brackets := range [][2]string{{"[", "]"}, {"<", ">"}} {
+		if inner, is := inBrackets(kind, brackets[0], brackets[1]); is {
+			count, of, _ := strings.Cut(inner, " x ")
+			number, _ := strconv.ParseInt(count, 10, 64)
+			size, align := irSize(of, kinds)
+			if brackets[0] == "<" {
+				align = size * number
+			}
+			return size * number, align
+		}
+	}
+	switch kind {
+	case "half", "bfloat":
+		return 2, 2
+	case "float":
+		return 4, 4
+	case "ptr":
+		if _, narrow := kinds[narrowPointers]; narrow {
+			return 4, 4
+		}
+		return 8, 8
+	case "double":
+		return 8, 8
+	case "x86_fp80", "fp128":
+		return 16, 16
+	}
+	if bits, err := strconv.ParseInt(strings.TrimPrefix(kind, "i"), 10, 64); err == nil {
+		return (bits + 7) / 8, (bits + 7) / 8
+	}
+	return 0, 0
 }
 
 // wordsOf returns the words of a text, where what stands in brackets belongs to the word before it.
@@ -423,9 +715,9 @@ func renamed(ir string, name string) string {
 	return ir[:at] + "\"" + quoted + "\"" + ir[at+end:]
 }
 
-// listed writes the names that a C file defines, those that it takes from the system, and those that clang
-// has it call, as a text that is kept with its object, and unlisted reads it.
-func listed(symbols []cSymbol, taken []string, written []string) string {
+// listed writes the names that a C file defines, those that it takes from the system, those that clang
+// has it call, and how it calls the functions of others, as a text that is kept with its object, and unlisted reads it.
+func listed(symbols []cSymbol, taken []string, written []string, calls []cSymbol) string {
 	var b strings.Builder
 	for _, s := range symbols {
 		weak := ""
@@ -440,23 +732,28 @@ func listed(symbols []cSymbol, taken []string, written []string) string {
 	for _, name := range written {
 		b.WriteString(name + "\tclang\n")
 	}
+	for _, s := range calls {
+		b.WriteString(s.name + "\t" + s.form + "\t" + s.way + "\n")
+	}
 	return b.String()
 }
 
-func unlisted(text string) ([]cSymbol, []string, []string) {
-	symbols, taken, written := []cSymbol{}, []string{}, []string{}
+func unlisted(text string) ([]cSymbol, []string, []string, []cSymbol) {
+	symbols, taken, written, calls := []cSymbol{}, []string{}, []string{}, []cSymbol{}
 	for _, line := range strings.Split(text, "\n") {
 		parts := strings.Split(line, "\t")
 		switch {
 		case len(parts) == 4:
 			symbols = append(symbols, cSymbol{name: parts[0], form: parts[1], way: parts[2], weak: parts[3] != ""})
+		case len(parts) == 3:
+			calls = append(calls, cSymbol{name: parts[0], form: parts[1], way: parts[2]})
 		case len(parts) == 2:
 			written = append(written, parts[0])
 		case line != "":
 			taken = append(taken, line)
 		}
 	}
-	return symbols, taken, written
+	return symbols, taken, written, calls
 }
 
 // asked parts the names that an object asks for where the IR it was made of has none of them. The first
@@ -862,6 +1159,9 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 		return file, diags
 	}
 	files := pages{file: file}
+	if diags = files.otherForms(program, made); len(diags) > 0 {
+		return files.file, diags
+	}
 	own := readIR(ir, on.System)
 	defined, used, calls := map[string]bool{}, map[string]bool{}, map[string]cSymbol{}
 	for _, s := range own.symbols {
@@ -870,6 +1170,26 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 	for _, s := range own.uses {
 		used[s.name] = true
 		calls[s.name] = s
+	}
+	// Where cb writes a function of C around another one, that is what the program calls.
+	around := map[string]bool{}
+	for _, f := range program.Funcs {
+		if program.OnlyInC(f) {
+			around[f.Extern] = true
+		}
+	}
+	for _, object := range made {
+		for _, s := range object.calls {
+			if around[s.name] {
+				used[s.name] = true
+				calls[s.name] = s
+			}
+		}
+		for _, s := range object.symbols {
+			if isAround(object.file, s.name) {
+				defined[s.name] = true
+			}
+		}
 	}
 	for _, name := range object.asks {
 		used[name] = true
@@ -881,7 +1201,7 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 	first, strong := map[string]int{}, map[string]int{}
 	for i, object := range made {
 		for _, s := range object.symbols {
-			if !s.weak {
+			if !s.weak && !isAround(object.file, s.name) {
 				strong[s.name] = i
 			}
 		}
@@ -891,6 +1211,13 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 		for _, s := range object.symbols {
 			if len(diags) == most {
 				return files.file, diags
+			}
+			if isAround(object.file, s.name) {
+				if called, is := calls[s.name]; is && !sameForm(s.form, called.form) {
+					// What is written there means something else than cb thinks.
+					return files.file, mistake([]string{"`" + s.name + "` takes and returns `" + spoken(s.form) + "` in C, and is called as `" + spoken(called.form) + "`"})
+				}
+				continue
 			}
 			if other, has := strong[s.name]; has && s.weak && made[other].file.Pkg == object.file.Pkg {
 				// It stands in for the other one, where a program has none.
@@ -1021,8 +1348,8 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 			}
 			if !asks && !held && !always[s.name] {
 				// Only the package of the file declares it, and means this one.
-				if called := calls[s.name]; s.form != unknownForm && (s.form != called.form || s.way != called.way) {
-					diags = append(diags, files.differs(object.file, s, called.form, own))
+				if called := calls[s.name]; s.form != unknownForm && (!sameForm(s.form, called.form) || s.way != called.way) {
+					diags = append(diags, files.differs(program, object.file, s, called.form, own, program.OnlyInC(own)))
 				}
 				continue
 			}
@@ -1040,6 +1367,58 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 	}
 	diag.Sort(diags)
 	return files.file, diags
+}
+
+// isAround reports whether a C file has a function under a name because cb wrote it there for a call that only C can
+// make.
+func isAround(f mir.CFile, name string) bool { return f.Text != "" && isOfCb(name) }
+
+func isOfCb(name string) bool {
+	return strings.HasPrefix(name, "cb_passes_") || strings.HasPrefix(name, "cb_address_")
+}
+
+// formOf begins the names of the functions that show how a struct of a header is passed (see throughC).
+const formOf = "cb_form_"
+
+// otherForms reports each C file with several headers in which a struct of one of them is another one, or is passed in
+// another way, than where its header is read by itself: something in the headers before it has changed that.
+func (p *pages) otherForms(program mir.Program, made []cObject) []diag.Diagnostic {
+	diags := []diag.Diagnostic{}
+	alone := map[string]cSymbol{}
+	for _, object := range made {
+		for _, s := range object.calls {
+			if strings.HasPrefix(s.name, formOf) && !object.file.Joins {
+				alone[s.name] = s
+			}
+		}
+	}
+	for _, object := range made {
+		for _, s := range object.calls {
+			number, is := strings.CutPrefix(s.name, formOf)
+			known, has := alone[s.name]
+			if !is || !has || !object.file.Joins {
+				continue // clang may have refused the header by itself, which is told of already
+			}
+			differs, kind := header.Differs(known.way, s.way), ""
+			if differs == "" && known.form == s.form {
+				continue
+			}
+			if differs == "" {
+				differs = "C passes it to a function in another way there"
+			}
+			for _, line := range strings.Split(object.file.Text, "\n") {
+				line, needs, _ := strings.Cut(line, writtenFor)
+				if of, declares := strings.CutSuffix(line, " cb_s"+number+";"); declares {
+					kind = strings.TrimPrefix(of, "typedef ")
+					object.file.For = functionOf(program, needs, object.file.For)
+				}
+			}
+			diags = append(diags, p.apart(program, object.file, otherBehind(kind, differs)))
+			break
+		}
+	}
+	diag.Sort(diags)
+	return diags
 }
 
 // takenElsewhere returns the C file of another package that takes a name from the system, where the C file
@@ -1185,8 +1564,8 @@ func inArchive(archive string, name string) bool {
 }
 
 // differs reports a function of C that the package of its file declares with other parameters or another
-// result than it has there. form is what the program passes and expects.
-func (p *pages) differs(f mir.CFile, s cSymbol, form string, declared mir.Func) diag.Diagnostic {
+// result than it has there. form is what the program passes and expects, and byValue says that a struct is among it.
+func (p *pages) differs(program mir.Program, f mir.CFile, s cSymbol, form string, declared mir.Func, byValue bool) diag.Diagnostic {
 	d := diag.Diagnostic{
 		Code:    diag.ExternMismatch,
 		Message: "the C function `" + s.name + "` does not take and return what this declaration says",
@@ -1208,9 +1587,27 @@ func (p *pages) differs(f mir.CFile, s cSymbol, form string, declared mir.Func) 
 		defined = "defined here as a variable"
 		d.Notes = []string{"a call would run what lies in the variable"}
 		d.Help = []string{"write a function of C that returns the variable or its address, and declare that one"}
+	case byValue:
+		// What a struct goes over as has little to do with what either side writes.
+		d.Primary.Text = "declared here with a struct that crosses by value"
+		defined = "and defined here with other parameters, or another result"
+		d.Notes = append(d.Notes, "a struct is the same one on both sides where it has the same fields, in the same order, and C places them in the same way")
+		d.Help = []string{"compare the fields of the struct and the other parameters with those in C, where a `long` is a `c.long`; or import the header that declares the function, and cb reads them there", "where C takes a pointer to the struct, declare an `unsafe.Ptr` to it"}
+		if place, ofResult := placeInC(s.form, form); place > 8 && sameForm(withoutPlaces(s.form), withoutPlaces(form)) {
+			defined = "and defined here with a struct that C puts at another place in memory"
+			d.Notes[1] = "the struct has the same bytes on both sides, and C has it at an address that is a multiple of " + strconv.FormatInt(place, 10) + ", as `_Alignas` says it: so it lies elsewhere among the parameters"
+			d.Help = []string{"write a function of C that takes the address of the struct, copies it and calls this one, and declare that"}
+			if ofResult {
+				d.Notes[1] = "the struct has the same bytes on both sides, and C has it at an address that is a multiple of " + strconv.FormatInt(place, 10) + ", as `_Alignas` says it: what writes the result may rely on that"
+				d.Help = []string{"write a function of C that is given an address, calls this one and copies the result there, and declare that"}
+			}
+		}
 	case strings.Contains(spoken(s.form), "struct"):
-		d.Notes = append(d.Notes, "a struct that C takes or returns by value has no way yet from an `extern` declaration")
-		d.Help = []string{"let the C function take and return a pointer to the struct"}
+		d.Help = []string{"declare the struct that C takes or returns by value, with the same fields in the same order, and name it in the declaration; or import the header that declares the function"}
+	}
+	if h := program.Packages[declared.Pkg].Header; h != "" && s.way == "" && s.form != "" {
+		d.Notes = append(d.Notes, "the declaration is that of the header `"+h+"`, and the C file defines the function without including it, or with other macros")
+		d.Help = []string{"include the header in the C file, and clang says where the two differ"}
 	}
 	if span, found := p.definition(f, s.name); found {
 		d.Related = append(d.Related, diag.Label{Span: span, Text: defined})

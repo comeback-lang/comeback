@@ -32,11 +32,8 @@ func main() {
 	_ = all.NOTHING
 	_ = all.FIRST
 	unsafe {
-		_ = all.print(unsafe.Null)
 		_ = all.print_list
 		_ = all.older()
-		_ = all.pair_of(1, 2)
-		_ = all.pair_sum
 		_ = all.exactly(1)
 		_ = all.widest()
 		_ = all.turned(1)

@@ -1,0 +1,94 @@
+error[E1102]: a parameter of the `extern` function `pay` cannot have the type `Account`
+  at fail/extern_struct_that_c_does_not_have.cb:50:22
+   |
+50 | extern func pay(from Account)
+   |                      ^^^^^^^ C has no type for its field `balance`, which is of type `int`
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where C has an `int` there, of 32 bits, declare the field with `c.int`: `int` has 64 bits in comeback
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Account]` and pass `unsafe.Addr(&v)`
+
+error[E1102]: a parameter of the `extern` function `turn` cannot have the type `Page`
+  at fail/extern_struct_that_c_does_not_have.cb:51:20
+   |
+51 | extern func turn(p Page)
+   |                    ^^^^ C has no type for its field `of.at`, which is of type `[2]uintptr`
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where C has a `uintptr_t` there, declare the field with `c.uintptr_t`: `uintptr` has 64 bits in comeback on every target
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Page]` and pass `unsafe.Addr(&v)`
+
+error[E1102]: the result of the `extern` function `nothing` cannot have the type `Empty`
+  at fail/extern_struct_that_c_does_not_have.cb:52:23
+   |
+52 | extern func nothing() Empty
+   |                       ^^^^^ a struct of C has at least one field
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where the C function returns a pointer to the struct, declare `unsafe.Ptr[Empty]`
+
+error[E1102]: a parameter of the `extern` function `keep` cannot have the type `Held`
+  at fail/extern_struct_that_c_does_not_have.cb:53:20
+   |
+53 | extern func keep(h Held) Held
+   |                    ^^^^ a value of this type has one owner, and C gets a copy of every argument
+   |
+note: a value of a type with a cleanup method is never copied, and the method runs where its owner dies; C knows nothing of either
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Held]` and pass `unsafe.Addr(&v)`
+
+error[E1102]: a parameter of the `extern` function `over` cannot have the type `Of[uint]`
+  at fail/extern_struct_that_c_does_not_have.cb:55:20
+   |
+55 | extern func over(f Of[uint])
+   |                    ^^^^^^^^ C has no type for its field `value`, which is of type `uint`
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where C has an `unsigned int` there, of 32 bits, declare the field with `c.uint`: `uint` has 64 bits in comeback
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Of[uint]]` and pass `unsafe.Addr(&v)`
+
+error[E1102]: a parameter of the `extern` function `last` cannot have the type `Tail`
+  at fail/extern_struct_that_c_does_not_have.cb:56:20
+   |
+56 | extern func last(t Tail)
+   |                    ^^^^ C has no array without elements, and its field `data` is of type `[0]c.int`
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Tail]` and pass `unsafe.Addr(&v)`
+
+error[E1102]: a parameter of the `extern` function `rows` cannot have the type `[3]c.int`
+  at fail/extern_struct_that_c_does_not_have.cb:57:22
+   |
+57 | extern func rows(all [3]c.int)
+   |                      ^^^^^^^^ C passes an array as a pointer to its first element
+   |
+note: a signature of C names the types that C has too: the types of package `c` (`c.int`, `c.size_t`, `c.double` and the others), raw pointers, a `c.Func`, `bool`, and the numbers whose width the name fixes (`int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`)
+help: declare `unsafe.Ptr[c.int]`, and pass `unsafe.Addr(&a[0])`
+
+error[E1102]: a parameter of `c.Func` cannot have the type `Named`
+  at fail/extern_struct_that_c_does_not_have.cb:59:22
+   |
+59 | var call c.Func[func(Named) Empty]
+   |                      ^^^^^ C has no type for its field `about`, which is of type `string`
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Named]` and pass `unsafe.Addr(&v)`
+
+error[E1102]: the result of `c.Func` cannot have the type `Empty`
+  at fail/extern_struct_that_c_does_not_have.cb:59:29
+   |
+59 | var call c.Func[func(Named) Empty]
+   |                             ^^^^^ a struct of C has at least one field
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where the C function returns a pointer to the struct, declare `unsafe.Ptr[Empty]`
+
+error[E1102]: a parameter of `c.Func` cannot have the type `Of[T]`
+  at fail/extern_struct_that_c_does_not_have.cb:61:37
+   |
+61 | func made[T copyable](f c.Func[func(Of[T])]) {}
+   |                                     ^^^^^ this is made of a type parameter, which stands for another type in each use
+   |
+note: a struct goes to a function of C by value where C has the same struct: each field is a type of package `c`, a raw pointer, a `bool`, a number whose width its name fixes, an array of these, or such a struct
+help: where the C function takes a pointer to the struct, declare `unsafe.Ptr[Of[T]]` and pass `unsafe.Addr(&v)`
+
+cb: found 10 errors; run `cb explain E1102` to read more about the first

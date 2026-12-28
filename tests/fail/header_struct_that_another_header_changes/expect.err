@@ -1,0 +1,23 @@
+error[E1115]: the headers `one.h` and `two.h` do not go together into one file of C
+  at fail/header_struct_that_another_header_changes/main.cb:10:1
+   |
+10 | extern func both(s one.struct_small, i two.struct_item) c.double
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes or returns structs of several headers
+   |
+note: how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file
+note: behind the others, `struct item` is another struct than where its header is read by itself: it has a field `id` there as well. Something in the headers before it, such as a macro, changes that
+help: where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`
+help: or declare one of them in the program, with the fields that it has in C, and name that one here
+
+error[E1115]: the headers `one.h`, `kinds/two.h` and `two.h` do not go together into one file of C
+  at fail/header_struct_that_another_header_changes/main.cb:12:1
+   |
+12 | extern func three(s one.struct_small, d cards.struct_card, i two.struct_item) c.double
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes or returns structs of several headers
+   |
+note: how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file
+note: behind the others, `struct card` is another struct than where its header is read by itself: its field `a` has 2 bytes there, not 4 bytes. Something in the headers before it, such as a macro, changes that
+help: where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`
+help: or declare one of them in the program, with the fields that it has in C, and name that one here
+
+cb: found 2 errors; run `cb explain E1115` to read more about the first

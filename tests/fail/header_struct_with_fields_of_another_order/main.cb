@@ -1,0 +1,27 @@
+package main
+
+import (
+	"c"
+	one "one.h"
+	three "three.h"
+	two "two.h"
+)
+
+type Outer struct {
+	x c.float
+	i [1]three.struct_mixed
+}
+
+// The first of these is right, and stands in one file of C with the second.
+extern func first(s one.struct_small, f two.struct_fine) c.int
+extern func second(s one.struct_small, p two.struct_pair) c.int
+extern func of_outer(s one.struct_small, o Outer) c.double
+
+func main() {
+	unsafe {
+		small := one.struct_small{a: 1}
+		println(first(small, two.struct_fine{x: 3}))
+		println(second(small, two.struct_pair{a: 1, b: 2}))
+		println(of_outer(small, Outer{x: 2, i: [1]three.struct_mixed{three.struct_mixed{a: 3, b: 4}}}))
+	}
+}

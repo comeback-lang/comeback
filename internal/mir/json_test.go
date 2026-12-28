@@ -165,7 +165,9 @@ func typeKinds() map[string]*shape {
 // writer writes the field, the model under proof/ reads it, and its shape here names
 // it. A program leaves out its source text and the names it hides, which only messages
 // use, and the libraries and the files of C, which only clang and the linker do, and adds the format and the
-// version of the form. A package leaves out the header of C that it is made of. A function leaves out what only
+// version of the form. A package leaves out the header of C that it is made of, and how C writes the names in it. A
+// function of C leaves out which of its parameters stand for what goes behind its `...`: they are parameters as any
+// others for the rules, and only the call is made in another way. A function leaves out what only
 // the messages about it use: the instance it is, where the program asked for that
 // instance, whether it is the body of a loop over a function, whether it is a literal
 // that is called at most once, what such a literal gives away, and whether a goroutine runs it. What says that it is rare, or small, is set after the form
@@ -180,11 +182,11 @@ func TestJSONWritesEveryField(t *testing.T) {
 		added []string
 	}{
 		{Program{}, programShape, []string{"file", "hides", "libraries", "cFiles", "root", "cLeft"}, []string{"format", "version"}},
-		{Package{}, packageShape, []string{"header", "beside", "inline", "whole"}, nil},
+		{Package{}, packageShape, []string{"header", "beside", "inline", "whole", "fromC", "spelled", "through"}, nil},
 		{File{}, fileShape, nil, nil},
 		{Import{}, importShape, nil, nil},
 		{Global{}, globalShape, nil, nil},
-		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "carrier", "cold", "part", "small", "gave", "noted"}, nil},
+		{Func{}, funcShape, []string{"inst", "asked", "stood", "loop", "once", "started", "shipped", "handed", "from", "fromSelf", "clause", "carrier", "cold", "part", "small", "gave", "noted", "dots"}, nil},
 		{Local{}, localShape, []string{"borrow", "carried", "once", "slot", "turn"}, nil},
 		{Flag{}, flagShape, nil, nil},
 		{Block{}, blockShape, nil, nil},

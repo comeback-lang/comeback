@@ -181,69 +181,45 @@ error[E1123]: `FIRST` is a macro that stands for no constant
 note: it stands for `{1, 2}`
 help: write a function of C that uses it, in a `.c` file of the package, and declare that one
 
-error[E1123]: `print` takes any number of arguments, which a function of comeback does not
+error[E1123]: `print_list` takes or returns a `va_list`, for which comeback has no type
   at fail/header_names_that_do_not_cross/main.cb:35:11
    |
-35 |         _ = all.print(unsafe.Null)
-   |                 ^^^^^ no call of it can be written
-   |
-help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
-
-error[E1123]: `print_list` takes or returns a `va_list`, for which comeback has no type
-  at fail/header_names_that_do_not_cross/main.cb:36:11
-   |
-36 |         _ = all.print_list
+35 |         _ = all.print_list
    |                 ^^^^^^^^^^ no call of it can be written
    |
 help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
 
 error[E1123]: `older` is declared without its parameters
-  at fail/header_names_that_do_not_cross/main.cb:37:11
+  at fail/header_names_that_do_not_cross/main.cb:36:11
    |
-37 |         _ = all.older()
+36 |         _ = all.older()
    |                 ^^^^^ nobody knows what it takes
    |
 note: empty brackets behind the name of a function say nothing about its parameters in C, where `(void)` says that it takes none
 help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
 
-error[E1123]: `pair_of` takes or returns a struct by value
-  at fail/header_names_that_do_not_cross/main.cb:38:11
-   |
-38 |         _ = all.pair_of(1, 2)
-   |                 ^^^^^^^ no call of it can be written
-   |
-help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
-
-error[E1123]: `pair_sum` takes or returns a struct by value
-  at fail/header_names_that_do_not_cross/main.cb:39:11
-   |
-39 |         _ = all.pair_sum
-   |                 ^^^^^^^^ no call of it can be written
-   |
-help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
-
 error[E1123]: `exactly` takes or returns a `long double`, for which comeback has no type
-  at fail/header_names_that_do_not_cross/main.cb:40:11
+  at fail/header_names_that_do_not_cross/main.cb:37:11
    |
-40 |         _ = all.exactly(1)
+37 |         _ = all.exactly(1)
    |                 ^^^^^^^ no call of it can be written
    |
 help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
 
 error[E1123]: `widest` takes or returns a `__int128`, for which comeback has no type
-  at fail/header_names_that_do_not_cross/main.cb:41:11
+  at fail/header_names_that_do_not_cross/main.cb:38:11
    |
-41 |         _ = all.widest()
+38 |         _ = all.widest()
    |                 ^^^^^^ no call of it can be written
    |
 help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
 
 error[E1123]: `turned` takes or returns a `_Complex` number, for which comeback has no type
-  at fail/header_names_that_do_not_cross/main.cb:42:11
+  at fail/header_names_that_do_not_cross/main.cb:39:11
    |
-42 |         _ = all.turned(1)
+39 |         _ = all.turned(1)
    |                 ^^^^^^ no call of it can be written
    |
 help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
 
-cb: found 29 errors; run `cb explain E1123` to read more about the first
+cb: found 26 errors; run `cb explain E1123` to read more about the first

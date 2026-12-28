@@ -1,0 +1,12 @@
+error[E0101]: the `...` of a function of C has no name
+  at fail/extern_dots_with_a_name.cb:5:28
+  |
+5 | extern func total(n c.int, rest ...) c.int
+  |                            ^^^^^^^^ nothing in comeback reads these arguments, so nothing names them
+  |
+help: remove the name
+  |
+5 | extern func total(n c.int, rest ...) c.int
+  |                            ----
+
+cb: found 1 error; run `cb explain E0101` to read more about it

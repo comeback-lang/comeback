@@ -1,0 +1,28 @@
+package main
+
+import (
+	"c"
+	colour "colour.h"
+	point "point.h"
+)
+
+type Dot struct {
+	kind c.char
+	size c.double
+	at   point.struct_point
+	of   colour.colour
+}
+
+extern func drawn(p point.struct_point, c colour.colour, by c.double) Dot
+extern func size_of(d Dot) c.double
+extern func colour_of(d Dot) colour.colour
+
+func main() {
+	unsafe {
+		p := point.flipped(point.struct_point{x: 1, y: 2})
+		println(p.x, p.y, point.of_point(p), point.of_pair(point.struct_pair{first: 3, second: 4}))
+		d := drawn(p, colour.colour{red: 0.25, green: 0.5, blue: 1}, 8)
+		println(d.kind, d.size, d.at.x, d.at.y, d.of.red)
+		println(size_of(d), colour.brightest(colour_of(d)))
+	}
+}

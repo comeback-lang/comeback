@@ -1,0 +1,47 @@
+error[E1102]: argument 2 of `say.say` is a constant without a type
+  at fail/header_call_without_package_c/main.cb:11:24
+   |
+11 |         say.say(unsafe.Null, 5)
+   |                              ^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: where the function takes a wider number, name that: `c.long(5)` for a `long`, `c.size_t(5)` for a `size_t`
+help: pass it as an `int` of C
+   |
+11 |         say.say(unsafe.Null, int32(5))
+   |                              ++++++ +
+
+error[E1102]: argument 2 of `say.say` is a constant without a type
+  at fail/header_call_without_package_c/main.cb:12:24
+   |
+12 |         say.say(unsafe.Null, 2.5)
+   |                              ^^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass it as a `double` of C
+   |
+12 |         say.say(unsafe.Null, float64(2.5))
+   |                              ++++++++   +
+
+error[E1102]: argument 2 of `say.say` is a constant without a type
+  at fail/header_call_without_package_c/main.cb:13:24
+   |
+13 |         say.say(unsafe.Null, 1 << 40)
+   |                              ^^^^^^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass it as a `long long` of C
+   |
+13 |         say.say(unsafe.Null, int64(1 << 40))
+   |                              ++++++       +
+
+error[E1102]: argument 2 of `say.say` is of type `int`, which C does not have
+  at fail/header_call_without_package_c/main.cb:14:24
+   |
+14 |         say.say(unsafe.Null, n)
+   |                              ^ this has 64 bits, and an `int` of C has 32
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: convert it to what the function reads: `c.int(n)` for an `int`, `c.long(n)` for a `long`, `c.size_t(n)` for a `size_t`
+
+cb: found 4 errors; run `cb explain E1102` to read more about the first

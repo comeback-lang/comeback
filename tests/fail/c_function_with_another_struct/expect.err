@@ -1,0 +1,102 @@
+error[E0309]: the C function `same` does not take and return what this declaration says
+  at fail/c_function_with_another_struct/main.cb:21:1
+   |
+21 | extern func same(p Pair) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here with a struct that crosses by value
+  at fail/c_function_with_another_struct/x.c:2:5
+   |
+ 2 | int same(struct pair p) { return p.x; }
+   |     ~~~~ and defined here with other parameters, or another result
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+note: a struct is the same one on both sides where it has the same fields, in the same order, and C places them in the same way
+help: compare the fields of the struct and the other parameters with those in C, where a `long` is a `c.long`; or import the header that declares the function, and cb reads them there
+help: where C takes a pointer to the struct, declare an `unsafe.Ptr` to it
+
+error[E0309]: the C function `long_one` does not take and return what this declaration says
+  at fail/c_function_with_another_struct/main.cb:22:1
+   |
+22 | extern func long_one(p Long) Long
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here with a struct that crosses by value
+  at fail/c_function_with_another_struct/x.c:6:17
+   |
+ 6 | struct long_one long_one(struct long_one l) { return l; }
+   |                 ~~~~~~~~ and defined here with other parameters, or another result
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+note: a struct is the same one on both sides where it has the same fields, in the same order, and C places them in the same way
+help: compare the fields of the struct and the other parameters with those in C, where a `long` is a `c.long`; or import the header that declares the function, and cb reads them there
+help: where C takes a pointer to the struct, declare an `unsafe.Ptr` to it
+
+error[E0309]: the C function `wide` does not take and return what this declaration says
+  at fail/c_function_with_another_struct/main.cb:23:1
+   |
+23 | extern func wide(w Wide) Wide
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here with a struct that crosses by value
+  at fail/c_function_with_another_struct/x.c:4:13
+   |
+ 4 | struct wide wide(struct wide w) { return w; }
+   |             ~~~~ and defined here with other parameters, or another result
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+note: a struct is the same one on both sides where it has the same fields, in the same order, and C places them in the same way
+help: compare the fields of the struct and the other parameters with those in C, where a `long` is a `c.long`; or import the header that declares the function, and cb reads them there
+help: where C takes a pointer to the struct, declare an `unsafe.Ptr` to it
+
+error[E0309]: the C function `point` does not take and return what this declaration says
+  at fail/c_function_with_another_struct/main.cb:24:1
+   |
+24 | extern func point(p Pair) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here with a struct that crosses by value
+  at fail/c_function_with_another_struct/x.c:7:5
+   |
+ 7 | int point(struct pair *p) { return p->x; }
+   |     ~~~~~ and defined here with other parameters, or another result
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+note: a struct is the same one on both sides where it has the same fields, in the same order, and C places them in the same way
+help: compare the fields of the struct and the other parameters with those in C, where a `long` is a `c.long`; or import the header that declares the function, and cb reads them there
+help: where C takes a pointer to the struct, declare an `unsafe.Ptr` to it
+
+error[E0309]: the C function `list` does not take and return what this declaration says
+  at fail/c_function_with_another_struct/main.cb:25:1
+   |
+25 | extern func list(n c.int, ...) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `(i32, ...) -> i32`
+  at fail/c_function_with_another_struct/x.c:8:5
+   |
+ 8 | int list(int n) { return n; }
+   |     ~~~~ and defined here as `(i32) -> i32`
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+help: declare it as C does, with the types of package `c`: a `long` is a `c.long`, a `char *` is an `unsafe.Ptr[c.char]`
+
+error[E0309]: the C function `by_pointer` does not take and return what this declaration says
+  at fail/c_function_with_another_struct/more.cb:10:1
+   |
+10 | extern func by_pointer(p Two) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here with a struct that crosses by value
+  at fail/c_function_with_another_struct/x.c:9:5
+   |
+ 9 | int by_pointer(struct pair *p) { return p->x; }
+   |     ~~~~~~~~~~ and defined here with other parameters, or another result
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+note: a struct is the same one on both sides where it has the same fields, in the same order, and C places them in the same way
+help: compare the fields of the struct and the other parameters with those in C, where a `long` is a `c.long`; or import the header that declares the function, and cb reads them there
+help: where C takes a pointer to the struct, declare an `unsafe.Ptr` to it
+
+error[E0309]: the C function `by_struct` does not take and return what this declaration says
+  at fail/c_function_with_another_struct/more.cb:11:1
+   |
+11 | extern func by_struct(p c.longlong) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here: the program calls it as `(i64) -> i32`
+  at fail/c_function_with_another_struct/x.c:10:5
+   |
+10 | int by_struct(struct wide w) { return w.at[0]; }
+   |     ~~~~~~~~~ and defined here as `(struct) -> i32`
+   |
+note: a call passes the values as the declaration says, and the function reads them as it was compiled, so it would find others than those that were passed
+help: declare the struct that C takes or returns by value, with the same fields in the same order, and name it in the declaration; or import the header that declares the function
+
+cb: found 7 errors; run `cb explain E0309` to read more about the first

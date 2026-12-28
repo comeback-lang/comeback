@@ -22,7 +22,7 @@ const (
 	// which has no body and no receiver.
 	NodeFuncDecl
 	NodeReceiver  // Flag: FlagInout or FlagSink for those modes, FlagVar for `inout var`
-	NodeSignature // parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them; the `from` clause, when there is one
+	NodeSignature // Flag: FlagVariadic for one of C that ends in `...` alone; parameters and results; the error type of `T ! E`, when there is one; the type parameters of a function or method that has them; the `from` clause, when there is one
 	NodeParam     // names that share one type; Flag: FlagVariadic, FlagInout or FlagSink for those modes, FlagVar for `inout var`
 	NodeFrom      // the `from` clause of a signature: the names of the parameters that the result borrows from, or selectors that name fields in them
 	NodeConstDecl // Flag: FlagGrouped when written with parentheses

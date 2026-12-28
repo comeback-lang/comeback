@@ -1,0 +1,19 @@
+error[E0433]: `...` without a type belongs to a function of C, and this is a function type of comeback
+  at fail/dots_without_a_type_in_a_function_type.cb:3:12
+  |
+3 | type Total func(int, ...) int
+  |            ^^^^^^^^^^^^^^^^^^ a function of this type could not read the arguments
+  |
+help: for a pointer to a function of C, write `c.Func[func(int, ...) int]`
+help: for a function of comeback, name the type of the arguments, as in `func(...int)`: they arrive as a slice
+
+error[E0433]: `...` without a type belongs to a function of C, and this is a function type of comeback
+  at fail/dots_without_a_type_in_a_function_type.cb:5:13
+  |
+5 | func each(f func(string, ...)) {}
+  |             ^^^^^^^^^^^^^^^^^ a function of this type could not read the arguments
+  |
+help: for a pointer to a function of C, write `c.Func[func(string, ...)]`
+help: for a function of comeback, name the type of the arguments, as in `func(...int)`: they arrive as a slice
+
+cb: found 2 errors; run `cb explain E0433` to read more about the first

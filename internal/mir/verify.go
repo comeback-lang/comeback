@@ -665,13 +665,16 @@ func (v *verifier) extern() {
 	if v.f.Extern == ThroughPointer {
 		v.throughPointer()
 	}
+	if v.f.Dots < 0 || int(v.f.Dots) > len(v.f.Params)+1 || v.f.Dots == 1 {
+		v.fail("a function of C with `...` at a place that it does not have")
+	}
 	taken := 0
 	for i, param := range v.f.Params {
 		if int(param) < 0 || int(param) >= len(v.f.Locals) {
 			continue
 		}
 		l := v.f.Locals[param]
-		if _, passes := T.CValueOf(l.Type); !passes || l.Ref || l.Dependent {
+		if _, passes := T.CValueOf(l.Type); !passes && (!T.CStruct(l.Type) || v.f.BehindDots(i)) || l.Ref || l.Dependent {
 			v.fail("parameter " + strconv.Itoa(i+1) + " of the function " + v.f.Extern + " of C is no value that C has")
 		}
 		if T.IsCopy(l.Type) {
@@ -693,7 +696,7 @@ func (v *verifier) extern() {
 	dest := v.f.Locals[s.Dest.Root]
 	switch {
 	case len(v.f.Results) == 1:
-		if _, passes := T.CValueOf(dest.Type); !passes || !T.IsCopy(dest.Type) || s.Dest.Root != v.f.Results[0] {
+		if _, passes := T.CValueOf(dest.Type); !passes && !T.CStruct(dest.Type) || !T.IsCopy(dest.Type) || s.Dest.Root != v.f.Results[0] {
 			v.fail("the result of the function " + v.f.Extern + " of C is no value that C has, or goes elsewhere")
 		}
 	case dest.Kind != LocalTemp || dest.Type != types.Int:
@@ -710,7 +713,11 @@ func (v *verifier) throughPointer() {
 		return
 	}
 	sig := T.CSignature(v.f.Locals[v.f.Params[0]].Type)
-	if T.Count(sig) != len(v.f.Params)-1 || T.Count(T.Results(sig)) != len(v.f.Results) {
+	behind := 0
+	if v.f.Dots > 0 {
+		behind = len(v.f.Params) - int(v.f.Dots) + 1
+	}
+	if T.Count(sig) != len(v.f.Params)-1-behind || T.HasDots(sig) != (v.f.Dots > 0) || T.Count(T.Results(sig)) != len(v.f.Results) {
 		v.fail("a call through a " + v.name(v.f.Locals[v.f.Params[0]].Type) + " with other parameters or results")
 		return
 	}
@@ -740,7 +747,7 @@ func (v *verifier) code(s Stmt, dest types.Type) {
 		return
 	}
 	sig := T.CSignature(dest)
-	if sig == types.Invalid || T.Count(sig) != len(callee.Params) || T.Count(T.Results(sig)) != len(callee.Results) {
+	if sig == types.Invalid || T.Count(sig) != len(callee.Params) || T.HasDots(sig) != (callee.Dots > 0) || T.Count(T.Results(sig)) != len(callee.Results) {
 		v.fail("the address of " + callee.Name + " as a " + v.name(dest))
 		return
 	}

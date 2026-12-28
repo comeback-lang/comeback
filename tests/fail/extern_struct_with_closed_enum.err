@@ -1,0 +1,64 @@
+error[E1102]: a parameter of the `extern` function `draw` cannot have the type `Dot`
+  at fail/extern_struct_with_closed_enum.cb:33:20
+   |
+33 | extern func draw(d Dot)
+   |                    ^^^ its field `color` names `Color`, a closed enum, and C can write any number there
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Color` that the program never made
+help: name the number in the place of `Color` in the struct, as in `c.int`, and convert where a value is read: `Color(n)` is checked and yields `Color?`
+
+error[E1102]: a parameter of the `extern` function `grow` cannot have the type `Leaf`
+  at fail/extern_struct_with_closed_enum.cb:34:20
+   |
+34 | extern func grow(l Leaf)
+   |                    ^^^^ its field `brush` names `Color`, a closed enum, and C can write any number there
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Color` that the program never made
+help: name the number in the place of `Color` in the struct, as in `c.int`, and convert where a value is read: `Color(n)` is checked and yields `Color?`
+
+error[E1102]: the result of the `extern` function `last` cannot have the type `Line`
+  at fail/extern_struct_with_closed_enum.cb:35:20
+   |
+35 | extern func last() Line
+   |                    ^^^^ its field `dots.color` names `Color`, a closed enum, and C can write any number there
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Color` that the program never made
+help: name the number in the place of `Color` in the struct, as in `c.int`, and convert where a value is read: `Color(n)` is checked and yields `Color?`
+
+error[E1102]: a parameter of the `extern` function `paint` cannot have the type `Brush`
+  at fail/extern_struct_with_closed_enum.cb:36:21
+   |
+36 | extern func paint(b Brush)
+   |                     ^^^^^ its field `color` names `Color`, a closed enum, and C can write any number there
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Color` that the program never made
+help: name the number in the place of `Color` in the struct, as in `c.int`, and convert where a value is read: `Color(n)` is checked and yields `Color?`
+
+error[E1102]: a parameter of `c.Func` cannot have the type `Dot`
+  at fail/extern_struct_with_closed_enum.cb:39:28
+   |
+39 | func show(call c.Func[func(Dot) c.int]) {}
+   |                            ^^^ its field `color` names `Color`, a closed enum, and C can write any number there
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of `Color` that the program never made
+help: name the number in the place of `Color` in the struct, as in `c.int`, and convert where a value is read: `Color(n)` is checked and yields `Color?`
+
+error[E1102]: argument 2 of `printf` is of type `unsafe.Ptr[Color]`, and leads to a closed enum
+  at fail/extern_struct_with_closed_enum.cb:45:23
+   |
+45 |         printf(unsafe.Null, unsafe.Addr(&color))
+   |                             ^^^^^^^^^^^^^^^^^^^ C can write any number where this names `Color`
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C writes: a number that is no member would be a value of `Color` that the program never made
+help: let the function write into a variable of type `c.int`, and convert what stands there: `Color(n)` is checked and yields `Color?`
+
+error[E1102]: argument 2 of `printf` is of type `unsafe.Ptr[Dot]`, and leads to a closed enum
+  at fail/extern_struct_with_closed_enum.cb:46:23
+   |
+46 |         printf(unsafe.Null, unsafe.Addr(&dot))
+   |                             ^^^^^^^^^^^^^^^^^ C can write any number where this names `Color`
+   |
+note: a closed enum has only the values of its members, and nothing checks what a function of C writes: a number that is no member would be a value of `Color` that the program never made
+help: name the number in the place of `Color` in what the pointer leads to, as in `c.int`, and convert where a value is read: `Color(n)` is checked and yields `Color?`
+
+cb: found 7 errors; run `cb explain E1102` to read more about the first

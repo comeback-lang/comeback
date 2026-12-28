@@ -1,0 +1,34 @@
+package main
+
+import "c"
+
+type Pair struct {
+	x c.int
+	y c.int
+	z c.int
+}
+
+type Wide struct {
+	at [4]c.double
+}
+
+type Long struct {
+	a c.double
+	b c.longlong
+	c c.double
+}
+
+extern func same(p Pair) c.int
+extern func long_one(p Long) Long
+extern func wide(w Wide) Wide
+extern func point(p Pair) c.int
+extern func list(n c.int, ...) c.int
+extern func gone(p Pair) Pair
+
+func main() {
+	unsafe {
+		println(same(Pair{}), point(Pair{}), list(1))
+		wide(Wide{})
+		long_one(Long{})
+	}
+}

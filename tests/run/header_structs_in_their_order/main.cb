@@ -1,0 +1,27 @@
+package main
+
+import (
+	"c"
+	narrow "narrow.h"
+	one "one.h"
+	two "two.h"
+	whole "whole.h"
+)
+
+// Each function is called as the headers say it that its own declaration names, in the order of that declaration.
+extern func only_one(s one.struct_small) c.long
+extern func only_two(i two.struct_item) c.double
+extern func both(i two.struct_item, s one.struct_small) c.double
+extern func of_bound(b two.struct_bound, s one.struct_small) c.int
+extern func of_values(k c.double, v narrow.union_value, w narrow.union_value) c.double
+
+func main() {
+	unsafe {
+		small := one.struct_small{a: 1}
+		item := two.struct_item{weight: 2.5, size: 4}
+		println(only_one(small), only_two(item), both(item, small))
+		println(two.SCALE, two.scaled(5), two.scaled_bound(two.struct_bound{limit: 6}), one.taken(small))
+		println(of_bound(two.struct_bound{limit: 3}, small))
+		println(whole.real_of(whole.value_of(1.5)), of_values(3, narrow.value_of(2.5), narrow.value_of(7.5)))
+	}
+}

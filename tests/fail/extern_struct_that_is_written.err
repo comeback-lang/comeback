@@ -1,0 +1,33 @@
+error[E1103]: a parameter of type `Pair` of the `extern` function `fill` cannot be `inout`
+  at fail/extern_struct_that_is_written.cb:10:20
+   |
+10 | extern func fill(p inout Pair)
+   |                    ^^^^^^ a mode stands on a raw pointer, and `sink` on a type with a cleanup method as well
+   |
+note: a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a struct it would say nothing
+help: where the C function writes through a pointer there, declare `unsafe.Ptr[Pair]`, and pass `unsafe.Addr(&v)`
+help: where it takes the struct itself, remove `inout`
+
+error[E1103]: a parameter of type `c.int` of the `extern` function `count` cannot be `inout`
+  at fail/extern_struct_that_is_written.cb:11:21
+   |
+11 | extern func count(n inout c.int)
+   |                     ^^^^^^ a mode stands on a raw pointer, and `sink` on a type with a cleanup method as well
+   |
+note: a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a number it would say nothing
+help: where the C function writes through a pointer there, declare `unsafe.Ptr[c.int]`, and pass `unsafe.Addr(&v)`
+help: where it takes the number itself, remove `inout`
+
+error[E1103]: a parameter of type `Pair` of the `extern` function `give` cannot be `sink`
+  at fail/extern_struct_that_is_written.cb:12:20
+   |
+12 | extern func give(p sink Pair)
+   |                    ^^^^^ a mode stands on a raw pointer, and `sink` on a type with a cleanup method as well
+   |
+note: a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a struct it would say nothing
+help: remove `sink`
+   |
+12 | extern func give(p sink Pair)
+   |                    ----
+
+cb: found 3 errors; run `cb explain E1103` to read more about the first

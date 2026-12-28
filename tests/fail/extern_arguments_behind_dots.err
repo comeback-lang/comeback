@@ -1,0 +1,143 @@
+error[E1102]: argument 2 of `printf` is of type `T`, which C does not have
+  at fail/extern_arguments_behind_dots.cb:21:13
+   |
+21 |         printf(p, v)
+   |                   ^ this is made of a type parameter, which stands for another type in each use
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: convert it to the type that the function reads there
+
+error[E1102]: argument 2 of `printf` is a constant without a type
+  at fail/extern_arguments_behind_dots.cb:32:19
+   |
+32 |         printf(f.Ptr(), 5)
+   |                         ^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: where the function takes a wider number, name that: `c.long(5)` for a `long`, `c.size_t(5)` for a `size_t`
+help: pass it as an `int` of C
+   |
+32 |         printf(f.Ptr(), c.int(5))
+   |                         ++++++ +
+
+error[E1102]: argument 2 of `printf` is a constant without a type
+  at fail/extern_arguments_behind_dots.cb:33:19
+   |
+33 |         printf(f.Ptr(), 5.5)
+   |                         ^^^ nothing says how many bytes of it C is to read
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass it as a `double` of C
+   |
+33 |         printf(f.Ptr(), c.double(5.5))
+   |                         +++++++++   +
+
+error[E1102]: argument 2 of `printf` is of type `int`, which C does not have
+  at fail/extern_arguments_behind_dots.cb:34:19
+   |
+34 |         printf(f.Ptr(), n)
+   |                         ^ this has 64 bits, and an `int` of C has 32
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: convert it to what the function reads: `c.int(n)` for an `int`, `c.long(n)` for a `long`, `c.size_t(n)` for a `size_t`
+
+error[E1102]: argument 2 of `printf` is of type `string`, which C does not have
+  at fail/extern_arguments_behind_dots.cb:35:19
+   |
+35 |         printf(f.Ptr(), s)
+   |                         ^ C reads a text at an address, up to a byte that is 0
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: `text := c.NewText(s) or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
+
+error[E1102]: argument 2 of `printf` is a string of comeback
+  at fail/extern_arguments_behind_dots.cb:36:19
+   |
+36 |         printf(f.Ptr(), "text")
+   |                         ^^^^^^ C reads a text at an address, up to a byte that is 0
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: `text := c.NewText("text") or { ... }` makes a copy that ends in a zero byte, and `text.Ptr()` is its address
+
+error[E1102]: argument 2 of `printf` is of type `c.Text`, which C does not have
+  at fail/extern_arguments_behind_dots.cb:37:19
+   |
+37 |         printf(f.Ptr(), f)
+   |                         ^ this is the value of comeback that owns the bytes, and C reads a text at an address
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass the address of the text
+   |
+37 |         printf(f.Ptr(), f.Ptr())
+   |                          ++++++
+
+error[E1102]: argument 2 of `printf` is of type `Pair`, a struct
+  at fail/extern_arguments_behind_dots.cb:38:19
+   |
+38 |         printf(f.Ptr(), Pair{x: 1})
+   |                         ^^^^^^^^^^ only numbers and pointers stand behind `...`
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: for a function that takes a struct there, write a function of C with a parameter for it, in a `.c` file of the package, and call that one
+
+error[E1102]: argument 2 of `printf` is of type `[]c.int`, which C does not have
+  at fail/extern_arguments_behind_dots.cb:39:19
+   |
+39 |         printf(f.Ptr(), xs)
+   |                         ^^ a slice is a pointer, a length and a capacity
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass the address of the first element, `unsafe.SliceData(&xs)`, and the length as an argument of its own where the function takes one
+
+error[E0433]: a slice cannot be spread into the arguments of `printf`, a function of C
+  at fail/extern_arguments_behind_dots.cb:40:19
+   |
+40 |         printf(f.Ptr(), xs...)
+   |                         ^^ how many arguments that is, only the running program knows
+   |
+note: a call of a function of C passes a number of arguments that is known where the call is written
+help: many libraries have a function beside it that takes a list, as `execv` is beside `execl`; otherwise write a function of C that takes the address and the length
+
+error[E1102]: argument 2 of `printf` is of the closed enum `Color`
+  at fail/extern_arguments_behind_dots.cb:41:19
+   |
+41 |         printf(f.Ptr(), color)
+   |                         ^^^^^ C has no type with only these values
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: pass the number of the member
+   |
+41 |         printf(f.Ptr(), c.int(color))
+   |                         ++++++     +
+
+error[E0801]: `&` lends a place of comeback, and argument 2 of `printf` belongs to a function of C
+  at fail/extern_arguments_behind_dots.cb:42:19
+   |
+42 |         printf(f.Ptr(), &n)
+   |                         ^ a function of C takes a pointer, never a borrow
+   |
+note: an `extern` function gets a copy of every argument. Where its declaration writes `inout` or `sink` on a raw pointer, the word tells the reader what C does through the pointer, and the argument is the pointer all the same
+help: pass the address of the place
+   |
+42 |         printf(f.Ptr(), unsafe.Addr(&n))
+   |                         ++++++++++++  +
+
+error[E1102]: argument 2 of `printf` is of type `func()`, which C does not have
+  at fail/extern_arguments_behind_dots.cb:43:19
+   |
+43 |         printf(f.Ptr(), main)
+   |                         ^^^^ a function value of comeback is not a function pointer of C
+   |
+note: behind `...` C does not say what a function takes: the argument goes there as what it is, and the function reads it as what it takes it for
+help: a function that is declared with `extern func` is a pointer to it by its name
+
+error[E0206]: `printf` takes at least 1 argument, but none was given
+  at fail/extern_arguments_behind_dots.cb:45:10
+   |
+17 | extern func printf(format unsafe.Ptr[c.char], ...) c.int
+   |                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ `printf` declares 1 parameter before the `...`
+  ...
+45 |         printf()
+   |                ^ an argument for `format` is missing
+
+cb: found 14 errors; run `cb explain E1102` to read more about the first

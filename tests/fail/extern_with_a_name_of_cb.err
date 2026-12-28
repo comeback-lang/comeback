@@ -1,0 +1,20 @@
+error[E1106]: `cb_passes_1` cannot be declared with `extern`
+  at fail/extern_with_a_name_of_cb.cb:5:13
+  |
+5 | extern func cb_passes_1(n c.int) c.int
+  | ~~~~~~ `extern` declares a function that is written in C
+  |             ^^^^^^^^^^^ names that begin with `cb_passes_` belong to cb
+  |
+note: cb writes functions of C under such names, around the calls that only C can make: a second function of that name cannot be linked
+
+error[E1106]: `cb_address_12` cannot be declared with `extern`
+  at fail/extern_with_a_name_of_cb.cb:7:13
+  |
+7 | //cb:symbol cb_address_12
+  |             ^^^^^^^^^^^^^ names that begin with `cb_address_` belong to cb
+8 | extern func address(n c.int) c.int
+  | ~~~~~~ `extern` declares a function that is written in C
+  |
+note: cb writes functions of C under such names, around the calls that only C can make: a second function of that name cannot be linked
+
+cb: found 2 errors; run `cb explain E1106` to read more about the first

@@ -1314,6 +1314,16 @@ the way it is called: an attribute such as ms_abi, vectorcall or preserve_most h
 function look for its values in other registers than C, and an extern function cannot be
 called so.
 
+Of a struct that crosses by value, the declaration has the fields that C has, in the same
+order, and C has it at the same place in memory: a struct with _Alignas(16) in C has no twin
+in comeback. What is compared is the way in which the struct crosses, and that does not show
+everything. Two small fields that share a register cannot be told apart, so a struct of an
+int and a float, declared as one of a float and an int, is not found. Neither is a large
+struct with other fields of the same kind and size as a whole, nor a small field, such as a
+char, that the declaration leaves out where there is room between two others. Where the
+header of the library declares the struct, the import of that header leaves nothing to
+compare.
+
 For a function of a library the same declaration links without a word on the other systems
 cb builds for, where a symbol is a name and nothing more, and the call is then wrong in ways
 the compiler cannot see. The types of package c are what keeps one declaration right on
@@ -2488,6 +2498,12 @@ it, and no function in that slice could ever be called.
 Take a slice of them by inout, which the caller lends with &:
 
     func total(steps inout []mutating func() int) int
+
+A function of C is declared with ... alone behind its parameters, since C says nothing of
+the type of these arguments. No function type of comeback ends so, only the one that a
+c.Func is given, and no slice is passed there: C takes none apart.
+
+    extern func printf(format unsafe.Ptr[c.char], ...) c.int
 `},
 	{BlankValue, "the blank name used as a value", `
 The blank name _ takes a value and drops it. It can stand on the left of an assignment
@@ -6690,7 +6706,8 @@ copy: keep the number in storage of its underlying type.
 extern func declares a function that is written in C, so that comeback code can call it.
 The declaration gives the name the function has in C and the types it takes and returns
 there, and nothing else: a C function is no method, it takes no type parameters, and its
-body is in C.
+body is in C. The ... that ends the parameters of a function such as printf stands alone,
+without a type: C says nothing of the arguments behind the others.
 
 Example of the mistake:
 
@@ -6721,6 +6738,8 @@ sides:
     pointers to functions of C   c.Func[func(c.int) c.int], for int (*)(int)
     bool                         for bool and _Bool; most of the C library says int
     numbers of a fixed width     int8 to int64, uint8 to uint64, float32, float64
+    structs                      whose fields are of these types, of arrays of them, or
+                                 such structs, in the order that they have in C
 
 Everything else is refused, each with what to write in its place.
 
@@ -6730,16 +6749,22 @@ Everything else is refused, each with what to write in its place.
                       zero byte, and c.String copies a text of C into a string
     a slice           its data pointer and its length, as two parameters
     an array          a pointer to its first element
-    a struct          a pointer to it; by value is not supported yet
+    a struct with a   a struct whose fields are all of types of C, or a pointer to it:
+    string or an int  C would find other fields than those that comeback has there
     *T                unsafe.Ptr[T]: C knows nothing of owning pointers
     a type with a     sink, where the function takes the value over, as close does: the
     cleanup method    call ends the value, and the method does not run. Elsewhere the type
                       under it, c.int for type Fd c.int, and the number of the value
-    a closed enum     the integer type it is stored as, also behind a raw pointer: C
-                      can hand over any number, so the program converts where the
-                      value crosses, with State(n), which yields State?, and c.int(s)
+    a closed enum     the integer type it is stored as, also behind a raw pointer and in
+                      a struct: C can hand over any number, so the program converts where
+                      the value crosses, with State(n), which yields State?, and c.int(s)
     func(c.int)       c.Func[func(c.int)]: a function value of comeback has what it
                       captured beside its code, and C could not call it
+
+What a call passes behind the ... of a function of C needs a type of C as well, and goes
+there as what it is: an int8 as an int, a float32 as a double. A constant has no type, so
+the program gives it one, as in c.int(5) and c.double(0.5). No struct stands there. The ...
+itself has no type in the signature of a c.Func either, since C says nothing of what comes.
 
 The signature in the brackets of a c.Func is held to the same rule. It is the function type
 itself, func(...) with no mutating or once before it, and not the name of a type.
@@ -7042,6 +7067,14 @@ file that includes it: #include "shapes.h".
 The name of a C file says for which system and processor it is, as that of a comeback file
 does: poll_linux.c is compiled on Linux alone. A name that starts with _ keeps a file out,
 and so it may be included by another.
+
+cb writes some C itself. A struct of a header that crosses by value, and a function that a
+header holds with its body, are called by a function of C that stands behind the header, so
+that clang decides how. Where a declaration has structs of several headers, one file reads
+these headers one after the other, in the order of the declaration. This message then says
+that they do not go together: two of them declare the same name in two ways, or a macro of
+one changes a struct of the next. A function of C that takes the address of one of the two
+structs needs no such file.
 `},
 	{CFileReads, "a C file that reads a file from elsewhere", `
 A C file reads the files of its program, which lie below the directory of cb.mod, and the
@@ -7224,17 +7257,17 @@ some things of C comeback has no way:
     a constant of more than 64 bits, and one that is another at every place or on every
         day, such as __LINE__ and __DATE__
     a variable, and the address of one
-    a function that takes any number of arguments, or a struct by value
+    a function that takes or returns a value of a type which only C makes
     a field of a union, a bit field, and an array whose length C does not say
     the types long double, _Complex, va_list, and those that are volatile or _Atomic
 
 Each of them can be used from C. So write a function of C around it, in a .c file of the
 package, which takes and returns what comeback has a type for:
 
-    #include <curl/curl.h>
+    #include <sys/wait.h>
 
-    CURLcode set_url(CURL *handle, const char *url) {
-        return curl_easy_setopt(handle, CURLOPT_URL, url);
+    int exit_code(int status) {
+        return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     }
 
 The function is declared with extern in the package, or in a header of the package that the

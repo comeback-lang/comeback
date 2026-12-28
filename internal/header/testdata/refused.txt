@@ -28,6 +28,10 @@ extern func uses_late(p unsafe.Ptr[struct_late]) c.int
 extern func uses_late2(p unsafe.Ptr[struct_late]) c.int
 extern func set_later(p unsafe.Ptr[enum_later], l unsafe.Ptr[enum_level])
 const WIDE_ONE = 1
+written in C: unions_named is __typeof__(((unions *)0)->named)
+written in C: unions is unions
+written in C: struct_late is struct late
+written in C: struct_has_level is struct has_level
 opaque fields: C places it at a multiple of 16 bytes, and comeback at one of 8
 opaque many: it ends in the array `data`, whose length C does not say
 opaque struct_flex: it ends in the array `data`, whose length C does not say

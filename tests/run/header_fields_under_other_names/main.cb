@@ -1,0 +1,26 @@
+package main
+
+import (
+	"c"
+	one "one.h"
+	three "three.h"
+	two "two.h"
+)
+
+// Behind both headers some fields of the item go by another name, or by none that may be written there. They are
+// where they were all the same.
+extern func digits(s one.struct_small, i two.struct_item) c.long
+extern func made(s one.struct_small) two.struct_item
+extern func digits_of(s one.struct_small, k three.struct_kept) c.long
+
+func main() {
+	unsafe {
+		small := one.struct_small{a: 1}
+		item := two.struct_item{first: 2, third: 3, level: 4, malloc: 5, last: 6, in: two.struct_inner{kind: 7, third: 8}}
+		println(digits(small, item))
+		println(digits(small, made(small)))
+		kept := three.struct_kept{count: 2, at: three.struct_point{x: 5, y: 6}, third: 7}
+		kept.in.a, kept.in.b = 3, 4
+		println(digits_of(small, kept))
+	}
+}

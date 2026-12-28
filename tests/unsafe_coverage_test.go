@@ -224,9 +224,21 @@ var unsafeRules = []rule{
 	},
 	{
 		section: cFunctions,
-		rule:    "Decision 16: `extern func` declares a C function at package level, with no body, no receiver and no type parameters; `extern blocking func` and a parameter list that ends in `...` wait for milestone 11",
+		rule:    "Decision 16: `extern func` declares a C function at package level, with no body, no receiver and no type parameters; `extern blocking func` waits for a later step of milestone 11",
 		runs:    []use{{"extern_calls", "extern func abs(n c.int) c.int"}, {"extern_calls", "extern func free(p sink unsafe.Pointer)"}},
-		fails:   []string{"extern_function_with_body", "extern_function_with_receiver", "extern_blocking_function", "extern_variadic", "extern_variadic_as_in_c", "extern_named_as_keyword", "extern_parameter_named_twice"},
+		fails:   []string{"extern_function_with_body", "extern_function_with_receiver", "extern_blocking_function", "extern_named_as_keyword", "extern_parameter_named_twice"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Milestone 11: a function of C that takes any number of arguments is declared with `...` alone behind its parameters, in `extern func`, in a `c.Func` and in a header. What a call passes there goes as what it is, so it has a type of C, and a constant is given one",
+		runs:    []use{{"extern_any_number", "n := snprintf("}, {"extern_any_number", "var through c.Func[func(c.int, ...) c.double] = sum_of"}, {"extern_any_number", "with(through, 2, c.double(6), c.double(0.5))"}, {"header_function_that_cb_calls", "files.open(name.Ptr(), files.O_RDONLY, c.int(0))"}, {"header_structs", "shapes.joined(unsafe.Addr(&room[0]), 64, form.Ptr(), c.int(n), c.double(0.5))"}, {"header_structs", "println(shapes.total(0), shapes.total(3, c.int(1), c.int(2), int8(-7)))"}},
+		fails:   []string{"extern_variadic", "extern_dots_behind_nothing", "extern_dots_with_a_name", "extern_arguments_behind_dots", "dots_without_a_type", "dots_without_a_type_in_a_literal", "dots_without_a_type_in_a_function_type", "extern_dots_with_a_type", "extern_dots_before_a_parameter", "extern_dots_twice", "dots_among_results", "extern_constants_behind_dots", "header_call_without_package_c"},
+	},
+	{
+		section: cFunctions,
+		rule:    "Milestone 11: a struct crosses by value, as an argument and as a result, where C has the same struct: it is copied, and each of its fields is of a type of C. Of a type of a header C knows the rest, also what comeback does not see",
+		runs:    []use{{"extern_structs", "extern func grown(b Big, s Small, half float32) Big"}, {"extern_structs", "extern func each(n c.int, call c.Func[func(Shape, unsafe.Pointer) Shape], with unsafe.Pointer, from Shape) Shape"}, {"extern_structs", "extern func swap2(p Pair[int16]) Pair[int16]"}, {"header_structs", "println(shapes.read_odd(o, shapes.make_any(2.5)))"}, {"header_structs", "extern func of_pair(p Pair) Pair"}, {"header_structs_declared_over", "extern func next_entry(e Entry) Entry"}, {"header_structs_of_two_headers", "extern func drawn(p point.struct_point, c colour.colour, by c.double) Dot"}},
+		fails:   []string{"extern_struct_that_c_does_not_have", "header_structs_that_do_not_cross", "c_function_with_another_struct", "extern_struct_with_closed_enum", "extern_struct_that_is_written", "header_two_that_do_not_go_together", "extern_with_a_name_of_cb"},
 	},
 	{
 		section: cFunctions,
@@ -274,7 +286,7 @@ var unsafeRules = []rule{
 		section: cFunctions,
 		rule:    "Decision 18: an `extern` signature names the types of package `c`, raw pointers, `bool` (milestone 11, choice 16) and the numbers whose width the name fixes, a defined type over one of them included, with one result or none; everything else is an error that says what to write",
 		runs:    []use{{"extern_bool", "extern func both(a bool, b Flag) bool"}, {"extern_calls", "extern func llabs(n c.longlong) c.longlong"}, {"extern_calls", "extern func htons(n c.ushort) c.ushort"}, {"extern_calls", "extern func sqrt(x float64) float64"}, {"extern_calls", "extern func floorf(x c.float) c.float"}, {"extern_calls", "extern func strtol(s unsafe.Ptr[c.char], end unsafe.Ptr[unsafe.Ptr[c.char]], base c.int) c.long"}, {"extern_calls", "extern func close(fd Fd) c.int"}},
-		fails:   []string{"extern_parameter_int", "extern_parameter_uint", "extern_parameter_string", "extern_parameter_slice", "extern_parameter_array", "extern_parameter_struct", "extern_parameter_owning_pointer", "extern_parameter_function", "extern_parameter_interface", "extern_parameter_map", "extern_result_struct", "extern_result_optional", "extern_result_fails", "extern_two_results", "extern_argument_of_other_type", "extern_parameter_uintptr"},
+		fails:   []string{"extern_parameter_int", "extern_parameter_uint", "extern_parameter_string", "extern_parameter_slice", "extern_parameter_array", "extern_parameter_owning_pointer", "extern_parameter_function", "extern_parameter_interface", "extern_parameter_map", "extern_result_optional", "extern_result_fails", "extern_two_results", "extern_argument_of_other_type", "extern_parameter_uintptr"},
 	},
 	{
 		section: cFunctions,

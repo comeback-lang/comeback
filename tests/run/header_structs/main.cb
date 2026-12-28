@@ -1,0 +1,58 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+
+	shapes "shapes.h"
+	std "stdlib.h"
+)
+
+// A struct of comeback may hold those of two headers.
+type Pair struct {
+	first  shapes.vec
+	second std.div_t
+}
+
+type Mine shapes.vec
+
+extern func of_pair(p Pair) Pair
+extern func of_mine(m Mine) Mine
+
+func text(format string, n int) string {
+	var room [64]c.char
+	form := c.NewText(format) or { return "" }
+	unsafe {
+		shapes.joined(unsafe.Addr(&room[0]), 64, form.Ptr(), c.int(n), c.double(0.5))
+		return c.String(unsafe.Addr(&room[0])) or { "" }
+	}
+}
+
+func main() {
+	unsafe {
+		d := std.div(17, 5)
+		println(d.quot, d.rem)
+		v := shapes.turned(shapes.vec{x: 1.5, y: -2}, 3)
+		println(v.x, v.y)
+		w := shapes.doubled(v)
+		println(w.x, w.y)
+		o := shapes.make_odd(5, 21, 'q', -9, 1.25)
+		println(o.d, o.c)
+		println(shapes.read_odd(o, shapes.make_any(2.5)))
+		var n shapes.struct_node
+		n = shapes.step(n)
+		n = n.next(n)
+		println(n.value)
+		println(shapes.total(0), shapes.total(3, c.int(1), c.int(2), int8(-7)))
+		println(shapes.farthest(2, unsafe.Addr(&v), unsafe.Addr(&w)).x)
+		var call c.Func[func(shapes.vec) shapes.vec] = shapes.doubled
+		x := call(w)
+		println(x.x, x.y)
+		p := of_pair(Pair{first: v, second: d})
+		println(p.first.x, p.second.quot)
+		m := of_mine(Mine{x: 1, y: 2})
+		println(m.x, m.y)
+		println(shapes.length_of(shapes.tight_of(7, shapes.RIGHT)))
+	}
+	println(text("%d and %g", 12))
+}

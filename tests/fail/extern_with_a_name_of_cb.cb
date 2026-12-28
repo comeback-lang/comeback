@@ -1,0 +1,12 @@
+package main
+
+import "c"
+
+extern func cb_passes_1(n c.int) c.int
+
+//cb:symbol cb_address_12
+extern func address(n c.int) c.int
+
+func main() {
+	unsafe { println(cb_passes_1(1), address(2)) }
+}

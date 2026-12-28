@@ -680,6 +680,7 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 	if len(diags) > 0 {
 		return file, diags
 	}
+	program.CFiles = throughC(program, opts.Target)
 	made, file, diags := compileC(opts, clang, musl, both, program, file, temporary)
 	if len(diags) > 0 {
 		return file, diags

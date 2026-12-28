@@ -1,0 +1,10 @@
+error[E0101]: the `...` of a function of C ends its parameters
+  at fail/extern_dots_before_a_parameter.cb:5:18
+  |
+5 | extern func each(..., n c.int) c.int
+  |                  ^^^ more stands behind this
+  |
+note: a function of C finds the arguments of `...` behind those that it names, so nothing can follow them
+help: write `...` once, at the end
+
+cb: found 1 error; run `cb explain E0101` to read more about it

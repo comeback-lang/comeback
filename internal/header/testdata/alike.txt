@@ -43,6 +43,11 @@ extern func of_sign(p unsafe.Pointer)
 extern func of_at8(p unsafe.Pointer, q unsafe.Ptr[pair8])
 extern func of_v2() unsafe.Ptr[v2]
 extern func of_wide(p unsafe.Ptr[struct_wide], q unsafe.Pointer)
+written in C: int64_of_c is int64
+written in C: main_of_c is main
+written in C: type_ is type_
+written in C: pair8 is pair8
+written in C: _٣t is ٣t
 opaque int64_of_c_: C places it at a multiple of 16 bytes, and comeback at one of 8
 opaque uint8_of_c_: C places it at a multiple of 4 bytes, and comeback at one of 1
 opaque main_of_c_: C places it at a multiple of 2 bytes, and comeback at one of 1

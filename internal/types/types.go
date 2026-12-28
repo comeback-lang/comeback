@@ -252,6 +252,7 @@ type info struct {
 	mcount   int32   // how many of them
 	results  Type    // Func: a tuple
 	variadic bool    // Func: the last parameter is `...T`; its type here is the slice
+	dots     bool    // Func: the signature of a function of C that takes any number of further arguments (see WithDots)
 	mutating bool    // Func: the type is written `mutating func` or `once func`
 	once     bool    // Func: the type is written `once func`
 	reads    int32   // Func: where its marks of parameters that are only read start in Table.reads, plus one
@@ -775,6 +776,23 @@ func (t *Table) Func(params []Type, modes []Mode, wholes []bool, variadic bool, 
 		}
 	}
 	return typ
+}
+
+// WithDots returns the type of a function of C that takes what the function type x says, and behind that any number
+// of further arguments, of which nothing says what they are: `func(unsafe.Ptr[c.char], ...) c.int`. Only a `c.Func`
+// has such a type for its signature.
+func (t *Table) WithDots(x Type) Type {
+	n := t.types[x]
+	if n.kind != KindFunc || n.dots {
+		return x
+	}
+	n.dots = true
+	return t.add(n, "dots "+id(x))
+}
+
+// HasDots reports whether a function type is one of a function of C that takes any number of arguments.
+func (t Table) HasDots(x Type) bool {
+	return t.types[x].dots
 }
 
 // Mutating returns the type `mutating func(...)` of a function type: that of a function
@@ -2157,6 +2175,9 @@ func (t Table) signature(x Type, brief bool, listed bool) string {
 		} else {
 			parts = append(parts, lead+t.part(p, brief))
 		}
+	}
+	if n.dots {
+		parts = append(parts, "...")
 	}
 	text := "func(" + strings.Join(parts, ", ") + ")"
 	switch {

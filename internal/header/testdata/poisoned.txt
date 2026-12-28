@@ -3,6 +3,7 @@ type struct_held struct {
 }
 const TWICE = 42
 extern func held_by(h unsafe.Ptr[struct_held]) c.int
+written in C: struct_held is struct held
 layout struct_held: size 4, align 4, n at 0
 refused ROOM: `ROOM` is a macro that stands for no constant
 	label: this names a macro

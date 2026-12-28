@@ -456,6 +456,9 @@ func (t *Table) remake(x Type, params []Type, args []Type, plainly bool) Type {
 			// What the function returns borrows whatever the type arguments are.
 			made = t.Borrowing(made, clause)
 		}
+		if n.dots {
+			made = t.WithDots(made)
+		}
 		return made
 	case KindStruct:
 		if n.room {

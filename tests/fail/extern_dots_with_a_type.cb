@@ -1,0 +1,16 @@
+package main
+
+import "c"
+
+extern func one(c.int, ...c.int) c.int
+extern func two(n c.int, rest ...c.double)
+extern func three(...c.int) c.int
+extern func four(n c.int, rest ...c.int, more c.int) c.int
+extern func five(n c.int, a, b ...c.int)
+
+func show(call c.Func[func(n c.int, k c.int, rest ...c.int) c.int]) {}
+
+func other(call c.Func[func(...c.int) c.int]) {}
+
+func main() {
+}

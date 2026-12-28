@@ -1,0 +1,12 @@
+error[E1115]: the headers `one.h` and `two.h` do not go together into one file of C
+  at fail/header_struct_with_another_in_it/main.cb:10:1
+   |
+10 | extern func dotted(s one.struct_small, d two.struct_dot) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes or returns structs of several headers
+   |
+note: how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file
+note: behind the others, `struct dot` is another struct than where its header is read by itself: its field `of.r` is at byte 6 there, not at byte 4. Something in the headers before it, such as a macro, changes that
+help: where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`
+help: or declare one of them in the program, with the fields that it has in C, and name that one here
+
+cb: found 1 error; run `cb explain E1115` to read more about it

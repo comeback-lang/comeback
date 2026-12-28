@@ -1,6 +1,9 @@
 package types
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // CValue says how a value of a type goes to a function of C and comes back from one.
 type CValue struct {
@@ -28,12 +31,56 @@ func (v CValue) Text() string {
 	return v.IR + " " + v.Extend
 }
 
+// CText returns what a value of type x is for a function of C, so that two declarations of one can be compared: a
+// number or a pointer as LLVM writes it, and a struct as what its fields are.
+func (t Table) CText(x Type) string {
+	if v, passes := t.CValueOf(x); passes || !t.CStruct(x) {
+		return v.Text()
+	}
+	parts := []string{}
+	for i := 0; i < t.Count(t.Underlying(x)); i++ {
+		of, lead := t.Field(t.Underlying(x), i).Type, ""
+		for t.Under(of) == KindArray {
+			lead += strconv.FormatInt(t.Len(of), 10) + " x "
+			of = t.Elem(of)
+		}
+		parts = append(parts, lead+t.CText(of))
+	}
+	return "{" + strings.Join(parts, ", ") + "}"
+}
+
+// CStruct reports whether x is a struct that C has too, so that a function of C may take or return a value of it:
+// each field is a value of C, such a struct, or an array of either, and nothing runs where a value dies.
+func (t Table) CStruct(x Type) bool {
+	if x == Invalid || t.Under(x) != KindStruct || !t.IsCopy(x) || t.IsView(x) || t.IsCell(x) || t.Mentions(x) {
+		return false
+	}
+	at, found := t.notOfC(t.Underlying(x))
+	return at < 0 && found
+}
+
+// notOfC returns the first field of a struct that C does not have, or -1 where C has each of them, and says whether
+// the struct has a field at all: C has no empty struct.
+func (t Table) notOfC(x Type) (int, bool) {
+	for i := 0; i < t.Count(x); i++ {
+		of := t.Field(x, i).Type
+		for t.Under(of) == KindArray {
+			// One without elements gives a struct of a header the place that it has in C.
+			of = t.Elem(of)
+		}
+		if _, passes := t.CValueOf(of); !passes && !t.CStruct(of) {
+			return i, true
+		}
+	}
+	return -1, t.Count(x) > 0
+}
+
 // CValueOf returns how a value of type x is passed to a function of C, and whether C
 // has such a value at all. The types that pass are those an `extern` signature may
 // name: a raw pointer, a `bool`, which is a byte that is 0 or 1 in C too, and a number
-// whose width its name fixes, which the types of package `c` are on each target. `int`, `uint` and `uintptr` do not pass: their width
-// is comeback's, and no type of C is promised to have it. C's `uintptr_t` is
-// `c.uintptr_t`.
+// whose width its name fixes, which the types of package `c` are on each target. `int`,
+// `uint` and `uintptr` do not pass: their width is comeback's, and no type of C is
+// promised to have it. C's `uintptr_t` is `c.uintptr_t`.
 func (t Table) CValueOf(x Type) (CValue, bool) {
 	if x == Invalid {
 		return CValue{}, false

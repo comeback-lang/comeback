@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/diag"
+	"github.com/comeback-lang/comeback/internal/header"
 	"github.com/comeback-lang/comeback/internal/host"
 	"github.com/comeback-lang/comeback/internal/load"
 	"github.com/comeback-lang/comeback/internal/mir"
@@ -32,14 +33,18 @@ type cObject struct {
 	file    mir.CFile
 	path    string // the object file
 	symbols []cSymbol
-	taken   []string // the names that the file uses and that a header of the system declares
-	written []string // the names that clang has it use, and that the file does not name
-	asks    []string // every name that the object asks of others
+	taken   []string  // the names that the file uses and that a header of the system declares
+	written []string  // the names that clang has it use, and that the file does not name
+	asks    []string  // every name that the object asks of others
+	calls   []cSymbol // the functions of others that it calls, where cb wrote the file
 }
 
 // takenAway has the environment variables that would have clang read or write files that no one named
 // on the command line of cb.
 var takenAway = []string{"CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH", "DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES"}
+
+// noAssembly has clang refuse assembly.
+const noAssembly = "-fno-gnu-inline-asm"
 
 // cFlags returns the arguments with which clang reads a C file. A program is the same whenever and in
 // whatever folder it is built, so the date is not in it and neither is the folder.
@@ -64,7 +69,7 @@ func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 		args = append(args, "-gline-tables-only")
 	}
 	if !opts.Assembly {
-		args = append(args, "-fno-gnu-inline-asm")
+		args = append(args, noAssembly)
 	}
 	for _, folder := range headerFolders(opts, root) {
 		args = append(args, "-isystem", folder)
@@ -73,6 +78,18 @@ func cFlags(opts Options, musl toolchain.Musl, root string) []string {
 		args = append(args, "-nostdlibinc", "-isystem", musl.Headers)
 	}
 	return args
+}
+
+// withAssembly returns the arguments with which clang reads a header for its types alone. No assembly of it comes into the
+// program (see onlyRead), so clang may read what stands there without the word of whoever builds the program.
+func withAssembly(flags []string) []string {
+	list := []string{}
+	for _, flag := range flags {
+		if flag != noAssembly {
+			list = append(list, flag)
+		}
+	}
+	return list
 }
 
 // compileC has clang make an object of each C file of a program. temporary is the start of the paths of
@@ -86,8 +103,8 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 	if len(diags) > 0 {
 		return []cObject{}, file, diags
 	}
-	flags := joined(both, cFlags(opts, musl, program.Root))
-	identity, known := clang.Identity(joined(flags, []string{"-c"}), "cpp-output")
+	all := joined(both, cFlags(opts, musl, program.Root))
+	identity, known := clang.Identity(joined(all, []string{"-c"}), "cpp-output")
 	if !known || opts.Sanitize {
 		// See compile: with AddressSanitizer an object holds a path that is another in every build.
 		kept = objects{}
@@ -95,8 +112,12 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 	files := pages{file: file}
 	made := []cObject{}
 	for i, f := range program.CFiles {
-		base := temporary + ".c" + strconv.Itoa(i+1)
+		base, flags := temporary+".c"+strconv.Itoa(i+1), all
+		if f.Reads {
+			flags = withAssembly(all)
+		}
 		files.asking, files.named = "", ""
+		of := f.Pkg // of the header, where the file is for one
 		if f.Text != "" {
 			// The functions around those that have their body in a header.
 			files.asking, files.named = base+".h.c", program.Packages[f.Pkg].Header
@@ -116,7 +137,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		}
 		text, from, wrong := files.expand(opts, clang, flags, program, f, base)
 		if len(wrong) > 0 {
-			diags = append(diags, wrong...)
+			diags = append(diags, files.joined(program, f, wrong)...)
 			continue
 		}
 		raw := rawNames(text, from)
@@ -131,21 +152,26 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 				return []cObject{}, files.file, fileError("cannot write `"+base+".i`", err)
 			}
 		}
-		if optionForLinker(text) {
+		if !f.Reads && optionForLinker(text) {
 			diags = append(diags, files.option(f))
 			continue
+		}
+		// The text does not show them, and whether two structs are one depends on them (see describe).
+		renamings, wrong := files.renamings(opts, clang, flags, program, f, base)
+		if len(wrong) > 0 {
+			return []cObject{}, files.file, wrong
 		}
 		object := cObject{file: f, path: base + ".o"}
 		key := ""
 		if kept.dir != "" {
-			key = cKey(identity, joined(flags, irFlags(opts)), text)
+			key = cKey(identity, joined(flags, irFlags(opts)), text+onlyMark(f)+renamings)
 		}
 		if whole, found := kept.find(key); found {
 			listed, code := unpacked(whole)
 			if err := host.WriteFile(object.path, code); err != nil {
 				return []cObject{}, files.file, fileError("cannot write `"+object.path+"`", err)
 			}
-			object.symbols, object.taken, object.written = unlisted(listed)
+			object.symbols, object.taken, object.written, object.calls = unlisted(listed)
 			object.asks = namesOf(code).asks
 			made = append(made, object)
 			continue
@@ -174,12 +200,15 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			out.Stderr = ""
 		}
 		if failed {
-			diags = append(diags, files.refused(opts, clang, flags, program, f, asked, out, err, base)...)
+			diags = append(diags, files.joined(program, f, files.refused(opts, clang, flags, program, f, asked, out, err, base))...)
 			continue
 		}
 		ir, err := host.ReadFile(base + ".ll")
 		if err != nil {
 			return []cObject{}, files.file, fileError("cannot read `"+base+".ll`", err)
+		}
+		if f.Text != "" {
+			ir = onlyRead(ir, opts.Target.System, f.Reads)
 		}
 		read := readIR(ir, opts.Target.System)
 		if found := files.forbidden(opts, f, read); len(found) > 0 {
@@ -193,6 +222,10 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		asked = joined(irFlags(opts), both, []string{"-c", "-o", object.path, base + ".ll"})
 		out, err = host.Run(clang.Path, asked)
 		if err != nil || out.Code != 0 {
+			if forbidden := files.notToBeCalled(program, f, of, ir, opts.Target.System, out.Stderr); len(forbidden) > 0 {
+				diags = append(diags, forbidden...)
+				continue
+			}
 			return []cObject{}, files.file, clangFailed(opts, clang, asked, out, err, "", program)
 		}
 		code, err := host.ReadFile(object.path)
@@ -206,11 +239,27 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		uses = append(uses, byAssembly...)
 		object.symbols, object.taken = joinedSymbols(read, own), takenFrom(program, text, from, uses)
 		object.written, object.asks = byClang, own.asks
+		if f.Text != "" {
+			for _, s := range read.uses {
+				if s.form != "" && !strings.HasPrefix(s.name, "llvm.") {
+					object.calls = append(object.calls, s)
+				}
+			}
+			if strings.Contains(f.Text, formOf) {
+				if wrong := files.describe(opts, clang, flags, program, base, renamings, object.calls); len(wrong) > 0 {
+					return []cObject{}, files.file, wrong
+				}
+			}
+		}
 		// Assembly may take in a file, which cb cannot see: `.incbin`, and macros that put the word together.
 		if kept.dir != "" && !read.assembly {
-			kept.keep(key, packed(listed(object.symbols, object.taken, object.written), code), maxObjects)
+			kept.keep(key, packed(listed(object.symbols, object.taken, object.written, object.calls), code), maxObjects)
 		}
 		made = append(made, object)
+	}
+	if len(diags) > 0 {
+		diags = append(diags, files.otherForms(program, made)...)
+		diag.Sort(diags)
 	}
 	return made, files.file, diags
 }
@@ -259,7 +308,15 @@ func (p *pages) expand(opts Options, clang toolchain.Clang, flags []string, prog
 // and its macros expanded. The number at the start is that of the way in which its names are written with
 // it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C 7 ", identity, args, text))
+	return sha256.Sum(objectText("C 16 ", identity, args, text))
+}
+
+// onlyMark is what the key of a file has besides its text where what its headers define is only looked at.
+func onlyMark(f mir.CFile) string {
+	if f.Reads {
+		return "\n// cb reads the headers only\n"
+	}
+	return ""
 }
 
 // pages is the files that messages show: those of the program and, after them, files of C.
@@ -287,6 +344,212 @@ func (p *pages) called(f mir.CFile) string {
 		return "the header `" + p.named + "`"
 	}
 	return "the C file `" + f.Shown + "`"
+}
+
+// joined returns what is said of a C file that clang refuses. In one that includes several headers for a function that
+// takes structs of them, that is one message, which names the function: each header was read by itself before.
+func (p *pages) joined(program mir.Program, f mir.CFile, found []diag.Diagnostic) []diag.Diagnostic {
+	if !f.Joins || len(found) == 0 {
+		return found
+	}
+	d := p.apart(program, f, "clang said of that: "+found[0].Message)
+	if len(found[0].Notes) == 0 {
+		return []diag.Diagnostic{d}
+	}
+	if said, own := strings.CutPrefix(found[0].Notes[0], "clang said: "); own {
+		// It refuses a line that cb wrote, which it did for one function (see mistake).
+		d.Primary.Span = found[0].Primary.Span
+		d.Notes[len(d.Notes)-1] = "clang said of that: " + said
+	}
+	return []diag.Diagnostic{d}
+}
+
+// functionOf returns the function, plus one, for which cb wrote a line of C, given what stands behind writtenFor there,
+// or the one that is given where nothing does.
+func functionOf(program mir.Program, needs string, otherwise int32) int32 {
+	if function, err := strconv.Atoi(needs); err == nil && function > 0 && function <= len(program.Funcs) {
+		return int32(function)
+	}
+	return otherwise
+}
+
+// otherBehind says in what a struct is another one where other headers stand before its own.
+func otherBehind(kind string, differs string) string {
+	word := "struct"
+	if strings.HasPrefix(kind, "union ") {
+		word = "union"
+	}
+	return "behind the others, `" + kind + "` is another " + word + " than where its header is read by itself: " + differs + ". Something in the headers before it, such as a macro, changes that"
+}
+
+// notToBeCalled reports the calls of functions that a header forbids to call with `__attribute__((error("...")))`. clang
+// says so only where it makes the object: before, the call could still go away. of is the package of the header for which
+// cb wrote the file, and ir what clang made of it.
+func (p *pages) notToBeCalled(program mir.Program, f mir.CFile, of int32, ir string, system string, said string) []diag.Diagnostic {
+	diags := []diag.Diagnostic{}
+	told := map[string]bool{}
+	for _, line := range strings.Split(said, "\n") {
+		_, call, is := strings.Cut(line, "error: call to '")
+		name, why, declared := strings.Cut(call, "' declared with 'error' attribute: ")
+		if !is || !declared || told[name] {
+			continue
+		}
+		told[name] = true // clang says it of each call
+		d := diag.Diagnostic{
+			Code:    diag.CFileRefused,
+			Message: p.called(f) + " forbids to call `" + name + "`",
+			Related: []diag.Label{},
+			Notes:   []string{"the header says of that: " + ticked(why)},
+			Help:    []string{"call another function of the header in its place"},
+		}
+		if f.Text == "" {
+			span, found := p.call(f, name)
+			d.Primary, d.Unlocated = diag.Label{Span: span, Text: "this is not to be called"}, !found
+			d.Message = p.called(f) + " calls `" + name + "`, which its declaration forbids"
+			d.Notes[0] = "the declaration says of that: " + ticked(why)
+			d.Help[0] = "call another function in its place"
+			diags = append(diags, d)
+			continue
+		}
+		before := len(diags)
+		for i, calls := range callsTo(program, f, of, callersOf(ir, name, system)) {
+			if calls > 0 {
+				d.Primary = diag.Label{Span: program.Funcs[i].Span, Text: "the program calls this"}
+				if calls > 1 {
+					d.Primary.Text = "this function of the header calls it"
+				}
+				diags = append(diags, d)
+			}
+		}
+		if d.Unlocated = len(diags) == before; d.Unlocated {
+			diags = append(diags, d)
+		}
+	}
+	return diags
+}
+
+// callersOf returns the functions of a file from which a call leads to the function with a name, with the number of the
+// calls on the shortest way. ir is what clang made of the file.
+func callersOf(ir string, name string, system string) map[string]int {
+	names, bodies := []string{}, []string{}
+	for rest := ir; rest != ""; {
+		line, behind, _ := strings.Cut(rest, "\n")
+		if rest = behind; !strings.HasPrefix(line, "define ") {
+			continue
+		}
+		body, after, _ := strings.Cut(rest, "\n}")
+		caller, _ := irName(line[max(strings.IndexByte(line, '@'), 0):], system)
+		names, bodies, rest = append(names, caller), append(bodies, body), after
+	}
+	far, found := map[string]int{name: 0}, []string{name}
+	for i := 0; i < len(found); i++ {
+		for k, body := range bodies {
+			if _, known := far[names[k]]; !known && mentions(body, "@"+found[i]) {
+				far[names[k]] = far[found[i]] + 1
+				found = append(found, names[k])
+			}
+		}
+	}
+	return far
+}
+
+// callsTo returns for each function of the program how many calls lie between it and a function that is not to be called,
+// or 0 where none leads there. It is 1 for that function itself: cb has a function of its own around each one that the
+// program calls. of is the package of the header, and far what callersOf returns.
+func callsTo(program mir.Program, f mir.CFile, of int32, far map[string]int) []int {
+	around := map[int32]string{} // the functions that cb wrote behind the header
+	for _, line := range strings.Split(f.Text, "\n") {
+		line, needs, _ := strings.Cut(line, writtenFor)
+		for _, word := range wordsInC(line) {
+			if strings.HasPrefix(word, "cb_passes_") {
+				around[functionOf(program, needs, 0)] = word
+			}
+		}
+	}
+	calls := []int{}
+	for i, called := range program.Funcs {
+		name, is := around[int32(i)+1]
+		if !is {
+			name = called.Extern
+		}
+		if called.Pkg != of {
+			name = ""
+		}
+		calls = append(calls, far[name])
+	}
+	return calls
+}
+
+// describe has clang say what C has in the structs of headers that a file of cb names, and writes that to the functions
+// that show how C passes them (see throughC). clang describes the file for a debugger here, and no object is made of it.
+// renamings has the macros that may have given a field another name.
+func (p *pages) describe(opts Options, clang toolchain.Clang, flags []string, program mir.Program, base string, renamings string, calls []cSymbol) []diag.Diagnostic {
+	asked := joined(flags, []string{"-g", "-S", "-emit-llvm", "-Xclang", "-disable-llvm-passes", "-o", base + ".g", base + ".i"})
+	if out, err := host.RunWithout(takenAway, clang.Path, asked); err != nil || out.Code != 0 {
+		return clangFailed(opts, clang, asked, out, err, "", program)
+	}
+	ir, err := host.ReadFile(base + ".g")
+	if err != nil {
+		return fileError("cannot read `"+base+".g`", err)
+	}
+	described := header.Described(ir, renamings, "cb_s", "cb_a")
+	for i, s := range calls {
+		if number, is := strings.CutPrefix(s.name, formOf); is {
+			calls[i].way = described[number]
+		}
+	}
+	return []diag.Diagnostic{}
+}
+
+// renamings returns the macros of a file with several headers that stand for one name, as header.Renamings does, and
+// nothing for another file.
+func (p *pages) renamings(opts Options, clang toolchain.Clang, flags []string, program mir.Program, f mir.CFile, base string) (string, []diag.Diagnostic) {
+	if !f.Joins {
+		return "", []diag.Diagnostic{}
+	}
+	asked := joined(flags, []string{"-E", "-dD", "-o", base + ".m", p.given(f)})
+	if out, err := host.RunWithout(takenAway, clang.Path, asked); err != nil || out.Code != 0 {
+		return "", clangFailed(opts, clang, asked, out, err, "", program)
+	}
+	macros, err := host.ReadFile(base + ".m")
+	if err != nil {
+		return "", fileError("cannot read `"+base+".m`", err)
+	}
+	return header.Renamings(macros), []diag.Diagnostic{}
+}
+
+// apart returns the message about headers that one function needs and that do not go together.
+func (p *pages) apart(program mir.Program, f mir.CFile, why string) diag.Diagnostic {
+	headers, seen := []string{}, map[string]int{}
+	paths := []string{}
+	for _, line := range strings.Split(f.Text, "\n") {
+		if name, is := strings.CutPrefix(line, "#include "); is {
+			path := strings.Trim(name, "<>\"")
+			paths = append(paths, strings.TrimPrefix(path, program.Root+string(filepath.Separator)))
+			seen[filepath.Base(path)]++
+		}
+	}
+	for _, path := range paths {
+		if name := filepath.Base(path); seen[name] == 1 {
+			path = name
+		}
+		headers = append(headers, "`"+path+"`")
+	}
+	last := len(headers) - 1
+	return diag.Diagnostic{
+		Code:    diag.CFileRefused,
+		Message: "the headers " + strings.Join(headers[:last], ", ") + " and " + headers[last] + " do not go together into one file of C",
+		Primary: diag.Label{Span: program.Funcs[f.For-1].Span, Text: "this takes or returns structs of several headers"},
+		Related: []diag.Label{},
+		Notes: []string{
+			"how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file",
+			why,
+		},
+		Help: []string{
+			"where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`",
+			"or declare one of them in the program, with the fields that it has in C, and name that one here",
+		},
+	}
 }
 
 // page returns a file of C as a part of what messages show, and reads it when it is not there yet.
@@ -698,6 +961,18 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 	case reached:
 		d.Primary.Text = "clang refuses what is read from here"
 		d.Notes = append(d.Notes, "the mistake is "+lineOfHeader(m.path, m.line))
+	case p.asking != "" && m.path == p.asking && f.Text != "":
+		d.Message = "clang refuses the C that cb writes for the functions of " + p.called(f)
+		needs := ""
+		if lines := strings.Split(f.Text, "\n"); m.line <= len(lines) {
+			_, needs, _ = strings.Cut(lines[m.line-1], writtenFor)
+		}
+		if function := functionOf(program, needs, f.For); function > 0 {
+			d.Primary.Span, d.Unlocated = program.Funcs[function-1].Span, false
+		}
+		d.Primary.Text = "this takes or returns a struct by value, or has its body in the header"
+		d.Notes = []string{"clang said: " + ticked(m.text), "cb writes a function of C for each call that only C can make, behind the header, and something in the header changes what that means"}
+		d.Help = append(d.Help, "write a function of C that takes the addresses of the structs, in a `.c` file of the package, and declare that one")
 	case p.asking != "" && m.path == p.asking && m.line > 1:
 		// The words of clang are about a line that cb wrote (see header.Alone).
 		d.Message = p.called(f) + " leaves something open at its end"

@@ -2,6 +2,7 @@ package lower
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/comeback-lang/comeback/internal/check"
 	"github.com/comeback-lang/comeback/internal/mir"
@@ -27,7 +28,7 @@ func (l *lowerer) callPointer(node int32) []mir.Operand {
 	// A type declared over a `c.Func` is called as that is.
 	code := T.Underlying(at.Type)
 	at.Type = code
-	fn := l.throughPointer(code, span)
+	fn := l.throughPointer(code, callee, span)
 	list := []pending{{value: at, pass: mir.PassCopy, typ: code, span: l.span(n.A)}}
 	for _, p := range l.arguments(node, callee) {
 		list = append(list, p)
@@ -43,7 +44,7 @@ func (l *lowerer) callPointer(node int32) []mir.Operand {
 func (l *lowerer) callOwned(node int32, fn int32, callee check.Func) []mir.Operand {
 	span := l.tree.Node(node).Span
 	code := l.info.Types.Underlying(l.typeOf(fn))
-	through := l.throughPointer(code, span)
+	through := l.throughPointer(code, callee, span)
 	at, rest := mir.Place{}, []pending{}
 	if l.placeUnder(fn) || l.staysUnder(fn) {
 		from := l.pathFor(fn, false)
@@ -66,24 +67,41 @@ func (l *lowerer) callOwned(node int32, fn int32, callee check.Func) []mir.Opera
 }
 
 // throughPointer returns the function that calls what a `c.Func` of a type points at, and writes it
-// where the program has none for that type yet.
-func (l *lowerer) throughPointer(code types.Type, span source.Span) int32 {
-	if at, ok := l.pointed[code]; ok {
-		return at
-	}
+// where the program has none for that type yet. callee is what the call was checked against: it has a parameter
+// for each argument that goes behind the `...` of the function.
+func (l *lowerer) throughPointer(code types.Type, callee check.Func, span source.Span) int32 {
 	T := &l.info.Types
 	sig := T.CSignature(code)
+	passed, behind := []types.Type{}, ""
+	for i, p := range callee.Params {
+		t := l.obj(p).Type
+		passed = append(passed, t)
+		if callee.Dots > 0 && i >= int(callee.Dots)-1 {
+			behind += " " + strconv.Itoa(int(t))
+		}
+	}
+	key := strconv.Itoa(int(code)) + behind
+	if at, ok := l.pointed[key]; ok {
+		return at
+	}
 	// Two types may be written alike: a type that is declared in two functions, say.
-	name := T.String(code)
+	first := T.String(code)
+	if behind != "" {
+		first += l.behindDots(passed, callee.Dots)
+	}
+	name := first
 	for n := 2; l.pointedAs[name]; n++ {
-		name = T.String(code) + "$" + strconv.Itoa(n)
+		name = first + "$" + strconv.Itoa(n)
 	}
 	l.pointedAs[name] = true
 	f := mir.Func{Made: true, Pkg: l.f.Pkg, File: l.f.File, Name: name, Span: span, Params: []int32{0}, Results: []int32{}, Blocks: []mir.Block{}, From: []types.Source{}, UnsafeBlocks: []source.Span{}, Extern: mir.ThroughPointer}
 	f.Locals = []mir.Local{{Kind: mir.LocalParam, Type: code, Span: span}}
-	for i := 0; i < T.Count(sig); i++ {
+	if callee.Dots > 0 {
+		f.Dots = callee.Dots + 1 // behind the address
+	}
+	for _, t := range passed {
 		f.Params = append(f.Params, int32(len(f.Locals)))
-		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Type: T.At(sig, i), Span: span})
+		f.Locals = append(f.Locals, mir.Local{Kind: mir.LocalParam, Type: t, Span: span})
 	}
 	dest := int32(len(f.Locals))
 	if list := T.Results(sig); T.Count(list) == 1 {
@@ -98,6 +116,16 @@ func (l *lowerer) throughPointer(code types.Type, span source.Span) int32 {
 	}}
 	at := int32(len(l.prog.Funcs))
 	l.prog.Funcs = append(l.prog.Funcs, f)
-	l.pointed[code] = at
+	l.pointed[key] = at
 	return at
+}
+
+// behindDots names a function that was made for a call with arguments behind the `...` of a function of C by the
+// types of those: `printf` with ` ... c.int, c.double`.
+func (l *lowerer) behindDots(passed []types.Type, dots int32) string {
+	said := []string{}
+	for _, t := range passed[dots-1:] {
+		said = append(said, l.info.Types.String(t))
+	}
+	return " ... " + strings.Join(said, ", ")
 }

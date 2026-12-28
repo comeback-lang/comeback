@@ -1,0 +1,77 @@
+error[E1101]: the `...` of a function of C has no type
+  at fail/extern_dots_with_a_type.cb:5:24
+  |
+5 | extern func one(c.int, ...c.int) c.int
+  |                        ^^^^^^^^ C says nothing of what these arguments are
+  |
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+help: write `...` alone, as C does
+  |
+5 | extern func one(c.int, ...c.int) c.int
+  |                           -----
+
+error[E1101]: the `...` of a function of C has no type
+  at fail/extern_dots_with_a_type.cb:6:26
+  |
+6 | extern func two(n c.int, rest ...c.double)
+  |                          ^^^^^^^^^^^^^^^^ C says nothing of what these arguments are
+  |
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+help: write `...` alone, as C does
+  |
+6 | extern func two(n c.int, ...)
+  |                          ~~~
+
+error[E1101]: the `...` of a function of C has no type
+  at fail/extern_dots_with_a_type.cb:7:19
+  |
+7 | extern func three(...c.int) c.int
+  |                   ^^^^^^^^ C says nothing of what these arguments are
+  |
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+help: write the parameters that the C function names, and `...` alone behind them, as in `(n c.int, ...)`
+
+error[E1101]: the `...` of a function of C has no type
+  at fail/extern_dots_with_a_type.cb:8:27
+  |
+8 | extern func four(n c.int, rest ...c.int, more c.int) c.int
+  |                           ^^^^^^^^^^^^^ C says nothing of what these arguments are
+  |
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+note: it stands behind the parameters that the function names, since a call may write any number of arguments there
+help: write `...` alone, as C does, and as the last of the parameters
+
+error[E1101]: the `...` of a function of C has no type
+  at fail/extern_dots_with_a_type.cb:9:27
+  |
+9 | extern func five(n c.int, a, b ...c.int)
+  |                           ^^^^^^^^^^^^^ C says nothing of what these arguments are
+  |
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+help: write `...` alone, as C does
+  |
+9 | extern func five(n c.int, ...)
+  |                           ~~~
+
+error[E1102]: the `...` of a function of C has no type
+  at fail/extern_dots_with_a_type.cb:11:46
+   |
+11 | func show(call c.Func[func(n c.int, k c.int, rest ...c.int) c.int]) {}
+   |                                              ^^^^^^^^^^^^^ C says nothing of what these arguments are
+   |
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+help: write `...` alone, as C does
+   |
+11 | func show(call c.Func[func(n c.int, k c.int, ...) c.int]) {}
+   |                                              ~~~
+
+error[E1102]: the `...` of a function of C has no type
+  at fail/extern_dots_with_a_type.cb:13:29
+   |
+13 | func other(call c.Func[func(...c.int) c.int]) {}
+   |                             ^^^^^^^^ C says nothing of what these arguments are
+   |
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+help: write the parameters that the C function names, and `...` alone behind them, as in `(n c.int, ...)`
+
+cb: found 7 errors; run `cb explain E1101` to read more about the first

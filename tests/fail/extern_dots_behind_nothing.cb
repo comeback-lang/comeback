@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+extern func any(...) c.int
+
+func main() {
+}

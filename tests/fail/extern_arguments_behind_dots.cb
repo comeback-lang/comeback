@@ -1,0 +1,47 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Pair struct {
+	x c.int
+}
+
+type Color enum c.int {
+	Red
+	Blue
+}
+
+extern func printf(format unsafe.Ptr[c.char], ...) c.int
+
+func show[T any](p unsafe.Ptr[c.char], v T) {
+	unsafe {
+		printf(p, v)
+	}
+}
+
+func main() {
+	f := c.NewText("%d\n") or { return }
+	n := 5
+	s := "x"
+	xs := []c.int{1, 2}
+	var color Color = Red
+	unsafe {
+		printf(f.Ptr(), 5)
+		printf(f.Ptr(), 5.5)
+		printf(f.Ptr(), n)
+		printf(f.Ptr(), s)
+		printf(f.Ptr(), "text")
+		printf(f.Ptr(), f)
+		printf(f.Ptr(), Pair{x: 1})
+		printf(f.Ptr(), xs)
+		printf(f.Ptr(), xs...)
+		printf(f.Ptr(), color)
+		printf(f.Ptr(), &n)
+		printf(f.Ptr(), main)
+		printf(f.Ptr(), printf)
+		printf()
+	}
+}

@@ -1,0 +1,16 @@
+struct bits { int a : 4; int b : 28; };
+union any { double d; int i; };
+struct huge { _Alignas(16) char b[32]; };
+struct half;
+struct plain { int x[2]; } __attribute__((aligned(8)));
+struct huge of_huge(struct huge h);
+void of_half(struct half h);
+long double of_long(struct huge *h);
+struct huge (*of_call(int x))(struct huge);
+struct bits bits(int a);
+union any any(double d);
+int of_plain(struct plain p);
+struct none { };
+struct ended { int n; struct none none; };
+int of_ended(struct ended e);
+struct ended ended(int n);

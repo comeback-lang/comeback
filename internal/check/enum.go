@@ -1036,8 +1036,16 @@ func (c *checker) enumSwitch(node int32, t types.Type, named map[int64]bool, opa
 // could write any number where the enum is. A type that is passed by value and is no
 // enum is left to the rule that says what C has in its place.
 func (c *checker) enumInside(t types.Type, depth int) types.Type {
+	return c.enumWithin(t, depth, enumReach)
+}
+
+// enumReach is how many types deep a closed enum is looked for.
+const enumReach = 8
+
+// enumWithin is enumInside with the reach that it has.
+func (c *checker) enumWithin(t types.Type, depth int, reach int) types.Type {
 	T := &c.info.Types
-	if t == types.Invalid || depth > 8 {
+	if t == types.Invalid || depth > reach {
 		return types.Invalid
 	}
 	c.resolveNamed(t)
@@ -1045,18 +1053,18 @@ func (c *checker) enumInside(t types.Type, depth int) types.Type {
 	case T.IsEnum(t):
 		return t
 	case T.IsRawTyped(t):
-		return c.enumInside(T.Elem(T.Underlying(t)), depth+1)
+		return c.enumWithin(T.Elem(T.Underlying(t)), depth+1, reach)
 	case depth == 0:
 		return types.Invalid
 	case T.IsCell(t):
-		return c.enumInside(T.CellElem(t), depth+1)
+		return c.enumWithin(T.CellElem(t), depth+1, reach)
 	}
 	switch T.Under(t) {
 	case types.KindArray, types.KindPointer, types.KindShared, types.KindSlice, types.KindOptional, types.KindChan:
-		return c.enumInside(T.Elem(T.Underlying(t)), depth+1)
+		return c.enumWithin(T.Elem(T.Underlying(t)), depth+1, reach)
 	case types.KindStruct:
 		for i := 0; i < T.NumFields(t); i++ {
-			if e := c.enumInside(T.Field(t, i).Type, depth+1); e != types.Invalid {
+			if e := c.enumWithin(T.Field(t, i).Type, depth+1, reach); e != types.Invalid {
 				return e
 			}
 		}

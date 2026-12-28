@@ -1,0 +1,26 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func say(n c.int, ...) c.int
+
+func two() (c.int, c.int) { return 1, 2 }
+
+func show[T any](p unsafe.Ptr[T]) {
+	unsafe { say(1, p) }
+}
+
+func main() {
+	unsafe {
+		say(1, -5)
+		say(1, 0xffffffff)
+		say(1, 5000000000)
+		say(1, 1 << 63)
+		say(1, 1 << 64)
+		say(1, 'x')
+		say(two())
+	}
+}

@@ -93,6 +93,23 @@ extern func digits(p1 c_.int, a٣ c_.int) c_.int
 const BEHIND_RAW enum_behind = 8
 in C: int cb_h1_0(int cb_p1) { return (int)(längste)(cb_p1); }
 in C: int cb_h1_a_macro(int cb_p1) { return (int)(a_macro)(cb_p1); }
+written in C: c is c
+written in C: struct_held_struct_held_x is __typeof__(((struct held *)0)->struct_held_x)
+written in C: struct_held_x is __typeof__(((struct held *)0)->x)
+written in C: struct_held is struct held
+written in C: struct_one is struct one
+written in C: struct_letters is struct letters
+written in C: struct_part_of is struct part_of
+written in C: struct_part_of_ is __typeof__(((struct part *)0)->of)
+written in C: struct_part is struct part
+written in C: struct_odd is struct odd
+written in C: struct_o_d is struct o·d
+written in C: struct__d is struct $d
+written in C: struct_holds_odd is struct holds_odd
+written in C: struct_digits is struct digits
+written in C: struct_item is struct item
+written in C: struct_whole is struct whole
+written in C: int32_of_c is int32
 partial struct_letters: C has the field `in$` in it, which comeback does not see
 partial struct_odd: C has the field `l·l` in it, which comeback does not see
 partial struct_digits: C has the field `٣` in it, which comeback does not see

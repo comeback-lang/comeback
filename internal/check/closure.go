@@ -228,6 +228,10 @@ func (c *checker) funcType(node int32) types.Type {
 		return types.Invalid
 	}
 	sig := c.info.Funcs[fi].Sig
+	if c.info.Types.HasDots(sig) && c.dotsAt != node {
+		c.dotsElsewhere(node)
+		return types.Invalid
+	}
 	c.signatureOf(sig, fi)
 	if c.tree.Node(node).Flag&syntax.FlagOnce != 0 {
 		return c.info.Types.Once(sig)

@@ -131,7 +131,7 @@ func passOn(p unsafe.Ptr[uint32]) {
 
 extern func sched_getaffinity(process int32, n uint64, mask unsafe.Pointer) int32
 
-extern func open(path unsafe.Pointer, flags int32) int32
+extern func open(path unsafe.Pointer, flags int32, ...) int32
 
 extern func read(file int32, to unsafe.Pointer, n uint64) int64
 

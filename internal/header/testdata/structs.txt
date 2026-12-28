@@ -63,6 +63,16 @@ type next_fn = struct_next_fn
 type text = unsafe.Ptr[c.char]
 type any = unsafe.Pointer
 type const_text = unsafe.Ptr[c.char]
+written in C: point is point
+written in C: struct_node is struct node
+written in C: struct_next_fn is struct next_fn
+written in C: struct_three is struct three
+written in C: union_num is union num
+written in C: struct_anon is struct anon
+written in C: struct_bits is struct bits
+written in C: struct_packed is struct packed
+written in C: struct_packed_parts is struct packed_parts
+written in C: struct_packed_rows is struct packed_rows
 opaque struct_list: C declares it and does not say what is in it
 opaque struct_flex: it ends in the array `data`, whose length C does not say
 opaque struct_wide: C places it at a multiple of 16 bytes, and comeback at one of 8

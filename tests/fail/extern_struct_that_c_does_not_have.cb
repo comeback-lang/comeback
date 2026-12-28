@@ -1,0 +1,64 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Account struct {
+	balance int
+	owner   string
+}
+
+type Empty struct{}
+
+type Held struct {
+	at unsafe.Pointer
+}
+
+func (h inout Held) cleanup() {}
+
+type Of[T copyable] struct {
+	value T
+}
+
+type Fits struct {
+	value Of[c.int]
+	rows  [2][3]uint8
+	call  c.Func[func(Of[c.double], ...) Of[c.int]]
+}
+
+type Tail struct {
+	length c.int
+	data   [0]c.int
+}
+
+type Named struct {
+	name  [8]c.char
+	about string
+}
+
+type Page struct {
+	of   Room
+	next c.int
+}
+
+type Room struct {
+	at [2]uintptr
+}
+
+extern func pay(from Account)
+extern func turn(p Page)
+extern func nothing() Empty
+extern func keep(h Held) Held
+extern func right(f Of[c.int], g Fits) Of[c.double]
+extern func over(f Of[uint])
+extern func last(t Tail)
+extern func rows(all [3]c.int)
+
+var call c.Func[func(Named) Empty]
+
+func made[T copyable](f c.Func[func(Of[T])]) {}
+
+func main() {
+}

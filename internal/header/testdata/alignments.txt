@@ -194,6 +194,34 @@ extern func take_enum_up(p unsafe.Pointer) c.int
 const EVEN_A even = 0
 extern func take_even(p unsafe.Ptr[even]) c.int
 extern func of_longer(p unsafe.Pointer)
+written in C: low is low
+written in C: rows is rows
+written in C: pairs_ is pairs
+written in C: struct_tagged is struct tagged
+written in C: struct_own_pair is struct own_pair
+written in C: addr_ is addr
+written in C: least is least
+written in C: small_least is small_least
+written in C: itself is itself
+written in C: lower is lower
+written in C: CELL is CELL
+written in C: over_ is over
+written in C: raised_ is raised
+written in C: lowered is lowered
+written in C: low_wide is low_wide
+written in C: struct_una is struct una
+written in C: struct_al8 is struct al8
+written in C: struct_fits is struct fits
+written in C: struct_outer is struct outer
+written in C: struct_pal is struct pal
+written in C: struct_conn_peer_ is __typeof__(((struct conn *)0)->peer_)
+written in C: struct_conn is struct conn
+written in C: struct_has_mode is struct has_mode
+written in C: struct_has_least is struct has_least
+written in C: struct_cards is struct cards
+written in C: struct_boxes is struct boxes
+written in C: struct_grid is struct grid
+written in C: struct_has_longer is struct has_longer
 opaque loose: C places it at a multiple of 16 bytes, and comeback at one of 8
 opaque vec16: C places it at a multiple of 16 bytes, and comeback at one of 8
 opaque block: C places it at a multiple of 16 bytes, and comeback at one of 1

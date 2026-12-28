@@ -1,0 +1,19 @@
+error[E0101]: a function of comeback cannot take arguments that nothing names
+  at fail/dots_without_a_type.cb:3:23
+  |
+3 | func total(first int, ...) int {
+  |                       ^^^ `...` without a type belongs to a function of C
+  |
+note: a function of C reads such arguments as what it takes them for; in comeback they have one type, and arrive as a slice
+help: name the parameter and the type of the arguments, as in `rest ...int`
+
+error[E0101]: nothing says of what type the arguments in `rest` are
+  at fail/dots_without_a_type.cb:7:27
+  |
+7 | func (c counter) add(rest ...) {}
+  |                           ^^^ a type stands behind `...`
+  |
+note: the arguments have one type, and arrive as a slice of it
+help: name the type, as in `rest ...int`
+
+cb: found 2 errors; run `cb explain E0101` to read more about the first

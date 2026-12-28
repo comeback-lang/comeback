@@ -61,6 +61,9 @@ func (c *checker) collect() []int32 {
 				extern := decl.Flag&syntax.FlagExtern != 0
 				if extern && c.externReserved(index) {
 					c.importsUsed(decl.B)
+					if own := c.tree.Name(decl.A); own != "main" && own != "init" {
+						c.leftOut[c.leftKey(c.at, own)] = true // a use of it is no second mistake
+					}
 					continue
 				}
 				name := c.tree.Name(decl.A)
@@ -1557,6 +1560,8 @@ func (c *checker) signature(fi int32) {
 		}
 		if g.Flag&syntax.FlagVariadic != 0 {
 			switch {
+			case f.Extern:
+				t = types.Invalid // a `...` of C has no type, wherever it stands: said where the signature is checked
 			case i != count-1 || c.tree.ListLen(g.A) > 1:
 				c.report(diag.Diagnostic{
 					Code:    diag.InvalidVariadic,
@@ -1750,6 +1755,9 @@ func (c *checker) signature(fi int32) {
 			// adapter cannot know: inside, it is a value that does.
 			c.info.Objects[src].Lenders = []lender{{root: src}}
 		}
+	}
+	if sig.Flag&syntax.FlagVariadic != 0 {
+		f.Sig = c.info.Types.WithDots(f.Sig)
 	}
 	f.Waits = c.info.Funcs[fi].Waits
 	if sig.E != 0 && !c.info.Types.Borrows(f.Sig) && f.Waits == 0 {

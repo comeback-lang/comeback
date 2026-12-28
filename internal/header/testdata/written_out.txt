@@ -13,6 +13,8 @@ const EVEN_SO = 12
 extern func fits_in() c.int
 const ONE_OF_A_CALL = 4
 const IN_BRACKETS = 8
+written in C: LOCK is struct lock
+written in C: struct_limit is struct limit
 opaque struct_handle: C declares it and does not say what is in it
 layout LOCK: size 4, align 4, n at 0
 layout struct_limit: size 4, align 4, n at 0

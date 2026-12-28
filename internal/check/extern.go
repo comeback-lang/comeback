@@ -88,6 +88,11 @@ func (c *checker) externReserved(decl int32) bool {
 		d.Primary.Text = "`_` is no name that code can call"
 		d.Notes = []string{"the name of an `extern` function is the name the function has in C, letter for letter, or another one below the directive `//cb:symbol`; it is what the program calls the function by"}
 	default:
+		if own := namedByC(name); own != "" {
+			d.Primary.Text = "names that begin with `" + own + "` belong to cb"
+			d.Notes = []string{"cb writes functions of C under such names, around the calls that only C can make: a second function of that name cannot be linked"}
+			break
+		}
 		if !rtir.Reserved(name) {
 			return false
 		}
@@ -96,6 +101,16 @@ func (c *checker) externReserved(decl int32) bool {
 	}
 	c.report(d)
 	return true
+}
+
+// namedByC returns how the names of the functions that cb writes in C begin, for one that begins so.
+func namedByC(name string) string {
+	for _, own := range []string{"cb_passes_", "cb_address_", "cb_form_"} {
+		if strings.HasPrefix(name, own) {
+			return own
+		}
+	}
+	return ""
 }
 
 // importsUsed notes the packages that a part of a refused declaration names, so that their imports do
@@ -161,7 +176,7 @@ func (c *checker) externSignature(fi int32) {
 		t := c.info.Objects[f.Params[at]].Type
 		switch {
 		case g.Flag&syntax.FlagVariadic != 0:
-			c.notYet(c.span(group), "`extern` functions that take any number of arguments", []string{"a function of C that ends in `...`, as `printf` does, cannot be declared yet: declare and call one that takes a fixed list, as `write` or `puts` does"})
+			c.typedDots(diag.BadExtern, sig.A, i)
 			refused = true
 		case t == types.Invalid:
 			refused = true
@@ -171,13 +186,23 @@ func (c *checker) externSignature(fi int32) {
 			refused = true
 		case g.Flag&(syntax.FlagInout|syntax.FlagSink) != 0 && !T.IsRaw(t):
 			word := pick(g.Flag&syntax.FlagInout != 0, "inout", "sink")
-			c.report(diag.Diagnostic{
+			d := diag.Diagnostic{
 				Code:    diag.ExternMode,
 				Message: "a parameter of type `" + c.typeName(t) + "` of the `extern` function `" + f.Name + "` cannot be `" + word + "`",
 				Primary: diag.Label{Span: c.modeSpan(group), Text: "a mode stands on a raw pointer, and `sink` on a type with a cleanup method as well"},
-				Notes:   []string{"a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a number it would say nothing"},
+				Notes:   []string{"a function of C gets a copy of every argument. On a raw pointer `sink` says that the function takes over what the pointer points at, and `inout` that it writes there: the word is for the reader, and the compiler checks nothing by it. On a " + pick(T.CStruct(t), "struct", "number") + " it would say nothing"},
 				Fixes:   []diag.Fix{{Span: c.modeSpan(group), Replacement: "", Text: "remove `" + word + "`"}},
-			})
+			}
+			if word == "inout" {
+				// Without the word the call would pass a copy, where C most likely takes an address.
+				u := c.unsafeName()
+				d.Fixes = []diag.Fix{}
+				d.Help = []string{
+					"where the C function writes through a pointer there, declare `" + u + ".Ptr[" + c.typeName(t) + "]`, and pass `" + u + ".Addr(&v)`",
+					"where it takes the " + pick(T.CStruct(t), "struct", "number") + " itself, remove `inout`",
+				}
+			}
+			c.report(d)
 		}
 		for k := 0; k < max(c.tree.ListLen(g.A), 1); k++ {
 			o := c.info.Objects[f.Params[at]]
@@ -225,7 +250,7 @@ func (c *checker) externSignature(fi int32) {
 				sound = false
 			}
 		} else if len(f.Results) > 1 || !sound {
-			if _, passes := T.CValueOf(o.Type); !passes {
+			if _, passes := T.CValueOf(o.Type); !passes && !T.CStruct(o.Type) {
 				o.Type = types.Invalid
 			}
 		}
@@ -239,6 +264,10 @@ func (c *checker) externSignature(fi int32) {
 		wholes = append(wholes, false)
 	}
 	f.Sig = T.Func(params, modes, wholes, false, T.Tuple(results))
+	if sig.Flag&syntax.FlagVariadic != 0 {
+		f.Dots = int32(len(params)) + 1
+		f.Sig = T.WithDots(f.Sig)
+	}
 	c.info.Funcs[fi] = f
 	o := c.info.Objects[f.Object]
 	o.Type = f.Sig
@@ -297,11 +326,7 @@ func (c *checker) externType(node int32, t types.Type, of string, what string) b
 		// A closed enum, by value or inside a type the signature names: C keeps no
 		// promise about the set.
 		closed := c.typeName(enum)
-		base := T.EnumBase(enum)
-		number := c.typeName(base)
-		if _, fixed := T.CValueOf(base); !fixed {
-			number = "c.int"
-		}
+		number := c.numberUnder(enum)
 		d := diag.Diagnostic{
 			Code:    diag.ExternType,
 			Message: what + " of " + of + " cannot have the type " + written,
@@ -316,6 +341,19 @@ func (c *checker) externType(node int32, t types.Type, of string, what string) b
 			d.Help = []string{"declare the result as `" + number + "`, and convert it after the call: `" + closed + "(n)` is checked and yields `" + closed + "?`, none for a number that is no member"}
 		default:
 			d.Help = []string{"declare the parameter as `" + number + "`, and pass the number of the member: `" + number + "(v)`"}
+		}
+		c.report(d)
+		return false
+	}
+	if field, enum := c.enumInStruct(t); enum != types.Invalid {
+		closed := "`" + c.typeName(enum) + "`"
+		number := c.numberUnder(enum)
+		d := diag.Diagnostic{
+			Code:    diag.ExternType,
+			Message: what + " of " + of + " cannot have the type " + written,
+			Primary: diag.Label{Span: c.span(node), Text: "its field `" + field + "` names " + closed + ", a closed enum, and C can write any number there"},
+			Notes:   []string{"a closed enum has only the values of its members, and nothing checks what a function of C returns or writes: a number that is no member would be a value of " + closed + " that the program never made"},
+			Help:    []string{"name the number in the place of " + closed + " in the struct, as in `" + number + "`, and convert where a value is read: `" + c.typeName(enum) + "(n)` is checked and yields `" + c.typeName(enum) + "?`"},
 		}
 		c.report(d)
 		return false
@@ -335,7 +373,7 @@ func (c *checker) externType(node int32, t types.Type, of string, what string) b
 		c.report(d)
 		return false
 	}
-	if passes && T.IsCopy(t) {
+	if passes && T.IsCopy(t) || c.structOfC(t) {
 		return true
 	}
 	if passes {
@@ -409,9 +447,7 @@ func (c *checker) externType(node int32, t types.Type, of string, what string) b
 			d.Help = []string{"declare `" + u + ".Ptr[" + c.cName() + ".char]`: " + c.textFromC("p", types.Invalid)}
 		}
 	case k == types.KindStruct:
-		d.Primary.Text = "a struct is not passed by value yet"
-		d.Notes = append(d.Notes, "how C passes a struct by value differs from one system and processor to the next, and this version of cb does not know those rules")
-		d.Help = []string{"where the C function takes a pointer to the struct, declare `" + u + ".Ptr[" + c.typeName(t) + "]` and pass `" + u + ".Addr(&v)`"}
+		c.structForC(&d, t, what == "the result")
 	case k == types.KindPointer:
 		d.Primary.Text = "an owning pointer frees what it owns when it dies, and C knows nothing of that"
 		d.Help = []string{"declare `" + u + ".Ptr[" + c.typeName(T.Elem(t)) + "]`, and pass the address of what the pointer owns: `" + u + ".Addr(&*p)`"}
@@ -442,6 +478,55 @@ func (c *checker) externType(node int32, t types.Type, of string, what string) b
 	return false
 }
 
+// numberUnder returns the type of the numbers of a closed enum, as a signature of C names it.
+func (c *checker) numberUnder(enum types.Type) string {
+	T := &c.info.Types
+	base := T.EnumBase(enum)
+	if _, fixed := T.CValueOf(base); !fixed {
+		return c.cName() + ".int"
+	}
+	return c.typeName(base)
+}
+
+// enumInStruct returns the field of a struct that holds a closed enum, or a raw pointer to what holds one, and the
+// enum. Of several fields it is the one with the shortest way to an enum. A field of a struct in the struct has the
+// names of both, as in `at.x`.
+func (c *checker) enumInStruct(t types.Type) (string, types.Type) {
+	field, enum := c.enumInField(t, enumReach)
+	if enum == types.Invalid {
+		return "", types.Invalid
+	}
+	for reach := range enumReach {
+		if near, of := c.enumInField(t, reach); of != types.Invalid {
+			return near, of
+		}
+	}
+	return field, enum
+}
+
+// enumInField returns the first field of a struct with a closed enum within reach, and the enum.
+func (c *checker) enumInField(t types.Type, reach int) (string, types.Type) {
+	T := &c.info.Types
+	if t == types.Invalid || T.Under(t) != types.KindStruct {
+		return "", types.Invalid
+	}
+	under := T.Underlying(t)
+	for i := range T.Count(under) {
+		f := T.Field(under, i)
+		of := f.Type
+		for T.Under(of) == types.KindArray {
+			of = T.Elem(T.Underlying(of))
+		}
+		if enum := c.enumWithin(of, 0, reach); enum != types.Invalid {
+			return f.Name, enum
+		}
+		if within, enum := c.enumInField(of, reach); enum != types.Invalid {
+			return f.Name + "." + within, enum
+		}
+	}
+	return "", types.Invalid
+}
+
 // externValues returns the values an `extern` function passes and returns, as the
 // module declares them: the parameters, then the result, `void` for none.
 func (c *checker) externValues(fi int32) ([]string, string) {
@@ -449,13 +534,14 @@ func (c *checker) externValues(fi int32) ([]string, string) {
 	f := c.info.Funcs[fi]
 	params := []string{}
 	for _, p := range f.Params {
-		v, _ := T.CValueOf(c.info.Objects[p].Type)
-		params = append(params, v.Text())
+		params = append(params, T.CText(c.info.Objects[p].Type))
+	}
+	if f.Dots > 0 {
+		params = append(params, "...")
 	}
 	result := "void"
 	if len(f.Results) == 1 {
-		v, _ := T.CValueOf(c.info.Objects[f.Results[0]].Type)
-		result = v.Text()
+		result = T.CText(c.info.Objects[f.Results[0]].Type)
 	}
 	return params, result
 }
@@ -472,6 +558,10 @@ func inWords(value string) string {
 		sign = " without a sign"
 	}
 	switch {
+	case value == "...":
+		return "any number of further arguments"
+	case strings.HasPrefix(value, "{"):
+		return "a struct"
 	case ir == "ptr":
 		return "a pointer"
 	case ir == "void":
@@ -523,15 +613,13 @@ func (c *checker) externSymbol(fi int32) {
 		return "the result", otherResult != result
 	}
 	if own, known := rtir.CFunctions(c.on)[f.Symbol]; known {
+		given := []string{}
+		given = append(given, own.Params...)
 		if own.Variadic {
-			// The C library declares the function with `...`, which no declaration
-			// can write yet: "declare it as the C library does" would be advice
-			// that cannot be followed.
-			c.notYet(source.Span{Start: c.span(decl.A).Start, End: c.span(decl.B).End}, "`extern` functions that take any number of arguments", []string{"`" + f.Symbol + "` ends in `...` in C, which cannot be declared yet, and every program built by cb already calls it that way in its own support routines: declare and call a function of C that takes a fixed list"})
-			return
+			given = append(given, "...")
 		}
-		if what, differ := differs(own.Params, own.Result); differ {
-			c.differsFromRuntime(fi, own.Params, own.Result, what)
+		if what, differ := differs(given, own.Result); differ {
+			c.differsFromRuntime(fi, given, own.Result, what)
 			return
 		}
 	}
@@ -613,6 +701,13 @@ func (c *checker) differsFromRuntime(fi int32, own []string, gives string, what 
 		d.Notes = append(d.Notes, "the types of package `c` have the widths of "+c.on.Shown()+" in this build")
 	}
 	d.Help = []string{"declare `" + f.Symbol + "` as the C library of the target does, with the types of package `c` where it names a type of C"}
+	list := c.tree.Node(decl.B).A
+	last := c.tree.ListLen(list) - 1
+	if n := len(params); n > 0 && last >= 0 && len(own) == n+1 && own[n] == "..." && strings.Join(own[:n], ", ") == strings.Join(params, ", ") && gives == result {
+		end := c.span(c.tree.ListAt(list, last)).End
+		d.Help = []string{}
+		d.Fixes = []diag.Fix{{Span: source.Span{Start: end, End: end}, Replacement: ", ...", Text: "add the `...` that `" + f.Symbol + "` has in C"}}
+	}
 	c.report(d)
 }
 

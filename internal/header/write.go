@@ -19,6 +19,9 @@ type Made struct {
 	Renamed []Renamed  // the names that the file declares under another one
 	Layouts []Layout   // where C has the fields of the structs
 	C       string     // functions of C around those that have their body in the header
+	Include string     // the lines with which a C file takes the header in
+	Spelled []Spelled  // how C writes each struct and each union that the file declares with fields
+	Through []Spelled  // the functions that only C can call, by the name that the file gives the linker
 	Scan    Scan       // what else is in the header
 	ofC     string     // the name of package `c` in the file, and that of `unsafe`
 	raw     string
@@ -60,6 +63,14 @@ type Layout struct {
 	Size   int64
 	Align  int64
 	Fields []Field
+	Whole  string // all that C has in it
+}
+
+// Spelled says how C writes something that the file declares.
+type Spelled struct {
+	Name string
+	C    string
+	Of   string // the name of a function in the file, where Name is its symbol
 }
 
 // Field is a field of a struct of C, by the name that a program writes.
@@ -91,6 +102,8 @@ type writer struct {
 	pointer int64         // the size of a pointer, in bits
 	ofC     string
 	raw     string
+	written map[int]string // see namesInC
+	looked  bool           // whether written was filled
 	made    Made
 }
 
@@ -104,7 +117,7 @@ func Write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 func write(names []Name, ir string, refused map[int]bool, s Scan, label string) writer {
 	w := writer{facts: readFacts(ir), scan: s, label: label, called: map[int]string{}, named: map[string]int{}, wanted: map[int]string{}, used: map[string]bool{}, asked: map[int]int64{}, whole: []int{},
 		aligned: map[string]int64{}, opaque: map[string]bool{}, partial: map[string]bool{}, own: map[int]int64{}, ofC: "c", raw: "unsafe"}
-	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Scan: s}
+	w.made = Made{Types: []Declared{}, Rest: []string{}, Refused: []Refusal{}, Opaque: []Reason{}, Partial: []Reason{}, Renamed: []Renamed{}, Layouts: []Layout{}, Spelled: []Spelled{}, Through: []Spelled{}, Scan: s}
 	for _, n := range w.facts.nodes {
 		if n.fields["tag"] == "DW_TAG_pointer_type" {
 			w.pointer = max(w.pointer, n.bits("size"))
@@ -171,6 +184,14 @@ func write(names []Name, ir string, refused map[int]bool, s Scan, label string) 
 	return w
 }
 
+// spelled returns how C writes a struct or a union, and nothing for one that has no name outside of a function.
+func (w *writer) spelled(id int) string {
+	if !w.looked {
+		w.looked, w.written = true, w.namesInC()
+	}
+	return w.written[id]
+}
+
 // Taken is a header of the program that stands before another one, and has some of the types of that:
 // each is then the type of the header before, so that a value of it goes from one package to the other.
 type Taken struct {
@@ -224,6 +245,7 @@ func (m Made) said() map[string]string {
 		for _, f := range l.Fields {
 			about[l.Name] += " " + f.Name + " " + strconv.FormatInt(f.At, 10)
 		}
+		about[l.Name] += " " + l.Whole
 	}
 	for _, o := range m.Opaque {
 		about[o.Name] += " opaque: " + o.Why
@@ -513,7 +535,7 @@ func (w *writer) pointerTo(to int, owner string) (string, string) {
 		if sig.why != "" {
 			return anything, ""
 		}
-		return w.ofC + ".Func[func(" + strings.Join(sig.takes, ", ") + ")" + sig.result() + "]", ""
+		return w.ofC + ".Func[func(" + sig.params() + ")" + sig.result() + "]", ""
 	case n.kind == "DICompositeType" && n.fields["name"] == "__va_list_tag":
 		return "", "va_list"
 	}
@@ -567,8 +589,18 @@ type signature struct {
 	gives string // empty where it returns nothing
 	any   bool   // more arguments follow, `...`
 	why   string // what comeback has no way for, in the words of C
-	value bool   // why is a struct that crosses by value
-	whole string // the type that why is about, where it stands behind a raw pointer only
+	value bool   // a struct or a union crosses by value
+	whole string // the type that why is about, which stands behind a raw pointer only
+}
+
+// params returns the parameters of a type of a function.
+func (s signature) params() string {
+	list := []string{}
+	list = append(list, s.takes...)
+	if s.any {
+		list = append(list, "...")
+	}
+	return strings.Join(list, ", ")
 }
 
 // otherWay is why a function cannot be called that is not called as C calls one, such as one with `ms_abi`.
@@ -595,7 +627,6 @@ func (w *writer) signature(id int, owner string) signature {
 		if part == null {
 			if i > 1 {
 				sig.any = true
-				sig.why = "any number of arguments"
 			} else if i == 1 {
 				sig.why = notSaid
 			}
@@ -605,13 +636,15 @@ func (w *writer) signature(id int, owner string) signature {
 			part = at.ref("baseType") // a value crosses as any other: the function may keep it so
 		}
 		text, why := w.typeOf(part, owner)
-		if under := w.facts.at(w.plain(part, true)); why == "" && under.kind == "DICompositeType" && (under.fields["tag"] != "DW_TAG_enumeration_type" || w.opaque[text]) {
+		if under := w.plain(part, true); why == "" && w.opaque[text] {
 			why = "`" + w.shown(text) + "` by value"
 			if sig.why == "" {
-				sig.value = !w.opaque[text]
-			}
-			if sig.why == "" && w.opaque[text] {
 				sig.whole = text
+			}
+		} else if why == "" && kindOf(w.facts.at(under)) != "" {
+			sig.value = true
+			if w.spelled(under) == "" {
+				why = "struct without a name"
 			}
 		}
 		if sig.why == "" {
@@ -688,7 +721,38 @@ func (w *writer) composite(id int, n node, owner string) (string, string) {
 	default:
 		w.structure(id, n, name)
 	}
+	if kindOf(n) != "" && !w.opaque[name] {
+		if text := w.spelled(id); text != "" {
+			w.made.Spelled = append(w.made.Spelled, Spelled{Name: name, C: text})
+		}
+	}
 	return name, ""
+}
+
+// allOf writes all that C has in a type, so that two headers can be compared: the names, the places and the sizes of the
+// fields, also of those that comeback does not see. seen has the structs and the unions that are written already.
+func (w *writer) allOf(id int, seen map[int]int) string {
+	id = w.plain(id, true)
+	n := w.facts.at(id)
+	text := strings.Join([]string{n.fields["tag"], n.fields["name"], n.fields["size"], n.fields["align"], n.fields["encoding"], n.fields["flags"]}, " ")
+	switch n.fields["tag"] {
+	case "DW_TAG_array_type":
+		lengths, _ := w.lengths(n)
+		return text + lengths + w.allOf(n.ref("baseType"), seen)
+	case "DW_TAG_volatile_type", "DW_TAG_atomic_type", "DW_TAG_enumeration_type":
+		return text + " of " + w.allOf(n.ref("baseType"), seen)
+	}
+	if kindOf(n) == "" {
+		return text
+	}
+	if number, is := seen[id]; is {
+		return "the same as " + strconv.Itoa(number)
+	}
+	seen[id] = len(seen)
+	for _, m := range w.members(n) {
+		text += "; " + strings.Join([]string{m.fields["name"], m.fields["offset"], m.fields["size"], m.fields["flags"]}, " ") + " " + w.allOf(m.ref("baseType"), seen)
+	}
+	return "{" + text + "}"
 }
 
 // typedefOf returns the typedef that names a type without another name, which may be met first through a typedef for a
@@ -946,7 +1010,7 @@ func (w *writer) union(id int, n node, name string) {
 		return
 	}
 	w.finish(at, "type "+name+" struct {\n\t_ ["+strconv.FormatInt(size/align, 10)+"]uint"+strconv.FormatInt(align*8, 10)+"\n}\n")
-	w.made.Layouts = append(w.made.Layouts, Layout{Name: name, Size: size, Align: align, Fields: []Field{}})
+	w.made.Layouts = append(w.made.Layouts, Layout{Name: name, Size: size, Align: align, Fields: []Field{}, Whole: w.allOf(id, map[int]int{})})
 }
 
 // begin gives a type its place among the declarations, and finish its text: the types that it names are
@@ -979,7 +1043,7 @@ func (w *writer) structure(id int, n node, name string) {
 	size, align := w.size(id), w.place(id, n, name)
 	items := w.items(n, 0, name, w.fieldNames(n))
 	sort.SliceStable(items, func(i, j int) bool { return items[i].at < items[j].at })
-	layout := Layout{Name: name, Size: size, Align: align, Fields: []Field{}}
+	layout := Layout{Name: name, Size: size, Align: align, Fields: []Field{}, Whole: w.allOf(id, map[int]int{})}
 	lines := []string{}
 	end, most := int64(0), int64(1)
 	gap := func(to int64) {
@@ -1359,8 +1423,6 @@ func (w *writer) function(n Name, id int, target string) {
 	if sig.why != "" {
 		r := Refusal{Name: n.Written, Label: "no call of it can be written"}
 		switch {
-		case sig.any:
-			r.Message = "`" + n.C + "` takes any number of arguments, which a function of comeback does not"
 		case sig.whole != "":
 			r.Message = "`" + n.C + "` takes or returns " + sig.why + ", and that type stands behind a raw pointer only"
 			for _, o := range w.made.Opaque {
@@ -1368,8 +1430,6 @@ func (w *writer) function(n Name, id int, target string) {
 					r.Notes = []string{"no value of `" + w.shown(o.Name) + "` stands in comeback: " + o.Why}
 				}
 			}
-		case sig.value:
-			r.Message = "`" + n.C + "` takes or returns a struct by value"
 		case sig.why == notSaid:
 			r.Message = "`" + n.C + "` is declared without its parameters"
 			r.Label = "nobody knows what it takes"
@@ -1384,8 +1444,11 @@ func (w *writer) function(n Name, id int, target string) {
 		return
 	}
 	given, marked := strings.CutPrefix(symbol, "\x01")
-	switch {
-	case w.facts.inner[symbol] || marked && !strings.HasPrefix(given, "_"):
+	switch inner := w.facts.inner[symbol] || marked && !strings.HasPrefix(given, "_"); {
+	case inner && (sig.any || sig.value):
+		// cb writes the function of C for each call, or for the values that cross.
+		symbol, sig.value = w.around(n.C), true
+	case inner:
 		symbol = w.wrapped(n.C, id)
 	case marked:
 		// The header gives the name that the linker of macOS knows, and that has a `_` before the one of C.
@@ -1408,6 +1471,12 @@ func (w *writer) function(n Name, id int, target string) {
 	params := []string{}
 	for i, kind := range sig.takes {
 		params = append(params, names[i]+" "+kind)
+	}
+	if sig.any {
+		params = append(params, "...")
+	}
+	if sig.value {
+		w.made.Through = append(w.made.Through, Spelled{Name: symbol, C: n.C, Of: name})
 	}
 	text := ""
 	if symbol != name {
@@ -1451,13 +1520,19 @@ func isMode(name string) bool {
 	return name == "sink" || name == "inout" || name == "once" || name == "shared"
 }
 
-// wrapped writes a function of C that calls one that has its body in the header, and returns its name.
-func (w *writer) wrapped(name string, id int) string {
+// around returns the name of a function of C that cb writes around one of the header.
+func (w *writer) around(name string) string {
 	symbol := w.label + "_" + name
 	if !syntax.IsNameOfC(symbol) {
 		// Each function that is written before it takes a line.
-		symbol = w.label + "_" + strconv.Itoa(strings.Count(w.made.C, "\n"))
+		symbol = w.label + "_" + strconv.Itoa(strings.Count(w.made.C, "\n")+len(w.made.Through))
 	}
+	return symbol
+}
+
+// wrapped writes a function of C that calls one that has its body in the header, and returns its name.
+func (w *writer) wrapped(name string, id int) string {
+	symbol := w.around(name)
 	gives, params, args := "void", []string{}, []string{}
 	for i, part := range w.facts.at(w.facts.at(id).ref("types")).parts {
 		if part == null {
@@ -1551,7 +1626,7 @@ func (w *writer) constant(n Name, g global, m macro) {
 		})
 	case isText && strings.HasPrefix(g.value, "@") && !strings.HasPrefix(symbol, ".compoundliteral"):
 		w.made.Rest = append(w.made.Rest, "const "+w.declare(n.Written)+" = "+strconv.Quote(text)+"\n")
-	case isText || strings.HasPrefix(symbol, "."):
+	case isText || strings.HasPrefix(symbol, ".") || w.basicOf(g).fields["name"] == "complex":
 		w.refuse(Refusal{
 			Name:    n.Written,
 			Message: "`" + n.C + "` stands for a value that is no constant in comeback",

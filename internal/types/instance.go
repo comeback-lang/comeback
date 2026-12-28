@@ -637,6 +637,19 @@ func (t Table) waitsFor(x Type) Type {
 	return Invalid
 }
 
+// DeclaredOver returns the named type that a named type is declared over. For an instance that is the one that its
+// declaration names, in which the type parameters of the declaration stand for themselves. Invalid is returned for a type
+// that is declared as anything else.
+func (t Table) DeclaredOver(x Type) Type {
+	if x == Invalid || t.types[x].kind != KindNamed {
+		return Invalid
+	}
+	if origin := t.types[x].origin; t.types[x].takes == Invalid && origin != Invalid {
+		return t.types[origin].takes
+	}
+	return t.types[x].takes
+}
+
 // RestsOn returns the type that has to be known before x is, for a type that has no
 // underlying type yet: the one that it is declared over, or the one that an instance waits
 // for. Each leads to the next in one way, so the way from a type that waits for itself comes

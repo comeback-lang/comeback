@@ -1,0 +1,55 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+extern func snprintf(buf unsafe.Ptr[c.char], n c.size_t, format unsafe.Ptr[c.char], ...) c.int
+extern func sscanf(text unsafe.Ptr[c.char], format unsafe.Ptr[c.char], ...) c.int
+extern func sum_of(count c.int, ...) c.double
+extern func widest(count c.int, ...) c.longlong
+extern func passed_on(to c.Func[func(c.int, ...) c.double], count c.int, ...) c.double
+
+type Meters c.double
+
+// Behind the `...` of a function of C each argument goes as C passes it there: a small number as an `int`, and a
+// `float` as a `double`.
+func show(format string, small int8, half float32, yes bool) string {
+	var room [128]c.char
+	form := c.NewText(format) or { return "no text" }
+	unsafe {
+		n := snprintf(unsafe.Addr(&room[0]), 128, form.Ptr(), small, c.longlong(1 << 40), half, yes, uint8(200), int16(-7), uint16(65535), c.char('q'), 'x' == 'y')
+		println(int(n))
+		return c.String(unsafe.Addr(&room[0])) or { "none" }
+	}
+}
+
+func read(text string) (int, float64) {
+	from := c.NewText(text) or { return 0, 0 }
+	form := c.NewText("%d %lf") or { return 0, 0 }
+	var number c.int
+	var part c.double
+	unsafe { println("read", int(sscanf(from.Ptr(), form.Ptr(), unsafe.Addr(&number), unsafe.Addr(&part)))) }
+	return int(number), float64(part)
+}
+
+func main() {
+	println(show("%d %lld %g %d %d %d %d %c %d", -5, 1.5, true))
+	number, part := read("12 0.25")
+	println(number, part)
+	unsafe {
+		println(sum_of(0))
+		println(sum_of(3, c.double(1.5), Meters(2.25), float32(0.25)))
+		// A pointer to the function takes any number of arguments as well.
+		var through c.Func[func(c.int, ...) c.double] = sum_of
+		println(through(2, c.double(4), c.double(5)))
+		println(through(0))
+		var with c.Func[func(c.Func[func(c.int, ...) c.double], c.int, ...) c.double] = passed_on
+		println(passed_on(sum_of, 1, c.double(6)), with(through, 2, c.double(6), c.double(0.5)))
+		println(widest(3, c.longlong(-1), c.longlong(1 << 62), c.longlong(7)))
+		defer println(widest(1, c.longlong(3)))
+		// More of them than any processor has registers for.
+		println(sum_of(12, c.double(1), c.double(2), c.double(3), c.double(4), c.double(5), c.double(6), c.double(7), c.double(8), c.double(9), c.double(10), c.double(11), c.double(12)))
+	}
+}

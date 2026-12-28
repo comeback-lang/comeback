@@ -1,0 +1,8 @@
+package main
+
+type Total func(int, ...) int
+
+func each(f func(string, ...)) {}
+
+func main() {
+}

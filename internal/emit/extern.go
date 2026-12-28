@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/comeback-lang/comeback/internal/llvmir"
@@ -16,6 +17,9 @@ type external struct {
 	result types.CValue
 	// returns is the result with the mark that stands before its type.
 	returns string
+	// takes is the type of a function that takes any number of arguments, `i32 (ptr, ...)`, which a call of it
+	// says. It is empty for every other one.
+	takes string
 }
 
 // ofExtern returns the function of C that a function was declared for with `extern`, and
@@ -30,6 +34,10 @@ type external struct {
 //
 // A function that the support routines also call has their declaration: a module has
 // one for a symbol, and the checker held the program's to pass the same values.
+//
+// One that takes any number of arguments has a declaration that names those of C only. What a call passes behind
+// them goes as C has it there, whatever the target: an integer of fewer than 32 bits as an `int`, and a `float` as a
+// `double`.
 func (e *emitter) ofExtern(f mir.Func) external {
 	T := e.p.Types
 	symbol := f.Extern
@@ -55,6 +63,9 @@ func (e *emitter) ofExtern(f mir.Func) external {
 		if !e.on.CWidens() {
 			c = c.Plain()
 		}
+		if f.BehindDots(i) {
+			c = promoted(c)
+		}
 		out.params = append(out.params, c.Text())
 	}
 	if len(f.Results) == 1 {
@@ -72,6 +83,19 @@ func (e *emitter) ofExtern(f mir.Func) external {
 	if out.result.Extend != "" {
 		out.returns = out.result.Extend + " " + out.result.IR
 	}
+	named := []string{}
+	for i, text := range out.params {
+		at := i
+		if symbol == mir.ThroughPointer {
+			at++ // behind the pointer
+		}
+		if !f.BehindDots(at) {
+			named = append(named, text)
+		}
+	}
+	if f.Dots > 0 {
+		out.takes = out.result.IR + " (" + strings.Join(named, ", ") + ", ...)"
+	}
 	if symbol == mir.ThroughPointer {
 		return out
 	}
@@ -81,13 +105,17 @@ func (e *emitter) ofExtern(f mir.Func) external {
 		// A routine of the runtime's IR, which the module defines and does not declare.
 		out.name = e.rt(symbol)
 	}
-	declared := out.returns + " " + out.name + "(" + strings.Join(out.params, ", ") + ")"
+	list := strings.Join(named, ", ")
+	if f.Dots > 0 {
+		list += ", ..."
+	}
+	declared := out.returns + " " + out.name + "(" + list + ")"
 	if !f.Unwinds {
 		declared += " nounwind"
 	}
 	if own, shared := e.ofC[symbol]; shared && !support {
 		// The checker held the program's declaration to the values of this one.
-		if own.Variadic || own.Result != out.returns || strings.Join(own.Params, ", ") != strings.Join(out.params, ", ") {
+		if own.Variadic != (f.Dots > 0) || own.Result != out.returns || strings.Join(own.Params, ", ") != strings.Join(named, ", ") {
 			broken("a declaration `" + declared + "` of a function of C that the support routines declare as `" + own.Text + "`")
 		}
 		declared = own.Text
@@ -103,6 +131,17 @@ func (e *emitter) ofExtern(f mir.Func) external {
 	return out
 }
 
+// promoted returns how a value goes behind the `...` of a function of C.
+func promoted(c types.CValue) types.CValue {
+	switch c.IR {
+	case "i8", "i16":
+		return types.CValue{IR: "i32"}
+	case "float":
+		return types.CValue{IR: "double"}
+	}
+	return c
+}
+
 // extern emits the one statement of a function declared with `extern`: the call of the
 // function of C it names. The parameters of the function are the arguments, each as C
 // takes it, and what C returns is stored in the destination.
@@ -111,6 +150,10 @@ func (e *emitter) ofExtern(f mir.Func) external {
 // that calls through a pointer has the address of the function of C in its first parameter,
 // and the call itself says that nothing unwinds out of it.
 func (e *emitter) extern(s mir.Stmt) {
+	if number, is := e.onlyInC[e.index]; is {
+		e.throughC(s, number)
+		return
+	}
 	f := e.ofExtern(e.f)
 	first, name, ends := 0, f.name, ""
 	if e.f.Extern == mir.ThroughPointer {
@@ -120,18 +163,100 @@ func (e *emitter) extern(s mir.Stmt) {
 	args := []string{}
 	for i := first; i < len(e.f.Params); i++ {
 		param := e.f.Params[i]
-		v := e.value(mir.Copy(mir.LocalPlace(param), e.f.Locals[param].Type))
-		if e.kind(e.f.Locals[param].Type) == types.KindBool {
-			// C counts on 0 or 1, and the byte may be one that C wrote as something else.
-			v = e.truth(e.def("icmp ne i8 " + v + ", 0"))
+		v := e.crossing(param)
+		if e.f.BehindDots(i) {
+			v = e.promote(v, e.f.Locals[param].Type)
 		}
 		args = append(args, f.params[i-first]+" "+v)
 	}
-	call := "call " + f.returns + " " + name + "(" + strings.Join(args, ", ") + ")" + ends
+	returns := f.returns
+	if f.takes != "" {
+		returns = strings.TrimSuffix(f.returns, f.result.IR) + f.takes
+	}
+	call := "call " + returns + " " + name + "(" + strings.Join(args, ", ") + ")" + ends
 	if f.result.IR == "void" {
 		e.line(call)
 		return
 	}
 	at, _ := e.address(s.Dest)
 	e.line("store " + f.result.IR + " " + e.def(call) + ", ptr " + at)
+}
+
+// crossing returns the value of a parameter as a function of C takes it.
+func (e *emitter) crossing(param int32) string {
+	v := e.value(mir.Copy(mir.LocalPlace(param), e.f.Locals[param].Type))
+	if e.kind(e.f.Locals[param].Type) == types.KindBool {
+		// C counts on 0 or 1, and the byte may be one that C wrote as something else.
+		v = e.truth(e.def("icmp ne i8 " + v + ", 0"))
+	}
+	return v
+}
+
+// throughC emits the call of a function that only C can call: that of the function which cb writes around it in C, by
+// the number of the two. That one takes the address of a struct where the other takes the struct, and for a result that
+// is one it is given the address where the result goes, before everything else. What goes behind `...` is widened there.
+func (e *emitter) throughC(s mir.Stmt, number int) {
+	T := e.p.Types
+	at, _ := e.address(s.Dest)
+	takes, args, returns, result := []string{}, []string{}, "void", ""
+	if len(e.f.Results) == 1 {
+		t := e.f.Locals[e.f.Results[0]].Type
+		c, passes := T.CValueOf(t)
+		if !e.on.CWidens() {
+			c = c.Plain()
+		}
+		switch {
+		case passes && c.IR == e.ty(t):
+			result = c.IR
+			returns = strings.TrimSpace(c.Extend + " " + c.IR)
+		case T.CStruct(t):
+			takes, args = append(takes, "ptr"), append(args, "ptr "+at)
+		default:
+			broken("a result of a function of C of type " + T.String(t))
+		}
+	}
+	for _, param := range e.f.Params {
+		t := e.f.Locals[param].Type
+		c, passes := T.CValueOf(t)
+		if !e.on.CWidens() {
+			c = c.Plain()
+		}
+		switch {
+		case passes && c.IR == e.ty(t):
+			takes, args = append(takes, c.Text()), append(args, c.Text()+" "+e.crossing(param))
+		case T.CStruct(t):
+			from, _ := e.address(mir.LocalPlace(param))
+			takes, args = append(takes, "ptr"), append(args, "ptr "+from)
+		default:
+			broken("a parameter of a function of C of type " + T.String(t))
+		}
+	}
+	call := "call " + returns + " " + e.declaredInC(returns, "cb_passes_", number, takes) + "(" + strings.Join(args, ", ") + ")"
+	if result == "" {
+		e.line(call)
+		return
+	}
+	e.line("store " + result + " " + e.def(call) + ", ptr " + at)
+}
+
+// declaredInC declares a function that cb writes in C, and returns its name in the module.
+func (e *emitter) declaredInC(returns string, name string, number int, takes []string) string {
+	at := llvmir.Global(name + strconv.Itoa(number))
+	e.m.Declare(returns + " " + at + "(" + strings.Join(takes, ", ") + ") nounwind")
+	return at
+}
+
+// promote makes of a value what goes behind the `...` of a function of C.
+func (e *emitter) promote(v string, t types.Type) string {
+	c, _ := e.p.Types.CValueOf(t)
+	to := promoted(c)
+	switch {
+	case to.IR == c.IR:
+		return v
+	case to.IR == "double":
+		return e.def("fpext float " + v + " to double")
+	case c.Extend == "signext":
+		return e.def("sext " + c.IR + " " + v + " to i32")
+	}
+	return e.def("zext " + c.IR + " " + v + " to i32")
 }

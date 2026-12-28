@@ -1,0 +1,15 @@
+package main
+
+import (
+	"c"
+	files "fcntl.h"
+)
+
+// The runtime of cb calls `open` too, which takes any number of arguments in C.
+func main() {
+	name := c.NewText("no/such/folder/file") or { return }
+	unsafe {
+		println(files.open(name.Ptr(), files.O_RDONLY) < 0)
+		println(files.open(name.Ptr(), files.O_RDONLY, c.int(0)) < 0)
+	}
+}

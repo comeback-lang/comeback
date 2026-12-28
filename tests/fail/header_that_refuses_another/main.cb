@@ -1,0 +1,27 @@
+package main
+
+import (
+	"c"
+	one "one.h"
+	three "three.h"
+	two "two.h"
+)
+
+// The first of these is right, and stands in one file of C with the second.
+extern func first(s one.struct_small, i two.struct_item) c.int
+extern func second(s one.struct_small, o two.struct_other) c.int
+
+func none() {}
+
+// It is a header itself that refuses this one, with a number in what it says.
+extern func third(s one.struct_small, l three.struct_last) c.int
+
+func main() {
+	none()
+	unsafe {
+		small := one.struct_small{a: 1}
+		println(first(small, two.struct_item{a: 1, b: 2}))
+		println(second(small, two.struct_other{a: 1, b: 2}))
+		println(third(small, three.struct_last{a: 1}))
+	}
+}

@@ -1,0 +1,23 @@
+error[E1115]: the headers `one.h` and `two.h` do not go together into one file of C
+  at fail/header_that_refuses_another/main.cb:12:1
+   |
+12 | extern func second(s one.struct_small, o two.struct_other) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes or returns structs of several headers
+   |
+note: how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file
+note: behind the others, `struct other` is another struct than where its header is read by itself: it has no field `b` there. Something in the headers before it, such as a macro, changes that
+help: where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`
+help: or declare one of them in the program, with the fields that it has in C, and name that one here
+
+error[E1115]: the headers `one.h` and `three.h` do not go together into one file of C
+  at fail/header_that_refuses_another/main.cb:17:1
+   |
+17 | extern func third(s one.struct_small, l three.struct_last) c.int
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this takes or returns structs of several headers
+   |
+note: how a struct goes to a function depends on all that its header says, so clang reads these headers one after the other in one file
+note: clang said of that: static assertion failed due to requirement `sizeof(int) == 3`: SHORT is for the machines of issue #2 alone
+help: where the function is one of yours, let it take the address of one of the structs, as an `unsafe.Ptr[T]`
+help: or declare one of them in the program, with the fields that it has in C, and name that one here
+
+cb: found 2 errors; run `cb explain E1115` to read more about the first

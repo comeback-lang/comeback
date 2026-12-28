@@ -1,0 +1,13 @@
+package main
+
+extern func printf(form unsafe.Ptr[c.char], ...) c.int
+
+extern func execl(
+	path unsafe.Ptr[c.char],
+	first unsafe.Ptr[c.char],
+	...,
+) c.int
+
+var print c.Func[func(unsafe.Ptr[c.char], ...) c.int]
+
+type Named c.Func[func(form unsafe.Ptr[c.char], n c.int, ...)]

@@ -1,0 +1,17 @@
+package main
+
+import "c"
+
+type Two struct {
+	x c.int
+	y c.int
+}
+
+extern func by_pointer(p Two) c.int
+extern func by_struct(p c.longlong) c.int
+
+func more() {
+	unsafe {
+		println(by_pointer(Two{}), by_struct(1))
+	}
+}

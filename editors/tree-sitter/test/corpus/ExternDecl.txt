@@ -41,6 +41,32 @@ extern func free(p sink unsafe.Pointer)
           (package_identifier)
           (type_identifier))))))
 
+======================
+ExternDecl: any number
+======================
+
+package main
+
+extern func printf(form unsafe.Pointer, ...) c.int
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (extern_declaration
+    (identifier)
+    (parameter_list
+      (parameter_declaration
+        (identifier)
+        (qualified_type
+          (package_identifier)
+          (type_identifier)))
+      (any_arguments))
+    (qualified_type
+      (package_identifier)
+      (type_identifier))))
+
 =================
 ExternDecl: plain
 =================

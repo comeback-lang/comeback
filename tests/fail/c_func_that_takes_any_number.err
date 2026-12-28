@@ -1,10 +1,13 @@
-error[E0199]: types of functions of C that take any number of arguments are not supported yet
-  at fail/c_func_that_takes_any_number.cb:9:19
+error[E1102]: the `...` of a function of C has no type
+  at fail/c_func_that_takes_any_number.cb:9:44
   |
 9 |     var print c.Func[func(unsafe.Ptr[c.char], ...c.int) c.int]
-  |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |                                               ^^^^^^^^ C says nothing of what these arguments are
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: a function of C that ends in `...`, as `printf` does, cannot be named yet: name one that takes a fixed list
+note: each argument goes to the function as what it is, so a call may pass numbers and pointers of several types there
+help: write `...` alone, as C does
+  |
+9 |     var print c.Func[func(unsafe.Ptr[c.char], ...c.int) c.int]
+  |                                                  -----
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E1102` to read more about it

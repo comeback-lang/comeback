@@ -1,0 +1,52 @@
+File package=main
+  FuncDecl
+    name: Ident literal
+    signature: Signature
+    body: Block
+      Bad
+
+error[E0101]: a function of C has a parameter before `...`
+  at ParameterList/any_number_misplaced.cb:3:18
+  |
+3 | extern func none(...) c.int
+  |                  ^^^ `...` stands behind at least one parameter
+  |
+note: the arguments that follow have no types in C: the function finds out from those before them how many there are, and what they are
+
+error[E0101]: the `...` of a function of C has no name
+  at ParameterList/any_number_misplaced.cb:5:28
+  |
+5 | extern func named(n c.int, rest ...) c.int
+  |                            ^^^^^^^^ nothing in comeback reads these arguments, so nothing names them
+  |
+help: remove the name
+  |
+5 | extern func named(n c.int, rest ...) c.int
+  |                            ----
+
+error[E0101]: a function of comeback cannot take arguments that nothing names
+  at ParameterList/any_number_misplaced.cb:7:18
+  |
+7 | func ours(n int, ...) {}
+  |                  ^^^ `...` without a type belongs to a function of C
+  |
+note: a function of C reads such arguments as what it takes them for; in comeback they have one type, and arrive as a slice
+help: name the parameter and the type of the arguments, as in `rest ...int`
+
+error[E0101]: nothing says of what type the arguments in `rest` are
+  at ParameterList/any_number_misplaced.cb:9:32
+  |
+9 | func (r row) named(n int, rest ...) {}
+  |                                ^^^ a type stands behind `...`
+  |
+note: the arguments have one type, and arrive as a slice of it
+help: name the type, as in `rest ...int`
+
+error[E0101]: a function of comeback cannot take arguments that nothing names
+  at ParameterList/any_number_misplaced.cb:12:19
+   |
+12 |     f := func(n int, ...) {}
+   |                      ^^^ `...` without a type belongs to a function of C
+   |
+note: a function of C reads such arguments as what it takes them for; in comeback they have one type, and arrive as a slice
+help: name the parameter and the type of the arguments, as in `rest ...int`

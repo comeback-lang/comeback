@@ -1,0 +1,62 @@
+error[E1123]: `of_huge` takes or returns `struct_huge` by value, and that type stands behind a raw pointer only
+  at fail/header_structs_that_do_not_cross/main.cb:25:11
+   |
+25 |         _ = lib.of_huge
+   |                 ^^^^^^^ no call of it can be written
+   |
+note: no value of `struct_huge` stands in comeback: C places it at a multiple of 16 bytes, and comeback at one of 8
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `of_half` takes or returns `struct_half` by value, and that type stands behind a raw pointer only
+  at fail/header_structs_that_do_not_cross/main.cb:26:11
+   |
+26 |         _ = lib.of_half
+   |                 ^^^^^^^ no call of it can be written
+   |
+note: no value of `struct_half` stands in comeback: C declares it and does not say what is in it
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1123]: `of_long` takes or returns a `long double`, for which comeback has no type
+  at fail/header_structs_that_do_not_cross/main.cb:27:11
+   |
+27 |         _ = lib.of_long
+   |                 ^^^^^^^ no call of it can be written
+   |
+help: write a function of C around it that takes and returns something else, in a `.c` file of the package, and declare that one
+
+error[E1124]: only C makes a value of type `lib.struct_huge`
+  at fail/header_structs_that_do_not_cross/main.cb:32:21
+   |
+32 |         var h c.Func[func(lib.struct_huge)]
+   |                           ^^^^^^^^^^^^^^^ a program has a raw pointer to one, and no value
+   |
+note: C places it at a multiple of 16 bytes, and comeback at one of 8
+help: write the type of the pointer that the library hands out, `unsafe.Ptr[lib.struct_huge]`
+
+error[E1102]: a parameter of the `extern` function `of_ended` cannot have the type `struct_ended`
+  at fail/header_structs_that_do_not_cross/main.cb:29:11
+   |
+29 |         _ = lib.of_ended
+   |                 ^^^^^^^^ this is taken from the header `lib.h`
+  at cb:example.com/app/lib.h:36:24
+   |
+36 | extern func of_ended(e struct_ended) c.int
+   |                        ~~~~~~~~~~~~ in its field `none` lies a struct without fields, which only some compilers of C have
+   |
+note: standard C has no struct without fields, and what a function takes for one is not said anywhere: cb calls no function that takes or returns one by value
+help: write a function of C that takes the address of the struct and calls this one, in a `.c` file of the package, and declare that one
+
+error[E1102]: the result of the `extern` function `ended` cannot have the type `struct_ended`
+  at fail/header_structs_that_do_not_cross/main.cb:30:11
+   |
+30 |         _ = lib.ended
+   |                 ^^^^^ this is taken from the header `lib.h`
+  at cb:example.com/app/lib.h:38:28
+   |
+38 | extern func ended(n c.int) struct_ended
+   |                            ~~~~~~~~~~~~ in its field `none` lies a struct without fields, which only some compilers of C have
+   |
+note: standard C has no struct without fields, and what a function takes for one is not said anywhere: cb calls no function that takes or returns one by value
+help: write a function of C that takes an address, calls this one and stores the struct there, in a `.c` file of the package, and declare that one
+
+cb: found 6 errors; run `cb explain E1123` to read more about the first

@@ -367,7 +367,14 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	later := []int{}
 	for i := 0; i < nargs; i++ {
 		c.oneCall = c.strip(c.tree.ListAt(n.B, i))
-		if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) {
+		if arg := c.tree.ListAt(n.B, i); f.Dots > 0 && i >= nparams {
+			// Behind the `...` of a function of C: nothing says what is expected.
+			if c.isBorrow(arg) {
+				args = append(args, c.borrowed(arg))
+			} else {
+				args = append(args, c.argument(arg))
+			}
+		} else if c.isBorrow(arg) {
 			if nparams > 0 {
 				at := f.Params[min(i, nparams-1)]
 				if p := c.info.Objects[at]; p.Mode == types.ModeInout && !p.Whole && T.CalledUnder(p.Type) {
@@ -570,6 +577,21 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 		}
 	}
 	spread := n.Flag&syntax.FlagVariadic != 0
+	if f.Dots > 0 && spread {
+		c.spreadBehindDots(node, name)
+		for i := range args {
+			c.discard(&args[i])
+		}
+		return result
+	}
+	if f.Dots > 0 {
+		fi = c.dotted(fi, name, args)
+		f = c.info.Funcs[fi]
+		nparams = len(f.Params)
+		call := c.info.Calls[node]
+		call.Func = fi
+		c.info.Calls[node] = call
+	}
 
 	if c.starts(node) {
 		for i := range args {
@@ -588,6 +610,10 @@ func (c *checker) argumentsFor(node int32, fi int32, infer bool, written []types
 	if nargs == 1 && !spread && args[0].mode == modeValue && T.Kind(args[0].typ) == types.KindTuple {
 		parts := args[0].typ
 		count := T.Count(parts)
+		if f.Dots > 0 && count > nparams {
+			c.partsBehindDots(args[0].node, name, count)
+			return result
+		}
 		if count != nparams && !(variadic && count >= nparams-1) {
 			c.argumentCount(node, fi, count, "`"+c.text(args[0].node)+"` returns "+strconv.Itoa(count)+" values")
 			return result
@@ -721,6 +747,8 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 	switch {
 	case variadic:
 		takes = "at least " + plural(nparams-1, "argument")
+	case f.Dots > 0:
+		takes = "at least " + plural(nparams, "argument")
 	case nparams == 0:
 		takes = "no arguments"
 	}
@@ -779,8 +807,12 @@ func (c *checker) argumentCount(node int32, fi int32, count int, because string)
 		if len(missing) > 1 {
 			label = "arguments for " + list(missing) + " are missing"
 		}
+		declares := plural(nparams, "parameter")
+		if f.Dots > 0 {
+			declares += " before the `...`"
+		}
 		d.Primary = diag.Label{Span: source.Span{Start: n.Span.End - 1, End: n.Span.End}, Text: label}
-		d.Related = []diag.Label{{Span: c.span(decl.B), Text: "`" + name + "` declares " + plural(nparams, "parameter")}}
+		d.Related = []diag.Label{{Span: c.span(decl.B), Text: "`" + name + "` declares " + declares}}
 		if count == 0 && nargs == 0 && f.Sig != types.Invalid && c.rangeable(f.Sig) {
 			// Go writes `range s.All()`, for a method that returns the function.
 			d.Notes = []string{"`" + name + "` is a function that a loop ranges over: " + list(missing) + " is the body of the loop, which the loop passes itself. Such a function is named, not called, where a loop ranges over it and where it is passed as a sequence"}

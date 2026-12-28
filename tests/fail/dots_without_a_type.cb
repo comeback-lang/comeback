@@ -1,0 +1,13 @@
+package main
+
+func total(first int, ...) int {
+	return first
+}
+
+func (c counter) add(rest ...) {}
+
+type counter int
+
+func main() {
+	println(total(1))
+}

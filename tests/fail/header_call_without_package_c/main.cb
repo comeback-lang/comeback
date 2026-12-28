@@ -1,0 +1,16 @@
+package main
+
+import (
+	say "say.h"
+	"unsafe"
+)
+
+func main() {
+	n := 3
+	unsafe {
+		say.say(unsafe.Null, 5)
+		say.say(unsafe.Null, 2.5)
+		say.say(unsafe.Null, 1 << 40)
+		say.say(unsafe.Null, n)
+	}
+}

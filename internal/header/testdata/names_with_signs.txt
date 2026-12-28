@@ -33,6 +33,14 @@ extern func use6(p uint8_of_c, b uint8)
 extern func use7(p unsafe.Ptr[main_of_c])
 extern func useb(p unsafe.Ptr[uint8_b])
 extern func same_blank(p1 unsafe.Ptr[struct_blank])
+written in C: struct_blank is struct blank
+written in C: int64_of_c is $int64
+written in C: type_of_c is $type
+written in C: __ is _
+written in C: bool_of_c is bool$
+written in C: c_ is c$
+written in C: main_of_c is $main
+written in C: uint8_b is uint8$b
 partial struct_blank: C has the field `_` in it, which comeback does not see
 layout struct_blank: size 8, align 4, n at 4
 layout int64_of_c: size 4, align 4, x at 0

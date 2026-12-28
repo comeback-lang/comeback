@@ -415,6 +415,10 @@ func (e *emitter) assign(s mir.Stmt) {
 	case mir.RvExtern:
 		e.extern(s)
 	case mir.RvCode:
+		if number, is := e.onlyInC[s.Func]; is {
+			set(e.def("call ptr " + e.declaredInC("ptr", "cb_address_", number, []string{}) + "()"))
+			return
+		}
 		set(e.ofExtern(e.p.Funcs[s.Func]).name)
 	case mir.RvErrno:
 		// The C library of each target keeps the number where a function of its own

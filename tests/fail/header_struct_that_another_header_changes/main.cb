@@ -1,0 +1,20 @@
+package main
+
+import (
+	"c"
+	cards "kinds/two.h"
+	one "one.h"
+	two "two.h"
+)
+
+extern func both(s one.struct_small, i two.struct_item) c.double
+extern func other_way(i two.struct_item, s one.struct_small) c.double
+extern func three(s one.struct_small, d cards.struct_card, i two.struct_item) c.double
+
+func main() {
+	unsafe {
+		println(both(one.struct_small{a: 1}, two.struct_item{weight: 2.5, size: 4}))
+		println(other_way(two.struct_item{weight: 2.5, size: 4}, one.struct_small{a: 1}))
+		println(three(one.struct_small{a: 1}, cards.struct_card{a: 1, b: 2}, two.struct_item{weight: 2.5, size: 4}))
+	}
+}

@@ -1,0 +1,48 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Color enum c.int {
+	Red
+	Blue
+}
+
+type Dot struct {
+	x     c.int
+	color Color
+}
+
+type Line struct {
+	dots [2]Dot
+}
+
+type Brush struct {
+	size  c.int
+	color unsafe.Ptr[Color]
+}
+
+// The way to the enum is shorter over the second field than over the first.
+type Leaf struct {
+	next  unsafe.Ptr[Leaf]
+	brush unsafe.Ptr[Brush]
+}
+
+extern func draw(d Dot)
+extern func grow(l Leaf)
+extern func last() Line
+extern func paint(b Brush)
+extern func printf(format unsafe.Ptr[c.char], ...) c.int
+
+func show(call c.Func[func(Dot) c.int]) {}
+
+func main() {
+	var color Color = Red
+	var dot Dot = Dot{x: 1, color: Blue}
+	unsafe {
+		printf(unsafe.Null, unsafe.Addr(&color))
+		printf(unsafe.Null, unsafe.Addr(&dot))
+	}
+}

@@ -1,0 +1,33 @@
+package main
+
+import (
+	"c"
+	more "more.h"
+	one "one.h"
+	two "two.h"
+)
+
+type Outer struct {
+	x c.float
+	i [2]two.struct_item
+}
+
+// Each file of C that cb writes for these has the structs of the headers, and nothing else of them: `both` is the
+// function of lib.c, and not the one that one.h keeps for itself.
+extern func both(s one.struct_small, i two.struct_item) c.double
+extern func turned(i two.struct_item, s one.struct_small) c.double
+extern func alone(s one.struct_small) c.double
+extern func of_outer(s one.struct_small, o Outer) c.double
+extern func of_more(m more.struct_more, s one.struct_small) c.long
+extern func times_started() c.int
+
+func main() {
+	unsafe {
+		small := one.struct_small{a: 1}
+		item := two.struct_item{a: 2, b: 3}
+		println(both(small, item), turned(item, small), alone(small))
+		println(of_outer(small, Outer{x: 4, i: [2]two.struct_item{item, two.struct_item{a: 5, b: 6}}}))
+		println(of_more(more.struct_more{n: 7, m: 8}, small))
+		println(one.taken(small), one.shared_number(), times_started())
+	}
+}

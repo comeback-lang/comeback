@@ -1,0 +1,15 @@
+package main
+
+import "c"
+
+type Pair struct {
+	x c.int
+	y c.int
+}
+
+extern func fill(p inout Pair)
+extern func count(n inout c.int)
+extern func give(p sink Pair)
+
+func main() {
+}

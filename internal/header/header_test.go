@@ -120,6 +120,12 @@ func about(m Made) string {
 			out += "in C: " + line + "\n"
 		}
 	}
+	for _, s := range m.Through {
+		out += "called in C: " + s.Name + " is " + s.C + "\n"
+	}
+	for _, s := range m.Spelled {
+		out += "written in C: " + s.Name + " is " + s.C + "\n"
+	}
 	for _, o := range m.Opaque {
 		out += "opaque " + o.Name + ": " + o.Why + "\n"
 	}

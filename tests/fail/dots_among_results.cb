@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+extern func each(n c.int, ...) (c.int, ...)
+
+func main() {
+}

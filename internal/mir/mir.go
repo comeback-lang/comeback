@@ -55,6 +55,18 @@ type Package struct {
 	Beside int32    // of a header that lies in the folder of another package, 1 and the number of that one
 	Inline []string // the functions of a header that have a body there which no file has for others
 	Whole  []string // those that it has with their bodies for every file that includes it
+	// FromC is what a C file of cb begins with that calls a function of the header, Spelled says how C writes the structs
+	// of the header, and Through how it names the functions that only C can call, by their symbols (see ThroughC).
+	FromC   CFile
+	Spelled []Spelled
+	Through []Spelled
+}
+
+// Spelled says how C writes something that a header declares.
+type Spelled struct {
+	Name string
+	C    string
+	Of   string // the name of a function in the program, where Name is its symbol
 }
 
 // Owner returns the package whose C files hold the functions that a package declares: the one in whose folder
@@ -74,6 +86,9 @@ type CFile struct {
 	Path  string // its path from the root of the file system
 	Text  string // of one that cb wrote for a header, whose path the other one is then
 	Why   string // why it is not compiled, for one that is not
+	For   int32  // the function, plus one, for which cb wrote the first function in it, or 0
+	Joins bool   // it includes several headers, for a function that takes structs of them
+	Reads bool   // what its headers define is only looked at, since each of them has a file of its own for that
 }
 
 // Library is a library of C that a package names with the directive `//cb:link`.
@@ -367,6 +382,10 @@ type Func struct {
 	// directive `//cb:support`. ThroughPointer is no symbol: such a function calls the
 	// function of C whose address is its first parameter, with the others.
 	Extern string
+	// Dots is set for a function of C that takes any number of arguments, `...`: the place in Params, counted from
+	// one, of the first one behind those that C declares. A call passes such a parameter as C does there, a small
+	// integer as an `int` and a `float` as a `double`.
+	Dots int32
 	// Unwinds is set for a function of C that does not return and unwinds the stack: a
 	// panic comes out of a call of it. NoPanic is set for a function that promises that
 	// none comes out of it, which the emitter holds it to (see Promised). Only the

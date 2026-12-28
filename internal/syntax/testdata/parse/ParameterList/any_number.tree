@@ -1,0 +1,106 @@
+File package=main
+  FuncDecl extern
+    name: Ident printf
+    signature: Signature variadic
+      parameters:
+        Param
+          names:
+            Ident form
+          type: Instance
+            type: Selector
+              operand: Ident unsafe
+              name: Ident Ptr
+            arguments:
+              Selector
+                operand: Ident c
+                name: Ident char
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident int
+  FuncDecl extern
+    name: Ident execl
+    signature: Signature variadic
+      parameters:
+        Param
+          names:
+            Ident path
+          type: Instance
+            type: Selector
+              operand: Ident unsafe
+              name: Ident Ptr
+            arguments:
+              Selector
+                operand: Ident c
+                name: Ident char
+        Param
+          names:
+            Ident first
+          type: Instance
+            type: Selector
+              operand: Ident unsafe
+              name: Ident Ptr
+            arguments:
+              Selector
+                operand: Ident c
+                name: Ident char
+      results:
+        Param
+          type: Selector
+            operand: Ident c
+            name: Ident int
+  VarDecl
+    VarSpec
+      names:
+        Ident print
+      type: Instance
+        type: Selector
+          operand: Ident c
+          name: Ident Func
+        arguments:
+          FuncType
+            signature: Signature variadic
+              parameters:
+                Param
+                  type: Instance
+                    type: Selector
+                      operand: Ident unsafe
+                      name: Ident Ptr
+                    arguments:
+                      Selector
+                        operand: Ident c
+                        name: Ident char
+              results:
+                Param
+                  type: Selector
+                    operand: Ident c
+                    name: Ident int
+  TypeDecl
+    TypeSpec
+      name: Ident Named
+      type: Instance
+        type: Selector
+          operand: Ident c
+          name: Ident Func
+        arguments:
+          FuncType
+            signature: Signature variadic
+              parameters:
+                Param
+                  names:
+                    Ident form
+                  type: Instance
+                    type: Selector
+                      operand: Ident unsafe
+                      name: Ident Ptr
+                    arguments:
+                      Selector
+                        operand: Ident c
+                        name: Ident char
+                Param
+                  names:
+                    Ident n
+                  type: Selector
+                    operand: Ident c
+                    name: Ident int

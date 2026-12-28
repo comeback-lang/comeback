@@ -1,0 +1,90 @@
+package main
+
+import (
+	"c"
+	"unsafe"
+)
+
+type Div struct {
+	quot c.int
+	rem  c.int
+}
+
+type Vec struct {
+	x c.double
+	y c.double
+}
+
+type Big struct {
+	at   Vec
+	name [5]c.char
+	tag  bool
+	next unsafe.Ptr[Big]
+	call c.Func[func(Vec, c.int) Vec]
+}
+
+type Small struct {
+	b [3]c.uchar
+}
+
+// A type of its own over a struct crosses as the struct does, and so does one of a generic type.
+type Point Vec
+
+type Pair[T copyable] struct {
+	first  T
+	second T
+}
+
+type Shape struct {
+	center Vec
+	size   float32
+}
+
+extern func div(a c.int, b c.int) Div
+extern func turned(v Vec, by c.int) Vec
+extern func grown(b Big, s Small, half float32) Big
+extern func small(s Small) c.int
+extern func mixed(v Vec, count c.int, ...) c.double
+extern func each(n c.int, call c.Func[func(Shape, unsafe.Pointer) Shape], with unsafe.Pointer, from Shape) Shape
+extern func larger(s Shape, by unsafe.Pointer) Shape
+
+//cb:symbol turned
+extern func pointed(p Point, by c.int) Point
+
+//cb:symbol swapped
+extern func swap2(p Pair[int16]) Pair[int16]
+
+// That no C library has it matters only to a program that calls it.
+extern func nowhere(v Vec) Small
+
+func move(shapes inout []Shape, by float64) {
+	for i := range shapes {
+		var with c.double = c.double(by)
+		unsafe { shapes[i] = each(2, larger, unsafe.Pointer(unsafe.Addr(&with)), shapes[i]) }
+	}
+}
+
+func main() {
+	unsafe {
+		d := div(17, 5)
+		println(d.quot, d.rem)
+		v := turned(Vec{x: 1.5, y: -2}, 3)
+		println(v.x, v.y)
+		b := grown(Big{at: v, name: [5]c.char{104, 105, 0, 0, 0}, tag: true, next: unsafe.Null, call: turned}, Small{b: [3]c.uchar{1, 2, 3}}, 0.5)
+		println(b.at.x, b.at.y, b.name[0], b.name[4], b.tag, b.next == unsafe.Null)
+		w := b.call(Vec{x: 10, y: 20}, 2)
+		println(w.x, w.y)
+		println(small(Small{b: [3]c.uchar{4, 5, 6}}))
+		println(mixed(v, 3, uint8(7), float32(0.25), c.longlong(9)))
+		p := pointed(Point{x: 1, y: 2}, 1)
+		println(p.x, p.y)
+		q := swap2(Pair[int16]{first: 1, second: -2})
+		println(q.first, q.second)
+		println(div(div(100, 7).quot, 3).rem)
+	}
+	shapes := []Shape{Shape{center: Vec{x: 1, y: 2}, size: 3}, Shape{center: Vec{x: -1, y: 0}, size: 0.5}}
+	move(&shapes, 10)
+	for i := range shapes {
+		println(shapes[i].center.x, shapes[i].center.y, shapes[i].size)
+	}
+}

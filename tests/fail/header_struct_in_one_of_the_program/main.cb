@@ -1,0 +1,22 @@
+package main
+
+import (
+	"c"
+	one "one.h"
+	two "two.h"
+)
+
+// The pair is longer in C than here, since the items in it are.
+type pair struct {
+	first one.struct_small
+	items [2]two.struct_item
+}
+
+extern func total(p pair) c.long
+
+func main() {
+	unsafe {
+		p := pair{first: one.struct_small{a: 9}, items: [2]two.struct_item{two.struct_item{a: 1, b: 2}, two.struct_item{a: 3, b: 4}}}
+		println(total(p))
+	}
+}

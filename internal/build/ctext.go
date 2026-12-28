@@ -73,7 +73,8 @@ func defines(text string, name string) (at int, static bool, found bool) {
 	code := blanked(text)
 	braces, round, here := 0, 0, -1
 	isStatic, isExtern, isCalled := false, false, false
-	reset := func() { here, isStatic, isExtern, isCalled = -1, false, false, false }
+	isTag := false // the next name is one of a struct, a union or an enum
+	reset := func() { here, isStatic, isExtern, isCalled, isTag = -1, false, false, false, false }
 	for i := 0; i < len(code); i++ {
 		outside := braces == 0 && round == 0
 		switch b := code[i]; {
@@ -83,12 +84,17 @@ func defines(text string, name string) (at int, static bool, found bool) {
 				end++
 			}
 			if outside {
-				switch code[i:end] {
-				case "static":
+				switch word := code[i:end]; {
+				case word == "static":
 					isStatic = true
-				case "extern":
+				case word == "extern":
 					isExtern = true
-				case name:
+				case word == "struct" || word == "union" || word == "enum":
+					isTag = true
+				case word == "__attribute__" || word == "_Alignas":
+				case isTag:
+					isTag = false
+				case word == name:
 					here = i
 				}
 			}
@@ -104,6 +110,7 @@ func defines(text string, name string) (at int, static bool, found bool) {
 			}
 			if b == '{' {
 				braces++
+				isTag = false
 			}
 		case b == '}':
 			braces--

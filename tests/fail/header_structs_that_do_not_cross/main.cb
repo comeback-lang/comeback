@@ -1,0 +1,35 @@
+package main
+
+import (
+	"c"
+	lib "lib.h"
+)
+
+type Own lib.struct_bits
+
+type Around struct {
+	own Own
+}
+
+type Good struct {
+	bits lib.struct_bits
+	any  lib.union_any
+}
+
+extern func own(o Own)
+extern func around(a Around)
+extern func good(g Good) Good
+
+func main() {
+	unsafe {
+		_ = lib.of_huge
+		_ = lib.of_half
+		_ = lib.of_long
+		_ = lib.of_call
+		_ = lib.of_ended
+		_ = lib.ended
+		good(Good{bits: lib.bits(3), any: lib.any(1.5)})
+		var h c.Func[func(lib.struct_huge)]
+		println(lib.of_plain(lib.struct_plain{}))
+	}
+}

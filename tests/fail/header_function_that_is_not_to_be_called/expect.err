@@ -1,0 +1,28 @@
+error[E1115]: the header `own.h` forbids to call `total`
+  at fail/header_function_that_is_not_to_be_called/main.cb:7:15
+  |
+7 |         println(own.total(own.struct_pair{a: 1, b: 2}))
+  |                     ^^^^^ the program calls this
+  |
+note: the header says of that: take `sum`, which counts both
+help: call another function of the header in its place
+
+error[E1115]: the header `own.h` forbids to call `total`
+  at fail/header_function_that_is_not_to_be_called/main.cb:8:15
+  |
+8 |         println(own.twice(3))
+  |                     ^^^^^ this function of the header calls it
+  |
+note: the header says of that: take `sum`, which counts both
+help: call another function of the header in its place
+
+error[E1115]: the C file `fail/header_function_that_is_not_to_be_called/own.c` calls `total`, which its declaration forbids
+  at fail/header_function_that_is_not_to_be_called/own.c:4:9
+  |
+4 |     return total(p);
+  |            ^^^^^ this is not to be called
+  |
+note: the declaration says of that: take `sum`, which counts both
+help: call another function in its place
+
+cb: found 3 errors; run `cb explain E1115` to read more about the first

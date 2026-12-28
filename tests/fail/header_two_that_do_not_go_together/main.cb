@@ -1,0 +1,13 @@
+package main
+
+import (
+	"c"
+	one "one.h"
+	two "two.h"
+)
+
+extern func both(a one.struct_one, b two.struct_two) c.int
+
+func main() {
+	unsafe { println(both(one.struct_one{x: 1, y: 2}, two.struct_two{x: 1, y: 2})) }
+}

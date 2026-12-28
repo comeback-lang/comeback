@@ -163,9 +163,9 @@ The compiler is built in seventeen milestones; with the last one, comeback compi
 Not there yet: a standard library, of which only the packages `iter`, `arena`, `sync` and
 `sync/atomic` are here, the packages of other modules, timers and the network. Smaller limits
 of this version: a `clear`, `delete`, `copy`, `pop` or `swap` that is deferred, or started
-with `go`, has to be wrapped in a function literal, and a function of C takes no struct by
-value, has no `...` parameters and is not declared `extern blocking` yet. `print` and `println` write no member of a closed
-enum, whose name `fmt` will write: `println(int(s))` writes its number.
+with `go`, has to be wrapped in a function literal, and a function of C is not declared
+`extern blocking` yet. `print` and `println` write no member of a closed enum, whose name
+`fmt` will write: `println(int(s))` writes its number.
 
 Whatever the compiler does not handle yet is reported with a diagnostic code of its own
 (`E0199`) that says what to write meanwhile, so a limit of the compiler is never mistaken

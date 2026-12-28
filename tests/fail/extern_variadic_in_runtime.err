@@ -1,10 +1,14 @@
-error[E0199]: `extern` functions that take any number of arguments are not supported yet
+error[E1105]: this declaration of `snprintf` does not pass what cb itself passes to that function
   at fail/extern_variadic_in_runtime.cb:8:13
   |
 8 | extern func snprintf(buf unsafe.Ptr[c.char], n c.size_t, format unsafe.Ptr[c.char]) c.int
-  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not supported by this version of cb
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here as a function that takes (a pointer, an integer of 64 bits, a pointer) and returns an integer of 32 bits
   |
-note: this is part of the comeback language, but this version of cb does not compile it yet
-help: `snprintf` ends in `...` in C, which cannot be declared yet, and every program built by cb already calls it that way in its own support routines: declare and call a function of C that takes a fixed list
+note: the support routines of cb call `snprintf`, as a function of C that takes (a pointer, an integer of 64 bits, a pointer, any number of further arguments) and returns an integer of 32 bits; the number of parameters differs
+note: a symbol is one function for the linker, so a program has one declaration of it: a second one that passes other values would change what the calls of the support routines mean
+help: add the `...` that `snprintf` has in C
+  |
+8 | extern func snprintf(buf unsafe.Ptr[c.char], n c.size_t, format unsafe.Ptr[c.char], ...) c.int
+  |                                                                                   +++++
 
-cb: found 1 error; run `cb explain E0199` to read more about it
+cb: found 1 error; run `cb explain E1105` to read more about it

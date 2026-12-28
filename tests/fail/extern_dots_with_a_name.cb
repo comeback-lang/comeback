@@ -1,0 +1,8 @@
+package main
+
+import "c"
+
+extern func total(n c.int, rest ...) c.int
+
+func main() {
+}

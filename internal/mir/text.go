@@ -457,7 +457,10 @@ func stmtText(p Program, f Func, s Stmt) string {
 		value = "atomic " + s.Atomic.String() + "(" + strings.Join(parts, ", ") + ")"
 	case RvExtern:
 		parts, taken := []string{}, 0
-		for _, param := range f.Params {
+		for i, param := range f.Params {
+			if int(f.Dots) == i+1 {
+				parts = append(parts, "...")
+			}
 			if taken < len(s.Args) && movesWhole(s.Args[taken], param) {
 				parts = append(parts, operandText(p, f, s.Args[taken]))
 				taken++

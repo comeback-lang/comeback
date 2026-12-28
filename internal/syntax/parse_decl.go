@@ -1267,7 +1267,14 @@ func (p *parser) signature() (int32, bool, bool) {
 // the body of a function, so that no comma after it belongs to a list around it.
 func (p *parser) signatureOf(declared bool) (int32, bool, bool) {
 	start := p.tok().Span.Start
+	was := p.hasName
+	p.dots, p.hasName = false, declared
 	params, ok := p.parameters("parameter")
+	flag := uint32(0)
+	if p.dots {
+		flag = FlagVariadic
+	}
+	p.dots, p.hasName = false, was
 	if !ok {
 		return 0, false, false
 	}
@@ -1324,7 +1331,7 @@ func (p *parser) signatureOf(declared bool) (int32, bool, bool) {
 		}
 		from = f
 	}
-	return p.add(Node{Kind: NodeSignature, Span: p.span(start), A: p.addList(params), B: p.addList(results), C: failure, E: from}), single, true
+	return p.add(Node{Kind: NodeSignature, Flag: flag, Span: p.span(start), A: p.addList(params), B: p.addList(results), C: failure, E: from}), single, true
 }
 
 // fromClause parses the `from` clause that ends a signature: the word, and the name of
@@ -1554,7 +1561,7 @@ type paramEntry struct {
 }
 
 // Parameters    = "(" [ ParameterList [ "," ] ] ")" .
-// ParameterList = ParameterDecl { "," ParameterDecl } .
+// ParameterList = ParameterDecl { "," ParameterDecl } [ "," "..." ] .
 // ParameterDecl = [ IdentifierList [ Mode ] ] [ "..." ] Type .
 //
 // As in Go, either every parameter has a name or none has. A mode follows the names it
@@ -1603,19 +1610,38 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 			e.flag |= FlagVariadic
 			dots := p.tok()
 			p.advance()
-			if p.ofC && p.tok().Kind == RightParen {
-				// `...` alone, as C writes it, is no syntax of comeback, so it is
-				// a mistake of syntax and not a form that waits (E0199), which
-				// both grammars of the editors would have to read. The form with
-				// a type, `rest ...c.int`, is that, and the checker reports it.
+			last := p.tok().Kind == RightParen || p.tok().Kind == Comma && p.peek().Kind == RightParen
+			if last && what == "parameter" && p.hasName && !p.ofC {
+				p.dotsWithoutType(dots.Span, e.name)
+				return []int32{}, false
+			}
+			if p.tok().Kind == Comma && !last && what == "parameter" && (p.ofC || !p.hasName) {
 				p.fail(diag.Diagnostic{
 					Code:    diag.UnexpectedToken,
-					Message: "`...` stands alone at the end of the parameters of an `extern` function",
-					Primary: diag.Label{Span: dots.Span, Text: "C writes `...` alone here; comeback writes a name and a type around it"},
-					Notes:   []string{"a function of C that takes any number of arguments, as `printf` does, cannot be declared in this version of cb, in either spelling"},
-					Help:    []string{"declare and call a function of C that takes a fixed list, as `write` or `puts` does"},
+					Message: "the `...` of a function of C ends its parameters",
+					Primary: diag.Label{Span: dots.Span, Text: "more stands behind this"},
+					Notes:   []string{"a function of C finds the arguments of `...` behind those that it names, so nothing can follow them"},
+					Help:    []string{"write `...` once, at the end"},
 				})
 				return []int32{}, false
+			}
+			if (last || p.tok().Kind == Comma) && what == "result" {
+				p.fail(diag.Diagnostic{
+					Code:    diag.UnexpectedToken,
+					Message: "`...` without a type stands behind parameters, and not in a list of results",
+					Primary: diag.Label{Span: dots.Span, Text: "a function returns the number of values that it is declared with"},
+				})
+				return []int32{}, false
+			}
+			if last && what == "parameter" {
+				if !p.dotsAlone(dots, e, len(entries)) {
+					return []int32{}, false
+				}
+				if p.tok().Kind == Comma {
+					p.advance()
+				}
+				p.dots = true
+				break
 			}
 		}
 		typ, ok := p.parseType()
@@ -1687,6 +1713,51 @@ func (p *parser) parameters(what string) ([]int32, bool) {
 		return []int32{}, false
 	}
 	return list, true
+}
+
+// dotsAlone looks at `...` without a type at the end of a list of parameters: C writes it so in the signature of
+// a function that takes any number of arguments. It belongs to a function of C, which is one that is declared
+// with `extern`, or a function type, of which the checker says whether it is the one of a `c.Func`.
+func (p *parser) dotsAlone(dots Token, e paramEntry, before int) bool {
+	switch {
+	case e.name != 0:
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "the `...` of a function of C has no name",
+			Primary: diag.Label{Span: source.Span{Start: p.start(e.name), End: dots.Span.End}, Text: "nothing in comeback reads these arguments, so nothing names them"},
+			Fixes:   []diag.Fix{{Span: source.Span{Start: p.start(e.name), End: dots.Span.Start}, Replacement: "", Text: "remove the name"}},
+		})
+		return false
+	case before == 0:
+		p.fail(diag.Diagnostic{
+			Code:    diag.UnexpectedToken,
+			Message: "a function of C has a parameter before `...`",
+			Primary: diag.Label{Span: dots.Span, Text: "`...` stands behind at least one parameter"},
+			Notes:   []string{"the arguments that follow have no types in C: the function finds out from those before them how many there are, and what they are"},
+		})
+		return false
+	}
+	return true
+}
+
+// dotsWithoutType reports `...` alone at the end of the parameters of a function of comeback, or behind the name of
+// one of them, which is 0 where there is none.
+func (p *parser) dotsWithoutType(dots source.Span, name int32) {
+	d := diag.Diagnostic{
+		Code:    diag.UnexpectedToken,
+		Message: "a function of comeback cannot take arguments that nothing names",
+		Primary: diag.Label{Span: dots, Text: "`...` without a type belongs to a function of C"},
+		Notes:   []string{"a function of C reads such arguments as what it takes them for; in comeback they have one type, and arrive as a slice"},
+		Help:    []string{"name the parameter and the type of the arguments, as in `rest ...int`"},
+	}
+	if name != 0 {
+		text := p.file.Slice(p.tree.Nodes[name].Span)
+		d.Message = "nothing says of what type the arguments in `" + text + "` are"
+		d.Primary.Text = "a type stands behind `...`"
+		d.Notes = []string{"the arguments have one type, and arrive as a slice of it"}
+		d.Help = []string{"name the type, as in `" + text + " ...int`"}
+	}
+	p.fail(d)
 }
 
 // modeWithoutName reports a list such as `(Handle[T], inout T)`, where some parameters are

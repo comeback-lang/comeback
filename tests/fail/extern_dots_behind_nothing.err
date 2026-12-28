@@ -1,0 +1,9 @@
+error[E0101]: a function of C has a parameter before `...`
+  at fail/extern_dots_behind_nothing.cb:5:17
+  |
+5 | extern func any(...) c.int
+  |                 ^^^ `...` stands behind at least one parameter
+  |
+note: the arguments that follow have no types in C: the function finds out from those before them how many there are, and what they are
+
+cb: found 1 error; run `cb explain E0101` to read more about it

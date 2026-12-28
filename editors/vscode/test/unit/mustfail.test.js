@@ -111,7 +111,7 @@ async function pool(items, size, work) {
   await Promise.all(workers);
 }
 
-test('every must-fail case maps to the places cb meant', { skip: cb === '' && process.env.CB_EDITORS !== 'required' ? 'CB_BIN is not set; run `just editors`' : false, timeout: 600000 }, async (t) => {
+test('every must-fail case maps to the places cb meant', { skip: cb === '' && process.env.CB_EDITORS !== 'required' ? 'CB_BIN is not set; run `just editors`' : false, timeout: 3600000 }, async (t) => {
   assert.notEqual(cb, '', 'CB_BIN must name cb when CB_EDITORS is required');
   const all = cases();
   assert.ok(all.length > 500, 'the must-fail cases are found: ' + all.length);

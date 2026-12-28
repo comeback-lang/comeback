@@ -74,14 +74,17 @@ func undefined(stderr string) (names []string, lines []string) {
 func notFound(program mir.Program, made []cObject, stderr string, on target.Target) []diag.Diagnostic {
 	names, lines := undefined(stderr)
 	diags := []diag.Diagnostic{}
+	told := map[source.Span]bool{}
 	for _, f := range program.Funcs {
-		if f.Extern == "" || f.Extern == mir.ThroughPointer || program.Packages[f.Pkg].Held {
+		// One with `...` stands there once for each list of types that is passed.
+		if f.Extern == "" || f.Extern == mir.ThroughPointer || program.Packages[f.Pkg].Held || told[f.Span] {
 			continue
 		}
 		for i, name := range names {
 			if name != f.Extern {
 				continue
 			}
+			told[f.Span] = true
 			word := source.Span{Start: f.Span.Start, End: f.Span.Start + len("extern")}
 			where := "in the C library"
 			linked := "with the C library of " + target.Or(on).Shown()
@@ -89,7 +92,7 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 				linked = "with musl, the C library of static programs"
 			}
 			for _, object := range made {
-				if object.file.Pkg == program.Owner(f.Pkg) {
+				if object.file.Text == "" && object.file.Pkg == program.Owner(f.Pkg) {
 					where = "in the C files of the package or in the C library"
 				}
 			}
@@ -142,6 +145,14 @@ func notFound(program mir.Program, made []cObject, stderr string, on target.Targ
 					}
 				}
 			} else {
+				for _, p := range program.Packages {
+					for _, whole := range p.Whole {
+						if whole == f.Extern {
+							d.Notes[1] = "the header `" + p.Header + "` holds `" + whole + "`, with its body, and belongs into one C file of the program: cb reads it for what it declares, and compiles no function of it that others may call"
+							d.Help = []string{"write a C file in the folder of the package that includes the header, which is all that it needs"}
+						}
+					}
+				}
 				d.Primary.Text += " as a function of C"
 				if f.Span.End-f.Span.Start < len("extern") {
 					d.Primary.Span = word
@@ -330,7 +341,7 @@ func asks(stderr string, library string, name string) bool {
 func inFiles(program mir.Program, made []cObject, f mir.Func, d diag.Diagnostic) diag.Diagnostic {
 	files, names, holders := []string{}, []string{}, []string{}
 	for _, object := range made {
-		if object.file.Pkg != f.Pkg {
+		if object.file.Text != "" || object.file.Pkg != f.Pkg {
 			continue
 		}
 		files = append(files, object.file.Name)

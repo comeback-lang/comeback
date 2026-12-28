@@ -1332,7 +1332,7 @@ func TestGoneFramesAreFound(t *testing.T) {
 
 // used says how much memory a program has, in KB, on each system.
 var used = map[string]string{
-	"linux": `extern func open(path unsafe.Pointer, flags c.int) c.int
+	"linux": `extern func open(path unsafe.Pointer, flags c.int, ...) c.int
 extern func read(file c.int, to unsafe.Pointer, n c.size_t) c.ssize_t
 extern func close(file c.int) c.int
 extern func sysconf(name c.int) c.long
