@@ -352,7 +352,7 @@ func Report(file source.File, diags []diag.Diagnostic, opts Options) string {
 	if opts.JSON {
 		digests = diag.Digests(file, diags)
 	}
-	for i, d := range diags {
+	for _, d := range diags {
 		switch {
 		case opts.JSON:
 			b.WriteString(diag.JSONWith(file, d, digests) + "\n")
@@ -361,15 +361,41 @@ func Report(file source.File, diags []diag.Diagnostic, opts Options) string {
 		default:
 			b.WriteString(diag.Render(file, d) + "\n")
 		}
-		if i == len(diags)-1 && !opts.JSON {
-			if len(diags) == 1 {
-				b.WriteString("cb: found 1 error; run `cb explain " + diags[0].Code + "` to read more about it\n")
-			} else {
-				b.WriteString("cb: found " + strconv.Itoa(len(diags)) + " errors; run `cb explain " + diags[0].Code + "` to read more about the first\n")
-			}
-		}
+	}
+	if !opts.JSON {
+		b.WriteString("cb: found " + counted(diags) + "\n")
 	}
 	return b.String()
+}
+
+// counted says how many errors and warnings there are, and where the first is explained.
+func counted(diags []diag.Diagnostic) string {
+	errors, warnings := 0, 0
+	for _, d := range diags {
+		if d.Warning {
+			warnings++
+		} else {
+			errors++
+		}
+	}
+	several := func(count int, word string) string {
+		if count == 1 {
+			return "1 " + word
+		}
+		return strconv.Itoa(count) + " " + word + "s"
+	}
+	text := several(errors, "error")
+	switch {
+	case errors == 0:
+		text = several(warnings, "warning")
+	case warnings > 0:
+		text += " and " + several(warnings, "warning")
+	}
+	text += "; run `cb explain " + diags[0].Code + "` to read more about "
+	if len(diags) == 1 {
+		return text + "it"
+	}
+	return text + "the first"
 }
 
 // DefaultOutput returns where the executable of a program goes when no output is named:
@@ -478,10 +504,10 @@ func Build(opts Options) (string, bool) {
 		return Report(file, fileError("cannot create a directory for temporary files", err), opts), false
 	}
 	file, diags = link(opts, apart, file, how, ir, filepath.Join(dir, DefaultOutput(opts.Source)), output)
-	if err := host.RemoveAll(dir); err != nil && len(diags) == 0 {
+	if err := host.RemoveAll(dir); err != nil && !diag.Failed(diags) {
 		diags = fileError("cannot remove the temporary directory `"+dir+"`", err)
 	}
-	return Report(file, diags, opts), len(diags) == 0
+	return Report(file, diags, opts), !diag.Failed(diags)
 }
 
 // traced reports whether a program for a target has debug line information. On WebAssembly
@@ -626,7 +652,7 @@ func manifest(opts Options, ir string, output string, libraries []mir.Library) [
 // what the checks of the stack leave for it.
 // temporary is the path of the files that go between, without an extension. A function
 // of C that the program declares and the linker does not find is reported where the
-// program declares it. file has the files of the program, and what is returned those that a message is shown
+// program declares it, and so is a warning of the linker, which is returned beside the program. file has the files of the program, and what is returned those that a message is shown
 // against, C files among them.
 func link(opts Options, program mir.Program, file source.File, how emit.Options, ir string, temporary string, output string) (source.File, []diag.Diagnostic) {
 	if opts.EmitLL {
@@ -737,7 +763,7 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		}
 		return file, wrong
 	}
-	return file, []diag.Diagnostic{}
+	return file, warned(program, out.Stderr)
 }
 
 // mostRounds is how often a program is emitted and compiled at the most. The sizes only
@@ -898,6 +924,11 @@ func Run(opts Options, args []string) (int, string) {
 			stderr += "cb run: cannot remove the temporary directory " + dir + ": " + err.Error() + "\n"
 		}
 		return 1, stderr
+	}
+	if stderr != "" {
+		// A warning stands before what the program writes.
+		host.Stderr(stderr)
+		stderr = ""
 	}
 	out, err := host.RunInherit(opts.Output, args)
 	if rmErr := host.RemoveAll(dir); rmErr != nil {

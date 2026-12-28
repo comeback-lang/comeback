@@ -403,7 +403,13 @@ func TestExplain(t *testing.T) {
 			t.Errorf("cb explain %q: code %d, stdout %q", spelling, got.Code, got.Stdout)
 		}
 	}
-	for _, unknown := range []string{"E9999", "hello", "E12345", ""} {
+	want = Run([]string{"explain", "W0301"}).Stdout
+	for _, spelling := range []string{"w0301", "W301", "w301"} {
+		if got := Run([]string{"explain", spelling}); got.Code != ExitOK || got.Stdout != want || !strings.HasPrefix(want, "W0301: ") {
+			t.Errorf("cb explain %q: code %d, stdout %q", spelling, got.Code, got.Stdout)
+		}
+	}
+	for _, unknown := range []string{"E9999", "W9999", "hello", "E12345", "WE301", ""} {
 		res := Run([]string{"explain", unknown})
 		if res.Code != ExitUsage || res.Stdout != "" || !strings.Contains(res.Stderr, "there is no diagnostic code") {
 			t.Errorf("cb explain %q: code %d, stderr %q", unknown, res.Code, res.Stderr)

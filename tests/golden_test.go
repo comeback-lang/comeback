@@ -136,7 +136,8 @@ var errorHeader = regexp.MustCompile(`(?m)^error\[(E\d{4})\]: `)
 
 // TestEveryCodeHasAFailCase requires a must-fail case for every diagnostic code that a
 // source file can cause. The codes E0300 to E0399 are about the machine, not the program
-// (a missing clang, a file that cannot be read); they are tested with the build driver.
+// (a missing clang, a file that cannot be read); they are tested with the build driver. A warning, whose
+// code starts with a W, comes from a program that is right.
 func TestEveryCodeHasAFailCase(t *testing.T) {
 	paths, err := filepath.Glob("fail/*.err")
 	if err != nil {
@@ -168,7 +169,7 @@ func TestEveryCodeHasAFailCase(t *testing.T) {
 		}
 	}
 	for _, entry := range diag.Catalog() {
-		if (entry.Code < "E0300" || entry.Code >= "E0400") && !seen[entry.Code] {
+		if strings.HasPrefix(entry.Code, "E") && (entry.Code < "E0300" || entry.Code >= "E0400") && !seen[entry.Code] {
 			t.Errorf("no case under tests/fail produces %s (%s)", entry.Code, entry.Title)
 		}
 	}

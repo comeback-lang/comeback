@@ -578,9 +578,13 @@ func runExplain(args []string) Result {
 	return Result{Code: ExitOK, Stdout: text}
 }
 
-// normalizeCode accepts a code the way people type it: e0201, E201 or 201 for E0201.
+// normalizeCode accepts a code the way people type it: e0201, E201 or 201 for E0201, and w301 for W0301.
 func normalizeCode(text string) string {
-	digits := strings.TrimLeft(strings.ToUpper(strings.TrimSpace(text)), "E")
+	letter, digits := "E", strings.ToUpper(strings.TrimSpace(text))
+	if strings.HasPrefix(digits, "W") {
+		letter = "W"
+	}
+	digits = strings.TrimLeft(digits, letter)
 	if digits == "" || len(digits) > 4 {
 		return text
 	}
@@ -589,5 +593,5 @@ func normalizeCode(text string) string {
 			return text
 		}
 	}
-	return "E" + strings.Repeat("0", 4-len(digits)) + digits
+	return letter + strings.Repeat("0", 4-len(digits)) + digits
 }

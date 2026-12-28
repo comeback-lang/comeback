@@ -45,6 +45,26 @@ type Diagnostic struct {
 	// the problem is: what a name means there decides what the help may name. It is no part
 	// of what is shown.
 	HelpAt source.Span
+	// Warning is set for what does not stop a build. Its code starts with a W.
+	Warning bool
+}
+
+// kind is the word that a message starts with.
+func (d Diagnostic) kind() string {
+	if d.Warning {
+		return "warning"
+	}
+	return "error"
+}
+
+// Failed reports whether one of some diagnostics is an error, and not a warning.
+func Failed(diags []Diagnostic) bool {
+	for _, d := range diags {
+		if !d.Warning {
+			return true
+		}
+	}
+	return false
 }
 
 // Sort orders diagnostics by where they point, keeping those without a place first and
@@ -99,6 +119,7 @@ func RenderColor(file source.File, d Diagnostic) string {
 // The styles of the colored form, as ANSI escape sequences.
 const (
 	styleError = "\x1b[1;31m" // the word error with its code, and the marks of the primary place
+	styleWarn  = "\x1b[1;33m" // the same of a warning
 	styleBold  = "\x1b[1m"    // the headline, and the words note and help
 	styleFrame = "\x1b[34m"   // line numbers, the gutter and the location
 	styleOther = "\x1b[36m"   // the marks of related places
@@ -158,7 +179,11 @@ func excerpts(file source.File, d Diagnostic) []excerpt {
 
 func render(file source.File, d Diagnostic, color bool) string {
 	var b strings.Builder
-	b.WriteString(paint(color, styleError, "error["+d.Code+"]") + paint(color, styleBold, ": "+d.Message) + "\n")
+	strong := styleError
+	if d.Warning {
+		strong = styleWarn
+	}
+	b.WriteString(paint(color, strong, d.kind()+"["+d.Code+"]") + paint(color, styleBold, ": "+d.Message) + "\n")
 
 	// One gutter width for the whole diagnostic: the widest line number it shows.
 	shown := []excerpt{}
@@ -193,7 +218,7 @@ func render(file source.File, d Diagnostic, color bool) string {
 	blank := paint(color, styleFrame, strings.Repeat(" ", gutter)+" |")
 
 	for _, e := range shown {
-		renderSource(&b, e, gutter, color)
+		renderSource(&b, e, gutter, color, strong)
 	}
 	if len(shown) > 0 && len(d.Notes)+len(d.Help)+len(d.Fixes) > 0 {
 		b.WriteString(blank + "\n")
@@ -360,8 +385,8 @@ func spanMarks(file source.File, start int, end int, added bool) []mark {
 }
 
 // renderSource writes what a message shows of one file: the line that names the place,
-// and the lines of source with their marks.
-func renderSource(b *strings.Builder, e excerpt, gutter int, color bool) {
+// and the lines of source with their marks. strong is the style of the marks of the primary place.
+func renderSource(b *strings.Builder, e excerpt, gutter int, color bool, strong string) {
 	file, marks := e.part, e.marks
 	line, column := file.Position(e.at)
 	b.WriteString("  " + paint(color, styleFrame, "at") + " " + file.Path + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(column) + "\n")
@@ -399,7 +424,7 @@ func renderSource(b *strings.Builder, e excerpt, gutter int, color bool) {
 		m = moved(m, shift, limit)
 		symbol, style := "~", styleOther
 		if m.primary {
-			symbol, style = "^", styleError
+			symbol, style = "^", strong
 		}
 		text := strings.Repeat(symbol, m.width)
 		if m.text != "" {
@@ -590,7 +615,7 @@ func Digests(file source.File, diags []Diagnostic) map[int]string {
 // writes many diagnostics.
 func JSONWith(file source.File, d Diagnostic, digests map[int]string) string {
 	var b strings.Builder
-	b.WriteString(`{"severity":"error","code":` + quote(d.Code) + `,"message":` + quote(d.Message))
+	b.WriteString(`{"severity":` + quote(d.kind()) + `,"code":` + quote(d.Code) + `,"message":` + quote(d.Message))
 	if !d.Unlocated {
 		b.WriteString(`,"file":` + quote(file.Part(d.Primary.Span.Start).Path))
 		b.WriteString(`,"primary":` + labelJSON(file, d.Primary.Span, d.Primary.Text, digests))

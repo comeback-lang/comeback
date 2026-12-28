@@ -263,6 +263,57 @@ func inFiles(program mir.Program, made []cObject, f mir.Func, d diag.Diagnostic)
 	return d
 }
 
+// warned returns a warning for each function of C that the program declares and the linker warns of, at
+// the declaration, with the words of the linker. The C library of Linux has such words for functions
+// that nobody should call any more, and GNU ld repeats them:
+//
+//	main.cb:12:(.text+0x5): warning: the use of `tmpnam' is dangerous, better use `mkstemp'
+//
+// A warning that is about no function of the program is left out: it is about how the machine was
+// installed, or about a library.
+func warned(program mir.Program, stderr string) []diag.Diagnostic {
+	diags := []diag.Diagnostic{}
+	for _, f := range program.Funcs {
+		if f.Extern == "" || program.Packages[f.Pkg].Held {
+			continue
+		}
+		for _, line := range strings.Split(stderr, "\n") {
+			_, said, is := strings.Cut(strings.TrimRight(line, " \t\r"), "warning: ")
+			if !is || warnedOf(said) != f.Extern {
+				continue
+			}
+			diags = append(diags, diag.Diagnostic{
+				Code:    diag.LinkerWarns,
+				Warning: true,
+				Message: "the linker warns of the C function `" + f.Extern + "`",
+				Primary: diag.Label{Span: f.Span, Text: "declared here, and called by the program"},
+				Related: []diag.Label{},
+				Notes: []string{
+					"the linker said: " + said,
+					"the program was built. The words come from the C library, and cb cannot tell whether the program calls the function in a way that is safe",
+				},
+			})
+			break
+		}
+	}
+	return diags
+}
+
+// warnedOf returns the function that a warning of the linker is about: the first name in quotes, or the
+// first word where nothing is quoted. A second name is what to call in its place.
+func warnedOf(said string) string {
+	at := strings.IndexAny(said, "`'")
+	if at < 0 {
+		word, _, _ := strings.Cut(said, " ")
+		return word
+	}
+	name := said[at+1:]
+	if end := strings.IndexAny(name, "`'"); end >= 0 {
+		name = name[:end]
+	}
+	return name
+}
+
 // mismatch is one function that the linker of WebAssembly found with two signatures:
 // the one the program calls it with, and the one the C library defines it with.
 type mismatch struct {

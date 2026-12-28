@@ -229,6 +229,9 @@ const (
 	SelectBreak           = "E1604"
 	SelectCase            = "E1605"
 	OfOneGoroutine        = "E1606"
+
+	// What does not stop a build.
+	LinkerWarns = "W0301"
 )
 
 // Entry is the long explanation of one code, as `cb explain` prints it.
@@ -8890,6 +8893,27 @@ Let a lock hold the value. It lends it to one goroutine at a time, and can be sh
 A cell hides what it holds: who writes a type with an unsafe.Cell[T] sees to it that one
 goroutine at a time reaches the T, and may then declare the type parameter as T unshared.
 That is what sync.Mutex does.
+`},
+	{LinkerWarns, "the linker warns of a function of C", `
+This is a warning: the program was built, and it can be run.
+
+A C library can give a function some words that the linker repeats to everyone who calls
+it. The one of Linux does for functions that cannot be called safely, that are gone from
+the standards, or that always fail on this system.
+
+Example:
+
+    extern func tmpnam(name unsafe.Ptr[c.char]) unsafe.Ptr[c.char]
+
+The linker says that the use of tmpnam is dangerous: another program can create the file
+between the moment in which its name is made and the one in which it is opened. It names
+mkstemp, which makes the name and the file at once.
+
+The compiler knows nothing of the function but its declaration, so it shows the words as
+they are, at the declaration. A program that needs the function all the same is right to
+keep it.
+
+A warning of the linker that is about no function of the program is not shown.
 `},
 }
 
