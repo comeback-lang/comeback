@@ -7081,6 +7081,13 @@ others with that of the package:
 
 The functions of a C file are called by the package that the file is compiled with. Another
 package that means one of them imports that package, and does not declare the function.
+
+Neither do the libraries that are loaded with a program get what its C files define: one of
+them may have the name for something else. A few are made to ask the program for a function
+or a variable, as flex does for yylex, and glibc for the text that --version prints. The
+definition says so then:
+
+    __attribute__((visibility("default"))) const char *argp_program_version = "calc 1.2";
 `},
 	{CFileNotTaken, "a C file that cannot be part of its package", `
 Every file whose name ends in .c in the directory of a package is compiled with it, and is a

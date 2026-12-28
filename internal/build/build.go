@@ -751,6 +751,9 @@ func link(opts Options, program mir.Program, file source.File, how emit.Options,
 		if missing := missingForWASI(opts, clang); len(missing) > 0 {
 			return file, missing
 		}
+		if file, kept := keptFrom(file, made, out.Stderr); len(kept) > 0 {
+			return file, kept
+		}
 		if missing := noLibrary(opts, clang, both, program, out.Stderr); len(missing) > 0 {
 			return file, missing
 		}

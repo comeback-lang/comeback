@@ -14,6 +14,7 @@ import (
 type names struct {
 	defines []defined
 	asks    []string
+	may     []string // what it asks for if it is there: no linker looks into an archive for one of these
 }
 
 // defined is a name that an object file defines, and weak says that another definition goes before it.
@@ -33,7 +34,7 @@ func namesOf(object string) names {
 	case strings.HasPrefix(object, "\x00asm"):
 		return b.module()
 	}
-	return names{defines: []defined{}, asks: []string{}}
+	return names{defines: []defined{}, asks: []string{}, may: []string{}}
 }
 
 // bin reads numbers and names out of a file. What lies behind the end of the file reads as zero.
@@ -78,7 +79,7 @@ func (b bin) name(at int) string {
 // elf reads the table of names of an object file for Linux.
 func (b bin) elf() names {
 	const section, symbol, isTable = 64, 24, 2
-	out := names{defines: []defined{}, asks: []string{}}
+	out := names{defines: []defined{}, asks: []string{}, may: []string{}}
 	sections := b.number(0x28, 8)
 	count := b.number(0x3c, 2)
 	if count == 0 {
@@ -97,6 +98,8 @@ func (b bin) elf() names {
 			binding := b.number(at+4, 1) >> 4 // 0 for a name of the file alone, 2 for a weak one
 			switch {
 			case binding == 0 || name == "":
+			case b.number(at+6, 2) == 0 && binding == 2:
+				out.may = append(out.may, name)
 			case b.number(at+6, 2) == 0:
 				out.asks = append(out.asks, name)
 			default:
@@ -110,7 +113,7 @@ func (b bin) elf() names {
 // machO reads the table of names of an object file for macOS, where a `_` stands before every name of C.
 func (b bin) machO() names {
 	const symbol, isTable = 16, 2
-	out := names{defines: []defined{}, asks: []string{}}
+	out := names{defines: []defined{}, asks: []string{}, may: []string{}}
 	at := 32
 	for left := b.number(16, 4); left > 0 && at < len(b.text); left-- {
 		if b.number(at, 4) == isTable {
@@ -122,6 +125,8 @@ func (b bin) machO() names {
 				outside, section := kind&1 != 0 && kind&0xe0 == 0, kind&0x0e
 				switch {
 				case !outside || name == "":
+				case section == 0 && b.number(entry+8, 8) == 0 && b.number(entry+6, 2)&0x40 != 0:
+					out.may = append(out.may, name)
 				case section == 0 && b.number(entry+8, 8) == 0:
 					out.asks = append(out.asks, name)
 				default:
@@ -160,7 +165,7 @@ func (b *bin) word() string {
 // `linking`, has them all, and one that is only asked for may be named by its import alone.
 func (b bin) module() names {
 	const isOwn, isImport, isList = 0, 2, 8
-	out := names{defines: []defined{}, asks: []string{}}
+	out := names{defines: []defined{}, asks: []string{}, may: []string{}}
 	functions, globals, tables, tags := []string{}, []string{}, []string{}, []string{}
 	b.at = 8
 	for b.at < len(b.text) {
@@ -255,6 +260,8 @@ func (b *bin) symbol(out *names, functions []string, globals []string, tables []
 	}
 	switch {
 	case flags&isLocal != 0 || name == "":
+	case flags&isAsked != 0 && flags&isWeak != 0:
+		out.may = append(out.may, name)
 	case flags&isAsked != 0:
 		out.asks = append(out.asks, name)
 	default:
@@ -320,6 +327,12 @@ func reachedFrom(archive string, asked []string, own map[string]bool) map[string
 				found[name] = reached{by: next[i], asks: true}
 			}
 			next = append(next, name)
+		}
+		for _, name := range parts[part].may {
+			// It takes this one where the program has it.
+			if !found[name].asks {
+				found[name] = reached{by: next[i], asks: true}
+			}
 		}
 		for _, d := range parts[part].defines {
 			if _, known := found[d.name]; known || d.weak && !strings.HasPrefix(d.name, "_") {

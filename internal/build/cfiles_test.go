@@ -251,7 +251,7 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 	if !reflect.DeepEqual(read.symbols, symbols) {
 		t.Errorf("symbols:\n got %+v\nwant %+v", read.symbols, symbols)
 	}
-	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"printf", "(ptr, ...) -> i32", "", false}}; !reflect.DeepEqual(read.uses, uses) {
+	if uses := []cSymbol{{name: "away"}, {name: "other"}, {"inlined", "(i32) -> i32", "", false}, {"printf", "(ptr, ...) -> i32", "", false}}; !reflect.DeepEqual(read.uses, uses) {
 		t.Errorf("uses:\n got %+v\nwant %+v", read.uses, uses)
 	}
 	if read.assembly || read.options {
@@ -263,6 +263,7 @@ declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg) #2
 	}
 	for _, line := range []string{
 		`module asm ".incbin \22/etc/passwd\22"`,
+		`module asm(target_features: "+cmov,+cx8", target_cpu: "x86-64")`,
 		`  call void asm sideeffect "nop", "~{dirflag}"() #3, !srcloc !6`,
 		`  %2 = call i32 asm "movl $1, $0", "=r,r"(i32 %1) #3`,
 		`  callbr void asm sideeffect "", ""()`,
@@ -361,6 +362,16 @@ func TestNamedLater(t *testing.T) {
 	}
 }
 
+// TestInTexts finds a name that assembly asks for.
+func TestInTexts(t *testing.T) {
+	text := "int f(void);\nchar q = '\"'; __asm__(\".globl tramp\\ntramp: jmp a_impl\\n\"); int g(void) { return f(); } const char *s = \"a\\\"f2\";\n"
+	for name, want := range map[string]bool{"tramp": true, "a_impl": true, "impl": false, "f": false, "g": false, "jmp": true, "f2": true, "amp": false} {
+		if got := inTexts(text, name); got != want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
 // TestTakenFrom finds the names that a C file takes from a header of the system, and leaves out those
 // that a header of the program or the file itself declares, also where a pragma has clang take the header
 // for one of the system.
@@ -379,6 +390,11 @@ extern int own(int n);
 extern int sscanf (const char *s, ...) __asm__ ("" "__isoc99_sscanf") ;
 extern int abs (int __x) __attribute__ ((__nothrow__ ));
 extern char *stdout_name; extern int own_name;
+extern int (tolower) (int c);
+extern int
+ (toupper)
+ (int c); extern int split
+ (int c);
 extern int field (int environ, int other);
 struct state { int state; char state2[4]; } ; enum { state3 = '(' , state4 = '\"' };
 static __inline int body (void) { return own(3) + state; }
@@ -398,7 +414,7 @@ int f(int n) { return abs(n) + own(n) + other(n); }
 `
 	text = strings.ReplaceAll(text, "\"/p/", "\""+root+"/")
 	uses := []cSymbol{}
-	for _, name := range []string{"abs", "own", "other", "__isoc99_sscanf"} {
+	for _, name := range []string{"abs", "own", "other", "__isoc99_sscanf", "tolower", "toupper", "split"} {
 		uses = append(uses, cSymbol{name: name, form: "(i32) -> i32"})
 	}
 	uses = append(uses, cSymbol{name: "signal", form: "(i32, ptr) -> ptr"})
@@ -406,7 +422,7 @@ int f(int n) { return abs(n) + own(n) + other(n); }
 		uses = append(uses, cSymbol{name: name})
 	}
 	from := []string{root + "/a.c", "/usr/include/stdlib.h", root + "/a.h", root + "/q\".h"}
-	if got, want := takenFrom(mir.Program{Root: root}, text, from, uses), []string{"__isoc99_sscanf", "abs", "stdout_name", "state5", "state6", "signal"}; !reflect.DeepEqual(got, want) {
+	if got, want := takenFrom(mir.Program{Root: root}, text, from, uses), []string{"__isoc99_sscanf", "abs", "stdout_name", "tolower", "toupper", "split", "state5", "state6", "signal"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

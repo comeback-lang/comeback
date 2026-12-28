@@ -18,6 +18,9 @@ const testsDir = path.resolve(__dirname, '../../../../tests');
 // The must-fail cases that are libraries: cb build refuses them as not programs, and cb
 // check accepts them (tests/check_test.go lists the same).
 const libraries = new Set(['not_main_package.cb']);
+// What clang, the linker, or a look at what clang made of a C file finds: cb check runs none of
+// them, and accepts the package (tests/check_test.go lists the same).
+const foundByClang = new Set(['E0308', 'E0309', 'E1115', 'E1116', 'E1117', 'E1118']);
 const cb = process.env.CB_BIN ? path.resolve(process.env.CB_BIN) : '';
 
 // cases lists the must-fail cases as the golden tests find them: a .cb file, or a
@@ -30,12 +33,19 @@ function cases() {
     if (entry.isDirectory()) {
       const listed = readOr(path.join(testsDir, source, 'target'));
       const targets = listed === null ? [source] : lines(listed).map((line) => path.join(source, line));
-      found.push({ name: entry.name, targets, flags: words(readOr(path.join(testsDir, source, 'expect.flags'))) });
+      found.push({ name: entry.name, targets, flags: words(readOr(path.join(testsDir, source, 'expect.flags'))), accepted: onlyByClang(path.join(source, 'expect.err')) });
     } else if (entry.name.endsWith('.cb')) {
-      found.push({ name: entry.name, targets: [source], flags: words(readOr(path.join(testsDir, source.replace(/\.cb$/, '.flags')))) });
+      found.push({ name: entry.name, targets: [source], flags: words(readOr(path.join(testsDir, source.replace(/\.cb$/, '.flags')))), accepted: onlyByClang(source.replace(/\.cb$/, '.err')) });
     }
   }
   return found;
+}
+
+// onlyByClang reports whether every error of a case is found after cb check has done its work.
+function onlyByClang(expected) {
+  const text = readOr(path.join(testsDir, expected));
+  const codes = text === null ? [] : [...text.matchAll(/^error\[(E[0-9]{4})\]/gm)].map((m) => m[1]);
+  return codes.length > 0 && codes.every((code) => foundByClang.has(code));
 }
 
 function readOr(file) {
@@ -110,13 +120,18 @@ test('every must-fail case maps to the places cb meant', { skip: cb === '' && pr
       return null;
     }
   };
-  const counts = { cases: 0, diagnostics: 0, related: 0, held: 0, fixes: 0, outsideAscii: 0 };
+  const counts = { cases: 0, diagnostics: 0, related: 0, held: 0, fixes: 0, outsideAscii: 0, accepted: 0 };
   const failures = [];
   await pool(all, 8, async (c) => {
     const result = await runner.run(cb, ['check', '--diagnostics=json', ...c.flags, ...c.targets], { cwd: testsDir });
     try {
       if (libraries.has(c.name)) {
         assert.deepEqual([result.code, result.stderr], [0, ''], 'cb check accepts a library');
+        return;
+      }
+      if (c.accepted) {
+        assert.deepEqual([result.code, result.stderr], [0, ''], 'cb check accepts what only clang refuses');
+        counts.accepted++;
         return;
       }
       assert.equal(result.code, 1, 'cb check fails');

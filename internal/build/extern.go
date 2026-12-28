@@ -218,6 +218,46 @@ func neededByC(program mir.Program, file source.File, made []cObject, stderr str
 	return files.file, diags
 }
 
+// keptFrom reports a function or a variable of a C file that a library asks the program for, as `libfl`
+// does for `yylex`: what a C file defines is kept from the libraries that are loaded with the program,
+// unless it says otherwise. The linkers of Linux write:
+//
+//	/usr/bin/ld: program: hidden symbol `yylex' in a.o is referenced by DSO
+func keptFrom(file source.File, made []cObject, stderr string) (source.File, []diag.Diagnostic) {
+	files := pages{file: file}
+	diags := []diag.Diagnostic{}
+	for _, line := range strings.Split(stderr, "\n") {
+		_, behind, is := strings.Cut(line, " symbol ")
+		if !is || !strings.Contains(line, "is referenced by DSO") {
+			continue
+		}
+		name := strings.TrimLeft(behind, "`'\"")
+		if end := strings.IndexAny(name, "`'\" :"); end >= 0 {
+			name = name[:end]
+		}
+		for _, object := range made {
+			for _, s := range object.symbols {
+				if s.name != name {
+					continue
+				}
+				d := diag.Diagnostic{
+					Code:    diag.CSymbolTwice,
+					Message: "a library that is loaded with the program asks for `" + name + "`, which the C file `" + object.file.Shown + "` keeps for the program",
+					Primary: diag.Label{Text: "defined here for the program alone"},
+					Related: []diag.Label{},
+					Notes: []string{
+						"what a C file defines is not shown to the libraries that are loaded with the program: one of them may have the name for something else, and would write to a variable of the program or call its function",
+						"the linker said: " + strings.TrimSpace(line),
+					},
+					Help: []string{"where the library is meant to have it, say so in front of the definition: `__attribute__((visibility(\"default\")))`"},
+				}
+				diags = append(diags, files.located(object.file, name, d))
+			}
+		}
+	}
+	return files.file, diags
+}
+
 // asks reports whether a linker says that a library asks for a name that it did not find. GNU ld names the
 // member of the library on the line, or on one before it, for a function and all that it asks for;
 // lld and the linker of macOS name it on the lines that follow.

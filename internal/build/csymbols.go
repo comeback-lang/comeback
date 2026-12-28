@@ -65,7 +65,7 @@ func readIR(ir string, system string) cRead {
 			functions[s.name] = s
 			switch {
 			case s.name == "" || strings.HasPrefix(s.name, "llvm."):
-			case declares:
+			case declares || linkage.elsewhere:
 				read.uses = append(read.uses, s)
 			case !linkage.hidden:
 				read.symbols = append(read.symbols, s)
@@ -87,7 +87,7 @@ func readIR(ir string, system string) cRead {
 				}
 			}
 		case 'm':
-			read.assembly = read.assembly || strings.HasPrefix(line, "module asm ")
+			read.assembly = read.assembly || strings.HasPrefix(line, "module asm ") || strings.HasPrefix(line, "module asm(")
 		case ' ':
 			read.assembly = read.assembly || strings.Contains(line, " asm ") && callsAssembly(line)
 		case '!':
@@ -140,7 +140,7 @@ func callsAssembly(line string) bool {
 // linkage says how far a name of the IR reaches.
 type linkage struct {
 	hidden    bool // no other file has it
-	elsewhere bool // another file defines it
+	elsewhere bool // another file defines it, also where this one has a copy to look at
 	weak      bool // another file may define it as well, and goes before this one
 }
 
@@ -148,9 +148,9 @@ type linkage struct {
 func linkageOf(words string) linkage {
 	word, _, _ := strings.Cut(words, " ")
 	switch word {
-	case "internal", "private", "available_externally":
+	case "internal", "private":
 		return linkage{hidden: true}
-	case "external", "extern_weak":
+	case "external", "extern_weak", "available_externally":
 		return linkage{elsewhere: true}
 	case "weak", "weak_odr", "linkonce", "linkonce_odr", "common":
 		return linkage{weak: true}
@@ -403,20 +403,68 @@ func unlisted(text string) ([]cSymbol, []string, []string) {
 
 // writtenBy returns the names that an object asks for where the IR it was made of has none of them: clang
 // calls these functions of the system by itself. `rint` is an instruction of the IR, and a call where the
-// processor has none for it. `puts` comes for a `printf`, and `wcslen` for a loop.
-func writtenBy(object string, read cRead) []string {
+// processor has none for it. `puts` comes for a `printf`, and `wcslen` for a loop. A name that assembly
+// asks for is none of these: it stands in a text of the file, whose includes are expanded in text.
+func writtenBy(object names, read cRead, text string) []string {
 	known := map[string]bool{}
 	for _, s := range read.uses {
 		known[s.name] = true
 	}
 	written := []string{}
-	for _, name := range namesOf(object).asks {
-		if !known[name] {
+	for _, name := range object.asks {
+		if !known[name] && !(read.assembly && inTexts(text, name)) {
 			known[name] = true
 			written = append(written, name)
 		}
 	}
 	return written
+}
+
+// inTexts reports whether a name stands in a text between quotes, as in `__asm__("jmp name")`.
+func inTexts(text string, name string) bool {
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\'' {
+			i += closing(text[i+1:], '\'') + 1
+		} else if text[i] == '"' {
+			length := closing(text[i+1:], '"')
+			quoted := text[i+1 : i+1+length]
+			for from := 0; ; {
+				at := strings.Index(quoted[from:], name)
+				if at < 0 {
+					break
+				}
+				at += from
+				from = at + len(name)
+				if (at == 0 || !isWordByte(quoted[at-1]) || quoted[at-1] == 'n' || quoted[at-1] == 't') && (from == len(quoted) || !isWordByte(quoted[from])) {
+					// The letter before it may belong to `\n` or to `\t`.
+					return true
+				}
+			}
+			i += length + 1
+		}
+	}
+	return false
+}
+
+// joinedSymbols returns what a C file defines for the whole program, with the names that its assembly
+// defines, which only the object has.
+func joinedSymbols(read cRead, object names) []cSymbol {
+	symbols := []cSymbol{}
+	symbols = append(symbols, read.symbols...)
+	if !read.assembly {
+		return symbols
+	}
+	known := map[string]bool{}
+	for _, s := range read.symbols {
+		known[s.name] = true
+	}
+	for _, d := range object.defines {
+		if !known[d.name] {
+			known[d.name] = true
+			symbols = append(symbols, cSymbol{name: d.name, form: unknownForm, weak: d.weak})
+		}
+	}
+	return symbols
 }
 
 // takenFrom returns the names among those that a C file uses which a header outside of the program
@@ -478,7 +526,7 @@ func takenFrom(program mir.Program, text string, from []string, uses []cSymbol) 
 					i++
 				}
 				name := line[start : i+1]
-				call := strings.HasPrefix(strings.TrimLeft(line[i+1:], " "), "(")
+				call := calledAt(line, start, text[at-end-1+i+1:])
 				if asked[name] && functions[name] == call && open.declares(call) {
 					taken = append(taken, name)
 					asked[name] = false
@@ -490,6 +538,19 @@ func takenFrom(program mir.Program, text string, from []string, uses []cSymbol) 
 		}
 	}
 	return taken
+}
+
+// calledAt reports whether the bracket of the parameters stands behind a name that starts at a place of a
+// line: `int name(int)`, and `int (name)(int)`, which keeps a macro of that name away. behind is the text
+// that follows the name, on this line and the next ones.
+func calledAt(line string, start int, behind string) bool {
+	behind = strings.TrimLeft(behind, " \t\n")
+	if strings.HasSuffix(strings.TrimRight(line[:start], " \t"), "(") {
+		if rest, closed := strings.CutPrefix(behind, ")"); closed {
+			behind = strings.TrimLeft(rest, " \t\n")
+		}
+	}
+	return strings.HasPrefix(behind, "(")
 }
 
 // brackets says in which brackets a place of a C header stands, so that the declaration of a function or
@@ -658,9 +719,11 @@ var insteadOf = []written{
 }
 
 // unasked has the functions of the C library that the machine code of a program calls where nothing in
-// its IR names them, and in the second part what the scheduler of goroutines uses.
-var unasked = []string{"memcpy", "memmove", "memset", "memcmp", "bcmp", "bzero", "strlen", "fmod", "fmodf", "pow", "powf", "sqrt", "sqrtf", "floor", "ceil", "trunc", "round", "exp", "log", "sin", "cos", "abort", "memset_pattern16",
-	"usleep", "sched_yield", "sched_getaffinity", "sysconf", "clock_gettime", "open", "read", "close", "munmap",
+// its IR names them.
+var unasked = []string{"memcpy", "memmove", "memset", "memcmp", "bcmp", "bzero", "strlen", "fmod", "fmodf", "pow", "powf", "sqrt", "sqrtf", "floor", "ceil", "trunc", "round", "exp", "log", "sin", "cos", "abort", "memset_pattern16"}
+
+// scheduled has what the scheduler of goroutines uses, on the systems where there are threads.
+var scheduled = []string{"usleep", "sched_yield", "sched_getaffinity", "sysconf", "clock_gettime", "open", "read", "close", "munmap",
 	"madvise", "pthread_mutex_init", "pthread_cond_init", "pthread_cond_wait", "pthread_cond_signal", "stdout", "__stdoutp"}
 
 // inAnyProgram returns the names of the C library that some program uses without a word of it in its
@@ -672,7 +735,10 @@ func inAnyProgram(on target.Target) []string {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	return joined(unasked, names)
+	if target.Or(on).WASI {
+		return joined(unasked, names)
+	}
+	return joined(unasked, scheduled, names)
 }
 
 // disagreements reports where the C files of a program and the rest of it do not fit together. A name
@@ -919,7 +985,35 @@ func reserved(opts Options, clang toolchain.Clang, musl toolchain.Musl, made []c
 			own[s.name] = true
 		}
 	}
-	found = reachedFrom(text, all, own)
+	found = map[string]reached{}
+	unwinder := []string{}
+	for _, name := range []string{"libgcc_eh.a", "libgcc.a"} {
+		// A static program has these two of gcc as well, for its panics and its numbers, and they ask the C
+		// library for more.
+		switch {
+		case musl.Libraries != "":
+			unwinder = append(unwinder, filepath.Join(musl.Unwinder, name))
+		case musl.Own:
+			unwinder = append(unwinder, clang.FileOf(name))
+		}
+	}
+	for _, path := range unwinder {
+		archive, err := host.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		for name, part := range reachedFrom(archive, all, own) {
+			if part.asks {
+				found[name] = part
+			}
+		}
+	}
+	for _, name := range sortedNames(found) {
+		all = append(all, name)
+	}
+	for name, part := range reachedFrom(text, all, own) {
+		found[name] = part
+	}
 	for _, object := range made {
 		for _, s := range object.symbols {
 			if _, known := found[s.name]; !known && strings.HasPrefix(s.name, "_") && inArchive(text, s.name) {
@@ -928,6 +1022,15 @@ func reserved(opts Options, clang toolchain.Clang, musl toolchain.Musl, made []c
 		}
 	}
 	return found
+}
+
+func sortedNames(found map[string]reached) []string {
+	names := []string{}
+	for name := range found {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // inArchive reports whether an archive defines a name.

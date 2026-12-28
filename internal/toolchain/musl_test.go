@@ -86,6 +86,7 @@ func TestFindMusl(t *testing.T) {
 
 // TestOwnMusl: on a machine whose C library is musl, clang is left to find everything.
 func TestOwnMusl(t *testing.T) {
+	t.Setenv(MuslVariable, "")
 	alpine := Clang{Path: "none", Report: "Alpine clang version 22.1.8\nTarget: x86_64-alpine-linux-musl\nThread model: posix\n"}
 	if got, diags := FindMusl(alpine, "amd64"); len(diags) != 0 || !got.Own || got.Libraries != "" {
 		t.Errorf("found %+v, %v", got, diags)

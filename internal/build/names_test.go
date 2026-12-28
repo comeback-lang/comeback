@@ -40,6 +40,7 @@ func TestNamesOf(t *testing.T) {
 	ir := `@shown = global i32 3
 @away = external global i32
 @own = internal global i32 4
+@kept = internal global ptr null
 define i32 @f(double %0) {
   %2 = load i32, ptr @away
   %3 = call i32 @g(i32 %2)
@@ -47,6 +48,7 @@ define i32 @f(double %0) {
   %5 = call double @llvm.exp2.f64(double %0)
   %6 = fptosi double %5 to i32
   %7 = call i32 @h(i32 %6)
+  store volatile ptr @perhaps, ptr @kept
   ret i32 %7
 }
 define internal i32 @h(i32 %0) noinline {
@@ -56,6 +58,7 @@ define weak i32 @w() {
   ret i32 1
 }
 declare i32 @g(i32)
+declare extern_weak void @perhaps()
 declare double @llvm.exp2.f64(double)
 `
 	for _, triple := range []string{"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "arm64-apple-macosx14.0.0", "wasm32-wasip1"} {
@@ -76,6 +79,9 @@ declare double @llvm.exp2.f64(double)
 		if want := []string{"away", "exp2", "g"}; !reflect.DeepEqual(asks, want) {
 			t.Errorf("%s asks for %q, want %q", triple, asks, want)
 		}
+		if want := []string{"perhaps"}; !reflect.DeepEqual(got.may, want) {
+			t.Errorf("%s may ask for %q, want %q", triple, got.may, want)
+		}
 		// An object that is cut, or in which a byte is another one, is read to an end.
 		for at := 0; at < len(object); at += 7 {
 			namesOf(object[:at])
@@ -95,7 +101,7 @@ func TestReachedFrom(t *testing.T) {
 	part := func(ir string) string { return objectOf(t, "x86_64-unknown-linux-gnu", ir) }
 	members := []string{
 		part("define void @print() {\n call void @format()\n ret void\n}\ndefine void @__print() {\n ret void\n}\ndefine weak void @print_unlocked() {\n ret void\n}\ndefine weak void @__hook() {\n ret void\n}\ndeclare void @format()\n"),
-		part("@digits = global i32 3\ndefine void @format() {\n call void @length()\n ret void\n}\ndeclare void @length()\n"),
+		part("@digits = global i32 3\ndefine void @format() {\n call void @length()\n ret void\n}\n@perhaps = global ptr @__other\ndeclare void @length()\ndeclare extern_weak void @__other()\n"),
 		part("define void @length() {\n ret void\n}\n"),
 		part("define void @__other() {\n call void @far()\n ret void\n}\ndeclare void @far()\n"),
 	}
@@ -109,7 +115,7 @@ func TestReachedFrom(t *testing.T) {
 	if got := membersOf(archive); !reflect.DeepEqual(got, members) {
 		t.Errorf("got %d members, want %d", len(got), len(members))
 	}
-	want := map[string]reached{"print": {by: "print"}, "__print": {by: "print"}, "__hook": {by: "print"}, "format": {"print", true}, "length": {"format", true}, "digits": {by: "format"}}
+	want := map[string]reached{"print": {by: "print"}, "__print": {by: "print"}, "__hook": {by: "print"}, "format": {"print", true}, "length": {"format", true}, "digits": {by: "format"}, "perhaps": {by: "format"}, "__other": {"format", true}}
 	if got := reachedFrom(archive, []string{"nothing", "print"}, map[string]bool{}); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}

@@ -20,6 +20,14 @@ var cOfLibrary = []struct{ name, text, why string }{
 // of the C library asks for: a program may have those.
 func ofLibrary(t *testing.T, bin string, flags ...string) {
 	t.Helper()
+	files, allowed := []struct{ name, text, why string }{}, ""
+	if flags[0] == "--link=static" {
+		// gcc's unwinder is a part of the program too, and takes its lock with this one.
+		files = append(files, struct{ name, text, why string }{"pthread_once", "int pthread_once(int *once, void (*first)(void)) { return 0; }\n", "needs the `pthread_once` of the library"})
+	} else {
+		// A module has no goroutines yet, and wasi-libc none of these: a file that is ported brings them.
+		allowed = "int madvise(void *at, unsigned long size, int advice) { return 0; }\nint sched_getaffinity(int pid, unsigned long size, void *set) { return -1; }\n"
+	}
 	build := func(c string) (string, bool) {
 		dir := t.TempDir()
 		for name, text := range map[string]string{"cb.mod": "module app\n\ncb 0.1\n", "main.cb": cMain, "a.c": c + cTwice} {
@@ -33,7 +41,7 @@ func ofLibrary(t *testing.T, bin string, flags ...string) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err == nil
 	}
-	for _, c := range cOfLibrary {
+	for _, c := range append(files, cOfLibrary...) {
 		out, ok := build(c.text)
 		for _, part := range []string{"error[E1118]: the C file `a.c` defines `" + c.name + "`, which belongs to the system\n", "note: the C library becomes a part of the program here, and ", c.why} {
 			if ok || !strings.Contains(out, part) {
@@ -41,7 +49,7 @@ func ofLibrary(t *testing.T, bin string, flags ...string) {
 			}
 		}
 	}
-	if out, ok := build("#include <stdio.h>\nlong getline(char **line, unsigned long *size, FILE *file) { return -1; }\nchar *strsep(char **text, const char *signs) { return 0; }\nint getopt;\n"); !ok || out != "" {
+	if out, ok := build("#include <stdio.h>\nlong getline(char **line, unsigned long *size, FILE *file) { return -1; }\nchar *strsep(char **text, const char *signs) { return 0; }\nint getopt;\n" + allowed); !ok || out != "" {
 		t.Errorf("functions that the C library does not ask for: got ok=%v and\n%s", ok, out)
 	}
 }

@@ -38,6 +38,29 @@ func TestLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	given := regexp.MustCompile(`(?m)^#line [0-9]+ "([^"]+)"`)
+	// givenBy returns the names that the C files of a case give to files by `#line`, as a generator of
+	// parsers does. Such a name is written as it stands.
+	givenBy := func(c golden.Case) map[string]bool {
+		names := map[string]bool{}
+		if !c.Dir {
+			return names
+		}
+		err := filepath.WalkDir(c.Source, func(path string, d os.DirEntry, err error) error {
+			if err != nil || filepath.Ext(path) != ".c" {
+				return err
+			}
+			text, err := os.ReadFile(path)
+			for _, m := range given.FindAllStringSubmatch(string(text), -1) {
+				names[m[1]] = true
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return names
+	}
 	named := regexp.MustCompile(`(?m)^  (?:at|called from) ([^ ]+\.cb):([0-9]+):[0-9]+`)
 	// placesOf returns the places that the trace of a case names. A case that writes
 	// nothing to its error output has no such file, and no trace.
@@ -69,7 +92,7 @@ func TestLines(t *testing.T) {
 				if err != nil || res.Exit != 0 {
 					t.Fatalf("the build %s: %v, exit code %d\n%s", built, err, res.Exit, res.Stderr)
 				}
-				table, calls, problems := lineTable(bin)
+				table, calls, problems := lineTable(bin, givenBy(c))
 				for _, problem := range problems {
 					t.Errorf("built %s: %s", built, problem)
 				}
@@ -90,8 +113,8 @@ func TestLines(t *testing.T) {
 
 // lineTable returns the lines that the addresses of a program stand at, by file, the
 // lines at which a call was inlined, by file, and what is wrong with its debug
-// information.
-func lineTable(path string) (map[string]map[int]bool, map[string]map[int]bool, []string) {
+// information. A name in given may be that of a file elsewhere.
+func lineTable(path string, given map[string]bool) (map[string]map[int]bool, map[string]map[int]bool, []string) {
 	table, calls, problems := map[string]map[int]bool{}, map[string]map[int]bool{}, []string{}
 	file, err := elf.Open(path)
 	if err != nil {
@@ -105,7 +128,7 @@ func lineTable(path string) (map[string]map[int]bool, map[string]map[int]bool, [
 	// shown returns the name of a file as a panic writes it.
 	shown := func(name string) string {
 		name = strings.TrimPrefix(name, "./")
-		if filepath.IsAbs(name) || strings.HasPrefix(name, "..") {
+		if (filepath.IsAbs(name) || strings.HasPrefix(name, "..")) && !given[name] {
 			problems = append(problems, "a file is named "+strconv.Quote(name))
 		}
 		return name

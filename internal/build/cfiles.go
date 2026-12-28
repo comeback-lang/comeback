@@ -215,8 +215,9 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 		if err != nil {
 			return []cObject{}, files.file, fileError("cannot read `"+object.path+"`", err)
 		}
-		object.symbols, object.taken = read.symbols, takenFrom(program, text, from, read.uses)
-		object.written, object.asks = writtenBy(code, read), namesOf(code).asks
+		own := namesOf(code)
+		object.symbols, object.taken = joinedSymbols(read, own), takenFrom(program, text, from, read.uses)
+		object.written, object.asks = writtenBy(own, read, text), own.asks
 		if kept.dir != "" {
 			kept.keep(key, packed(listed(object.symbols, object.taken, object.written), code), maxObjects)
 		}
@@ -229,7 +230,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 // and its macros expanded. The number at the start is that of the way in which its names are written with
 // it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C 3 ", identity, args, text))
+	return sha256.Sum(objectText("C 4 ", identity, args, text))
 }
 
 // pages is the files that messages show: those of the program and, after them, files of C.
@@ -384,6 +385,9 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 	follows := false
 	said := mistakes(behindFolders(again.Stderr))
 	if missing {
+		// clang looks for a missing header under a name that it corrects, and goes on in what it finds. The
+		// list is that of a run that does not, so nothing that may show a piece of a file is shown.
+		said = onlyMissing(said)
 		plain, err := host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-fsyntax-only", "-fno-caret-diagnostics", f.Path}))
 		if rule, wrong := host.ReadFile(list); err == nil && wrong == nil {
 			said = joinedMistakes(notThere(mistakes(plain.Stderr), filesRead(rule)), said)
@@ -413,6 +417,17 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 		return []diag.Diagnostic{gaveUp(f, CommandLine(clang.Path, asked), out.Stderr)}
 	}
 	return diags
+}
+
+// onlyMissing returns the mistakes about files that are not there, which show a name and nothing else.
+func onlyMissing(said []cMistake) []cMistake {
+	found := []cMistake{}
+	for _, m := range said {
+		if strings.HasPrefix(m.text, "'") && strings.Contains(m.text, "' file not found") {
+			found = append(found, m)
+		}
+	}
+	return found
 }
 
 // notThere returns the mistakes about a file of `#embed` that is missing. clang says nothing of one where
@@ -635,6 +650,8 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 				d.Help = append(d.Help, installsHeader(header)...)
 			}
 			d.Help = append(d.Help, "where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`")
+		} else if _, near, corrected := strings.Cut(m.text, "did you mean '"); corrected {
+			d.Help = append(d.Help, "write `#include \""+strings.TrimSuffix(near, "'?")+"\"`, which is there")
 		} else {
 			d.Help = append(d.Help, "write the name in quotes, `#include \""+header+"\"`: the name of a file of the program stands in quotes, and that of a header of the system in angle brackets")
 		}

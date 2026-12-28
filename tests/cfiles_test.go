@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/comeback-lang/comeback/internal/toolchain"
 )
 
 // cMain is a program that calls one function of the C file beside it.
@@ -178,6 +180,21 @@ func TestCFiles(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a file from elsewhere under a name that clang corrects", func(t *testing.T) {
+		t.Parallel()
+		// clang says that it finds no such file, looks for one of a close name, and goes on in that. Where
+		// another header is missing it gives no list of what it read.
+		for _, line := range []string{"#include <in/../../word.h>", "#include \"in/../../word.h;\""} {
+			dir := written(t, map[string]string{"word.h": "hunter2 x;\n", "app/in/a.h": "", "app/a.c": line + "\n#include \"nowhere.h\"\n" + cTwice})
+			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || !strings.Contains(out, "word.h") {
+				t.Errorf("%s: got ok=%v and\n%s", line, ok, out)
+			}
+		}
+		dir := written(t, map[string]string{"app/own.h": "", "app/a.c": "#include \"own.h \"\n" + cTwice})
+		if out, ok := cb(dir, nil, "run", "."); ok || !strings.Contains(out, "error[E1115]: the header `own.h ` was not found\n") || !strings.Contains(out, "help: write `#include \"own.h\"`, which is there\n") {
+			t.Errorf("a space at the end: got ok=%v and\n%s", ok, out)
+		}
+	})
 	t.Run("a clang that ends without a word on what it read", func(t *testing.T) {
 		t.Parallel()
 		dir := written(t, map[string]string{"word.h": "#define WORD \"a word\"\n", "app/a.c": "#include \"link.h\"\n_Static_assert(0, WORD);\n#pragma clang __debug crash\n" + cTwice})
@@ -234,6 +251,62 @@ func TestCFiles(t *testing.T) {
 					t.Errorf("%s: got ok=%v and\n%s\nwithout\n%s", name, ok, out, part)
 				}
 			}
+		}
+	})
+	t.Run("an inline function of two packages", func(t *testing.T) {
+		t.Parallel()
+		// With `-O` clang looks at the copy in the header, and `other/b.c` asks for the function of `a.c`.
+		out, ok := cb(written(t, map[string]string{
+			"app/main.cb":    strings.Replace(strings.Replace(cMain, `import "c"`, "import (\n\t\"app/other\"\n\t\"c\"\n)", 1), "int(twice(21))", "int(twice(21)), other.Use()", 1),
+			"app/a.h":        "inline int down(const void *a, const void *b) { return *(const int *)b - *(const int *)a; }\n",
+			"app/a.c":        "#include \"a.h\"\nextern inline int down(const void *a, const void *b);\n" + cTwice,
+			"app/other/b.cb": "package other\n\nimport \"c\"\n\nextern func use() c.int\n\n// Use calls a function of C.\nfunc Use() int {\n\tunsafe {\n\t\treturn int(use())\n\t}\n}\n",
+			"app/other/b.c":  "#include \"../a.h\"\n#include <stdlib.h>\nint use(void) { int n[] = {3, 1, 2}; qsort(n, 3, sizeof *n, down); return n[0] * 100 + n[1] * 10 + n[2]; }\n",
+		}), nil, "run", "-O", ".")
+		if !ok || out != "42 321\n" {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a function that a library asks the program for", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS != "linux" {
+			t.Skip("the linker of macOS looks for such a function when the library is made")
+		}
+		clang, diags := toolchain.FindClang()
+		if len(diags) > 0 {
+			t.Skip("no clang")
+		}
+		ask := "int next(void);\n"
+		dir := written(t, map[string]string{"asks.c": ask + "int asked(void) { return next() + 1; }\n", "app/a.c": ask + "int asked(void);\nint next(void) { return 20; }\nint twice(int n) { return 2 * asked(); }\n"})
+		folder := filepath.Dir(dir)
+		if out, err := exec.Command(clang.Path, "-shared", "-fPIC", "-o", filepath.Join(folder, "libcbasks.so"), filepath.Join(folder, "asks.c")).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		path := filepath.Join(dir, "main.cb")
+		if err := os.WriteFile(path, []byte(strings.Replace(cMain, "import \"c\"", "//cb:link cbasks\nimport \"c\"", 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, ok := cb(dir, nil, "build", "--c-lib="+folder, "-o", "none", ".")
+		for _, part := range []string{
+			"error[E1118]: a library that is loaded with the program asks for `next`, which the C file `a.c` keeps for the program\n  at a.c:3:5\n",
+			"help: where the library is meant to have it, say so in front of the definition: `__attribute__((visibility(\"default\")))`\n",
+		} {
+			if ok || !strings.Contains(out, part) {
+				t.Errorf("got ok=%v and\n%s\nwithout\n%s", ok, out, part)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "a.c"), []byte("int asked(void);\n__attribute__((visibility(\"default\"))) int next(void) { return 20; }\nint twice(int n) { return 2 * asked(); }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, ok := cb(dir, []string{"LD_LIBRARY_PATH=" + folder}, "run", "--c-lib="+folder, "."); !ok || out != "42\n" {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("names of assembly", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{"app/a.c": "__asm__(\".globl write\\n.globl _write\\nwrite:\\n_write:\\n\\t.byte 0\\n\");\n" + cTwice}
+		if out, ok := cb(written(t, files), nil, "run", "--c-asm", "."); ok || !strings.HasPrefix(out, "error[E1118]: the C file `a.c` defines `write`, which other code of the program uses as well\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
 		}
 	})
 	t.Run("a variable that the C library has as well", func(t *testing.T) {
