@@ -1,0 +1,55 @@
+error[E0502]: `f.names` may hold an error, but the result of `Names` is `[]string`
+  at fail/result_borrowed_or_lent_in_part.cb:18:9
+   |
+18 |     return f.names
+   |            ^^^^^^^ this is a `[]string ! error`: a `[]string`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to leave the function where there is no value, say so behind the place: `f.names or { panic("...") }`
+help: or test for it first: `if v := &f.names { ... } else { ... }`, which returns `v` in the first block
+
+error[E0502]: `f.at.x` reads from `f.at`, which may hold an error
+  at fail/result_borrowed_or_lent_in_part.cb:26:8
+   |
+26 |     x := &f.at.x
+   |           ^^^^ this is a `Point ! error`: a `Point`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to use the value where it is, write `if v := &f.at { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+
+error[E0502]: `f.at.next` reads from `f.at`, which may hold an error
+  at fail/result_borrowed_or_lent_in_part.cb:31:14
+   |
+31 |     if next := &f.at.next {
+   |                 ^^^^ this is a `Point ! error`: a `Point`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to use the value where it is, write `if v := &f.at { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+
+error[E0502]: `at.x` reads from `at`, which may hold an error
+  at fail/result_borrowed_or_lent_in_part.cb:39:8
+   |
+38 |     at := &f.at
+   |     ~~ `at` is declared here, as a `Point ! error`
+39 |     x := &at.x
+   |           ^^ this is a `Point ! error`: a `Point`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to use the value where it is, write `if v := &at { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+
+error[E0502]: `at.x` reads from `at`, which may hold an error
+  at fail/result_borrowed_or_lent_in_part.cb:45:8
+   |
+44 |     at := place()
+   |     ~~ `at` is declared here, as a `Point ! error`
+45 |     x := &at.x
+   |           ^^ this is a `Point ! error`: a `Point`, or an error of type `error`
+   |
+note: a result is handled before its value is used: the program says what happens when it holds an error
+help: to use the value where it is, write `if v := &at { ... } else { ... }`, which runs the first block only when the value is there, and borrows it
+help: to pass the error on to the caller, write `or return` where `at` is declared
+   |
+44 |     at := place() or return
+   |                   +++++++++
+
+cb: found 5 errors; run `cb explain E0502` to read more about the first

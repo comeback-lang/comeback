@@ -1,86 +1,112 @@
 error[E0502]: `s.Mark(0)` may be absent, but parameter `n` of `bump` is `int`
-  at fail/optional_that_a_call_lends_is_changed.cb:52:8
+  at fail/optional_that_a_call_lends_is_changed.cb:59:8
    |
 25 | func (s inout Shelf) Mark(i int) int? from s {
    |                      ~~~~ `Mark` is declared to return `int?`
   ...
-52 |     bump(&s.Mark(0))
+59 |     bump(&s.Mark(0))
    |           ^^^^^^^^^ this is an `int?`: an `int`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: to lend the value where it is there, borrow it first: `if v := &s.Mark(0) { ... }`, and pass `&v`
 help: to leave the function when there is no value, write `or return`
    |
-52 |     bump(&s.Mark(0) or return)
+59 |     bump(&s.Mark(0) or return)
    |                     +++++++++
 
 error[E0502]: `s.Mark(0)` may be absent, but parameter `n` of `bump` is `int`
-  at fail/optional_that_a_call_lends_is_changed.cb:56:7
+  at fail/optional_that_a_call_lends_is_changed.cb:63:7
    |
 25 | func (s inout Shelf) Mark(i int) int? from s {
    |                      ~~~~ `Mark` is declared to return `int?`
   ...
-56 |     bump(s.Mark(0))
+63 |     bump(s.Mark(0))
    |          ^^^^^^^^^ this is an `int?`: an `int`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: to lend the value where it is there, borrow it first: `if v := &s.Mark(0) { ... }`, and pass `&v`
 help: to leave the function when there is no value, write `or return`, and `&` to lend the value
    |
-56 |     bump(&s.Mark(0) or return)
+63 |     bump(&s.Mark(0) or return)
    |          +          +++++++++
 
 error[E0502]: `first(&s).x` reads from `first(&s)`, which may be absent
-  at fail/optional_that_a_call_lends_is_changed.cb:60:2
+  at fail/optional_that_a_call_lends_is_changed.cb:67:2
    |
-60 |     first(&s).x = 4
+67 |     first(&s).x = 4
    |     ^^^^^^^^^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: `first(&s) or { ... }` gives a value to use in its place, and `if v := first(&s) { ... }` runs only when the value is there
+help: `first(&s) or { ... }` gives a value to use in its place, and `if v := &first(&s) { ... }` runs only when the value is there
 help: to leave the function when there is no value, write `or return`
    |
-60 |     (first(&s) or return).x = 4
+67 |     (first(&s) or return).x = 4
    |     +          ++++++++++
 
 error[E0502]: `s.Look(0)` may be absent, but parameter `p` of `flip` is `Point`
-  at fail/optional_that_a_call_lends_is_changed.cb:64:8
+  at fail/optional_that_a_call_lends_is_changed.cb:71:8
    |
-36 | func (s Shelf) Look(i int) Point? from s {
+43 | func (s Shelf) Look(i int) Point? from s {
    |                ~~~~ `Look` is declared to return `Point?`
   ...
-64 |     flip(&s.Look(0))
+71 |     flip(&s.Look(0))
    |           ^^^^^^^^^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: to write through what the call returns, declare the receiver `s` of `Look` in the mode `inout`
+help: to write through what the call returns, call `Point` in place of `Look`: it has the same parameters and the same result, and takes the receiver with `inout`
 
 error[E0502]: `s.Look(0).x` reads from `s.Look(0)`, which may be absent
-  at fail/optional_that_a_call_lends_is_changed.cb:65:2
+  at fail/optional_that_a_call_lends_is_changed.cb:72:2
    |
-36 | func (s Shelf) Look(i int) Point? from s {
+43 | func (s Shelf) Look(i int) Point? from s {
    |                ~~~~ `Look` is declared to return `Point?`
   ...
-65 |     s.Look(0).x = 4
+72 |     s.Look(0).x = 4
    |     ^^^^^^^^^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
-help: to write through what the call returns, declare the receiver `s` of `Look` in the mode `inout`
+help: to write through what the call returns, call `Point` in place of `Look`: it has the same parameters and the same result, and takes the receiver with `inout`
 
 error[E0502]: `s.Corner(0).at.x` reads from `s.Corner(0).at`, which may be absent
-  at fail/optional_that_a_call_lends_is_changed.cb:69:2
+  at fail/optional_that_a_call_lends_is_changed.cb:76:2
    |
-69 |     s.Corner(0).at.x = 4
+76 |     s.Corner(0).at.x = 4
    |     ^^^^^^^^^^^^^^ this is a `Point?`: a `Point`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: to change the value where it is, borrow it before this statement: `v := &s.Corner(0).at or return` leaves the function when there is no value, and `v` is used in its place
 help: or write `if v := &s.Corner(0).at { ... }`, which runs only when the value is there, and borrows it
 
-error[E0502]: `held.(Point)` may be absent, but parameter `p` of `flip` is `Point`
-  at fail/optional_that_a_call_lends_is_changed.cb:73:7
+error[E0502]: `s.Corner(0).at.x` reads from `s.Corner(0).at`, which may be absent
+  at fail/optional_that_a_call_lends_is_changed.cb:77:8
    |
-73 |     flip(held.(Point))
+77 |     bump(&s.Corner(0).at.x)
+   |           ^^^^^^^^^^^^^^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &s.Corner(0).at or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &s.Corner(0).at { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `s.Point(0).Flip` reads from `s.Point(0)`, which may be absent
+  at fail/optional_that_a_call_lends_is_changed.cb:81:2
+   |
+32 | func (s inout Shelf) Point(i int) Point? from s {
+   |                      ~~~~~ `Point` is declared to return `Point?`
+  ...
+81 |     s.Point(0).Flip()
+   |     ^^^^^^^^^^ this is a `Point?`: a `Point`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `s.Point(0) or { ... }` gives a value to use in its place, and `if v := &s.Point(0) { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+81 |     (s.Point(0) or return).Flip()
+   |     +           ++++++++++
+
+error[E0502]: `held.(Point)` may be absent, but parameter `p` of `flip` is `Point`
+  at fail/optional_that_a_call_lends_is_changed.cb:85:7
+   |
+85 |     flip(held.(Point))
    |          ^^^^^^^^^^^^ this is a `Point?`: a `Point`, or nothing
    |
 note: a type assertion yields an optional, because the value may hold another type
@@ -88,7 +114,7 @@ note: an optional is unwrapped before it is used: the program says what happens 
 help: to lend the value where it is there, borrow it first: `if v := &held.(Point) { ... }`, and pass `&v`
 help: to leave the function when there is no value, write `or return`, and `&` to lend the value
    |
-73 |     flip(&held.(Point) or return)
+85 |     flip(&held.(Point) or return)
    |          +             +++++++++
 
-cb: found 7 errors; run `cb explain E0502` to read more about the first
+cb: found 9 errors; run `cb explain E0502` to read more about the first

@@ -39,6 +39,10 @@ func nested(n inout (int?)?) {
 	n++
 }
 
+func nestedCall(p inout (Point?)?) {
+	p.Flip()
+}
+
 func onlyRead(p Pin?) {
 	p.at.Flip()
 }
@@ -50,5 +54,7 @@ func main() {
 	constrained(&p)
 	n := (int?)?(int?(1))
 	nested(&n)
+	twice := (Point?)?(p)
+	nestedCall(&twice)
 	onlyRead(none)
 }

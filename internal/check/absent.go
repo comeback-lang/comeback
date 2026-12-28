@@ -579,7 +579,8 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 	text, written := c.absentText(x, c.text(x.node), true), c.absentText(x, c.tree.Text(x.node), true)
 	d := c.absentValue(x, headline)
 	failing := c.info.Types.Under(x.typ) == types.KindResult
-	leaves := c.passesOn(x, false)
+	lent := c.lentOnward(x) // `f(&x.n)` and `y := &x.n`
+	leaves := c.passesOn(x, lent)
 	if held := c.borrowFirst(x, leaves, enclosed, taken); len(held) > 0 {
 		said := len(held)
 		held = append(held, more...)
@@ -590,6 +591,9 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 			// has to leave its place, which a borrow does not let it do, and a function
 			// that may not be called where it is may not be called through a borrow.
 			u.held = said
+			c.wantedAt(d.Primary.Span, u)
+		} else if ok && lent && !leaves && c.orReturn(0, x, true) {
+			u.moved = true // the error can be passed on where the variable is declared
 			c.wantedAt(d.Primary.Span, u)
 		}
 		c.report(d)
@@ -616,6 +620,8 @@ func (c *checker) mayBeAbsentIn(x operand, headline string, enclosed bool, taken
 		tested := c.absentText(x, c.text(x.node), false)
 		if c.isBorrow(x.node) && c.tree.Node(c.strip(c.operandOf(x.node))).Kind == syntax.NodeCall {
 			tested = c.text(c.operandOf(x.node)) // what a call returns is held by the test itself
+		} else if lent && (x.mode == modeVar || x.place) || enclosed && c.callLends(c.strip(x.node)) {
+			tested = "&" + tested // the value where it is, and no copy of it
 		}
 		d.Help = []string{"`" + text + " or { ... }` gives a value to use in its place, and `if v := " + tested + pick(failing, " { ... } else { ... }` runs the first block", " { ... }` runs") + " only when the value is there"}
 	} else {
@@ -759,12 +765,19 @@ func (c *checker) borrowFirst(x operand, leaves bool, enclosed bool, taken bool)
 	if n := c.tree.Node(c.strip(x.node)); n.Kind == syntax.NodeCall || n.Kind == syntax.NodeOr || n.Kind == syntax.NodeTypeAssert || n.Kind == syntax.NodeUnary && n.Op == syntax.Arrow {
 		return none // a value of its own
 	}
-	if ok, _ := c.movable(x); ok {
+	if ok, _ := c.movable(x); ok && !(failing && c.lentOnward(x)) {
 		return none
 	}
 	name, place, first := c.spare("v", "found"), c.absentText(x, c.text(x.node), false), ""
 	if declared, part, ok := c.keptFirst(x); ok {
 		place, first = part, "after `"+declared+"`, "
+	}
+	if failing && c.returning != 0 && c.returning == c.strip(x.node) && c.fn >= 0 && c.info.Source(c.info.Funcs[c.fn]) != 0 {
+		// The function lends what it returns, and takes nothing over.
+		return []string{
+			"to leave the function where there is no value, say so behind the place: `" + place + " or { panic(\"...\") }`",
+			"or test for it first: `if " + name + " := &" + place + " { ... } else { ... }`, which returns `" + name + "` in the first block",
+		}
 	}
 	if taken {
 		if out := c.takeFirst(x, name, place, first, leaves); len(out) > 0 {
@@ -803,14 +816,15 @@ func (c *checker) borrowBefore(x operand, name string, place string, first strin
 		use = ", and `" + name + "` is used in its place"
 	}
 	out := []string{}
-	if leaves {
+	if leaves && c.behindRaw(x.node) == 0 {
+		// What a raw pointer leads to is borrowed for the block of a test, and no longer.
 		held := place
 		if strings.HasPrefix(place, "*") {
 			held = "(" + place + ")" // `or` binds tighter
 		}
 		out = append(out, why+first+"borrow it before this statement: `"+name+" := &"+held+" or return` "+leave+use)
 	}
-	out = append(out, pick(leaves, "or ", why+first)+"write "+test+", which "+runs)
+	out = append(out, pick(len(out) > 0, "or ", why+first)+"write "+test+", which "+runs)
 	return out
 }
 
@@ -827,23 +841,29 @@ func (c *checker) changedThrough(x operand) bool {
 	lent := c.callLends(at)
 	// What a call lends is written behind the `or` at the use, where it lends to write.
 	held := c.tree.Node(c.bottomOf(from)).Kind == syntax.NodeIdent || lent && (at != use || !c.lendsToWrite(at))
-	if !held && (lent || x.mode == modeVar || x.mode == modeMapEntry || x.place) || c.inside(x.typ) == types.Invalid {
+	value := c.inside(x.typ)
+	for c.wraps(value) {
+		value = c.inside(value) // as in an `(int?)?`, where the next `or` is told next
+	}
+	if !held && (lent || x.mode == modeVar || x.mode == modeMapEntry || x.place) || value == types.Invalid || T.IsRaw(value) {
 		return false
 	}
-	// Under an `&` as well, an `or return` takes a result whose error is moved out of its place.
+	// Under an `&` as well, an `or return` takes a result whose error is moved out of its place,
+	// and a part of what a call lends is not borrowed twice in one expression.
 	moves := T.Under(x.typ) == types.KindResult && !T.IsCopy(T.Err(x.typ)) && !lent
-	sealed := held && (moves || len(c.onlyReadHelp(x)) > 0)
+	part := held && lent && c.lendsToWrite(at)
+	sealed := part || held && (moves || len(c.onlyReadHelp(x)) > 0)
 	for _, n := range c.tree.Nodes {
 		switch {
 		case n.Kind == syntax.NodeAssign && n.Op == syntax.Define:
-			for i := 0; (!held || moves) && i < c.tree.ListLen(n.B); i++ {
-				if v := c.tree.ListAt(n.B, i); c.isBorrow(v) && c.reaches(c.operandOf(v), use) {
+			for i := 0; (!held || part) && i < c.tree.ListLen(n.B); i++ {
+				if v := c.tree.ListAt(n.B, i); c.isBorrow(v) && c.writesTo(c.operandOf(v), use, value) {
 					return true
 				}
 			}
 		case n.Kind == syntax.NodeAssign, n.Kind == syntax.NodeRange && n.Op != syntax.Define:
 			for i := 0; i < c.tree.ListLen(n.A); i++ {
-				if c.reaches(c.tree.ListAt(n.A, i), use) {
+				if c.writesTo(c.tree.ListAt(n.A, i), use, value) {
 					return true
 				}
 			}
@@ -851,18 +871,18 @@ func (c *checker) changedThrough(x operand) bool {
 				return true
 			}
 		case n.Kind == syntax.NodeIncDec:
-			if c.reaches(n.A, use) {
+			if c.writesTo(n.A, use, value) {
 				return true
 			}
 		case n.Kind == syntax.NodeCall:
 			for i := 0; sealed && i < c.tree.ListLen(n.B); i++ {
-				if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) && c.reaches(c.operandOf(arg), use) {
+				if arg := c.tree.ListAt(n.B, i); c.isBorrow(arg) && c.writesTo(c.operandOf(arg), use, value) {
 					return true
 				}
 			}
 		case n.Kind == syntax.NodeSelector && held && c.reaches(n.A, use):
 			// A method that changes its receiver, called or taken as a value.
-			t := c.typeOfPart(n.A, use, c.inside(x.typ))
+			t := c.typeOfPart(n.A, use, value)
 			if T.Points(t) {
 				t = T.Elem(T.Underlying(t))
 			}
@@ -873,6 +893,33 @@ func (c *checker) changedThrough(x operand) bool {
 			if sel.Kind == types.MethodSel && sel.Method.Mode == types.ModeInout || sel.Kind == types.InterfaceSel && sel.Asked.Mode == types.ModeInout {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// writesTo reports whether a write to a place changes what stands at use, which holds a value of
+// the type t: the place is that, or a part of it, and no raw pointer lies between the two.
+func (c *checker) writesTo(place int32, use int32, t types.Type) bool {
+	if !c.reaches(place, use) {
+		return false
+	}
+	for at := c.strip(place); at != use; {
+		at = c.strip(c.tree.Node(at).A)
+		if c.info.Types.IsRaw(c.typeOfPart(at, use, t)) {
+			return false
+		}
+	}
+	return true
+}
+
+// lentOnward reports whether the value that x may hold, or a part of it, stands under an `&`,
+// as in `f(&x.n)` and in `y := &x.n`.
+func (c *checker) lentOnward(x operand) bool {
+	use := c.strip(x.node)
+	for i, n := range c.tree.Nodes {
+		if n.Kind == syntax.NodeUnary && n.Op == syntax.And && c.strip(n.A) != use && c.reaches(n.A, use) && c.isBorrow(int32(i)) {
+			return true
 		}
 	}
 	return false
@@ -1471,8 +1518,10 @@ func (c *checker) declaredFrom(x operand) (declUse, bool) {
 			// In `if v := f() { ... }` and in `switch v := a.(type) { ... }` the variable is not
 			// what the expression is.
 			value := c.tree.ListAt(n.B, 0)
-			if T := &c.info.Types; c.isBorrow(value) && T.Under(o.Type) == types.KindResult && !T.IsCopy(T.Err(o.Type)) {
-				return declUse{}, false // the error does not leave what is borrowed
+			if T := &c.info.Types; c.isBorrow(value) && (T.Under(o.Type) == types.KindResult && !T.IsCopy(T.Err(o.Type)) || c.behindRaw(value) != 0) {
+				// The error does not leave what is borrowed, and what a raw pointer leads to
+				// is borrowed for the block of a test.
+				return declUse{}, false
 			}
 			return declUse{obj: obj, use: use, value: value}, c.info.TypeOf[c.strip(value)] == o.Type
 		}

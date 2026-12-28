@@ -2,6 +2,7 @@ package main
 
 // The result goes to another variable, so the slice is taken out of the optional here. With an
 // `or return` where `found` is declared, `append` would ask for its result to go back there.
+// Where the result goes nowhere, that is what is said first.
 
 func words(text string) []string? {
 	if text == "" {
@@ -16,6 +17,12 @@ func more(text string) []string? {
 	return longer
 }
 
+func dropped(text string) {
+	found := words(text)
+	append(found, "more")
+}
+
 func main() {
 	println(len(more("a") or { []string{} }))
+	dropped("a")
 }

@@ -1903,7 +1903,7 @@ func (c *checker) appendCall(node int32) operand {
 			// The next line says it: a shared slice does not grow, wherever the result goes.
 			break
 		}
-		if absent || c.info.Types.IsChan(s.typ) {
+		if absent && !statement || c.info.Types.IsChan(s.typ) {
 			break // no slice, wherever the result goes
 		}
 		if target == 0 || !c.samePlace(target, first) {

@@ -1,0 +1,55 @@
+package main
+
+// What a raw pointer leads to is borrowed for the block of a test or for one call, and not for
+// the rest of a function. A raw pointer that may be missing is copied out of its place, and a
+// write through it changes nothing of what holds it.
+
+import "unsafe"
+
+type Point struct {
+	x    int
+	mark int?
+}
+
+type Link struct {
+	to   unsafe.Ptr[Point]?
+	name []byte
+}
+
+func bump(n inout int) {
+	n++
+}
+
+func counted(p unsafe.Ptr[Point]) {
+	unsafe {
+		p.mark++
+	}
+}
+
+func borrowed(p unsafe.Ptr[Point]) {
+	unsafe {
+		mark := &p.mark
+		mark++
+	}
+}
+
+func lent(p unsafe.Ptr[Point]) {
+	unsafe {
+		bump(&p.mark)
+	}
+}
+
+func onlyRead(l Link) {
+	unsafe {
+		l.to.x = 3
+		bump(&l.to.x)
+	}
+}
+
+func main() {
+	p := Point{1, 2}
+	counted(unsafe.Addr(&p))
+	borrowed(unsafe.Addr(&p))
+	lent(unsafe.Addr(&p))
+	onlyRead(Link{none, []byte{}})
+}

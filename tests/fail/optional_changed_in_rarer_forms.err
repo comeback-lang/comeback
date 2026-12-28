@@ -46,15 +46,27 @@ note: an optional is unwrapped before it is used: the program says what happens 
 help: to change the value where it is, borrow it before this statement: `v := &n or return` leaves the function when there is no value, and `v` is used in its place
 help: or write `if v := &n { ... }`, which runs only when the value is there, and borrows it
 
-error[E0502]: `p.at` reads from `p`, which may be absent
+error[E0502]: `p.Flip` reads from `p`, which may be absent
   at fail/optional_changed_in_rarer_forms.cb:43:2
    |
-42 | func onlyRead(p Pin?) {
+42 | func nestedCall(p inout (Point?)?) {
+   |                 ~ `p` is declared here, as a `Point??`
+43 |     p.Flip()
+   |     ^ this is a `Point??`: a `Point?`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &p or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &p { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `p.at` reads from `p`, which may be absent
+  at fail/optional_changed_in_rarer_forms.cb:47:2
+   |
+46 | func onlyRead(p Pin?) {
    |               ~ `p` is declared here, as a `Pin?`
-43 |     p.at.Flip()
+47 |     p.at.Flip()
    |     ^ this is a `Pin?`: a `Pin`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: `p` is only read here: to change the caller's value, declare the parameter `inout`: `p inout Pin?`; the caller then passes it with `&`
 
-cb: found 5 errors; run `cb explain E0502` to read more about the first
+cb: found 6 errors; run `cb explain E0502` to read more about the first

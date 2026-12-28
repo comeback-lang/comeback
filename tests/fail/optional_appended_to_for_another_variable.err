@@ -1,16 +1,28 @@
 error[E0502]: `append` adds to a slice, and `found` may be absent
-  at fail/optional_appended_to_for_another_variable.cb:15:19
+  at fail/optional_appended_to_for_another_variable.cb:16:19
    |
-14 |     found := words(text)
+15 |     found := words(text)
    |     ~~~~~ `found` is declared here, as a `[]string?`
-15 |     longer := append(found, "more")
+16 |     longer := append(found, "more")
    |                      ^^^^^ this is a `[]string?`: a `[]string`, or nothing
    |
 note: an optional is unwrapped before it is used: the program says what happens when there is no value
 help: `found or { ... }` gives a value to use in its place, and `if v := found { ... }` runs only when the value is there
 help: to leave the function when there is no value, write `or return`
    |
-15 |     longer := append(found or return, "more")
+16 |     longer := append(found or return, "more")
    |                            +++++++++
 
-cb: found 1 error; run `cb explain E0502` to read more about it
+error[E0423]: the result of `append` must be assigned back to `found`
+  at fail/optional_appended_to_for_another_variable.cb:22:2
+   |
+22 |     append(found, "more")
+   |     ^^^^^^^^^^^^^^^^^^^^^ `append` takes over `found` and returns the slice that replaces it
+   |
+note: `append` may move the elements to a larger buffer, so the slice it was given is no longer valid; the result goes back where the argument came from
+help: assign the result back
+   |
+22 |     found = append(found, "more")
+   |     +++++++
+
+cb: found 2 errors; run `cb explain E0502` to read more about the first

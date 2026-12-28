@@ -1,0 +1,53 @@
+package main
+
+// An `error` is moved, so a part of a `T ! error` is borrowed behind a test and not behind an
+// `or return`. A borrow that only reads asks for no other mode of the parameter, and a function
+// that lends what it returns gives nothing away.
+
+type Point struct {
+	x    int
+	next int?
+}
+
+type Form struct {
+	at    (Point ! error)
+	names ([]string ! error)
+}
+
+func (f Form) Names() []string from f {
+	return f.names
+}
+
+func place() Point ! error {
+	return Point{1, none}
+}
+
+func read(f Form) int ! error {
+	x := &f.at.x
+	return x + 1
+}
+
+func tested(f Form) int ! error {
+	if next := &f.at.next {
+		return next
+	}
+	return 0
+}
+
+func behindAName(f Form) int ! error {
+	at := &f.at
+	x := &at.x
+	return x + 1
+}
+
+func declared() int ! error {
+	at := place()
+	x := &at.x
+	return x + 1
+}
+
+func main() {
+	f := Form{Point{1, none}, []string{}}
+	println(len(f.Names()))
+	println(read(f) or { 0 }, tested(f) or { 0 }, behindAName(f) or { 0 }, declared() or { 0 })
+}

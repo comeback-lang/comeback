@@ -29,6 +29,13 @@ func (s inout Shelf) Mark(i int) int? from s {
 	return s.marks[i]
 }
 
+func (s inout Shelf) Point(i int) Point? from s {
+	if i >= len(s.points) {
+		return none
+	}
+	return s.points[i]
+}
+
 func (s inout Shelf) Corner(i int) Corner from s {
 	return s.corners[i]
 }
@@ -67,6 +74,11 @@ func lentForReading(s inout Shelf) {
 
 func partOfWhatIsLent(s inout Shelf) {
 	s.Corner(0).at.x = 4
+	bump(&s.Corner(0).at.x)
+}
+
+func called(s inout Shelf) {
+	s.Point(0).Flip()
 }
 
 func asserted(held inout any) {
@@ -79,6 +91,7 @@ func main() {
 	lentWithoutTheBorrow(&s)
 	lentForReading(&s)
 	partOfWhatIsLent(&s)
+	called(&s)
 	var held any = Point{1}
 	asserted(&held)
 }

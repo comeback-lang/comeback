@@ -1,0 +1,61 @@
+error[E0502]: `++` changes `p.mark` in place, and `p.mark` may be absent
+  at fail/optional_behind_a_raw_pointer_is_changed.cb:25:3
+   |
+25 |         p.mark++
+   |         ^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, write `if v := &p.mark { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `++` changes `mark` in place, and `mark` may be absent
+  at fail/optional_behind_a_raw_pointer_is_changed.cb:32:3
+   |
+31 |         mark := &p.mark
+   |         ~~~~ `mark` is declared here, as an `int?`
+32 |         mark++
+   |         ^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to change the value where it is, borrow it before this statement: `v := &mark or return` leaves the function when there is no value, and `v` is used in its place
+help: or write `if v := &mark { ... }`, which runs only when the value is there, and borrows it
+
+error[E0502]: `p.mark` may be absent, but parameter `n` of `bump` is `int`
+  at fail/optional_behind_a_raw_pointer_is_changed.cb:38:9
+   |
+38 |         bump(&p.mark)
+   |               ^^^^^^ this is an `int?`: an `int`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: to lend the value where it is there, borrow it first: `if v := &p.mark { ... }`, and pass `&v`
+help: to leave the function when there is no value, write `or return`
+   |
+38 |         bump(&p.mark or return)
+   |                      +++++++++
+
+error[E0502]: `l.to.x` reads from `l.to`, which may be absent
+  at fail/optional_behind_a_raw_pointer_is_changed.cb:44:3
+   |
+44 |         l.to.x = 3
+   |         ^^^^ this is an `unsafe.Ptr[Point]?`: an `unsafe.Ptr[Point]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `l.to or { ... }` gives a value to use in its place, and `if v := l.to { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+44 |         (l.to or return).x = 3
+   |         +     ++++++++++
+
+error[E0502]: `l.to.x` reads from `l.to`, which may be absent
+  at fail/optional_behind_a_raw_pointer_is_changed.cb:45:9
+   |
+45 |         bump(&l.to.x)
+   |               ^^^^ this is an `unsafe.Ptr[Point]?`: an `unsafe.Ptr[Point]`, or nothing
+   |
+note: an optional is unwrapped before it is used: the program says what happens when there is no value
+help: `l.to or { ... }` gives a value to use in its place, and `if v := &l.to { ... }` runs only when the value is there
+help: to leave the function when there is no value, write `or return`
+   |
+45 |         bump(&(l.to or return).x)
+   |               +     ++++++++++
+
+cb: found 5 errors; run `cb explain E0502` to read more about the first
