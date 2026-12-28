@@ -362,12 +362,65 @@ func TestNamedLater(t *testing.T) {
 	}
 }
 
-// TestInTexts finds a name that assembly asks for.
-func TestInTexts(t *testing.T) {
-	text := "int f(void);\nchar q = '\"'; __asm__(\".globl tramp\\ntramp: jmp a_impl\\n\"); int g(void) { return f(); } const char *s = \"a\\\"f2\";\n"
-	for name, want := range map[string]bool{"tramp": true, "a_impl": true, "impl": false, "f": false, "g": false, "jmp": true, "f2": true, "amp": false} {
-		if got := inTexts(text, name); got != want {
-			t.Errorf("%s: got %v", name, got)
+// TestAsked parts the names that an object asks for: those of assembly are its words, and no words of other
+// texts, and those that clang makes of an instruction are clang's, also where assembly has the word.
+func TestAsked(t *testing.T) {
+	ir := `source_filename = "/p/wcslen.c"
+module asm ".globl tramp"
+module asm(target_features: "+cmov") "tramp:\09jmp a_impl@PLT\0A # rint fmaf fmin"
+@s = private constant [7 x i8] c"strlen\00"
+  call void asm sideeffect "call ${1:P}\0A\09call getppid$$x\0Alea .part.7(%rip), $0; call _under", "~{memory}"() #3
+  call void @g(ptr @"a asm \22puts\22")
+declare double @llvm.rint.f64(double) #1
+declare float @llvm.experimental.constrained.fma.f32(float, float, float, metadata, metadata)
+declare double @llvm.minnum.f64(double, double) #1
+declare void @known(ptr)
+`
+	asks := []string{"known", "a_impl", "impl", "rint", "fmaf", "fmin", "strlen", "wcslen", "getppid", "part", ".part.7", "under", "_under", "puts", "a_impl"}
+	for system, want := range map[string][]string{
+		"linux":  {"a_impl", "getppid", "part", ".part.7", "_under"},
+		"darwin": {"a_impl", "getppid", "part", ".part.7", "under", "_under"},
+	} {
+		byAssembly, byClang := readIR(ir, system).asked(names{asks: asks})
+		got := []string{}
+		for _, s := range byAssembly {
+			got = append(got, s.name)
+		}
+		if !reflect.DeepEqual(got, want) || len(got)+len(byClang) != len(asks)-2 {
+			t.Errorf("%s: got %q of assembly, want %q; and %q of clang", system, got, want, byClang)
+		}
+	}
+}
+
+// TestJoinedSymbols adds what assembly defines to what the IR defines, and leaves out what a sanitizer
+// adds to every file.
+func TestJoinedSymbols(t *testing.T) {
+	object := names{defines: []defined{{name: "f"}, {name: "write"}, {name: "___asan_globals_registered", weak: true}, {name: "__odr_asan_gen_f"}, {name: "write"}}}
+	read := cRead{symbols: []cSymbol{{name: "f", form: "()"}}}
+	if got := joinedSymbols(read, object); len(got) != 1 {
+		t.Errorf("a file without assembly: got %+v", got)
+	}
+	read.assembly = true
+	if got, want := joinedSymbols(read, object), []cSymbol{{name: "f", form: "()"}, {name: "write", form: unknownForm}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// TestReadsFile takes the lines apart that have clang read a file.
+func TestReadsFile(t *testing.T) {
+	for line, want := range map[string][2]string{
+		"#include \"a.h\" // b":     {"include", "\"a.h\" // b"},
+		" #\tinclude_next <a.h>":    {"include", "<a.h>"},
+		"# embed NAME limit(3)":     {"embed", "NAME limit(3)"},
+		"#import<a.h>":              {"include", "<a.h>"},
+		"#include":                  {"include", ""},
+		"#included \"a.h\"":         {"", ""},
+		"#error 'x' file not found": {"", ""},
+		"char s[] = \"#include\";":  {"", ""},
+		"__has_include(\"a.h\")":    {"", ""},
+	} {
+		if kind, behind, is := readsFile(line); kind != want[0] || behind != want[1] || is != (kind != "") {
+			t.Errorf("%q: got %q and %q", line, kind, behind)
 		}
 	}
 }
@@ -394,7 +447,9 @@ extern int (tolower) (int c);
 extern int
  (toupper)
  (int c); extern int split
+# 9 "/usr/include/stdlib.h" 3 4
  (int c);
+extern int ((twofold)) (int c); extern int jumped (void); extern int jumped_to;
 extern int field (int environ, int other);
 struct state { int state; char state2[4]; } ; enum { state3 = '(' , state4 = '\"' };
 static __inline int body (void) { return own(3) + state; }
@@ -414,15 +469,18 @@ int f(int n) { return abs(n) + own(n) + other(n); }
 `
 	text = strings.ReplaceAll(text, "\"/p/", "\""+root+"/")
 	uses := []cSymbol{}
-	for _, name := range []string{"abs", "own", "other", "__isoc99_sscanf", "tolower", "toupper", "split"} {
+	for _, name := range []string{"abs", "own", "other", "__isoc99_sscanf", "tolower", "toupper", "split", "twofold"} {
 		uses = append(uses, cSymbol{name: name, form: "(i32) -> i32"})
 	}
 	uses = append(uses, cSymbol{name: "signal", form: "(i32, ptr) -> ptr"})
 	for _, name := range []string{"stdout_name", "state", "state2", "state3", "state5", "state6"} {
 		uses = append(uses, cSymbol{name: name})
 	}
+	for _, name := range []string{"jumped", "jumped_to"} {
+		uses = append(uses, cSymbol{name: name, form: unknownForm})
+	}
 	from := []string{root + "/a.c", "/usr/include/stdlib.h", root + "/a.h", root + "/q\".h"}
-	if got, want := takenFrom(mir.Program{Root: root}, text, from, uses), []string{"__isoc99_sscanf", "abs", "stdout_name", "tolower", "toupper", "split", "state5", "state6", "signal"}; !reflect.DeepEqual(got, want) {
+	if got, want := takenFrom(mir.Program{Root: root}, text, from, uses), []string{"__isoc99_sscanf", "abs", "stdout_name", "tolower", "toupper", "split", "twofold", "jumped", "jumped_to", "state5", "state6", "signal"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

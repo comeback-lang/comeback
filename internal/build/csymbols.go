@@ -32,17 +32,19 @@ const unknownForm = "?"
 
 // cRead is what the IR of a C file says of it.
 type cRead struct {
-	symbols  []cSymbol // what it defines for the whole program
-	uses     []cSymbol // what it asks of others
-	assembly bool      // it holds assembly
-	options  bool      // it holds an option for the linker
+	symbols  []cSymbol       // what it defines for the whole program
+	uses     []cSymbol       // what it asks of others
+	assembly bool            // it holds assembly
+	options  bool            // it holds an option for the linker
+	words    map[string]bool // each word of its assembly
+	inBuilt  map[string]bool // the instructions of the IR that it uses, `rint` for `llvm.rint.f64`
 }
 
 // readIR reads the lines of LLVM IR that say what a file defines and what it uses. clang writes each
 // function and each variable on a line of its own, from the first column. system is that of the program,
 // in the words of Go.
 func readIR(ir string, system string) cRead {
-	read := cRead{symbols: []cSymbol{}, uses: []cSymbol{}}
+	read := cRead{symbols: []cSymbol{}, uses: []cSymbol{}, words: map[string]bool{}, inBuilt: map[string]bool{}}
 	functions, others := map[string]cSymbol{}, map[string]string{} // by name, and the second names of functions
 	for at := 0; at < len(ir); {
 		end := strings.IndexByte(ir[at:], '\n')
@@ -64,7 +66,11 @@ func readIR(ir string, system string) cRead {
 			s.weak = linkage.weak
 			functions[s.name] = s
 			switch {
-			case s.name == "" || strings.HasPrefix(s.name, "llvm."):
+			case s.name == "":
+			case strings.HasPrefix(s.name, "llvm."):
+				for _, part := range strings.Split(s.name, ".") {
+					read.inBuilt[part] = true
+				}
 			case declares || linkage.elsewhere:
 				read.uses = append(read.uses, s)
 			case !linkage.hidden:
@@ -87,9 +93,16 @@ func readIR(ir string, system string) cRead {
 				}
 			}
 		case 'm':
-			read.assembly = read.assembly || strings.HasPrefix(line, "module asm ") || strings.HasPrefix(line, "module asm(")
+			if strings.HasPrefix(line, "module asm ") || strings.HasPrefix(line, "module asm(") {
+				read.assembly = true
+				read.learn(line, system)
+			}
 		case ' ':
-			read.assembly = read.assembly || strings.Contains(line, " asm ") && callsAssembly(line)
+			if strings.Contains(line, " asm ") && callsAssembly(line) {
+				read.assembly = true
+				_, text, _ := strings.Cut(line, " asm ")
+				read.learn(text, system)
+			}
 		case '!':
 			read.options = read.options || strings.HasPrefix(line, "!llvm.dependent-libraries = !{!") || strings.HasPrefix(line, "!llvm.linker.options = !{!")
 		}
@@ -108,6 +121,34 @@ func readIR(ir string, system string) cRead {
 		}
 	}
 	return read
+}
+
+// learn keeps the words of the texts between quotes in a line of IR that holds assembly. On macOS the name
+// `f` of C is the word `_f` there.
+func (read *cRead) learn(line string, system string) {
+	for {
+		_, rest, quoted := strings.Cut(line, "\"")
+		if !quoted {
+			return
+		}
+		text, behind, _ := strings.Cut(rest, "\"")
+		line = behind
+		text = unescaped(text)
+		start := 0
+		for i := 0; i <= len(text); i++ {
+			if i < len(text) && (isWordByte(text[i]) || text[i] == '.' || text[i] == '$') {
+				continue
+			}
+			word := text[start:i]
+			start = i + 1
+			for _, part := range joined([]string{word}, strings.FieldsFunc(word, func(r rune) bool { return r == '.' || r == '$' })) {
+				read.words[part] = true
+				if system == "darwin" {
+					read.words[strings.TrimPrefix(part, "_")] = true
+				}
+			}
+		}
+	}
 }
 
 // secondName returns the name that a line gives another name to, and reports whether the program chooses
@@ -185,23 +226,29 @@ func irName(text string, system string) (string, string) {
 	return text[:end], text[end:]
 }
 
-// nameInC returns the name that the linker knows, as C has it, of one that stands in quotes in the IR. A
-// byte that is no letter of ASCII is written as `\C3` there. A name that is written for the linker itself
-// starts with the byte 1, and on macOS a `_` stands before every name of C then. And what stands behind an
-// `@` is the version of a name on Linux: `calloc@@V2` is a `calloc` for whoever asks for that.
-func nameInC(quoted string, system string) string {
-	name := []byte{}
+// unescaped returns a text that stands in quotes in the IR, where a byte that is no letter of ASCII is
+// written as `\C3`.
+func unescaped(quoted string) string {
+	var text strings.Builder
 	for i := 0; i < len(quoted); i++ {
 		if quoted[i] == '\\' && i+2 < len(quoted) {
 			if n, err := strconv.ParseUint(quoted[i+1:i+3], 16, 8); err == nil {
-				name = append(name, byte(n))
+				text.WriteByte(byte(n))
 				i += 2
 				continue
 			}
 		}
-		name = append(name, quoted[i])
+		text.WriteByte(quoted[i])
 	}
-	own := string(name)
+	return text.String()
+}
+
+// nameInC returns the name that the linker knows, as C has it, of one that stands in quotes in the IR. A
+// name that is written for the linker itself starts with the byte 1, and on macOS a `_` stands before every
+// name of C then. And what stands behind an
+// `@` is the version of a name on Linux: `calloc@@V2` is a `calloc` for whoever asks for that.
+func nameInC(quoted string, system string) string {
+	own := unescaped(quoted)
 	if given, is := strings.CutPrefix(own, "\x01"); is {
 		own = given
 		if system == "darwin" {
@@ -401,53 +448,45 @@ func unlisted(text string) ([]cSymbol, []string, []string) {
 	return symbols, taken, written
 }
 
-// writtenBy returns the names that an object asks for where the IR it was made of has none of them: clang
-// calls these functions of the system by itself. `rint` is an instruction of the IR, and a call where the
-// processor has none for it. `puts` comes for a `printf`, and `wcslen` for a loop. A name that assembly
-// asks for is none of these: it stands in a text of the file, whose includes are expanded in text.
-func writtenBy(object names, read cRead, text string) []string {
+// asked parts the names that an object asks for where the IR it was made of has none of them. The first
+// are those of assembly, which stand among its words. The others are functions of the system that clang
+// calls by itself: `rint` is an instruction of the IR, and a call where the processor has none for it, also
+// where assembly has the word as well. `puts` comes for a `printf`, and `wcslen` for a loop.
+func (read cRead) asked(object names) ([]cSymbol, []string) {
 	known := map[string]bool{}
 	for _, s := range read.uses {
 		known[s.name] = true
 	}
-	written := []string{}
+	byAssembly, byClang := []cSymbol{}, []string{}
 	for _, name := range object.asks {
-		if !known[name] && !(read.assembly && inTexts(text, name)) {
-			known[name] = true
-			written = append(written, name)
+		if known[name] {
+			continue
+		}
+		known[name] = true
+		if read.words[name] && !read.isBuiltIn(name) {
+			byAssembly = append(byAssembly, cSymbol{name: name, form: unknownForm})
+		} else {
+			byClang = append(byClang, name)
 		}
 	}
-	return written
+	return byAssembly, byClang
 }
 
-// inTexts reports whether a name stands in a text between quotes, as in `__asm__("jmp name")`.
-func inTexts(text string, name string) bool {
-	for i := 0; i < len(text); i++ {
-		if text[i] == '\'' {
-			i += closing(text[i+1:], '\'') + 1
-		} else if text[i] == '"' {
-			length := closing(text[i+1:], '"')
-			quoted := text[i+1 : i+1+length]
-			for from := 0; ; {
-				at := strings.Index(quoted[from:], name)
-				if at < 0 {
-					break
-				}
-				at += from
-				from = at + len(name)
-				if (at == 0 || !isWordByte(quoted[at-1]) || quoted[at-1] == 'n' || quoted[at-1] == 't') && (from == len(quoted) || !isWordByte(quoted[from])) {
-					// The letter before it may belong to `\n` or to `\t`.
-					return true
-				}
-			}
-			i += length + 1
-		}
+// isBuiltIn reports whether a function of C may come from an instruction of the IR that the file uses. One
+// for a `float` ends in `f`, and one for a `long double` in `l`.
+func (read cRead) isBuiltIn(name string) bool {
+	switch strings.TrimRight(name, "fl") {
+	case "fmin":
+		return read.inBuilt["minnum"]
+	case "fmax":
+		return read.inBuilt["maxnum"]
 	}
-	return false
+	return read.inBuilt[name] || read.inBuilt[strings.TrimSuffix(name, "f")] || read.inBuilt[strings.TrimSuffix(name, "l")]
 }
 
 // joinedSymbols returns what a C file defines for the whole program, with the names that its assembly
-// defines, which only the object has.
+// defines, which only the object has. It has those of a sanitizer as well, one in each file, which the
+// linker makes one of.
 func joinedSymbols(read cRead, object names) []cSymbol {
 	symbols := []cSymbol{}
 	symbols = append(symbols, read.symbols...)
@@ -459,7 +498,7 @@ func joinedSymbols(read cRead, object names) []cSymbol {
 		known[s.name] = true
 	}
 	for _, d := range object.defines {
-		if !known[d.name] {
+		if !known[d.name] && !strings.HasPrefix(d.name, "___asan_") && !strings.HasPrefix(d.name, "__odr_asan_") {
 			known[d.name] = true
 			symbols = append(symbols, cSymbol{name: d.name, form: unknownForm, weak: d.weak})
 		}
@@ -472,12 +511,13 @@ func joinedSymbols(read cRead, object names) []cSymbol {
 // "/usr/include/stdlib.h" 1 3 4` says from which file the next one is. The 3 there says that clang takes
 // it for one of the system, as a pragma has it do with any file, so the path is what counts. from has the
 // files that clang read: a `#line` can write any other name, and what follows it still belongs to the
-// file that it stands in.
+// file that it stands in. What assembly uses may be a function or a variable.
 func takenFrom(program mir.Program, text string, from []string, uses []cSymbol) []string {
-	asked, functions := map[string]bool{}, map[string]bool{}
+	asked, functions, either := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, s := range uses {
 		asked[s.name] = true
 		functions[s.name] = s.form != ""
+		either[s.name] = s.form == unknownForm
 	}
 	wasRead := map[string]bool{}
 	for _, path := range from {
@@ -527,7 +567,7 @@ func takenFrom(program mir.Program, text string, from []string, uses []cSymbol) 
 				}
 				name := line[start : i+1]
 				call := calledAt(line, start, text[at-end-1+i+1:])
-				if asked[name] && functions[name] == call && open.declares(call) {
+				if asked[name] && (functions[name] == call || either[name]) && open.declares(call) {
 					taken = append(taken, name)
 					asked[name] = false
 				}
@@ -544,13 +584,33 @@ func takenFrom(program mir.Program, text string, from []string, uses []cSymbol) 
 // line: `int name(int)`, and `int (name)(int)`, which keeps a macro of that name away. behind is the text
 // that follows the name, on this line and the next ones.
 func calledAt(line string, start int, behind string) bool {
-	behind = strings.TrimLeft(behind, " \t\n")
-	if strings.HasSuffix(strings.TrimRight(line[:start], " \t"), "(") {
-		if rest, closed := strings.CutPrefix(behind, ")"); closed {
-			behind = strings.TrimLeft(rest, " \t\n")
+	behind = pastSpace(behind)
+	before := strings.TrimRight(line[:start], " \t")
+	for strings.HasSuffix(before, "(") {
+		rest, closed := strings.CutPrefix(behind, ")")
+		if !closed {
+			break
 		}
+		behind = pastSpace(rest)
+		before = strings.TrimRight(before[:len(before)-1], " \t")
 	}
 	return strings.HasPrefix(behind, "(")
+}
+
+// pastSpace returns a text of C from its next sign on. A comment over many lines is a space, and clang
+// writes behind it which line of the file comes next.
+func pastSpace(text string) string {
+	for {
+		text = strings.TrimLeft(text, " \t\n")
+		if !strings.HasPrefix(text, "# ") {
+			return text
+		}
+		line, rest, _ := strings.Cut(text, "\n")
+		if _, is := markedFile(line); !is {
+			return text
+		}
+		text = rest
+	}
 }
 
 // brackets says in which brackets a place of a C header stands, so that the declaration of a function or
@@ -828,11 +888,14 @@ func disagreements(program mir.Program, file source.File, ir string, object name
 			why := ofSystem(s.name)
 			if part, needs := library[s.name]; needs && why == "" {
 				why = "the C library becomes a part of the program here, and "
+				if on.Musl() {
+					why = "the C library becomes a part of the program here, with the library of gcc that unwinds the stack, and "
+				}
 				switch {
 				case part.by == "":
 					why += "has a `" + s.name + "` for its own use, in the place of which it would call this one: names that start with an underscore are those of the C library and of the compiler"
 				case part.asks:
-					why += "its `" + part.by + "` needs the `" + s.name + "` of the library: the linker would give it this one without a word"
+					why += "the `" + part.by + "` in it needs the `" + s.name + "` of the library: the linker would give it this one without a word"
 				default:
 					why += "brings a `" + s.name + "` of its own with its `" + part.by + "`: the linker would refuse one of the two, or take this one for both"
 				}

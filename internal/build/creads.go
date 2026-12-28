@@ -173,6 +173,26 @@ func systemFolders(said string) []string {
 	return folders
 }
 
+// foldersOf returns the folders outside of the program whose files a C file may read, as climbed returns
+// them. said is what clang wrote.
+func foldersOf(opts Options, program mir.Program, said string) []string {
+	folders := []string{}
+	inside := map[string]bool{}
+	for _, folder := range opts.Includes {
+		// What lies there comes with the program, and so does a link that leads out of it.
+		inside[folder] = inTree(program, folder) || isRoot(program, folder)
+	}
+	for _, folder := range joined(systemFolders(said), opts.Includes) {
+		if inside[folder] {
+			continue
+		}
+		if at, err := climbed(folder); err == nil {
+			folders = append(folders, at)
+		}
+	}
+	return folders
+}
+
 // misspelt returns the name of a file or a folder that clang may have read in the place of the one it
 // lists. It writes a `/` for a backslash in its list, so `x\y.h` stands there as `x/y.h`, which may be
 // another file. And it writes the end of a line in a name as it is, so that one name passes for two. So
@@ -230,20 +250,7 @@ func (p *pages) readElsewhere(opts Options, program mir.Program, f mir.CFile, sa
 	if err != nil {
 		return fileError("cannot read `"+rule+"`", err)
 	}
-	folders := []string{}
-	inside := map[string]bool{}
-	for _, folder := range opts.Includes {
-		// What lies there comes with the program, and so does a link that leads out of it.
-		inside[folder] = inTree(program, folder) || isRoot(program, folder)
-	}
-	for _, folder := range joined(systemFolders(said), opts.Includes) {
-		if inside[folder] {
-			continue
-		}
-		if at, err := climbed(folder); err == nil {
-			folders = append(folders, at)
-		}
-	}
+	folders := foldersOf(opts, program, said)
 	own, others := []string{}, []string{}
 	diags := []diag.Diagnostic{}
 	looked := map[string]bool{}

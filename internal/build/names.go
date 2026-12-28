@@ -94,7 +94,9 @@ func (b bin) elf() names {
 		start, size := b.number(head+0x18, 8), b.number(head+0x20, 8)
 		texts := b.number(sections+b.number(head+0x28, 4)*section+0x18, 8)
 		for at := start; at+symbol <= start+size && at+symbol <= len(b.text); at += symbol {
-			name := b.name(texts + b.number(at, 4))
+			// Behind an `@` stands the version of a name, `write@@V2`, and it is a `write` for whoever asks for
+			// that.
+			name, _, _ := strings.Cut(b.name(texts+b.number(at, 4)), "@")
 			binding := b.number(at+4, 1) >> 4 // 0 for a name of the file alone, 2 for a weak one
 			switch {
 			case binding == 0 || name == "":

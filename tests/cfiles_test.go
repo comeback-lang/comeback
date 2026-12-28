@@ -195,6 +195,26 @@ func TestCFiles(t *testing.T) {
 			t.Errorf("a space at the end: got ok=%v and\n%s", ok, out)
 		}
 	})
+	t.Run("a message of clang that a file writes", func(t *testing.T) {
+		t.Parallel()
+		// Only a line that has a file read says that one is not there, and only what stands in it is shown.
+		word := "#include <in/../../word.h>\n"
+		for name, c := range map[string]struct{ outside, text, want string }{
+			"an attribute": {"#define WORD \"hunter2\"\n", word + "void uf(int x) __attribute__((diagnose_if(1, \"'\" WORD \"' file not found\", \"error\")));\nvoid ug(void) { uf(1); }\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n"},
+			"a macro":      {"#define WORD \"hunter2.h\"\n", word + "#include WORD\n", "the header that `WORD` stands for was not found\n"},
+			"a header":     {"#include \"hunter2/private.h\"\n", word, "the header `in/../../word.h` was not found\n"},
+			"a word":       {"hunter2\n", "__attribute__((unavailable(\"' file not found\"))) extern int\n#include <in/../../word.h>\n;\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n"},
+		} {
+			dir := written(t, map[string]string{"word.h": c.outside, "app/in/a.h": "", "app/a.c": c.text + cTwice})
+			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || !strings.Contains(out, "error[E1115]: "+c.want) || strings.Contains(out, "which is there") {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		dir := written(t, map[string]string{"app/a.c": "#error 'x' file not found, did you mean 'y'?\n" + cTwice})
+		if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1115]: `x` file not found, did you mean `y`?\n") || strings.Contains(out, "help") {
+			t.Errorf("a directive: got ok=%v and\n%s", ok, out)
+		}
+	})
 	t.Run("a clang that ends without a word on what it read", func(t *testing.T) {
 		t.Parallel()
 		dir := written(t, map[string]string{"word.h": "#define WORD \"a word\"\n", "app/a.c": "#include \"link.h\"\n_Static_assert(0, WORD);\n#pragma clang __debug crash\n" + cTwice})
@@ -232,6 +252,25 @@ func TestCFiles(t *testing.T) {
 				"app/other/b.cb":  "package other\n\nimport \"c\"\n\nextern func use() c.int\n\n// Use calls a function of C.\nfunc Use() int {\n\tunsafe {\n\t\treturn int(use())\n\t}\n}\n",
 				"app/other/b.c":   other,
 				"app/other/own.h": "int ready;\n",
+			}
+		}
+		// The name stands in a text, which is none of assembly, and in the name of a file.
+		for name, rest := range map[string]string{
+			"a text":      "const char *word = \"nearbyint\";\n",
+			"a line mark": "#include \"nearbyint.h\"\n",
+			"assembly":    "__asm__(\"# nearbyint\\n\");\n",
+		} {
+			all := files("double nearbyint(double x) { return 7777; }\n", rest+"#include <math.h>\nint use(void) { __asm__ volatile(\"nop\"); volatile double d = 2.4; return nearbyint(d); }\n")
+			all["app/other/nearbyint.h"] = ""
+			if out, ok := cb(written(t, all), nil, "run", "--c-asm", "."); ok || !strings.Contains(out, "error[E1118]: the C file `a.c` defines `nearbyint`, ") {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		// Assembly calls it by its name, and the file has the header that declares it.
+		if runtime.GOARCH == "amd64" {
+			all := files("int getppid(void) { return 7777; }\n", "#include <unistd.h>\nint use(void) { int n; __asm__ volatile(\"call getppid@PLT\" : \"=a\"(n) :: \"memory\", \"cc\", \"rcx\", \"rdx\", \"rsi\", \"rdi\", \"r8\", \"r9\", \"r10\", \"r11\"); return n; }\n")
+			if out, ok := cb(written(t, all), nil, "run", "--c-asm", "."); ok || !strings.Contains(out, "error[E1118]: the C file `a.c` defines `getppid`, and `other/b.c`, of the package `other`, means the one of the system\n") {
+				t.Errorf("a call of assembly: got ok=%v and\n%s", ok, out)
 			}
 		}
 		for name, c := range map[string]struct{ own, other string }{
@@ -306,6 +345,26 @@ func TestCFiles(t *testing.T) {
 		t.Parallel()
 		files := map[string]string{"app/a.c": "__asm__(\".globl write\\n.globl _write\\nwrite:\\n_write:\\n\\t.byte 0\\n\");\n" + cTwice}
 		if out, ok := cb(written(t, files), nil, "run", "--c-asm", "."); ok || !strings.HasPrefix(out, "error[E1118]: the C file `a.c` defines `write`, which other code of the program uses as well\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a name of assembly with a version", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("only ELF has them")
+		}
+		t.Parallel()
+		files := map[string]string{"app/a.c": "long own(int a, const void *b, unsigned long n) { return n; }\n__asm__(\".symver own,write@@V1\");\n" + cTwice}
+		if out, ok := cb(written(t, files), nil, "run", "--c-asm", "."); ok || !strings.HasPrefix(out, "error[E1118]: the C file `a.c` defines `write`, which other code of the program uses as well\n") {
+			t.Errorf("got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("assembly in two files, and a sanitizer", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{
+			"app/a.c": "int one = 1;\nvoid relax(void) { __asm__ volatile(\"nop\"); }\n" + cTwice,
+			"app/z.c": "int two = 2;\nvoid rest(void) { __asm__ volatile(\"nop\"); }\n",
+		}
+		if out, ok := cb(written(t, files), nil, "run", "--c-asm", "--sanitize=address", "."); !ok || out != "42\n" {
 			t.Errorf("got ok=%v and\n%s", ok, out)
 		}
 	})

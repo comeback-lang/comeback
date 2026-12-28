@@ -11,7 +11,7 @@ import (
 // cOfLibrary has C files that define what the C library needs for itself where it becomes a part of the
 // program, and the reason that cb gives. The numbers that a program prints go through `snprintf`.
 var cOfLibrary = []struct{ name, text, why string }{
-	{"vsnprintf", "int vsnprintf(char *to, unsigned long size, const char *form, __builtin_va_list list) { return 0; }\n", "its `snprintf` needs the `vsnprintf` of the library"},
+	{"vsnprintf", "int vsnprintf(char *to, unsigned long size, const char *form, __builtin_va_list list) { return 0; }\n", "the `snprintf` in it needs the `vsnprintf` of the library"},
 	{"strnlen", "unsigned long strnlen(const char *text, unsigned long most) { return 0; }\n", "needs the `strnlen` of the library"},
 	{"__year_to_secs", "long long __year_to_secs(long long year, int *leap) { return 0; }\n", "names that start with an underscore are those of the C library and of the compiler"},
 }
@@ -43,7 +43,7 @@ func ofLibrary(t *testing.T, bin string, flags ...string) {
 	}
 	for _, c := range append(files, cOfLibrary...) {
 		out, ok := build(c.text)
-		for _, part := range []string{"error[E1118]: the C file `a.c` defines `" + c.name + "`, which belongs to the system\n", "note: the C library becomes a part of the program here, and ", c.why} {
+		for _, part := range []string{"error[E1118]: the C file `a.c` defines `" + c.name + "`, which belongs to the system\n", "note: the C library becomes a part of the program here, ", c.why} {
 			if ok || !strings.Contains(out, part) {
 				t.Errorf("%s: got ok=%v and\n%s\nwithout\n%s", c.name, ok, out, part)
 			}

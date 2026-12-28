@@ -216,8 +216,12 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 			return []cObject{}, files.file, fileError("cannot read `"+object.path+"`", err)
 		}
 		own := namesOf(code)
-		object.symbols, object.taken = joinedSymbols(read, own), takenFrom(program, text, from, read.uses)
-		object.written, object.asks = writtenBy(own, read, text), own.asks
+		byAssembly, byClang := read.asked(own)
+		uses := []cSymbol{}
+		uses = append(uses, read.uses...)
+		uses = append(uses, byAssembly...)
+		object.symbols, object.taken = joinedSymbols(read, own), takenFrom(program, text, from, uses)
+		object.written, object.asks = byClang, own.asks
 		if kept.dir != "" {
 			kept.keep(key, packed(listed(object.symbols, object.taken, object.written), code), maxObjects)
 		}
@@ -230,7 +234,7 @@ func compileC(opts Options, clang toolchain.Clang, musl toolchain.Musl, both []s
 // and its macros expanded. The number at the start is that of the way in which its names are written with
 // it (see listed), and changes with that: an object that another cb kept would be read wrong otherwise.
 func cKey(identity string, args []string, text string) string {
-	return sha256.Sum(objectText("C 4 ", identity, args, text))
+	return sha256.Sum(objectText("C 5 ", identity, args, text))
 }
 
 // pages is the files that messages show: those of the program and, after them, files of C.
@@ -288,6 +292,16 @@ type cMistake struct {
 	from   []string // where the file was included from, the nearest first: path:line
 	note   bool
 	text   string
+	absent lacking // the file that is not there, where the mistake is about one
+}
+
+// lacking is a file that a line of C has clang read, and that is not there.
+type lacking struct {
+	kind   string // the word of the directive: `include` or `embed`
+	name   string // as the line has it, without its quotes, or the macro that stands for it
+	macro  bool
+	near   string // one that is there and has nearly the name, as clang says
+	quoted bool   // the file is there, and is not found between angle brackets
 }
 
 // mistakes reads what clang says about a C file. Each stands on a line of its own:
@@ -385,13 +399,17 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 	follows := false
 	said := mistakes(behindFolders(again.Stderr))
 	if missing {
-		// clang looks for a missing header under a name that it corrects, and goes on in what it finds. The
-		// list is that of a run that does not, so nothing that may show a piece of a file is shown.
-		said = onlyMissing(said)
 		plain, err := host.RunWithout(takenAway, clang.Path, joined(flags, []string{"-fsyntax-only", "-fno-caret-diagnostics", f.Path}))
 		if rule, wrong := host.ReadFile(list); err == nil && wrong == nil {
 			said = joinedMistakes(notThere(mistakes(plain.Stderr), filesRead(rule)), said)
 		}
+	}
+	said = p.lacks(program, f, said, foldersOf(opts, program, again.Stderr))
+	if missing {
+		// clang looks for a missing header under a name that it corrects, and goes on in what it finds. The
+		// list is that of a run that does not, so nothing that may show a piece of a file is shown.
+		said = onlyMissing(said)
+		out.Stderr = ""
 	}
 	for _, m := range said {
 		if m.note {
@@ -419,15 +437,105 @@ func (p *pages) refused(opts Options, clang toolchain.Clang, flags []string, pro
 	return diags
 }
 
-// onlyMissing returns the mistakes about files that are not there, which show a name and nothing else.
+// onlyMissing returns the mistakes about files that are not there.
 func onlyMissing(said []cMistake) []cMistake {
 	found := []cMistake{}
 	for _, m := range said {
-		if strings.HasPrefix(m.text, "'") && strings.Contains(m.text, "' file not found") {
+		if m.absent.kind != "" {
 			found = append(found, m)
 		}
 	}
 	return found
+}
+
+// lacks finds the mistakes that are about a file that is not there. A C file can have clang write such a
+// message with any text in it, so what counts is the line that it is about: one of the program, or of a
+// header in the folders of the system, that has a file read. Only what stands there is shown.
+func (p *pages) lacks(program mir.Program, f mir.CFile, said []cMistake, folders []string) []cMistake {
+	found := []cMistake{}
+	for _, m := range said {
+		name, rest, missing := strings.Cut(strings.TrimPrefix(m.text, "'"), "' file not found")
+		kind, behind, reads := readsFile(p.lineAt(program, f, m, folders))
+		written := behind != "" && (behind[0] == '"' || behind[0] == '<')
+		if !missing || !reads || behind == "" || written && !strings.HasPrefix(behind[1:], name+"\"") && !strings.HasPrefix(behind[1:], name+">") {
+			found = append(found, m)
+			continue
+		}
+		m.absent.kind = kind
+		if written {
+			m.absent.name = name
+			_, near, _ := strings.Cut(rest, "did you mean '")
+			near = strings.TrimSuffix(near, "'?")
+			// What lies outside of the program is not offered.
+			within := !filepath.IsAbs(near) && !strings.Contains("/"+near+"/", "/../")
+			if near != "" && (within || inTree(program, filepath.Join(filepath.Dir(m.path), near))) {
+				m.absent.near = near
+			}
+			within = !filepath.IsAbs(name) && !strings.Contains("/"+name+"/", "/../")
+			m.absent.quoted = strings.Contains(rest, "use \"quotes\"") && (within || inTree(program, filepath.Join(filepath.Dir(m.path), name)))
+		} else {
+			m.absent.macro = true
+			for i := 0; i < len(behind) && isWordByte(behind[i]); i++ {
+				m.absent.name = behind[:i+1]
+			}
+		}
+		found = append(found, m)
+	}
+	return found
+}
+
+// lineAt returns the line of a file that a mistake is about, where that is a file of the program or one in
+// the folders of the system, and else nothing.
+func (p *pages) lineAt(program mir.Program, f mir.CFile, m cMistake, folders []string) string {
+	path := m.path
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(f.Path), path)
+	}
+	text, number := "", m.line
+	at, err := climbed(path)
+	system := false
+	for _, folder := range folders {
+		system = system || err == nil && inFolder(at, folder)
+	}
+	if part, read := p.page(f.Path, f.Shown); read && path != f.Path {
+		// A file that a tool wrote names the one it was made of.
+		if line, found := renumbered(part, m.path, m.line); found {
+			text, number = part.Text, line
+		}
+	}
+	if text == "" && (system || inTree(program, path)) {
+		if whole, err := host.ReadSource(path); err == nil {
+			text = whole
+		}
+	}
+	lines := strings.Split(text, "\n")
+	if number < 1 || number > len(lines) {
+		return ""
+	}
+	line := lines[number-1]
+	for before := number - 2; before >= 0 && strings.HasSuffix(lines[before], "\\"); before-- {
+		line = strings.TrimSuffix(lines[before], "\\") + " " + line
+	}
+	return line
+}
+
+// readsFile takes a line of C apart that has clang read a file: the word of the directive, `include` or
+// `embed`, and what stands behind it.
+func readsFile(line string) (string, string, bool) {
+	rest, directive := strings.CutPrefix(strings.TrimLeft(line, " \t"), "#")
+	if !directive {
+		return "", "", false
+	}
+	rest = strings.TrimLeft(rest, " \t")
+	for _, word := range []string{"include_next", "include", "import", "embed"} {
+		if behind, is := strings.CutPrefix(rest, word); is && (behind == "" || !isWordByte(behind[0])) {
+			if word != "embed" {
+				word = "include"
+			}
+			return word, strings.TrimSpace(behind), true
+		}
+	}
+	return "", "", false
 }
 
 // notThere returns the mistakes about a file of `#embed` that is missing. clang says nothing of one where
@@ -625,51 +733,62 @@ func (p *pages) mistake(program mir.Program, f mir.CFile, m cMistake, on target.
 	if strings.Contains(m.text, "inline assembly is disabled") {
 		return assembly(f, d)
 	}
-	header, _, missing := strings.Cut(strings.TrimPrefix(m.text, "'"), "' file not found")
-	if missing && p.embeds(program, f, m) {
-		d.Message = "the file `" + header + "` was not found"
-		d.Primary.Text = "clang finds no file of this name"
-		d.Help = append(d.Help, "write the path from the folder of `"+filepath.Base(m.path)+"` on, and put the file there where the program does not have it yet")
-		return d
-	}
-	if missing {
-		d.Message = "the header `" + header + "` was not found"
-		d.Primary.Text = "clang finds no file of this name"
-		if strings.HasSuffix(m.text, "file not found") {
-			if near := nearHeader(m.path, header); near != "" && inTree(program, m.path) {
-				d.Help = append(d.Help, "write `#include \""+near+"\"`, which is there")
-			}
-			switch {
-			case on.Musl():
-				d.Notes = append(d.Notes, "a static program is compiled with the headers of musl, and the others that this machine has belong to its glibc")
-				d.Help = append(d.Help, "where the header belongs to a library, put the source of the library, with its headers, into the folder of the package")
-			case on.WASI:
-				d.Notes = append(d.Notes, "a module for "+on.Name+" is compiled with the headers of wasi-libc, and not with those of this machine")
-				d.Help = append(d.Help, "where the header belongs to a library, put the source of the library, with its headers, into the folder of the package")
-			default:
-				d.Help = append(d.Help, installsHeader(header)...)
-			}
-			d.Help = append(d.Help, "where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`")
-		} else if _, near, corrected := strings.Cut(m.text, "did you mean '"); corrected {
-			d.Help = append(d.Help, "write `#include \""+strings.TrimSuffix(near, "'?")+"\"`, which is there")
-		} else {
-			d.Help = append(d.Help, "write the name in quotes, `#include \""+header+"\"`: the name of a file of the program stands in quotes, and that of a header of the system in angle brackets")
-		}
+	switch m.absent.kind {
+	case "embed":
+		return p.noFile(m, d)
+	case "include":
+		return p.noHeader(program, m, d, on)
 	}
 	return d
 }
 
-// embeds reports whether a mistake is in a line that puts a file into the program as it is: `#embed "x"`.
-func (p *pages) embeds(program mir.Program, f mir.CFile, m cMistake) bool {
-	if !inTree(program, m.path) {
-		return false
+// noFile returns the message about a file that a line puts into the program as it is, `#embed "x"`, and
+// that is not there.
+func (p *pages) noFile(m cMistake, d diag.Diagnostic) diag.Diagnostic {
+	d.Message = "the file `" + m.absent.name + "` was not found"
+	d.Primary.Text = "clang finds no file of this name"
+	if m.absent.macro {
+		d.Message = "the file that `" + m.absent.name + "` stands for was not found"
+		d.Primary.Text = "clang finds no such file"
 	}
-	part, read := p.page(m.path, shownAs(f, m.path))
-	if !read || m.line > part.LineCount() {
-		return false
+	d.Help = append(d.Help, "write the path from the folder of `"+filepath.Base(m.path)+"` on, and put the file there where the program does not have it yet")
+	return d
+}
+
+// noHeader returns the message about a header that is not there.
+func (p *pages) noHeader(program mir.Program, m cMistake, d diag.Diagnostic, on target.Target) diag.Diagnostic {
+	header := m.absent.name
+	d.Message = "the header `" + header + "` was not found"
+	d.Primary.Text = "clang finds no file of this name"
+	if m.absent.macro {
+		d.Message = "the header that `" + header + "` stands for was not found"
+		d.Primary.Text = "clang finds no such file"
 	}
-	rest, directive := strings.CutPrefix(strings.TrimLeft(part.Line(m.line), " \t"), "#")
-	return directive && strings.HasPrefix(strings.TrimLeft(rest, " \t"), "embed")
+	switch {
+	case m.absent.near != "":
+		d.Help = append(d.Help, "write `#include \""+m.absent.near+"\"`, which is there")
+		return d
+	case m.absent.quoted:
+		d.Help = append(d.Help, "write the name in quotes, `#include \""+header+"\"`: the name of a file of the program stands in quotes, and that of a header of the system in angle brackets")
+		return d
+	}
+	if !m.absent.macro && inTree(program, m.path) {
+		if near := nearHeader(m.path, header); near != "" {
+			d.Help = append(d.Help, "write `#include \""+near+"\"`, which is there")
+		}
+	}
+	switch {
+	case on.Musl():
+		d.Notes = append(d.Notes, "a static program is compiled with the headers of musl, and the others that this machine has belong to its glibc")
+		d.Help = append(d.Help, "where the header belongs to a library, put the source of the library, with its headers, into the folder of the package")
+	case on.WASI:
+		d.Notes = append(d.Notes, "a module for "+on.Name+" is compiled with the headers of wasi-libc, and not with those of this machine")
+		d.Help = append(d.Help, "where the header belongs to a library, put the source of the library, with its headers, into the folder of the package")
+	case !m.absent.macro:
+		d.Help = append(d.Help, installsHeader(header)...)
+	}
+	d.Help = append(d.Help, "where the header lies in a folder of its own, name the folder: `cb build --c-include=FOLDER`")
+	return d
 }
 
 // nearHeader returns the header beside a C file whose name is close to one that was not found, or nothing.
