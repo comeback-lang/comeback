@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -367,26 +368,38 @@ func TestNamedLater(t *testing.T) {
 func TestAsked(t *testing.T) {
 	ir := `source_filename = "/p/wcslen.c"
 module asm ".globl tramp"
-module asm(target_features: "+cmov") "tramp:\09jmp a_impl@PLT\0A # rint fmaf fmin"
+module asm(target_features: "+cmov", target_cpu: "x86-64")
+    ".globl later"
+    "tramp:\09jmp a_impl@PLT\0A # rint fmaf fmin prefetch sqrtf128 fmod"
+module asm "# the sincos of x"
+
 @s = private constant [7 x i8] c"strlen\00"
   call void asm sideeffect "call ${1:P}\0A\09call getppid$$x\0Alea .part.7(%rip), $0; call _under", "~{memory}"() #3
   call void @g(ptr @"a asm \22puts\22")
 declare double @llvm.rint.f64(double) #1
 declare float @llvm.experimental.constrained.fma.f32(float, float, float, metadata, metadata)
 declare double @llvm.minnum.f64(double, double) #1
+declare void @llvm.prefetch.p0(ptr, i32, i32, i32) #1
+declare fp128 @llvm.sqrt.f128(fp128) #1
+declare void @llvm.lifetime.start.p0(ptr) #1
+declare double @llvm.sin.f64(double) #1
 declare void @known(ptr)
+  %4 = frem double %1, %2
 `
-	asks := []string{"known", "a_impl", "impl", "rint", "fmaf", "fmin", "strlen", "wcslen", "getppid", "part", ".part.7", "under", "_under", "puts", "a_impl"}
+	asks := []string{"known", "a_impl", "impl", "rint", "fmaf", "fmin", "strlen", "wcslen", "getppid", "part", ".part.7", "under", "_under", "puts", "a_impl", "prefetch", "sqrtf128", "fmod", "sincos", "start"}
+	may := []string{"globl", "known", "perhaps", "getppid"}
 	for system, want := range map[string][]string{
-		"linux":  {"a_impl", "getppid", "part", ".part.7", "_under"},
-		"darwin": {"a_impl", "getppid", "part", ".part.7", "under", "_under"},
+		"linux":  {"globl", "a_impl", "getppid", "part", ".part.7", "_under", "prefetch"},
+		"darwin": {"globl", "a_impl", "getppid", "part", ".part.7", "under", "_under", "prefetch"},
 	} {
-		byAssembly, byClang := readIR(ir, system).asked(names{asks: asks})
+		byAssembly, byClang := readIR(ir, system).asked(names{asks: asks, may: may})
 		got := []string{}
 		for _, s := range byAssembly {
 			got = append(got, s.name)
 		}
-		if !reflect.DeepEqual(got, want) || len(got)+len(byClang) != len(asks)-2 {
+		sort.Strings(got)
+		sort.Strings(want)
+		if !reflect.DeepEqual(got, want) || len(got)+len(byClang) != len(asks)-2+1 {
 			t.Errorf("%s: got %q of assembly, want %q; and %q of clang", system, got, want, byClang)
 		}
 	}
@@ -406,6 +419,21 @@ func TestJoinedSymbols(t *testing.T) {
 	}
 }
 
+// TestUntilMissing leaves out what clang says behind the first file that it does not find.
+func TestUntilMissing(t *testing.T) {
+	for said, want := range map[string]string{
+		"":                     "",
+		"a.c:1:2: error: no\n": "a.c:1:2: error: no\n",
+		"a.c:1:2: error: no\na.c:2:3: error: 'x.h' file not found, did you mean 'y.h'?\nb:1:1: error: secret\n": "a.c:1:2: error: no\na.c:2:3: error: 'x.h' file not found, did you mean 'y.h'?",
+		"a.c:2:3: fatal error: 'x.h' file not found\n":                                                          "a.c:2:3: fatal error: 'x.h' file not found",
+		"a.c:2:3: fatal error: 'x.h' file not found":                                                            "a.c:2:3: fatal error: 'x.h' file not found",
+	} {
+		if got := untilMissing(said); got != want {
+			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
+	}
+}
+
 // TestReadsFile takes the lines apart that have clang read a file.
 func TestReadsFile(t *testing.T) {
 	for line, want := range map[string][2]string{
@@ -416,10 +444,18 @@ func TestReadsFile(t *testing.T) {
 		"#include":                  {"include", ""},
 		"#included \"a.h\"":         {"", ""},
 		"#error 'x' file not found": {"", ""},
-		"char s[] = \"#include\";":  {"", ""},
-		"__has_include(\"a.h\")":    {"", ""},
+		"#pragma GCC error \"'include' file not found\"": {"", ""},
+		"int i;":                     {"", ""},
+		"#include /* a */ \"a.h\"":   {"include", "\"a.h\""},
+		"/* a */ #/**/include <a.h>": {"include", "<a.h>"},
+		" * a */ # embed A /* b":     {"embed", "A"},
+		"\ufeff#include A":           {"include", "A"},
+		"\f%:include <a.h>":          {"include", "<a.h>"},
+		// The line is not known, or cb does not understand it.
+		"":                   {"include", ""},
+		"??=include \"a.h\"": {"include", ""},
 	} {
-		if kind, behind, is := readsFile(line); kind != want[0] || behind != want[1] || is != (kind != "") {
+		if kind, behind := readsFile(line); kind != want[0] || behind != want[1] {
 			t.Errorf("%q: got %q and %q", line, kind, behind)
 		}
 	}

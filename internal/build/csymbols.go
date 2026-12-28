@@ -46,6 +46,7 @@ type cRead struct {
 func readIR(ir string, system string) cRead {
 	read := cRead{symbols: []cSymbol{}, uses: []cSymbol{}, words: map[string]bool{}, inBuilt: map[string]bool{}}
 	functions, others := map[string]cSymbol{}, map[string]string{} // by name, and the second names of functions
+	inAssembly := false                                            // behind `module asm(...)`, whose texts stand on the lines that follow
 	for at := 0; at < len(ir); {
 		end := strings.IndexByte(ir[at:], '\n')
 		if end < 0 {
@@ -54,6 +55,10 @@ func readIR(ir string, system string) cRead {
 		line := ir[at : at+end]
 		at += end + 1
 		if line == "" {
+			continue
+		}
+		if inAssembly = inAssembly && line[0] == ' '; inAssembly {
+			read.learn(line, system)
 			continue
 		}
 		switch line[0] {
@@ -68,9 +73,9 @@ func readIR(ir string, system string) cRead {
 			switch {
 			case s.name == "":
 			case strings.HasPrefix(s.name, "llvm."):
-				for _, part := range strings.Split(s.name, ".") {
-					read.inBuilt[part] = true
-				}
+				name := strings.TrimPrefix(strings.TrimPrefix(s.name, "llvm."), "experimental.constrained.")
+				name, _, _ = strings.Cut(name, ".")
+				read.inBuilt[name] = true
 			case declares || linkage.elsewhere:
 				read.uses = append(read.uses, s)
 			case !linkage.hidden:
@@ -95,9 +100,13 @@ func readIR(ir string, system string) cRead {
 		case 'm':
 			if strings.HasPrefix(line, "module asm ") || strings.HasPrefix(line, "module asm(") {
 				read.assembly = true
+				inAssembly = true
 				read.learn(line, system)
 			}
 		case ' ':
+			if strings.Contains(line, " = frem ") {
+				read.inBuilt["frem"] = true
+			}
 			if strings.Contains(line, " asm ") && callsAssembly(line) {
 				read.assembly = true
 				_, text, _ := strings.Cut(line, " asm ")
@@ -458,6 +467,13 @@ func (read cRead) asked(object names) ([]cSymbol, []string) {
 		known[s.name] = true
 	}
 	byAssembly, byClang := []cSymbol{}, []string{}
+	for _, name := range object.may {
+		// `.weak f` in assembly asks for it as well. clang does so for nothing that is of the system.
+		if read.words[name] && !known[name] {
+			known[name] = true
+			byAssembly = append(byAssembly, cSymbol{name: name, form: unknownForm})
+		}
+	}
 	for _, name := range object.asks {
 		if known[name] {
 			continue
@@ -472,16 +488,45 @@ func (read cRead) asked(object names) ([]cSymbol, []string) {
 	return byAssembly, byClang
 }
 
+// called has the instructions of the IR for which the processor may have none, so that each is a call of the
+// function of C that has its name. `prefetch` and the many others are never a call.
+const called = " acos asin atan atan2 ceil copysign cos cosh exp exp10 exp2 floor fma frexp ldexp llrint llround log log10 log2 lrint lround memcpy memmove memset modf nearbyint pow rint round roundeven sin sincos sinh sqrt tan tanh trunc "
+
 // isBuiltIn reports whether a function of C may come from an instruction of the IR that the file uses. One
-// for a `float` ends in `f`, and one for a `long double` in `l`.
+// for a `float` ends in `f`, one for a `long double` in `l`, and one for a `__float128` in `f128`.
 func (read cRead) isBuiltIn(name string) bool {
-	switch strings.TrimRight(name, "fl") {
-	case "fmin":
-		return read.inBuilt["minnum"]
-	case "fmax":
-		return read.inBuilt["maxnum"]
+	for _, end := range []string{"", "f", "l", "f128"} {
+		of, has := strings.CutSuffix(name, end)
+		if !has {
+			continue
+		}
+		from := []string{}
+		switch of {
+		case "fmin":
+			from = append(from, "minnum")
+		case "fmax":
+			from = append(from, "maxnum")
+		case "fminimum":
+			from = append(from, "minimum")
+		case "fmaximum":
+			from = append(from, "maximum")
+		case "fmod":
+			from = append(from, "frem")
+		case "sincos":
+			// It is one call for the two of a value.
+			from = append(from, "sin", "cos", "sincos")
+		default:
+			if strings.Contains(called, " "+of+" ") {
+				from = append(from, of)
+			}
+		}
+		for _, instruction := range from {
+			if read.inBuilt[instruction] {
+				return true
+			}
+		}
 	}
-	return read.inBuilt[name] || read.inBuilt[strings.TrimSuffix(name, "f")] || read.inBuilt[strings.TrimSuffix(name, "l")]
+	return false
 }
 
 // joinedSymbols returns what a C file defines for the whole program, with the names that its assembly

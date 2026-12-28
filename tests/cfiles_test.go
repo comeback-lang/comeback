@@ -197,15 +197,23 @@ func TestCFiles(t *testing.T) {
 	})
 	t.Run("a message of clang that a file writes", func(t *testing.T) {
 		t.Parallel()
-		// Only a line that has a file read says that one is not there, and only what stands in it is shown.
+		// Behind a header that is missing clang may read a file that is in no list, so nothing that it says
+		// from there on is shown.
 		word := "#include <in/../../word.h>\n"
+		inside := "a.c:3:10: error: 'x.h' file not found, did you mean 'b"
+		first := "the header `in/../../word.h` was not found\n"
 		for name, c := range map[string]struct{ outside, text, want string }{
-			"an attribute": {"#define WORD \"hunter2\"\n", word + "void uf(int x) __attribute__((diagnose_if(1, \"'\" WORD \"' file not found\", \"error\")));\nvoid ug(void) { uf(1); }\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n"},
-			"a macro":      {"#define WORD \"hunter2.h\"\n", word + "#include WORD\n", "the header that `WORD` stands for was not found\n"},
-			"a header":     {"#include \"hunter2/private.h\"\n", word, "the header `in/../../word.h` was not found\n"},
-			"a word":       {"hunter2\n", "__attribute__((unavailable(\"' file not found\"))) extern int\n#include <in/../../word.h>\n;\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n"},
+			"an attribute": {"#define WORD \"hunter2\"\n", word + "void uf(int x) __attribute__((diagnose_if(1, \"'\" WORD \"' file not found\", \"error\")));\nvoid ug(void) { uf(1); }\n#include \"nowhere.h\"\n", first},
+			"a macro":      {"#define WORD \"hunter2.h\"\n", word + "#include WORD\n", first},
+			"a header":     {"#include \"hunter2/private.h\"\n", word, first},
+			"a note":       {"#define WORD \"hunter2\"\n", word + "#if 0\n#include M\n#endif\n#line 3 \"a.c\"\n#pragma GCC error \"' file not found\"\n#line 3 \"a.c\"\nstatic void uf(int x) __attribute__((overloadable, enable_if(x > 5, \"' file not found, \" WORD)));\n#line 3 \"a.c\"\nvoid ug(void) { uf(1); }\n#include \"nowhere.h\"\n", first},
+			"a name":       {"hunter2\n", "#include \"!" + inside + "\"\n#if 0\n#include \"x.h\"\n#endif\n#include \"nowhere.h\"\n", "the header `!a.c:3:10: error: 'x.h` was not found\n"},
+			"a word":       {"hunter2\n", "__attribute__((unavailable(\"' file not found\"))) extern int\n#include <in/../../word.h>\n;\n#include \"nowhere.h\"\n", first},
 		} {
 			dir := written(t, map[string]string{"word.h": c.outside, "app/in/a.h": "", "app/a.c": c.text + cTwice})
+			if err := os.Symlink("../word.h", filepath.Join(dir, inside)); err != nil {
+				t.Fatal(err)
+			}
 			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || !strings.Contains(out, "error[E1115]: "+c.want) || strings.Contains(out, "which is there") {
 				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
 			}
@@ -213,6 +221,29 @@ func TestCFiles(t *testing.T) {
 		dir := written(t, map[string]string{"app/a.c": "#error 'x' file not found, did you mean 'y'?\n" + cTwice})
 		if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1115]: `x` file not found, did you mean `y`?\n") || strings.Contains(out, "help") {
 			t.Errorf("a directive: got ok=%v and\n%s", ok, out)
+		}
+	})
+	t.Run("a header that is missing", func(t *testing.T) {
+		t.Parallel()
+		// The message names it, wherever and however the line stands that asks for it.
+		plain := "the header `zlibx.h` was not found\n"
+		for name, c := range map[string]struct{ text, want, help string }{
+			"behind a comment":            {"/* zlib\n * for x */ #include <zlibx.h>\n", plain, "--c-include=FOLDER"},
+			"with a comment in the line":  {"#include /* zlib */ \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
+			"over two lines":              {"#inc\\\nlude \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
+			"with a byte order mark":      {"\ufeff#include \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
+			"in a line of another file":   {"#line 7 \"sub\\\\gen.y\"\n#include \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
+			"with a byte that is no text": {"#include \"z\xe9.h\"\n", "the header `z<0xE9>.h` was not found\n", "--c-include=FOLDER"},
+			"behind a mistake":            {"int x = y;\n#include \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
+			"named by a macro":            {"#define H <own.h>\n#include H\n", "the header `own.h`, which `H` stands for, was not found\n", "write the name in quotes, `#define H \"own.h\"`:"},
+			"with a sign too many":        {"#define H \"own.h;\"\n#include H\n", "the header `own.h;`, which `H` stands for, was not found\n", "write `#define H \"own.h\"`, which is there\n"},
+			"with a space too many":       {"#include <stdio.h >\n", "the header `stdio.h ` was not found\n", "write `#include <stdio.h>`, which is there\n"},
+			"a file between brackets":     {"const char all[] = {\n#embed <own.h>\n};\n", "the file `own.h` was not found\n", "write the name in quotes, `#embed \"own.h\"`:"},
+		} {
+			dir := written(t, map[string]string{"app/own.h": "int own;\n", "app/a.c": c.text + cTwice})
+			if out, ok := cb(dir, nil, "run", "."); ok || !strings.Contains(out, "error[E1115]: "+c.want) || !strings.Contains(out, c.help) || strings.Contains(out, "gave up") {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
 		}
 	})
 	t.Run("a clang that ends without a word on what it read", func(t *testing.T) {
@@ -268,9 +299,25 @@ func TestCFiles(t *testing.T) {
 		}
 		// Assembly calls it by its name, and the file has the header that declares it.
 		if runtime.GOARCH == "amd64" {
-			all := files("int getppid(void) { return 7777; }\n", "#include <unistd.h>\nint use(void) { int n; __asm__ volatile(\"call getppid@PLT\" : \"=a\"(n) :: \"memory\", \"cc\", \"rcx\", \"rdx\", \"rsi\", \"rdi\", \"r8\", \"r9\", \"r10\", \"r11\"); return n; }\n")
-			if out, ok := cb(written(t, all), nil, "run", "--c-asm", "."); ok || !strings.Contains(out, "error[E1118]: the C file `a.c` defines `getppid`, and `other/b.c`, of the package `other`, means the one of the system\n") {
-				t.Errorf("a call of assembly: got ok=%v and\n%s", ok, out)
+			call := func(before string) string {
+				return "int use(void) { int n; __asm__ volatile(\"" + before + "call getppid@PLT\" : \"=a\"(n) :: \"memory\", \"cc\", \"rcx\", \"rdx\", \"rsi\", \"rdi\", \"r8\", \"r9\", \"r10\", \"r11\"); return n; }\n"
+			}
+			for name, rest := range map[string]string{
+				"a call of assembly":            call(""),
+				"a call where there may be one": call(".weak getppid\\n"),
+				"assembly of its own":           "__asm__(\".text\\n.weak getppid\\n.globl use\\nuse: jmp getppid@PLT\");\n",
+			} {
+				all := files("int getppid(void) { return 7777; }\n", "#include <unistd.h>\n"+rest)
+				if out, ok := cb(written(t, all), nil, "run", "--c-asm", "."); ok || !strings.Contains(out, "error[E1118]: the C file `a.c` defines `getppid`, and `other/b.c`, of the package `other`, means the one of the system\n") {
+					t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+				}
+			}
+			// The names of the program that instructions of clang have as well: none of these is ever a call.
+			all := files("int prefetch(int n) { return n + 5; }\nint start(int n) { return n + 7; }\n",
+				"#include \"both.h\"\n__asm__(\".text\\ntramp: jmp prefetch@PLT\\ntramp2: jmp start@PLT\");\nint tramp(int) __asm__(\"tramp\"), tramp2(int) __asm__(\"tramp2\");\nvoid fill(int *p) { *p = 1; }\nint use(void) { int n[9]; fill(n); __builtin_prefetch(n); return tramp(n[0]) * 100 + tramp2(n[0]); }\n")
+			all["app/other/both.h"] = "int prefetch(int);\nint start(int);\n"
+			if out, ok := cb(written(t, all), nil, "run", "--c-asm", "."); !ok || out != "42 608\n" {
+				t.Errorf("names of instructions: got ok=%v and\n%s", ok, out)
 			}
 		}
 		for name, c := range map[string]struct{ own, other string }{
