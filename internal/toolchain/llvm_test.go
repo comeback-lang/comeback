@@ -47,3 +47,26 @@ func TestCIMatrixMatchesRange(t *testing.T) {
 		}
 	}
 }
+
+// TestCIJobsHaveTheNewestLLVM fails when a job of the CI workflow that is not in the matrix, and that needs clang for
+// the headers that programs import, does not install the newest LLVM of the range.
+func TestCIJobsHaveTheNewestLLVM(t *testing.T) {
+	path := "../../.github/workflows/ci.yml"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading the CI workflow: %v", err)
+	}
+	for _, job := range []string{"editors", "proof"} {
+		_, rest, found := strings.Cut(string(data), "\n  "+job+":\n")
+		if !found {
+			t.Errorf("%s has no job %s", path, job)
+			continue
+		}
+		if at := regexp.MustCompile(`(?m)^  [a-z]`).FindStringIndex(rest); at != nil {
+			rest = rest[:at[0]]
+		}
+		if !strings.Contains(rest, "\n      LLVM: "+strconv.Itoa(MaxLLVM)+"\n") || !strings.Contains(rest, "llvm.sh \"$LLVM\"") {
+			t.Errorf("the job %s of %s does not install LLVM %d", job, path, MaxLLVM)
+		}
+	}
+}

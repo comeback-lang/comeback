@@ -175,10 +175,13 @@ jobs:
 
   # The grammars and the VS Code extension (step 5c), on Linux x86-64 only: nothing in
   # them depends on the platform, and VS Code runs under the runner's virtual display.
-  # Needs no clang: nothing is built past cb itself.
+  # Nothing is built past cb itself, but cb has clang read the headers that a program imports.
   editors:
     name: Editors
     runs-on: ubuntu-24.04
+    env:
+      # Must equal MaxLLVM in internal/toolchain/llvm.go; a test enforces it.
+      LLVM: 23
     steps:
       - uses: actions/checkout@v5
 
@@ -187,15 +190,20 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Install just
+      - name: Install just and LLVM
         run: |
           sudo apt-get update
           sudo apt-get install -y just
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh "$LLVM"
+          rm llvm.sh
+          echo "CB_CLANG=clang-$LLVM" >> "$GITHUB_ENV"
 
       - name: Show the toolchain
         run: |
           go version
           just --version
+          "$CB_CLANG" --version
           node --version
           npm --version
 
@@ -209,25 +217,34 @@ jobs:
         run: xvfb-run -a just editors
 
   # The model of the ownership rules in Lean, under proof/, on Linux x86-64 only: what it
-  # proves does not depend on the target. Needs neither clang nor Go: nothing of cb is built.
+  # proves does not depend on the target. The proofs need neither clang nor Go. The oracle
+  # needs both: it lowers the programs of the corpus for the model, and cb has clang read
+  # the headers that some of them import.
   proof:
     name: Proof
     runs-on: ubuntu-24.04
     # Checking the proofs has a budget; a change that makes it slower is a finding.
     timeout-minutes: 15
+    env:
+      # Must equal MaxLLVM in internal/toolchain/llvm.go; a test enforces it.
+      LLVM: 23
     steps:
       - uses: actions/checkout@v5
 
-      # The oracle is a Go test: it lowers the programs of the corpus for the model.
+      # The oracle is a Go test.
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
 
-      - name: Install just
+      - name: Install just and LLVM
         run: |
           sudo apt-get update
           sudo apt-get install -y just
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh "$LLVM"
+          rm llvm.sh
+          echo "CB_CLANG=clang-$LLVM" >> "$GITHUB_ENV"
 
       - name: Install elan
         # A pinned release, checked against the SHA-256 GitHub records for it. elan then
@@ -255,6 +272,7 @@ jobs:
         run: |
           go version
           just --version
+          "$CB_CLANG" --version
           elan --version
           lake --version
 
