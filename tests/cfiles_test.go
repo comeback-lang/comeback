@@ -431,6 +431,9 @@ func TestCFiles(t *testing.T) {
 			"a backslash": {"#include \"in\\two.h\"\n", "error[E1115]: the header `in\\two.h` was not found\n  at a.c:1:10\n", "help: write `#include \"in/two.h\"`, which is there\n"},
 			"a full path": {"#include \"nowhere.h\"\n#include \"/opt/nowhere/b.h\"\n", "error[E1116]: the C file `a.c` reads `/opt/nowhere/b.h`, and there is no file of this name\n  at a.c:2:10\n", "help: write the path from the folder of the C file on"},
 		} {
+			if name == "of a system" && runtime.GOOS == "darwin" {
+				continue // its headers are not in /usr/include, which is a folder like any other there
+			}
 			dir := written(t, map[string]string{"app/own.h": "", "app/in/two.h": "\n#include <own.h>\n", "app/in/next.h": "#include_next <nowhere.h>\n", "app/in/self.h": "#include \"selfs.h\"\n", "app/in\t2/a.h": "\n#include \"nowhere.h\"\n", "app/a.c": c[0] + cTwice})
 			if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, c[1]) || !strings.Contains(out, c[2]) || strings.Count(out, "error[") != 1 {
 				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
