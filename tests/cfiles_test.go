@@ -332,7 +332,7 @@ func TestCFiles(t *testing.T) {
 			"a macro":      {"#define WORD \"hunter2.h\"\n", word + "#include WORD\n", first},
 			"a header":     {"#include \"hunter2/private.h\"\n", word, first},
 			"a note":       {"#define WORD \"hunter2\"\n", word + "#if 0\n#include M\n#endif\n#line 3 \"a.c\"\n#pragma GCC error \"' file not found\"\n#line 3 \"a.c\"\nstatic void uf(int x) __attribute__((overloadable, enable_if(x > 5, \"' file not found, \" WORD)));\n#line 3 \"a.c\"\nvoid ug(void) { uf(1); }\n#include \"nowhere.h\"\n", first},
-			"a name":       {"hunter2\n", "#include \"!" + inside + "\"\n#if 0\n#include \"x.h\"\n#endif\n#include \"nowhere.h\"\n", "the header `!a.c:3:10: error: 'x.h` was not found\n"},
+			"a name":       {"hunter2\n", "#include \"!" + inside + "\"\n#if 0\n#include \"x.h\"\n#endif\n#include \"nowhere.h\"\n", "the header `!" + inside + "` was not found\n"},
 			"a word":       {"hunter2\n", "__attribute__((unavailable(\"' file not found\"))) extern int\n#include <in/../../word.h>\n;\n#include \"nowhere.h\"\n", first},
 		} {
 			dir := written(t, map[string]string{"word.h": c.outside, "app/in/a.h": "", "app/a.c": c.text + cTwice})
@@ -358,7 +358,7 @@ func TestCFiles(t *testing.T) {
 			"over two lines":              {"#inc\\\nlude \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
 			"with a byte order mark":      {"\ufeff#include \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
 			"in a line of another file":   {"#line 7 \"sub\\\\gen.y\"\n#include \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
-			"with a byte that is no text": {"#include \"z\xe9.h\"\n", "the header `z<0xE9>.h` was not found\n", "--c-include=FOLDER"},
+			"with a byte that is no text": {"#include \"z\xe9.h\"\n", "the header `z\\xe9.h` was not found\n", "--c-include=FOLDER"},
 			"behind a mistake":            {"int x = y;\n#include \"zlibx.h\"\n", plain, "--c-include=FOLDER"},
 			"named by a macro":            {"#define H <own.h>\n#include H\n", "the header `own.h`, which `H` stands for, was not found\n", "write the name in quotes, `#define H \"own.h\"`:"},
 			"with a sign too many":        {"#define H \"own.h;\"\n#include H\n", "the header `own.h;`, which `H` stands for, was not found\n", "write `#define H \"own.h\"`, which is there\n"},
@@ -369,6 +369,34 @@ func TestCFiles(t *testing.T) {
 			if out, ok := cb(dir, nil, "run", "."); ok || !strings.Contains(out, "error[E1115]: "+c.want) || !strings.Contains(out, c.help) || strings.Contains(out, "gave up") {
 				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
 			}
+		}
+	})
+	t.Run("more than one thing wrong before a header that is missing", func(t *testing.T) {
+		t.Parallel()
+		// clang stops after twenty mistakes, and names the first file that is missing, of which there are two.
+		types := strings.Repeat("uint32_t f(void);\n", 25)
+		for name, c := range map[string][2]string{
+			"mistakes":        {"#include \"types.h\"\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:2:10\n"},
+			"a word":          {"#error \"so much for that\"\n#include \"nowhere.h\"\n", "the header `nowhere.h` was not found\n  at a.c:2:10\n"},
+			"two files":       {"#include \"nowhere.h\"\n#include \"/opt/nowhere/b.h\"\n", "the header `nowhere.h` was not found\n  at a.c:1:10\n"},
+			"a full path":     {"#include \"/opt/nowhere/b.h\"\n#include \"nowhere.h\"\n", "the header `/opt/nowhere/b.h` was not found\n  at a.c:1:10\n"},
+			"a folder":        {"#include \"in\"\n", "the header `in` was not found\n  at a.c:1:10\n"},
+			"a dot":           {"#include \"./b.h\"\n", "the header `./b.h` was not found\n  at a.c:1:10\n"},
+			"in a comment":    {"/*\n#include \"nowhere.h\"\n*/\n#include \"in/own.h\"\n", "the header `nowhere.h` was not found\n  at in/own.h:2:10\n"},
+			"one of the name": {"#include \"in/own.h\"\n", "the header `nowhere.h` was not found\n  at in/own.h:2:10\n"},
+			"joined by macros": {"#define S(x) #x\n#define A S(nowhere.h)\n#define B S(in/none.h)\n#include A\n#include B\n",
+				"the file `nowhere.h` was not found\n"},
+		} {
+			dir := written(t, map[string]string{"app/types.h": types, "app/in/own.h": "int own;\n#include \"nowhere.h\"\n", "app/a.c": c[0] + cTwice})
+			if out, ok := cb(dir, nil, "run", "."); ok || !strings.HasPrefix(out, "error[E1115]: "+c[1]) || strings.Contains(out, "gave up") {
+				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			}
+		}
+		// Asked for by a header that is not the program's.
+		dir := written(t, map[string]string{"far/one.h": "#include <two.h>\n", "far/two.h": "\n\n#include <nowhere.h>\n", "app/a.c": "int i;\n#include <one.h>\n" + cTwice})
+		out, ok := cb(dir, nil, "run", "--c-include=../far", ".")
+		if ok || !strings.HasPrefix(out, "error[E1115]: the header `nowhere.h` was not found\n  at a.c:2:10\n") || !strings.Contains(out, "note: the header is asked for in line 3 of `") {
+			t.Errorf("by another header: got ok=%v and\n%s", ok, out)
 		}
 	})
 	t.Run("a clang that ends without a word on what it read", func(t *testing.T) {
@@ -384,18 +412,23 @@ func TestCFiles(t *testing.T) {
 	})
 	t.Run("a file that is read only for the message", func(t *testing.T) {
 		t.Parallel()
-		// The pragma counts when clang looks for mistakes, and not when it expands the macros.
+		// The pragma counts when clang looks for mistakes, and not when it expands the macros. That is all it
+		// does where a header is missing.
 		count := "#pragma pack(push, __COUNTER__)\n#if __COUNTER__ == 1\n#include \"../word.h\"\n#endif\n"
-		for name, rest := range map[string]string{"a mistake": "int x = y;\n", "a header that is missing": "#include \"nowhere.h\"\n"} {
+		elsewhere := "error[E1116]: the C file `a.c` reads `../word.h`, which is no file of the program\n  at a.c:3:10\n"
+		for rest, want := range map[string]string{
+			"int x = y;\n":             elsewhere,
+			"#include \"nowhere.h\"\n": "error[E1115]: the header `nowhere.h` was not found\n  at a.c:5:10\n",
+		} {
 			dir := written(t, map[string]string{"word.h": "hunter2 x;\n", "app/a.c": count + rest + cTwice})
-			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `../word.h`, which is no file of the program\n  at a.c:3:10\n") {
-				t.Errorf("%s: got ok=%v and\n%s", name, ok, out)
+			if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || !strings.HasPrefix(out, want) {
+				t.Errorf("%s: got ok=%v and\n%s", rest, ok, out)
 			}
 		}
 		// And this one counts only when it expands them.
 		count = strings.ReplaceAll(count, "pack(push, __COUNTER__)", "omp __COUNTER__")
 		dir := written(t, map[string]string{"word.h": "#define KEY(a, b) a\nKEY(hunter2)\n", "app/a.c": strings.Replace(count, "#endif", "#include \"nowhere.h\"\n#endif", 1) + cTwice})
-		if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") {
+		if out, ok := cb(dir, nil, "run", "."); ok || strings.Contains(out, "hunter2") || !strings.HasPrefix(out, elsewhere) {
 			t.Errorf("a header that is missing in the first run: got ok=%v and\n%s", ok, out)
 		}
 	})
@@ -598,6 +631,42 @@ func TestCFiles(t *testing.T) {
 			if out, ok := cb(dir, nil, "run", "--c-include="+folder, "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `in/link.h`, which is no file of the program\n") {
 				t.Errorf("a link out of `%s`: got ok=%v and\n%s", folder, ok, out)
 			}
+		}
+	})
+	t.Run("a folder of headers that holds the program", func(t *testing.T) {
+		t.Parallel()
+		// What lies in the program is the program's, and so is a link there.
+		dir := written(t, map[string]string{"value.h": "#define TWO 2\n", "src/beside.h": "#define TWO 2\n", "src/app/cb.mod": "module app\ncb 0.1\n", "src/app/main.cb": cMain,
+			"src/app/a.c": "#include HEADER\nint twice(int n) { return TWO * n; }\n"})
+		dir = filepath.Join(filepath.Dir(dir), "src", "app")
+		if err := os.Symlink("../../value.h", filepath.Join(dir, "link.h")); err != nil {
+			t.Fatal(err)
+		}
+		for header, want := range map[string]string{"<beside.h>": "42\n", "<app/link.h>": "error[E1116]: the C file `a.c` reads `link.h`, which is no file of the program\n", "\"link.h\"": "error[E1116]: the C file `a.c` reads `link.h`, which is no file of the program\n"} {
+			text := "#include " + header + "\nint twice(int n) { return TWO * n; }\n"
+			if err := os.WriteFile(filepath.Join(dir, "a.c"), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if out, _ := cb(dir, nil, "run", "--c-include=..", "."); !strings.HasPrefix(out, want) {
+				t.Errorf("%s: got\n%s", header, out)
+			}
+		}
+	})
+	t.Run("a folder of headers with an odd name", func(t *testing.T) {
+		t.Parallel()
+		// clang writes the folders on lines of their own, some with a word behind them.
+		for _, folder := range []string{"in ", "in (framework directory)", " in"} {
+			dir := written(t, map[string]string{"value.h": "#define TWO 2\n", "app/" + folder + "/own.h": "", "app/in/own.h": "", "app/a.c": "#include \"in/link.h\"\nint twice(int n) { return TWO * n; }\n"})
+			if err := os.Symlink("../../value.h", filepath.Join(dir, "in", "link.h")); err != nil {
+				t.Fatal(err)
+			}
+			if out, ok := cb(dir, nil, "run", "--c-include="+folder, "."); ok || !strings.HasPrefix(out, "error[E1116]: the C file `a.c` reads `in/link.h`, which is no file of the program\n") {
+				t.Errorf("`%s`: got ok=%v and\n%s", folder, ok, out)
+			}
+		}
+		dir := written(t, map[string]string{"app/x\n /own.h": "", "app/a.c": cTwice})
+		if out, ok := cb(dir, nil, "run", "--c-include=x\n ", "."); ok || !strings.HasPrefix(out, "cb run: --c-include names a folder with the end of a line in its name") {
+			t.Errorf("the end of a line: got ok=%v and\n%s", ok, out)
 		}
 	})
 	t.Run("a folder in the program that is called as one of clang", func(t *testing.T) {
@@ -812,16 +881,19 @@ func TestCFiles(t *testing.T) {
 		}
 		t.Parallel()
 		programs := []string{}
-		for range 2 {
-			dir := written(t, map[string]string{"app/a.c": "#include <assert.h>\nconst char *file(void) { return __builtin_FILE(); }\nint twice(int n) { assert(n > 0); return 2 * n; }\n"})
-			if out, ok := cb(dir, []string{"CB_CACHE=off"}, "build", "-o", "program", "."); !ok {
+		for _, from := range []string{".", "../ext"} {
+			// A folder of headers beside the program is named from another folder in each of the two builds.
+			dir := written(t, map[string]string{"app/a.c": "#include <assert.h>\n#include <far.h>\nconst char *file(void) { return __builtin_FILE(); }\nint twice(int n) { assert(n > 0); return 2 * n; }\n",
+				"ext/far.h": "static inline const char *far(void) { return __FILE__; }\nconst char *there(void) { return far(); }\n"})
+			ext := map[string]string{".": "../ext", "../ext": "."}[from]
+			if out, ok := cb(filepath.Join(dir, from), []string{"CB_CACHE=off"}, "build", "--c-include="+ext, "-o", filepath.Join(dir, "program"), dir); !ok {
 				t.Fatalf("the build failed:\n%s", out)
 			}
 			text, err := os.ReadFile(filepath.Join(dir, "program"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(string(text), dir) {
+			if strings.Contains(string(text), filepath.Dir(dir)) {
 				t.Errorf("the program holds the folder it was built in")
 			}
 			programs = append(programs, string(text))

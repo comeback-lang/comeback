@@ -37,8 +37,15 @@ End of search list.
 		"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include",
 		"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks",
 	}
-	if got := systemFolders(said); !reflect.DeepEqual(got, want) {
+	if got := systemFolders(said, []string{}); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+	// One that was named is none of the system's, whatever it is called.
+	for _, name := range []string{"/p/in (framework directory)", "/p/in ", " /p/in"} {
+		said := "#include <...> search starts here:\n " + name + "\n \n /usr/include\nEnd of search list.\n"
+		if got := systemFolders(said, []string{name}); !reflect.DeepEqual(got, []string{"/usr/include"}) {
+			t.Errorf("%q: got %q", name, got)
+		}
 	}
 }
 
@@ -418,23 +425,7 @@ func TestJoinedSymbols(t *testing.T) {
 	}
 }
 
-// TestUntilMissing leaves out what clang says behind the first file that it does not find.
-func TestUntilMissing(t *testing.T) {
-	for said, want := range map[string]string{
-		"":                     "",
-		"a.c:1:2: error: no\n": "a.c:1:2: error: no\n",
-		"a.c:1:2: error: no\na.c:2:3: error: 'x.h' file not found, did you mean 'y.h'?\nb:1:1: error: secret\n": "a.c:1:2: error: no\na.c:2:3: error: 'x.h' file not found, did you mean 'y.h'?",
-		"a.c:2:3: fatal error: 'x.h' file not found\n":                                                          "a.c:2:3: fatal error: 'x.h' file not found",
-		"a.c:2:3: fatal error: 'x.h' file not found":                                                            "a.c:2:3: fatal error: 'x.h' file not found",
-	} {
-		if got := untilMissing(said); got != want {
-			t.Errorf("%q: got %q, want %q", said, got, want)
-		}
-	}
-}
-
-// TestFoldersOf: what `--c-include` names in the program is the program's, however clang writes it, and clang's
-// own folder is the one above its headers.
+// TestFoldersOf names the folders of headers, those of the program and those outside of it.
 func TestFoldersOf(t *testing.T) {
 	root := t.TempDir()
 	for _, folder := range []string{"in", "clang/v/include"} {
@@ -443,66 +434,60 @@ func TestFoldersOf(t *testing.T) {
 		}
 	}
 	program := mir.Program{Root: root}
-	opts := Options{Includes: []string{root + "/in/", root + "/in/../clang/v/include", "/opt/headers/"}}
-	want := []string{root + "/in", root + "/clang/v/include", "/opt/headers"}
+	opts := Options{Includes: []string{root + "/in/", root + "/in/../clang/v/include", "/opt/headers/", root}}
+	want := []string{root + "/in", root + "/clang/v/include", "/opt/headers", root}
 	if got := headerFolders(opts, root); !reflect.DeepEqual(got, want) {
 		t.Errorf("the folders are %q, want %q", got, want)
 	}
 	said := "#include <...> search starts here:\n " + strings.Join(want, "\n ") + "\n /usr/lib/clang/23/include\n /usr/include\nEnd of search list.\n"
-	want = []string{"/opt/headers", "/usr/lib/clang/23/include", "/usr/lib/clang/23", "/usr/include", "/opt/headers"}
+	want = []string{"/usr/lib/clang/23/include", "/usr/lib/clang/23", "/usr/include", "/opt/headers"}
 	if got := foldersOf(opts, program, said); !reflect.DeepEqual(got, want) {
 		t.Errorf("outside of the program are %q, want %q", got, want)
 	}
-}
-
-// TestNamed keeps what clang says of a missing file only where the list of what it read, which another run
-// wrote, has the name as well: a C file can tell the two runs apart.
-func TestNamed(t *testing.T) {
-	list := []string{"/app/a.c", "x.h", "/opt/y.h", "in/z.h", "a/b.h", "closed.h", "caf\u00e9\xe9.h", "it' file not found, or so.h"}
-	for text, want := range map[string]bool{
-		"'x.h' file not found":                                   true,
-		"'./x.h' file not found, did you mean 'xy.h'?":           true,
-		"'/opt/y.h' file not found":                              true,
-		"'z.h' file not found":                                   false,
-		`'a\b.h' file not found`:                                 true,
-		"'secret' file not found":                                false,
-		"'caf\u00e9<0xE9>.h' file not found":                     true,
-		"'it' file not found, or so.h' file not found":           true,
-		"cannot open file '/app/closed.h': Permission denied":    true,
-		"cannot open file '/app/notclosed.h': Permission denied": false,
-		"cannot open file '/opt/y.h': Permission denied":         true,
-	} {
-		if got := named([]cMistake{{text: text}}, list); (len(got) == 1) != want {
-			t.Errorf("%s: got %v, want %v", text, len(got) == 1, want)
-		}
+	// One beside the program that is not named by its full path is written from the program on.
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := filepath.EvalSymlinks(filepath.Dir(here))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts = Options{Includes: []string{"../load/../build", "../load", "."}}
+	want = []string{real + "/check/../build", real + "/check/../load", real + "/check/../build"}
+	if got := headerFolders(opts, real+"/check"); !reflect.DeepEqual(got, want) {
+		t.Errorf("the folders are %q, want %q", got, want)
 	}
 }
 
-// TestReadsFile takes the lines apart that have clang read a file.
-func TestReadsFile(t *testing.T) {
-	for line, want := range map[string][2]string{
-		`_Pragma("GCC dependency \"include.h\"")`:        {"", ""},
-		"#include \"a.h\" // b":                          {"include", "\"a.h\" // b"},
-		" #\tinclude_next <a.h>":                         {"include", "<a.h>"},
-		"# embed NAME limit(3)":                          {"embed", "NAME limit(3)"},
-		"#import<a.h>":                                   {"include", "<a.h>"},
-		"#include":                                       {"include", ""},
-		"#included \"a.h\"":                              {"", ""},
-		"#error 'x' file not found":                      {"", ""},
-		"#pragma GCC error \"'include' file not found\"": {"", ""},
-		"int i;":                     {"", ""},
-		"#include /* a */ \"a.h\"":   {"include", "\"a.h\""},
-		"/* a */ #/**/include <a.h>": {"include", "<a.h>"},
-		" * a */ # embed A /* b":     {"embed", "A"},
-		"\ufeff#include A":           {"include", "A"},
-		"\f%:include <a.h>":          {"include", "<a.h>"},
-		// The line is not known, or cb does not understand it.
-		"":                   {"include", ""},
-		"??=include \"a.h\"": {"include", ""},
-	} {
-		if kind, behind := readsFile(line); kind != want[0] || behind != want[1] {
-			t.Errorf("%q: got %q and %q", line, kind, behind)
+// TestOutsideOwn asks whose a file is that lies in a folder which holds the program too.
+func TestOutsideOwn(t *testing.T) {
+	above, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"app/in", "app/sys/include", "ext"} {
+		if err := os.MkdirAll(filepath.Join(above, folder), 0o755); err != nil {
+			t.Fatal(err)
 		}
+	}
+	for at, to := range map[string]string{"app/ln": "../ext", "way": "app/in"} {
+		if err := os.Symlink(to, filepath.Join(above, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	program := mir.Program{Root: above + "/app"}
+	folders := []string{above, above + "/app/sys/include"}
+	for path, want := range map[string]bool{
+		"/ext/a.h": true, "/a.h": true, "/app/sys/include/a.h": true, "/app/a.h": false, "/app/ln/a.h": false,
+		"/app/in/a.h": false, "/way/a.h": false, "/app": true,
+	} {
+		if got := outsideOwn(program, folders, above+path, map[string]bool{}); got != want {
+			t.Errorf("%s: got %v", path, got)
+		}
+	}
+	if outsideOwn(program, folders, "/etc/hosts", map[string]bool{}) {
+		t.Error("a file that lies in none of the folders is taken for one of them")
 	}
 }
 

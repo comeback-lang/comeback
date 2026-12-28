@@ -47,7 +47,8 @@ type Options struct {
 	// on.
 	Target target.Target
 	// Folders are the directories in which the linker looks for libraries of C before those of the
-	// system, and Includes those in which clang looks for headers.
+	// system, and Includes those in which clang looks for headers, each as it was named: by its full path or
+	// from the folder on in which cb was started.
 	Folders  []string
 	Includes []string
 	// Assembly says that the C files of the program may hold assembly, which can put any file of this

@@ -308,11 +308,13 @@ func parseRequest(name string, args []string) (request, string) {
 			return request{}, "the folder is part of the flag: write --c-include=FOLDER"
 		case strings.HasPrefix(arg, "--c-include="):
 			folder := strings.TrimPrefix(arg, "--c-include=")
-			full, err := host.FullPath(folder)
-			if !host.IsDirectory(folder) || err != nil {
+			if !host.IsDirectory(folder) {
 				return request{}, "--c-include names a folder that holds headers of C, and " + strconv.Quote(folder) + " is none"
 			}
-			req.opts.Includes = append(req.opts.Includes, full)
+			if strings.ContainsAny(folder, "\r\n") {
+				return request{}, "--c-include names a folder with the end of a line in its name, " + strconv.Quote(folder) + ", and clang takes such a name for two: give it a name without"
+			}
+			req.opts.Includes = append(req.opts.Includes, folder)
 		case arg == "--c-asm":
 			req.opts.Assembly = true
 		case arg == "--sanitize=address":
